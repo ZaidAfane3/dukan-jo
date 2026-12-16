@@ -4,10 +4,10 @@
    for by mobile still has its own stub, server/sendCode.ts smsSender, and goes to the account's email.)
 
    Turning it on is this file only, with three settings in the server's environment (docs/ON-LAUNCH.md):
-   - WHATSAPP_TOKEN: a permanent access token of Dukkan's Meta business (a system user's), sent as "Authorization:
+   - WHATSAPP_TOKEN: a permanent access token of Bastah's Meta business (a system user's), sent as "Authorization:
      Bearer <token>";
-   - WHATSAPP_PHONE_ID: the id Meta gives Dukkan's WhatsApp business number (not the number itself);
-   - WHATSAPP_CODE_TEMPLATE: the name of Dukkan's approved AUTHENTICATION template with a copy-code button, approved
+   - WHATSAPP_PHONE_ID: the id Meta gives Bastah's WhatsApp business number (not the number itself);
+   - WHATSAPP_CODE_TEMPLATE: the name of Bastah's approved AUTHENTICATION template with a copy-code button, approved
      in two languages, "ar" and "en" (the account's language picks which). Meta writes its words itself ("<code> is your
      verification code", with its security line and "expires in 10 minutes" when the template was made with them):
      nothing else can be written in a code message, and nothing is sent outside a template.
@@ -21,7 +21,7 @@
    never goes to the log: a refusal is logged with Meta's status and error number only, never the number or the code.
 
    Diwan's daily cap (platform setting sms_daily_cap, kept under its first name: "WhatsApp messages a day"): every
-   message sent here counts, for all of Dukkan together, so a stream of "send a code" requests (to any numbers, from any
+   message sent here counts, for all of Bastah together, so a stream of "send a code" requests (to any numbers, from any
    accounts) can't spend the WhatsApp credit past it. Past it, sending throws as when Meta refuses: a 2-step code then
    goes to the account's email (server/twoStep.ts), and turning 2-step on with a phone answers that the message could
    not be sent. Counted in the server's memory, like the other caps (server/auth.ts reserveTry), over the last 24
@@ -75,7 +75,7 @@ export async function sendWhatsAppCode(to: string, code: string, lang: "ar" | "e
   const { perDay } = await readSetting("sms_daily_cap");
   const back = reserveTry("whatsapp-dukkan-day", perDay, 24 * 60);
   if (!back) {
-    console.warn(`[whatsapp] Dukkan reached its ${perDay} WhatsApp messages for the day (Diwan: sms_daily_cap)`);
+    console.warn(`[whatsapp] Bastah reached its ${perDay} WhatsApp messages for the day (Diwan: sms_daily_cap)`);
     throw new Error("the daily WhatsApp cap is reached");
   }
   const r = await fetch(`${GRAPH}/${encodeURIComponent(phoneId)}/messages`, {

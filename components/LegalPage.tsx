@@ -8,7 +8,7 @@ import { LegalText } from "./LegalText";
 import { SiteMeta, useSiteLang } from "./useSiteContent";
 import "./home.css";
 
-/* Dukkan's own privacy policy (/privacy) and terms of use (/terms): the landing page's nav and footer around one
+/* Bastah's own privacy policy (/privacy) and terms of use (/terms): the landing page's nav and footer around one
    readable column of text, in the language on screen like the rest of the website. The words are in
    components/legalContent.ts. */
 
@@ -16,7 +16,7 @@ function LegalArticle({ kind }: { kind: LegalKind }) {
   const lang = useSiteLang();
   const doc = LEGAL_DOCS[kind];
   const other: LegalKind = kind === "privacy" ? "terms" : "privacy";
-  /* the date as the rest of Dukkan writes it (Gregorian, Latin digits), read as a calendar day so no time zone moves it */
+  /* the date as the rest of Bastah writes it (Gregorian, Latin digits), read as a calendar day so no time zone moves it */
   const date = new Date(`${doc.updated}T00:00:00Z`).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   return (
     <article className="mx-auto max-w-3xl px-5 py-16 sm:py-20">
@@ -60,7 +60,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
   const doc = LEGAL_DOCS[kind];
   return (
     <>
-      <SiteMeta page={{ title: { en: `Dukkan | ${doc.title.en}`, ar: `دكان | ${doc.title.ar}` }, description: doc.description }} />
+      <SiteMeta page={{ title: { en: `Bastah | ${doc.title.en}`, ar: `بسطة | ${doc.title.ar}` }, description: doc.description }} />
       <Nav />
       <main id="main" data-lang-fade>
         <LegalArticle kind={kind} />

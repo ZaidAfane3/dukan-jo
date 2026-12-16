@@ -1,9 +1,10 @@
 import type { NextRequest, NextResponse } from "next/server";
-import { answer, currentAccount, otherAccount, sameOrigin, tooManyFor, type SessionAccount } from "@/server/auth";
+import { answer, currentAccount, otherAccount, sameOrigin, tooMany, tooManyFor, type SessionAccount } from "@/server/auth";
+import { GUEST_COOKIE } from "@/components/guest";
 import { readSetting } from "@/server/settings";
 
 /* What every Instagram import call checks first (app/api/instagram and its parts): signed in, the page's account is the
-   session's (server/auth.ts otherAccount: 409 "other-account"), a change only from Dukkan's own pages (403
+   session's (server/auth.ts otherAccount: 409 "other-account"), a change only from Bastah's own pages (403
    "forbidden"), not suspended (423), within the merchant routes' ceiling and the call's own limit (429 "slow-down"),
    and Diwan has the import on (platform setting instagram_import; off: 403 "off"). Gives the account and the setting,
    or the answer to send. */
@@ -23,4 +24,23 @@ export async function igCall(
   if (!set.on && !offOk) return answer({ result: "off" }, 403);
   if (req.method !== "GET" && a.suspended) return answer({ result: "suspended" }, 423);
   return { a, set };
+}
+
+/** The same first checks for "continue without an account" (components/guest.ts; app/api/instagram/guest): the guest
+    mark (cookie) and no session (a signed-in merchant uses the routes above: 409 "signed-in"), a change only from
+    Bastah's own pages, the guest import's ceiling and the call's own limit, both per visitor's address (429
+    "slow-down"), and Diwan has the import on (403 "off"). Gives the setting, or the answer to send. */
+export async function igGuestCall(
+  req: NextRequest,
+  limit: { name: string; max: number; minutes: number } | null,
+  offOk = false,
+): Promise<{ set: { on: boolean; maxPosts: number } } | NextResponse> {
+  if (req.method !== "GET" && !sameOrigin(req)) return answer({ result: "forbidden" }, 403);
+  if (req.cookies.get(GUEST_COOKIE)?.value !== "1") return answer({ result: "signed-out" }, 401);
+  if (await currentAccount(req)) return answer({ result: "signed-in" }, 409);
+  if (tooMany(req, "ig-guest", 120, 15)) return answer({ result: "slow-down" }, 429);
+  if (limit && tooMany(req, limit.name, limit.max, limit.minutes)) return answer({ result: "slow-down" }, 429);
+  const set = await readSetting("instagram_import");
+  if (!set.on && !offOk) return answer({ result: "off" }, 403);
+  return { set };
 }

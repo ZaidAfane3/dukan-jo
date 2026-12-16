@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
-import { Icon } from "./Nav";
-import { DUKKAN_MARK_IN_64, DUKKAN_MARK_PATH } from "./DukkanMark";
+import { BASTAH_B, BASTAH_B_IN_ICON } from "./bastahLogoArt";
+import "./orderTracking.css";
 
 /* The live cards of the landing page (components/Sections.tsx): the receipt printer of «فواتير بهويتك», the order
    tracking card of the delivery row and the phone that buys from a store in the buying row. Each plays when it comes into
    view and stops when it leaves; with less motion asked for, each shows its last frame and stays still. Their words are
-   the demo store's own, in the page's language; styled by components/home.css. */
+   the demo store's own, in the page's language; styled by components/home.css (the tracking card by
+   components/orderTracking.css). */
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /* the receipt only prints (slides out) where the browser can animate it and the visitor hasn't turned motion off;
@@ -207,122 +208,217 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
 
 /* ---------- the order tracking card ---------- */
 
-const CHECK = <Icon><path d="M20 6 9 17l-5-5" /></Icon>;
-const MARK = <path d={DUKKAN_MARK_PATH} transform={DUKKAN_MARK_IN_64} fill="currentColor" stroke="none" fillRule="evenodd" />;
+/* Bastah's B, filled, placed in the 64 square as in the 512 app icon (public/brand/bastah-app-icon-lavender.svg; 64 = 512 ÷ 8) */
+const MARK = (
+  <g transform="scale(0.125)">
+    <path d={BASTAH_B} transform={BASTAH_B_IN_ICON} fill="currentColor" stroke="none" fillRule="evenodd" />
+  </g>
+);
 const PUFF = <path className="puff" d="M6 14a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 17.6 3 5 5 0 1 1 19 14Z" />;
 const TIMES = { ar: ["10:24 ص", "11:02 ص", "1:15 م", "متوقّع قبل 6 م"], en: ["10:24 AM", "11:02 AM", "1:15 PM", "Expected by 6 PM"] };
 const DELIVERED_AT = { ar: "4:40 م", en: "4:40 PM" };
-/* the burst of dots at the house when the order arrives */
-const BURST = Array.from({ length: 10 }, (_, i) => {
-  const a = (i / 10) * Math.PI * 2;
-  return { "--dx": `${(Math.cos(a) * 30).toFixed(1)}px`, "--dy": `${(Math.sin(a) * 30).toFixed(1)}px` } as React.CSSProperties;
-});
-type Step = "done" | "now" | "next";
 
-/** «طلبك في الطريق»: the order number and an arrival chip, a little road from the store to the house with the truck on
-    it, and the four steps with their times; a big faint truck carrying the store mark behind the card. The truck drives
-    the road and stops at each point: the step it reached turns done with a pop, a bubble with its name rises over the
-    road, and at the house the order is delivered (a burst, the chip says «تم التسليم»). It waits a little and drives
-    again, only while it is on screen. */
+/* The road's artwork and the step icons, from the owner's spec "Bastah · order tracking card" (16 Dec 2026), exactly as
+   drawn: the colours are owner-final artwork, written as hex on purpose (orderTracking.css says which brand colour each is). */
+const STALL = (
+  <svg viewBox="45 14 150 140" aria-hidden="true" focusable="false">
+    <g><rect x="70" y="44" width="5" height="52" fill="#1F0433" /><rect x="165" y="44" width="5" height="52" fill="#1F0433" /><rect x="66" y="106" width="108" height="45" fill="#AE72FF" /><rect x="58" y="96" width="124" height="12" rx="4" fill="#6D33D6" /></g>
+    <g><rect x="92" y="119" width="56" height="20" rx="10" fill="#FFFFFF" /><circle cx="104" cy="129" r="5" fill="#6D33D6" /><rect x="114" y="126.5" width="26" height="5" rx="2.5" fill="#1F0433" /></g>
+    <g><rect x="108" y="76" width="22" height="20" rx="3" fill="#9EEC98" /><rect x="117" y="76" width="4" height="20" fill="#1F0433" /></g>
+    <g><circle cx="146" cy="86" r="10" fill="#6D33D6" /></g>
+    <g><path d="M64 18H80L70 44H50Z" fill="#6D33D6" /><path d="M50 43.5H70A10 8 0 0 1 50 43.5Z" fill="#6D33D6" /></g>
+    <g><path d="M80 18H96L90 44H70Z" fill="#AE72FF" /><path d="M70 43.5H90A10 8 0 0 1 70 43.5Z" fill="#AE72FF" /></g>
+    <g><path d="M96 18H112L110 44H90Z" fill="#6D33D6" /><path d="M90 43.5H110A10 8 0 0 1 90 43.5Z" fill="#6D33D6" /></g>
+    <g><path d="M112 18H128L130 44H110Z" fill="#AE72FF" /><path d="M110 43.5H130A10 8 0 0 1 110 43.5Z" fill="#AE72FF" /></g>
+    <g><path d="M128 18H144L150 44H130Z" fill="#6D33D6" /><path d="M130 43.5H150A10 8 0 0 1 130 43.5Z" fill="#6D33D6" /></g>
+    <g><path d="M144 18H160L170 44H150Z" fill="#AE72FF" /><path d="M150 43.5H170A10 8 0 0 1 150 43.5Z" fill="#AE72FF" /></g>
+    <g><path d="M160 18H176L190 44H170Z" fill="#6D33D6" /><path d="M170 43.5H190A10 8 0 0 1 170 43.5Z" fill="#6D33D6" /></g>
+  </svg>
+);
+const HOUSE = (
+  <svg viewBox="0 0 60 60" aria-hidden="true" focusable="false">
+    <rect x="10" y="26" width="40" height="34" fill="#AE72FF" />
+    <path d="M2 30L30 5L58 30H50L30 12L10 30Z" fill="#6D33D6" />
+    <path d="M10 30L30 12L50 30Z" fill="#AE72FF" />
+    <rect x="24" y="38" width="12" height="22" rx="2" fill="#1F0433" />
+    <rect x="40" y="10" width="6" height="12" fill="#6D33D6" />
+  </svg>
+);
+const DONE_BADGE = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <circle cx="12" cy="12" r="12" fill="#9EEC98" />
+    <path d="M17.500 8.500 10.500 15.500 7 12" fill="none" stroke="#1F0433" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+const WHEEL = (cx: number) => (
+  <g className="bt-wheel">
+    <circle cx={cx} cy="145" r="6" fill="#1F0433" />
+    <circle cx={cx} cy="145" r="2" fill="#FFFFFF" />
+    <rect x={cx - 0.8} y="139.700" width="1.6" height="3" rx="0.8" fill="#FFFFFF" />
+  </g>
+);
+const SCOOTER = (
+  <svg viewBox="3 104 58 50" aria-hidden="true" focusable="false">
+    <g className="bt-box"><rect x="34" y="109" width="22" height="19" rx="3" fill="#AE72FF" /><rect x="43" y="109" width="4" height="19" fill="#6D33D6" /></g>
+    <path d="M12 145L19 121M14 121.5L24 119" fill="none" stroke="#1F0433" strokeWidth="3.5" strokeLinecap="round" />
+    <path d="M19.5 125L23 140H40" fill="none" stroke="#6D33D6" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M30 133H43V141H30Z" fill="#6D33D6" />
+    <rect x="27" y="128.5" width="17" height="5" rx="2.5" fill="#1F0433" />
+    {WHEEL(12)}
+    {WHEEL(42)}
+  </svg>
+);
+/* one icon per step: the confirmed order, the box, the truck (it faces the house: .bt-dir), the house */
+const STEP_ICONS = [
+  <svg key="0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="2" width="8" height="4" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></svg>,
+  <svg key="1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /><path d="m7.5 4.27 9 5.15" /></svg>,
+  <svg key="2" className="bt-dir" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" /><path d="M15 18H9" /><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" /><circle cx="17" cy="18" r="2" /><circle cx="7" cy="18" r="2" /></svg>,
+  <svg key="3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>,
+];
+
+/* The road's logic, from the spec as written (its btClear / btSet / btGo), on the road's own classes: the road keeps its
+   timers in a WeakMap instead of an expando property. BT_RIDE must match --bt-dur in orderTracking.css. */
+const BT_P = [0, 0, 0.55, 1]; // the scooter's place when the latest step is 1, 2, 3, 4
+const BT_ENTER = 700, BT_LOAD = 700, BT_RIDE = 2400; // the ride is slower (owner, 16 Dec 2026; was 1500)
+const btTimers = new WeakMap<HTMLElement, number[]>();
+function btClear(road: HTMLElement) {
+  (btTimers.get(road) ?? []).forEach((t) => window.clearTimeout(t));
+  btTimers.set(road, []);
+  road.classList.remove("is-entering", "is-loading", "is-moving", "is-arriving");
+}
+/** shows a step with no animation; step 0 to 3, or -1 for "nothing yet" (the scooter hidden) */
+function btSet(road: HTMLElement, step: number) {
+  btClear(road);
+  road.classList.add("is-instant");
+  road.classList.toggle("has-scooter", step >= 0);
+  road.classList.toggle("has-box", step >= 1);
+  road.classList.toggle("is-delivered", step === 3);
+  road.style.setProperty("--bt-p", String(BT_P[Math.max(step, 0)]));
+  void road.offsetWidth; // apply the place before the transitions come back
+  road.classList.remove("is-instant");
+}
+/** plays what happened between two steps; from is -1 when this visitor has never seen the order */
+function btGo(road: HTMLElement, from: number, to: number) {
+  if (reduced() || to <= from) return btSet(road, to);
+  btSet(road, from);
+  let at = 0;
+  const later = (ms: number, fn: () => void) => btTimers.get(road)!.push(window.setTimeout(fn, ms));
+  if (from < 0) {
+    // step 1: the scooter pulls out from behind the stall
+    later(at, () => road.classList.add("has-scooter", "is-entering"));
+    at += BT_ENTER;
+    later(at, () => road.classList.remove("is-entering"));
+  }
+  if (from < 1 && to >= 1) {
+    // step 2: the parcel drops onto the scooter
+    later(at, () => road.classList.add("has-box", "is-loading"));
+    at += BT_LOAD;
+    later(at, () => road.classList.remove("is-loading"));
+  }
+  if (BT_P[to] > BT_P[Math.max(from, 0)]) {
+    // steps 3 and 4: the ride
+    later(at, () => {
+      road.style.setProperty("--bt-p", String(BT_P[to]));
+      road.classList.add("is-moving");
+      if (to === 3) road.classList.add("is-delivered", "is-arriving");
+    });
+    later(at + BT_RIDE, () => road.classList.remove("is-moving"));
+    later(at + BT_RIDE + 600, () => road.classList.remove("is-arriving"));
+  }
+}
+
+/* how long the demo order stays at each step before it moves on: the step's own animation, then a moment to see it */
+/* slower (owner, 16 Dec 2026: each step held about a second longer than before) */
+const HOLD = [BT_ENTER + 2000, BT_LOAD + 2000, BT_RIDE + 2200];
+/* once delivered the story plays one more time from the start (owner, 16 Dec 2026), after this pause */
+const REPLAY_AFTER = 3200;
+/* the last step this visitor saw of the sample order, per order number, kept in this browser only */
+const seenKey = (order: string) => `dukkan-track-seen-${order.replace(/\D/g, "") || order}`;
+const readSeen = (order: string) => {
+  try {
+    const n = Number(window.localStorage.getItem(seenKey(order)));
+    return window.localStorage.getItem(seenKey(order)) !== null && n >= 0 && n <= 3 ? n : -1;
+  } catch {
+    return -1;
+  }
+};
+const writeSeen = (order: string, step: number) => {
+  try {
+    window.localStorage.setItem(seenKey(order), String(step));
+  } catch {}
+};
+
+/** «طلبك في الطريق»: the order number and courier, the arrival time, a road from the market stall to the house with a
+    scooter on it, and the four steps with one icon each (orderTracking.css). The sample order moves on one step at a time
+    while the card is on screen, and the road plays what each new step brings: the scooter pulls out from behind the
+    stall, the parcel drops onto it, it rides off, and at the house a green tick pops up. The step this visitor last saw
+    is remembered, so a later visit starts there and only what is new plays; the first time it reaches delivered the whole story plays once more (REPLAY_AFTER), then nothing moves again. As the
+    server sends it (and with less motion asked for) the order is on the road: shipped. */
 export function OrderTracking({ lang, title, courier, order, arrives, steps }: { lang: Lang; title: string; courier: string; order: string; arrives: string; steps: string[] }) {
-  const card = useRef<HTMLDivElement>(null);
-  const road = useRef<HTMLSpanElement>(null);
-  /* the page as the server sends it (and with less motion): the truck between "shipped" and "delivered" */
-  const [states, setStates] = useState<Step[]>(["done", "done", "now", "next"]);
-  const [popped, setPopped] = useState<number[]>([]);
-  const [stops, setStops] = useState(0);
-  const [pop, setPop] = useState<{ at: string; name: string; n: number } | null>(null);
-  const [done, setDone] = useState(false);
-  const [fade, setFade] = useState(false);
-  const [going, setGoing] = useState(false);
-  const [arrived, setArrived] = useState(0);
+  const card = useRef<HTMLElement>(null);
+  const road = useRef<HTMLDivElement>(null);
+  /* the latest step reached, 0 to 3 */
+  const [current, setCurrent] = useState(2);
   const times = TIMES[lang];
+  const delivered = current === 3;
 
   useEffect(() => {
     const r = road.current;
     const el = card.current;
     if (!r || !el || reduced()) return;
-    let alive = true;
     let seen = false;
-    let running = false;
-    const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
-    const to = (a: number, z: number, ms: number) =>
-      new Promise<void>((res) => {
-        setGoing(true);
-        const t0 = performance.now();
-        const f = (t: number) => {
-          if (!alive) return res();
-          const k = Math.min(1, (t - t0) / ms);
-          r.style.setProperty("--p", (a + (z - a) * ease(k)).toFixed(4));
-          if (k < 1) requestAnimationFrame(f);
-          else {
-            setGoing(false);
-            res();
-          }
-        };
-        requestAnimationFrame(f);
-      });
-    const reset = () => {
-      r.style.setProperty("--p", "0");
-      setPop(null);
-      setDone(false);
-      setStops(0);
-      setPopped([]);
-      setStates(["done", "now", "next", "next"]);
+    let timer = 0;
+    let at = readSeen(order);
+    /* the story repeats once when this visit plays it through to delivered */
+    let replayed = at >= 3;
+    btSet(r, at);
+    setCurrent(Math.max(at, 0));
+    /* the next step, while the card is on screen */
+    const next = () => {
+      timer = 0;
+      if (!seen || at >= 3) return;
+      const from = at;
+      at += 1;
+      btGo(r, from, at);
+      setCurrent(at);
+      writeSeen(order, at);
+      if (at < 3) timer = window.setTimeout(next, HOLD[at]);
+      else if (!replayed) {
+        replayed = true;
+        timer = window.setTimeout(() => {
+          /* back to before the first step (scooter behind the stall), then the same story once more */
+          at = -1;
+          btSet(r, -1);
+          setCurrent(0);
+          timer = window.setTimeout(next, 900);
+        }, REPLAY_AFTER);
+      }
     };
-    let n = 0;
-    const mark = (i: number, at: string) => {
-      setStates([0, 1, 2, 3].map((k) => (k < i ? "done" : k === i ? "now" : "next")));
-      setPopped((p) => [...p, i - 1]);
-      if (i - 1 < 2) setStops(i);
-      setPop({ at, name: steps[i - 1], n: ++n });
+    const start = () => {
+      if (!timer) next();
     };
-    const run = async () => {
-      if (running) return;
-      running = true;
-      reset();
-      await wait(700);
-      if (!alive) return;
-      await to(0, 1 / 3, 1900);
-      mark(2, ".3333");
-      await wait(1100);
-      await to(1 / 3, 2 / 3, 1900);
-      mark(3, ".6667");
-      await wait(1100);
-      await to(2 / 3, 1, 1900);
-      if (!alive) return;
-      mark(4, "1");
-      setDone(true);
-      setArrived((a) => a + 1);
-      await wait(3600);
-      setFade(true);
-      await wait(450);
-      if (!alive) return;
-      reset();
-      setFade(false);
-      running = false;
-      if (seen) run();
-    };
-    reset();
     if (!("IntersectionObserver" in window)) {
-      run();
+      seen = true;
+      start();
       return () => {
-        alive = false;
+        window.clearTimeout(timer);
+        btClear(r);
       };
     }
     const io = new IntersectionObserver(
       (es) => {
         seen = es[0].isIntersecting;
-        if (seen) run();
+        if (seen) start();
       },
       { threshold: 0.4 },
     );
     io.observe(el);
     return () => {
-      alive = false;
       io.disconnect();
+      window.clearTimeout(timer);
+      btClear(r);
     };
-  }, [steps]);
+  }, [order]);
 
   return (
     <div className="media-pad trk-pad">
@@ -342,77 +438,55 @@ export function OrderTracking({ lang, title, courier, order, arrives, steps }: {
         </g>
         <g transform="translate(107 48) scale(1)">
           <rect x="0" y="0" width="64" height="64" rx="16" />
-          <g strokeWidth="4.5">{MARK}</g>
+          {/* in Arabic the whole truck is mirrored (home.css), so the B there is drawn mirrored to come out the right way round (owner, 16 Dec 2026) */}
+          <g className="mark-ltr">{MARK}</g>
+          <g className="mark-rtl" transform="translate(64 0) scale(-1 1)">{MARK}</g>
         </g>
       </svg>
-      <div ref={card} className={`ui trk${done ? " trk--done" : ""}${fade ? " trk--fade" : ""}`} style={{ maxWidth: 420, marginInline: "auto" }}>
-        <div className="trk__head">
+      <article ref={card} className="bt-card" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
+        <header className="bt-head">
           <div>
-            <b>{title}</b>
-            <small>
+            <h3 className="bt-title">{title}</h3>
+            <p className="bt-sub">
               {order} · {courier}
-            </small>
+            </p>
           </div>
-          <span className="trk__eta">
-            <i />
-            {done ? steps[3] : arrives}
-          </span>
-        </div>
-        <div className="trk__route" aria-hidden="true">
-          <span className="trk__pin">
-            {/* the mark alone, framed tight so it fills the pin as it fills the app icon (.trk__pin svg is 20px) */}
-            <svg viewBox="-6 -3 52 52" fill="currentColor" aria-hidden><path fillRule="evenodd" d={DUKKAN_MARK_PATH} /></svg>
-          </span>
-          <span ref={road} className={`trk__road${going ? " go" : ""}`} style={{ "--p": ".6667" } as React.CSSProperties}>
-            <span className="trk__fill" />
-            <span className={`trk__stop${stops >= 1 ? " on" : ""}`} style={{ "--at": ".3333" } as React.CSSProperties} />
-            <span className={`trk__stop${stops >= 2 ? " on" : ""}`} style={{ "--at": ".6667" } as React.CSSProperties} />
-            <span className="trk__van">
-              <span className="trk__trail">
+          <p className="bt-eta">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            <span>{delivered ? steps[3] : arrives}</span>
+          </p>
+        </header>
+        {/* its classes and --bt-p belong to btSet / btGo once the page runs; React only gives the first (shipped) state */}
+        <div ref={road} className="bt-road has-scooter has-box" style={{ "--bt-p": 0.55 } as React.CSSProperties} aria-hidden="true">
+          <span className="bt-road-line" />
+          <span className="bt-road-done" />
+          <span className="bt-stall">{STALL}</span>
+          <span className="bt-house">{HOUSE}</span>
+          <span className="bt-done-badge">{DONE_BADGE}</span>
+          <span className="bt-scooter">
+            <span className="bt-flip">
+              <span className="bt-speed">
                 <i />
                 <i />
                 <i />
               </span>
-              <svg className="trk__vanic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
-                <path d="M15 18H9" />
-                <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
-                <circle cx="17" cy="18" r="2" />
-                <circle cx="7" cy="18" r="2" />
-              </svg>
-            </span>
-            {/* a new bubble for each stop, so its rise plays again */}
-            <span key={pop?.n ?? 0} className={`trk__pop${pop ? " on" : ""}`} style={pop ? ({ "--at": pop.at } as React.CSSProperties) : undefined}>
-              {pop && (
-                <>
-                  {CHECK}
-                  <span>{pop.name}</span>
-                </>
-              )}
-            </span>
-          </span>
-          <span key={arrived} className={`trk__pin trk__pin--end${arrived && done ? " on" : ""}`}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-              <path d="M3 10a2 2 0 0 1 .71-1.53l7-6a2 2 0 0 1 2.58 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-            </svg>
-            <span className="trk__burst">
-              {BURST.map((st, i) => (
-                <i key={i} style={st} />
-              ))}
+              <span className="bt-scooter-body">{SCOOTER}</span>
             </span>
           </span>
         </div>
-        <ol className="trk__steps">
+        <ol className="bt-steps">
           {steps.map((name, i) => (
-            <li key={i} className={`${states[i]}${popped.includes(i) ? " pop" : ""}`}>
-              <span className="trk__dot">{states[i] === "done" ? CHECK : null}</span>
-              <b>{name}</b>
-              <time>{i === 3 && done ? DELIVERED_AT[lang] : times[i]}</time>
+            <li key={i} className={`bt-step${i < current ? " is-done" : i === current ? " is-current" : ""}`} aria-current={i === current ? "step" : undefined}>
+              <span className="bt-mark">{STEP_ICONS[i]}</span>
+              <span className="bt-name">{name}</span>
+              <span className="bt-time">{i === 3 && delivered ? DELIVERED_AT[lang] : times[i]}</span>
             </li>
           ))}
         </ol>
-      </div>
+      </article>
     </div>
   );
 }
@@ -429,13 +503,13 @@ const BUY = {
   ar: {
     steps: ["اختر المنتج", "أضف إلى السلة", "افتح السلة", "أكّد الطلب"],
     side: [["eye", "زائر الآن في متجرك", "جاء من إنستغرام"], ["bag", "طقم بلوزة وتنورة", "المقاس M · 20 د.أ"], ["cart", "في السلة: منتج واحد", "المجموع 20 د.أ"], ["cash", "طلب بضغطة واحدة", "الدفع عند الاستلام"]],
-    alert: { app: "دكان", now: "الآن", t: "طلب جديد #1024", d: "طقم بلوزة وتنورة · عند الاستلام", plus: "+20 د.أ" },
+    alert: { app: "بسطة", now: "الآن", t: "طلب جديد #1024", d: "طقم بلوزة وتنورة · عند الاستلام", plus: "+20 د.أ" },
     wa: "وصلتك الفاتورة على واتساب",
   },
   en: {
     steps: ["Pick a product", "Add to cart", "Open the cart", "Place the order"],
     side: [["eye", "A visitor in your store", "Came from Instagram"], ["bag", "Top and skirt set", "Size M · 20 JOD"], ["cart", "In the cart: 1 item", "Total 20 JOD"], ["cash", "One tap to order", "Cash on delivery"]],
-    alert: { app: "Dukkan", now: "now", t: "New order #1024", d: "Top and skirt set · cash on delivery", plus: "+20 JOD" },
+    alert: { app: "Bastah", now: "now", t: "New order #1024", d: "Top and skirt set · cash on delivery", plus: "+20 JOD" },
     wa: "Your receipt is on WhatsApp",
   },
 };
@@ -576,7 +650,7 @@ export function BuyingPhone({ lang, alt }: { lang: Lang; alt: string }) {
       const ic = document.createElement("span");
       ic.className = "buy__alic";
       const logo = new Image();
-      logo.src = "/landing/dukkan-icon.svg";
+      logo.src = "/brand/bastah-app-icon-lavender.svg";
       logo.alt = "";
       ic.appendChild(logo);
       const tx = document.createElement("span");

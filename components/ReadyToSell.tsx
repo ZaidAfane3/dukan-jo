@@ -12,6 +12,7 @@ import { loadSetup, type SavedSetup } from "./setup";
 import { useProofs } from "./proofStatus";
 import { cleanWhy, proofSent, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
+import { onServer } from "./merchantApi";
 
 /* Whether the store can sell, as every merchant page asks it: the shared rule (safeOrder readyToSell) on his saved
    setup and what Diwan has on now. The server runs the same rule before a save opens the store (app/api/store PUT
@@ -27,7 +28,7 @@ export const sellWords = {
     liveNotReady: "Your store is live, but customers can't complete an order:",
     livePay: "Your store is live: keep at least one way to pay.",
     liveDelivery: "Your store is live: keep a way for customers to get their orders (delivery or pickup).",
-    shipDefault: "You haven't chosen how you deliver yet, so your store's orders are delivered with Dukkan Ship by default.",
+    shipDefault: "You haven't chosen how you deliver yet, so your store's orders are delivered with Bastah Ship by default.",
     shipDefaultCta: "Choose your delivery option",
     /* the setup steps left, by number and name (sellLines) */
     step: "Finish setup step {list}",
@@ -36,10 +37,10 @@ export const sellWords = {
     why: {
       choose: "Choose how customers get their orders (delivery or pickup)",
       courier: "Finish your own courier's details (name, mobile and cities), or turn on pickup",
-      "proof-none": "Delivery: send a proof for your own courier for Dukkan to review (or turn on pickup)",
-      "proof-waiting": "Delivery: your own courier's proof is waiting for Dukkan's review (or turn on pickup)",
-      "proof-rejected": "Delivery: Dukkan didn't accept your courier's proof. Send a new one (or turn on pickup)",
-      "proof-other": "Delivery: the proof Dukkan approved is for another courier. Send one for this courier (or turn on pickup)",
+      "proof-none": "Delivery: send a proof for your own courier for Bastah to review (or turn on pickup)",
+      "proof-waiting": "Delivery: your own courier's proof is waiting for Bastah's review (or turn on pickup)",
+      "proof-rejected": "Delivery: Bastah didn't accept your courier's proof. Send a new one (or turn on pickup)",
+      "proof-other": "Delivery: the proof Bastah approved is for another courier. Send one for this courier (or turn on pickup)",
     } as Record<DeliveryWhy, string>,
     /* the red note when a save was not kept (SaveNotice.tsx): the same things, shorter */
     short: {
@@ -49,8 +50,8 @@ export const sellWords = {
       choose: "delivery — choose delivery or turn on pickup",
       courier: "delivery — finish your own courier's details, or turn on pickup",
       "proof-none": "delivery — send a proof for your own courier (or turn on pickup)",
-      "proof-waiting": "delivery — your own courier's proof is waiting for Dukkan's review (or turn on pickup)",
-      "proof-rejected": "delivery — Dukkan didn't accept your courier's proof, send a new one (or turn on pickup)",
+      "proof-waiting": "delivery — your own courier's proof is waiting for Bastah's review (or turn on pickup)",
+      "proof-rejected": "delivery — Bastah didn't accept your courier's proof, send a new one (or turn on pickup)",
       "proof-other": "delivery — the approved proof is for another courier, send one for this courier (or turn on pickup)",
     } as Record<DeliveryWhy | "pay" | "step" | "steps", string>,
     notSaved: "Not saved: your store can't go live yet. Missing: {list}.",
@@ -66,17 +67,17 @@ export const sellWords = {
     liveNotReady: "متجرك منشور، لكن العملاء لا يستطيعون إتمام الطلب:",
     livePay: "متجرك منشور: أبقِ طريقة دفع واحدة على الأقل مفعّلة.",
     liveDelivery: "متجرك منشور: أبقِ طريقة يستلم بها العملاء طلباتهم (توصيل أو استلام).",
-    shipDefault: "لم تختر طريقة التوصيل بعد، لذلك تُوصَل طلبات متجرك بشحن دكان تلقائيًا.",
+    shipDefault: "لم تختر طريقة التوصيل بعد، لذلك تُوصَل طلبات متجرك بشحن بسطة تلقائيًا.",
     shipDefaultCta: "اختر طريقة التوصيل",
     step: "أكمل خطوة الإعداد {list}",
     steps: "أكمل خطوات الإعداد {list}",
     why: {
       choose: "اختر كيف يستلم العملاء طلباتهم (توصيل أو استلام)",
       courier: "أكمل بيانات مندوبك الخاص (الاسم والجوال والمدن)، أو فعّل الاستلام من المتجر",
-      "proof-none": "التوصيل: أرسل إثباتًا لمندوبك الخاص ليراجعه دكان (أو فعّل الاستلام من المتجر)",
-      "proof-waiting": "التوصيل: إثبات مندوبك الخاص بانتظار مراجعة دكان (أو فعّل الاستلام من المتجر)",
-      "proof-rejected": "التوصيل: لم يقبل دكان إثبات مندوبك. أرسل إثباتًا جديدًا (أو فعّل الاستلام من المتجر)",
-      "proof-other": "التوصيل: الإثبات الذي وافق عليه دكان لمندوب آخر. أرسل إثباتًا لهذا المندوب (أو فعّل الاستلام من المتجر)",
+      "proof-none": "التوصيل: أرسل إثباتًا لمندوبك الخاص لتراجعه بسطة (أو فعّل الاستلام من المتجر)",
+      "proof-waiting": "التوصيل: إثبات مندوبك الخاص بانتظار مراجعة بسطة (أو فعّل الاستلام من المتجر)",
+      "proof-rejected": "التوصيل: لم تقبل بسطة إثبات مندوبك. أرسل إثباتًا جديدًا (أو فعّل الاستلام من المتجر)",
+      "proof-other": "التوصيل: الإثبات الذي وافقت عليه بسطة لمندوب آخر. أرسل إثباتًا لهذا المندوب (أو فعّل الاستلام من المتجر)",
     } as Record<DeliveryWhy, string>,
     short: {
       pay: "طريقة دفع",
@@ -85,8 +86,8 @@ export const sellWords = {
       choose: "التوصيل — اختر التوصيل أو فعّل الاستلام من المتجر",
       courier: "التوصيل — أكمل بيانات مندوبك الخاص، أو فعّل الاستلام من المتجر",
       "proof-none": "التوصيل — أرسل إثباتًا لمندوبك الخاص (أو فعّل الاستلام من المتجر)",
-      "proof-waiting": "التوصيل — إثبات مندوبك الخاص بانتظار مراجعة دكان (أو فعّل الاستلام من المتجر)",
-      "proof-rejected": "التوصيل — لم يقبل دكان إثبات مندوبك، أرسل إثباتًا جديدًا (أو فعّل الاستلام من المتجر)",
+      "proof-waiting": "التوصيل — إثبات مندوبك الخاص بانتظار مراجعة بسطة (أو فعّل الاستلام من المتجر)",
+      "proof-rejected": "التوصيل — لم تقبل بسطة إثبات مندوبك، أرسل إثباتًا جديدًا (أو فعّل الاستلام من المتجر)",
       "proof-other": "التوصيل — الإثبات المقبول لمندوب آخر، أرسل إثباتًا لهذا المندوب (أو فعّل الاستلام من المتجر)",
     } as Record<DeliveryWhy | "pay" | "step" | "steps", string>,
     notSaved: "لم يُحفظ: لا يمكن نشر متجرك بعد. ينقصه: {list}.",
@@ -97,7 +98,7 @@ export const sellWords = {
 };
 
 /** Where each missing thing is fixed: the Delivery options page, its Ways to pay card for a way to pay */
-export const SELL_LINKS: Record<SellNeed, string> = { pay: "/delivery#ways-to-pay", delivery: "/delivery", setup: "/onboarding" };
+export const SELL_LINKS: Record<SellNeed, string> = { pay: "/wallet#wl-methods", delivery: "/delivery", setup: "/onboarding" };
 /** The Delivery page's proof part (his own courier's proofs), where a "proof-..." reason is fixed */
 export const PROOF_LINK = "/delivery#courier-proof";
 
@@ -139,13 +140,22 @@ export const sellPlatformOf = (s: PublicSettingsLike) => ({ pays: storePays(s), 
 /** readyToSell for a setup (the saved one when left out) with Diwan's settings as this page has them */
 export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup()) => readyToSell(setup, sellPlatformOf(s));
 
-/** A store that never chose how it delivers (one from before a choice was asked for) delivers with Dukkan Ship by default
-    while Dukkan Ship serves a city (safeOrder checkoutShipMode): once live, his pages say so and ask him to choose,
+/** A store that never chose how it delivers (one from before a choice was asked for) delivers with Bastah Ship by default
+    while Bastah Ship serves a city (safeOrder checkoutShipMode): once live, his pages say so and ask him to choose,
     rather than "customers can't complete an order" */
 export const shipsByDefault = (s: PublicSettingsLike, setup: SavedSetup | null | undefined) => shipsByDefaultFor(setup, shipCityLists(s));
 
 /** Whether customers can see the store now: its design was saved once and it is not under maintenance */
 export const storeLiveNow = () => storeIsLive() && !loadMaintenance().on;
+
+/** The setup must be finished before the store counts as published (owner, 16 Dec 2026: "I didn't finish the steps, why
+    am I able to see it"): setup steps are left (`missing` from useSellReady, with `proof` so his own courier's step
+    counts as left until a proof is sent) and the store is not really published, i.e. its design is not on Bastah's
+    server (signed in). A store already published there keeps working whatever steps are left (only going live the
+    first time needs them: liveMissing, as the server rules). A design kept only in this browser (no account, "continue
+    without an account") never made anything public. The one rule the account menu's switch and «زيارة المتجر» and the
+    home page's notes follow (StoreStatus.tsx, ProfileMenu.tsx, Dashboard.tsx). */
+export const setupComesFirst = (missing: readonly SellNeed[]): boolean => missing.includes("setup") && !(storeIsLive() && onServer());
 
 /** The store's readiness, read again when the setup changes (this tab or another). `checked`: Diwan's settings came
     from the server, so a warning about them is not a flash of the starting values. `designSaving`: asked by the
@@ -167,7 +177,7 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
     };
   }, []);
   const asked = designSaving && setup ? { ...setup, done: Array.from({ length: SETUP_STEPS }, (_, i) => (i === SETUP_STEPS - 1 ? true : setup.done?.[i] === true)) } : setup;
-  /* `proof`: his own courier counts only once Dukkan approved its proof, as on the server (courierApproved), once the
+  /* `proof`: his own courier counts only once Bastah approved its proof, as on the server (courierApproved), once the
      server said where his proofs stand (proofStatus.ts); asked by the pages that open the store or say what it is
      missing. The Delivery page does not ask: a save of a new courier is sent even before its proof is approved, so the
      server can hand his waiting proofs to it (server/courierProof.ts handOverProofs). */
@@ -183,11 +193,11 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
   return { ...r, why, read: setup !== undefined, checked, shipDefault: setup !== undefined && shipsByDefault(platform, setup) };
 }
 
-/** What a live store is missing, with "delivery" left out when it delivers with Dukkan Ship by default (shipsByDefault:
+/** What a live store is missing, with "delivery" left out when it delivers with Bastah Ship by default (shipsByDefault:
     ShipDefaultNote says so instead), and "setup" left out (only going live needs it) */
 export { liveMissing };
 
-/** A live store that delivers with Dukkan Ship by default: says so, with a link to choose on Delivery options */
+/** A live store that delivers with Bastah Ship by default: says so, with a link to choose on Delivery options */
 export function ShipDefaultNote({ lang, className = "" }: { lang: Lang; className?: string }) {
   const w = sellWords[lang];
   return (

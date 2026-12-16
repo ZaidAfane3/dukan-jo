@@ -40,6 +40,7 @@ import { reportsCopy } from "./reportsContent";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
 import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
+import { IC } from "./walletBits";
 import "./reports.css";
 
 /* the small pieces the home page and Abandoned carts share with Reports live in reportBits.tsx, so those pages load
@@ -175,7 +176,7 @@ function HelpTip({ id, info }: { id?: HelpKey; info?: HelpInfo }) {
         aria-describedby={tipId}
         aria-label={h.title}
         onKeyDown={(e) => e.key === "Escape" && (e.currentTarget as HTMLButtonElement).blur()}
-        className="grid h-5 w-5 place-items-center rounded-full bg-primary/20 text-[11px] font-bold text-primary outline-none transition hover:bg-primary hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
+        className="grid h-5 w-5 place-items-center rounded-full bg-primary/20 text-[11px] font-bold text-primary outline-none transition hover:bg-ink hover:text-onink focus-visible:ring-2 focus-visible:ring-primary"
       >
         ?
       </button>
@@ -243,7 +244,7 @@ const PAY_LOGOS: Record<string, string[]> = { "p-methods": ["/logos/visa.png", "
 
 function PayLogo({ src }: { src: string }) {
   if (src === "cash") {
-    /* Dukkan's own pictogram for cash on delivery, the same one the main page shows */
+    /* Bastah's own pictogram for cash on delivery, the same one the main page shows */
     return (
       <span className="grid h-7 w-10 shrink-0 place-items-center rounded-md bg-white text-primary ring-1 ring-fg/10">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -339,7 +340,7 @@ function GenericReport({
                     <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}><span dir="ltr"><AnimatedNumber value={d.value} decimals={pctDecimals(d.value)} />%</span></p>
                   </div>
                   <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={d.value} aria-valuemin={0} aria-valuemax={100}>
-                    <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${Math.min(d.value * 4, 100)}%` }} />
+                    <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(d.value * 4, 100)}%` }} />
                   </div>
                   <ul className="mt-5 space-y-3 text-sm">
                     {[w.items?.[0], w.items?.[1]].map((label, i) => (
@@ -369,7 +370,7 @@ function GenericReport({
                           </span>
                         </div>
                         <div className="mt-2 h-2 overflow-hidden rounded-full bg-fg/10">
-                          <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${w.kind === "ratelist" ? d.rows[i] : (d.rows[i] / (w.kind === "breakdown" ? total : max)) * 100}%` }} />
+                          <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${w.kind === "ratelist" ? d.rows[i] : (d.rows[i] / (w.kind === "breakdown" ? total : max)) * 100}%` }} />
                         </div>
                       </li>
                     )))}
@@ -386,7 +387,7 @@ function GenericReport({
 
 /* ====================================================================
    A real store's reports: the same pages, worked out from its own
-   orders and products (storeNumbers.ts). What Dukkan does not count
+   orders and products (storeNumbers.ts). What Bastah does not count
    (taxes, payment fees; visits and carts left behind for a store not
    signed in) says so.
    ==================================================================== */
@@ -542,7 +543,7 @@ function Rate({ value, tone, labels, a, b }: { value: number; tone: string; labe
     <div className="flex flex-1 flex-col justify-center">
       <p className={`dk-kpi dk-kpi-lg text-end text-4xl ${tone}`}><span dir="ltr"><AnimatedNumber value={value} decimals={pctDecimals(value)} />%</span></p>
       <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${Math.min(value, 100)}%` }} />
+        <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(value, 100)}%` }} />
       </div>
       <ul className="mt-5 space-y-3 text-sm">
         {[a, b].map((n, i) => (
@@ -576,7 +577,7 @@ function Bars({ rows, logos }: { rows: { label: string; value: number; shown?: s
                 <span dir="ltr" className="shrink-0 text-muted">{row.shown ?? row.value.toLocaleString("en-US")}</span>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-fg/10">
-                <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${(row.value / max) * 100}%` }} />
+                <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${(row.value / max) * 100}%` }} />
               </div>
             </li>
           ),
@@ -587,7 +588,7 @@ function Bars({ rows, logos }: { rows: { label: string; value: number; shown?: s
   );
 }
 
-/** Nothing to show because Dukkan does not count it yet (not a 0, which would look like a fact). */
+/** Nothing to show because Bastah does not count it yet (not a 0, which would look like a fact). */
 function NotTrackedPanel({ note }: { note: string }) {
   const { lang } = usePrefs();
   return (
@@ -606,7 +607,7 @@ function NotTrackedPanel({ note }: { note: string }) {
 
 /* ====================================================================
    Visitors: the people who opened the store at its link, counted by
-   Dukkan's server (server/storeVisits.ts, GET /api/visits) and read
+   Bastah's server (server/storeVisits.ts, GET /api/visits) and read
    again every minute while the page is open.
    ==================================================================== */
 
@@ -628,7 +629,7 @@ const seen = {
     days: "30 days",
     sources: { title: "Where visits came from", desc: "The last 30 days. Where people were just before they opened your store: a link shared on an app, a search, or another website. Links opened straight from WhatsApp often don't say where they came from, so they show as direct." },
     products: { title: "Most viewed products", desc: "The product pages opened most in the last 30 days." },
-    help: { title: "How visitors are counted", desc: "A visitor is one person on one day (one browser on one network). A visit starts when they open your store, and a new one after 30 minutes without opening anything. A page view is each page they open. Your own visits while signed in, Dukkan's staff, search engines and link previews are not counted. Nothing that names a visitor is kept." },
+    help: { title: "How visitors are counted", desc: "A visitor is one person on one day (one browser on one network). A visit starts when they open your store, and a new one after 30 minutes without opening anything. A page view is each page they open. Your own visits while signed in, Bastah's staff, search engines and link previews are not counted. Nothing that names a visitor is kept." },
     updated: "Updated",
     emptyTitle: "No visitors yet",
     emptyHint: "When people open your store, you'll see them here within a minute. Share your store's link on WhatsApp, Instagram or wherever your customers are.",
@@ -657,7 +658,7 @@ const seen = {
     days: "30 يومًا",
     sources: { title: "من أين جاءت الزيارات", desc: "آخر 30 يومًا. أين كان الزوار قبل أن يفتحوا متجرك: رابط في تطبيق، أو بحث، أو موقع آخر. الروابط التي تُفتح من واتساب مباشرة كثيرًا ما لا تذكر مصدرها، فتظهر كزيارات مباشرة." },
     products: { title: "المنتجات الأكثر مشاهدة", desc: "صفحات المنتجات التي فُتحت أكثر في آخر 30 يومًا." },
-    help: { title: "كيف يُحسب الزوار", desc: "الزائر شخص واحد في يوم واحد (متصفح واحد على شبكة واحدة). تبدأ الزيارة حين يفتح متجرك، وتبدأ زيارة جديدة بعد 30 دقيقة دون أن يفتح شيئًا. مشاهدة الصفحة هي كل صفحة يفتحها. لا تُحسب زياراتك أنت وأنت مسجّل الدخول، ولا فريق دكان، ولا محركات البحث ومعاينات الروابط. ولا يُحفظ شيء يدل على هوية الزائر." },
+    help: { title: "كيف يُحسب الزوار", desc: "الزائر شخص واحد في يوم واحد (متصفح واحد على شبكة واحدة). تبدأ الزيارة حين يفتح متجرك، وتبدأ زيارة جديدة بعد 30 دقيقة دون أن يفتح شيئًا. مشاهدة الصفحة هي كل صفحة يفتحها. لا تُحسب زياراتك أنت وأنت مسجّل الدخول، ولا فريق بسطة، ولا محركات البحث ومعاينات الروابط. ولا يُحفظ شيء يدل على هوية الزائر." },
     updated: "آخر تحديث",
     emptyTitle: "لا زوار بعد",
     emptyHint: "حين يفتح الناس متجرك ستراهم هنا خلال دقيقة. شارك رابط متجرك على واتساب أو إنستغرام أو حيث يوجد عملاؤك.",
@@ -836,7 +837,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
               aria-label={`${b.label}: ${b.visitors} ${v.visitors}`}
-              className={`flex-1 rounded-sm transition-all duration-500 ${hover === i ? "bg-deep" : b.visitors ? "bg-primary" : "bg-primary/20"}`}
+              className={`flex-1 rounded-sm transition-all duration-500 ${hover === i ? "bg-deep" : b.visitors ? "bg-brand" : "bg-lavender-tint"}`}
               style={{ height: `${b.visitors ? Math.max((b.visitors / peak) * 100, 8) : 4}%` }}
             />
           ))}
@@ -983,7 +984,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
                   <span
                     key={d.day}
                     title={`${dayName(d.day)}: ${d.orders} · ${money2(d.sales)}`}
-                    className={`flex-1 rounded-sm transition-all duration-500 ${d.orders ? "bg-primary" : "bg-primary/20"}`}
+                    className={`flex-1 rounded-sm transition-all duration-500 ${d.orders ? "bg-brand" : "bg-lavender-tint"}`}
                     style={{ height: `${d.orders ? Math.max((d.orders / peak) * 100, 8) : 4}%` }}
                   />
                 ))}
@@ -1069,7 +1070,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
 /* the page's periods: «7 أيام», «30 يوماً» (chosen first, as in the mock-up), «السنة» (the last 365 days) */
 const PERIOD_KINDS: RangeKind[] = [0, 1, 3];
 
-/* The page's icons, two-tone like every Dukkan icon (the mock-up's ico + TINT): an espresso line over one pale shape */
+/* The page's icons, two-tone like every Bastah icon (the mock-up's ico + TINT): an espresso line over one pale shape */
 const ICON = {
   reports: { d: "M4 9V22M12 2V22M20 16V22", tint: "M10.5 2h3v20h-3Z" },
   trend: { d: "M2 17L8.5 10.5L13.5 15.5L21.4 7.6M16 7H21.5C21.7761 7 22 7.22386 22 7.5V13", tint: "M2 17l6.5-6.5 5 5L21.4 7.6V21H2Z" },
@@ -1154,8 +1155,8 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
           >
             <defs>
               <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="#e67726" stopOpacity=".28" />
-                <stop offset="1" stopColor="#e67726" stopOpacity="0" />
+                <stop offset="0" stopOpacity=".28" style={{ stopColor: "rgb(var(--brand))" }} />
+                <stop offset="1" stopOpacity="0" style={{ stopColor: "rgb(var(--brand))" }} />
               </linearGradient>
             </defs>
             {[0, 1, 2, 3].map((i) => (
@@ -1185,16 +1186,37 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
   );
 }
 
+/* each way's own logo in the legend, as the Wallet shows them (owner, 16 Dec 2026: logos, not the names written);
+   cash has none, so the Wallet's cash note; the name stays for screen readers and on hover */
+const PAY_LOGO: Partial<Record<PayKey, string>> = { cliq: "/logos/cliq.png", card: "/logos/visa.png" };
+function PayMark({ k, name }: { k: PayKey; name: string }) {
+  if (k === "none") return <>{name}</>;
+  return (
+    <span className="rp-paylogo" title={name}>
+      {k === "cash" ? (
+        <svg viewBox="0 0 24 24" fill="none" stroke="rgb(var(--dk-good))" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d={IC.cash.d[0]} />
+        </svg>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- a small fixed logo from public/logos
+        <img src={PAY_LOGO[k]} alt="" />
+      )}
+      <span className="sr-only">{name}</span>
+    </span>
+  );
+}
+
 /* «طرق الدفع»: a ring of the period's orders by how they were paid, the count in its centre, each way's share beside it.
    Orders added by hand with no way saved show as «غير مسجّلة» only when there are some. */
 function Payments({ orders, span, lang }: { orders: CountedOrder[]; span: Span; lang: "ar" | "en" }) {
   const w = reportsCopy[lang];
   const p = paymentsReport(orders, span);
   const parts: { k: PayKey; color: string }[] = [
-    { k: "cash", color: "#e67726" },
-    { k: "cliq", color: "#1b120c" },
-    { k: "card", color: "#f2c9a6" },
-    ...(p.none.count ? [{ k: "none" as PayKey, color: "#d8ccbf" }] : []),
+    /* the brand palette (globals.css): Lavender, Dark, Lavender tint, and Line for the unrecorded ones */
+    { k: "cash", color: "rgb(var(--lavender))" },
+    { k: "cliq", color: "rgb(var(--dark))" },
+    { k: "card", color: "rgb(var(--lavender-tint))" },
+    ...(p.none.count ? [{ k: "none" as PayKey, color: "rgb(var(--divider))" }] : []),
   ];
   const total = parts.reduce((s, x) => s + p[x.k].count, 0);
   let at = 0;
@@ -1223,7 +1245,7 @@ function Payments({ orders, span, lang }: { orders: CountedOrder[]; span: Span; 
           {parts.map(({ k, color }) => (
             <div key={k}>
               <i style={{ background: color }} />
-              {w.pays[k]}
+              <PayMark k={k} name={w.pays[k]} />
               <b dir="ltr">{total ? Math.round((p[k].count / total) * 100) : 0}%</b>
             </div>
           ))}
@@ -1657,7 +1679,7 @@ function SectionReports() {
                     <span dir="ltr" className="text-muted">{ab.top[i]}</span>
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-fg/10">
-                    <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${(ab.top[i] / abTop) * 100}%` }} />
+                    <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${(ab.top[i] / abTop) * 100}%` }} />
                   </div>
                 </li>
               )))}
@@ -1680,7 +1702,7 @@ function SectionReports() {
               <p className="dk-kpi dk-kpi-lg text-4xl text-emerald-600"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
             </div>
             <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={ab.rate} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${Math.min(ab.rate * 4, 100)}%` }} />
+              <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(ab.rate * 4, 100)}%` }} />
             </div>
             <ul className="mt-5 space-y-3 text-sm">
               {[
@@ -1748,7 +1770,7 @@ function SectionReports() {
                   setUpdatedAt(new Date());
                 }}
                 aria-label={rangeText}
-                className="h-11 rounded-xl border border-fg/15 bg-card px-3 text-sm font-medium outline-none focus:border-primary"
+                className="h-11 rounded-xl border border-control bg-card px-3 text-sm font-medium outline-none focus:border-primary"
               >
                 {r.ranges.map((name, i) => (
                   <option key={name} value={i}>{name}</option>

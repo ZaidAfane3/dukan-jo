@@ -21,8 +21,8 @@ const en = {
   turnOn: "Turn the discount on",
   turnedOn: "Discount on",
   turnedOff: "Discount off",
-  /* (no mock-up words: a discount whose kind or option Dukkan switched off for every store, Diwan > Platform settings) */
-  pausedByDukkan: "Paused by Dukkan",
+  /* (no mock-up words: a discount whose kind or option Bastah switched off for every store, Diwan > Platform settings) */
+  pausedByDukkan: "Paused by Bastah",
 
   /* the type window */
   pickTitle: "Select discount type",
@@ -193,7 +193,7 @@ const ar: Words = {
   turnOn: "تشغيل الخصم",
   turnedOn: "شُغّل الخصم",
   turnedOff: "أُوقف الخصم",
-  pausedByDukkan: "أوقفه دكان",
+  pausedByDukkan: "أوقفته بسطة",
 
   pickTitle: "اختر نوع الخصم",
   close: "إغلاق",

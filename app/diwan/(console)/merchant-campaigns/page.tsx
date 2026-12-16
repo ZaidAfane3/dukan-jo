@@ -10,8 +10,9 @@ import {
   UNSUB_REASONS, UNSUB_REASON_WORDS, UNSUB_TEXT_MAX, type MerchantAudience, type UnsubReason, type UnsubText, type MerchantCampaignContent, type MerchantCampaignField, type MerchantCampaignProblem,
 } from "@/components/merchantCampaignRules";
 import { SITE_HOST } from "@/components/siteAddress";
+import { BastahLogo } from "@/components/BastahLogo";
 
-/* Dukkan's own email campaigns to merchants (server/merchantCampaigns.ts): written in English and in Arabic, and each
+/* Bastah's own email campaigns to merchants (server/merchantCampaigns.ts): written in English and in Arabic, and each
    merchant gets one email in one language only (his; Arabic when he never chose), for merchants picked by filters whose
    number is counted live, tried with a test to yourself (in the language the preview shows), then sent in the
    background with its progress here and a stop while it is sending. Ended ones stay under "Sent", where one can be
@@ -300,7 +301,7 @@ function Summary({ c }: { c: Campaign }) {
       {c.status === "sending" && (
         <div className="mt-2.5 max-w-xs" aria-label={t("Progress", "التقدّم")}>
           <div className="h-2 overflow-hidden rounded-full bg-dk-soft">
-            <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${pct}%` }} />
           </div>
           <p className="mt-1 text-xs text-dk-muted tabular-nums">{t(`${f.num(done)} of ${f.num(c.recipients)} done`, `${f.num(done)} من ${f.num(c.recipients)}`)}</p>
         </div>
@@ -459,7 +460,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
     );
   };
 
-  /* the preview: the email's card in one language, as Dukkan's emails look */
+  /* the preview: the email's card in one language, as Bastah's emails look */
   const P = look === "ar";
   const pv = { subject: P ? form.subjectAr : form.subjectEn, heading: P ? form.headingAr : form.headingEn, body: P ? form.bodyAr : form.bodyEn, button: P ? form.buttonLabelAr : form.buttonLabelEn };
   return (
@@ -474,7 +475,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
           <div dir="ltr">
             <label className={label} htmlFor="burl">{t("Button link (optional)", "رابط الزر (اختياري)")}</label>
             <input id="burl" className={field} maxLength={M.buttonUrl} placeholder={`https://${SITE_HOST}/…`} value={form.buttonUrl} onChange={(e) => set("buttonUrl", e.target.value)} />
-            <p className="mt-1 text-xs text-muted">{t(`A page on Dukkan's own address (${SITE_HOST}). The button shows only with its words in both languages.`, `صفحة على عنوان دكان نفسه (${SITE_HOST}). يظهر الزر فقط مع نصه باللغتين.`)}</p>
+            <p className="mt-1 text-xs text-muted">{t(`A page on Bastah's own address (${SITE_HOST}). The button shows only with its words in both languages.`, `صفحة على عنوان بسطة نفسه (${SITE_HOST}). يظهر الزر فقط مع نصه باللغتين.`)}</p>
           </div>
 
           <div className="space-y-3 rounded-xl border border-fg/10 p-4">
@@ -501,7 +502,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
           </div>
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
-          {note && <p role="status" className="text-sm font-semibold text-emerald-700">{note}</p>}
+          {note && <p role="status" className="text-sm font-semibold text-success">{note}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="button" disabled={!!busy} onClick={() => void sendNow()}>{busy === "send" ? t("Sending…", "جارٍ الإرسال…") : t("Send…", "إرسال…")}</Btn>
             <SaveBtn kind="ghost" type="button" state={draftSave.state} disabled={!!busy && busy !== "save"} onClick={() => void saveOnly()}>{t("Save draft", "حفظ المسودة")}</SaveBtn>
@@ -515,23 +516,26 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
             <p className="text-sm font-semibold">{t("Preview", "معاينة")}</p>
             <div className="flex gap-1">
               {(["ar", "en"] as const).map((l) => (
-                <button key={l} type="button" aria-pressed={look === l} onClick={() => setLook(l)} className={`rounded-full px-3 py-1 text-xs font-semibold ${look === l ? "bg-primary text-white" : "ring-1 ring-fg/15"}`}>
+                <button key={l} type="button" aria-pressed={look === l} onClick={() => setLook(l)} className={`rounded-full px-3 py-1 text-xs font-semibold ${look === l ? "bg-ink text-onink" : "ring-1 ring-fg/15"}`}>
                   {l === "ar" ? "العربية" : "English"}
                 </button>
               ))}
             </div>
           </div>
-          <div dir={P ? "rtl" : "ltr"} lang={look} className="rounded-2xl bg-[#f5f5f4] p-4 text-[#1c1917]">
-            <p className="mb-1 truncate text-xs text-[#78716c]">{pv.subject || (P ? "عنوان الرسالة" : "Subject")}</p>
-            <p className="mb-3 text-lg font-extrabold text-[#ea580c]">{P ? "دكان" : "Dukkan"}</p>
-            <div className="rounded-xl border border-[#e7e5e4] bg-white p-4">
+          <div dir={P ? "rtl" : "ltr"} lang={look} className="rounded-2xl bg-page p-4 text-fg">
+            <p className="mb-1 truncate text-xs text-muted">{pv.subject || (P ? "عنوان الرسالة" : "Subject")}</p>
+            {/* the email's header: Bastah's full logo, as server/emailLayout.ts draws it (101×56) */}
+            <div className="mb-3">
+              <BastahLogo height={56} />
+            </div>
+            <div className="rounded-xl border border-silver bg-white p-4">
               {pv.heading && <p className="mb-3 text-base font-bold">{pv.heading}</p>}
               <p className="whitespace-pre-line break-words text-sm leading-relaxed">{pv.body || (P ? "نص الرسالة هنا" : "Your message here")}</p>
-              {pv.button && form.buttonUrl && <span className="mt-3 inline-block rounded-lg bg-[#ea580c] px-4 py-2 text-sm font-bold text-white">{pv.button}</span>}
+              {pv.button && form.buttonUrl && <span className="mt-3 inline-block rounded-lg bg-ink px-4 py-2 text-sm font-bold text-onink">{pv.button}</span>}
             </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-[#78716c]">
-              {P ? "وصلتك هذه الرسالة لأن لديك متجرًا على دكان. لا يُستقبل الرد عليها." : "You got this email because you have a store on Dukkan. Replies to it aren't read."}{" "}
-              <u>{P ? "إيقاف رسائل دكان التسويقية" : "Stop Dukkan's marketing emails"}</u>
+            <p className="mt-3 text-[11px] leading-relaxed text-muted">
+              {P ? "وصلتك هذه الرسالة لأن لديك متجرًا على بسطة. لا يُستقبل الرد عليها." : "You got this email because you have a store on Bastah. Replies to it aren't read."}{" "}
+              <u>{P ? "إيقاف رسائل بسطة التسويقية" : "Stop Bastah's marketing emails"}</u>
             </p>
           </div>
           <p className="mt-2 text-xs text-muted">{t("Each merchant gets one email in one language: his own, or Arabic if he never chose. Both versions are needed to send. The test goes in the language shown here.", "يستلم كل تاجر رسالة واحدة بلغة واحدة: لغته، أو العربية إن لم يختر. النسختان مطلوبتان للإرسال. تُرسل التجربة باللغة المعروضة هنا.")}</p>
@@ -543,7 +547,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
 
 type UnsubData = { text: UnsubText; defaults: UnsubText; stats: { off: number; paused: number; reasons: Record<UnsubReason | "none", number> } };
 
-/** The page the emails' "Stop Dukkan's marketing emails" link opens (app/unsubscribe/dukkan): how many merchants have
+/** The page the emails' "Stop Bastah's marketing emails" link opens (app/unsubscribe/dukkan): how many merchants have
     these emails stopped or paused now and why (counts only, never who), and its message in both languages, which
     can be changed here (an empty one goes back to the default; the change is in the staff log) */
 function UnsubPage() {
@@ -591,8 +595,8 @@ function UnsubPage() {
             <h2 className="font-bold">{t("Who stopped these emails", "من أوقف هذه الرسائل")}</h2>
             <p className="mt-1 text-sm text-muted">
               {t(
-                `Merchants can pause Dukkan's marketing emails for ${MARKETING_PAUSE_DAYS} days or stop them, after typing their account's email. Counts only, never who.`,
-                `يستطيع التاجر إيقاف رسائل دكان التسويقية مؤقتًا لمدة ${MARKETING_PAUSE_DAYS} يومًا أو نهائيًا، بعد كتابة بريد حسابه. أعداد فقط، دون معرفة من هم.`,
+                `Merchants can pause Bastah's marketing emails for ${MARKETING_PAUSE_DAYS} days or stop them, after typing their account's email. Counts only, never who.`,
+                `يستطيع التاجر إيقاف رسائل بسطة التسويقية مؤقتًا لمدة ${MARKETING_PAUSE_DAYS} يومًا أو نهائيًا، بعد كتابة بريد حسابه. أعداد فقط، دون معرفة من هم.`,
               )}
             </p>
             <dl className="mt-4 grid grid-cols-2 gap-3 sm:max-w-sm">
@@ -638,7 +642,7 @@ function UnsubPage() {
                 ))}
               </div>
             )}
-            {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.words}</p>}
+            {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-success" : "text-red-600"}`}>{msg.words}</p>}
             <div className="mt-4">
               <SaveBtn type="button" state={saving.state} disabled={!text} onClick={() => void save()}>{t("Save the message", "حفظ الرسالة")}</SaveBtn>
             </div>

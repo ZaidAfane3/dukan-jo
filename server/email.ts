@@ -2,14 +2,14 @@ import { countTry, forgetTries, limitReached } from "./auth";
 import { emailKey } from "./crypto";
 import { type Email, htmlOf, textOf } from "./emailLayout";
 
-/* Dukkan's emails, sent through Resend (https://resend.com). Two settings in the server's environment turn it on:
+/* Bastah's emails, sent through Resend (https://resend.com). Two settings in the server's environment turn it on:
    - RESEND_API_KEY: an API key from Resend (Sending access is enough);
-   - EMAIL_FROM: who the email is from, on a domain verified in Resend, e.g. "Dukkan <no-reply@mail.afaneh.dev>".
+   - EMAIL_FROM: who the email is from, on a domain verified in Resend, e.g. "Bastah <no-reply@mail.afaneh.dev>".
    Without both, nothing is sent: emailOn() is false and each feature says so (password reset answers "no-sender" in
    production, the console shows the code in development).
 
    Every email has one look, drawn by server/emailLayout.ts (htmlOf, and textOf for the plain-text copy mail apps
-   without HTML show): Dukkan's logo on top, a white card with pieces of the «D» in two corners, the heading, a code
+   without HTML show): Bastah's logo on top, a white card with pieces of the B mark in two corners, the heading, a code
    shown large when there is one, the text, a small details box, one button and a help line, then who sent it and why. The owner's preview of every email is made from the
    same code: node scripts/email-samples.mjs. A store's campaign while Diwan counts opens (server/campaigns.ts) also
    carries one invisible 1×1 picture (`pixel`).
@@ -106,7 +106,7 @@ export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; hour: number; 
   change: { visitorHour: 5, hour: 8, day: 20 },
   twostep: { visitorHour: 5, hour: 8, day: 20 },
   "change-old": { visitorHour: 5, hour: 8, day: 20 },
-  /* asking Dukkan to close the account (app/api/account/close) */
+  /* asking Bastah to close the account (app/api/account/close) */
   close: { visitorHour: 5, hour: 8, day: 20 },
   /* Diwan staff (server/staffSignin.ts): every staff sign-in sends one; a new email in Diwan as "change" */
   "staff-login": { visitorHour: 8, hour: 20, day: 60 },

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { InfoPages } from "@/components/InfoPages";
 
 export const metadata: Metadata = {
-  title: "دكان | الصفحات",
+  title: "بسطة | الصفحات",
   description: "About us, size guide, FAQ and any page you add to your store.",
 };
 

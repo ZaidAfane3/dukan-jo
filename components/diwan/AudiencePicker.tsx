@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { field, useT } from "./ui";
 
-/* "Who sees it" for what Dukkan's team sends merchants (announcements, pop-ups, pages): every store, new stores (the
-   stores that sign up while it is live), or chosen stores. Dukkan has no plans, so there is no audience by plan. A row
+/* "Who sees it" for what Bastah's team sends merchants (announcements, pop-ups, pages): every store, new stores (the
+   stores that sign up while it is live), or chosen stores. Bastah has no plans, so there is no audience by plan. A row
    saved in any other shape (an old audience by plan) reaches no store: it opens here as chosen stores with none chosen,
    never as every store, so saving it can't send it to everyone by mistake. The same rules are checked by the server
    (server/audience.ts) and applied in SQL (server/announce.ts AUDIENCE_HAS). */

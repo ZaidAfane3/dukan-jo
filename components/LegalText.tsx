@@ -7,14 +7,14 @@ import { usePublicSettings } from "./platformPublic";
 import { SITE_DEFAULTS } from "./siteContent";
 import { useSiteLang } from "./useSiteContent";
 
-/* A line of Dukkan's privacy policy or terms (components/LegalPage.tsx), or the sign-up form's "you agree to" line,
+/* A line of Bastah's privacy policy or terms (components/LegalPage.tsx), or the sign-up form's "you agree to" line,
    kept apart from the pages so the sign-up form doesn't load the landing page's sections with it. */
 
 const PAGE_OF: Record<LegalKind, string> = { privacy: "/privacy", terms: "/terms" };
 
 /** One line of the legal text, with its {email}, {number}, {privacy} and {terms} filled in (components/legalContent.ts).
-    The email is Dukkan support's as staff set it in Diwan (Platform settings > Support contact), or the starting one when
-    none is set, since these pages must always give a way to reach Dukkan. `newTab`: the page links open in a new tab
+    The email is Bastah support's as staff set it in Diwan (Platform settings > Support contact), or the starting one when
+    none is set, since these pages must always give a way to reach Bastah. `newTab`: the page links open in a new tab
     (under the sign-up form, so what was typed there stays). */
 export function LegalText({ text, newTab = false }: { text: string; newTab?: boolean }) {
   const lang = useSiteLang();

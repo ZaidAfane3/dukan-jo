@@ -8,12 +8,12 @@ import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./Mercha
 import { serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
 
-/* When Dukkan's team rejects a document the merchant sent (Diwan: Documents), the merchant is told in a pop-up the next
+/* When Bastah's team rejects a document the merchant sent (Diwan: Documents), the merchant is told in a pop-up the next
    time a dashboard page opens: which document, the reason the team wrote, and what to do next (send a new one, or
    contact support). It shows once per rejection: closing it, or pressing either button, marks it read on the server
    (app/api/documents/[id] POST), and a new rejection of the same document shows again. It shares the tab's one pop-up
-   place with Dukkan's other pop-ups (MerchantPopup.tsx) and comes first: Dukkan's pop-up on the same page waits until
-   this one is closed or the answer has none. One of Dukkan's already open is not taken away: this one shows right
+   place with Bastah's other pop-ups (MerchantPopup.tsx) and comes first: Bastah's pop-up on the same page waits until
+   this one is closed or the answer has none. One of Bastah's already open is not taken away: this one shows right
    after it is closed. It never lands on something the merchant has started on the page (MerchantPopup.tsx
    pageIsCalm, watchStarted): then it is told on a later page. Signed in only; never in the platform tour, never on staff pages. */
 
@@ -22,7 +22,7 @@ type Doc = { id: string; kind: string; name: string; status: string; note: strin
 const words = {
   en: {
     title: "A document was not accepted",
-    intro: "Dukkan's team checked a document you sent and couldn't accept it.",
+    intro: "Bastah's team checked a document you sent and couldn't accept it.",
     reason: "The reason our team gave",
     noReason: "No reason was written. Contact support to find out more.",
     resend: "Send a new one",
@@ -32,7 +32,7 @@ const words = {
   },
   ar: {
     title: "لم يُقبل أحد مستنداتك",
-    intro: "راجع فريق دكان مستندًا أرسلته ولم يتمكن من قبوله.",
+    intro: "راجع فريق بسطة مستندًا أرسلته ولم يتمكن من قبوله.",
     reason: "السبب الذي ذكره فريقنا",
     noReason: "لم يُكتب سبب. تواصل مع الدعم لمعرفة المزيد.",
     resend: "أرسل مستندًا جديدًا",
@@ -53,7 +53,7 @@ export function DocumentRejected() {
   /* whether this one holds the tab's pop-up place (read when the page goes away, after the state may have moved on) */
   const holds = useRef({ on: false });
 
-  /* asked once per page view, a moment after the page opens (before Dukkan's other pop-ups, which wait a little longer) */
+  /* asked once per page view, a moment after the page opens (before Bastah's other pop-ups, which wait a little longer) */
   useEffect(() => {
     if (!serverMode() || isStaffPage(window.location.pathname, window.location.search)) return;
     let gone = false;
@@ -61,7 +61,7 @@ export function DocumentRejected() {
     const h = holds.current;
     /* what the merchant starts on this page from its first draw */
     const watch = watchStarted();
-    /* this page goes first until the answer is in: Dukkan's pop-up waits for it */
+    /* this page goes first until the answer is in: Bastah's pop-up waits for it */
     popupSlot.doc = true;
     const none = () => {
       popupSlot.doc = false;
@@ -90,7 +90,7 @@ export function DocumentRejected() {
         setDoc(d);
         return true;
       };
-      /* Dukkan's pop-up open already (it stopped waiting) is not taken away mid-read: this one shows once it is closed */
+      /* Bastah's pop-up open already (it stopped waiting) is not taken away mid-read: this one shows once it is closed */
       if (!show()) stop = onPopupSlot(show);
     }, 700);
     return () => {
@@ -105,7 +105,7 @@ export function DocumentRejected() {
     };
   }, []);
 
-  /* read: marked on the server, the tab's pop-up place is free again, and Dukkan's pop-up waiting behind it shows now */
+  /* read: marked on the server, the tab's pop-up place is free again, and Bastah's pop-up waiting behind it shows now */
   const done = () => {
     if (doc) void merchantCall(`/api/documents/${doc.id}`, "POST", { action: "seen" });
     holds.current.on = false;

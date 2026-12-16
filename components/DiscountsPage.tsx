@@ -14,7 +14,7 @@
    - The free delivery offer the old Free delivery page saved ("seen-freedelivery" { on, min }) shows here as one
      automatic free delivery discount until he changes it: then it becomes a row of the list and the old offer is marked
      `moved` (freeDeliveryStore.ts), never rewritten otherwise.
-   - Dukkan's switches (Diwan > Platform settings > Discounts) hide the kinds and options that are off; the server
+   - Bastah's switches (Diwan > Platform settings > Discounts) hide the kinds and options that are off; the server
      refuses them anyway (discounts.ts discountAllowed).
 
    The shared widgets (the page heading, the gliding pill, the gooey menus, the date picker, the Liquid Glass tick box
@@ -45,31 +45,31 @@ const KEY = "seen-coupons";
 /* every key a change on this page writes, for its undo (storageUndo) */
 const KEYS = [KEY, FD_KEY];
 
-/* The mock-up's colours (redesign/work-in-progress-dashboard-diwan.html :root), in one place so the shared espresso
-   tokens can replace them in one go. PARITY: use the shared espresso colour tokens once build-shared lands. */
+/* The mock-up's colours (redesign/work-in-progress-dashboard-diwan.html :root), in one place so the shared brand
+   tokens can replace them in one go. PARITY: use the shared brand colour tokens once build-shared lands. */
 const tone = {
-  line: "border-[#ebe4da]",
-  /* the mock-up's soft panel (#f6f2ec) is drawn on its white page; this page is the app's cream (#f8f5ef), so the panel
-     keeps the mock-up's step down from the page instead of its colour, or it would vanish */
-  soft: "bg-[#efe8dc]",
-  /* a line inside that panel, the same step down from it as the mock-up's */
-  panelLine: "border-[#e2d8c8]",
-  muted: "text-[#6e5f52]",
-  brandInk: "text-[#8f4512]",
+  line: "border-dk-line",
+  /* the mock-up's soft panel is drawn on its white page; this page is the app's Neutral page colour, so the panel
+     keeps the mock-up's step down from the page (Silver) instead of its colour, or it would vanish */
+  soft: "bg-silver",
+  /* a line inside that panel, the same step down from it as the mock-up's (the spec's Line) */
+  panelLine: "border-divider",
+  muted: "text-dk-muted",
+  brandInk: "text-dk-brand-ink",
   bad: "text-[#c0362c]",
 };
 /* a white field on a soft panel, as the mock-up's .field */
-const field = `w-full rounded-xl border ${tone.line} bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#e67726] focus:shadow-[0_0_0_3px_#e6772633] aria-[invalid=true]:border-[#c0362c]`;
+const field = `w-full rounded-xl border border-control bg-white px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--primary)/.2)] aria-[invalid=true]:border-[#c0362c]`;
 /* the mock-up's pill buttons: black (ink), outlined (ghost), pale red (bad) */
 const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-[9px] text-[13px] font-semibold transition duration-200 active:scale-[.97]";
 const btnInk = `${btn} bg-btn-ink text-white hover:bg-btn-ink-hover`;
-const btnGhost = `${btn} border ${tone.line} bg-white text-[#1b120c] hover:bg-[#f6f2ec]`;
+const btnGhost = `${btn} border ${tone.line} bg-white text-dk-ink hover:bg-dk-soft`;
 const btnBad = `${btn} bg-[#fbe6e4] text-[#c0362c] hover:bg-[#f7d3cf]`;
 /* the mock-up's spring for the windows */
 const spring = "[transition-timing-function:cubic-bezier(.34,1.56,.64,1)]";
 
 /* ---------------- icons ----------------
-   Two-tone, with no tile (owner's icon rule): a #1B120C outline over one pale #FBD9BF shape. Keyline icons
+   Two-tone, with no tile (owner's icon rule): a Dark outline (--icon-line) over one Lavender tint shape (--icon-tint). Keyline icons
    (keyline-icons/stroke, MIT), as the mock-up: products = the tag with a percent, buy X get Y = two tags, the order = the
    orders bag, delivery = the truck (its cab tinted); the page's own = the coupon ticket. */
 type IconDef = { tint: string; d: string; dots?: string };
@@ -101,10 +101,10 @@ const ICONS: Record<DiscountType | "ticket", IconDef> = {
 function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: number }) {
   const i = ICONS[name];
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#1B120C" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-      <path d={i.tint} fill="#FBD9BF" stroke="none" />
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      <path d={i.tint} fill="var(--icon-tint)" stroke="none" />
       <path d={i.d} />
-      {i.dots && <path d={i.dots} fill="#1B120C" stroke="none" />}
+      {i.dots && <path d={i.dots} fill="var(--icon-line)" stroke="none" />}
     </svg>
   );
 }
@@ -359,10 +359,10 @@ function statusOf(c: Coupon): Exclude<Tab, "all"> {
   return when === "soon" ? "sch" : "on";
 }
 const PILL: Record<Exclude<Tab, "all">, string> = {
-  on: "bg-[#e3f2ea] text-[#1f7a4d]",
+  on: "bg-dk-good-tint text-dk-good",
   sch: "bg-[#e4eefa] text-[#1d5fa8]",
   exp: "bg-[#fbe6e4] text-[#c0362c]",
-  off: "bg-[#f6f2ec] text-[#6e5f52]",
+  off: "bg-dk-soft text-dk-muted",
 };
 
 /* The sample coupons an older version could load (s1 to s4): they are not his, so they are dropped */
@@ -507,7 +507,7 @@ export function Discounts() {
     window.scrollTo({ top: 0 });
   };
 
-  /* the kinds Dukkan has on (Diwan > Platform settings > Discounts) */
+  /* the kinds Bastah has on (Diwan > Platform settings > Discounts) */
   const types = (["prod", "bxgy", "order", "ship"] as const).filter((k) => features[k] !== false);
 
   return (
@@ -557,7 +557,7 @@ export function Discounts() {
 function Head({ lang, eyebrow, h1, sub, right }: { lang: Lang; eyebrow: string; h1: [string, string]; sub?: string; right?: React.ReactNode }) {
   return (
     <>
-      <span className={`inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none ${tone.brandInk}`}>
+      <span className={`inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none ${tone.brandInk}`}>
         <Icon name="ticket" size={15} />
         {eyebrow}
       </span>
@@ -565,7 +565,7 @@ function Head({ lang, eyebrow, h1, sub, right }: { lang: Lang; eyebrow: string; 
         <div>
           <h1 className="text-[32px] font-bold leading-[1.2]">
             {h1[0]}
-            <span className={`text-[#e67726] ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),var(--font-sans)]" : "italic [font-family:var(--font-lp-calli),Georgia,serif]"}`}>{h1[1]}</span>
+            <span className={`text-primary ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),var(--font-sans)]" : "italic [font-family:var(--font-lp-calli),Georgia,serif]"}`}>{h1[1]}</span>
           </h1>
           {sub && <p className={`mt-1.5 max-w-[620px] ${tone.muted}`}>{sub}</p>}
         </div>
@@ -609,7 +609,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
           {/* PARITY: use Pill (the gliding pill under the chosen tab) */}
           <div role="tablist" className={`inline-flex flex-wrap gap-0.5 rounded-full ${tone.soft} p-[3px]`}>
             {tabs.map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${tab === k ? "bg-white text-[#1b120c] shadow-[0_1px_2px_rgba(27,18,12,.1)]" : tone.muted}`}>
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${tab === k ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : tone.muted}`}>
                 {w.tabs[k]}
               </button>
             ))}
@@ -641,7 +641,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                     e.preventDefault();
                     onOpen(c);
                   }}
-                  className={`${grid} cursor-pointer border-t ${tone.line} py-[13px] transition-colors hover:bg-[#f6f2ec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e67726]/40`}
+                  className={`${grid} cursor-pointer border-t ${tone.line} py-[13px] transition-colors hover:bg-dk-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40`}
                 >
                   <span className="min-w-0">
                     <b className="block truncate text-sm font-semibold" dir={c.method === "auto" ? undefined : "ltr"}>{name}</b>
@@ -673,7 +673,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                         onToggle(c);
                       }}
                       onKeyDown={(e) => e.stopPropagation()}
-                      className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-300 ${c.active ? "bg-[#1f7a4d]" : "bg-[#ebe4da]"}`}
+                      className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-300 ${c.active ? "bg-ink" : "bg-dk-line"}`}
                     >
                       <span className={`absolute start-[3px] top-[3px] h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ${spring} ${c.active ? "translate-x-4 rtl:-translate-x-4" : ""}`} />
                     </button>
@@ -709,7 +709,7 @@ function Modal({ labelledBy, onClose, children, className = "" }: { labelledBy: 
   }, []);
   return (
     <div className={`dash fixed inset-0 z-[90] grid place-items-center bg-[rgba(14,14,12,.42)] p-5 transition-opacity duration-[250ms] ${on ? "opacity-100" : "opacity-0"}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby={labelledBy} className={`w-[min(560px,100%)] rounded-[28px] bg-white py-2.5 text-[#1b120c] shadow-[0_2px_4px_rgba(27,18,12,.06),0_40px_80px_-24px_rgba(27,18,12,.28)] transition-transform duration-[450ms] ${spring} ${on ? "" : "translate-y-2.5 scale-[.98]"} ${className}`}>
+      <div role="dialog" aria-modal="true" aria-labelledby={labelledBy} className={`w-[min(560px,100%)] rounded-[28px] bg-white py-2.5 text-dk-ink shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)] transition-transform duration-[450ms] ${spring} ${on ? "" : "translate-y-2.5 scale-[.98]"} ${className}`}>
         {children}
       </div>
     </div>
@@ -721,13 +721,13 @@ const CloseX = ({ label, onClick }: { label: string; onClick: () => void }) => (
   </button>
 );
 
-/* «اختر نوع الخصم»: each kind Dukkan has on, with its icon, title, line and an arrow */
+/* «اختر نوع الخصم»: each kind Bastah has on, with its icon, title, line and an arrow */
 function TypePicker({ w, types, next, onPick, onClose }: { w: DiscountWords; types: DiscountType[]; next: boolean; onPick: (t: DiscountType, next?: boolean) => void; onClose: () => void }) {
   const { lang } = usePrefs();
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus(), []);
   const row = (key: string, icon: DiscountType, t: string, d: string, pick: () => void, i: number) => (
-    <button key={key} ref={i === 0 ? first : undefined} type="button" onClick={pick} className={`flex w-full items-center gap-3.5 border-t ${tone.line} px-[22px] py-4 text-start transition-colors duration-200 hover:bg-[#f6f2ec] focus-visible:bg-[#f6f2ec] focus-visible:outline-none`}>
+    <button key={key} ref={i === 0 ? first : undefined} type="button" onClick={pick} className={`flex w-full items-center gap-3.5 border-t ${tone.line} px-[22px] py-4 text-start transition-colors duration-200 hover:bg-dk-soft focus-visible:bg-dk-soft focus-visible:outline-none`}>
       <span className="inline-grid shrink-0 place-items-center">
         <Icon name={icon} size={22} />
       </span>
@@ -778,10 +778,10 @@ function ProductsWindow({ w, products, chosen, onDone, onClose }: { w: DiscountW
           const pic = safeStoredImage(p.images?.[0]);
           const on = sel.includes(p.id);
           return (
-            <label key={p.id} className={`flex cursor-pointer items-center gap-3 border-b ${tone.line} px-[22px] py-3 transition-colors duration-200 hover:bg-white ${on ? "bg-[#e67726]/[.07]" : ""}`}>
+            <label key={p.id} className={`flex cursor-pointer items-center gap-3 border-b ${tone.line} px-[22px] py-3 transition-colors duration-200 hover:bg-white ${on ? "bg-brand/[.07]" : ""}`}>
               {/* PARITY: use GlassCheck */}
-              <input type="checkbox" checked={on} onChange={() => setSel((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]))} className="h-[17px] w-[17px] accent-[#1b120c]" />
-              <span className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-xl bg-[#ebe4da]">
+              <input type="checkbox" checked={on} onChange={() => setSel((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]))} className="h-[17px] w-[17px] accent-dk-ink" />
+              <span className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-xl bg-dk-line">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {pic && <img src={pic} alt="" className="h-full w-full object-cover" />}
               </span>
@@ -837,7 +837,7 @@ function Radio<K extends "buyBy" | "getKind" | "cities" | "min">({ k, v, label, 
   return (
     <>
       <label className="flex cursor-pointer items-start gap-2.5 py-[7px] text-sm">
-        <input type="radio" name={`dz-${k}`} checked={d[k] === v} onChange={() => set(k, v)} className="mt-[3px] accent-[#1b120c]" />
+        <input type="radio" name={`dz-${k}`} checked={d[k] === v} onChange={() => set(k, v)} className="mt-[3px] accent-dk-ink" />
         <span>{label}</span>
       </label>
       {d[k] === v && children && <div className="ms-[26px] pb-2 pt-0.5">{children}</div>}
@@ -849,7 +849,7 @@ function Check({ on, onChange, label, hint, children }: { on: boolean; onChange:
   return (
     <>
       <label className="flex cursor-pointer items-start gap-2.5 py-[7px] text-sm">
-        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-[3px] accent-[#1b120c]" />
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-[3px] accent-dk-ink" />
         <span>
           {label}
           {hint && <small className={`mt-0.5 block text-xs ${tone.muted}`}>{hint}</small>}
@@ -865,7 +865,7 @@ function Money({ k, unit, ph = "0.00", max = 9 }: { k: "buyAmt" | "getVal" | "ca
   return (
     <>
       <div dir="ltr" className="flex items-center">
-        <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 ${tone.line} bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? w.cur}</span>
+        <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 border-control bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? w.cur}</span>
         <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => set(k, typedMoney(e.target.value, 3))} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
       </div>
       <Err k={k} />
@@ -877,7 +877,7 @@ function Count({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" 
   const { d, set, err, w } = useForm();
   return (
     <>
-      <div dir="ltr" className={`flex max-w-[180px] items-center rounded-xl border ${tone.line} bg-white`}>
+      <div dir="ltr" className={`flex max-w-[180px] items-center rounded-xl border border-control bg-white`}>
         <button type="button" aria-label={w.less} onClick={() => set(k, String(Math.max(1, (parseInt(d[k], 10) || 0) - 1)))} className="h-10 w-10 shrink-0 text-[17px]">−</button>
         <input id={`dz-${k}`} inputMode="numeric" maxLength={4} value={d[k]} onChange={(e) => set(k, latin(e.target.value).replace(/\D/g, "").slice(0, 4))} {...invOf(err, k)} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-center text-sm outline-none aria-[invalid=true]:text-[#c0362c]" />
         <button type="button" aria-label={w.more} onClick={() => set(k, String((parseInt(d[k], 10) || 0) + 1))} className="h-10 w-10 shrink-0 text-[17px]">+</button>
@@ -895,7 +895,7 @@ function Chips({ k, items }: { k: "cats" | "cityPicks"; items: [string, string][
         {items.map(([v, label]) => {
           const on = d[k].includes(v);
           return (
-            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => x !== v) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-[#1b120c] transition-colors duration-200 ${on ? "border-[#1b120c] font-semibold shadow-[inset_0_0_0_1px_#1b120c]" : tone.line}`}>
+            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => x !== v) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-dk-ink transition-colors duration-200 ${on ? "border-dk-ink font-semibold shadow-[inset_0_0_0_1px_rgb(var(--dark))]" : tone.line}`}>
               {on ? "✓ " : ""}
               {label}
             </button>
@@ -923,7 +923,7 @@ function Browse({ k }: { k: BrowseKey }) {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {pic && <img src={pic} alt="" className="h-[22px] w-[22px] rounded-full object-cover" />}
                   {p.name}
-                  <button type="button" aria-label={`${w.remove}${p.name}`} onClick={() => set(k, d[k].filter((x) => x !== p.id))} className={`rounded-full px-1 py-0.5 text-[11px] leading-none ${tone.muted} hover:bg-[#ebe4da] hover:text-[#1b120c]`}>✕</button>
+                  <button type="button" aria-label={`${w.remove}${p.name}`} onClick={() => set(k, d[k].filter((x) => x !== p.id))} className={`rounded-full px-1 py-0.5 text-[11px] leading-none ${tone.muted} hover:bg-dk-line hover:text-dk-ink`}>✕</button>
                 </span>
               );
             })}
@@ -981,7 +981,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     if (err[k as string]) setErr((e) => ({ ...e, [k]: undefined }));
   };
   const inv = (k: string) => invOf(err, k);
-  /* a Dukkan switch that is off hides its option, unless this discount already uses it (he can then take it out) */
+  /* a Bastah switch that is off hides its option, unless this discount already uses it (he can then take it out) */
   const shows = (k: DiscountFeature, uses: boolean) => features[k] !== false || uses;
 
   const cats = useMemo(() => [...new Set(products.flatMap((p) => productCategories(p)))], [products]);
@@ -1040,7 +1040,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                 {/* PARITY: use Pill (the gliding pill) */}
                 <div role="radiogroup" className={`mb-0.5 inline-flex flex-wrap gap-0.5 rounded-full bg-white/70 p-[3px]`}>
                   {(["code", "auto"] as const).map((m) => (
-                    <button key={m} type="button" role="radio" aria-checked={d.method === m} onClick={() => set("method", m)} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${d.method === m ? "bg-white text-[#1b120c] shadow-[0_1px_2px_rgba(27,18,12,.1)]" : tone.muted}`}>
+                    <button key={m} type="button" role="radio" aria-checked={d.method === m} onClick={() => set("method", m)} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${d.method === m ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : tone.muted}`}>
                       {w.methods[m]}
                     </button>
                   ))}
@@ -1051,7 +1051,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
               <>
                 <div className={`mb-1.5 flex items-center justify-between ${showAuto ? "mt-3.5" : ""}`}>
                   <label htmlFor="dz-code" className={`text-[12.5px] ${tone.muted}`}>{d.next ? w.prefix : w.code}</label>
-                  <button type="button" onClick={() => set("code", randomCode())} className="text-[12.5px] font-semibold text-[#8f4512] hover:underline">{w.generate}</button>
+                  <button type="button" onClick={() => set("code", randomCode())} className="text-[12.5px] font-semibold text-dk-brand-ink hover:underline">{w.generate}</button>
                 </div>
                 <input id="dz-code" dir="ltr" maxLength={20} autoComplete="off" spellCheck={false} placeholder="RAMADAN20" value={d.code} onChange={(e) => set("code", latin(e.target.value).toUpperCase().replace(/\s+/g, ""))} {...inv("code")} className={field} />
                 <Err k="code" />
@@ -1142,7 +1142,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                   </Check>
                 </>
               )}
-              {/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): the old Free delivery page's note on Dukkan Ship's fee
+              {/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): the old Free delivery page's note on Bastah Ship's fee
                   stays until he answers */}
               <p className={`mt-3 rounded-xl border ${tone.line} bg-white px-4 py-3 text-xs leading-relaxed ${tone.muted}`}>{ship.price > 0 ? FD_NOTE[lang].paid(jod(ship.price, lang)) : FD_NOTE[lang].free}</p>
             </Panel>
@@ -1210,7 +1210,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                     <input id="dz-endT" type="time" dir="ltr" value={d.endT} onChange={(e) => set("endT", e.target.value)} className={field} />
                   </div>
                 </div>
-                <button type="button" onClick={() => setD((x) => ({ ...x, endOn: false, end: "" }))} className="mt-3 text-[12.5px] font-semibold text-[#8f4512] hover:underline">{w.noEnd}</button>
+                <button type="button" onClick={() => setD((x) => ({ ...x, endOn: false, end: "" }))} className="mt-3 text-[12.5px] font-semibold text-dk-brand-ink hover:underline">{w.noEnd}</button>
               </>
             ) : (
               <button
@@ -1219,7 +1219,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                   setD((x) => ({ ...x, endOn: true }));
                   requestAnimationFrame(() => document.getElementById("dz-end")?.focus());
                 }}
-                className={`mt-3 rounded-full border ${tone.line} bg-white px-3.5 py-[7px] text-[12.5px] font-semibold text-[#1b120c]`}
+                className={`mt-3 rounded-full border ${tone.line} bg-white px-3.5 py-[7px] text-[12.5px] font-semibold text-dk-ink`}
               >
                 + {w.setEnd}
               </button>
@@ -1235,7 +1235,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
 
         {/* the summary: the name, the method, the kind and the details, with Save and Cancel (sticky beside the form) */}
         <aside className="min-[1101px]:sticky min-[1101px]:top-[70px]">
-          <div className={`rounded-[28px] border ${tone.line} bg-white px-5 pb-[18px] pt-1.5 shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)]`}>
+          <div className={`rounded-[28px] border ${tone.line} bg-white px-5 pb-[18px] pt-1.5 shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)]`}>
             <section className={`border-b ${tone.line} py-3.5`}>
               <b className="block break-all text-[15px] font-semibold">{d.method === "code" || d.next ? d.code ? <span dir="ltr">{d.code}</span> : defName() : d.title || w.noName}</b>
               <small className={`text-xs ${tone.muted}`}>{d.method === "code" || d.next ? w.methods.code : w.methods.auto}</small>
@@ -1249,7 +1249,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             </section>
             <section className={`border-b ${tone.line} py-3.5`}>
               <h4 className="mb-2 text-[13.5px] font-semibold">{w.details}</h4>
-              <ul className="grid list-disc gap-[5px] ps-[18px] text-[13px] marker:text-[#e67726]">
+              <ul className="grid list-disc gap-[5px] ps-[18px] text-[13px] marker:text-primary">
                 {details(d, w, lang).map((x, i) => (
                   <li key={i}>{x}</li>
                 ))}
@@ -1278,7 +1278,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
 
       {/* PARITY: use toast (the shared toasts) */}
       {toast && (
-        <div role="status" className={`fixed bottom-6 end-6 z-[95] flex min-w-[260px] items-center gap-3 rounded-[18px] border ${tone.line} bg-white px-4 py-3 shadow-[0_2px_4px_rgba(27,18,12,.06),0_40px_80px_-24px_rgba(27,18,12,.28)]`}>
+        <div role="status" className={`fixed bottom-6 end-6 z-[95] flex min-w-[260px] items-center gap-3 rounded-[18px] border ${tone.line} bg-white px-4 py-3 shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]`}>
           <span className="grid h-7 w-7 place-items-center rounded-full bg-[#fbe6e4] text-sm font-bold text-[#c0362c]">!</span>
           <div>
             <b className="text-sm">{toast.title}</b>
@@ -1298,15 +1298,15 @@ function randomCode(length = 8): string {
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
 
-/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): the old Free delivery page's note on Dukkan Ship's fee, word for
+/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): the old Free delivery page's note on Bastah Ship's fee, word for
    word, until he answers */
 const FD_NOTE: Record<Lang, { paid: (fee: string) => string; free: string }> = {
   en: {
-    paid: (fee) => `If you deliver with Dukkan Ship, the delivery fee (${fee}) of each free-delivery order is paid by you: it is deducted from the order amount that is paid out to you. The customer pays nothing for delivery.`,
-    free: "Dukkan Ship is free right now, so a free-delivery order costs you nothing for delivery either.",
+    paid: (fee) => `If you deliver with Bastah Ship, the delivery fee (${fee}) of each free-delivery order is paid by you: it is deducted from the order amount that is paid out to you. The customer pays nothing for delivery.`,
+    free: "Bastah Ship is free right now, so a free-delivery order costs you nothing for delivery either.",
   },
   ar: {
-    paid: (fee) => `إذا كنت توصّل عبر شحن دكان، فإن رسوم التوصيل (${fee}) لكل طلب مشمول بالتوصيل المجاني يتحمّلها المتجر: تُخصم من مبلغ الطلب المستحق لك، ولا يدفع العميل أي رسوم توصيل.`,
-    free: "شحن دكان مجاني حاليًا، لذلك لا يكلّفك الطلب المشمول بالتوصيل المجاني أي رسوم توصيل أيضًا.",
+    paid: (fee) => `إذا كنت توصّل عبر شحن بسطة، فإن رسوم التوصيل (${fee}) لكل طلب مشمول بالتوصيل المجاني يتحمّلها المتجر: تُخصم من مبلغ الطلب المستحق لك، ولا يدفع العميل أي رسوم توصيل.`,
+    free: "شحن بسطة مجاني حاليًا، لذلك لا يكلّفك الطلب المشمول بالتوصيل المجاني أي رسوم توصيل أيضًا.",
   },
 };

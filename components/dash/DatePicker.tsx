@@ -9,7 +9,7 @@
    - a month change slides the title and the day grid 24 px and cross-fades them (460/38/0.7), mirrored in Arabic;
    - the picked day's orange pill glides from the old day to the new one (a shared layout id, same spring), the number
      dips to .9 while pressed, and the popover closes 160 ms later, handing focus back to the field.
-   Dukkan's additions (as the mock-up): Espresso colours, Arabic (right to left, the week starts on Saturday, Jordan's week)
+   Bastah's additions (as the mock-up): Espresso colours, Arabic (right to left, the week starts on Saturday, Jordan's week)
    and English (from Sunday), a range mode for start / end pairs (two months side by side, the band between the days, a
    preview band while choosing the end), and a year / month grid (date of birth). Styles: components/dash/date-picker.css. */
 

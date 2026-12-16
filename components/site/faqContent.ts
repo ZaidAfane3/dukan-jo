@@ -10,8 +10,8 @@ import { bi } from "./words";
 export const FAQ_META = {
   title: bi("FAQ", "الأسئلة الشائعة"),
   description: bi(
-    "Straight answers about Dukkan: cost, Visa, CliQ and cash on delivery payments, payouts, shipping, design, and the company registration in Jordan.",
-    "إجابات مباشرة عن دكان: التكلفة، وطرق الدفع بفيزا وكليك والدفع عند الاستلام، وتحويل المبالغ، والشحن، والتصميم، وتسجيل الشركة في الأردن.",
+    "Straight answers about Bastah: cost, Visa, CliQ and cash on delivery payments, payouts, shipping, design, and the company registration in Jordan.",
+    "إجابات مباشرة عن بسطة: التكلفة، وطرق الدفع بفيزا وكليك والدفع عند الاستلام، وتحويل المبالغ، والشحن، والتصميم، وتسجيل الشركة في الأردن.",
   ),
 };
 
@@ -24,14 +24,14 @@ export const FAQ_WORDS = {
 /** The questions, in order */
 export const FAQ_ITEMS: SiteQuestion[] = [
   {
-    q: bi("What is Dukkan?", "ما هو دكان؟"),
+    q: bi("What is Bastah?", "ما هي بسطة؟"),
     a: bi(
-      "Dukkan is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
-      "دكان منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
+      "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
+      "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
     ),
   },
   {
-    q: bi("How much does it cost to create a store on Dukkan?", "كم تكلفة إنشاء متجر على دكان؟"),
+    q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
     a: bi(
       "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
       "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",
@@ -51,10 +51,10 @@ export const FAQ_ITEMS: SiteQuestion[] = [
   {
     q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
     a: bi(
-      "Dukkan Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
-      "شحن دكان هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
+      "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+      "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
     ),
-    pending: bi("To confirm with Dukkan", "بانتظار التأكيد من دكان"),
+    pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
   },
   {
     q: bi("Do I need technical experience?", "هل أحتاج إلى خبرة تقنية؟"),
@@ -71,21 +71,21 @@ export const FAQ_ITEMS: SiteQuestion[] = [
     ),
   },
   {
-    q: bi("Can I try Dukkan before signing up?", "هل أستطيع تجربة دكان قبل التسجيل؟"),
+    q: bi("Can I try Bastah before signing up?", "هل أستطيع تجربة بسطة قبل التسجيل؟"),
     a: bi(
       "Yes. Open the demo and choose “Continue without an account” to explore a sample dashboard and store with demo data.",
       "نعم. افتح تجربة المنصة واختر «المتابعة بدون حساب» لتتجول في لوحة تحكم ومتجر تجريبيين ببيانات وهمية.",
     ),
   },
   {
-    q: bi("Is Dukkan a registered company?", "هل دكان شركة مسجّلة؟"),
+    q: bi("Is Bastah a registered company?", "هل بسطة شركة مسجّلة؟"),
     a: bi(
-      "Yes. Dukkan is a Jordanian company registered with the Ministry of Industry, Trade and Supply, commercial registration 016703, based in Amman.",
-      "نعم. دكان شركة أردنية مسجّلة لدى وزارة الصناعة والتجارة والتموين، ورقم السجل التجاري 016703، ومقرّها في عمّان.",
+      "Yes. Bastah is a Jordanian company registered with the Ministry of Industry, Trade and Supply, commercial registration 016703, based in Amman.",
+      "نعم. بسطة شركة أردنية مسجّلة لدى وزارة الصناعة والتجارة والتموين، ورقم السجل التجاري 016703، ومقرّها في عمّان.",
     ),
   },
   {
-    q: bi("Which industries is Dukkan for?", "لأي القطاعات يناسب دكان؟"),
+    q: bi("Which industries is Bastah for?", "لأي القطاعات تناسب بسطة؟"),
     a: bi(
       "Fashion, perfumes, jewelry, digital products, electronics, beauty, home goods and more.",
       "الأزياء، والعطور، والمجوهرات، والمنتجات الرقمية، والإلكترونيات، والعناية والتجميل، ومستلزمات المنزل، وغيرها.",

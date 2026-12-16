@@ -340,7 +340,7 @@ const industryIcons: Record<IndustryIcon, React.ReactNode> = {
   home: <><path d="M2 10.8473L10.7072 3.4703C11.4532 2.8383 12.5468 2.8383 13.2928 3.4703L22 10.8473M4 9.1528L4 19C4 20.1046 4.8954 21 6 21L18 21C19.1046 21 20 20.1046 20 19L20 9.1528M9 21L9 18C9 16.3431 10.3431 15 12 15C13.6569 15 15 16.3431 15 18L15 21" /></>,
 };
 
-/** The industries Dukkan's stores sell in, and a dark card for all of them; the cards come in from alternate sides */
+/** The industries Bastah's stores sell in, and a dark card for all of them; the cards come in from alternate sides */
 export function Industries() {
   const { s } = useSite();
   const homeLink = useHomeLink();
@@ -379,7 +379,7 @@ export function Industries() {
 
 /* ---------- the registration ---------- */
 
-/** Reliability (#about): Dukkan is a registered company, with three short facts, and a card with the registration
+/** Reliability (#about): Bastah is a registered company, with three short facts, and a card with the registration
     number and a link to the ministry's register */
 export function Trust() {
   const { s } = useSite();
@@ -608,8 +608,8 @@ const socialIcons: Record<SocialKind, React.ReactNode> = {
   ),
 };
 
-/** The website's footer: the logo, where Dukkan is and how to reach it, then the link columns and the copyright line.
-    Dukkan support's email, phone and WhatsApp are the ones staff set in Diwan (Platform settings > Support contact); an
+/** The website's footer: the logo, where Bastah is and how to reach it, then the link columns and the copyright line.
+    Bastah support's email, phone and WhatsApp are the ones staff set in Diwan (Platform settings > Support contact); an
     empty one is left out, and so is every "Contact" link when there is no email. Like the header, on the other pages it
     is a box of its own (.lp--part) that takes no room. */
 export function Footer() {
@@ -649,7 +649,7 @@ export function Footer() {
         <div className="wrap">
           <div className="ftr__grid">
             <div className="ftr__about">
-              <SiteLogo />
+              <SiteLogo dark />
               {c.tagline && <p>{c.tagline}</p>}
               <p>
                 {lines.map((l, i) => (

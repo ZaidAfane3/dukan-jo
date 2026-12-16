@@ -1,4 +1,4 @@
-/* Makes the phone-sized copies of Dukkan's own pictures (the demo stores' photos in public/demo and the theme screenshots
+/* Makes the phone-sized copies of Bastah's own pictures (the demo stores' photos in public/demo and the theme screenshots
    in public/themes) and writes the list the pages use to offer them (components/pictureSizes.ts). Run it again after
    adding or changing a picture there:  node scripts/picture-sizes.mjs
 
@@ -61,7 +61,7 @@ const body = Object.entries(list)
 fs.writeFileSync(
   path.join(ROOT, "components/pictureSizes.ts"),
   `/* Made by scripts/picture-sizes.mjs: do not edit by hand, run it again after changing a picture in public/demo or
-   public/themes. Each of Dukkan's own pictures with the widths of its WebP copies ("<name>.w<width>.webp" next to it),
+   public/themes. Each of Bastah's own pictures with the widths of its WebP copies ("<name>.w<width>.webp" next to it),
    offered to the browser by components/picture.ts. */
 export const PICTURE_WIDTHS: Readonly<Record<string, readonly number[]>> = {
 ${body}

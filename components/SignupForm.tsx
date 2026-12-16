@@ -141,7 +141,7 @@ function Field({
 }
 
 const inputClass =
-  "h-12 w-full rounded-xl border border-fg/15 bg-card text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "h-12 w-full rounded-xl border border-control bg-card text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 /* a field with a mistake in it */
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
 
@@ -154,7 +154,7 @@ const tr =
     f(content[l].signup, words[l], l);
 type Errors = { name?: Msg; email?: Msg; phone?: Msg; password?: Msg; loginId?: Msg };
 
-export function SignupForm() {
+export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {}) {
   const { lang, t } = usePrefs();
   const c = content[lang].signup;
   const w = words[lang];
@@ -162,12 +162,14 @@ export function SignupForm() {
      the sign-in form when it is done */
   const [forgot, setForgot] = useState(false);
   const [notice, setNotice] = useState<Msg | null>(null);
+  /* «المتابعة باستخدام Google»: shown, not built yet (owner, 16 Dec 2026: "so I don't forget it"; docs/ON-LAUNCH.md) */
+  const [googleSoon, setGoogleSoon] = useState(false);
   /* Until the page has loaded its script, pressing the button (or Enter) would send the form the browser's way: the
      page reloads and everything typed is gone. So the button waits, disabled, until the page is ready. */
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
 
-  const [tab, setTab] = useState<Tab>("create");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
   /* the guest button signs out an account still signed in here, the same way the account menu does */
@@ -316,7 +318,7 @@ export function SignupForm() {
       }
       setBusy(false);
       if (r === "cancel") return;
-      /* the password was right but Dukkan suspended the store: a page of its own says why (logIn kept the reason) */
+      /* the password was right but Bastah suspended the store: a page of its own says why (logIn kept the reason) */
       if (r === "suspended") return router.push(SUSPENDED_PATH);
       if (r !== "ok") {
         /* one message for a wrong email, mobile or password: the server does not say which it was */
@@ -348,7 +350,7 @@ export function SignupForm() {
           saveSetup({
             name: prev?.name ?? "",
             description: prev?.description ?? "",
-            color: prev?.color ?? "#e67726",
+            color: prev?.color ?? "#ae72ff",
             phone: prev?.phone || p.phone,
             slug: prev?.slug ?? "",
             done: prev?.done ?? Array.from({ length: SETUP_STEPS }, () => false),
@@ -443,7 +445,7 @@ export function SignupForm() {
 
         <div data-lang-fade className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
           {tour && (
-            <p className="mb-5 rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep">
+            <p className="mb-5 rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-primary">
               {lang === "ar" ? "سجّل دخولك أو أنشئ حسابًا لتجربة المنصة." : "Log in or create an account to try the platform."}
             </p>
           )}
@@ -540,7 +542,7 @@ export function SignupForm() {
           <form method="post" action="#" onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
             <RequiredNote text={requiredNote[lang]} show={hasErrors(errors)} />
             {notice && tab === "login" && (
-              <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep">
+              <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-primary">
                 {notice(lang)}
               </p>
             )}
@@ -554,7 +556,7 @@ export function SignupForm() {
                   <input id="s-email" type="email" maxLength={254} value={form.email} onChange={set("email")} placeholder={c.emailPh} autoComplete="email" aria-required aria-invalid={!!errors.email} className={`${inputClass} ps-11 ${errors.email ? bad : ""}`} />
                 </Field>
                 <Field label={c.phone} error={er("phone")}>
-                  <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${errors.phone ? "!border-rose-500 focus-within:!ring-rose-500/25" : ""}`}>
+                  <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-control bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${errors.phone ? "!border-rose-500 focus-within:!ring-rose-500/25" : ""}`}>
                     <span className="flex h-full items-center gap-2 border-e border-fg/15 bg-soft/60 px-3 font-semibold"><FlagJO />+962</span>
                     <input
                       id="s-phone"
@@ -611,11 +613,11 @@ export function SignupForm() {
               type="submit"
               disabled={!ready || busy || (tab === "login" && !loginValid)}
               aria-disabled={!ready || undefined}
-              className={`h-12 w-full rounded-xl bg-ink text-sm font-semibold text-white transition enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-not-allowed disabled:bg-primary/20 disabled:text-muted ${ready ? "" : "!cursor-wait"}`}
+              className={`h-12 w-full rounded-xl bg-ink text-sm font-semibold text-onink transition enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-not-allowed disabled:bg-primary/20 disabled:text-muted ${ready ? "" : "!cursor-wait"}`}
             >
               {!ready ? w.loading : tab === "create" ? c.register : c.loginBtn}
             </button>
-            {/* what creating an account agrees to, with Dukkan's own terms and privacy policy (each opens in a new tab, so
+            {/* what creating an account agrees to, with Bastah's own terms and privacy policy (each opens in a new tab, so
                 what was typed here stays) */}
             {tab === "create" && (
               <p className="text-center text-xs leading-relaxed text-muted">
@@ -636,6 +638,21 @@ export function SignupForm() {
           </div>
           <button
             type="button"
+            onClick={() => setGoogleSoon(true)}
+            className="mt-6 flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-control bg-card text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-soft"
+          >
+            {/* Google's "G", as its sign-in branding asks */}
+            <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden>
+              <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+              <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+              <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+              <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+            </svg>
+            {c.google}
+          </button>
+          {googleSoon && <p role="status" className="mt-2 text-center text-xs font-semibold text-primary">{c.googleSoon}</p>}
+          <button
+            type="button"
             onClick={() =>
               out.start(() => {
                 try {
@@ -649,7 +666,7 @@ export function SignupForm() {
                 router.push(tour ? "/demo" : "/onboarding");
               })
             }
-            className="mt-6 h-12 w-full rounded-xl border border-fg/20 text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-soft"
+            className="mt-3 h-12 w-full rounded-xl border border-fg/20 text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-soft"
           >
             {c.guest}
           </button>

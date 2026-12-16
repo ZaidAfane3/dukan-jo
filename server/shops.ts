@@ -49,7 +49,7 @@ const parse = (v: string | undefined): unknown => {
 };
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 /* The theme in use: seen-themes.active, or for a design he saved from a theme ("mine-..."), the theme it came from. Only an
-   id from a fixed shape is kept (it is shown in Diwan and counted); anything else counts as Dukkan's default design. */
+   id from a fixed shape is kept (it is shown in Diwan and counted); anything else counts as Bastah's default design. */
 function themeOf(v: unknown): string {
   if (!isObj(v) || typeof v.active !== "string") return "dukkan";
   const custom = Array.isArray(v.custom) ? v.custom.find((c): c is Record<string, unknown> => isObj(c) && c.id === v.active) : undefined;
@@ -149,7 +149,7 @@ export async function syncShop(
     k.first_at,
     k.theme_id,
     k.first_product,
-    /* the ways to pay he chose, for Diwan's store page (null: never chosen, every way Dukkan has on) */
+    /* the ways to pay he chose, for Diwan's store page (null: never chosen, every way Bastah has on) */
     setup?.pays ? setup.pays.join(",") : null,
     SHOP_COUNTS_VERSION,
     /* its own courier's name and whether customers may pick up, for Diwan's store page (its delivery way) */
@@ -273,7 +273,7 @@ export async function slugTaken(slug: string, accountId: string | number | null)
    one), older accounts get their name's fingerprints, and rows counted by an older rule are counted again. They run once
    when the server starts (instrumentation.ts), not inside staff requests: Diwan's pages still call prepareShops, which
    costs nothing once they are done, and runs them (once, shared) only when the start-up run has not finished or failed
-   (the database was not reachable yet). Dukkan has no plans and no free trial, so nothing about a subscription is made
+   (the database was not reachable yet). Bastah has no plans and no free trial, so nothing about a subscription is made
    here. */
 /* kept on the process, not this module: the start-up code and the routes are bundled apart, each with its own copy */
 const prep = ((globalThis as { __dukkanShopsPrep?: { done: boolean; running: Promise<void> | null } }).__dukkanShopsPrep ??= { done: false, running: null });
@@ -322,8 +322,8 @@ export function touchShop(accountId: string | number): void {
 
 /* ---------------- what Diwan shows ---------------- */
 
-/** A shop's status for Diwan. Dukkan has no plans and no free trial, so it says nothing about paying: suspended (by
-    Dukkan) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
+/** A shop's status for Diwan. Bastah has no plans and no free trial, so it says nothing about paying: suspended (by
+    Bastah) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
     merchant closed the store for a while), else open */
 export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
 
@@ -351,9 +351,9 @@ export const SALES_SQL = `(s.total_sales + so.sales)::numeric(14, 3)`;
     from his own preview: countShop), which the server cannot check. Platform figures go by the store page's only. */
 export const STORE_PAGE_SQL = `so.n AS store_orders, so.sales::numeric(14, 3) AS store_sales, s.order_count AS hand_orders, s.total_sales AS hand_sales`;
 
-/** A shop that delivers with Dukkan Ship: it chose it, or it is live (published) with no delivery choice saved, a store
-    from before one was asked for, which delivers with Dukkan Ship by default (safeOrder checkoutShipMode). Diwan's
-    Dukkan Ship list and count go by this, and the store page says "default, not chosen" for the second. */
+/** A shop that delivers with Bastah Ship: it chose it, or it is live (published) with no delivery choice saved, a store
+    from before one was asked for, which delivers with Bastah Ship by default (safeOrder checkoutShipMode). Diwan's
+    Bastah Ship list and count go by this, and the store page says "default, not chosen" for the second. */
 export const SHIP_SQL = (s = "s") => `(${s}.ship_mode = 'seen' OR (${s}.ship_mode = '' AND ${s}.published))`;
 
 /* ---------------- the shop list (Diwan's Shops page and its CSV) ---------------- */
@@ -416,7 +416,7 @@ export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_nu
   (${STATUS_SQL}) AS status, s.setup_done, s.published, (s.opened_at IS NOT NULL) AS opened, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
   s.last_seen_at, s.created_at,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
-     store's name when it is a theme made in Diwan (Dukkan's built-in ones are named by the page) */
+     store's name when it is a theme made in Diwan (Bastah's built-in ones are named by the page) */
   s.theme_id, (SELECT ct.name FROM catalog_themes ct WHERE ct.id = s.theme_id) AS theme_name`;
 /** The same with the owner's email and mobile, for the password-protected CSV export only */
 export const SHOP_EXPORT_COLUMNS = `${SHOP_LIST_COLUMNS}, a.email, a.phone`;

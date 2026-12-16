@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
    decides what is counted and keeps nothing that names the visitor.
 
    Not counted: requests from other sites (the same origin check as the other routes), programs (search engines, link
-   previews, scripts), prefetches, Dukkan's staff (a Diwan cookie in the browser), the store's own merchant signed in
+   previews, scripts), prefetches, Bastah's staff (a Diwan cookie in the browser), the store's own merchant signed in
    on this browser, a store that is not open, a body over a few hundred characters, and more than a person could open
    (per visitor and per store). Whatever happens the answer is the same quick, empty 204: the page never waits for it
    and learns nothing from it. */

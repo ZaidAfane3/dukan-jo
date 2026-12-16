@@ -2,7 +2,7 @@
    and his support tickets.
 
    Today these records live in his browser, where anyone can change them, so every page reads them back through
-   these functions: a missing or wrong field becomes a safe empty value instead of breaking the page. Once Dukkan has
+   these functions: a missing or wrong field becomes a safe empty value instead of breaking the page. Once Bastah has
    a backend, the server must run the same functions on every request before it saves anything. No React and no
    browser APIs in this file, so the server can import it as it is. */
 
@@ -24,7 +24,7 @@ export const ACCOUNT_LIMITS = {
   subject: 80,
   message: 1000,
   tickets: 200,
-  /* their own delivery fee per order, in JOD (the same cap as Dukkan Ship's price in Diwan) */
+  /* their own delivery fee per order, in JOD (the same cap as Bastah Ship's price in Diwan) */
   shipFee: 100,
 };
 
@@ -80,7 +80,7 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
   return {
     name: cleanLine(s.name, ACCOUNT_LIMITS.storeName),
     description: cleanLines(s.description, ACCOUNT_LIMITS.description),
-    color: safeColor(s.color, "#e67726"),
+    color: safeColor(s.color, "#ae72ff"),
     phone: savedPhone(s.phone),
     /* left out until the setup step was answered (then "" means no WhatsApp) */
     ...(typeof s.whatsapp === "string" ? { whatsapp: savedPhone(s.whatsapp) } : {}),
@@ -117,16 +117,16 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
           ...(sh.mode !== "seen" && cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee) !== "" ? { fee: Number(cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee)) } : {}),
           /* his own courier's cities: only names on the list; none left means every city (the key is left out) */
           ...(sh.mode !== "seen" && savedCities(sh.cities).length ? { cities: savedCities(sh.cities) } : {}),
-          /* the faster Dukkan Ship speeds he offers: only with Dukkan Ship, known ones only; none: standard only */
+          /* the faster Bastah Ship speeds he offers: only with Bastah Ship, known ones only; none: standard only */
           ...(sh.mode === "seen" && savedSpeeds(sh.speeds).length ? { speeds: savedSpeeds(sh.speeds) } : {}),
-          /* the faster speeds his free delivery covers: only with Dukkan Ship, known ones only; left out: Diwan's default */
+          /* the faster speeds his free delivery covers: only with Bastah Ship, known ones only; left out: Diwan's default */
           ...(sh.mode === "seen" && savedFree(sh.free) ? { free: savedFree(sh.free) } : {}),
           /* his own courier's options (each checked: safeOrder savedOwnSpeeds) and the ones his free delivery covers */
           ...(sh.mode !== "seen" && savedOwnSpeeds(sh.options).length ? { options: savedOwnSpeeds(sh.options) } : {}),
           ...(sh.mode !== "seen" && savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) ? { free: savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) } : {}),
         }
       : null,
-    /* the ways to pay he chose: known ways only; left out (an older store) means every way Dukkan has on */
+    /* the ways to pay he chose: known ways only; left out (an older store) means every way Bastah has on */
     ...(savedPays(s.pays) ? { pays: savedPays(s.pays) } : {}),
   };
 }
@@ -134,7 +134,7 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
 /** What to say when the store address is well formed but belongs to the platform (RESERVED_SLUGS in safe.ts). */
 /* also for a link with a rude word in it: the same words, without saying which word */
 /* the mock-up's words (Store link page, 6 Dec 2026), the same in the store setup */
-export const reservedSlugError = { en: "This link is reserved by Dukkan, you can’t take it. Try another name.", ar: "هذا الرابط محجوز لدكان، لا يمكنك أخذه. جرّب اسمًا آخر." };
+export const reservedSlugError = { en: "This link is reserved by Bastah, you can’t take it. Try another name.", ar: "هذا الرابط محجوز لبسطة، لا يمكنك أخذه. جرّب اسمًا آخر." };
 
 /* ---------------- support tickets ---------------- */
 

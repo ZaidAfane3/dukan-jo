@@ -7,7 +7,7 @@ import { NEXT_COURIER } from "./courierProof";
 import { db } from "./db";
 import { stripMetadata, stripPdf } from "./mediaBytes";
 
-/* Papers a merchant sends for Dukkan's staff to check (for now, proof for the merchant's own delivery partner). The
+/* Papers a merchant sends for Bastah's staff to check (for now, proof for the merchant's own delivery partner). The
    merchant routes (app/api/documents) and Diwan's routes (app/api/diwan/documents) share what is here. A file is kept in
    the documents row itself, encrypted (server/crypto.ts sealBytes), and is only ever served back through a route that
    checks who is asking: the merchant who sent it, or staff with the documents permission. */
@@ -103,9 +103,9 @@ export function merchantDocument(r: Record<string, any>) {
   };
 }
 
-/** Sends one stored file. Pictures open in the browser; a PDF is always downloaded rather than opened inside Dukkan's
+/** Sends one stored file. Pictures open in the browser; a PDF is always downloaded rather than opened inside Bastah's
     own address (a PDF can carry scripts and links). Never sniffed as another type, never cached by shared caches, and
-    sandboxed so nothing in it can run as Dukkan's page. */
+    sandboxed so nothing in it can run as Bastah's page. */
 export function fileResponse(row: { data: Buffer | null; mime: string | null; name: string } | undefined): NextResponse {
   if (!row || !row.data || !row.mime || !Object.values(MIME).includes(row.mime)) return answer({ result: "none" }, 404);
   const bytes = openBytes(row.data);
@@ -145,7 +145,7 @@ async function purgeRemovedFiles(): Promise<void> {
     .catch(() => {});
 }
 
-/** Wraps a merchant documents route. Signed in, and for changes: from Dukkan's own pages and not a suspended store (the
+/** Wraps a merchant documents route. Signed in, and for changes: from Bastah's own pages and not a suspended store (the
     same refusals as saving the store, app/api/store). Database errors become a 503. */
 export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */

@@ -52,7 +52,7 @@ const words = {
 };
 
 /* the burst's pieces: where each flies to (an angle around the badge), how far, its colour and its shape */
-const COLORS = ["#E67726", "#FBD9BF", "#F8F5EF", "#E67726", "#F0964F", "#FBD9BF"];
+const COLORS = ["rgb(var(--lavender))", "rgb(var(--lavender-tint))", "rgb(var(--neutral))", "rgb(var(--lavender))", "rgb(var(--lavender-hover))", "rgb(var(--lavender-tint))"];
 const PIECES = Array.from({ length: 18 }, (_, i) => {
   const angle = (i / 18) * Math.PI * 2 + (i % 2 ? 0.17 : -0.11);
   const far = 62 + (i % 3) * 18;
@@ -149,9 +149,9 @@ export function StoreOpenedGreeting() {
 export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Shown & { lang: Lang; onClose: () => void }) {
   const w = words[lang];
   const url = storeUrl(slug);
-  /* the ways his customers can pay now: the ones he chose that Dukkan has on (as his checkout offers them) */
+  /* the ways his customers can pay now: the ones he chose that Bastah has on (as his checkout offers them) */
   const pays = orderPays(storePays(usePublicSettings()), chosen) as StorePay[];
-  /* the tab's one pop-up place (MerchantPopup.tsx): Dukkan's pop-ups wait until this one is closed */
+  /* the tab's one pop-up place (MerchantPopup.tsx): Bastah's pop-ups wait until this one is closed */
   useEffect(() => {
     const took = !popupSlot.open;
     if (took) popupSlot.open = true;
@@ -161,7 +161,7 @@ export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Sh
       popupSlotChanged();
     };
   }, []);
-  const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white";
+  const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-ink hover:text-onink";
   return (
     <DashModal
       title={w.title}
@@ -171,7 +171,7 @@ export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Sh
       className="so-wow"
       footer={
         <>
-          <a href={href} target="_blank" rel="noopener noreferrer" data-autofocus className="inline-flex h-11 items-center rounded-xl bg-btn-ink px-6 text-sm font-semibold text-[#f8f5ef] transition hover:bg-btn-ink-hover">
+          <a href={href} target="_blank" rel="noopener noreferrer" data-autofocus className="inline-flex h-11 items-center rounded-xl bg-btn-ink px-6 text-sm font-semibold text-white transition hover:bg-btn-ink-hover">
             {w.open}
           </a>
           <ShareMenu url={url} title={name || w.title} lang={lang} fileName={`${slug}-qr`} label={w.share} align="start" className={ghost} />
@@ -189,10 +189,10 @@ export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Sh
             />
           ))}
         </span>
-        {/* the open shop, two-tone (#1B120C line, #FBD9BF shape) on a white badge, with a ring that pulses out once */}
-        <span aria-hidden className="so-badge relative grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-[#1b120c] shadow-[0_8px_24px_-10px_rgba(230,119,38,.55)] ring-1 ring-primary/25">
+        {/* the open shop, two-tone (--icon-line line, --icon-tint shape) on a white badge, with a ring that pulses out once */}
+        <span aria-hidden className="so-badge relative grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-[color:var(--icon-line)] shadow-[0_8px_24px_-10px_rgb(var(--brand)/.55)] ring-1 ring-primary/25">
           <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path fill="#fbd9bf" stroke="none" d="M4.5 10.5h15V20h-15Z" />
+            <path fill="var(--icon-tint)" stroke="none" d="M4.5 10.5h15V20h-15Z" />
             <path d="M3 9l1.5-5h15L21 9" />
             <path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9Z" />
             <path d="M4.5 13v7h15v-7" />

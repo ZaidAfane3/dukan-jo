@@ -8,7 +8,7 @@ import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/* The «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" pop-up (components/HeardAbout.tsx), asked once per account
+/* The «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" pop-up (components/HeardAbout.tsx), asked once per account
    (owner, 15 Dec 2026). The account keeps the answer (accounts.heard_about, server/schema.ts); Diwan's switch and list of
    choices is the platform setting heard_about.
 

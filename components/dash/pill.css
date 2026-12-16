@@ -6,7 +6,7 @@
 .dk-pill { position: relative; isolation: isolate; align-items: center; -webkit-user-select: none; user-select: none; }
 .dk-pill-it { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; cursor: pointer; white-space: nowrap; transition: color 150ms cubic-bezier(.4, 0, .2, 1); }
 .dk-pill-it:disabled { opacity: .45; cursor: default; }
-.dk-pill-it:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-pill-it:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 /* the words sit above the pill */
 .dk-pill-it > .dk-pill-tx { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; }
 /* the gliding pill: behind the words, above every option's own face */
@@ -22,7 +22,7 @@
 .dk-pill--tabs .dk-pill-it, .dk-pill--segment .dk-pill-it { padding: 5px 13px; border-radius: 999px; font: 500 12.5px/1.55 var(--font-sans), system-ui, sans-serif; color: rgb(var(--dk-muted)); }
 .dk-pill--tabs .dk-pill-it.is-on, .dk-pill--segment .dk-pill-it.is-on { color: rgb(var(--dk-ink)); }
 .dk-pill--tabs .dk-pill-it:not(.is-on):not(:disabled):hover, .dk-pill--segment .dk-pill-it:not(.is-on):not(:disabled):hover { color: rgb(var(--dk-ink)); }
-.dk-pill--tabs .dk-pill-ind, .dk-pill--segment .dk-pill-ind { background: #fff; box-shadow: 0 1px 2px rgba(27, 18, 12, .1); }
+.dk-pill--tabs .dk-pill-ind, .dk-pill--segment .dk-pill-ind { background: #fff; box-shadow: 0 1px 2px rgb(var(--dark) / .1); }
 
 /* chips: each chip keeps its own face on a layer under the pill; the chosen one's face fades as the espresso pill
    arrives (pill-nav.js "pn-chips") */
@@ -36,7 +36,7 @@
 /* the outlined chips (html .chips .chip): white with a line, the line turns orange on hover */
 .dk-pill--chips.dk-pill--outline .dk-pill-it { padding: 5px 12px; font-weight: 500; }
 .dk-pill--chips.dk-pill--outline .dk-pill-it::before { background: #fff; border: 1px solid rgb(var(--dk-line)); }
-.dk-pill--chips.dk-pill--outline .dk-pill-it:not(.is-on):not(:disabled):hover::before { background: #fff; border-color: rgb(var(--brand)); }
+.dk-pill--chips.dk-pill--outline .dk-pill-it:not(.is-on):not(:disabled):hover::before { background: #fff; border-color: rgb(var(--primary)); }
 
 /* the small size */
 .dk-pill--sm.dk-pill--tabs .dk-pill-it, .dk-pill--sm.dk-pill--segment .dk-pill-it { padding: 4px 11px; font-size: 12px; }

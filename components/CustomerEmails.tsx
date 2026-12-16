@@ -13,13 +13,14 @@ import {
   type NoticeLong, type NoticeStep, type NoticeText, type NoticeToken,
 } from "./orderNoticeRules";
 import { usePageTitle } from "./pageTitle";
+import { colourName } from "./safeOrder";
 import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
-   step Dukkan's team has on in Diwan, with its switch (flipped and saved at once) and «تعديل» / "Edit", which opens his
+   step Bastah's team has on in Diwan, with its switch (flipped and saved at once) and «تعديل» / "Edit", which opens his
    own subject and message in Arabic and English.
 
    Under them, what visitors left on the merchant's live store (server/storeSignups.ts, GET /api/store-signups), in two
@@ -28,7 +29,7 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
    - the newsletter block: how many, how many are new, by language and by where they signed up. He writes to them with a
      campaign (Marketing > Campaigns, components/Campaigns.tsx), which reaches them without showing him who they are;
    - "Remind me when it's back" on sold-out products: how many wait, per product and size, and how many were told so
-     far. Once a product is back in stock he presses "Tell them it's back" and Dukkan emails them (POST
+     far. Once a product is back in stock he presses "Tell them it's back" and Bastah emails them (POST
      /api/store-signups/back-in-stock); he may also clear a product's waiting list. Neither shows him who they are.
    Signed out or in the tour there is nothing to read (nothing is saved there): the tour shows the same page, with the
    steps' starting choices and words, and nothing can be switched or saved. */
@@ -37,7 +38,7 @@ type Kind = "newsletter" | "back_in_stock";
 type Stats = { total: number; thisMonth: number; lastWeek: number; byLang: { ar: number; en: number }; bySource: { home: number; page: number; product: number } };
 /* waiting: for a press; sending: in a batch handed to the email service whose answer isn't settled yet (finished on the
    server in a few minutes, never by another press) */
-type Group = { productId: number; product: string; size: string; waiting: number; sending: number; notified: number; lastAt: string | null; notifiedAt: string | null; gone: boolean; ready: boolean };
+type Group = { productId: number; product: string; size: string; /* a colour asked for (server/storeSignups.ts): its names and swatch, and the size without it */ colour?: { ar: string; en: string; hex: string }; sizeShown?: string; waiting: number; sending: number; notified: number; lastAt: string | null; notifiedAt: string | null; gone: boolean; ready: boolean };
 type BackStats = { waiting: number; sending: number; notified: number; products: number; groups: Group[] };
 /* what the last press on one row said */
 type Said = { tone: "ok" | "bad"; text: string };
@@ -53,7 +54,7 @@ const copy = {
       back_in_stock: "Customers who asked to be told when a sold-out product (or size) is back.",
     } as Record<Kind, string>,
     privacy: "To protect your subscribers' privacy, their email addresses aren't shown. You see how many they are, and you reach them with a campaign.",
-    backPrivacy: "To protect your customers' privacy, their email addresses aren't shown. When a product is back in stock, press “Tell them it's back” and Dukkan emails each of them once for you, in the language they used.",
+    backPrivacy: "To protect your customers' privacy, their email addresses aren't shown. When a product is back in stock, press “Tell them it's back” and Bastah emails each of them once for you, in the language they used.",
     stats: { total: "Subscribers", month: "New this month", week: "New in the last 7 days" },
     backStats: { waiting: "Waiting now", products: "Products waited for", notified: "Told so far" },
     byLang: "By language",
@@ -101,7 +102,7 @@ const copy = {
       back_in_stock: "عملاء طلبوا أن يُخبَروا عند توفّر منتج (أو مقاس) نفدت كميته.",
     } as Record<Kind, string>,
     privacy: "حفاظًا على خصوصية المشتركين، لا تظهر عناوين بريدهم. ترى عددهم، وتصل إليهم بحملة تسويقية.",
-    backPrivacy: "حفاظًا على خصوصية عملائك، لا تظهر عناوين بريدهم. عندما يتوفّر المنتج من جديد، اضغط «أخبرهم بتوفّره» ويرسل دكان لكل واحد منهم رسالة واحدة نيابةً عنك، باللغة التي استخدمها.",
+    backPrivacy: "حفاظًا على خصوصية عملائك، لا تظهر عناوين بريدهم. عندما يتوفّر المنتج من جديد، اضغط «أخبرهم بتوفّره» وترسل بسطة لكل واحد منهم رسالة واحدة نيابةً عنك، باللغة التي استخدمها.",
     stats: { total: "المشتركون", month: "جدد هذا الشهر", week: "جدد في آخر 7 أيام" },
     backStats: { waiting: "بانتظار التوفّر الآن", products: "منتجات ينتظرونها", notified: "أُخبروا حتى الآن" },
     byLang: "حسب اللغة",
@@ -221,7 +222,7 @@ export function CustomerEmails() {
     return () => window.clearInterval(t);
   }, [sendingNow, read]);
 
-  /* "Tell them it's back": Dukkan emails them; the page reads the numbers again after */
+  /* "Tell them it's back": Bastah emails them; the page reads the numbers again after */
   const notify = async (g: Group) => {
     const k = keyOf(g);
     if (busy) return;
@@ -295,7 +296,7 @@ export function CustomerEmails() {
           </ul>
         </div>
       </div>
-      <Link href="/marketing/campaigns" className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:bg-deep">
+      <Link href="/marketing/campaigns" className="inline-flex h-11 items-center rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep">
         {c.campaign}
       </Link>
     </div>
@@ -313,7 +314,7 @@ export function CustomerEmails() {
         [c.backStats.products, s.products],
         [c.backStats.notified, s.notified],
       ])}
-      {s.sending > 0 && <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-deep">{c.sendingAll(s.sending)}</p>}
+      {s.sending > 0 && <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-primary">{c.sendingAll(s.sending)}</p>}
       {s.groups.length === 0 ? (
         live && <p className="rounded-xl border border-dashed border-fg/20 px-4 py-6 text-center text-sm text-muted">{c.empty.back_in_stock}</p>
       ) : (
@@ -339,13 +340,22 @@ export function CustomerEmails() {
                 return (
                   <tr key={k} className="border-t border-fg/10">
                     <td className={`${td} font-medium`}><bdi>{g.product || `#${g.productId}`}</bdi></td>
-                    <td className={td}>{g.size ? <bdi>{g.size}</bdi> : <span className="text-muted">{c.allSizes}</span>}</td>
+                    <td className={td}>
+                      {(g.sizeShown ?? g.size) ? <bdi>{g.sizeShown ?? g.size}</bdi> : !g.colour && <span className="text-muted">{c.allSizes}</span>}
+                      {/* a colour: its swatch (the merchant's own colour, so its hex) and its name */}
+                      {g.colour && (
+                        <span className="ms-1.5 inline-flex items-center gap-1 align-middle">
+                          <span aria-hidden className="inline-block h-3 w-3 rounded-full border border-control" style={{ background: g.colour.hex }} />
+                          <bdi>{colourName(g.colour, lang)}</bdi>
+                        </span>
+                      )}
+                    </td>
                     <td className={`${td} font-semibold tabular-nums`}>{num(g.waiting)}</td>
-                    <td className={`${td} tabular-nums ${g.sending ? "font-semibold text-deep" : "text-muted"}`}>{num(g.sending)}</td>
+                    <td className={`${td} tabular-nums ${g.sending ? "font-semibold text-primary" : "text-muted"}`}>{num(g.sending)}</td>
                     <td className={`${td} tabular-nums text-muted`}>{num(g.notified)}</td>
                     <td className={`${td} whitespace-nowrap text-muted`}>{g.lastAt ? dateOf(g.lastAt, lang) : "—"}</td>
                     <td className={td}>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-emerald-600/10 text-emerald-700" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-success-tint text-success" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
                     </td>
                     <td className={`${td} text-end`}>
                       {g.waiting > 0 &&
@@ -362,7 +372,7 @@ export function CustomerEmails() {
                               disabled={!g.ready || !!busy}
                               title={g.ready ? undefined : c.notifyHint}
                               onClick={() => void notify(g)}
-                              className="h-9 rounded-lg bg-primary px-3 text-xs font-semibold text-white transition enabled:hover:bg-deep disabled:cursor-not-allowed disabled:opacity-50"
+                              className="h-9 rounded-lg bg-ink px-3 text-xs font-semibold text-onink transition enabled:hover:bg-deep disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {busy === k ? c.notifying : c.notify}
                             </button>
@@ -371,13 +381,13 @@ export function CustomerEmails() {
                         ))}
                       {/* all of this row's people are in a batch being sent: nothing for a press to do until it settles */}
                       {g.waiting === 0 && g.sending > 0 && (
-                        <button type="button" disabled title={c.sendingNow} className="h-9 cursor-not-allowed rounded-lg bg-primary px-3 text-xs font-semibold text-white opacity-50">
+                        <button type="button" disabled title={c.sendingNow} className="h-9 cursor-not-allowed rounded-lg bg-ink px-3 text-xs font-semibold text-onink opacity-50">
                           {c.notify}
                         </button>
                       )}
                       {!g.ready && g.waiting > 0 && !g.gone && <p className="mt-1 text-xs text-muted">{c.notifyHint}</p>}
-                      {g.sending > 0 && note?.text !== c.sendingNow && <p className="mt-1 text-xs text-deep">{c.sendingNow}</p>}
-                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-emerald-700"}`}>{note.text}</p>}
+                      {g.sending > 0 && note?.text !== c.sendingNow && <p className="mt-1 text-xs text-primary">{c.sendingNow}</p>}
+                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-success"}`}>{note.text}</p>}
                     </td>
                   </tr>
                 );
@@ -395,11 +405,11 @@ export function CustomerEmails() {
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
         {/* PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13); the head drawn here for now */}
         <header className="motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+          <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
             {mailIcon}
             {c.title}
           </span>
-          <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-[#1b120c]">
+          <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-dk-ink">
             {c.head.title}
             <span className={accent(lang)}>{c.head.accent}</span>
           </h1>
@@ -457,18 +467,18 @@ export function CustomerEmails() {
 /* the orange script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
    PARITY: use PageHead, which carries this */
 const accent = (lang: Lang) =>
-  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-[#e67726]" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-[#e67726]";
+  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
 
-/* two-tone icons (#1B120C line, one #FBD9BF shape, no tile): the page's envelope in its chip, a document on each card */
+/* two-tone icons (--icon-line, one --icon-tint shape, no tile): the page's envelope in its chip, a document on each card */
 const mailIcon = (
-  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-    <path d="M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4Z" fill="#FBD9BF" stroke="none" />
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--icon-line)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <path d="M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4Z" fill="var(--icon-tint)" stroke="none" />
     <path d="M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4ZM2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7" />
   </svg>
 );
 const docIcon = (
-  <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="block">
-    <path d="M4 5C4 3.34315 5.34315 2 7 2H17C18.6569 2 20 3.34315 20 5V20L16 22L12 20L8 22L4 20V5Z" fill="#FBD9BF" stroke="none" />
+  <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="var(--icon-line)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="block">
+    <path d="M4 5C4 3.34315 5.34315 2 7 2H17C18.6569 2 20 3.34315 20 5V20L16 22L12 20L8 22L4 20V5Z" fill="var(--icon-tint)" stroke="none" />
     <path d="M8 9H12M8 13H16M4 5C4 3.34315 5.34315 2 7 2H17C18.6569 2 20 3.34315 20 5V20L16 22L12 20L8 22L4 20V5Z" />
   </svg>
 );
@@ -488,7 +498,7 @@ const noticeCopy = {
     loadFail: "The notifications couldn't load. Check your connection and try again.",
     retry: "Try again",
     flipFail: (n: string) => `“${n}” couldn't be changed. Check your connection and try again.`,
-    off: "Dukkan turned this email off for now, so it can't be changed.",
+    off: "Bastah turned this email off for now, so it can't be changed.",
     editor: {
       title: (n: string) => `Edit: ${n}`,
       intro: "Each customer gets this email in the language they ordered in. Leave a box empty to send the starting words.",
@@ -517,7 +527,7 @@ const noticeCopy = {
     loadFail: "تعذّر تحميل الإشعارات. تأكّد من اتصالك وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
     flipFail: (n: string) => `تعذّر تغيير «${n}». تأكّد من اتصالك وحاول مرة أخرى.`,
-    off: "أوقف دكان هذا الإيميل حاليًا، لذلك لا يمكن تغييره.",
+    off: "أوقفت بسطة هذا الإيميل حاليًا، لذلك لا يمكن تغييره.",
     editor: {
       title: (n: string) => `تعديل: ${n}`,
       intro: "يصل هذا الإيميل لكل عميل باللغة التي طلب بها. اترك الخانة فارغة لتُرسل الكلمات المبدئية.",
@@ -553,7 +563,7 @@ const noticesOf = (v: unknown): Notice[] | null =>
 
 /* The five cards in one row (one under the other below 1100px, as the mock-up): the document icon, the step's name,
    «تعديل →» and its switch. A switch saves at once; when the save fails it goes back and the line under the cards says
-   so. A step Dukkan's team has off in Diwan isn't sent by the server, so it has no card. */
+   so. A step Bastah's team has off in Diwan isn't sent by the server, so it has no card. */
 function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
   const c = noticeCopy[lang];
   const [list, setList] = useState<Notice[] | null>(null);
@@ -612,16 +622,16 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
           <article
             key={n.step}
             style={{ animationDelay: `${i * 0.05}s` }}
-            className="rounded-[18px] border border-[#ebe4da] bg-white p-5 transition-[box-shadow,transform] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-[3px] hover:shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)] motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]"
+            className="rounded-[18px] border border-dk-line bg-white p-5 transition-[box-shadow,transform] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-[3px] hover:shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)] motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]"
           >
             {docIcon}
-            <h3 className="mb-2 mt-3 font-bold text-[#1b120c]">{c.names[n.step]}</h3>
+            <h3 className="mb-2 mt-3 font-bold text-dk-ink">{c.names[n.step]}</h3>
             <div className="flex items-center justify-between gap-3">
               {/* the mock-up's link: its underline grows from the reading start and its arrow nudges forward on hover */}
               <button
                 type="button"
                 onClick={() => setEditing(n)}
-                className="group relative inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#c4621c] after:absolute after:inset-x-0 after:-bottom-[3px] after:h-0.5 after:origin-left after:scale-x-0 after:bg-[#e67726] after:transition-transform after:duration-[450ms] after:ease-[cubic-bezier(.22,1,.36,1)] hover:after:scale-x-100 rtl:after:origin-right"
+                className="group relative inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-deep after:absolute after:inset-x-0 after:-bottom-[3px] after:h-0.5 after:origin-left after:scale-x-0 after:bg-brand after:transition-transform after:duration-[450ms] after:ease-[cubic-bezier(.22,1,.36,1)] hover:after:scale-x-100 rtl:after:origin-right"
               >
                 <span>{c.edit}</span>
                 <span aria-hidden className="inline-block transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1">→</span>
@@ -638,7 +648,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
                   className="peer sr-only"
                   aria-label={c.on(c.names[n.step])}
                 />
-                <span aria-hidden className="relative h-[22px] w-[46px] rounded-full bg-[#ebe4da] transition-colors duration-300 peer-checked:bg-[#e67726] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#e67726] peer-checked:[&>span]:translate-x-4 rtl:peer-checked:[&>span]:-translate-x-4">
+                <span aria-hidden className="relative h-[22px] w-[46px] rounded-full bg-dk-line transition-colors duration-300 peer-checked:bg-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-checked:[&>span]:translate-x-4 rtl:peer-checked:[&>span]:-translate-x-4">
                   <span className="absolute start-[2px] top-[2px] h-[18px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)]" />
                 </span>
               </label>
@@ -726,11 +736,11 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     setProblem(e.fail);
   };
 
-  const field = "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  const field = "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
   const bad = "!border-rose-500 focus:!ring-rose-500/25";
   const footer = (
     <>
-      <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:bg-deep ${demoOff}`}>
+      <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`}>
         {e.save}
       </StatefulButton>
       <button type="button" onClick={onClose} className="inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft">{e.cancel}</button>
@@ -752,11 +762,11 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide>
       <div className="space-y-4">
         <p className="text-sm text-muted">{e.intro}</p>
-        {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep">{e.tour}</p>}
+        {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{e.tour}</p>}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-semibold">{e.tokens}</span>
           {(Object.keys(NOTICE_TOKENS) as NoticeToken[]).map((k) => (
-            <button key={k} type="button" disabled={tour} onClick={() => addWord(k)} className={`rounded-full border border-[#ebe4da] bg-white px-3 py-1 text-[12.5px] transition hover:border-[#e67726] ${demoOff}`}>
+            <button key={k} type="button" disabled={tour} onClick={() => addWord(k)} className={`rounded-full border border-dk-line bg-white px-3 py-1 text-[12.5px] transition hover:border-primary ${demoOff}`}>
               {e.token[k]}
             </button>
           ))}

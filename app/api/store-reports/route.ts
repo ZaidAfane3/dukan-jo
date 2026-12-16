@@ -9,7 +9,7 @@ import { audit, ipOf } from "@/server/staff";
 export const dynamic = "force-dynamic";
 
 /* "Report this store", from a store's footer: { slug, reason, body, contact }. Anyone can send one (no account), so it
-   is limited per visitor and must come from Dukkan's own pages. The store link (slug) finds the shop; Dukkan's team
+   is limited per visitor and must come from Bastah's own pages. The store link (slug) finds the shop; Bastah's team
    sees the report in Diwan (Store reports).
 
    A store link that belongs to no shop gets the same "ok" and the report is dropped: there is no shop to attach it

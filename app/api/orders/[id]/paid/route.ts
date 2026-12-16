@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 /* The merchant says the customer paid a card or CliQ store order ("Payment received" on the Orders page):
    POST /api/orders/<id>/paid. No payment is taken online yet, so this is how such an order becomes paid: its stock is
    taken then (server/storeOrders.ts confirmStoreOrderPayment). Only an order of his own shop (any other id answers 404,
-   as one that does not exist); from Dukkan's own pages only (merchantRoute); a store Dukkan suspended changes nothing.
+   as one that does not exist); from Bastah's own pages only (merchantRoute); a store Bastah suspended changes nothing.
    Answers: "ok" (`moved`: the order took its stock now; marked again: "ok", nothing taken twice), 409 "no-stock" with
    `short` (a product no longer has enough stock for it: nothing changed), 400 "invalid" (a cash order, or one cancelled
    or refunded). */

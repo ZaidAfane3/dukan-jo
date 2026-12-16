@@ -13,5 +13,5 @@ export const POPUP_NEXT: Record<PopupStatus, PopupStatus[]> = { draft: ["live"],
 /** A pop-up as a merchant gets it: the template that draws it and what fills its slots */
 export type PopupView = { id: string; template: TemplateId; slots: SlotValues; placement: PopupPlacement };
 
-/** A link that leaves Dukkan opens in a new tab */
+/** A link that leaves Bastah opens in a new tab */
 export const isOutside = (link: string) => /^https:\/\//i.test(link);

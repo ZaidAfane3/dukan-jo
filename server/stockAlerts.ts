@@ -14,7 +14,7 @@ import { notify } from "./notify";
    takes a product from above lowAt straight to 0 sends only "run out": that says all of it.
 
    The stock is taken by store orders only when they are really on (server/storeOrders.ts moveOrderStock: a cash order
-   the merchant confirms, a card or CliQ order whose payment is confirmed, an order Dukkan Ship delivered), and those
+   the merchant confirms, a card or CliQ order whose payment is confirmed, an order Bastah Ship delivered), and those
    are the changes checked here. Stock he types himself on Products, or an order he adds by hand in his dashboard, is
    his own doing and tells him nothing. A product with no limit, or in the bin, never does either. A product in sizes
    counts all its sizes together, as Reports does (one size running out while others are left is not "run out"). */

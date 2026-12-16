@@ -9,7 +9,7 @@ import { legibleOn } from "./footerColors";
    a soft wash in the product's own color, two faint circles and a bag in the middle (a third of the box). It fills whatever
    box it is put in, so the size and the corners come from that box. The tile carries its own ground, so it reads the
    same on a light page and on a dark one, and the bag's color is checked against that ground.
-   Its colors are Dukkan's warm tones only (owner, 14 Dec: orange mixed with cream, espresso and peach, none of the old
+   Its colors are Bastah's warm tones only (owner, 14 Dec: orange mixed with cream, espresso and peach, none of the old
    mint/teal): a product's hue picks one of the six tones below, so the same product keeps the same tone everywhere. The
    flat look (the playful stores, Lamma's pop cards) keeps its colorful pastels. */
 

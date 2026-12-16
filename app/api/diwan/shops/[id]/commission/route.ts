@@ -9,9 +9,9 @@ import { LIMITS, rateBpOf, wholeIn, type CommissionSettings } from "@/components
 
 export const dynamic = "force-dynamic";
 
-/* One store's commission on its Diwan page: its own values (empty: Diwan's default, Settings), its Dukkan Card, what it
-   owes Dukkan (all time), its payment notices and its objections to the commission from the Wallet. PUT changes its own
-   values: the commission, the hours to pay and the grace days. The Dukkan Card thresholds are the same for every store
+/* One store's commission on its Diwan page: its own values (empty: Diwan's default, Settings), its Bastah Card, what it
+   owes Bastah (all time), its payment notices and its objections to the commission from the Wallet. PUT changes its own
+   values: the commission, the hours to pay and the grace days. The Bastah Card thresholds are the same for every store
    (owner, 14 Dec 2026), set only in Diwan's Settings, so a store has none of its own here. */
 
 const FIELDS = ["rateBp", "payHours", "graceDays"] as const;
@@ -41,7 +41,7 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
       [id],
     ),
   ]);
-  /* each case's orders, with Dukkan's count of each (its products after discount and its own rate) beside what the
+  /* each case's orders, with Bastah's count of each (its products after discount and its own rate) beside what the
      merchant says */
   const lines = objections.rows.length
     ? (

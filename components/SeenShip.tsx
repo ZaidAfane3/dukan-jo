@@ -3,13 +3,13 @@
 import { usePrefs } from "./Prefs";
 
 /**
- * The Dukkan Ship mark: a cardboard box that has grown an eye (the Dukkan eye),
+ * The Bastah Ship mark: a cardboard box that has grown an eye (the Bastah eye),
  * a raised eyebrow, little wheels and a trail of speed lines. It is meant
  * to look a bit odd and friendly on purpose.
  */
 export function SeenShipMark({ className = "h-12 w-12" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} role="img" aria-label="Dukkan Ship">
+    <svg viewBox="0 0 64 64" className={className} role="img" aria-label="Bastah Ship">
       <defs>
         <linearGradient id="ssBg" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" style={{ stopColor: "rgb(var(--brand-ink))" }} />
@@ -54,7 +54,7 @@ export function SeenShipMark({ className = "h-12 w-12" }: { className?: string }
   );
 }
 
-/** Mark plus wordmark. In Arabic the brand is دكان, so the name reads "شحن دكان". */
+/** Mark plus wordmark. In Arabic the brand is بسطة, so the name reads "شحن بسطة". */
 export function SeenShipLogo({ className = "" }: { className?: string }) {
   const { lang } = usePrefs();
   return (
@@ -62,11 +62,11 @@ export function SeenShipLogo({ className = "" }: { className?: string }) {
       <SeenShipMark />
       {lang === "ar" ? (
         <span className="text-xl font-extrabold leading-none">
-          شحن <span className="inline-block -rotate-6 text-primary">دكان</span>
+          شحن <span className="inline-block -rotate-6 text-primary">بسطة</span>
         </span>
       ) : (
         <span className="text-xl font-extrabold leading-none tracking-tight">
-          Dukkan<span className="ms-1.5 inline-block -rotate-3 italic text-primary">Ship</span>
+          Bastah<span className="ms-1.5 inline-block -rotate-3 italic text-primary">Ship</span>
         </span>
       )}
     </span>

@@ -12,19 +12,19 @@ import { orderForEmail } from "./orderEmailData";
 import type { StockAlert } from "./stockAlerts";
 
 /* Puts a message in a merchant's bell (the notifications table). The bell shows it in their language from the kind and
-   its params (components/notifications.ts holds the wording). Kinds Dukkan's side sends:
-     ticketReplied   { number, subject }        Dukkan answered a ticket
+   its params (components/notifications.ts holds the wording). Kinds Bastah's side sends:
+     ticketReplied   { number, subject }        Bastah answered a ticket
      ticketStatus    { number, status }         a ticket was resolved or closed
      documentStatus  { name, status, note }     a paper was approved or rejected
      shopSuspended   { reason }                 the store was suspended
      shopReactivated {}                         the store is back
-     paymentReceived { amount, method }         Dukkan marked a payment as received
+     paymentReceived { amount, method }         Bastah marked a payment as received
      orderPlaced     { number, total, name,     a customer placed an order on the store's page (server/storeOrders.ts);
                        pay, fulfil }            how it is paid (cash, card, cliq) and taken (delivery, pickup); older
                                                 notices have neither
-     shipDelivered   { number }                 Dukkan Ship delivered one of the store's orders (server/shipOrders.ts)
-     shipFailed      { number, note }           Dukkan Ship could not deliver it, and why
-     shipCityGone    { city }                   Dukkan Ship no longer picks up from the store's pickup city (Diwan took
+     shipDelivered   { number }                 Bastah Ship delivered one of the store's orders (server/shipOrders.ts)
+     shipFailed      { number, note }           Bastah Ship could not deliver it, and why
+     shipCityGone    { city }                   Bastah Ship no longer picks up from the store's pickup city (Diwan took
                                                 it off the list: app/api/diwan/settings)
      payOff          {}                         Diwan switched off the last way to pay the store had on
      twoStepOff      { by? }                    the merchant's 2-step sign-in was turned off: by Diwan (no `by`,
@@ -36,17 +36,17 @@ import type { StockAlert } from "./stockAlerts";
                                                 even when someone else set it to their own phone
      lowStock        { id, name, left }         an order took a product down to its "warn me at" number or below
      outOfStock      { id, name }               an order took a product's last piece (server/stockAlerts.ts)
-     campaignStopped { subject }                Dukkan's staff stopped one of his marketing campaigns while it was
+     campaignStopped { subject }                Bastah's staff stopped one of his marketing campaigns while it was
                                                 sending (Diwan > Campaigns, server/campaigns.ts)
-     commissionConfirmed { amount }             Dukkan confirmed his commission payment (his Wallet's notice); emailed
+     commissionConfirmed { amount }             Bastah confirmed his commission payment (his Wallet's notice); emailed
                                                 too, always (app/api/diwan/shops/[id]/commission/notices/[nid])
-     commissionRejected  { reason }             Dukkan could not confirm it, and why (the Wallet says it too); emailed
+     commissionRejected  { reason }             Bastah could not confirm it, and why (the Wallet says it too); emailed
                                                 too, always
-     objectionAnswered { case, result }         Dukkan answered his objection to the commission (#case): accepted,
+     objectionAnswered { case, result }         Bastah answered his objection to the commission (#case): accepted,
                                                 partly accepted or turned down (bell only; his Wallet's stub shows each order)
      storeBusy       { max }                    the store took `max` orders in an hour, so new customers are asked to
                                                 try again shortly; at most one an hour, bell only (server/storeBusy.ts)
-   Dukkan has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
+   Bastah has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
    on 2026-11-16, so neither is the old supportViewed kind (the bell still words both for older messages). Announcements are not sent with
    this: they are rows in announcements, shown to whoever they are for. */
 export type NotifyKind =

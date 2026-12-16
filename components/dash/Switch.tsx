@@ -44,7 +44,7 @@ const FLICK = { speed: 0.11, window: 80 };
 const POS = { omega: 15, zeta: 0.7 }, DRAG = { omega: 40, zeta: 1 }, PRESS = { omega: 16, zeta: 0.6 };
 const OPT = { refraction: 26, restRefraction: 6, bevelWidth: 62, rim: 0.55, topRefl: 0.3, inner: 0.1, caustic: 0.08, disp: 0.12, shOp: 0.12, shSoft: 34, shOff: 22 };
 const K = (KH * LENS) / 120;
-const FROST_C = [1, 1, 1], FROST_E = [0.922, 0.902, 0.875]; /* the warm frosted pill: #fff centre, #ebe6df edge */
+const FROST_C = [1, 1, 1], FROST_E = [0.910, 0.894, 0.922]; /* the frosted pill: white centre, Silver (--silver) edge */
 const REST_SH = 0.07; /* the resting pill's own soft shadow (matches the CSS knob) */
 
 type Spring = { x: number; v: number };

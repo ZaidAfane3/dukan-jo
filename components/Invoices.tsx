@@ -28,7 +28,7 @@ import { INVOICE_KEY, InvoiceSheet, loadInvoice, sampleSheet } from "./InvoiceSh
 const undoSaved: Record<Lang, string> = { en: "Invoice settings saved", ar: "حُفظت إعدادات الفاتورة" };
 const card = "grid gap-[18px] rounded-[18px] border border-fg/10 bg-card px-[26px] py-6 max-[620px]:p-[18px]";
 const h2 = "text-[17px] font-bold leading-[1.3]";
-const field = "h-[46px] w-full rounded-xl border border-fg/10 bg-card px-[14px] text-[14px] outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/25";
+const field = "h-[46px] w-full rounded-xl border border-control bg-card px-[14px] text-[14px] outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const label = "mb-[7px] block text-[13px] font-semibold leading-[1.4]";
 const hint = "-mt-[3px] mb-[9px] text-[12px] leading-[1.55] text-muted";
 /* a box of choices, the ones after the first split off by a dashed line */
@@ -44,7 +44,7 @@ function Check({ checked, onChange, text, sub }: { checked: boolean; onChange: (
   return (
     <label className="flex cursor-pointer items-start gap-[11px]">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-[1.6px] border-fg/30 text-transparent transition peer-checked:border-brand peer-checked:bg-brand peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
+      <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-[1.6px] border-control text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
         {tick}
       </span>
       <span className="pt-px text-[13.5px] leading-[1.5]">
@@ -65,7 +65,7 @@ function Seg<T extends string>({ value, options, onChange, label: name, dark }: 
           type="button"
           aria-pressed={value === v}
           onClick={() => onChange(v)}
-          className={`h-[38px] rounded-[10px] px-[14px] text-[13px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${value === v ? (dark ? "bg-fg text-white" : "bg-card text-fg shadow-[0_1px_3px_rgba(27,18,12,.14)]") : "text-muted"}`}
+          className={`h-[38px] rounded-[10px] px-[14px] text-[13px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${value === v ? (dark ? "bg-fg text-white" : "bg-card text-fg shadow-[0_1px_3px_rgb(var(--dark)/.14)]") : "text-muted"}`}
         >
           {t}
         </button>
@@ -97,7 +97,7 @@ function PosPicker({ value, onChange, labels, name }: { value: Pos; onChange: (p
           type="button"
           aria-pressed={value === p}
           onClick={() => onChange(p)}
-          className={`grid justify-items-center gap-1.5 rounded-[14px] border px-1.5 py-2.5 text-[12.5px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${value === p ? "border-brand bg-brand-mist text-fg" : "border-fg/10 bg-card text-muted"}`}
+          className={`grid justify-items-center gap-1.5 rounded-[14px] border px-1.5 py-2.5 text-[12.5px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${value === p ? "border-primary bg-brand-mist text-fg" : "border-fg/10 bg-card text-muted"}`}
         >
           <span dir="ltr" className={`flex h-[22px] w-[34px] rounded-[5px] border border-fg/10 bg-soft p-1 ${at[p]}`}>
             <i className={`h-[9px] w-[9px] rounded-[3px] ${value === p ? "bg-brand" : "bg-fg/35"}`} />
@@ -116,7 +116,7 @@ function FontBox({ title, bold, color, onBold, onColor, c }: { title: string; bo
       <div className="flex flex-wrap items-center gap-2.5">
         <Seg dark label={title} value={bold ? "1" : "0"} options={[["1", c.bold], ["0", c.regular]]} onChange={(v) => onBold(v === "1")} />
         {/* the colour box only: he presses it and slides, no hex code (owner, 9 Dec) */}
-        <input type="color" value={color} onChange={(e) => onColor(e.target.value)} aria-label={`${title} · ${c.colorLabel}`} className="ms-auto h-[38px] w-[38px] cursor-pointer rounded-[10px] border border-fg/10 bg-transparent p-[3px] max-[620px]:ms-0" />
+        <input type="color" value={color} onChange={(e) => onColor(e.target.value)} aria-label={`${title} · ${c.colorLabel}`} className="ms-auto h-[38px] w-[38px] cursor-pointer rounded-[10px] border border-control bg-transparent p-[3px] max-[620px]:ms-0" />
       </div>
     </div>
   );
@@ -124,7 +124,7 @@ function FontBox({ title, bold, color, onBold, onColor, c }: { title: string; bo
 
 function Switch({ on, onChange, name }: { on: boolean; onChange: (v: boolean) => void; name: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={name} onClick={() => onChange(!on)} className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "bg-[#1f7a4d]" : "bg-fg/15"}`}>
+    <button type="button" role="switch" aria-checked={on} aria-label={name} onClick={() => onChange(!on)} className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "bg-ink" : "bg-fg/15"}`}>
       <span className={`absolute top-[3px] h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-all ${on ? "start-[19px]" : "start-[3px]"}`} />
     </button>
   );
@@ -138,7 +138,7 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
   const { lang } = usePrefs();
   const [problem, setProblem] = useState<UploadProblem | null>(null);
   /* a PNG or JPG only (the mock-up's words), read and checked from its bytes and drawn again (its hidden data, such as
-     GPS, is dropped). Then it is kept on Dukkan's server like the store's other pictures (components/media.ts, POST
+     GPS, is dropped). Then it is kept on Bastah's server like the store's other pictures (components/media.ts, POST
      /api/media, the logo's limits and checks) and the settings keep its address; signed out, in the tour, or when it
      can't be sent now, the picture itself is kept and the next save sends it. */
   const take = async (f: File) => {
@@ -258,8 +258,8 @@ export function Invoices() {
         {/* the page's head: its name, the title with its last words in the brand's script, and Restore defaults */}
         <span className="inline-flex items-center gap-2 rounded-full bg-brand-mist px-[14px] py-[7px] text-[12.5px] font-semibold leading-none text-primary">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" fill="#FBD9BF" stroke="none" />
-            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" stroke="#1B120C" />
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" fill="var(--icon-tint)" stroke="none" />
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" stroke="var(--icon-line)" />
           </svg>
           {c.eyebrow}
         </span>
@@ -267,7 +267,7 @@ export function Invoices() {
           <div>
             <h1 className="text-[32px] font-bold leading-[1.2] tracking-[-.01em]">
               {c.headTitle}
-              <span className={`font-bold text-brand ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),serif]" : "italic [font-family:var(--font-elegant-ar),Georgia,serif]"}`}>{c.headAccent}</span>
+              <span className={`font-bold text-primary ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),serif]" : "italic [font-family:var(--font-elegant-ar),Georgia,serif]"}`}>{c.headAccent}</span>
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.headSub}</p>
           </div>
@@ -385,9 +385,9 @@ export function Invoices() {
                           role="radio"
                           aria-checked={on}
                           onClick={() => set("sendStatuses", [k])}
-                          className={`inline-flex h-9 items-center gap-[7px] rounded-full border px-[14px] text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-fg bg-fg text-white" : "border-fg/10 text-fg"}`}
+                          className={`inline-flex h-9 items-center gap-[7px] rounded-full border px-[14px] text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-fg bg-fg text-white" : "border-fg/10 text-fg"}`}
                         >
-                          <i className={`grid h-4 w-4 place-items-center rounded-full border-[1.5px] transition ${on ? "border-brand bg-brand text-white" : "border-fg/30 text-transparent"}`}>{tick}</i>
+                          <i className={`grid h-4 w-4 place-items-center rounded-full border-[1.5px] transition ${on ? "border-ink bg-ink text-onink" : "border-control text-transparent"}`}>{tick}</i>
                           {o.statuses[k]}
                         </button>
                       );
@@ -421,7 +421,7 @@ export function Invoices() {
               <span className="h-2 w-2 rounded-full bg-brand shadow-[0_0_0_4px_rgb(var(--brand)/0.3)]" />
               {c.unsaved}
             </span>
-            <button type="button" onClick={save} className="h-[38px] rounded-full bg-brand px-5 text-[13px] font-semibold text-white transition hover:brightness-105">{c.save}</button>
+            <button type="button" onClick={save} className="h-[38px] rounded-full bg-ink px-5 text-[13px] font-semibold text-onink transition hover:bg-deep">{c.save}</button>
           </div>
         )}
       </main>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { merchantCall, onServer } from "./merchantApi";
 
-/* The signed-in merchant's Dukkan Card in short (GET /api/wallet/card, server/commission.ts): whether CliQ is open to his
+/* The signed-in merchant's Bastah Card in short (GET /api/wallet/card, server/commission.ts): whether CliQ is open to his
    customers (from the Silver card, or kept from before the cards) and the delivered orders still to go. The pages that
    offer CliQ (Delivery.tsx PaysPicker) show it locked until then; the server refuses it at checkout as well. In the tour
    or for a guest nothing is asked (open: null), and the pages show CliQ as before. */

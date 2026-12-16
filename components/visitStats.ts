@@ -1,4 +1,4 @@
-/* Visitors of a merchant's public store (app/[slug]), counted by Dukkan's server (server/storeVisits.ts) and shown on his
+/* Visitors of a merchant's public store (app/[slug]), counted by Bastah's server (server/storeVisits.ts) and shown on his
    dashboard home and the Visitors report. Plain types and the words for where visitors came from, so the server and the
    pages share them (the pages read them with components/storeVisits.ts). */
 

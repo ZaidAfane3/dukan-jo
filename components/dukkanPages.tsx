@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Fragment } from "react";
 
-/* Pages Dukkan's team publishes for merchants (guides, news, rules), read in the merchant dashboard at /from-dukkan.
+/* Pages Bastah's team publishes for merchants (guides, news, rules), read in the merchant dashboard at /from-dukkan.
    Made in Diwan's marketing pages (/diwan/pages). Shared by the server (the rules) and the pages (the limits and how a
    page's text is shown).
 
@@ -9,12 +9,12 @@ import { Fragment } from "react";
    - a blank line starts a new paragraph
    - a line starting with "## " is a heading
    - lines starting with "- " are a list
-   - [words](https://… or /path) is a link (only web addresses and Dukkan's own pages; anything else stays plain text) */
+   - [words](https://… or /path) is a link (only web addresses and Bastah's own pages; anything else stays plain text) */
 
 export * from "./dukkanPageRules";
 
 const LINK = /\[([^\]\n]{1,200})\]\(([^)\s]{1,500})\)/g;
-/** A link a page may have: a web address, or a page of Dukkan itself (/path, never //other-site) */
+/** A link a page may have: a web address, or a page of Bastah itself (/path, never //other-site) */
 export const safeHref = (h: string) => /^https?:\/\/[^\s]+$/i.test(h) || /^\/(?!\/)[^\s]*$/.test(h);
 
 function Inline({ text }: { text: string }) {

@@ -4,7 +4,7 @@ import { storeHome } from "@/components/campaignRules";
 import { jordanMobile } from "@/components/phone";
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
-import { ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
+import { colourIdOf, ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
@@ -14,6 +14,7 @@ import { cartReminderEmail } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 import { catalogOf, findShop, isOpen } from "./storeOrders";
+import { customerLang } from "./storeEnglish";
 
 /* Carts customers leave on a store (table store_carts, server/schema.ts), for Marketing > Abandoned carts.
 
@@ -35,7 +36,7 @@ import { catalogOf, findShop, isOpen } from "./storeOrders";
    carries a link back to the store that fills the basket again (?cart=<id>-<signature>, cartFromLink): the signature is
    a keyed fingerprint of the cart, so a link can't be made up for another cart, and it holds as long as the cart is
    kept. Limits, all here on the server: one reminder a day per cart, at most REMIND_MAX per cart, only for a cart
-   abandoned and not recovered; and per store and per email address across Dukkan, so no store can use reminders to
+   abandoned and not recovered; and per store and per email address across Bastah, so no store can use reminders to
    flood a mailbox. Diwan can switch reminders off for every store (platform setting cart_reminders): then none goes. */
 
 /** A cart with no change for this long counts as abandoned */
@@ -98,9 +99,9 @@ export type CartSaveResult =
 
 /* the same products, sizes and quantities (names, prices and pictures may have changed since). Compared with the basket
    as priced now and as sent: the order just placed may have taken the stock that cut a quantity */
-function sameLines(stored: unknown, items: { id?: unknown; qty?: unknown; size?: unknown }[]): boolean {
-  const fp = (list: { id?: unknown; qty?: unknown; size?: unknown }[]) =>
-    JSON.stringify(list.map((it) => [Number(it.id), Number(it.qty), typeof it.size === "string" ? it.size : ""]).sort());
+function sameLines(stored: unknown, items: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]): boolean {
+  const fp = (list: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]) =>
+    JSON.stringify(list.map((it) => [Number(it.id), Number(it.qty), typeof it.size === "string" ? it.size : "", colourIdOf(it.colour)]).sort());
   return Array.isArray(stored) && stored.length > 0 && fp(stored.filter(isObj)) === fp(items);
 }
 
@@ -123,13 +124,14 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
   /* left out (an older page): the cart keeps the city it has */
   const keepCity = body.city === undefined || body.city === null;
   const city = keepCity ? "" : cleanText(body.city, CITY_MAX).replace(/\s+/g, " ").trim();
-  const lang = body.lang === "en" ? "en" : "ar";
 
   const pool = await db();
   const shop = await findShop(pool, slug);
   if (!shop) return { status: 404, body: { result: "none" } };
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
   const id = shop.account_id;
+  /* the language he shops in (his reminder's), Arabic for a store in Arabic only (server/storeEnglish.ts) */
+  const lang = (await customerLang(pool, id, body.lang)) ?? "ar";
   const kh = keyHash(id, key);
   purgeSometimes(pool);
   const drop = async () => {
@@ -141,10 +143,15 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
 
   /* priced from the store's saved products, as an order is (server/storeOrders.ts): what it sells now, at its prices */
   const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [id]);
-  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined));
-  const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown }[], catalog);
+  /* (with Diwan's product colours off, every product as having none, as the order is priced) */
+  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: (await readSetting("product_colours")).on });
+  const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
   if (!priced.items.length) return drop();
-  const items = priced.items.map((it) => ({ ...it, ...(images.has(it.id) ? { image: images.get(it.id) } : {}) }));
+  /* a colour with its own picture shows it */
+  const items = priced.items.map((it) => {
+    const image = (it.colour ? images.get(`${it.id}|${it.colour.id}`) : undefined) ?? images.get(it.id);
+    return { ...it, ...(image ? { image } : {}) };
+  });
 
   const values = [
     id, kh, email ? seal(email) : null, email ? emailHash(id, email) : null, phone ? seal(phone) : null, phone ? phoneHash(id, phone) : null,
@@ -192,7 +199,7 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
 
 /** The lines of the cart a reminder's link points to (?cart=<id>-<signature>), for the store at `slug` only: what the
     basket is filled with. Nothing about who left it. */
-export async function cartFromLink(slug: unknown, link: unknown): Promise<{ status: 200; body: { result: "ok"; lines: { id: number; qty: number; size?: string }[] } } | { status: 404; body: { result: "none" } } | { status: 409; body: { result: "closed" } }> {
+export async function cartFromLink(slug: unknown, link: unknown): Promise<{ status: 200; body: { result: "ok"; lines: { id: number; qty: number; size?: string; colour?: string }[] } } | { status: 404; body: { result: "none" } } | { status: 409; body: { result: "closed" } }> {
   const m = typeof link === "string" ? LINK.exec(link) : null;
   if (!m) return { status: 404, body: { result: "none" } };
   const pool = await db();
@@ -210,6 +217,8 @@ export async function cartFromLink(slug: unknown, link: unknown): Promise<{ stat
     id: Number(it.id),
     qty: Number(it.qty),
     ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),
+    /* the colour's id: the basket takes it again (priceCart) */
+    ...(colourIdOf(it.colour) ? { colour: colourIdOf(it.colour) } : {}),
   }));
   return { status: 200, body: { result: "ok", lines } };
 }
@@ -430,7 +439,7 @@ export function remindAllState(accountId: string): { run: RemindAllRun; tell: bo
 /** «ذكّر الكل»: a reminder to every open cart of the range (as listStoreCarts) never reminded and remindable now, at most
     REMIND_ALL_MAX, one after another through the same path as one cart's (every limit holds for each). Refused while
     Diwan has cart reminders or «remind all» off, and stopped ("off") when Diwan switches either off during the run.
-    Resend takes only a few requests a second for the whole of Dukkan (sign-in codes and every store's order emails
+    Resend takes only a few requests a second for the whole of Bastah (sign-in codes and every store's order emails
     too), so each reminder waits for its turn on the clock all bulk email shares (server/resendPace.ts: one request
     every PACE_MS for all stores' «ذكّر الكل» and campaigns together), and they stop at the first "too many" from Resend
     (the rest count as missed, "busy"). That takes longer than the page waits for an answer, so they are sent in the

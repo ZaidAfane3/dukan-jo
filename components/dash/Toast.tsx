@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DUKKAN_MARK_PATH } from "../DukkanMark";
+import { BastahLogo } from "../BastahLogo";
 import { usePrefs } from "../Prefs";
 import { getNotifications, markRead, notificationLink, notificationsComplete, onNotificationsChange, refreshServerNotifications } from "../notifications";
 import { merchantMoney } from "../moneyText";
@@ -11,7 +11,7 @@ import { usePublicSettings } from "../platformPublic";
 /* The dashboard's bottom-corner toasts (mock-up html:225-237, toast() html:1134-1137): a white card, a 36px rounded icon
    square in a green tint, a bold title and a muted line, popping in on a spring and fading after 3.2s. Used for
    «تم النسخ», saved, «تم تحديث الطلب», «تذكرة جديدة #n»…  The new-order pop-up (html:199-210, :1623) is the same card with
-   the Dukkan «D» in an orange tile that bounces and rings, a 5s bar, × close, and the mouse holding it. */
+   Bastah's B mark in a pale Lavender tile that bounces and rings, a 5s bar, × close, and the mouse holding it. */
 
 export type ToastInput = {
   title: React.ReactNode;
@@ -41,13 +41,10 @@ const drop = (id: number) => {
   emit();
 };
 
-/** The Dukkan «D» the new-order pop-up carries (owner, 8 Dec) */
+/** Bastah's B the new-order pop-up carries (owner, 8 Dec): the B alone (a small square tile), Purple on the light tile.
+    Hidden from screen readers: the pop-up's words say what happened. */
 function DkMark() {
-  return (
-    <svg viewBox="0 0 40 46" width={15} height={17} aria-hidden>
-      <path fill="currentColor" fillRule="evenodd" d={DUKKAN_MARK_PATH} />
-    </svg>
-  );
+  return <BastahLogo variant="mark" height={26} hidden />;
 }
 
 function ToastCard({ item }: { item: Item }) {

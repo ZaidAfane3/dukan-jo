@@ -1,12 +1,12 @@
 import { SITE_HOST } from "@/components/siteAddress";
 import { moneyText, roundFils } from "@/components/moneyText";
-import { KNOWN_CITIES } from "@/components/safeOrder";
+import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
 
-/* Every email Dukkan sends, in one place so the words can be read and changed together. Each function gives one
+/* Every email Bastah sends, in one place so the words can be read and changed together. Each function gives one
    email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
    facts read at a glance (an order's number and total), shown in a small box under the text. `button` is where the
-   email asks the reader to go: server/emailLayout.ts shows it as one orange button (only an https address on SITE_HOST).
+   email asks the reader to go: server/emailLayout.ts shows it as one Lavender button (only an https address on SITE_HOST).
    The owner's preview of every email (scripts/email-samples.mjs) is drawn from these same functions.
 
    Who reads them:
@@ -21,14 +21,14 @@ import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./email
    - cartReminderEmail     server/storeCarts.ts, to a store's customer: the cart he left, when the merchant reminds him
    - backInStockEmail      server/storeSignups.ts, to a store's customer: the product he asked about is back, when the merchant says so
    - campaignFoot          server/campaigns.ts, the line under a store's campaign email (the rest is the merchant's words)
-   - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Dukkan's own campaign to merchants
+   - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Bastah's own campaign to merchants
    - orderNoticeFrame      server/orderNotices.ts, the parts of a store's order-step email the merchant doesn't write
    - invoiceEmail          server/invoiceEmails.ts, a store's invoice to its customer (a button to the invoice's page)
    - objectionAnsweredEmail, announcementEmail   NOT SENT YET: sample only, for the owner's preview (the bell has them)
 
-   Notices go out in the language the reader uses Dukkan in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
+   Notices go out in the language the reader uses Bastah in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
    whose language isn't saved yet gets the site's default, Arabic: an email is never in both languages (owner decision
-   2026-11-24). An order's emails (the store's to its customer, Dukkan's "new order" to the merchant) carry the order
+   2026-11-24). An order's emails (the store's to its customer, Bastah's "new order" to the merchant) carry the order
    as a paper receipt (orderReceipt: its number, date, products with their pictures, totals and how it is paid) and at most the customer's
    first name and city, never his phone number or street address: the merchant opens the order in the dashboard for
    those. Nothing here holds a password or a secret. */
@@ -108,14 +108,14 @@ export function wordsIn(lang: unknown, words: (lang: EmailLang) => EmailWords, f
 export const resetCodeEmail = (lang: EmailLang): EmailWords =>
   lang === "ar"
     ? {
-        subject: "رمز إعادة تعيين كلمة المرور في دكان",
+        subject: "رمز إعادة تعيين كلمة المرور في بسطة",
         heading: "رمز إعادة تعيين كلمة المرور",
-        text: "هذا رمزك لإعادة تعيين كلمة المرور في دكان. ينتهي خلال 10 دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.",
+        text: "هذا رمزك لإعادة تعيين كلمة المرور في بسطة. ينتهي خلال 10 دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.",
       }
     : {
-        subject: "Your Dukkan password reset code",
+        subject: "Your Bastah password reset code",
         heading: "Password reset code",
-        text: "This is your Dukkan password reset code. It expires in 10 minutes.\nIf you didn't ask for it, ignore this message.",
+        text: "This is your Bastah password reset code. It expires in 10 minutes.\nIf you didn't ask for it, ignore this message.",
       };
 
 /* ---------------- the merchant's notices (server/notify.ts) ---------------- */
@@ -211,7 +211,7 @@ export type ReceiptOrder = {
   store: string;
   name?: string;
   at: Date | string;
-  items: { name: string; qty: number; price: number | string; size?: string; image?: string }[];
+  items: { name: string; qty: number; price: number | string; size?: string; /* the colour chosen: its names */ colour?: { ar: string; en: string }; image?: string }[];
   subtotal: number | string;
   discount: number | string;
   delivery: number | string;
@@ -234,7 +234,7 @@ const cityIn = (city: string | null | undefined, lang: EmailLang) => {
   return i >= 0 ? KNOWN_CITIES[lang][i] : line(c, 40);
 };
 
-/* a product's picture as a full address on Dukkan's own site (mail apps load nothing else): the order keeps a path
+/* a product's picture as a full address on Bastah's own site (mail apps load nothing else): the order keeps a path
    ("/media/…", which anyone can open: app/media/[id]/route.ts); anything else gets the letter tile instead. The file
    itself is sent, not a smaller copy: those are WebP, which Outlook on Windows doesn't show. */
 const imageOf = (src: string | undefined) => (typeof src === "string" && /^\/(?!\/)[\w\-./%]*$/.test(src) && !src.includes("..") ? link(src) : undefined);
@@ -242,11 +242,11 @@ const imageOf = (src: string | undefined) => (typeof src === "string" && /^\/(?!
 const initialOf = (name: string) => (Array.from(name.replace(/[⁦-⁩]/g, "").trim())[0] ?? "•").toUpperCase();
 
 /** An order as a paper receipt, in the reader's language (the owner's example, 2026-12-14: a food-delivery app's order
-    email, for its content; the look is Dukkan's own, server/emailLayout.ts receiptBox). `who`:
+    email, for its content; the look is Bastah's own, server/emailLayout.ts receiptBox). `who`:
     - "customer": the store's "order confirmed" email to its customer (server/orderNotices.ts): the order's number,
       date and where it goes; each product with its picture, size, quantity and line price; the sums, the total, and
       how it is paid on the stamp;
-    - "merchant": Dukkan's "new order" email to the merchant, the same, with the payment as his Orders page says it
+    - "merchant": Bastah's "new order" email to the merchant, the same, with the payment as his Orders page says it
       ("cash on delivery", "awaiting payment by CliQ");
     - "short": the store's other order emails (on its way, delivered, refunded): the number, the products (picture,
       name, quantity) and the total. */
@@ -277,7 +277,12 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
     const image = imageOf(it.image);
     return {
       name,
-      ...(it.size ? { note: ar ? `المقاس: ${line(it.size, 30)}` : `Size: ${line(it.size, 30)}` } : {}),
+      /* its size and colour, in the email's language (a colour named in one language only: that one) */
+      ...(() => {
+        const colour = it.colour ? line(colourName(it.colour, ar ? "ar" : "en"), 30) : "";
+        const parts = [it.size ? (ar ? `المقاس: ${line(it.size, 30)}` : `Size: ${line(it.size, 30)}`) : "", colour ? (ar ? `اللون: ${colour}` : `Colour: ${colour}`) : ""].filter(Boolean);
+        return parts.length ? { note: parts.join(" · ") } : {};
+      })(),
       qty: Number(it.qty),
       ...(short ? {} : { price: jod(lineTotal(it), lang) }),
       ...(image ? { image } : {}),
@@ -321,88 +326,88 @@ const payName = (lang: EmailLang, pay: string, pickup: boolean) => {
   return "";
 };
 
-/** Dukkan support replied to one of the merchant's tickets */
+/** Bastah support replied to one of the merchant's tickets */
 export const ticketRepliedEmail = (lang: EmailLang, p: { number: number | string; subject?: string }): EmailWords => {
   const subject = line(p.subject, 120);
   const button = { label: lang === "ar" ? "اعرض التذكرة" : "View the ticket", url: link(`/support?ticket=${p.number}`) };
   return lang === "ar"
     ? {
-        subject: `ردّ دكان على تذكرتك رقم ${p.number}`,
+        subject: `ردّت بسطة على تذكرتك رقم ${p.number}`,
         heading: "ردّ جديد على تذكرتك",
-        text: `ردّ فريق دعم دكان على تذكرتك رقم ${p.number}${subject ? `: ${subject}` : ""}.\nافتح التذكرة لقراءة الرد.`,
+        text: `ردّ فريق دعم بسطة على تذكرتك رقم ${p.number}${subject ? `: ${subject}` : ""}.\nافتح التذكرة لقراءة الرد.`,
         button,
       }
     : {
-        subject: `Dukkan replied to your ticket #${p.number}`,
+        subject: `Bastah replied to your ticket #${p.number}`,
         heading: "New reply on your ticket",
-        text: `Dukkan support replied to your ticket #${p.number}${subject ? `: ${subject}` : ""}.\nOpen the ticket to read the reply.`,
+        text: `Bastah support replied to your ticket #${p.number}${subject ? `: ${subject}` : ""}.\nOpen the ticket to read the reply.`,
         button,
       };
 };
 
 /** A document the merchant sent was approved or not accepted (`note`: why it was not accepted, or the note staff
-    added to an approval, when Dukkan wrote one) */
+    added to an approval, when Bastah wrote one) */
 export const documentStatusEmail = (lang: EmailLang, p: { name: string; approved: boolean; note?: string }): EmailWords => {
   const name = line(p.name, 120);
   const note = line(p.note);
-  const button = { label: lang === "ar" ? "افتح دكان" : "Open Dukkan", url: link("/dashboard") };
+  const button = { label: lang === "ar" ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   if (lang === "ar")
     return p.approved
       ? {
           subject: "تمت الموافقة على مستندك",
           heading: "تمت الموافقة على المستند",
-          text: `تمت الموافقة على مستندك «${name}».${note ? `\nملاحظة من دكان: ${note}` : ""}`,
+          text: `تمت الموافقة على مستندك «${name}».${note ? `\nملاحظة من بسطة: ${note}` : ""}`,
           button,
         }
       : {
           subject: "لم يُقبل مستندك",
           heading: "لم يُقبل المستند",
-          text: `لم يُقبل مستندك «${name}».${note ? `\nالسبب: ${note}` : ""}\nيمكنك إرسال مستند جديد من دكان.`,
+          text: `لم يُقبل مستندك «${name}».${note ? `\nالسبب: ${note}` : ""}\nيمكنك إرسال مستند جديد من بسطة.`,
           button,
         };
   return p.approved
     ? {
         subject: "Your document was approved",
         heading: "Document approved",
-        text: `Your document “${name}” was approved.${note ? `\nNote from Dukkan: ${note}` : ""}`,
+        text: `Your document “${name}” was approved.${note ? `\nNote from Bastah: ${note}` : ""}`,
         button,
       }
     : {
         subject: "Your document was not accepted",
         heading: "Document not accepted",
-        text: `Your document “${name}” was not accepted.${note ? `\nReason: ${note}` : ""}\nYou can send a new one from Dukkan.`,
+        text: `Your document “${name}” was not accepted.${note ? `\nReason: ${note}` : ""}\nYou can send a new one from Bastah.`,
         button,
       };
 };
 
-/** Dukkan suspended the store (`reason`: what Dukkan wrote, when it did) */
+/** Bastah suspended the store (`reason`: what Bastah wrote, when it did) */
 export const shopSuspendedEmail = (lang: EmailLang, p: { reason?: string }): EmailWords => {
   const reason = line(p.reason);
-  const button = { label: lang === "ar" ? "تواصل مع دعم دكان" : "Contact Dukkan support", url: link("/support") };
+  const button = { label: lang === "ar" ? "تواصل مع دعم بسطة" : "Contact Bastah support", url: link("/support") };
   return lang === "ar"
     ? {
-        subject: "تم إيقاف متجرك على دكان",
+        subject: "تم إيقاف متجرك على بسطة",
         heading: "تم إيقاف متجرك",
-        text: `أوقف دكان متجرك، فلا يمكن للزبائن الطلب منه الآن.${reason ? `\nالسبب: ${reason}` : ""}\nإذا كان لديك سؤال فتواصل مع دعم دكان.`,
+        text: `أوقفت بسطة متجرك، فلا يمكن للزبائن الطلب منه الآن.${reason ? `\nالسبب: ${reason}` : ""}\nإذا كان لديك سؤال فتواصل مع دعم بسطة.`,
         button,
       }
     : {
-        subject: "Your Dukkan store was suspended",
+        subject: "Your Bastah store was suspended",
         heading: "Your store was suspended",
-        text: `Dukkan suspended your store, so customers can't order from it now.${reason ? `\nReason: ${reason}` : ""}\nIf you have a question, contact Dukkan support.`,
+        text: `Bastah suspended your store, so customers can't order from it now.${reason ? `\nReason: ${reason}` : ""}\nIf you have a question, contact Bastah support.`,
         button,
       };
 };
 
 /** The store is open again */
 export const shopReactivatedEmail = (lang: EmailLang): EmailWords => {
-  const button = { label: lang === "ar" ? "افتح دكان" : "Open Dukkan", url: link("/dashboard") };
+  const button = { label: lang === "ar" ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   return lang === "ar"
-    ? { subject: "عاد متجرك للعمل على دكان", heading: "عاد متجرك للعمل", text: "أعاد دكان فتح متجرك، ويمكن للزبائن الطلب منه من جديد.", button }
-    : { subject: "Your Dukkan store is open again", heading: "Your store is open again", text: "Dukkan reopened your store. Customers can order from it again.", button };
+    ? { subject: "عاد متجرك للعمل على بسطة", heading: "عاد متجرك للعمل", text: "أعادت بسطة فتح متجرك، ويمكن للزبائن الطلب منه من جديد.", button }
+    : { subject: "Your Bastah store is open again", heading: "Your store is open again", text: "Bastah reopened your store. Customers can order from it again.", button };
 };
 
-/** Dukkan Ship could not deliver one of the store's orders (`note`: why) */
+/** Bastah Ship could not deliver one of the store's orders (`note`: why) */
 export const shipFailedEmail = (lang: EmailLang, p: { number: number | string; note?: string }): EmailWords => {
   const note = line(p.note);
   const button = { label: lang === "ar" ? "افتح الطلب" : "Open the order", url: link(`/orders?open=${p.number}`) };
@@ -410,46 +415,46 @@ export const shipFailedEmail = (lang: EmailLang, p: { number: number | string; n
     ? {
         subject: `تعذّر تسليم الطلب رقم ${p.number}`,
         heading: "تعذّر التسليم",
-        text: `تعذّر على شحن دكان تسليم الطلب رقم ${p.number}.${note ? `\nالسبب: ${note}` : ""}`,
+        text: `تعذّر على شحن بسطة تسليم الطلب رقم ${p.number}.${note ? `\nالسبب: ${note}` : ""}`,
         button,
       }
     : {
         subject: `Order #${p.number} could not be delivered`,
         heading: "Delivery failed",
-        text: `Dukkan Ship couldn't deliver order #${p.number}.${note ? `\nReason: ${note}` : ""}`,
+        text: `Bastah Ship couldn't deliver order #${p.number}.${note ? `\nReason: ${note}` : ""}`,
         button,
       };
 };
 
-/** The merchant's 2-step sign-in was turned off: by Dukkan's team (they could no longer get its codes), or by the
+/** The merchant's 2-step sign-in was turned off: by Bastah's team (they could no longer get its codes), or by the
     merchant in Settings (`self`). A safety notice, so a merchant who never asked for it knows at once */
 export const twoStepOffEmail = (lang: EmailLang, self = false): EmailWords => {
   const button = { label: lang === "ar" ? "افتح الإعدادات" : "Open Settings", url: link("/settings#two-step") };
   if (self)
     return lang === "ar"
       ? {
-          subject: "أُوقف التحقق بخطوتين في حسابك على دكان",
+          subject: "أُوقف التحقق بخطوتين في حسابك على بسطة",
           heading: "أُوقف التحقق بخطوتين",
-          text: "أُوقف التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور ورمز التحقق، فصار الدخول بكلمة المرور وحدها.\nيمكنك تشغيله من جديد من الإعدادات.\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
+          text: "أُوقف التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور ورمز التحقق، فصار الدخول بكلمة المرور وحدها.\nيمكنك تشغيله من جديد من الإعدادات.\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",
           button,
         }
       : {
-          subject: "2-step sign-in was turned off on your Dukkan account",
+          subject: "2-step sign-in was turned off on your Bastah account",
           heading: "2-step sign-in is off",
-          text: "2-step sign-in was turned off on your account in Settings, with your password and a verification code, so you now sign in with your password alone.\nYou can turn it on again in Settings.\nIf this wasn't you, change your password now and contact Dukkan support.",
+          text: "2-step sign-in was turned off on your account in Settings, with your password and a verification code, so you now sign in with your password alone.\nYou can turn it on again in Settings.\nIf this wasn't you, change your password now and contact Bastah support.",
           button,
         };
   return lang === "ar"
     ? {
-        subject: "أوقف دكان التحقق بخطوتين في حسابك",
+        subject: "أوقفت بسطة التحقق بخطوتين في حسابك",
         heading: "أُوقف التحقق بخطوتين",
-        text: "أوقف فريق دكان التحقق بخطوتين في حسابك، فصار الدخول بكلمة المرور وحدها.\nيمكنك تشغيله من جديد من الإعدادات.\nإذا لم تطلب هذا، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
+        text: "أوقف فريق بسطة التحقق بخطوتين في حسابك، فصار الدخول بكلمة المرور وحدها.\nيمكنك تشغيله من جديد من الإعدادات.\nإذا لم تطلب هذا، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",
         button,
       }
     : {
-        subject: "Dukkan turned off 2-step sign-in on your account",
+        subject: "Bastah turned off 2-step sign-in on your account",
         heading: "2-step sign-in is off",
-        text: "Dukkan's team turned off 2-step sign-in on your account, so you now sign in with your password alone.\nYou can turn it on again in Settings.\nIf you did not ask for this, change your password now and contact Dukkan support.",
+        text: "Bastah's team turned off 2-step sign-in on your account, so you now sign in with your password alone.\nYou can turn it on again in Settings.\nIf you did not ask for this, change your password now and contact Bastah support.",
         button,
       };
 };
@@ -462,56 +467,56 @@ export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
   const button = { label: lang === "ar" ? "افتح الإعدادات" : "Open Settings", url: link("/settings#two-step") };
   return lang === "ar"
     ? {
-        subject: "شُغّل التحقق بخطوتين في حسابك على دكان",
+        subject: "شُغّل التحقق بخطوتين في حسابك على بسطة",
         heading: "شُغّل التحقق بخطوتين",
-        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى \u2066${phone}\u2069.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.`,
+        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى \u2066${phone}\u2069.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.`,
         button,
       }
     : {
-        subject: "2-step sign-in was turned on for your Dukkan account",
+        subject: "2-step sign-in was turned on for your Bastah account",
         heading: "2-step sign-in is on",
-        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${phone}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Dukkan support.`,
+        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${phone}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Bastah support.`,
         button,
       };
 };
 
-/** Dukkan's staff confirmed the commission payment the merchant sent from his Wallet (`amount`: what Dukkan marked as
+/** Bastah's staff confirmed the commission payment the merchant sent from his Wallet (`amount`: what Bastah marked as
     received). The same meaning as the bell's line (components/content.ts commissionConfirmed). */
 export const commissionConfirmedEmail = (lang: EmailLang, p: { amount: string | number }): EmailWords => {
   const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
   return lang === "ar"
     ? {
-        subject: "أكّد دكان دفعة العمولة",
+        subject: "أكّدت بسطة دفعة العمولة",
         heading: "تم تأكيد دفعة العمولة",
-        text: "أكّد دكان دفعة العمولة التي أرسلتها، شكرًا لك.\nيمكنك رؤيتها في المحفظة.",
+        text: "أكّدت بسطة دفعة العمولة التي أرسلتها، شكرًا لك.\nيمكنك رؤيتها في المحفظة.",
         details: [{ label: "المبلغ المستلم", value: jod(p.amount, lang) }],
         button,
       }
     : {
-        subject: "Dukkan confirmed your commission payment",
+        subject: "Bastah confirmed your commission payment",
         heading: "Commission payment confirmed",
-        text: "Dukkan confirmed the commission payment you sent. Thank you.\nYou can see it in your Wallet.",
+        text: "Bastah confirmed the commission payment you sent. Thank you.\nYou can see it in your Wallet.",
         details: [{ label: "Amount received", value: jod(p.amount, lang) }],
         button,
       };
 };
 
-/** Dukkan's staff could not confirm the commission payment the merchant sent from his Wallet (`reason`: what they
+/** Bastah's staff could not confirm the commission payment the merchant sent from his Wallet (`reason`: what they
     wrote, when they did). The same meaning as the bell's line (components/content.ts commissionRejected). */
 export const commissionRejectedEmail = (lang: EmailLang, p: { reason?: string }): EmailWords => {
   const reason = line(p.reason);
   const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
   return lang === "ar"
     ? {
-        subject: "لم يتمكّن دكان من تأكيد دفعة العمولة",
+        subject: "لم تتمكّن بسطة من تأكيد دفعة العمولة",
         heading: "لم تُؤكَّد دفعة العمولة",
-        text: `لم يتمكّن دكان من تأكيد دفعة العمولة.${reason ? `\nالسبب: ${reason}` : ""}\nافتح المحفظة لمعرفة التفاصيل.`,
+        text: `لم تتمكّن بسطة من تأكيد دفعة العمولة.${reason ? `\nالسبب: ${reason}` : ""}\nافتح المحفظة لمعرفة التفاصيل.`,
         button,
       }
     : {
-        subject: "Dukkan couldn't confirm your commission payment",
+        subject: "Bastah couldn't confirm your commission payment",
         heading: "Commission payment not confirmed",
-        text: `Dukkan couldn't confirm your commission payment.${reason ? `\nReason: ${reason}` : ""}\nOpen your Wallet to see the details.`,
+        text: `Bastah couldn't confirm your commission payment.${reason ? `\nReason: ${reason}` : ""}\nOpen your Wallet to see the details.`,
         button,
       };
 };
@@ -582,12 +587,12 @@ export const staffSigninCodeEmail = (lang: EmailLang, minutes: number): EmailWor
     ? {
         subject: "رمز الدخول إلى ديوان",
         heading: "رمز الدخول إلى ديوان",
-        text: `هذا رمز دخولك إلى ديوان، لوحة فريق دكان.\nاكتبه في صفحة الدخول، وينتهي خلال ${minutes} دقائق.\nإذا لم تحاول الدخول، فهناك من يعرف كلمة مرورك: اطلب من مالك آخر في الفريق كلمة مرور جديدة لك الآن.`,
+        text: `هذا رمز دخولك إلى ديوان، لوحة فريق بسطة.\nاكتبه في صفحة الدخول، وينتهي خلال ${minutes} دقائق.\nإذا لم تحاول الدخول، فهناك من يعرف كلمة مرورك: اطلب من مالك آخر في الفريق كلمة مرور جديدة لك الآن.`,
       }
     : {
         subject: "Your Diwan sign-in code",
         heading: "Diwan sign-in code",
-        text: `Here is your code to sign in to Diwan, Dukkan's staff console.\nType it on the sign-in page. It expires in ${minutes} minutes.\nIf you didn't try to sign in, someone knows your password: ask another owner on the team for a new one now.`,
+        text: `Here is your code to sign in to Diwan, Bastah's staff console.\nType it on the sign-in page. It expires in ${minutes} minutes.\nIf you didn't try to sign in, someone knows your password: ask another owner on the team for a new one now.`,
       };
 
 /** The code that confirms a new email a staff member typed in Diwan */
@@ -726,7 +731,7 @@ export function cartReminderEmail(lang: EmailLang, p: { store: string; count: nu
         `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.\n` +
         "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
       button,
-      foot: "وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من 3 رسائل عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.",
+      foot: "وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من 3 رسائل عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.",
     };
   }
   const names = shown.length ? `: ${shown.join(", ")}${more ? "…" : ""}` : "";
@@ -737,7 +742,7 @@ export function cartReminderEmail(lang: EmailLang, p: { store: string; count: nu
       `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.\n` +
       "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
     button,
-    foot: "You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most 3 emails about this cart, and they stop once you order or empty your cart. Sent through Dukkan; replies aren't read.",
+    foot: "You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most 3 emails about this cart, and they stop once you order or empty your cart. Sent through Bastah; replies aren't read.",
   };
 }
 
@@ -746,30 +751,31 @@ export function cartReminderEmail(lang: EmailLang, p: { store: string; count: nu
     notifyBackInStock), in the language the customer asked in. `url`: the product's page on the store. The store's and
     the product's names are the merchant's words, each kept apart on one short line (line). `foot`: the line under the
     email (why it came: it is the one reminder they asked for, nothing more follows). */
-export function backInStockEmail(lang: EmailLang, p: { store: string; product: string; size: string; url: string }): EmailWords & { foot: string } {
+export function backInStockEmail(lang: EmailLang, p: { store: string; product: string; size: string; /* a colour's name ("" none) */ colour?: string; url: string }): EmailWords & { foot: string } {
   const store = line(p.store, 80);
   const product = line(p.product, 80);
   const size = p.size ? line(p.size, 30) : "";
+  const colour = p.colour ? line(p.colour, 30) : "";
   const button = { label: lang === "ar" ? "اطلبه الآن" : "Order it now", url: p.url };
   if (lang === "ar") {
     return {
       subject: `عاد ${product} إلى ${store}`,
       heading: "المنتج الذي طلبته متوفّر من جديد",
       text:
-        `${product}${size ? ` (المقاس ${size})` : ""} متوفّر الآن في ${arStore(store)}.\n` +
+        `${product}${size || colour ? ` (${[size ? `المقاس ${size}` : "", colour ? `اللون ${colour}` : ""].filter(Boolean).join("، ")})` : ""} متوفّر الآن في ${arStore(store)}.\n` +
         "اضغط الزر لتفتح صفحته وتطلبه. الكمية محدودة وقد تنفد مرة أخرى.",
       button,
-      foot: `وصلتك هذه الرسالة من ${arStore(store)} لأنك طلبت أن نخبرك عند توفّر هذا المنتج. هي رسالة واحدة ولن تصلك غيرها عنه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
+      foot: `وصلتك هذه الرسالة من ${arStore(store)} لأنك طلبت أن نخبرك عند توفّر هذا المنتج. هي رسالة واحدة ولن تصلك غيرها عنه. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.`,
     };
   }
   return {
     subject: `${product} is back at ${store}`,
     heading: "The product you asked about is back",
     text:
-      `${product}${size ? ` (size ${size})` : ""} is available again at ${store}.\n` +
+      `${product}${size || colour ? ` (${[size ? `size ${size}` : "", colour ? `colour ${colour}` : ""].filter(Boolean).join(", ")})` : ""} is available again at ${store}.\n` +
       "Press the button to open its page and order it. Stock is limited and may run out again.",
     button,
-    foot: `You got this email from ${store} because you asked to be told when this product is back. It's the only one you'll get about it. Sent through Dukkan; replies aren't read.`,
+    foot: `You got this email from ${store} because you asked to be told when this product is back. It's the only one you'll get about it. Sent through Bastah; replies aren't read.`,
   };
 }
 
@@ -779,11 +785,11 @@ export function campaignFoot(lang: EmailLang, store: string): { text: string; un
   const s = line(store, 80);
   return lang === "ar"
     ? {
-        text: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه أو اشتركت في نشرته البريدية. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
+        text: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه أو اشتركت في نشرته البريدية. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.`,
         unsubscribe: "إلغاء الاشتراك في رسائل هذا المتجر",
       }
     : {
-        text: `You got this email from ${s} because you ordered from it or joined its newsletter. Sent with Dukkan; replies to it aren't read.`,
+        text: `You got this email from ${s} because you ordered from it or joined its newsletter. Sent with Bastah; replies to it aren't read.`,
         unsubscribe: "Unsubscribe from this store's emails",
       };
 }
@@ -800,7 +806,7 @@ export const campaignTestSubject = (lang: EmailLang, subject: string) => (lang =
 export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder): { heading?: string; receipt: EmailReceipt; button: string; foot: string } {
   const s = line(o.store, 80);
   /* his first name only, as the subject's {name} (server/orderNotices.ts): the whole name is typed by anyone at checkout,
-     and a heading in Dukkan's email must not carry a sentence of a stranger's under the store's name */
+     and a heading in Bastah's email must not carry a sentence of a stranger's under the store's name */
   const name = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
   const thanks =
     step !== "confirmed" && step !== "received" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
@@ -810,13 +816,13 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
         ...(thanks ? { heading: thanks } : {}),
         receipt,
         button: "زيارة المتجر",
-        foot: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
+        foot: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.`,
       }
     : {
         ...(thanks ? { heading: thanks } : {}),
         receipt,
         button: "Visit the store",
-        foot: `You got this email from ${s} because you ordered from it. Sent with Dukkan; replies to it aren't read.`,
+        foot: `You got this email from ${s} because you ordered from it. Sent with Bastah; replies to it aren't read.`,
       };
 }
 
@@ -860,22 +866,22 @@ export function codeEmail(purpose: CodeEmailPurpose, lang: EmailLang, minutes: n
   const m = minutes;
   if (lang === "ar") {
     const w = {
-      signup: ["رمز إنشاء حسابك في دكان", "أكّد بريدك الإلكتروني", `أهلًا بك في دكان! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
-      login: ["رمز تسجيل الدخول إلى دكان", "رمز تسجيل الدخول", `هذا رمز تسجيل دخولك إلى دكان.\nاكتبه في صفحة تسجيل الدخول، وينتهي خلال ${m} دقائق.\nإذا لم تحاول تسجيل الدخول فغيّر كلمة المرور الآن.`],
-      twostep: ["رمز التحقق بخطوتين في دكان", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فغيّر كلمة المرور الآن.`],
-      "change-old": ["رمز الموافقة على تغيير بريدك في دكان", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في دكان${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
-      change: ["أكّد بريدك الجديد في دكان", "تأكيد البريد الإلكتروني الجديد", `هذا رمز تأكيد بريدك الإلكتروني الجديد في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
-      close: ["رمز طلب إغلاق حسابك في دكان", "طلب إغلاق الحساب", `هذا رمز تأكيد طلب إغلاق حسابك في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
+      signup: ["رمز إنشاء حسابك في بسطة", "أكّد بريدك الإلكتروني", `أهلًا بك في بسطة! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
+      login: ["رمز تسجيل الدخول إلى بسطة", "رمز تسجيل الدخول", `هذا رمز تسجيل دخولك إلى بسطة.\nاكتبه في صفحة تسجيل الدخول، وينتهي خلال ${m} دقائق.\nإذا لم تحاول تسجيل الدخول فغيّر كلمة المرور الآن.`],
+      twostep: ["رمز التحقق بخطوتين في بسطة", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في بسطة.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فغيّر كلمة المرور الآن.`],
+      "change-old": ["رمز الموافقة على تغيير بريدك في بسطة", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في بسطة${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
+      change: ["أكّد بريدك الجديد في بسطة", "تأكيد البريد الإلكتروني الجديد", `هذا رمز تأكيد بريدك الإلكتروني الجديد في بسطة.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
+      close: ["رمز طلب إغلاق حسابك في بسطة", "طلب إغلاق الحساب", `هذا رمز تأكيد طلب إغلاق حسابك في بسطة.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
     }[purpose];
     return { subject: w[0], heading: w[1], text: w[2] };
   }
   const w = {
-    signup: ["Your Dukkan sign-up code", "Confirm your email", `Welcome to Dukkan! Here is the code to create your account.\nType it on the sign-up page. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
-    login: ["Your Dukkan sign-in code", "Sign-in code", `Here is your code to sign in to Dukkan.\nType it on the sign-in page. It expires in ${m} minutes.\nIf you didn't try to sign in, change your password now.`],
-    twostep: ["Your Dukkan 2-step code", "2-step sign-in code", `Here is your code to change 2-step sign-in on Dukkan.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, change your password now.`],
-    "change-old": ["Approve the change of your Dukkan email", "Approve the email change", `Someone asked to change the email of your Dukkan account${to ? ` to ${to}` : ""}. Here is the code to approve it, for that address only.\nType it in Settings. It expires in ${m} minutes.\nIf it wasn't you, don't share this code, and change your password now.`],
-    change: ["Confirm your new Dukkan email", "Confirm your new email", `Here is the code to confirm your new Dukkan email address.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
-    close: ["Your code to close your Dukkan account", "Close account request", `Here is the code to confirm your request to close your Dukkan account.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, don't share this code, and change your password now.`],
+    signup: ["Your Bastah sign-up code", "Confirm your email", `Welcome to Bastah! Here is the code to create your account.\nType it on the sign-up page. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
+    login: ["Your Bastah sign-in code", "Sign-in code", `Here is your code to sign in to Bastah.\nType it on the sign-in page. It expires in ${m} minutes.\nIf you didn't try to sign in, change your password now.`],
+    twostep: ["Your Bastah 2-step code", "2-step sign-in code", `Here is your code to change 2-step sign-in on Bastah.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, change your password now.`],
+    "change-old": ["Approve the change of your Bastah email", "Approve the email change", `Someone asked to change the email of your Bastah account${to ? ` to ${to}` : ""}. Here is the code to approve it, for that address only.\nType it in Settings. It expires in ${m} minutes.\nIf it wasn't you, don't share this code, and change your password now.`],
+    change: ["Confirm your new Bastah email", "Confirm your new email", `Here is the code to confirm your new Bastah email address.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
+    close: ["Your code to close your Bastah account", "Close account request", `Here is the code to confirm your request to close your Bastah account.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, don't share this code, and change your password now.`],
   }[purpose];
   return { subject: w[0], heading: w[1], text: w[2] };
 }
@@ -885,28 +891,28 @@ export function codeEmail(purpose: CodeEmailPurpose, lang: EmailLang, minutes: n
 export const emailChangedEmail = (lang: EmailLang, to: string): EmailWords =>
   lang === "ar"
     ? {
-        subject: "تغيّر البريد الإلكتروني لحسابك في دكان",
+        subject: "تغيّر البريد الإلكتروني لحسابك في بسطة",
         heading: "تغيّر بريد حسابك",
-        text: `تغيّر البريد الإلكتروني لحسابك في دكان إلى ⁨${to}⁩.
-من الآن تصل رسائل دكان ورموز تسجيل الدخول إلى البريد الجديد، لا إلى هذا البريد.
-إذا لم تكن أنت من غيّره، فغيّر كلمة المرور فورًا وتواصل مع دعم دكان.`,
+        text: `تغيّر البريد الإلكتروني لحسابك في بسطة إلى ⁨${to}⁩.
+من الآن تصل رسائل بسطة ورموز تسجيل الدخول إلى البريد الجديد، لا إلى هذا البريد.
+إذا لم تكن أنت من غيّره، فغيّر كلمة المرور فورًا وتواصل مع دعم بسطة.`,
       }
     : {
-        subject: "Your Dukkan email was changed",
+        subject: "Your Bastah email was changed",
         heading: "Your account's email was changed",
-        text: `The email of your Dukkan account was changed to ${to}.
-From now on, Dukkan's emails and sign-in codes go to the new address, not to this one.
-If it wasn't you, change your password right away and contact Dukkan support.`,
+        text: `The email of your Bastah account was changed to ${to}.
+From now on, Bastah's emails and sign-in codes go to the new address, not to this one.
+If it wasn't you, change your password right away and contact Bastah support.`,
       };
 
-/* ---------------- Dukkan's own campaigns to merchants (server/merchantCampaigns.ts) ---------------- */
+/* ---------------- Bastah's own campaigns to merchants (server/merchantCampaigns.ts) ---------------- */
 
-/** The line under Dukkan's campaign email to a merchant, with the words of its link that stops Dukkan's marketing
-    emails. The rest of the email is what Dukkan's team wrote in Diwan. */
+/** The line under Bastah's campaign email to a merchant, with the words of its link that stops Bastah's marketing
+    emails. The rest of the email is what Bastah's team wrote in Diwan. */
 export const dukkanCampaignFoot = (lang: EmailLang): { text: string; link: string } =>
   lang === "ar"
-    ? { text: "وصلتك هذه الرسالة لأن لديك متجرًا على دكان. لا يُستقبل الرد عليها.", link: "إيقاف رسائل دكان التسويقية" }
-    : { text: "You got this email because you have a store on Dukkan. Replies to it aren't read.", link: "Stop Dukkan's marketing emails" };
+    ? { text: "وصلتك هذه الرسالة لأن لديك متجرًا على بسطة. لا يُستقبل الرد عليها.", link: "إيقاف رسائل بسطة التسويقية" }
+    : { text: "You got this email because you have a store on Bastah. Replies to it aren't read.", link: "Stop Bastah's marketing emails" };
 
 /* ---------------- not sent yet: sample only (scripts/email-samples.mjs) ----------------
    The owner asked for a sample of every email (2026-12-14). These two reach the merchant's bell today but not his
@@ -914,7 +920,7 @@ export const dukkanCampaignFoot = (lang: EmailLang): { text: string; link: strin
 
 export type ObjectionResult = "accepted" | "partly" | "rejected";
 
-/** NOT SENT YET. Dukkan answered the merchant's objection to the commission (#`case`): every disputed order accepted,
+/** NOT SENT YET. Bastah answered the merchant's objection to the commission (#`case`): every disputed order accepted,
     some, or none. `back`: what comes off what he owes, when anything does. The same meaning as the bell's line
     (components/content.ts objectionAccepted / objectionPartly / objectionRejected). */
 export function objectionAnsweredEmail(lang: EmailLang, p: { case: number | string; result: ObjectionResult; orders: number; back?: string | number }): EmailWords {
@@ -933,28 +939,28 @@ export function objectionAnsweredEmail(lang: EmailLang, p: { case: number | stri
   ];
   if (ar) {
     const said = {
-      accepted: ["قبل دكان اعتراضك على العمولة", "قُبل اعتراضك", "راجع فريق دكان اعتراضك وقبله، وعُدّلت العمولة على الطلبات التي اعترضت عليها."],
-      partly: ["قبل دكان اعتراضك على العمولة جزئيًا", "قُبل جزء من اعتراضك", "راجع فريق دكان اعتراضك وقبل جزءًا منه. ترى في المحفظة الرد على كل طلب وسببه."],
-      rejected: ["لم يقبل دكان اعتراضك على العمولة", "لم يُقبل اعتراضك", "راجع فريق دكان اعتراضك ولم يجد ما يغيّر العمولة. ترى في المحفظة سبب الرد على كل طلب."],
+      accepted: ["قبلت بسطة اعتراضك على العمولة", "قُبل اعتراضك", "راجع فريق بسطة اعتراضك وقبله، وعُدّلت العمولة على الطلبات التي اعترضت عليها."],
+      partly: ["قبلت بسطة اعتراضك على العمولة جزئيًا", "قُبل جزء من اعتراضك", "راجع فريق بسطة اعتراضك وقبل جزءًا منه. ترى في المحفظة الرد على كل طلب وسببه."],
+      rejected: ["لم تقبل بسطة اعتراضك على العمولة", "لم يُقبل اعتراضك", "راجع فريق بسطة اعتراضك ولم يجد ما يغيّر العمولة. ترى في المحفظة سبب الرد على كل طلب."],
     }[p.result];
     return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
   }
   const said = {
-    accepted: ["Dukkan accepted your objection to the commission", "Your objection was accepted", "Dukkan's team looked at your objection and accepted it. The commission on the orders you disputed was corrected."],
-    partly: ["Dukkan partly accepted your objection to the commission", "Part of your objection was accepted", "Dukkan's team looked at your objection and accepted part of it. Your Wallet shows the answer for each order and why."],
-    rejected: ["Dukkan turned down your objection to the commission", "Your objection was not accepted", "Dukkan's team looked at your objection and found nothing that changes the commission. Your Wallet shows why, for each order."],
+    accepted: ["Bastah accepted your objection to the commission", "Your objection was accepted", "Bastah's team looked at your objection and accepted it. The commission on the orders you disputed was corrected."],
+    partly: ["Bastah partly accepted your objection to the commission", "Part of your objection was accepted", "Bastah's team looked at your objection and accepted part of it. Your Wallet shows the answer for each order and why."],
+    rejected: ["Bastah turned down your objection to the commission", "Your objection was not accepted", "Bastah's team looked at your objection and found nothing that changes the commission. Your Wallet shows why, for each order."],
   }[p.result];
   return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
 }
 
-/** NOT SENT YET. An announcement from Dukkan's team (Diwan > Announcements), which today shows only in the merchant's
+/** NOT SENT YET. An announcement from Bastah's team (Diwan > Announcements), which today shows only in the merchant's
     bell: its title and text are what the team wrote, in his language. */
 export function announcementEmail(lang: EmailLang, p: { title: string; body: string }): EmailWords {
   const ar = lang === "ar";
   return {
-    subject: ar ? `إعلان من دكان: ${line(p.title, 100)}` : `From Dukkan: ${line(p.title, 100)}`,
+    subject: ar ? `إعلان من بسطة: ${line(p.title, 100)}` : `From Bastah: ${line(p.title, 100)}`,
     heading: line(p.title, 120),
     text: p.body,
-    button: { label: ar ? "افتح دكان" : "Open Dukkan", url: link("/dashboard") },
+    button: { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") },
   };
 }

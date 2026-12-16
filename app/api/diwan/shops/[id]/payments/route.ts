@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 const METHODS = ["bank", "cliq", "cash", "card"];
 
-/* Marks a payment as received: { amount (JOD), method, reference?, paidOn: "yyyy-mm-dd", note?, purpose? }. Dukkan has no plans
+/* Marks a payment as received: { amount (JOD), method, reference?, paidOn: "yyyy-mm-dd", note?, purpose? }. Bastah has no plans
    and no free trial, so a payment stands on its own: it extends nothing. The merchant gets a message in their bell.
    Needs the staff member's own password with it ({ myPassword }, server/staffConfirm.ts passwordAgain). */
 export const POST = staffRoute("billing", async (req, staff, ctx) => {
@@ -27,7 +27,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const key = typeof b?.key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(b.key) ? b.key : null;
   const reference = textOf(b?.reference, 100);
   const note = textOf(b?.note, 300);
-  /* what it pays: Dukkan's commission ("commission": it lowers what the store owes on its Wallet, server/commission.ts)
+  /* what it pays: Bastah's commission ("commission": it lowers what the store owes on its Wallet, server/commission.ts)
      or anything else (none) */
   const purpose = b?.purpose === "commission" ? "commission" : null;
   const refused = await passwordAgain(req, staff, b?.myPassword, "shop.payment");
@@ -47,7 +47,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       await c.query("ROLLBACK");
       /* already saved by an earlier press of this form: the same payment answers as the first one did (no second log
          line or message). Sent again with another amount, way, date or reference (the first answer was lost and he
-         corrected it, or ticked "pays Dukkan's commission" this time), it is not answered "ok" as if the new details were
+         corrected it, or ticked "pays Bastah's commission" this time), it is not answered "ok" as if the new details were
          kept: he is told the first one is saved. */
       const { rows: was } = await c.query(
         `SELECT amount = $3::numeric AND method = $4 AND paid_on = $5::date AND purpose IS NOT DISTINCT FROM $6 AS same, reference

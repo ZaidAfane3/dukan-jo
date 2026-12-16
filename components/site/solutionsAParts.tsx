@@ -4,7 +4,7 @@ import { Icon } from "@/components/Nav";
 import { Shot } from "@/components/Sections";
 import { useSiteLang } from "@/components/useSiteContent";
 import type { Bi } from "./words";
-import { DUKKAN_MARK_IN_64, DUKKAN_MARK_PATH } from "../DukkanMark";
+import { BASTAH_B, BASTAH_B_IN_ICON } from "../bastahLogoArt";
 
 /* What the Payments and Shipping pages share (components/site/payments.tsx, shipping.tsx): the app's screenshot in a
    browser frame under the top, the soft band that holds the two rows, and a row's words with their ticks. Styles from
@@ -18,7 +18,12 @@ const tick = (
 );
 
 /* the store mark on the truck's side (components/LiveCards.tsx draws the same one) */
-const MARK = <path d={DUKKAN_MARK_PATH} transform={DUKKAN_MARK_IN_64} fill="currentColor" stroke="none" fillRule="evenodd" />;
+/* Bastah's B, filled, placed in the 64 square as in the 512 app icon (public/brand/bastah-app-icon-lavender.svg; 64 = 512 ÷ 8) */
+const MARK = (
+  <g transform="scale(0.125)">
+    <path d={BASTAH_B} transform={BASTAH_B_IN_ICON} fill="currentColor" stroke="none" fillRule="evenodd" />
+  </g>
+);
 const PUFF = <path className="puff" d="M6 14a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 17.6 3 5 5 0 1 1 19 14Z" />;
 
 /** The Shipping page's top: a big faded truck carrying the store mark drives in behind the title (home.css
@@ -41,7 +46,9 @@ export function ShipArt() {
       </g>
       <g transform="translate(107 48) scale(1)">
         <rect x="0" y="0" width="64" height="64" rx="16" />
-        <g strokeWidth="4.5">{MARK}</g>
+        {/* in Arabic the whole truck is mirrored (home.css), so the B there is drawn mirrored to come out the right way round (owner, 16 Dec 2026) */}
+        <g className="mark-ltr">{MARK}</g>
+        <g className="mark-rtl" transform="translate(64 0) scale(-1 1)">{MARK}</g>
       </g>
     </svg>
   );
@@ -67,8 +74,12 @@ export function PayArt() {
           style={{ insetInlineStart: `${x.at[0]}%`, top: `${x.at[1]}%`, width: x.at[2], ...(x.logo ? {} : { height: x.at[2] }), rotate: `${x.at[3]}deg`, "--d": `${(0.25 + i * 0.14).toFixed(2)}s`, "--k": `-${(i * 0.9).toFixed(1)}s` } as React.CSSProperties}
         >
           {x.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={x.logo} alt="" />
+            <>
+              {/* the picture gives the size; .lgm paints its shape in the art's colour (home.css), not a hand-tuned filter */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={x.logo} alt="" />
+              <span className="lgm" style={{ WebkitMaskImage: `url("${x.logo}")`, maskImage: `url("${x.logo}")` }} />
+            </>
           ) : (
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
               {x.icon}
@@ -90,7 +101,7 @@ export function ShotBrowser({ name, alt }: { name: string; alt: string }) {
             <i />
             <i />
             <i />
-            <span className="browser__url">dukkan.store</span>
+            <span className="browser__url">bastah.store</span>
           </div>
           <Shot name={name} widths={[480, 800, 1200, 1600, 2000]} fallback={1200} sizes="(max-width: 1240px) 100vw, 1200px" alt={alt} width={2880} height={1800} eager />
         </div>

@@ -1,4 +1,4 @@
-/* One way to write an amount of money everywhere in Dukkan: the store (cards, product page, cart, checkout), the
+/* One way to write an amount of money everywhere in Bastah: the store (cards, product page, cart, checkout), the
    merchant's pages (products, orders, home, reports, invoices, setup), the bell and the emails. JOD has 1000 fils to the
    dinar, so amounts are kept to 3 decimals (records.ts money, safeOrder.ts toFils) and shown the same way: each amount
    on its own, a whole one without decimals ("22"), one that ends on tens of fils with two ("18.50", never "18.5"), and

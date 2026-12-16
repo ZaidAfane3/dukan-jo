@@ -1,6 +1,6 @@
 /* The dashboard's two-tone icons (generated from the redesign mock-up's Keyline drawings, 13 Dec 2026). Each is a list of
-   SVG pieces on a 24×24 grid; "t" is the one closed shape tinted pale orange under the outline (the owner's icon rule:
-   #1B120C outline + one #FBD9BF shape, no tiles). Keyline Icons, MIT: licenses/keyline-icons-LICENSE.txt. */
+   SVG pieces on a 24×24 grid; "t" is the one closed shape tinted Lavender tint under the outline (the owner's icon rule:
+   Dark --icon-line outline + one Lavender tint --icon-tint shape, no tiles). Keyline Icons, MIT: licenses/keyline-icons-LICENSE.txt. */
 export type IconPiece = readonly ["path" | "circle" | "rect" | "ellipse", Readonly<Record<string, string>>];
 export const DK_ICONS = {
   home: { t: ["path", { d: "M4 9.15L12 3l8 6.15V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" }], p: [["path", { d: "M2 10.8473L10.7072 3.4703C11.4532 2.8383 12.5468 2.8383 13.2928 3.4703L22 10.8473M4 9.1528L4 19C4 20.1046 4.8954 21 6 21L18 21C19.1046 21 20 20.1046 20 19L20 9.1528M9 21L9 18C9 16.3431 10.3431 15 12 15C13.6569 15 15 16.3431 15 18L15 21" }]] },

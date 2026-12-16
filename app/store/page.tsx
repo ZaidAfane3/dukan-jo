@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { StorePreview } from "./StorePreview";
 
 export const metadata: Metadata = {
-  title: "دكان | معاينة المتجر",
+  title: "بسطة | معاينة المتجر",
   description: "Preview of the starter storefront.",
 };
 

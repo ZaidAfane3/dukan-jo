@@ -19,7 +19,7 @@ export type ShellStaff = { name: string; email: string; role: Role };
    white sidebar with thin warm lines, espresso words, and orange only for what is chosen. The sidebar is one flat list
    (html:1190), the top bar has the trail, search, help, the bell and «إعلان جديد» (html:1191). */
 /** The sign-in page's paper (app/diwan/login): a warm off-white. The console itself is white, as the mock-up. */
-export const PAPER = "bg-[#f6f2ea]";
+export const PAPER = "bg-page";
 
 /** Diwan's frame: the sidebar (only the pages this role may open), the top bar and the page. */
 export function DiwanShell({ staff, children }: { staff: ShellStaff; children: React.ReactNode }) {
@@ -44,7 +44,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
      not in the menu, keep Diwan's own line (usePageTitle puts it back when Next's fixed metadata title lands after it) */
   const here = navItemFor(path);
   const pageName = here && here.href !== "/diwan" ? here : undefined;
-  usePageTitle(pageName ? t(`Diwan | ${pageName.en}`, `ديوان | ${pageName.ar}`) : t("Diwan | Dukkan staff", "ديوان | فريق دكان"));
+  usePageTitle(pageName ? t(`Diwan | ${pageName.en}`, `ديوان | ${pageName.ar}`) : t("Diwan | Bastah staff", "ديوان | فريق بسطة"));
 
   const signOut = async () => {
     await send("/api/diwan/auth/logout", "POST");
@@ -118,7 +118,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
       {!slim && (
         <span className="min-w-0 font-display text-[18px] font-bold leading-tight">
           {t("Diwan", "ديوان")}
-          <small className="block font-body text-[11px] font-medium text-dk-muted">{t("Dukkan's team console", "لوحة فريق دكان")}</small>
+          <small className="block font-body text-[11px] font-medium text-dk-muted">{t("Bastah's team console", "لوحة فريق بسطة")}</small>
         </span>
       )}
     </Link>
@@ -187,7 +187,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
           {foot(rail, true)}
         </aside>
         {open && (
-          <div className="fixed inset-0 z-50 bg-[#1b120c66] lg:hidden" onClick={() => setOpen(false)}>
+          <div className="fixed inset-0 z-50 bg-fg/40 lg:hidden" onClick={() => setOpen(false)}>
             <aside id="diwan-menu" className="flex h-full w-72 max-w-[85vw] flex-col overflow-y-auto bg-white px-3.5 py-[18px] shadow-xl" onClick={(e) => e.stopPropagation()}>
               {brand(false)}
               {nav(false)}
@@ -363,7 +363,7 @@ function TopSearch() {
   };
   return (
     <div className={`relative ms-auto transition-[width] duration-300 [transition-timing-function:var(--dk-ease)] max-sm:w-auto max-sm:flex-1 ${on || q ? "w-[min(420px,40vw)]" : "w-[260px]"}`}>
-      <div className={`flex h-10 items-center gap-2.5 rounded-full border bg-white px-3.5 transition-[border-color,box-shadow] ${on ? "border-brand shadow-[0_0_0_3px_rgba(230,119,38,.18)]" : "border-dk-line hover:border-[#d9cdbd]"}`}>
+      <div className={`flex h-10 items-center gap-2.5 rounded-full border bg-white px-3.5 transition-[border-color,box-shadow] ${on ? "border-primary shadow-[0_0_0_3px_rgb(var(--brand)/.18)]" : "border-control hover:border-dk-muted"}`}>
         <DkIcon name="search" size={20} />
         <input
           ref={input}

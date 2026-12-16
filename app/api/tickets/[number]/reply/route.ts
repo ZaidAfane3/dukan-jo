@@ -7,7 +7,7 @@ import { ACCOUNT_LIMITS } from "@/components/safeAccount";
 
 export const dynamic = "force-dynamic";
 
-/** The merchant answers on one of his tickets: { message, pictures[] }. The ticket waits for Dukkan again (a solved or
+/** The merchant answers on one of his tickets: { message, pictures[] }. The ticket waits for Bastah again (a solved or
     closed ticket opens again). */
 export const POST = merchantRoute(async (req, me, ctx) => {
   const number = ticketNumber(ctx.params.number);

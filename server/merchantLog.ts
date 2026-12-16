@@ -36,7 +36,7 @@ export type MerchantAction =
   | "store.delivery"
   | "store.first-product"
   | "store.first-order"
-  /* with Dukkan */
+  /* with Bastah */
   | "theme.bought"
   | "ticket.opened"
   | "document.sent"

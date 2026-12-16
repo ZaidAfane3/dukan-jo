@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /* How far the shops that signed up in a period got: signed up, finished setup (6 of 6), added a product, published (opened to
    customers at least once), got a first order. period: 7, 30 or 90 (days) or all. Each step counts the shops that reached it, whatever the
    order they did things in.
-   heard: how the same shops' merchants heard about Dukkan (the «كيف سمعت عن دكان؟» pop-up, components/HeardAbout.tsx):
+   heard: how the same shops' merchants heard about Bastah (the «كيف سمعت عن بسطة؟» pop-up, components/HeardAbout.tsx):
    a count per answer, each with its words from Diwan's heard_about setting (null for a choice since removed: shown by
    its id), how many skipped it and how many have not answered yet. Accounts made before the question are left out. */
 export const GET = staffRoute("shops.read", async (req) => {

@@ -1,3 +1,4 @@
+import { BastahLogo } from "./BastahLogo";
 import { dateLocale } from "./content";
 
 /* The Wallet's small shared pieces (components/Wallet.tsx and its objection pop-up, components/WalletObjection.tsx): the
@@ -27,8 +28,6 @@ export const CIRCLE = "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0Z";
 export const IC = {
   /* a card (Keyline credit-card) */
   pay: { tint: "M2 9H22V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17Z", d: ["M2 9H22M2 7C2 5.3431 3.3431 4 5 4H19C20.6569 4 22 5.3431 22 7V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17V7Z"] },
-  /* Dukkan's chamfered «D» as a two-tone outline */
-  dk: { tint: "M3.6 2.34H13.68L20.4 9.06V14.94L13.68 21.66H10.32L3.6 14.94Z", d: ["M3.6 2.34H13.68L20.4 9.06V14.94L13.68 21.66H10.32L3.6 14.94Z", "M8.22 6.96V17.04H12L15.78 13.26V10.74L12 6.96Z"] },
   cash: { tint: "M14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12Z", d: ["M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15"] },
   paid: { tint: CIRCLE, d: [CIRCLE, "M8 12.2l2.7 2.8L16 9.5"] },
   wait: { tint: CIRCLE, d: [CIRCLE, "M12 7.5V12l3 2"] },
@@ -40,7 +39,11 @@ export const IC = {
   check: { tint: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", d: ["M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", "M8 12L10.6667 15L16 9"] },
   lock: { tint: "M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", d: ["M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", "M8 9V7C8 4.7909 9.7909 3 12 3C14.2091 3 16 4.7909 16 7V9"] },
 } as const;
-export const Icon = ({ k, size = 24 }: { k: keyof typeof IC; size?: number }) => <TT tint={IC[k].tint} d={[...IC[k].d]} size={size} />;
+/** an icon's name: one of IC's, or "dk", Bastah's B alone (components/BastahLogo.tsx: Purple on light; a logo is never
+    redrawn as a two-tone line icon) */
+export type IconKey = keyof typeof IC | "dk";
+export const Icon = ({ k, size = 24 }: { k: IconKey; size?: number }) =>
+  k === "dk" ? <BastahLogo variant="mark" height={size} hidden /> : <TT tint={IC[k].tint} d={[...IC[k].d]} size={size} />;
 
 /** A one-line icon in the text colour (the small controls: close, copy, upload) */
 export const Line = ({ d, size = 18, width = 1.9 }: { d: string; size?: number; width?: number }) => (

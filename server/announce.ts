@@ -8,7 +8,7 @@ import { cleanAudience } from "./audience";
 
 /** SQL (for the announcement, pop-up or page aliased `a`) that is true when it is meant for the account given by the SQL
     `account` (a column or a parameter, never typed text). "New stores" are the stores made at or after `since`: the
-    moment it goes out (an announcement's or pop-up's start; pages pass PAGE_SINCE). Dukkan has no plans, so there is no
+    moment it goes out (an announcement's or pop-up's start; pages pass PAGE_SINCE). Bastah has no plans, so there is no
     audience by plan: any other saved shape (such as an old {"plans": [...]}) reaches no store. */
 export const AUDIENCE_HAS = (account: string, since = "a.starts_at") => `(
     a.audience @> '{"all": true}'::jsonb

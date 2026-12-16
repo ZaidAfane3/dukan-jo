@@ -3,7 +3,7 @@
 /* The dashboard's checkbox, rebuilt from the redesign mock-up (wip/glass-checkbox.js). Look and motion adapted from
    Liquid Glass UI's Checkbox (https://liquidglass.onemorethink.dev/docs/checkbox), MIT License, Copyright (c) 2026
    Bilal Abdullah Gürşen: full text in licenses/liquidglass-LICENSE.txt. Drawn in CSS (components/dash/glass.css), no
-   WebGL: a recessed box with the orange fill and a white tick under a cap of clear glass that swells while pressed. */
+   WebGL: a recessed box with the Lavender fill and a Dark tick under a cap of clear glass that swells while pressed. */
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import "./glass.css";

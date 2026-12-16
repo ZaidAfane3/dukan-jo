@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Reminders } from "@/components/Reminders";
 
 export const metadata: Metadata = {
-  title: "دكان | التذكيرات التلقائية",
+  title: "بسطة | التذكيرات التلقائية",
   description: "Remind customers about the carts they left behind.",
 };
 

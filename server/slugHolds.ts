@@ -31,7 +31,7 @@ export async function slugHeld(slug: string, accountId: string | number | null):
 }
 
 /** Where the store that gave up this link (less than HOLD_DAYS ago) is now: its new link and name, or null (no such
-    store, it has no link now, or Dukkan suspended it) */
+    store, it has no link now, or Bastah suspended it) */
 export async function movedStore(slug: string): Promise<{ slug: string; name: string } | null> {
   const { rows } = await (await db()).query(
     `SELECT s.slug, s.name FROM slug_holds h JOIN shops s ON s.account_id = h.account_id

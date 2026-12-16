@@ -1,5 +1,5 @@
 /* The store number (owner, 14 Dec 2026): each store's own random 5-digit number, 10000-99999, never shared with another
-   store. It is the number on his Dukkan Card and the one he writes in his bank or CliQ transfer note so Dukkan knows who
+   store. It is the number on his Bastah Card and the one he writes in his bank or CliQ transfer note so Bastah knows who
    paid; Diwan's staff find a store by it. It is not the store's id: links and everything inside use account_id.
    The picking itself is the database's give_store_number (server/schema.ts), so it also works inside a transaction
    (sign-up): a number another store took at the same moment is caught there and another one is tried. */

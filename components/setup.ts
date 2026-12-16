@@ -6,6 +6,7 @@ import { cleanProfile, cleanSetup, savedPhone } from "./safeAccount";
 import { nextProductId } from "./productIds";
 import { cleanProduct, money, parseList, productProblems, type Product } from "./records";
 import { kindHasSizes, kindShips, type OwnSpeed, type ProductKind, type SizeStock } from "./safeOrder";
+import { demoActive } from "./demoSandbox";
 
 export type SavedSetup = {
   name: string;
@@ -25,18 +26,18 @@ export type SavedSetup = {
   /* `kind`: the product form's kinds (safeOrder PRODUCT_KINDS); `sizes`: clothing and shoes, each size and its stock;
      `shipping`: false when he said it needs no delivery (a digital product or a service never ships) */
   product: { kind: ProductKind; name: string; price: string; quantity?: number; image?: string; description?: string; id?: number; sizes?: SizeStock[]; shipping?: boolean } | null;
-  /* `fee`: with his own courier, what a customer pays for delivery per order in JOD (left out or 0: free). Dukkan Ship
-     has no fee of his: the price Dukkan's staff set in Diwan is charged */
+  /* `fee`: with his own courier, what a customer pays for delivery per order in JOD (left out or 0: free). Bastah Ship
+     has no fee of his: the price Bastah's staff set in Diwan is charged */
   /* `cities`: with his own courier, the cities he delivers to (English names of safeOrder KNOWN_CITIES); left out: all */
-  /* speeds: with Dukkan Ship, the faster speeds he offers his customers besides standard ("express", "sameDay"; left
-     out: standard only). Each is offered only while Dukkan's team has it on in Diwan (safeOrder shipSpeeds). */
-  /* free: the speeds his free delivery covers besides standard (safeOrder savedFree/savedFreeOwn/freeKeys): Dukkan
+  /* speeds: with Bastah Ship, the faster speeds he offers his customers besides standard ("express", "sameDay"; left
+     out: standard only). Each is offered only while Bastah's team has it on in Diwan (safeOrder shipSpeeds). */
+  /* free: the speeds his free delivery covers besides standard (safeOrder savedFree/savedFreeOwn/freeKeys): Bastah
      Ship's faster speeds, or the ids of his own courier's options; left out: he has not chosen, Diwan's default holds;
      [] is his choice of standard only */
   /* options: with his own courier, his own delivery options beside his fee (safeOrder OwnSpeed/ownSpeeds); left out: none */
   shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[] } | null;
   /* The ways to pay he takes (safeOrder savedPays/orderPays). Left out: a store from before he could choose, every way
-     Dukkan has on. A new store starts with [] (no orders until he turns one on). */
+     Bastah has on. A new store starts with [] (no orders until he turns one on). */
   pays?: ("cliq" | "cash" | "card")[];
 };
 
@@ -69,7 +70,7 @@ export function accountPhone(): string {
   }
 }
 
-export function loadSetup(): SavedSetup | null {
+function readSetup(): SavedSetup | null {
   try {
     const raw = localStorage.getItem(KEY);
     /* anything can be written into this browser storage: a wrong or missing field becomes a safe empty one */
@@ -77,6 +78,57 @@ export function loadSetup(): SavedSetup | null {
   } catch {
     return null;
   }
+}
+
+/** The setup step "Add your first product" (Onboarding's 4th task), by its number (1 to SETUP_STEPS) */
+export const PRODUCT_STEP = 4;
+
+/** Whether he has a product of his own in his product list, however it got there (the Products page, an Instagram
+    import, the setup's own step). In the bin or deleted doesn't count, nor the tour's made-up products. */
+export function hasOwnProduct(): boolean {
+  if (demoActive()) return false;
+  try {
+    return parseList(localStorage.getItem(PRODUCTS_KEY), cleanProduct).some((p) => !p.deletedAt);
+  } catch {
+    return false;
+  }
+}
+
+/* The one rule for the product step (owner, 16 Dec 2026): it is done once he has a product of his own, wherever he
+   added it, not only one added inside the setup screen. Like every setup step, once done it stays done: deleting his
+   products later never takes it back. Every page reads the steps through loadSetup, so the home page's list, "setup
+   steps left" (ReadyToSell), the designer's Save and the setup page all agree; the mark is also written into the saved
+   setup (a moment later, never while a page is drawing), so the server's own check before a store opens (app/api/store
+   PUT "not-ready") sees it too. */
+const withProductStep = (s: SavedSetup): SavedSetup => {
+  const i = PRODUCT_STEP - 1;
+  if (s.done.length <= i || s.done[i] === true || !hasOwnProduct()) return s;
+  keepProductStep();
+  return { ...s, done: s.done.map((d, n) => (n === i ? true : d)) };
+};
+let keeping = false;
+function keepProductStep() {
+  if (keeping || typeof window === "undefined") return;
+  keeping = true;
+  window.setTimeout(() => {
+    keeping = false;
+    const s = readSetup();
+    if (!s || s.done[PRODUCT_STEP - 1] === true || !hasOwnProduct()) return;
+    saveSetup({ ...s, done: s.done.map((d, n) => (n === PRODUCT_STEP - 1 ? true : d)) });
+  }, 0);
+}
+
+export function loadSetup(): SavedSetup | null {
+  const s = readSetup();
+  return s ? withProductStep(s) : null;
+}
+
+/** After his product list changed (a product saved on the Products page, an Instagram import): the product step is
+    marked done when it now has one of his own, and the pages showing his steps (the account menu's switch, "setup steps
+    left") hear it at once ("seen-setup") */
+export function checkProductStep() {
+  const s = readSetup();
+  if (s) withProductStep(s);
 }
 
 /** The setup step's product, as the step fills its fields */

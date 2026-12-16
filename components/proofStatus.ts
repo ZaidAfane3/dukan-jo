@@ -5,7 +5,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { proofStateOf, type ProofLike, type ProofState } from "./sellWhy";
 
-/* His own courier's proofs as Dukkan's server has them (GET /api/documents), shared by every part of the page that asks
+/* His own courier's proofs as Bastah's server has them (GET /api/documents), shared by every part of the page that asks
    (the top bar's proof mark, the profile menu's live switch, the home page's checklist): one request at a time, read
    when the first of them shows, every minute while the tab is in view, when he comes back to the tab, and when the
    Delivery page sent or removed one (refreshProofs). Signed in only: the tour and a signed-out browser have none. */

@@ -1,4 +1,4 @@
-/* The tables behind Diwan (Dukkan's staff console) and everything merchants send to Dukkan. Run after the first three
+/* The tables behind Diwan (Bastah's staff console) and everything merchants send to Bastah. Run after the first three
    tables in db.ts, inside the same advisory lock, on the first request. Every statement can run again safely
    (IF NOT EXISTS / ON CONFLICT), so an existing database just gains what is new. A "shop" is one merchant account:
    account_id is the shop's id everywhere. Money is in JOD with 3 decimals (fils). */
@@ -120,9 +120,9 @@ export const DIWAN_SCHEMA = `
 
   /* ---------- tables gone on 2026-11-23 ----------
      Unused since 2026-11-16 and kept until now only for their old rows (a copy is taken before this goes live):
-     plans and subscriptions (Dukkan has no plans and no free trial), with payments.subscription_id, their link that
-     stayed empty; impersonations ("Log in as merchant" was removed); domains (Dukkan no longer sells domains or
-     connects a store's own domain); feature_flags (the flags were removed); email_verifications (email codes live in
+     plans and subscriptions (Bastah has no plans and no free trial), with payments.subscription_id, their link that
+     stayed empty; impersonations ("Log in as merchant" was removed); domains (Bastah no longer sells domains; a store's
+     own domain came back on 2026-12-16 in its own table, store_domains, below, so this old one is never reused); feature_flags (the flags were removed); email_verifications (email codes live in
      email_codes since 2026-11-21). Their indexes go with them. The column goes before subscriptions, which it points
      at, and subscriptions before plans. Nothing happens on a database that never had them. */
   ALTER TABLE payments DROP COLUMN IF EXISTS subscription_id;
@@ -442,7 +442,7 @@ export const DIWAN_SCHEMA = `
     updated_by BIGINT REFERENCES staff (id),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
-  /* Two rows nothing has read or written since 2026-11-16 go (2026-11-23): 'trial_days' (the free trial's length; Dukkan
+  /* Two rows nothing has read or written since 2026-11-16 go (2026-11-23): 'trial_days' (the free trial's length; Bastah
      has no free trial) and 'site_content' (the landing page's words, once saved from Diwan > Website; the website's copy
      lives in code, components/siteContent.ts). */
   DELETE FROM platform_settings WHERE key IN ('trial_days', 'site_content');
@@ -459,7 +459,7 @@ export const DIWAN_SCHEMA = `
   );
   CREATE TABLE IF NOT EXISTS marketplace_items (
     id           BIGSERIAL PRIMARY KEY,
-    developer_id BIGINT REFERENCES developers (id),   -- NULL: made by Dukkan
+    developer_id BIGINT REFERENCES developers (id),   -- NULL: made by Bastah
     kind         TEXT NOT NULL CHECK (kind IN ('theme', 'app')),
     key          TEXT NOT NULL UNIQUE,
     name         TEXT NOT NULL,
@@ -476,7 +476,7 @@ export const DIWAN_SCHEMA = `
   /* agent A: a staff member given a temporary password by an owner picks their own at the first sign-in */
   ALTER TABLE staff ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false;
 
-  /* the language each merchant and staff member uses Dukkan in (server/lang.ts), saved when they sign in or switch it, so
+  /* the language each merchant and staff member uses Bastah in (server/lang.ts), saved when they sign in or switch it, so
      the emails sent while they are away come in that language alone. NULL until then: those emails come in both. */
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS lang TEXT CHECK (lang IN ('ar', 'en'));
   ALTER TABLE staff ADD COLUMN IF NOT EXISTS lang TEXT CHECK (lang IN ('ar', 'en'));
@@ -515,12 +515,12 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE store_data ADD COLUMN IF NOT EXISTS plain_len INT;
   /* the theme the store's design is built on (seen-themes: the active one, or the theme a saved copy came from) */
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS theme_id TEXT NOT NULL DEFAULT 'dukkan';
-  /* the ways to pay the merchant chose ("cliq,cash"; "" none yet); NULL: an older store that never chose (every way Dukkan has on) */
+  /* the ways to pay the merchant chose ("cliq,cash"; "" none yet); NULL: an older store that never chose (every way Bastah has on) */
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS store_pays TEXT;
 
   /* The theme store's list, run from Diwan (components/themeListing.ts). A "code" theme's look is in the code and its
      empty words fall back to the code's; a "design" theme is all here (design: the whole store design, as JSON). The
-     two code themes sold today start live at their prices. Dukkan's free designs (dukkan, mada) are every store's and
+     two code themes sold today start live at their prices. Bastah's free designs (dukkan, mada) are every store's and
      are not listed. */
   CREATE TABLE IF NOT EXISTS catalog_themes (
     id          TEXT PRIMARY KEY,
@@ -546,7 +546,7 @@ export const DIWAN_SCHEMA = `
   -- themes are only live or hidden now: a draft or a theme in review becomes hidden (still only staff see it)
   UPDATE catalog_themes SET status = 'hidden' WHERE status IN ('draft', 'review');
 
-  /* Pages Dukkan's team publishes for merchants, read inside their dashboard (guides, news, rules). Made in Diwan's
+  /* Pages Bastah's team publishes for merchants, read inside their dashboard (guides, news, rules). Made in Diwan's
      marketing pages (/diwan/pages): draft → live → hidden. audience as in announcements (server/announce.ts). Not
      private, so not sealed. */
   /* the Developer role (components/diwan/perms.ts): a database made before it allows it too */
@@ -585,7 +585,7 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (page_id, account_id)
   );
 
-  /* Pop-ups Dukkan's team shows merchants in their dashboard (an offer, a new feature, a notice), made in Diwan's
+  /* Pop-ups Bastah's team shows merchants in their dashboard (an offer, a new feature, a notice), made in Diwan's
      marketing pages (/diwan/popups): draft → live → ended, between starts_at and ends_at, to an audience as in
      announcements. Each merchant sees one at most once (popup_views); "clicked" counts its button. */
   CREATE TABLE IF NOT EXISTS popups (
@@ -646,29 +646,29 @@ export const DIWAN_SCHEMA = `
   DO $$
   DECLARE nid BIGINT;
   BEGIN
-    /* The founders' gift (Mada, Dukkan's free theme) used to be written into the pages (components/ThemePopup.tsx) and
+    /* The founders' gift (Mada, Bastah's free theme) used to be written into the pages (components/ThemePopup.tsx) and
        shown once to every account after it signed in. It is a pop-up run from Diwan now, with the same words, for the
        stores that sign up while it is live, on whichever merchant page they open first. */
     IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'founders-gift') THEN
       INSERT INTO popups (template, slots, title_en, title_ar, status, audience, placement, priority)
       VALUES ('theme-gift', jsonb_build_object(
           'badge', jsonb_build_object('en', 'A gift for you', 'ar', 'هدية لك'),
-          'title', jsonb_build_object('en', 'Dukkan Founders', 'ar', 'مؤسسو دكان'),
-          'body', jsonb_build_object('en', 'Because you are one of Dukkan''s founders, we are gifting you this free theme for your store.', 'ar', 'لأنك من مؤسسي دكان، نهديك هذا التصميم مجانًا لتستخدمه في متجرك.'),
+          'title', jsonb_build_object('en', 'Bastah Founders', 'ar', 'مؤسسو بسطة'),
+          'body', jsonb_build_object('en', 'Because you are one of Bastah''s founders, we are gifting you this free theme for your store.', 'ar', 'لأنك من مؤسسي بسطة، نهديك هذا التصميم مجانًا لتستخدمه في متجرك.'),
           'note', jsonb_build_object('en', 'It stays in My themes, so you can use it any time.', 'ar', 'يبقى في «ثيماتي» لتستخدمه في أي وقت.'),
           'theme', 'mada',
           'image', '/themes/mada.jpg',
           'use', jsonb_build_object('en', 'Use it on my store', 'ar', 'استخدمه في متجري'),
           'preview', jsonb_build_object('en', 'Preview', 'ar', 'معاينة'),
           'later', jsonb_build_object('en', 'Later', 'ar', 'لاحقًا')),
-        'Dukkan Founders', 'مؤسسو دكان', 'live', '{"newStores": true}', 'any', 10);
+        'Bastah Founders', 'مؤسسو بسطة', 'live', '{"newStores": true}', 'any', 10);
       INSERT INTO start_seeds (key) VALUES ('founders-gift');
     END IF;
     /* The welcome in the bell used to be added by the page itself (components/DashboardBar.tsx). It is an announcement
        now (bell only, no banner) for the stores that sign up while it runs; each store reads it once, as any other. */
     IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'welcome-note') THEN
       INSERT INTO announcements (title_en, title_ar, body_en, body_ar, audience, banner)
-      VALUES ('Welcome to Dukkan!', 'أهلًا بك في دكان!', 'Finish setting up your store to start selling.', 'أكمل إعداد متجرك لتبدأ البيع.', '{"newStores": true}', false)
+      VALUES ('Welcome to Bastah!', 'أهلًا بك في بسطة!', 'Finish setting up your store to start selling.', 'أكمل إعداد متجرك لتبدأ البيع.', '{"newStores": true}', false)
       RETURNING id INTO nid;
       INSERT INTO notifications (account_id, announcement_id, kind) VALUES (NULL, nid, 'announcement');
       INSERT INTO start_seeds (key) VALUES ('welcome-note');
@@ -735,11 +735,11 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS ship_name TEXT NOT NULL DEFAULT '';
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS pickup BOOLEAN NOT NULL DEFAULT false;
 
-  /* ---------- store orders Dukkan Ship delivers (Diwan > Dukkan Ship > Orders) ----------
+  /* ---------- store orders Bastah Ship delivers (Diwan > Bastah Ship > Orders) ----------
      ship_by: who takes the order to the customer, as it was when the order was placed (server/storeOrders.ts):
-     'dukkan' (the store delivers with Dukkan Ship), 'own' (the merchant's own courier) or 'pickup' (the customer
+     'dukkan' (the store delivers with Bastah Ship), 'own' (the merchant's own courier) or 'pickup' (the customer
      collects it). Orders placed before this column get it once from what their store uses now (ship_by is null only
-     until then). ship_state: Dukkan's delivery of a 'dukkan' order, set by staff: 'waiting', 'delivered' or 'failed'
+     until then). ship_state: Bastah's delivery of a 'dukkan' order, set by staff: 'waiting', 'delivered' or 'failed'
      (not delivered, with ship_note saying why, sealed); ship_at and ship_staff: when and by whom. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_by TEXT CHECK (ship_by IN ('dukkan', 'own', 'pickup', 'none'));
   /* 'none': nothing in the order is delivered (codes, services). A database made before 'none' was allowed gets it once */
@@ -880,7 +880,7 @@ export const DIWAN_SCHEMA = `
      gone). Only the store's own merchant sees them (Marketing > Customer notifications). email: sealed. email_hash: a keyed
      fingerprint of the email for this shop only (the same email in two shops gives two different ones): an email is
      kept once per shop in the newsletter, and once per product and size for back in stock. The merchant sees numbers
-     only, never the addresses (owner decision 2026-11-24). Back in stock: when he says a product is back, Dukkan emails
+     only, never the addresses (owner decision 2026-11-24). Back in stock: when he says a product is back, Bastah emails
      those waiting once (notified_at: when), and the address is then wiped (email ''): the row stays only to be counted
      ("told so far") and so the same email asking again for the same product is still one row (email_hash). They go
      with the account. */
@@ -1028,9 +1028,9 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS documents_waiting_sent ON documents (sent_at) WHERE status = 'waiting' AND NOT draft AND removed_at IS NULL;
   CREATE INDEX IF NOT EXISTS ticket_messages_merchant ON ticket_messages (created_at) WHERE author = 'merchant';
   CREATE INDEX IF NOT EXISTS store_orders_ship_new ON store_orders (created_at) WHERE ship_by = 'dukkan';
-  /* ship_ready_at: when a store order became Dukkan Ship's to deliver: when it was placed, or for a big order that waited
+  /* ship_ready_at: when a store order became Bastah Ship's to deliver: when it was placed, or for a big order that waited
      for the merchant ("review"), or one brought back from cancelled or refunded, when he moved it on (server/storeOrders.ts
-     setStoreOrderStatus). Diwan's red number beside Dukkan Ship counts from it, so an order confirmed after staff last
+     setStoreOrderStatus). Diwan's red number beside Bastah Ship counts from it, so an order confirmed after staff last
      opened the page is still new to them. Orders from before it was kept take the time they were placed. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_ready_at TIMESTAMPTZ;
   ALTER TABLE store_orders ALTER COLUMN ship_ready_at SET DEFAULT now();
@@ -1085,7 +1085,7 @@ export const DIWAN_SCHEMA = `
      store_campaigns: one message a merchant writes once for his store's customers. channel 'email', or 'mobile' (SMS /
      WhatsApp: written and saved only, until a provider is plugged in). status: 'draft' (being written), 'sending'
      (started: its recipients are in store_campaign_recipients and go out in batches), 'sent' (all went out, or as many
-     as could), 'failed' (none could: note says why), 'stopped' (Dukkan's staff stopped it from Diwan, stopped_by; or the
+     as could), 'failed' (none could: note says why), 'stopped' (Bastah's staff stopped it from Diwan, stopped_by; or the
      store was suspended meanwhile, note 'suspended'). subject, heading, body, button_label, button_url: the merchant's
      words, sealed like the store's other data. audience: who it is for (components/campaignRules.ts cleanAudience).
      recipients, sent, failed, skipped: counts only (skipped: unsubscribed meanwhile, or never reached because it was
@@ -1150,12 +1150,12 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, contact_hash)
   );
 
-  /* ---------- Dukkan's campaigns to merchants (server/merchantCampaigns.ts, Diwan > Marketing > Campaigns to merchants) ----------
-     accounts.marketing_off_at: when the merchant stopped Dukkan's marketing emails (the link in each of these emails,
+  /* ---------- Bastah's campaigns to merchants (server/merchantCampaigns.ts, Diwan > Marketing > Campaigns to merchants) ----------
+     accounts.marketing_off_at: when the merchant stopped Bastah's marketing emails (the link in each of these emails,
      /unsubscribe/dukkan); null: on. accounts.marketing_paused_until: he paused them until then (30 days); they come again
      after it. Every campaign meanwhile leaves him out. His account's own emails (codes, orders, tickets) are not
      marketing and still come.
-     merchant_campaigns: one email Dukkan's team writes in Arabic and in English for merchants; each gets one of them. status: 'draft', 'sending'
+     merchant_campaigns: one email Bastah's team writes in Arabic and in English for merchants; each gets one of them. status: 'draft', 'sending'
      (its recipients are fixed in merchant_campaign_recipients and go out in batches), 'sent', 'failed' (none could: note
      says why), 'stopped' (stopped_by). audience: the filters it was sent with (components/merchantCampaignRules.ts).
      recipients, sent, failed, skipped: counts only. started_at counts towards the team's campaigns of the day. */
@@ -1209,14 +1209,14 @@ export const DIWAN_SCHEMA = `
   /* key_at: when the row's key (batch) was first handed to the email service; claimed_at moves with every try, so the
      key is given up after 23 hours by this one, as in store_campaign_recipients. Rows from before it: NULL (claimed_at counts). */
   ALTER TABLE merchant_campaign_recipients ADD COLUMN IF NOT EXISTS key_at TIMESTAMPTZ;
-  /* Opens of Dukkan's campaigns to merchants (Diwan's «فتح» column, the redesign mock-up html:1334; added 13 Dec 2026).
+  /* Opens of Bastah's campaigns to merchants (Diwan's «فتح» column, the redesign mock-up html:1334; added 13 Dec 2026).
      opens_counted: the campaign's emails carry the 1×1 picture that reports an open, decided once when it starts (from the
      platform setting merchant_campaign_opens), so a batch sent again is still the very same email. opened: this
      merchant's email of it was opened at least once (a yes/no only, no time and no count, so nobody is followed). Diwan
      reads the number of yeses per campaign, never whose. Campaigns from before: not counted (Diwan shows «—»). */
   ALTER TABLE merchant_campaigns ADD COLUMN IF NOT EXISTS opens_counted BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE merchant_campaign_recipients ADD COLUMN IF NOT EXISTS opened BOOLEAN NOT NULL DEFAULT false;
-  /* merchant_marketing_reasons: why a merchant last paused ('pause') or stopped ('off') Dukkan's marketing emails, picked
+  /* merchant_marketing_reasons: why a merchant last paused ('pause') or stopped ('off') Bastah's marketing emails, picked
      on the unsubscribe page (optional; reason NULL: none given). One row per merchant, the latest. Diwan shows counts per
      reason among the merchants who have them paused or stopped now, never who. */
   CREATE TABLE IF NOT EXISTS merchant_marketing_reasons (
@@ -1248,10 +1248,10 @@ export const DIWAN_SCHEMA = `
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
-  /* ---------- Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts) ----------
+  /* ---------- Bastah's commission and the Bastah Card (components/commission.ts, server/commission.ts) ----------
      Added 2026-12-12 (objections 2026-12-13). Only new tables and columns: no existing row is changed, but for
      first_delivered_at below, given its order's own delivered_at. */
-  /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Dukkan Ship's mark
+  /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Bastah Ship's mark
      in server/shipOrders.ts); NULL while it is not delivered. Orders delivered before this column have none: the
      commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT, which
      reads first_delivered_at below first).
@@ -1261,7 +1261,7 @@ export const DIWAN_SCHEMA = `
      are given those values before Diwan changes them (server/commission.ts keepOrderTerms), so they never change either. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
   /* first_delivered_at (added 2026-12-15): the first time the order became delivered, never changed after (the same
-     deliveredSet keeps it). Dukkan's commission is owed from it (server/commission.ts DELIVERED_AT), so moving an order out
+     deliveredSet keeps it). Bastah's commission is owed from it (server/commission.ts DELIVERED_AT), so moving an order out
      of Delivered and back never restarts its time to pay. Orders delivered before it take their delivered_at, once
      (only rows that have one and none yet: safe to run again). */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS first_delivered_at TIMESTAMPTZ;
@@ -1328,7 +1328,7 @@ export const DIWAN_SCHEMA = `
 
   /* A merchant's objection to the commission («اعترض على العمولة», his Wallet; added 2026-12-13): the delivered orders he
      disputes (commission_objection_orders), his optional note (sealed) and proof (sealed bytes, server/documents.ts
-     checkUpload), and Dukkan's answer. Its id is the case number he sees ("#12"). One open objection per store. While it
+     checkUpload), and Bastah's answer. Its id is the case number he sees ("#12"). One open objection per store. While it
      is open, the disputed orders' commission is set aside (not due, never late); once answered, each order's decision
      changes what the ledger counts for it (server/commission.ts ledger), never the order itself. result: accepted (no
      order kept), partly, or rejected (every order kept). answer: the staff member's note to the merchant (sealed). */
@@ -1355,7 +1355,7 @@ export const DIWAN_SCHEMA = `
   CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_request ON commission_objections (account_id, request_key) WHERE request_key IS NOT NULL;
   CREATE INDEX IF NOT EXISTS commission_objections_account ON commission_objections (account_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS commission_objections_queue ON commission_objections (created_at) WHERE status = 'open';
-  /* One disputed order of an objection: Dukkan's count when it was raised (fee, and how much of it the confirmed payments
+  /* One disputed order of an objection: Bastah's count when it was raised (fee, and how much of it the confirmed payments
      already covered: kept aside for it while the objection is open, so a later payment pays the undisputed orders
      first), what the merchant says (reason, and his amount for 'wrong_amount') and the staff decision (waive: no
      commission; correct: the corrected amount instead; keep: as it was, its time to pay running again from where it stopped).
@@ -1374,9 +1374,9 @@ export const DIWAN_SCHEMA = `
   );
   CREATE UNIQUE INDEX IF NOT EXISTS commission_objection_orders_once ON commission_objection_orders (order_id);
 
-  /* ---------- Dukkan Ship's delivery speeds (docs/ship-options-spec.md) ----------
-     Added 2026-12-13. ship_level: the speed a Dukkan Ship order is delivered at, kept as it was placed
-     (server/storeOrders.ts placeStoreOrder). NULL: not a Dukkan Ship order, or one placed before speeds existed, which
+  /* ---------- Bastah Ship's delivery speeds (docs/ship-options-spec.md) ----------
+     Added 2026-12-13. ship_level: the speed a Bastah Ship order is delivered at, kept as it was placed
+     (server/storeOrders.ts placeStoreOrder). NULL: not a Bastah Ship order, or one placed before speeds existed, which
      every page reads as standard. A new column only: no existing row is changed. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_level TEXT;
   DO $$ BEGIN
@@ -1392,7 +1392,7 @@ export const DIWAN_SCHEMA = `
   /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
      (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds
      'cliq-kept'), and never again. "Had CliQ on": it chose CliQ among its ways to pay (shops.store_pays), or it is
-     published and never chose (store_pays NULL: every way Dukkan has on, CliQ among them). Later rows: a published store
+     published and never chose (store_pays NULL: every way Bastah has on, CliQ among them). Later rows: a published store
      whose card fell below Silver while CliQ was its only way to pay (server/commission.ts keepCliqIfOnlyWay). */
   CREATE TABLE IF NOT EXISTS cliq_kept (
     account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
@@ -1470,7 +1470,7 @@ export const DIWAN_SCHEMA = `
 
   /* ---------- the order archive (components/orderArchive.ts, server/storeOrders.ts) ----------
      Added 2026-12-13. Only new columns: no existing row is changed. Archiving only takes a delivered order off the
-     merchant's board: it stays a delivered order everywhere else (the home page, Reports, Dukkan's commission).
+     merchant's board: it stays a delivered order everywhere else (the home page, Reports, Bastah's commission).
      archived_at: when he moved it to the archive himself (dragged onto «الأرشيف», or the selection bar); NULL: not by hand.
      board_at: when he put it back on the board from the archive; the archive time he chose counts again from then, so an
      order put back does not leave again at once. A delivered order with neither is archived once his chosen time has
@@ -1494,7 +1494,7 @@ export const DIWAN_SCHEMA = `
 
   /* ---------- the store number (owner, 14 Dec 2026) ----------
      Added 2026-12-14. Each store has its own random 5-digit number (10000-99999), never shared with another store: the
-     number on his Dukkan Card, and the one he writes in his bank or CliQ transfer note so Dukkan knows who paid (Diwan
+     number on his Bastah Card, and the one he writes in his bank or CliQ transfer note so Bastah knows who paid (Diwan
      finds the store by it). It is not the store's id: links and everything inside still use account_id.
      give_store_number(account): gives the store a free number if it has none yet, and returns its number (NULL when
      there is no such store). A number picked by another store at the same moment is caught and another one is tried;
@@ -1547,7 +1547,7 @@ export const DIWAN_SCHEMA = `
   END $$;
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS open_greeted_at TIMESTAMPTZ;
 
-  /* ---------- «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" (owner, 15 Dec 2026) ----------
+  /* ---------- «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" (owner, 15 Dec 2026) ----------
      Added 2026-12-15. A new merchant is asked once, right after he is signed in (components/HeardAbout.tsx,
      app/api/account/heard-about); answered or skipped, he is never asked again, on any device.
      heard_about_at: when he answered or skipped; NULL: still to be asked.
@@ -1589,4 +1589,43 @@ export const DIWAN_SCHEMA = `
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, media_id)
   );
+
+  /* ---------- «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026) ----------
+     Added 2026-12-16. A merchant points a domain he already owns at Bastah (components/CustomDomainCard.tsx,
+     app/api/shop/domain, server/customDomains.ts): his root domain (example.com) with an A record for "@" and a CNAME
+     for www, or a sub-name (shop.example.com) with one CNAME. One domain per store for now: one row per account;
+     removing the domain deletes the row. Not the old "domains" table (dropped above on every start).
+     domain: punycode, lower case, no dot at the end (components/customDomain.ts cleanDomain). A root domain is kept
+       without www; its www name is worked out from it (domainHosts), never a row of its own, so www.example.com and
+       example.com can't belong to two stores.
+     status: pending (no record found yet), found (the record points at Bastah; the certificate waits for the server),
+       active (the domain opens the store: set only by the server's own setup, server/customDomains.ts setDomainActive),
+       error (problem says what: elsewhere, other-server, taken, or www: the root is right, its www name is not).
+     points_to: what his CNAME names instead, with "elsewhere" (shown to him so he can fix it).
+     www_state, www_points_to: a root domain's www name at the last check (found, none, elsewhere, other-server; NULL
+       for a sub-name or before a check) and what its CNAME names instead with "elsewhere". Added 2026-12-16.
+     checked_at: the last DNS check; verified_at: when a check found his record (a root's A record) pointing at Bastah. A claim counts as his
+       only once verified: two stores may type the same domain, and the first one verified keeps it (the unique index
+       below); a check that later finds the record gone takes verified_at away again. */
+  CREATE TABLE IF NOT EXISTS store_domains (
+    account_id  BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    domain      TEXT NOT NULL CHECK (domain = lower(domain) AND length(domain) BETWEEN 4 AND 253),
+    status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'found', 'active', 'error')),
+    problem     TEXT CHECK (problem IS NULL OR problem IN ('elsewhere', 'other-server', 'taken', 'www')),
+    points_to   TEXT,
+    checked_at  TIMESTAMPTZ,
+    verified_at TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS store_domains_verified ON store_domains (domain) WHERE verified_at IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS store_domains_domain ON store_domains (domain);
+  ALTER TABLE store_domains ADD COLUMN IF NOT EXISTS www_state TEXT CHECK (www_state IS NULL OR www_state IN ('found', 'none', 'elsewhere', 'other-server'));
+  ALTER TABLE store_domains ADD COLUMN IF NOT EXISTS www_points_to TEXT;
+  /* the 'www' problem (a root domain whose www name is wrong): a table made earlier on 16 Dec allows it too */
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_domains_problem_check' AND pg_get_constraintdef(oid) NOT LIKE '%''www''%') THEN
+      ALTER TABLE store_domains DROP CONSTRAINT store_domains_problem_check;
+      ALTER TABLE store_domains ADD CONSTRAINT store_domains_problem_check CHECK (problem IS NULL OR problem IN ('elsewhere', 'other-server', 'taken', 'www'));
+    END IF;
+  END $$;
 `;

@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { PAUSE_DAYS, UNSUB_MESSAGE_DEFAULT, UNSUB_REASONS, type UnsubReason } from "./campaignRules";
-import { brandName, dateLocale } from "./content";
+import { BastahLogo } from "./BastahLogo";
+import { dateLocale } from "./content";
 
 /* The page a store's campaign email links to for "Unsubscribe" (app/unsubscribe, server/campaigns.ts), and where a mail
    app's own "Unsubscribe" leads too. It shows the store's name and logo and the merchant's own short words (or the
@@ -40,7 +41,7 @@ const words = {
     slow: "محاولات كثيرة. انتظر قليلًا ثم حاول مجددًا.",
     fail: "تعذّر الحفظ. تحقّق من اتصالك وحاول مجددًا.",
     other: "English",
-    by: "أُرسلت الرسائل عبر دكان.",
+    by: "أُرسلت الرسائل عبر بسطة.",
   },
   en: {
     title: "Unsubscribe",
@@ -69,7 +70,7 @@ const words = {
     slow: "Too many tries. Wait a while and try again.",
     fail: "It couldn't be saved. Check your connection and try again.",
     other: "العربية",
-    by: "The emails were sent with Dukkan.",
+    by: "The emails were sent with Bastah.",
   },
 };
 
@@ -142,7 +143,7 @@ export function Unsubscribe({ token, store, logo, message, state: first, until: 
         onChange={(e) => (setEmail(e.target.value), setProblem(null))}
         aria-invalid={problem === "mismatch"}
         aria-describedby="unsub-email-hint"
-        className="mt-1.5 h-11 w-full rounded-xl border border-fg/20 bg-page px-3 text-start text-sm text-fg outline-none focus:border-primary"
+        className="mt-1.5 h-11 w-full rounded-xl border border-control bg-page px-3 text-start text-sm text-fg outline-none focus:border-primary"
       />
       <p id="unsub-email-hint" className="mt-1.5 text-xs text-muted">{w.emailHint}</p>
     </div>
@@ -153,13 +154,14 @@ export function Unsubscribe({ token, store, logo, message, state: first, until: 
 
   const other = lang === "ar" ? "en" : "ar";
   const btn = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2 text-center text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60";
-  const primary = `${btn} w-full bg-primary text-white hover:bg-deep`;
+  const primary = `${btn} w-full bg-ink text-onink hover:bg-deep`;
   const plain = `${btn} w-full border border-fg/20 hover:bg-soft`;
   return (
     <main dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} className="grid min-h-screen place-items-center bg-page px-4 py-10 text-fg">
       <div className="w-full max-w-md rounded-3xl bg-card p-7 shadow-sm ring-1 ring-fg/10">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-lg font-extrabold text-primary">{brandName(lang)}</p>
+          {/* Bastah's full logo on the white card (components/BastahLogo.tsx), 56px as on the sign-in page; the name is never typed as the logo */}
+          <BastahLogo height={56} />
           {token && (
             <a href={`/unsubscribe?t=${encodeURIComponent(token)}&l=${other}`} className="text-sm font-semibold text-muted hover:text-fg" lang={other}>
               {w.other}
@@ -191,7 +193,7 @@ export function Unsubscribe({ token, store, logo, message, state: first, until: 
                   value={reason}
                   onChange={(e) => setReason(e.target.value as UnsubReason | "")}
                   aria-describedby="unsub-reason-hint"
-                  className="mt-1.5 h-11 w-full rounded-xl border border-fg/20 bg-page px-3 text-sm text-fg outline-none focus:border-primary"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-control bg-page px-3 text-sm text-fg outline-none focus:border-primary"
                 >
                   <option value="">{w.reasonNone}</option>
                   {UNSUB_REASONS.map((x) => <option key={x} value={x}>{w.reasons[x]}</option>)}

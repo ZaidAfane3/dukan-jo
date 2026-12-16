@@ -14,7 +14,7 @@ export function StoreDesignPage() {
     <>
       <PageHero crumbs={[{ label: STORE_DESIGN_META.title }]} eyebrow={C.hero.eyebrow} title={C.hero.title} lead={C.hero.lead} />
       <HeroArt kind="draw" />
-      <BrowserShot url="dukkan.store/design">
+      <BrowserShot url="bastah.store/design">
         <DesignerDemo key={lang} lang={lang} label={C.hero.alt[lang]} />
       </BrowserShot>
       <section className="sec sec--soft">

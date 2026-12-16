@@ -19,7 +19,7 @@ export type UndoOffer = {
   /** the page that made it, to drop its undos when that page closes */
   scope: string;
   /** called once when its toast goes away without an undo (countdown over, closed, replaced by a newer one, or its
-      page closed): the change is final now (a proof upload is sent to Dukkan then) */
+      page closed): the change is final now (a proof upload is sent to Bastah then) */
   onSettle?: () => void;
 };
 

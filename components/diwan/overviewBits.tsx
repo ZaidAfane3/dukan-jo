@@ -93,7 +93,7 @@ export function FunnelBars({ d }: { d: Funnel }) {
     [t("First order", "أول طلب"), d.ordered],
   ];
   const top = Math.max(1, d.signed_up);
-  const shades = ["bg-brand text-white", "bg-[#ea8a44] text-white", "bg-[#ef9e62] text-white", "bg-[#f3b382] text-white", "bg-[#f6c6a1] text-[#8f4512]"];
+  const shades = ["bg-brand text-onink", "bg-brand/80 text-onink", "bg-brand/60 text-fg", "bg-lavender-tint text-fg", "bg-lavender-wash-2 text-fg"];
   return (
     <div className="grid gap-2.5">
       {steps.map(([label, n], i) => (

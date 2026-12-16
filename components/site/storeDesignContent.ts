@@ -7,8 +7,8 @@ import { bi } from "./words";
 export const STORE_DESIGN_META = {
   title: bi("Store design", "تصميم المتجر"),
   description: bi(
-    "The Dukkan store designer: click any element and edit it live, add a hero in picture, GIF or video, arrange your sections, or start from a ready theme.",
-    "مصمّم متجر دكان: اضغط على أي عنصر وعدّله مباشرة، وأضف غلافًا بصورة أو GIF أو فيديو، ورتّب أقسام متجرك كما تريد، أو ابدأ من ثيم جاهز.",
+    "The Bastah store designer: click any element and edit it live, add a hero in picture, GIF or video, arrange your sections, or start from a ready theme.",
+    "مصمّم متجر بسطة: اضغط على أي عنصر وعدّله مباشرة، وأضف غلافًا بصورة أو GIF أو فيديو، ورتّب أقسام متجرك كما تريد، أو ابدأ من ثيم جاهز.",
   ),
 };
 
@@ -17,7 +17,7 @@ export const STORE_DESIGN = {
     eyebrow: bi("Design", "التصميم"),
     title: { before: bi("Your store, the way", "متجرك، بالشكل الذي"), highlight: bi("you", "تريده"), after: bi("want it.", ".") },
     lead: bi("Click any element and edit it live. No designer and no developer needed.", "اضغط على أي عنصر وعدّله مباشرة. لا تحتاج إلى مصمم ولا إلى مبرمج."),
-    alt: bi("The Dukkan store designer with a live preview", "مصمّم المتجر في دكان مع معاينة مباشرة"),
+    alt: bi("The Bastah store designer with a live preview", "مصمّم المتجر في بسطة مع معاينة مباشرة"),
   },
   designer: {
     eyebrow: bi("Store designer", "مصمّم المتجر"),
@@ -48,14 +48,14 @@ export const STORE_DESIGN = {
       ),
     },
     {
-      q: bi("Can I try Dukkan before signing up?", "هل أستطيع تجربة دكان قبل التسجيل؟"),
+      q: bi("Can I try Bastah before signing up?", "هل أستطيع تجربة بسطة قبل التسجيل؟"),
       a: bi(
         "Yes. Open the demo and choose “Continue without an account” to explore a sample dashboard and store with demo data.",
         "نعم. افتح تجربة المنصة واختر «المتابعة بدون حساب» لتتجول في لوحة تحكم ومتجر تجريبيين ببيانات وهمية.",
       ),
     },
     {
-      q: bi("How much does it cost to create a store on Dukkan?", "كم تكلفة إنشاء متجر على دكان؟"),
+      q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
       a: bi(
         "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
         "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",

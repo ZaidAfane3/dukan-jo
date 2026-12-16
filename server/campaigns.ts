@@ -31,7 +31,7 @@ import { readSetting } from "./settings";
    campaigns a day (one that failed with none sent doesn't count). Then a worker in this server (kickCampaigns) sends it
    in batches of BATCH through Resend's batch sending, each request on its turn of the one clock all bulk email shares
    (server/resendPace.ts: one request every PACE_MS for all stores' campaigns and «ذكّر الكل» together; Resend allows a
-   few requests a second for the whole of Dukkan, and sign-in codes must still get through). Every batch carries its own
+   few requests a second for the whole of Bastah, and sign-in codes must still get through). Every batch carries its own
    key (Resend's Idempotency-Key):
    - a batch whose answer never came (a restart, a timeout) is sent again with the same key, which Resend answers without
      sending twice, and never under another key (deliver); after 23 hours (Resend keeps keys for 24) such a batch counts
@@ -46,7 +46,7 @@ import { readSetting } from "./settings";
    store's emails for PAUSE_DAYS or unsubscribes from them, with an optional reason kept only as a count), plus a
    List-Unsubscribe header naming that same page, so mail apps offer their own "Unsubscribe" too. There is no one-click
    unsubscribe (no List-Unsubscribe-Post): the owner wants every unsubscribe confirmed by the address typed on the page.
-   Dukkan's staff can stop a campaign that is sending (Diwan > Campaigns, stopCampaign): the rest is not sent and the merchant is told. Staff see counts, never the recipients.
+   Bastah's staff can stop a campaign that is sending (Diwan > Campaigns, stopCampaign): the rest is not sent and the merchant is told. Staff see counts, never the recipients.
 
    Opened and clicked (the mock-up's numbers on each campaign): while Diwan's campaign_tracking is on, a campaign started
    then is `tracked`, and each of its emails carries a tiny picture (/api/public/campaigns/open) and sends its button
@@ -355,7 +355,7 @@ export type CampaignRow = {
   /* readers who opened it and who pressed its button, each once (null: it carries no counting) */
   opened: number | null;
   clicked: number | null;
-  /* why it failed or stopped: "no-sender" (email not set up), "dukkan" (stopped by Dukkan), "suspended", "mobile-soon" */
+  /* why it failed or stopped: "no-sender" (email not set up), "dukkan" (stopped by Bastah), "suspended", "mobile-soon" */
   note: string | null;
   createdAt: string;
   updatedAt: string;
@@ -405,7 +405,7 @@ const listed = (c: Campaign): CampaignRow => {
 const TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman')`;
 /* the campaigns that use one of today's CAMPAIGNS_PER_DAY: every one started today, except one that reached nobody
    because sending failed for all of them (email not set up, the sending domain refused): the merchant did nothing wrong.
-   One stopped by Dukkan still counts. */
+   One stopped by Bastah still counts. */
 const USED_TODAY = `started_at >= ${TODAY} AND NOT (status = 'failed' AND sent = 0)`;
 
 /** The merchant's campaigns, newest first, a page at a time (`before`: the id the page before gave as `next`), and his

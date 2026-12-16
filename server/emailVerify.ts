@@ -9,13 +9,13 @@ import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
 import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
 
-/* 6-digit codes sent by email, for three things (while Dukkan can send email, server/email.ts emailOn):
+/* 6-digit codes sent by email, for three things (while Bastah can send email, server/email.ts emailOn):
    - "signup": creating an account. Nothing is made until the code is typed (app/api/auth/signup/*): an address nobody
      confirmed never holds an account, so the real owner can always sign up with it.
    - "login":  the second step of signing in, for accounts with 2-step sign-in on (app/api/auth/login sends it, the
      session waits for it, app/api/auth/totp checks it).
    - "twostep": turning 2-step sign-in on or off in Settings (app/api/auth/totp/setup and disable).
-   - "close": asking Dukkan to close the account (app/api/account/close: the request goes only with the code).
+   - "close": asking Bastah to close the account (app/api/account/close: the request goes only with the code).
    - "change": a new email in Settings. The account keeps its old email until the new one's code is typed
      (app/api/account/email), so a mistyped address never becomes the account's.
 
@@ -58,7 +58,7 @@ export const SEND_PER_IP = { max: 20, minutes: 60 };
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
    words come with them (CodeEmailWords), in the member's saved language or both. */
-/* "close": asking Dukkan to close the account (app/api/account/close), so a session someone else got hold of can't. */
+/* "close": asking Bastah to close the account (app/api/account/close), so a session someone else got hold of can't. */
 export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
 export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
@@ -289,7 +289,7 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
     if (devConsole && dest.by === "phone") console.info(`[whatsapp] (dev, WhatsApp not set up) the ${purpose} code for ${email}: ${code}`);
     else if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
     else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang);
-    /* a staff member's code points to the owners on the team for help, a merchant's to Dukkan's contact page */
+    /* a staff member's code points to the owners on the team for help, a merchant's to Bastah's contact page */
     else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to

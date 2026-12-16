@@ -2,13 +2,13 @@
    rules that make each one safe to save. Every record read back from storage goes through these too, because what is
    stored can be old, broken or changed by hand.
 
-   No React and no browser APIs here: once Dukkan has a backend, the server runs the same rules on what it receives. */
+   No React and no browser APIs here: once Bastah has a backend, the server runs the same rules on what it receives. */
 
 import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
-import { isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, productKind, productSizes, soldOnline, visitorEmail, type ProductKind, type SizeStock } from "./safeOrder";
+import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 
 /* ============================== shared ============================== */
 
@@ -52,7 +52,7 @@ export function time(v: unknown, fallback: number): number {
   return typeof v === "number" && Number.isFinite(v) && v >= 946_684_800_000 && v <= 4_102_444_800_000 ? Math.trunc(v) : fallback;
 }
 
-/** A picture kept with a record: picture data, a picture kept on Dukkan's server (/media/..., server/media.ts), or a
+/** A picture kept with a record: picture data, a picture kept on Bastah's server (/media/..., server/media.ts), or a
     picture file of the site itself (the demo store's photos). */
 export function picture(v: unknown): string {
   if (typeof v !== "string") return "";
@@ -108,6 +108,11 @@ export type Product = {
   sizes?: SizeStock[];
   /* Clothing and shoes: a picture of his size chart, opened from the product page beside the sizes */
   sizeChart?: string;
+  /* Its colours, all inside this one product (safeOrder.ts productColours): none when it has no colours. With them the
+     product's `quantity` (and each size's) is all its colours together */
+  colours?: ProductColour[];
+  /* each colour has its own pictures (the form's «صورة مختلفة لكل لون»); a colour without any shows the product's */
+  colourPics?: boolean;
   price: number | null;
   sale: number | null;
   cost: number | null;
@@ -143,6 +148,25 @@ export type Product = {
   instagram?: string;
 };
 
+/** One colour of a product as it is saved: an id made when it was added, its name in Arabic and English (one is enough),
+    its swatch ("#rrggbb"), its own pictures (when the product has `colourPics`), and its stock: `quantity` for a product
+    without sizes, `sizes` (size name -> stock) for one in sizes. */
+export type ProductColour = { id: string; ar: string; en: string; hex: string; images?: string[]; quantity?: number; sizes?: Record<string, number> };
+
+/** A product's colours as they are saved (none: it has no colours), each cleaned (safeOrder productColours) with its own
+    pictures (at most 6, only when the product has `colourPics`) */
+export function cleanColours(x: Record<string, unknown>, pic: (v: unknown) => string = picture): ProductColour[] {
+  const stock = productColours(x);
+  if (!stock.length) return [];
+  const raw = Array.isArray(x.colours) ? x.colours : [];
+  const own = x.colourPics === true;
+  return stock.map((c) => {
+    const r = raw.find((y) => record(y)?.id === c.id) as Record<string, unknown> | undefined;
+    const images = own && Array.isArray(r?.images) ? r.images.map(pic).filter(Boolean).slice(0, COLOUR_MAX.pictures) : [];
+    return { id: c.id, ar: c.ar, en: c.en, hex: c.hex, ...(images.length ? { images } : {}), ...(c.sizes ? { sizes: c.sizes } : { quantity: c.quantity }) };
+  });
+}
+
 /** The limits of each product field, shared by the form and the checks. */
 /* (13 Dec 2026, the mock-up's limits: name 120, brand 60, notes 120, badge 24. A new category is typed in at most 30,
    while one saved before at up to 40 still reads whole.) */
@@ -171,7 +195,9 @@ export function productProblems(p: Pick<Product, "name" | "price" | "sale"> & { 
 
 const percent = (v: unknown) => Math.max(0, Math.min(100, typeof v === "number" && Number.isFinite(v) ? v : 50));
 
-export function cleanProduct(x: Record<string, unknown>): Product | null {
+export function cleanProduct(raw: Record<string, unknown>): Product | null {
+  /* a product in colours counts its colours: its sizes and quantity are theirs together */
+  const x = withColourTotals(raw);
   const id = recordId(x.id);
   if (id === null) return null;
   const price = money(x.price);
@@ -189,6 +215,10 @@ export function cleanProduct(x: Record<string, unknown>): Product | null {
       const sizes = productSizes(x);
       const chart = kindHasSizes(kind) ? picture(x.sizeChart) : "";
       return kind === "standard" ? {} : { kind, ...(kindHasSizes(kind) ? { sizes } : {}), ...(chart ? { sizeChart: chart } : {}) };
+    })(),
+    ...(() => {
+      const colours = cleanColours(x);
+      return colours.length ? { colours, ...(x.colourPics === true ? { colourPics: true } : {}) } : {};
     })(),
     price,
     /* a sale price that is not below the price is no sale */
@@ -234,7 +264,7 @@ export function productCategories(x: { categories?: unknown; category?: unknown 
 
 /* ============================== orders ============================== */
 
-export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number };
+export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number };
 
 export type Order = {
   id: number;
@@ -283,7 +313,7 @@ export type Order = {
   archived?: number;
   boardAt?: number;
   doneAt?: number;
-  /* who takes it to the customer (the order panel's «الطريقة»): Dukkan Ship, the store's own courier, or pickup. Store
+  /* who takes it to the customer (the order panel's «الطريقة»): Bastah Ship, the store's own courier, or pickup. Store
      orders have it from the server; one added by hand keeps the way he chose. */
   shipBy?: "dukkan" | "own" | "pickup" | "none";
   created: number;
@@ -300,10 +330,11 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     const image = picture(i.image);
     const id = recordId(i.id);
     const size = cleanLine(i.size, 12);
+    const colour = lineColour(i.colour);
     /* up to the most a line can have (safeOrder ORDER_LIMITS.qty: a product's whole stock) */
     const qty = count(i.qty, 1, MAX_COUNT, 1);
     const took = typeof i.took === "number" && Number.isSafeInteger(i.took) && i.took >= 0 ? Math.min(i.took, qty) : null;
-    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(took !== null ? { took } : {}) } : null;
+    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}) } : null;
   });
   return {
     id,
@@ -316,7 +347,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(x.source !== undefined ? { source: count(x.source, 0, 20) } : {}),
     ...(items.length ? { items } : {}),
     ...(x.fulfil === "pickup" || x.fulfil === "delivery" ? { fulfil: x.fulfil } : {}),
-    /* a city of the list (in either language), or one staff added to Dukkan Ship's cities in Diwan: a short plain name,
+    /* a city of the list (in either language), or one staff added to Bastah Ship's cities in Diwan: a short plain name,
        kept only when it needs no cleaning */
     ...(isKnownCity(x.city) || (typeof x.city === "string" && x.city !== "" && cleanLine(x.city, 40) === x.city) ? { city: x.city } : {}),
     ...(typeof x.address === "string" ? { address: cleanLine(x.address, 200) } : {}),
@@ -679,7 +710,7 @@ export function cleanReminder(x: Record<string, unknown>): Reminder | null {
 
 const POS = ["right", "center", "left"] as const;
 
-/* The watermark's or the stamp's picture: its address on Dukkan's server ("/media/<id>"), or picture data (a PNG, JPEG or
+/* The watermark's or the stamp's picture: its address on Bastah's server ("/media/<id>"), or picture data (a PNG, JPEG or
    WebP) while it could not be sent yet (signed out, the tour, no connection: the next save sends it, components/media.ts
    picturesOutOf); anything else is no picture */
 const INVOICE_PICTURE_MAX = 3_000_000;

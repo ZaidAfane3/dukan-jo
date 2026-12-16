@@ -123,7 +123,7 @@ function words(ar: boolean) {
         period: t("الفترة", "Period"),
         created: t("تاريخ الإنشاء", "Created"),
         fallbackName: t("تقرير", "Report"),
-        brand: t("دكان", "Dukkan"),
+        brand: t("بسطة", "Bastah"),
         day: t("اليوم", "Day"),
         totalSales: t("إجمالي المبيعات", "Total sales"),
         discounts: t("الخصومات", "Discounts"),

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
    { email, lang, page?, product? }, without a session. server/storeSignups.ts checks the store is open (like an
    order) and keeps the email, sealed, once per store, for the store's merchant only. Nothing is sent to the email.
 
-   Limits: only from Dukkan's own pages (the same origin check as the other routes), a small body, a few sign-ups per
+   Limits: only from Bastah's own pages (the same origin check as the other routes), a small body, a few sign-ups per
    visitor and a ceiling per store from every visitor together, so a script can't fill a store's list.
    Answers: 200 "ok", 200 "already" (on the list already, or it stopped or paused the store's emails: nothing changed;
    owner decision 2026-11-24), 400 "invalid", 404 "none",

@@ -2,14 +2,14 @@ import { bi } from "./words";
 
 /* The words of the themes page (/solutions/themes and /en/solutions/themes), in both languages. Plain data, so the
    server reads the title and description for the page's metadata (components/site/themes.tsx draws the rest). The
-   themes are the code's own (components/themes.ts): Lamma ("lamma"), Misk ("atelier") and Dukkan Founders ("mada",
+   themes are the code's own (components/themes.ts): Lamma ("lamma"), Misk ("atelier") and Bastah Founders ("mada",
    free). Every line is the mock-up's, word for word, prices included. */
 
 export const THEMES_META = {
   title: bi("Themes", "الثيمات"),
   description: bi(
-    "Ready designs for your Dukkan store: buy a theme, use it, then make it yours. Change every text, image and colour, and your products import automatically.",
-    "تصاميم جاهزة لمتجرك على دكان: اشترِ ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر. غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك تلقائيًا.",
+    "Ready designs for your Bastah store: buy a theme, use it, then make it yours. Change every text, image and colour, and your products import automatically.",
+    "تصاميم جاهزة لمتجرك على بسطة: اشترِ ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر. غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك تلقائيًا.",
   ),
 };
 

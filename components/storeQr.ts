@@ -1,7 +1,7 @@
 import { qrMatrix } from "./qr";
 
 /* The store's QR code as the Store link page draws it and lets the merchant download it (mock-up 6 and 12 Dec 2026): his
-   store link, black or orange on white, with the 4-module quiet border scanners need, and, if he wants, his store's logo
+   store link, black or purple on white, with the 4-module quiet border scanners need, and, if he wants, his store's logo
    in the middle on a white plate (or, with no logo uploaded, the store icon on a plate of the code's colour). A logo
    covers part of the code, so a code with one is made at error correction level Q (about 25% can be covered) rather than
    M. No browser APIs at the top level: the server reads STORE_QR_KEY (app/api/store). */
@@ -14,8 +14,9 @@ export type StoreQrPrefs = { logo: boolean; color: QrColor };
 /* the mock-up's start: no logo, black */
 export const QR_PREFS_DEFAULT: StoreQrPrefs = { logo: false, color: "ink" };
 
-/** The colours: espresso (the mock-up's "black") and the brand orange */
-export const QR_COLORS: Record<QrColor, string> = { ink: "#1b120c", brand: "#e67726" };
+/** The colours: Dark (the mock-up's "black") and the brand's purple. Hex on purpose: the downloaded PNG/SVG can't read the
+    CSS tokens. "brand" is Purple text #6D33D6 (6.8:1 on white), not Lavender #AE72FF (3.2:1), so scanners read it well. */
+export const QR_COLORS: Record<QrColor, string> = { ink: "#1f0433", brand: "#6d33d6" };
 
 /** The saved choices, each checked (anything else: the default) */
 export function cleanQrPrefs(v: unknown): StoreQrPrefs {
@@ -40,7 +41,7 @@ export function saveQrPrefs(p: StoreQrPrefs): void {
 }
 
 const QUIET = 4;
-/* the store icon (the Dukkan shop outline, 24 × 24) drawn on the plate when the store has no logo */
+/* the store icon (the Bastah shop outline, 24 × 24) drawn on the plate when the store has no logo */
 const STORE_ICON = "M3 9 4.5 4h15L21 9M4 9v11h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5";
 
 /** The code's modules, and where the logo plate sits (about 22% of the width, never more than level Q can repair) */
@@ -151,7 +152,7 @@ export function storeQrPng(c: StoreQrCode, color: string, logoSrc: string | null
 }
 
 /** A picture's address as a data URL, so a downloaded SVG still shows the logo away from this site (a stored logo is
-    an address on Dukkan: /media/…). Null when it can't be read. */
+    an address on Bastah: /media/…). Null when it can't be read. */
 export async function asDataUrl(src: string): Promise<string | null> {
   if (src.startsWith("data:")) return src;
   try {

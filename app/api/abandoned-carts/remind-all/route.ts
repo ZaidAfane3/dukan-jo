@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
                             later visit).
    run: { id? (none: no run since the server started), running, queued (the carts it took), sent, missed, why?, stub? }. */
 export const POST = merchantRoute(async (req, me) => {
-  /* a store Dukkan suspended sends nothing, like one cart's reminder */
+  /* a store Bastah suspended sends nothing, like one cart's reminder */
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
   const body = await readJson(req, 1_000);
   const range = Number(body?.range ?? 0);

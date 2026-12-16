@@ -16,8 +16,8 @@ const DECISIONS: ObjectionDecision[] = ["waive", "correct", "keep"];
 /* A merchant's objection to the commission, answered on the store's Diwan page («أرسل الرد»):
    { decisions: [{ n, decision ("waive" | "correct" | "keep"), corrected? }], note?, myPassword }.
    Every disputed order gets a decision: waive (no commission on it), correct (`corrected`, the commission it owes
-   instead, in JOD: never more than Dukkan counted on it, or the answer is 400 "too-high" with those orders' numbers, so
-   25 typed for 2.5 never raises what he owes under an "accepted") or keep (as Dukkan counted it; its time to pay runs again from where it stopped). The note is what
+   instead, in JOD: never more than Bastah counted on it, or the answer is 400 "too-high" with those orders' numbers, so
+   25 typed for 2.5 never raises what he owes under an "accepted") or keep (as Bastah counted it; its time to pay runs again from where it stopped). The note is what
    the merchant reads with the answer: required (5 to 500 characters) when any order is kept, optional otherwise. The
    orders themselves are never changed: the ledger reads the decisions (server/commission.ts). The merchant's bell says
    accepted / partly accepted / turned down, linking to his Wallet. Only an open case; one answered already is 409

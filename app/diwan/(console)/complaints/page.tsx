@@ -241,7 +241,7 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
                     {row.handler && <p className="mt-2 text-xs text-muted">{t(`Handled by ${row.handler}`, `يتابعه ${row.handler}`)} · {f.ago(row.updatedAt)}</p>}
                   </div>
                   <div>
-                    <label htmlFor={`rn-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Staff notes (only Dukkan sees these)", "ملاحظات الفريق (لا يراها إلا دكان)")}</label>
+                    <label htmlFor={`rn-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Staff notes (only Bastah sees these)", "ملاحظات الفريق (لا يراها إلا بسطة)")}</label>
                     <textarea id={`rn-${row.id}`} dir="auto" className={area} rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
                   </div>
                 </div>

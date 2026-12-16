@@ -10,17 +10,17 @@ import { merchantCall, onServer } from "./merchantApi";
 import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
 
-/* "From Dukkan": the guides, news and rules Dukkan's team publishes for merchants (made in Diwan's marketing pages,
-   /diwan/pages), read here in the dashboard. Only for a signed-in account: they come from Dukkan's server. */
+/* "From Bastah": the guides, news and rules Bastah's team publishes for merchants (made in Diwan's marketing pages,
+   /diwan/pages), read here in the dashboard. Only for a signed-in account: they come from Bastah's server. */
 
 export const fromDukkanWords = {
   en: {
-    title: "From Dukkan", h1: ["Guides and news ", "from our team"], sub: "Guides, news and rules from the Dukkan team.", empty: "Nothing from Dukkan yet. New guides and news will show here.",
-    signedOut: "Sign in to your account to read Dukkan's pages.", pinned: "Pinned", unread: "New", back: "All pages", missing: "This page is not available.", failed: "Could not load. Check your connection and try again.", retry: "Try again",
+    title: "From Bastah", h1: ["Guides and news ", "from our team"], sub: "Guides, news and rules from the Bastah team.", empty: "Nothing from Bastah yet. New guides and news will show here.",
+    signedOut: "Sign in to your account to read Bastah's pages.", pinned: "Pinned", unread: "New", back: "All pages", missing: "This page is not available.", failed: "Could not load. Check your connection and try again.", retry: "Try again",
   },
   ar: {
-    title: "من دكان", h1: ["أدلة وأخبار ", "من فريقنا"], sub: "أدلة وأخبار وقواعد من فريق دكان.", empty: "لا يوجد شيء من دكان بعد. ستظهر هنا الأدلة والأخبار الجديدة.",
-    signedOut: "سجّل الدخول إلى حسابك لقراءة صفحات دكان.", pinned: "مثبّتة", unread: "جديد", back: "كل الصفحات", missing: "هذه الصفحة غير متاحة.", failed: "تعذّر التحميل. تحقق من الاتصال وحاول مجددًا.", retry: "حاول مجددًا",
+    title: "من بسطة", h1: ["أدلة وأخبار ", "من فريقنا"], sub: "أدلة وأخبار وقواعد من فريق بسطة.", empty: "لا يوجد شيء من بسطة بعد. ستظهر هنا الأدلة والأخبار الجديدة.",
+    signedOut: "سجّل الدخول إلى حسابك لقراءة صفحات بسطة.", pinned: "مثبّتة", unread: "جديد", back: "كل الصفحات", missing: "هذه الصفحة غير متاحة.", failed: "تعذّر التحميل. تحقق من الاتصال وحاول مجددًا.", retry: "حاول مجددًا",
   },
 };
 
@@ -80,7 +80,7 @@ export const pageText = (p: MerchantPage, lang: "en" | "ar") => ({
 
 const dateOf = (v: string | null, lang: "en" | "ar") => (v ? new Date(v).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }) : "");
 
-/** A page in the list of Dukkan's pages. Also drawn by Diwan's preview (components/diwan/MerchantPreview.tsx), where it
+/** A page in the list of Bastah's pages. Also drawn by Diwan's preview (components/diwan/MerchantPreview.tsx), where it
     links nowhere (href null). */
 export function PageListCard({ page: p, lang, href = `/from-dukkan/${p.slug}` }: { page: MerchantPage; lang: "en" | "ar"; href?: string | null }) {
   const w = fromDukkanWords[lang];
@@ -100,7 +100,7 @@ export function PageListCard({ page: p, lang, href = `/from-dukkan/${p.slug}` }:
   return href ? <Link href={href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>;
 }
 
-/** One of Dukkan's pages, opened. Also drawn by Diwan's preview. */
+/** One of Bastah's pages, opened. Also drawn by Diwan's preview. */
 export function PageArticle({ page, lang }: { page: MerchantPage; lang: "en" | "ar" }) {
   const x = pageText(page, lang);
   return (
@@ -113,7 +113,7 @@ export function PageArticle({ page, lang }: { page: MerchantPage; lang: "en" | "
   );
 }
 
-/** The list of Dukkan's pages for this shop */
+/** The list of Bastah's pages for this shop */
 export function FromDukkanList() {
   const { lang } = usePrefs();
   const w = fromDukkanWords[lang];
@@ -121,7 +121,7 @@ export function FromDukkanList() {
   const s = useMerchant("/api/dukkan-pages", (d) => (Array.isArray(d.pages) ? (d.pages as MerchantPage[]) : []), again);
   return (
     <Frame>
-      {/* the shared page header (mock-up hpr.js W.fromdukkan): eyebrow «من دكان», «أدلة وأخبار من فريقنا» */}
+      {/* the shared page header (mock-up hpr.js W.fromdukkan): eyebrow «من بسطة», «أدلة وأخبار من فريقنا» */}
       <PageHead icon="mega" eyebrow={w.title} title={w.h1[0]} accent={w.h1[1]} note={w.sub} className="-mb-6" />
       {s.kind === "loading" ? (
         <div className="space-y-3" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-card ring-1 ring-fg/10" />)}</div>
@@ -144,7 +144,7 @@ export function FromDukkanList() {
   );
 }
 
-/** One of Dukkan's pages */
+/** One of Bastah's pages */
 export function FromDukkanPage({ slug }: { slug: string }) {
   const { lang } = usePrefs();
   const w = fromDukkanWords[lang];

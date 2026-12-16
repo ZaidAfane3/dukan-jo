@@ -14,7 +14,7 @@ import { dateLocale } from "./content";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, printReport, readReports, reportFileName, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 
-/* The panels' icons, drawn like every Dukkan icon: a #1B120C outline over one pale #FBD9BF shape (reports.css .rp-tt) */
+/* The panels' icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (reports.css .rp-tt) */
 const FILE_D = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2ZM14 2V5C14 6.65685 15.3431 8 17 8H20M8 13H12M8 17H16";
 const FILE_TINT = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2Z";
 const DL_D = "M12 3V14M8 10L12 14L16 10M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18";

@@ -1,6 +1,6 @@
 /* Safety helpers for everything a visitor or merchant types or uploads.
 
-   Nothing here replaces checks on the server. Once Dukkan has a backend, the same rules must be
+   Nothing here replaces checks on the server. Once Bastah has a backend, the same rules must be
    enforced there too, because anything in the browser can be bypassed. They are kept in one file
    so the browser and the server can share them. */
 
@@ -246,14 +246,14 @@ export const imageRules = {
   /* the invoice's watermark and stamp: a PNG or JPG, as the page says (owner's mock-up, 13 Dec 2026) */
   invoice: rules.invoice,
   proof: rules.proof,
-  /* A store's picture kept on Dukkan's server (server/media.ts, POST /api/media): what any picker above can end up sending,
+  /* A store's picture kept on Bastah's server (server/media.ts, POST /api/media): what any picker above can end up sending,
      after the browser shrank it. Never an SVG here: the browser has already drawn an SVG into a PNG or WebP. The page
      background alone may also be a video. */
   storeImage: { kinds: PICTURE_KINDS, max: PICTURE_MAX, maxByKind: { gif: PICTURE_GIF_MAX } },
   storeBackground: { kinds: [...PICTURE_KINDS, "mp4", "webm"], max: PICTURE_MAX, maxByKind: { gif: PICTURE_GIF_MAX, mp4: PICTURE_VIDEO_MAX, webm: PICTURE_VIDEO_MAX } },
 } satisfies Record<string, ImageRule>;
 
-/** A picture or video kept on Dukkan's server (server/media.ts): "/media/" and its random id. Pages keep these in place of
+/** A picture or video kept on Bastah's server (server/media.ts): "/media/" and its random id. Pages keep these in place of
     the picture data they used to keep, and anyone can load them (storefront visitors, the merchant's own pages). */
 export const MEDIA_URL = /^\/media\/[A-Za-z0-9_-]{24}$/;
 export const isMediaUrl = (v: unknown): boolean => typeof v === "string" && MEDIA_URL.test(v);
@@ -490,7 +490,7 @@ export function emailOf(s: unknown): string {
   return /^[^\s@"(),:;<>[\\\]]{1,64}@(?:[^\s@."(),:;<>[\\\]_]{1,63}\.)+[^\s@.\d"(),:;<>[\\\]_-]{2,63}$/.test(t) ? t : "";
 }
 
-/* Passwords tried first by anyone guessing: the most common ones, and the names closest to Dukkan and its merchants.
+/* Passwords tried first by anyone guessing: the most common ones, and the names closest to Bastah and its merchants.
    Compared after the password is put in small letters, its look-alike signs are read as letters ("p@ssw0rd") and the
    digits and signs at its end are dropped ("Password123!"). */
 const COMMON_PASSWORDS = new Set([
@@ -499,7 +499,7 @@ const COMMON_PASSWORDS = new Set([
   "iloveyou", "iloveu", "loveyou", "lovely", "princess", "sunshine", "monkey", "dragon", "shadow", "superman", "batman", "football",
   "baseball", "soccer", "starwars", "whatever", "computer", "internet", "samsung", "iphone", "google", "facebook", "instagram",
   "changeme", "default", "guest", "test", "testtest", "testing", "demo", "hello", "abc", "abcd", "aaa", "trustno", "freedom",
-  "dukkan", "dukan", "dukkanjo", "diwan", "store", "mystore", "shop", "myshop", "jordan", "amman", "irbid", "zarqa", "aqaba",
+  "dukkan", "dukan", "dukkanjo", "bastah", "basta", "bastahjo", "diwan", "store", "mystore", "shop", "myshop", "jordan", "amman", "irbid", "zarqa", "aqaba",
   "habibi", "habibti", "mohammad", "mohammed", "muhammad", "ahmad", "ahmed", "allah", "bismillah", "yarab",
 ]);
 const RUNS = ["abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm", "01234567890123456789"];
@@ -562,7 +562,7 @@ export function cleanDate(s: unknown, min = "1900-01-01", max = "9999-12-31"): s
 /** A store's own name in the platform address: 3 to 30 lower-case letters, digits and dashes, not starting or ending with a dash. */
 export const SLUG_RULE = /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
 
-/* Names a store may not take: they belong to the platform, or could be mistaken for it. Every store lives at Dukkan's
+/* Names a store may not take: they belong to the platform, or could be mistaken for it. Every store lives at Bastah's
    address followed by its name (app/[slug]), so each page of the platform at the top of the site (each folder in app/)
    must be listed here or in PAGES_ADDED_LATER below: that page always wins, so a store with its name could never be
    reached. A page added once stores could already choose names goes in PAGES_ADDED_LATER, never here: a name here is
@@ -607,7 +607,7 @@ export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG
 
 /* Pages of the platform added at the top of the site after stores could already choose names. Nobody can choose one
    from now on, but a store that took one before keeps it in its setup (it is never erased) and is asked on its Store link
-   page to choose another, since the platform's page wins at that address. "privacy" and "terms": Dukkan's own privacy
+   page to choose another, since the platform's page wins at that address. "privacy" and "terms": Bastah's own privacy
    policy and terms of use (app/privacy, app/terms), added 2026-12-03. "your-store" is the example address the site shows
    everywhere: it has a page of its own (app/your-store), and "yourstore" is sent on to it (next.config.mjs). */
 const PAGES_ADDED_LATER = [
@@ -634,7 +634,7 @@ export const APP_PAGES = new Set([
   "store-design", "invoice",
 ]);
 
-/** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
+/** Bastah's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
     the terms and the example store address's page. Not a page of the merchant's dashboard: a signed-out tab is not sent from it to sign in (accounts.ts),
     and it never takes the account's one working tab (oneTab.ts). */
 export const isSitePage = (pathname: string): boolean =>
@@ -703,7 +703,8 @@ export function isStoreAddress(pathname: string): boolean {
 /* Names reserved later, for new choices only: a store that already took one keeps it (saved setups are read with isSlug,
    so its link never disappears), but nobody can choose it from now on: the later pages above (among them "your-store",
    the example address the site shows everywhere and the tour's sample store, so no real store may own it). */
-const RESERVED_FOR_NEW = new Set(PAGES_ADDED_LATER);
+/* the product's name since 16 Dec 2026 (Bastah): new stores can't take it, one that already has it keeps it */
+const RESERVED_FOR_NEW = new Set([...PAGES_ADDED_LATER, "bastah", "basta"]);
 /* Rude words a store link may not hold, in English and in Arabic written in Latin letters (Arabic letters can't be typed
    at all: a link is English letters, digits and dashes). Long words are found anywhere in the link, dashes ignored
    ("my-fuck-shop", "sharmoota"); short ones only as a whole part between dashes, so "glass" or "sussex" stay allowed. */
@@ -722,11 +723,11 @@ export const isRudeSlug = (s: string): boolean => {
   const flat = s.replace(/-/g, "");
   return BAD_ANYWHERE.some((w) => flat.includes(w)) || s.split("-").some((part) => BAD_PART.has(part));
 };
-/* Links that would look like Dukkan itself. Every store lives at Dukkan's own address, so a store at
+/* Links that would look like Bastah itself. Every store lives at Bastah's own address, so a store at
    ".../secure-login" or ".../dukkan-support" could pass for a page of the platform and ask people for their password.
    - a part between dashes that names such a page ("my-login", "account-verify", "payments")
    - the same words written without dashes ("helpcenter", "securelogin")
-   - Dukkan's or Diwan's name with one of those words, or a word a team uses, before or after it ("dukkan-team",
+   - Bastah's or Diwan's name with one of those words, or a word a team uses, before or after it ("dukkan-team",
      "pay-dukkan", "diwanstaff", "dukkan-jo"). The name with anything else stays free ("dukkan-ali"): it is an everyday
      word for a shop. */
 const OFFICIAL_PART = new Set([
@@ -735,18 +736,18 @@ const OFFICIAL_PART = new Set([
   "refund", "refunds",
 ]);
 const OFFICIAL_ANYWHERE = ["helpcenter", "helpcentre", "helpdesk", "customerservice", "customercare", "securelogin", "signin", "resetpassword"];
-const BRANDS = ["dukkan", "dukan", "dokkan", "diwan"];
+const BRANDS = ["dukkan", "dukan", "dokkan", "diwan", "bastah", "basta"];
 const BRAND_COMPANION = new Set([
   ...Array.from(OFFICIAL_PART), "team", "help", "care", "service", "services", "pay", "app", "jo", "store", "shop", "online", "com", "net",
   "hq", "info", "news", "center", "centre", "portal", "panel", "dashboard",
 ]);
-/** Whether a link could pass for a page of Dukkan's own */
+/** Whether a link could pass for a page of Bastah's own */
 export const isOfficialSlug = (s: string): boolean => {
   const flat = s.replace(/-/g, "");
   if (s.split("-").some((part) => OFFICIAL_PART.has(part)) || OFFICIAL_ANYWHERE.some((w) => flat.includes(w))) return true;
   return BRANDS.some((b) => (flat.startsWith(b) && BRAND_COMPANION.has(flat.slice(b.length))) || (flat.endsWith(b) && BRAND_COMPANION.has(flat.slice(0, -b.length))));
 };
-/** A name the platform keeps, a rude one, or one that looks like Dukkan's own, when a store chooses or changes its link. A
+/** A name the platform keeps, a rude one, or one that looks like Bastah's own, when a store chooses or changes its link. A
     store that already has such a link keeps it (app/api/store checks only a link that changes). */
 export const reservedForNew = (s: string) => RESERVED_SLUGS.has(s) || RESERVED_FOR_NEW.has(s) || isRudeSlug(s) || isOfficialSlug(s);
 /** Two dashes in a row ("a--b"): a new link can't have them (the Store link page's rule, mock-up 6 Dec 2026), since they
@@ -756,7 +757,7 @@ export const hasDoubleDash = (s: string): boolean => s.includes("--");
 export const isNewSlug = (s: unknown): s is string => isSlug(s) && !hasDoubleDash(s) && !RESERVED_FOR_NEW.has(s) && !isRudeSlug(s) && !isOfficialSlug(s);
 
 /** Why a typed link can't be chosen, the first reason only, in the order the Store link page says them: too short, too
-    long, kept by Dukkan (also a rude word or one that looks like Dukkan's own page: it is not said which), a dash at the
+    long, kept by Bastah (also a rude word or one that looks like Bastah's own page: it is not said which), a dash at the
     start or the end, two dashes in a row. Null when the rules allow it (another store may still have it: the server
     says). `v` is what is in the box: lower-case letters, digits and dashes only. */
 export type SlugProblem = "short" | "long" | "reserved" | "dash-end" | "double-dash";

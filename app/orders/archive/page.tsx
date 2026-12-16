@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { OrdersArchive } from "@/components/OrdersArchive";
 
 export const metadata: Metadata = {
-  title: "دكان | الأرشيف",
+  title: "بسطة | الأرشيف",
   description: "Delivered orders you are done with.",
 };
 

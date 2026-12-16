@@ -11,7 +11,7 @@ import type { Lang } from "./content";
 import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber } from "./phone";
 import { latin } from "./digits";
-import { KNOWN_CITIES, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
+import { KNOWN_CITIES, colourName, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
 import type { Order, OrderItem, Product } from "./records";
 import type { StoreOrderRow } from "./useStoreOrders";
 import { merchantMoney } from "./moneyText";
@@ -360,7 +360,7 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
   );
 }
 
-/** One money line of the order summary (a fee the page adds: Dukkan's commission on the objection page) */
+/** One money line of the order summary (a fee the page adds: Bastah's commission on the objection page) */
 export const SumRow = ({ label, children }: { label: React.ReactNode; children: React.ReactNode }) => (
   <div className="ob-row">
     <span>{label}</span>
@@ -373,10 +373,10 @@ export const SumRow = ({ label, children }: { label: React.ReactNode; children: 
     discount (a code's or an automatic one's, with their names), the delivery fee, any fees, the total, then how it is paid and whether it is paid. Then the delivery, the
     page's extras, the journey through the five stages, and the footer's invoice and one-step move. No money line lives
     anywhere else in the panel. `fees`: fee lines in the total the page adds (SumRow), before the total. `below`: money
-    that is not in the total (Dukkan's commission on the objection page), as its own block under a divider at the end
+    that is not in the total (Bastah's commission on the objection page), as its own block under a divider at the end
     of the summary, so the lines above still add up to the total. `payAction`: what the page
     does with the payment («تم استلام الدفع»), under its status. `extras`: what the page keeps that the mock-up has no
-    place for (reaching the customer, the Dukkan Ship state, the customer's note, cancelling, deleting). */
+    place for (reaching the customer, the Bastah Ship state, the customer's note, cancelling, deleting). */
 export function OrderPanel({
   row,
   lang,
@@ -465,6 +465,13 @@ export function OrderPanel({
             <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-11 w-11 shrink-0 rounded-[10px]" />
             <span dir="auto" className="min-w-0 flex-1">
               {it.name} <span dir="ltr">× {it.qty}</span>
+              {/* the colour chosen: its swatch (the merchant's own colour) and its name */}
+              {it.colour && (
+                <span className="flex items-center gap-1.5 text-xs text-[var(--o-muted)]">
+                  <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full border border-control" style={{ background: it.colour.hex }} />
+                  {o.colour}: <bdi>{colourName(it.colour, lang)}</bdi>
+                </span>
+              )}
               {it.size && <span className="block text-xs text-[var(--o-muted)]">{o.size}: <bdi>{it.size}</bdi></span>}
             </span>
             <Money n={it.price * it.qty} lang={lang} />
@@ -590,7 +597,7 @@ type Way = "dukkan" | "own" | "pickup";
 export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy">;
 
 /** «طلب يدوي»: an order that came by phone or a message. The customer (name, mobile), the products from his own list
-    (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Dukkan Ship / his own courier /
+    (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Bastah Ship / his own courier /
     pickup, with the city, the fee and the address), the way to pay (CliQ or cash on delivery; Apple Pay and card are
     «قريبًا!»), a note, and the totals as he types. */
 export function ManualOrderPanel({
@@ -606,7 +613,7 @@ export function ManualOrderPanel({
   products: Product[];
   /* the cities each way delivers to (his checkout's own lists) */
   cities: Record<"dukkan" | "own", { en: readonly string[]; ar: readonly string[] }>;
-  /* each way's fee to start from (Dukkan Ship's price from Diwan, his courier's fee when he set one) */
+  /* each way's fee to start from (Bastah Ship's price from Diwan, his courier's fee when he set one) */
   fees: Record<"dukkan" | "own", number | null>;
   way: Way;
   onClose: () => void;

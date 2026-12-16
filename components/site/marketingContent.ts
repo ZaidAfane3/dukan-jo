@@ -7,8 +7,8 @@ import { bi } from "./words";
 export const MARKETING_META = {
   title: bi("Marketing", "التسويق"),
   description: bi(
-    "Dukkan marketing tools: discount coupons, full control of offers, abandoned cart recovery, customer campaigns and reports that show what happens in your store.",
-    "أدوات التسويق في دكان: كوبونات خصم، وتحكم كامل في العروض، واسترجاع السلات المتروكة، وحملات لعملائك، وتقارير تُريك ما يحدث في متجرك.",
+    "Bastah marketing tools: discount coupons, full control of offers, abandoned cart recovery, customer campaigns and reports that show what happens in your store.",
+    "أدوات التسويق في بسطة: كوبونات خصم، وتحكم كامل في العروض، واسترجاع السلات المتروكة، وحملات لعملائك، وتقارير تُريك ما يحدث في متجرك.",
   ),
 };
 
@@ -20,7 +20,7 @@ export const MARKETING = {
       "Discount coupons that close the sale, full control of offers and promotions, abandoned cart recovery and ad management.",
       "كوبونات خصم تساعد على إتمام الشراء، وتحكم كامل في العروض والخصومات، واسترجاع السلات المتروكة وإدارة الإعلانات.",
     ),
-    alt: bi("The abandoned carts report in Dukkan", "تقرير السلات المتروكة في دكان"),
+    alt: bi("The abandoned carts report in Bastah", "تقرير السلات المتروكة في بسطة"),
   },
   offers: {
     eyebrow: bi("Offers", "العروض"),
@@ -49,14 +49,14 @@ export const MARKETING = {
       bi("Abandoned carts, their recovery rate and potential lost income.", "السلات المتروكة ومعدل استعادتها والدخل المحتمل فقدانه."),
       bi("Payments and inventory in one report.", "المدفوعات والمخزون في تقرير واحد."),
     ],
-    alt: bi("The abandoned carts page in Dukkan: who left a cart and whether a reminder was sent", "صفحة السلات المتروكة في دكان: من ترك سلته وحالة التذكير"),
+    alt: bi("The abandoned carts page in Bastah: who left a cart and whether a reminder was sent", "صفحة السلات المتروكة في بسطة: من ترك سلته وحالة التذكير"),
   },
   faq: [
     {
-      q: bi("What is Dukkan?", "ما هو دكان؟"),
+      q: bi("What is Bastah?", "ما هي بسطة؟"),
       a: bi(
-        "Dukkan is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
-        "دكان منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
+        "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
+        "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
       ),
     },
     {
@@ -67,7 +67,7 @@ export const MARKETING = {
       ),
     },
     {
-      q: bi("Can I try Dukkan before signing up?", "هل أستطيع تجربة دكان قبل التسجيل؟"),
+      q: bi("Can I try Bastah before signing up?", "هل أستطيع تجربة بسطة قبل التسجيل؟"),
       a: bi(
         "Yes. Open the demo and choose “Continue without an account” to explore a sample dashboard and store with demo data.",
         "نعم. افتح تجربة المنصة واختر «المتابعة بدون حساب» لتتجول في لوحة تحكم ومتجر تجريبيين ببيانات وهمية.",

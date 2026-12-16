@@ -6,7 +6,7 @@ import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/** One of Dukkan's live pages meant for this shop, with its text. Opening it counts once per shop (Diwan's "views"). */
+/** One of Bastah's live pages meant for this shop, with its text. Opening it counts once per shop (Diwan's "views"). */
 export const GET = merchantRoute(async (_req, me, { params }) => {
   if (!PAGE_SLUG.test(params.slug ?? "")) return answer({ result: "missing" }, 404);
   const pool = await db();

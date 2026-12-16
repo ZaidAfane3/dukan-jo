@@ -131,7 +131,7 @@ export function refusedWords(t: (en: string, ar: string) => string, r: { status:
   if (r.status === 401) return t("You were signed out. Sign in again and try once more.", "انتهت جلستك. سجّل الدخول مجددًا وحاول مرة أخرى.");
   if (r.status !== 403) return null;
   if (r.data?.result === "not-allowed") return t("This account can't do this.", "لا يستطيع هذا الحساب القيام بذلك.");
-  return t("This page is out of date or was opened from another address. Reload it from Dukkan's own address and try again.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان دكان نفسه وحاول مجددًا.");
+  return t("This page is out of date or was opened from another address. Reload it from Bastah's own address and try again.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان بسطة نفسها وحاول مجددًا.");
 }
 
 /* ---------------- formatting ---------------- */
@@ -142,7 +142,7 @@ export type ArForms = { one: string; two: string; few: string; many: string };
 
 export function useFmt() {
   const { lang } = usePrefs();
-  /* the same dates as the rest of Dukkan: يناير … ديسمبر, Western digits (components/content.ts) */
+  /* the same dates as the rest of Bastah: يناير … ديسمبر, Western digits (components/content.ts) */
   const loc = dateLocale(lang);
   return {
     date: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"),
@@ -199,9 +199,9 @@ export function useFmt() {
 export const card = "rounded-[18px] border border-dk-line bg-white p-5";
 export const cardHov = "transition-[box-shadow,transform] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] motion-reduce:transform-none";
 export const field =
-  "h-10 w-full rounded-xl border border-fg/15 bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "h-10 w-full rounded-xl border border-control bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 export const area =
-  "w-full rounded-xl border border-fg/15 bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full rounded-xl border border-control bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /** The one warm colour: saffron, only for what needs someone (open tickets, new reports). Calm things have no colour. */
 export const ATTENTION = "text-amber-700";
@@ -298,7 +298,7 @@ export function Seg<V extends string>({ value, options, onChange, label }: { val
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-[background-color,color,box-shadow] duration-[250ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-            value === o.value ? "bg-white text-dk-ink shadow-[0_1px_2px_rgba(27,18,12,.1)]" : "text-dk-muted hover:text-dk-ink"
+            value === o.value ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : "text-dk-muted hover:text-dk-ink"
           }`}
         >
           {o.label}
@@ -477,11 +477,11 @@ export function LoadProblem({ error, reload, missing }: { error: string; reload?
     );
   const words =
     error === "offline"
-      ? t("Dukkan couldn't be reached. Check your connection and try again.", "تعذّر الوصول إلى دكان. تحقّق من اتصالك وحاول مجددًا.")
+      ? t("Bastah couldn't be reached. Check your connection and try again.", "تعذّر الوصول إلى بسطة. تحقّق من اتصالك وحاول مجددًا.")
       : error === "slow-down"
         ? t("Too many requests in a short time. Wait a minute and try again.", "طلبات كثيرة في وقت قصير. انتظر دقيقة وحاول مجددًا.")
         : error === "forbidden"
-          ? t("This page is out of date or was opened from another address. Reload it from Dukkan's own address.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان دكان نفسه.")
+          ? t("This page is out of date or was opened from another address. Reload it from Bastah's own address.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان بسطة نفسها.")
           : t("This couldn't be loaded. Try again in a moment.", "تعذّر تحميل هذا. حاول مجددًا بعد قليل.");
   return (
     <p role="alert" className={`${card} text-sm text-red-600`}>
@@ -882,7 +882,7 @@ export function SavedNote({ note }: { note: SavedNoteState | null }) {
   return (
     <p
       role="status"
-      className={`pointer-events-none absolute bottom-full start-0 mb-2 flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-emerald-700 transition-opacity duration-500 motion-reduce:transition-none ${note && note.step < 2 ? "opacity-100" : "opacity-0"}`}
+      className={`pointer-events-none absolute bottom-full start-0 mb-2 flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-success transition-opacity duration-500 motion-reduce:transition-none ${note && note.step < 2 ? "opacity-100" : "opacity-0"}`}
     >
       {note && (
         <>

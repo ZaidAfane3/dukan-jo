@@ -8,7 +8,7 @@ import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, 
 import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "../diwan/platformSettings";
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
-import { checkCheckout, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productSizes, sellableStock, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
+import { checkCheckout, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, parseList, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
@@ -17,6 +17,7 @@ import { nextOrderNumber } from "../orderNumbers";
 import type { CartStyle } from "./config";
 import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
+import { lineStock } from "./basketKeys";
 import { cartKey, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh } from "./visitorStore";
@@ -83,7 +84,7 @@ const words = {
     noDelivery: "This store hasn't set up delivery yet. Please try again later.",
     /* the server refused a city, delivery or a way to pay the store no longer offers: the cart now shows its choices as they are */
     optionsChanged: "Delivery options changed. Please choose again.",
-    /* Dukkan Ship's delivery speeds (safeOrder shipSpeeds) */
+    /* Bastah Ship's delivery speeds (safeOrder shipSpeeds) */
     speed: "Delivery speed",
     speedGone: "{name} isn't available for this city right now, so Standard is chosen.",
     speedChanged: "Delivery speeds changed. Please choose again.",
@@ -115,7 +116,7 @@ const words = {
     errForbidden: "Your order couldn't be sent from this page. Reload the page, then try again.",
     errBig: "Your order is too large to send. Shorten your note or remove some products, then try again.",
     errTooBig: "This order comes to more than 1,000,000 JOD, too much for one order. Order fewer pieces, or contact the store.",
-    errServer: "The store can't take your order for a moment (a problem on Dukkan's side). Please try again in a few minutes.",
+    errServer: "The store can't take your order for a moment (a problem on Bastah's side). Please try again in a few minutes.",
     errTimeout: "The store took too long to answer. Your order may already be in: press the button again, it will not be placed twice.",
     errPay: "This way to pay is no longer available. Choose another one.",
     errSave: "Your order couldn't be saved in this browser. Check that site storage is allowed, then try again.",
@@ -249,7 +250,7 @@ const words = {
     errForbidden: "تعذّر إرسال طلبك من هذه الصفحة. أعد تحميل الصفحة ثم حاول مرة أخرى.",
     errBig: "طلبك أكبر من أن يُرسل. اختصر ملاحظتك أو أزل بعض المنتجات، ثم حاول مرة أخرى.",
     errTooBig: "تزيد قيمة هذا الطلب على 1,000,000 دينار، وهذا أكثر مما يقبله طلب واحد. اطلب قطعًا أقل، أو تواصل مع المتجر.",
-    errServer: "لا يستطيع المتجر استقبال طلبك لحظيًا (مشكلة لدى دكان). حاول مرة أخرى بعد بضع دقائق.",
+    errServer: "لا يستطيع المتجر استقبال طلبك لحظيًا (مشكلة لدى بسطة). حاول مرة أخرى بعد بضع دقائق.",
     errTimeout: "تأخر المتجر في الرد. ربما وصل طلبك بالفعل: اضغط الزر مرة أخرى، ولن يُسجَّل مرتين.",
     errPay: "طريقة الدفع هذه لم تعد متاحة. اختر طريقة أخرى.",
     errSave: "تعذّر حفظ طلبك في هذا المتصفح. تأكد من السماح بتخزين بيانات الموقع، ثم حاول مرة أخرى.",
@@ -316,10 +317,15 @@ export function suggestFor(all: StoreProduct[], base: StoreProduct[], n: number)
   return [...left].sort((a, b) => rank(a) - rank(b)).slice(0, n);
 }
 
-type Line = { p: StoreProduct; qty: number; /* the size chosen (clothing and shoes) */ size?: string };
+type Line = { p: StoreProduct; qty: number; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (its id) */ colour?: string };
+/* a line's own entry: its product, size and colour */
+const lineId = (x: { id: number; size?: string; colour?: string | { id: string } }) => `${x.id}|${x.size ?? ""}|${typeof x.colour === "string" ? x.colour : x.colour?.id ?? ""}`;
+const ofLine = (l: Line) => lineId({ id: l.p.id, size: l.size, colour: l.colour });
+/* the colour of a line, as the product has it */
+const colourOfLine = (l: { p: StoreProduct; colour?: string }) => (l.colour ? l.p.colours?.find((c) => c.id === l.colour) : undefined);
 /** A line of the basket the store could not keep as it was: it sold out or went (qty 0), or fewer are left (qty: what
     the basket has now). `name` "": a product the store no longer shows at all. */
-export type LostLine = { name: string; size?: string; qty: number };
+export type LostLine = { name: string; size?: string; /* the colour's names */ colour?: { ar: string; en: string }; qty: number };
 type Pay = "cliq" | "cash" | "card";
 
 function readList(key: string): Record<string, unknown>[] {
@@ -337,7 +343,7 @@ function currentCatalog(products: StoreProduct[]): Sellable[] {
   const saved = new Map(readList("seen-products").filter((p) => !p.deletedAt && !p.hidden).map((p) => [Number(p.id), p]));
   return products.map((p) => {
     const s = saved.get(p.id);
-    return s ? { ...p, price: typeof s.price === "number" ? s.price : null, sale: typeof s.sale === "number" ? s.sale : null, quantity: sellableStock(s), sizes: productSizes(s) } : p;
+    return s ? { ...p, price: typeof s.price === "number" ? s.price : null, sale: typeof s.sale === "number" ? s.sale : null, quantity: sellableStock(s), sizes: productSizes(s), ...(p.colours ? { colours: productColours(s) } : {}) } : p;
   });
 }
 
@@ -441,19 +447,19 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
 }
 
 /* `pickup`: the merchant lets customers collect the order, so checkout offers it and then asks no city or address */
-/* `orderTo`: the public store (app/[slug]) at this link name. The order is sent to Dukkan's server
+/* `orderTo`: the public store (app/[slug]) at this link name. The order is sent to Bastah's server
    (POST /api/public/store/<link>/orders), which prices it again from the store's saved products (the stock is taken once it is confirmed) and
    keeps it for the merchant; coupons are checked by the server too. Nothing of the store is read from the visitor's
    own storage (only his basket is kept there, by the storefront: visitorBasket.ts), and no payment is taken: the
    card option says nothing is charged (no "test order" wording reaches the customer). Without it (the merchant's own preview) the order is saved in his browser, as
    before. */
 /* `ownFee`: the merchant delivers with his own courier and charges this per order ("ask": he never set a fee, so the
-   checkout says the store confirms it and charges none); null with Dukkan Ship (its price from Diwan) */
+   checkout says the store confirms it and charges none); null with Bastah Ship (its price from Diwan) */
 /* `shipMode`: how he delivers; null: not chosen yet, home delivery is not offered (safeOrder storeDelivery).
-   `chosenPays`: the ways to pay he chose (left out: every way Dukkan has on; safeOrder orderPays) */
-/* `shipSpeeds`: with Dukkan Ship, the faster speeds he offers (left out: standard only; safeOrder shipSpeeds) */
+   `chosenPays`: the ways to pay he chose (left out: every way Bastah has on; safeOrder orderPays) */
+/* `shipSpeeds`: with Bastah Ship, the faster speeds he offers (left out: standard only; safeOrder shipSpeeds) */
 /* `ownOptions`: with his own courier, his own delivery options as saved (safeOrder ownSpeeds) */
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Dukkan Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[] }) {
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[] }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
@@ -462,7 +468,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const lostShown = [...(notice ?? []), ...lost];
   const lostWords = (l: LostLine) => {
     if (!l.name) return w.lostUnknown;
-    const name = l.size ? `${l.name} (${l.size})` : l.name;
+    const extra = [l.size, l.colour ? colourName(l.colour, lang) : ""].filter(Boolean).join("، ");
+    const name = extra ? `${l.name} (${extra})` : l.name;
     return (l.qty > 0 ? w.lostFewer : w.lostGone).replace("{name}", name).replaceAll("{n}", String(l.qty));
   };
   /* the kept basket's note is his to read once: it goes when he closes the cart after seeing it */
@@ -477,8 +484,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* what is in the basket against what the store can sell now: each line it lost or cut */
   const lostOf = (fresh: Map<string, number>): LostLine[] =>
     lines.flatMap((l) => {
-      const q = fresh.get(`${l.p.id}|${l.size ?? ""}`) ?? 0;
-      return q < l.qty ? [{ name: l.p.name, ...(l.size ? { size: l.size } : {}), qty: q }] : [];
+      const q = fresh.get(ofLine(l)) ?? 0;
+      const c = colourOfLine(l);
+      return q < l.qty ? [{ name: l.p.name, ...(l.size ? { size: l.size } : {}), ...(c ? { colour: { ar: c.ar, en: c.en } } : {}), qty: q }] : [];
     });
   /* the public store: prices the server answered with when they changed since the page opened (by product id) */
   const [priceFix, setPriceFix] = useState<Record<number, number>>({});
@@ -508,7 +516,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* the public store: the delivery fee and free delivery offer as the server answered them, when they changed since the
      page opened (the cart then works its total out from these, as the server does) */
   /* (`fee` null: his own courier with no fee set, the store confirms it) */
-  /* (`speed`: the faster Dukkan Ship speed `fee` is the price of; left out: the standard fee) */
+  /* (`speed`: the faster Bastah Ship speed `fee` is the price of; left out: the standard fee) */
   const [termsFix, setTermsFix] = useState<{ fee: number | null; fd: FreeDelivery; speed?: string } | null>(null);
   /* the public store: the store's delivery cities (null: no home delivery), pickup and ways to pay as the server sent
      them with a refusal, when the merchant changed them since the page opened */
@@ -585,14 +593,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (orderTo) keepDetails(orderTo, form);
   }, [orderTo, form]);
-  /* What Dukkan's staff set in Diwan (platform settings): the ways to pay that are on, and the flat delivery price of Dukkan
+  /* What Bastah's staff set in Diwan (platform settings): the ways to pay that are on, and the flat delivery price of Bastah
      Ship. A merchant with his own courier charges his own fee instead (set on the Delivery page). Orders reaching the
      free delivery amount pay nothing either way */
   const platform = usePublicSettings();
-  /* the ways Dukkan has on that he chose (the server takes the same: safeOrder orderPays). After a refusal the server's
+  /* the ways Bastah has on that he chose (the server takes the same: safeOrder orderPays). After a refusal the server's
      list is already worked out from Diwan's current settings, so it is used as it is (this page's settings may be older) */
   const pays = choicesFix ? choicesFix.pays : orderPays(storePays(platform), chosenPays);
-  /* home delivery as the server works it out (safeOrder storeDelivery): Dukkan Ship's cities and price from Diwan, or
+  /* home delivery as the server works it out (safeOrder storeDelivery): Bastah Ship's cities and price from Diwan, or
      his own courier's cities and fee; null when he has not chosen how he delivers (then only pickup, or no order) */
   const offer = storeDelivery(shipMode, { price: platform.dukkan_ship.price, cities: shipCityLists(platform) }, { fee: typeof ownFee === "number" ? ownFee : undefined, cities: ownCities });
   const canDeliver = choicesFix ? choicesFix.cities !== null : !!offer;
@@ -603,8 +611,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      fee, no city, address or delivery choice, and the store's delivery setup does not matter. One that ships: as usual. */
   const ships = lines.some((l) => !l.p.noShip);
   const noDelivery = ships && fulfils.length === 0;
-  /* Dukkan Ship's delivery speeds for the city he chose, as the server works them out (safeOrder shipSpeeds): standard,
-     and the faster ones Dukkan's team has on, the merchant offers and run in that city (same day only before its cut-off,
+  /* Bastah Ship's delivery speeds for the city he chose, as the server works them out (safeOrder shipSpeeds): standard,
+     and the faster ones Bastah's team has on, the merchant offers and run in that city (same day only before its cut-off,
      Jordan time). `now` moves on every minute while the cart is open, so same day goes at its cut-off without a reload.
      After a refusal the server's own list for that city is used (speedFix), and the settings are asked for again. */
   const [now, setNow] = useState(() => Date.now());
@@ -615,7 +623,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     return () => window.clearInterval(id);
   }, [open]);
   const [speedFix, setSpeedFix] = useState<{ city: string; speeds: SpeedOffer[] } | null>(null);
-  /* the speed he picked, by its key (safeOrder speedKey: Dukkan Ship's level, or his own courier option's id) */
+  /* the speed he picked, by its key (safeOrder speedKey: Bastah Ship's level, or his own courier option's id) */
   const [speedPicked, setSpeedPicked] = useState<string>("standard");
   const [fulfilRaw, setFulfil] = useState<Fulfil>("delivery");
   /* only a way the store offers: if it stops offering pickup the order is delivered, with no delivery it is picked up */
@@ -652,7 +660,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const sent = phoneMust ? form : contact === "phone" ? { ...form, email: "" } : { ...form, phone: "" };
   /* the public store: the basket is kept on the server too once he typed a valid email or mobile, so the store can
      remind him of it if he leaves (visitorCart.ts); not while an order is on its way or just placed */
-  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}) })), sent, lang, sending || step === "done");
+  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}), ...(l.colour ? { colour: l.colour } : {}) })), sent, lang, sending || step === "done");
   const [payPicked, setPay] = useState<Pay>("cliq");
   /* a way to pay switched off in Diwan while the page is open is never kept: the first one still on is chosen */
   const pay: Pay | null = pays.includes(payPicked) ? payPicked : pays[0] ?? null;
@@ -783,7 +791,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
   };
 
-  /* The public store: the order goes to Dukkan's server, which prices it again from the store's saved products. It
+  /* The public store: the order goes to Bastah's server, which prices it again from the store's saved products. It
      answers with the order, or with the cart priced again (stock or a price changed), a refused coupon or the fields
      to fix. `shown`: the total the customer sees, so a price changed since the page opened is never charged unseen. */
   /* the order is in: its thank-you, and the next checkout is a new one */
@@ -813,7 +821,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       pay: payIn,
       /* something in it is delivered (the lines it holds, not this basket: a reloaded page's basket may differ) */
       ships: items.length ? items.some((it) => !products.find((p) => p.id === it.id)?.noShip) : ships,
-      /* Dukkan Ship's level, or (his own courier's option, named by the server) the faster truck's picture */
+      /* Bastah Ship's level, or (his own courier's option, named by the server) the faster truck's picture */
       speed: SHIP_LEVELS.includes(got.speed as ShipLevel) ? (got.speed as ShipLevel) : gotName ? "express" : null,
       speedName: gotName ? gotName[lang] : SHIP_LEVELS.includes(got.speed as ShipLevel) ? LEVEL_NAMES[got.speed as ShipLevel][lang] : "",
       /* the time the speed showed when it was picked (a reloaded page's order: the time offered now) */
@@ -836,8 +844,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (whole) onCleared();
     else
       for (const it of got.items ?? []) {
-        const l = lines.find((x) => x.p.id === it.id && (x.size ?? "") === (it.size ?? ""));
-        if (l) setQty(l.p, Math.max(0, l.qty - it.qty), l.size);
+        const l = lines.find((x) => ofLine(x) === lineId(it));
+        if (l) setQty(l.p, Math.max(0, l.qty - it.qty), l.size, l.colour);
       }
     void refreshStore?.();
   }
@@ -857,8 +865,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     let status = 0;
     /* the order itself (what he chose and typed): the same order keeps its key, any change gets a new one */
     const order = {
-      lines: lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}) })),
-      /* the Dukkan Ship speed only when Dukkan Ship takes it to him (the server prices it and checks it is his to have) */
+      lines: lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}), ...(l.colour ? { colour: l.colour } : {}) })),
+      /* the Bastah Ship speed only when Bastah Ship takes it to him (the server prices it and checks it is his to have) */
       /* (or his own courier's option, by its id, when his courier takes it) */
       customer: { ...sent, contact, fulfil, pay, ...((dukkanDelivers || ownDelivers) && speed ? { speed: speedKey(speed) } : {}) },
       ...(cp?.ok ? { coupon: cp.coupon.code } : {}),
@@ -910,9 +918,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     if (j.result === "changed" && Array.isArray(j.items)) {
       /* the cart as the store can sell it now: quantities cut to the stock, sold out products out, today's prices */
-      const fresh = new Map(j.items.map((it) => [`${it.id}|${it.size ?? ""}`, it.qty]));
+      const fresh = new Map(j.items.map((it) => [lineId(it), it.qty]));
       setLost(lostOf(fresh));
-      lines.forEach((l) => setQty(l.p, fresh.get(`${l.p.id}|${l.size ?? ""}`) ?? 0, l.size));
+      lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
       /* and the store's products read again: sold out ones show as sold out on the page too */
       void refreshStore?.();
       setPriceFix((m) => ({ ...m, ...Object.fromEntries(j.items!.map((it) => [it.id, it.price])) }));
@@ -922,7 +930,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       /* (a fee of null: his own courier with no fee set) */
       const tSpeed = typeof t?.speed === "string" && t.speed !== "standard" && (SHIP_LEVELS.includes(t.speed as ShipLevel) || OWN_SPEED_ID.test(t.speed)) ? t.speed : undefined;
       if (t && (typeof t.fee === "number" || t.fee === null) && t.freeDelivery && typeof t.freeDelivery.min === "number") setTermsFix({ fee: t.fee, fd: { on: t.freeDelivery.on === true, min: t.freeDelivery.min }, ...(tSpeed ? { speed: tSpeed } : {}) });
-      /* a speed's price may have changed in Diwan: the page asks for Dukkan's settings again */
+      /* a speed's price may have changed in Diwan: the page asks for Bastah's settings again */
       if (dukkanDelivers || ownDelivers) void refreshPublicSettings(true);
       const c = t?.coupon && typeof t.coupon === "object" ? cleanCoupon(t.coupon as Record<string, unknown>) : null;
       if (c) setRemoteCoupon(c);
@@ -937,7 +945,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
          under the free delivery amount because a product changed is a product change). */
       const items = j.items;
       const goods = items.length !== lines.length || lines.some((l) => {
-        const it = items.find((x) => x.id === l.p.id && (x.size ?? "") === (l.size ?? ""));
+        const it = items.find((x) => lineId(x) === ofLine(l));
         return !it || it.qty !== l.qty || Math.abs(it.price - priceAt(l.p)) > 0.0005;
       });
       /* (the new basket still has something delivered to an address) */
@@ -1090,11 +1098,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     /* the public store: the server prices it and keeps it for the merchant (its stock is taken once it is confirmed) */
     if (orderTo) return void placeRemote(total);
     /* The prices, the stock and the total come from the catalog, never from what is on screen */
-    const priced = priceCart(lines.map((l) => ({ id: l.p.id, qty: l.qty, size: l.size })), currentCatalog(products));
+    const priced = priceCart(lines.map((l) => ({ id: l.p.id, qty: l.qty, size: l.size, colour: l.colour })), currentCatalog(products));
     if (priced.changed || priced.items.length === 0) {
-      const fresh = new Map(priced.items.map((it) => [`${it.id}|${it.size ?? ""}`, it.qty]));
+      const fresh = new Map(priced.items.map((it) => [lineId(it), it.qty]));
       setLost(lostOf(fresh));
-      lines.forEach((l) => setQty(l.p, fresh.get(`${l.p.id}|${l.size ?? ""}`) ?? 0, l.size));
+      lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
       setChanged(true);
       setStep("cart");
       return;
@@ -1121,7 +1129,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       delivery: toFils(fee),
       /* the store confirms the fee (none set, not free): kept with the order, as on the server */
       feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
-      items: priced.items.map((it) => ({ ...it, image: lines.find((l) => l.p.id === it.id)?.p.image })),
+      /* a colour with its own pictures shows its first one */
+      items: priced.items.map((it) => {
+        const l = lines.find((x) => ofLine(x) === lineId(it)) ?? lines.find((x) => x.p.id === it.id);
+        return { ...it, image: (l && colourOfLine(l)?.images?.[0]) || l?.p.image };
+      }),
       ...(used.coupon ? { coupon: { code: used.coupon.code, discount: off } } : {}),
       ...(used.applied.length ? { discounts: used.applied } : {}),
     });
@@ -1167,7 +1179,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const count = lines.reduce((n, l) => n + l.qty, 0);
   const progress = fd.on && fd.min > 0 ? Math.min(100, (afterCoupon / fd.min) * 100) : 100;
   const next = () => (step === "cart" ? setStep("details") : place());
-  /* every way to pay is off (Dukkan's settings in Diwan, or none he chose), or no delivery set up and no pickup: no
+  /* every way to pay is off (Bastah's settings in Diwan, or none he chose), or no delivery set up and no pickup: no
      order can be placed, and the button shows it */
   const cantOrder = (!pays.length || noDelivery) && lines.length > 0 && step !== "done";
   const cantOrderText = noDelivery ? w.noDelivery : w.noPay;
@@ -1188,45 +1200,55 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </div>
   );
 
-  /* the stock of a line (its size's for clothing and shoes) */
-  const lineStock = (p: StoreProduct, size?: string) => (size ? p.sizes?.find((z) => z.name === size)?.quantity ?? 0 : p.quantity);
-  const qtyControl = (p: StoreProduct, qty: number, size?: string) => (
+  /* the stock of a line (its size's for clothing and shoes, its colour's for a product in colours: basketKeys.ts) */
+  const qtyControl = (p: StoreProduct, qty: number, size?: string, colour?: string) => (
     <div dir="ltr" className={s.qty}>
-      <button type="button" onClick={() => setQty(p, qty - 1, size)} aria-label={w.less} className={s.qtyBtn}>−</button>
+      <button type="button" onClick={() => setQty(p, qty - 1, size, colour)} aria-label={w.less} className={s.qtyBtn}>−</button>
       <span className={s.qtyNum}>{qty}</span>
-      <button type="button" onClick={() => setQty(p, qty + 1, size)} disabled={qty >= basketMost(lineStock(p, size))} aria-label={w.more} className={`${s.qtyBtn} disabled:opacity-30`}>+</button>
+      <button type="button" onClick={() => setQty(p, qty + 1, size, colour)} disabled={qty >= basketMost(lineStock(p, size, colour))} aria-label={w.more} className={`${s.qtyBtn} disabled:opacity-30`}>+</button>
     </div>
   );
 
   /* The side panel and the floating card remove with a small icon at the corner, the fashion bag and the page with a word */
   const iconRemove = look === "drawer" || look === "pop";
-  const item = ({ p, qty, size }: Line) => (
-    <li key={`${p.id}|${size ?? ""}`} className={s.item} style={s.itemStyle}>
-      <ProductImage p={p} className={`shrink-0 ${s.img}`} sizes={PIC_SIZES.small} />
+  const item = ({ p, qty, size, colour }: Line) => {
+    const c = colourOfLine({ p, colour });
+    return (
+    <li key={ofLine({ p, qty, size, colour })} className={s.item} style={s.itemStyle}>
+      {/* a colour with its own pictures shows its first one */}
+      <ProductImage p={c?.images?.length ? { ...p, image: c.images[0], focus: undefined } : p} className={`shrink-0 ${s.img}`} sizes={PIC_SIZES.small} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-2">
           {/* a product's name keeps its own direction, so a long Arabic name in English (or the other way) is cut at its end */}
           <p dir="auto" className={`${s.name} ltr:text-left rtl:text-right`} style={luxe ? heading : undefined}>{p.name}</p>
           {iconRemove && (
-            <button type="button" onClick={() => setQty(p, 0, size)} aria-label={`${w.remove}: ${p.name}`} title={w.remove} className={s.remove}>
+            <button type="button" onClick={() => setQty(p, 0, size, colour)} aria-label={`${w.remove}: ${p.name}`} title={w.remove} className={s.remove}>
               {look === "pop" ? cross : trash}
             </button>
           )}
         </div>
+        {/* the colour chosen (its swatch, the merchant's own colour, and its name) and the size */}
+        {c && (
+          <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80">
+            <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full ring-1 ring-inset ring-black/20" style={{ background: c.hex }} />
+            {lang === "ar" ? "اللون" : "Colour"}: <bdi>{colourName(c, lang)}</bdi>
+          </p>
+        )}
         {size && <p className="text-xs font-semibold opacity-70">{lang === "ar" ? "المقاس" : "Size"}: <bdi>{size}</bdi></p>}
         <p className={s.unit} dir="auto">{itemAmount(priceAt(p))}</p>
         {/* all it can take of it: + stops, and it says why */}
-        {qty >= basketMost(lineStock(p, size)) && <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(lineStock(p, size), lang)}</p>}
+        {qty >= basketMost(lineStock(p, size, colour)) && <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(lineStock(p, size, colour), lang)}</p>}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-2">
           <div className="flex items-center gap-3">
-            {qtyControl(p, qty, size)}
-            {!iconRemove && <button type="button" onClick={() => setQty(p, 0, size)} className={s.remove}>{w.remove}</button>}
+            {qtyControl(p, qty, size, colour)}
+            {!iconRemove && <button type="button" onClick={() => setQty(p, 0, size, colour)} className={s.remove}>{w.remove}</button>}
           </div>
           <p className={s.lineTotal} dir="auto">{itemAmount(qty * priceAt(p))}</p>
         </div>
       </div>
     </li>
-  );
+    );
+  };
 
   const suggest = suggestions.length > 0 && (
     <div>
@@ -1417,7 +1439,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           </div>
         </div>
       )}
-      {/* Dukkan Ship's speeds for his city, once it has more than one: radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
+      {/* Bastah Ship's speeds for his city, once it has more than one: radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
           with a highlight that slides to the one picked (components/ShipSpeed.tsx), in the store's colours */}
       {speeds.length > 1 && (
         <div>
@@ -1538,8 +1560,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <p className="text-sm font-bold">{w.summary}</p>
           <ul className="mt-2 space-y-1.5 text-sm">
             {placed.items.map((it) => (
-              <li key={`${it.id}|${it.size ?? ""}`} className="flex justify-between gap-3">
-                <span className="min-w-0"><bdi>{it.name}</bdi>{it.size && <span className="opacity-60"> – <bdi>{it.size}</bdi></span>} <span dir="ltr" className="opacity-60">×{it.qty}</span></span>
+              <li key={lineId(it)} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  <bdi>{it.name}</bdi>
+                  {it.colour && (
+                    <span className="opacity-70"> – <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full align-middle ring-1 ring-inset ring-black/20" style={{ background: it.colour.hex }} /> <bdi>{colourName(it.colour, lang)}</bdi></span>
+                  )}
+                  {it.size && <span className="opacity-60"> – <bdi>{it.size}</bdi></span>} <span dir="ltr" className="opacity-60">×{it.qty}</span>
+                </span>
                 <span dir="auto" className="shrink-0">{itemAmount(it.qty * it.price)}</span>
               </li>
             ))}

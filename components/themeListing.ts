@@ -1,10 +1,10 @@
 import { cleanLine, cleanLines, visibleLength } from "./safe";
 
-/* The theme store's list, as Dukkan's staff run it from Diwan (/diwan/themes). Shared by the server (which checks
+/* The theme store's list, as Bastah's staff run it from Diwan (/diwan/themes). Shared by the server (which checks
    everything sent to it with these rules) and the pages (which show the same limits).
 
    Two kinds of theme:
-   - "code": a theme written in Dukkan's code (components/themes.ts: Misk, Lamma). Its look is the code's; Diwan runs its
+   - "code": a theme written in Bastah's code (components/themes.ts: Misk, Lamma). Its look is the code's; Diwan runs its
      listing: shown or hidden, price, order, and its words (empty words fall back to the code's own).
    - "design": a theme made in Diwan from a copy of a design, edited in the store designer (/design?catalog=<id>) and kept
      on the server. Everything about it is in the database.

@@ -21,9 +21,10 @@ import { slugHeld } from "@/server/slugHolds";
 import { STORE_QR_KEY } from "@/components/storeQr";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
-import { cleanGoalColor, GOAL_COLOR_KEY } from "@/components/goalColor";
+import { GOAL_COLOR_KEY } from "@/components/goalColor";
 import { maintenanceText } from "@/components/maintenance";
 import { keepAlertsWhenOff } from "@/server/productAlerts";
+import { keepProductColours } from "@/server/productColours";
 import { keepInvoiceMarksWhenOff } from "@/server/invoiceMarks";
 import { INVOICE_KEY } from "@/components/ordersContent";
 
@@ -38,7 +39,7 @@ export const dynamic = "force-dynamic";
    the other clean* functions), so a bad value can't break them.
 
    After a save that touches the setup, products, orders, design or pause, the shop's row for Diwan (server/shops.ts) is
-   worked out again. Refused saves: 423 "suspended" (Dukkan suspended the store), 409 "slug-taken" (the setup's store
+   worked out again. Refused saves: 423 "suspended" (Bastah suspended the store), 409 "slug-taken" (the setup's store
    link belongs to another shop), 409 "not-ready" with `missing` and `why` (components/sellWhy.ts: which setup steps,
    and why delivery is missing, his own courier's proof included) (a save that would open a store not ready to sell, or
    leave a live one without a way to pay or to get orders: safeOrder readyToSell). A refused save changes nothing.
@@ -50,7 +51,7 @@ export const dynamic = "force-dynamic";
    numbers. Too big after that: 413 "too-big" with the key, and nothing is written.
 
    Themes: the "seen-themes" key says which themes the store has and which one it uses. What it says about a paid theme
-   is kept only when Dukkan recorded the purchase (server/themeOwnership.ts); the corrected value comes back in
+   is kept only when Bastah recorded the purchase (server/themeOwnership.ts); the corrected value comes back in
    "rewritten" too. A save that puts a paid theme he did not buy on the store is not kept for that key (and the design
    sent with it): "refused" gives each such key { result: "theme-not-bought", theme, value: the server's copy }.
    The same check runs on every save of the design (seen-storefront), also when it comes alone: against the theme in use
@@ -184,7 +185,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   /* his own orders: an order he just added may carry a number a store order took meanwhile (renumberHandOrders) */
   const ordersSave = set.some(([k]) => k === "seen-orders");
 
-  /* what the browser says about its themes is checked against the purchases Dukkan recorded (server/themeOwnership.ts):
+  /* what the browser says about its themes is checked against the purchases Bastah recorded (server/themeOwnership.ts):
      a paid theme the store did not buy leaves its "owned" list, and a save that puts one on the store (as the theme in
      use, or a copy or edit of it in use) is refused for that key, with the design saved with it: both stay as they are
      on the server and come back in "refused" (result "theme-not-bought", the theme), for the page to put back and say
@@ -196,12 +197,11 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   /* each key the server changed from what the browser sent, sent back for it to keep */
   const rewritten: Record<string, string> = {};
   const refused: Record<string, { result: "theme-not-bought"; theme: string; value: string | null } | { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }> = {};
-  /* the colour of his monthly goal's bar (components/Dashboard.tsx): kept only while Diwan lets merchants choose one
-     (platform setting home_options.goalColor) and only as a hex code; otherwise it is kept empty (espresso brown) and
-     comes back in "rewritten", so his page shows the bar as Dukkan keeps it */
+  /* the colour of his monthly goal's bar: merchants no longer choose one (owner, 16 Dec 2026), so an old saved colour
+     is kept empty and comes back in "rewritten", and the bar shows in Bastah's colours */
   const goalColor = set.find(([k]) => k === GOAL_COLOR_KEY);
   if (goalColor) {
-    const kept = (await readSetting("home_options")).goalColor ? cleanGoalColor(goalColor[1]) : "";
+    const kept = "";
     if (kept !== goalColor[1]) {
       goalColor[1] = kept;
       rewritten[GOAL_COLOR_KEY] = kept;
@@ -275,7 +275,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
      this save leaves them: two devices saving at once (one taking away the last way to pay of a paused store, the other
      reopening it) are checked one after the other, so the second sees what the first kept. */
   const touchesLive = [...set.map(([k]) => k), ...(remove as string[])].some((k) => LIVE_KEYS.includes(k));
-  /* what Dukkan has on; whether Diwan approved his own courier's proof is asked under the save lock below, for each
+  /* what Bastah has on; whether Diwan approved his own courier's proof is asked under the save lock below, for each
      setup checked (an approval is for one courier: server/courierProof.ts) */
   const platform = touchesLive ? await sellPlatform(a.id) : null;
 
@@ -438,7 +438,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       const now = readyToSell(afterSetup, sellFor(afterSetup));
       const then = readyToSell(beforeSetup, sellFor(beforeSetup));
       /* a store that was live and is paused opens again by the rule that keeps a live store selling (safeOrder
-         liveMissing: setup steps left, or Dukkan Ship by default, don't stop it); only going live the first time needs
+         liveMissing: setup steps left, or Bastah Ship by default, don't stop it); only going live the first time needs
          every setup step (testing S-1) */
       const opening = before("seen-storefront") !== null ? liveMissing(now.missing, shipsByDefaultFor(afterSetup, platform.shipCities)) : now.missing;
       let hold: string[] = [];
@@ -486,6 +486,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         /* the product Alerts switched off in Diwan: each product keeps the alert values the server has */
         const sent = entry[1];
         if (entry[0] === "seen-products") entry[1] = await keepAlertsWhenOff(client, a.id, entry[1] as string);
+        /* product colours cleaned and the totals made from them; Diwan's switch off: the colours the server has stay */
+        if (entry[0] === "seen-products") entry[1] = await keepProductColours(client, a.id, entry[1] as string);
         /* a set number above 999 pieces is kept as unlimited (only for products not already saved that way) */
         if (entry[0] === "seen-products") entry[1] = await bigStockUnlimited(client, a.id, entry[1] as string);
         const kept = await mergeOnlineSales(client, a.id, entry[0] as OnlineKey, entry[1] as string);

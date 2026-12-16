@@ -6,14 +6,14 @@ import { shareMeta } from "@/components/shareMeta";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "Dukkan | Launch your online store in minutes",
-  description: "Dukkan is the all-in-one e-commerce platform: build your store, take payments, ship orders and market, in one place.",
+  title: "Bastah | Launch your online store in minutes",
+  description: "Bastah is the all-in-one e-commerce platform: build your store, take payments, ship orders and market, in one place.",
   alternates: { canonical: "/en", languages: HOME_LANGUAGES },
   ...shareMeta({
-    title: "Dukkan | Launch your online store in minutes",
+    title: "Bastah | Launch your online store in minutes",
     description: "Build your online store in minutes, with payments, delivery, stock and marketing in one place.",
     url: "/en",
-    siteName: "Dukkan",
+    siteName: "Bastah",
     locale: "en_US",
   }),
 };

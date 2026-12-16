@@ -171,7 +171,7 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
           </button>
         </>
       )}
-      {note && <p role="status" className="mt-2 text-sm text-emerald-700">{note}</p>}
+      {note && <p role="status" className="mt-2 text-sm text-success">{note}</p>}
       {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
     </Dialog>
   );

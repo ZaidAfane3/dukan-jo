@@ -126,7 +126,7 @@ export default function CampaignsPage() {
   };
 
   const statusLabel = (r: Row) =>
-    r.status === "stopped" && r.note === "dukkan" ? t("Stopped by Dukkan", "أوقفها دكان") : r.status === "stopped" && r.note === "suspended" ? t("Stopped: store suspended", "أُوقفت: المتجر موقوف") : t(STATUS[r.status].en, STATUS[r.status].ar);
+    r.status === "stopped" && r.note === "dukkan" ? t("Stopped by Bastah", "أوقفتها بسطة") : r.status === "stopped" && r.note === "suspended" ? t("Stopped: store suspended", "أُوقفت: المتجر موقوف") : t(STATUS[r.status].en, STATUS[r.status].ar);
   const channel = (c: Row["channel"]) => (c === "email" ? t("Email", "بريد إلكتروني") : t("SMS / WhatsApp", "رسالة نصية / واتساب"));
   const titleOf = (r: Row) => r.subject || r.preview || t("(no subject)", "(بلا عنوان)");
 

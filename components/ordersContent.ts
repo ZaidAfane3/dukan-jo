@@ -17,9 +17,9 @@ export const STATUS_PILL: Record<StatusKey, string> = {
   review: "bg-[#F0CE5E] text-[#3F3000]",
   processing: "bg-[#9CC9F2] text-[#0B2E4F]",
   shipping: "bg-[#C6B5F2] text-[#2A1A55]",
-  delivered: "bg-[#7FD99A] text-[#0B3B1B]",
+  delivered: "bg-success-fill text-fg", /* success: Emerald with Dark words (purple palette, 16 Dec 2026) */
   cancelled: "bg-[#F3C4BD] text-[#5C1A12]",
-  refunded: "bg-[#E3DED7] text-[#3D342C]",
+  refunded: "bg-silver text-dk-ink-2",
 };
 
 export const STATUS_DOT: Record<StatusKey, string> = {
@@ -49,6 +49,7 @@ type OrdersCopy = {
   details: string;
   items: string;
   size: string;
+  colour: string;
   orderNo: string;
   date: string;
   channel: string;
@@ -106,7 +107,7 @@ type OrdersCopy = {
   whatsapp: string;
   waText: string;
   waTextNoStore: string;
-  /* an order Dukkan Ship delivers: where its delivery is (Dukkan's staff mark it) */
+  /* an order Bastah Ship delivers: where its delivery is (Bastah's staff mark it) */
   shipTitle: string;
   shipStates: { waiting: string; delivered: string; failed: string };
   shipWhy: string;
@@ -181,6 +182,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     details: "Order details",
     items: "What was ordered",
     size: "Size",
+    colour: "Colour",
     orderNo: "Order number",
     date: "Order date",
     channel: "Order source",
@@ -194,7 +196,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     invoiceBtn: "Invoice",
     deleteAsk: "Delete this order? This cannot be undone.",
     deleteReason: "Why are you deleting this order?",
-    deleteReasonPh: "This reason will be sent to Dukkan in case anything goes wrong.",
+    deleteReasonPh: "This reason will be sent to Bastah in case anything goes wrong.",
     deleteReasonHint: "Write at least {min} characters.",
     deleteYes: "Yes, delete",
     cancel: "Cancel",
@@ -229,8 +231,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     whatsapp: "WhatsApp",
     waText: "Hello, about your order #{n} from {store}",
     waTextNoStore: "Hello, about your order #{n}",
-    shipTitle: "Dukkan Ship delivery",
-    shipStates: { waiting: "Waiting for Dukkan Ship to deliver it", delivered: "Delivered by Dukkan Ship", failed: "Dukkan Ship couldn't deliver it" },
+    shipTitle: "Bastah Ship delivery",
+    shipStates: { waiting: "Waiting for Bastah Ship to deliver it", delivered: "Delivered by Bastah Ship", failed: "Bastah Ship couldn't deliver it" },
     shipWhy: "Why",
     statusFailed: "The status couldn't be saved. Check your connection and try again.",
     statusChanged: "This order was changed elsewhere in the meantime. It now shows its latest status: change it again if you need to.",
@@ -292,6 +294,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     details: "تفاصيل الطلب",
     items: "المنتجات المطلوبة",
     size: "المقاس",
+    colour: "اللون",
     orderNo: "رقم الطلب",
     date: "تاريخ الطلب",
     channel: "مصدر الطلب",
@@ -305,7 +308,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     invoiceBtn: "الفاتورة",
     deleteAsk: "هل تريد حذف هذا الطلب؟ لا يمكن التراجع عن ذلك.",
     deleteReason: "لماذا تحذف هذا الطلب؟",
-    deleteReasonPh: "سيتم إرسال هذا السبب إلى دكان في حال حدوث أي مشكلة.",
+    deleteReasonPh: "سيتم إرسال هذا السبب إلى بسطة في حال حدوث أي مشكلة.",
     deleteReasonHint: "اكتب {min} أحرف على الأقل.",
     deleteYes: "نعم، احذف",
     cancel: "إلغاء",
@@ -340,8 +343,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     whatsapp: "واتساب",
     waText: "مرحبًا، بخصوص طلبك رقم {n} من {store}",
     waTextNoStore: "مرحبًا، بخصوص طلبك رقم {n}",
-    shipTitle: "التوصيل عبر شحن دكان",
-    shipStates: { waiting: "بانتظار أن يوصله شحن دكان", delivered: "سلّمه شحن دكان", failed: "تعذّر على شحن دكان تسليمه" },
+    shipTitle: "التوصيل عبر شحن بسطة",
+    shipStates: { waiting: "بانتظار أن يوصله شحن بسطة", delivered: "سلّمه شحن بسطة", failed: "تعذّر على شحن بسطة تسليمه" },
     shipWhy: "السبب",
     statusFailed: "تعذّر حفظ الحالة. تأكد من اتصالك وحاول مرة أخرى.",
     statusChanged: "تغيّر هذا الطلب من مكان آخر في هذه الأثناء. تظهر الآن آخر حالة له: غيّرها مرة أخرى إن احتجت.",
@@ -470,7 +473,7 @@ const boardEn = {
   coupon: "Coupon",
   payState: "Payment status",
   unpaid: "Not paid yet",
-  ways: { dukkan: "Dukkan shipping", own: "Store delivery", pickup: "Pickup from the store" },
+  ways: { dukkan: "Bastah shipping", own: "Store delivery", pickup: "Pickup from the store" },
   journey: "Order journey",
   stepDone: "Done",
   invoice: "Invoice",
@@ -495,7 +498,7 @@ const boardEn = {
   /* the rule under «Archived» and in the board's «?» */
   ruleAuto: (when: string) => `Delivered orders move to the archive ${when} of delivery, or drag one onto it. Cancelled and refunded orders move there at once.`,
   ruleManual: "Delivered orders stay until you drag them onto «Archive». Cancelled and refunded orders move there at once.",
-  archiveOff: "The archive is switched off by Dukkan for now.",
+  archiveOff: "The archive is switched off by Bastah for now.",
   /* the manual order (wip/manual-order.js) */
   manual: "Manual order",
   manualSub: "For an order that came by phone or message.",
@@ -608,7 +611,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     coupon: "كود الخصم",
     payState: "حالة الدفع",
     unpaid: "غير مدفوع بعد",
-    ways: { dukkan: "شحن دكان", own: "توصيل المتجر", pickup: "استلام من المتجر" },
+    ways: { dukkan: "شحن بسطة", own: "توصيل المتجر", pickup: "استلام من المتجر" },
     journey: "مسار الطلب",
     stepDone: "تم",
     invoice: "الفاتورة",
@@ -631,7 +634,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     backBtn: "إعادة إلى اللوحة",
     ruleAuto: (when: string) => `تنتقل الطلبات المسلَّمة إلى الأرشيف ${when} من توصيلها، أو اسحبها إليه. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.`,
     ruleManual: "لا تنتقل الطلبات المسلَّمة وحدها؛ اسحبها إلى «الأرشيف» متى انتهيت منها. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.",
-    archiveOff: "أوقف دكان الأرشيف حاليًا.",
+    archiveOff: "أوقفت بسطة الأرشيف حاليًا.",
     manual: "طلب يدوي",
     manualSub: "لطلب وصلك بالهاتف أو الرسائل.",
     errPhone: "رقم جوال أردني من 9 أرقام يبدأ بـ 77 أو 78 أو 79.",
@@ -766,7 +769,7 @@ export type InvoiceSettings = {
   primaryColor: string;
   secondaryBold: boolean;
   secondaryColor: string;
-  /* the watermark and the stamp, printed on the store's invoices while each is on: the picture (its address on Dukkan's
+  /* the watermark and the stamp, printed on the store's invoices while each is on: the picture (its address on Bastah's
      server, "/media/<id>", sent like every store picture, components/media.ts; picture data only while it could not be
      sent yet, or signed out), its opacity and (the stamp) its place. Diwan can switch both off for every store (platform
      setting invoice_marks). */
@@ -1027,7 +1030,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     product1: "Sample product",
     product2: "Second sample product",
     desc: "The description you wrote on its page",
-    carrier1: "Dukkan Ship",
+    carrier1: "Bastah Ship",
     storeAddress: "Store address",
     kg: "kg",
     cur: "JOD",
@@ -1042,6 +1045,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     ownCourier: "The store's courier",
     discount: "Discount",
     size: "Size",
+    colour: "Colour",
   },
   ar: {
     title: "فاتورة",
@@ -1079,7 +1083,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     product1: "منتج تجريبي",
     product2: "منتج تجريبي آخر",
     desc: "وصف المنتج كما كتبته في صفحته",
-    carrier1: "شحن دكان",
+    carrier1: "شحن بسطة",
     storeAddress: "عنوان المتجر",
     kg: "كجم",
     cur: "د.أ",
@@ -1093,6 +1097,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     ownCourier: "مندوب المتجر",
     discount: "الخصم",
     size: "المقاس",
+    colour: "اللون",
   },
 };
 

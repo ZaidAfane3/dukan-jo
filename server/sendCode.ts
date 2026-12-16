@@ -6,7 +6,7 @@
    - in development (NODE_ENV is not "production") the code is written to the server's console, marked
      "[dev] reset code", so the flow can be tried end to end;
    - in production nothing can be sent, so canSendCode() is false and the route answers 503 { result: "no-sender" }
-     (the page then points to Dukkan support). A code is NEVER written to the log in production.
+     (the page then points to Bastah support). A code is NEVER written to the log in production.
 
    A provider is one CodeSender. The stubs below (Resend for email, an SMS service for mobiles) are where it goes once
    one is chosen; they are not called yet, even when their keys are set, so setting a key alone changes nothing. To turn

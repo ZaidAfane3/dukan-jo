@@ -12,7 +12,7 @@ import { matchCategory, storeCategories, withOtherCategory } from "@/components/
 import { LANG_COOKIE } from "@/server/lang";
 import { shareMeta } from "@/components/shareMeta";
 
-/* Every store lives at Dukkan's address followed by its link name (components/siteAddress.ts): this page is that
+/* Every store lives at Bastah's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
    their names (safe.ts isPlatformPage). A link name no shop has is "not found". What is shown comes from
    server/publicStore.ts: only what a visitor may see, read fresh on every visit. */
@@ -90,22 +90,22 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   /* a link name no shop has: the page below says so (middleware.ts gives it the 404) */
   const store = await load(params.slug);
   /* the first drawing is Arabic (the site's first language); the page then puts the visitor's language in the tab */
-  if (!store) return { title: (await moved(params.slug)) ? "انتقل هذا المتجر · دكان" : "المتجر غير موجود · دكان", robots: { index: false, follow: false } };
+  if (!store) return { title: (await moved(params.slug)) ? "انتقل هذا المتجر · بسطة" : "المتجر غير موجود · بسطة", robots: { index: false, follow: false } };
   if (store.status !== "open") {
     const name = store.status === "unavailable" ? "" : store.name;
     /* a store that can't be visited now is kept out of search engines; a suspended one gives no name, so its tab says
        what happened (in Arabic first, then the visitor's language: components/StoreNotice.tsx Notice) */
-    return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · دكان" : "دكان"), robots: { index: false, follow: false } };
+    return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · بسطة" : "بسطة"), robots: { index: false, follow: false } };
   }
   /* the category's name as the page draws it: the "Other" group is named in the visitor's language */
-  const lang = await visitorLang();
+  const lang = store.arabicOnly ? "ar" : await visitorLang();
   const canonical = storeCanonical(store, await props.searchParams, lang);
   /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
   const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
   /* a category's address: its name in the title, the description and the shared card's title */
   const cat = canonical.includes("?category=") ? storeCategory(store.products, (await props.searchParams).category, lang) : null;
-  const storeName = store.setup.name || "Dukkan";
+  const storeName = store.setup.name || "Bastah";
   const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : cat ? `${cat} | ${storeName}` : storeName;
   const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, store.setup.description].filter(Boolean).join(" · ") : store.setup.description).slice(0, 160);
   const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
@@ -129,7 +129,9 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
   /* a product's own address (?p=<id>) carries its structured data (components/jsonLd.tsx): the product, its offer and
      where it sits in the store, for search engines, in the page's first HTML */
   const q = await props.searchParams;
-  const lang = store.status === "open" ? await visitorLang() : "ar";
+  /* a store in Arabic only (its English off: components/storeEnglish.ts) is Arabic for everyone, whatever the visitor's
+     language or the address (?lang=en) asks */
+  const lang = store.status === "open" && !store.arabicOnly ? await visitorLang() : "ar";
   const view = store.status === "open" ? firstView(store, q, lang) : undefined;
   const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
   const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;

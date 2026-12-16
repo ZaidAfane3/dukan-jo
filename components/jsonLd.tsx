@@ -4,13 +4,13 @@ import { SITE_DEFAULTS } from "./siteContent";
 import { SITE_HOST } from "./siteAddress";
 
 /* Structured data (schema.org JSON-LD) that search engines and AI tools read from a page's server HTML:
-   - the landing page: Dukkan as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
+   - the landing page: Bastah as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
      (in the page's language: Arabic at /, English at /en, so the words match what a crawler sees);
    - a store's product address (/<link>?p=<id>): the Product, its Offer (the price a customer pays now, in JOD, and
      whether it can be bought) and a BreadcrumbList (store > category > product);
    - a store's category address (/<link>?category=<name>): a BreadcrumbList (store > category).
    No React hooks and no browser APIs: drawn by server components (app/page.tsx, app/[slug]/page.tsx). Addresses are
-   absolute, on the site's address (components/siteAddress.ts). Dukkan's own prices are never given (it shows none). */
+   absolute, on the site's address (components/siteAddress.ts). Bastah's own prices are never given (it shows none). */
 
 export const SITE_URL = `https://${SITE_HOST}`;
 
@@ -22,7 +22,7 @@ export function JsonLd({ data }: { data: Json }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
 }
 
-/** Dukkan, its app and its FAQ, for the landing page. `email`: support's address as staff set it in Diwan. `lang`: the
+/** Bastah, its app and its FAQ, for the landing page. `email`: support's address as staff set it in Diwan. `lang`: the
     language of the address it is on (/ or /en), the FAQ's questions and answers are given in it */
 export function homeJsonLd(email: string, lang: "ar" | "en" = "ar"): Json {
   const s = SITE_DEFAULTS;
@@ -34,8 +34,8 @@ export function homeJsonLd(email: string, lang: "ar" | "en" = "ar"): Json {
       {
         "@type": "Organization",
         "@id": org,
-        name: "Dukkan",
-        alternateName: "دكان",
+        name: "Bastah",
+        alternateName: "بسطة",
         url: `${SITE_URL}/`,
         logo: `${SITE_URL}/icon.svg`,
         ...(email ? { email } : {}),
@@ -48,8 +48,8 @@ export function homeJsonLd(email: string, lang: "ar" | "en" = "ar"): Json {
       {
         "@type": "SoftwareApplication",
         "@id": `${SITE_URL}/#app`,
-        name: "Dukkan",
-        alternateName: "دكان",
+        name: "Bastah",
+        alternateName: "بسطة",
         url: `${SITE_URL}/`,
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",

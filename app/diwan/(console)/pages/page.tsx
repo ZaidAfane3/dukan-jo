@@ -12,7 +12,7 @@ import { latin } from "@/components/digits";
 import { dateLocale } from "@/components/content";
 import { usePrefs } from "@/components/Prefs";
 
-/* Dukkan's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-dukkan. Written here in
+/* Bastah's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-dukkan. Written here in
    English and Arabic, for every store, new stores or chosen stores; Draft → Live → Hidden. "In the menu" pins a page at the top
    of their list. Every change is in the activity log.
    The list is the redesign mock-up's table (V.dpages, html:1333): «الصفحة / الحالة / آخر تعديل», with a green «منشورة» or
@@ -96,7 +96,7 @@ export default function PagesPage() {
         headline={
           <>
             {t("Pages ", "صفحات ")}
-            <Accent>{t("from Dukkan", "دكان")}</Accent>
+            <Accent>{t("from Bastah", "بسطة")}</Accent>
           </>
         }
         actions={!form && <Btn onClick={() => setForm(blank())}>{t("New page", "صفحة جديدة")}</Btn>}
@@ -283,7 +283,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   );
   const toLang = (l: "en" | "ar") => () => setLook({ ...look, lang: l });
 
-  /* the preview: the "From Dukkan" link at the bottom of the bell's panel (it is also in the profile menu, no longer in
+  /* the preview: the "From Bastah" link at the bottom of the bell's panel (it is also in the profile menu, no longer in
      the side menu), the page in its list (pinned ones first), and the page opened */
   const L = look.lang;
   const w = fromDukkanWords[L];
@@ -374,7 +374,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
             setLook={setLook}
             tools={<PreviewTabs value={view} onChange={setView} label={t("View", "العرض")} items={[["list", t("In the list", "في القائمة")], ["page", t("Opened", "مفتوحة")]]} />}
             caption={view === "list"
-              ? t("In the list of Dukkan's pages, opened from “From Dukkan” at the bottom of their notifications or in their profile menu.", "في قائمة صفحات دكان، تُفتح من «من دكان» أسفل الإشعارات أو من قائمة الحساب.")
+              ? t("In the list of Bastah's pages, opened from “From Bastah” at the bottom of their notifications or in their profile menu.", "في قائمة صفحات بسطة، تُفتح من «من بسطة» أسفل الإشعارات أو من قائمة الحساب.")
               : t("The page, when they open it from the list.", "الصفحة عندما يفتحونها من القائمة.")}
           >
             <Screens phone={look.phone}>

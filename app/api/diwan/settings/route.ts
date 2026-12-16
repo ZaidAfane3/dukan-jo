@@ -48,7 +48,7 @@ export const GET = staffRoute("settings", async (_req, me) => {
     The card thresholds: a higher Silver takes CliQ away from stores below it. A published store whose only way to pay is
     CliQ keeps it (server/commission.ts keepCliqIfOnlyWay, cliq_kept), so its checkout still works; the save is answered
     409 "confirm" with how many such stores (`stores`, `why: "cliq"`) until it is sent again with `confirm: true`.
-    Dukkan Ship's cities: the Cities card sends `renamed` ([{ from, to }], English names) with a city renamed in place,
+    Bastah Ship's cities: the Cities card sends `renamed` ([{ from, to }], English names) with a city renamed in place,
     so the faster speeds running in it keep it under its new name. A renamed city (either language) keeps its old names
     in the setting (`former`, platformSettings shipCityOf) and the stores picking up from it get its new name
     (shops.pickup_city), so none of them is told it is no longer served; any save that would leave a switched-on speed with no
@@ -69,7 +69,7 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   const part = isObj(body?.part) ? body.part : null;
   if (body?.part !== undefined && (!part || !isObj(SETTING_DEFAULTS[key]))) return answer({ result: "invalid" }, 400);
-  /* Dukkan Ship's short line is refused when it is too long, never saved cut short (merchants read it whole): counted as
+  /* Bastah Ship's short line is refused when it is too long, never saved cut short (merchants read it whole): counted as
      cleanLine keeps it, spaces run together and none at the ends */
   if (key === "dukkan_ship") {
     const policy = isObj(part?.policy) ? part.policy : isObj(body?.value) && isObj(body.value.policy) ? body.value.policy : null;
@@ -89,7 +89,7 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   const REFUSED = new Error("refused");
   let refusal: { result: "all-off" } | { result: "confirm"; stores: number; why?: "cliq" } | { result: "speed-cities"; speeds: FastLevel[] } | null = null;
   let payOff: string[] = [];
-  /* Dukkan Ship: what each city of the list saved before became (cityMoves) */
+  /* Bastah Ship: what each city of the list saved before became (cityMoves) */
   let moves: { from: Bi; to: Bi | null }[] = [];
   const out = await inTransaction(async (c) => {
     /* the row exists before it is locked, so a first save of a setting is locked too */
@@ -155,7 +155,7 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     /* the stores picking up from a renamed city: its new name, in the language they saved it in (Diwan's counts) */
     if (key === "dukkan_ship") await carryRenamedCities(c, moves);
     /* the log keeps the value that was in effect before the save (the starting one on a first save, flagged "first"), so
-       every change can be told from what to what, e.g. Dukkan Ship's price history */
+       every change can be told from what to what, e.g. Bastah Ship's price history */
     return { before: now, first: rows[0]?.updated_by == null, value };
   }).catch((e) => {
     if (e === BAD || e === REFUSED) return null;
@@ -198,7 +198,7 @@ async function carryRenamedCities(c: { query: (sql: string, values?: unknown[]) 
   }
 }
 
-/* Cities taken off Dukkan Ship's list (a renamed one is not: moves, cityMoves): the merchants whose saved pickup city is
+/* Cities taken off Bastah Ship's list (a renamed one is not: moves, cityMoves): the merchants whose saved pickup city is
    one of them (saved in English or Arabic, or a name it had before a rename) get a message in their bell saying to choose
    another pickup city (their Home and Delivery options say so too). Sent after the save, once per store; a failure is
    logged and does not undo the save. */
@@ -215,7 +215,7 @@ async function tellCityGone(before: DukkanShip, moves: { from: Bi; to: Bi | null
   }
 }
 
-/* The published stores that can take a way to pay now (their own choice of the ways Dukkan has on: safeOrder orderPays;
+/* The published stores that can take a way to pay now (their own choice of the ways Bastah has on: safeOrder orderPays;
    shops.store_pays null: never chosen, every way; CliQ only while it is open to the store: its Silver card or kept,
    server/commission.ts) and could take none after this change */
 async function storesLeftWithoutPay(c: { query: (sql: string, values?: unknown[]) => Promise<{ rows: any[] }> }, before: PaymentMethods, after: PaymentMethods): Promise<string[]> {

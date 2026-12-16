@@ -4,7 +4,7 @@ import { defaultConfig, FREE_DELIVERY_AMOUNT } from "./config";
 import { madaLink } from "./madaPages";
 import type { StoreProduct } from "./useStoreData";
 
-/* "Mada" (مَدى): Dukkan's second free design, a clean fashion-chain look, written only with what the store designer offers
+/* "Mada" (مَدى): Bastah's second free design, a clean fashion-chain look, written only with what the store designer offers
    (a tall full-width cover with the words at the bottom corner, round category pictures, photo cards, a sale banner, a trust row).
    White page, black text and buttons, a red for sales, square corners, flat cards, Noto Kufi for everything.
    It is a free default design for every merchant, without photos: every picture place is there, empty, for his own (all of it

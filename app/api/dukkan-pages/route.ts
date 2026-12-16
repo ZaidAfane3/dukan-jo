@@ -5,7 +5,7 @@ import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/** Dukkan's live pages meant for this shop (without their text), pages in the menu first, with whether he opened each */
+/** Bastah's live pages meant for this shop (without their text), pages in the menu first, with whether he opened each */
 export const GET = merchantRoute(async (_req, me) => {
   const { rows } = await (await db()).query(
     `SELECT a.slug, a.title_en, a.title_ar, a.summary_en, a.summary_ar, a.in_menu, a.published_at,

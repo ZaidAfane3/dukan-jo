@@ -1,0 +1,54 @@
+/* The sign-up panel's payments slide (SignupPanel.tsx Pay): a transfer, a phone, a card and cash drop into one till,
+   which prints the day's total on a paper slip. The owner's spec of 16 Dec 2026, copied exactly: its hex colours are
+   the owner's final art, kept on purpose (Lavender #AE72FF, deeper purple #6D33D6, Dark #1F0433, Emerald #9EEC98,
+   light lilac #D9C2FF, paper #F3EFF6, muted #B9A9CC and #6A5C78). */
+
+/* Text around the picture */
+.pt-kicker { margin: 0; text-align: center; font-size: 13px; line-height: 20px; font-weight: 700; letter-spacing: 0.02em; color: #AE72FF; }
+.pt-title { margin: 6px 0 0; text-align: center; text-wrap: balance; font-size: 27px; line-height: 38px; font-weight: 700; color: #FFFFFF; }
+.pt-title-mark { position: relative; display: inline-block; color: #AE72FF; }
+.pt-title-mark svg { position: absolute; inset-inline: 0; bottom: -7px; width: 100%; height: 9px; display: block; }
+.pt-caption { margin: 20px 0 0; text-align: center; font-size: 14px; line-height: 22px; color: #B9A9CC; }
+
+/* The picture. It is designed at 356 x 300 and scales down with its container. --u is one design pixel. */
+.pt-stage { position: relative; width: 100%; max-width: 356px; aspect-ratio: 356 / 300; margin: 26px auto 0; container-type: inline-size; direction: ltr; }
+.pt-stage > * { --u: calc(100cqw / 356); }
+.pt-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.pt-path { stroke-opacity: 0.8; }
+.pt-till { transform-box: fill-box; transform-origin: 50% 100%; }
+
+/* The amounts under the four objects, and the total on the slip */
+.pt-amt { position: absolute; transform: translateX(-50%); direction: rtl; white-space: nowrap; font-size: calc(12 * var(--u)); line-height: 1.4; font-weight: 600; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+.pt-total { position: absolute; left: 50%; top: 44.67%; transform: translateX(-50%) rotate(-3deg); direction: rtl; display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
+.pt-total-label { font-size: calc(10 * var(--u)); line-height: 1.4; font-weight: 500; color: #6A5C78; }
+.pt-total-value { font-size: calc(17 * var(--u)); line-height: 1.4; font-weight: 700; color: #1F0433; font-variant-numeric: tabular-nums; }
+
+/* The entrance. It runs only while .is-playing is on .pt-stage. Without it, everything is simply in place. */
+.pt-stage.is-playing .pt-obj { animation: pt-drop 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.pt-stage.is-playing .pt-obj:nth-of-type(2) { animation-delay: 0s; }
+.pt-stage.is-playing .pt-obj:nth-of-type(3) { animation-delay: 0.12s; }
+.pt-stage.is-playing .pt-obj:nth-of-type(4) { animation-delay: 0.24s; }
+.pt-stage.is-playing .pt-obj:nth-of-type(5) { animation-delay: 0.36s; }
+.pt-stage.is-playing .pt-amt { animation: pt-fade 0.3s ease both; }
+.pt-stage.is-playing .pt-amt:nth-of-type(1) { animation-delay: 0.3s; }
+.pt-stage.is-playing .pt-amt:nth-of-type(2) { animation-delay: 0.42s; }
+.pt-stage.is-playing .pt-amt:nth-of-type(3) { animation-delay: 0.54s; }
+.pt-stage.is-playing .pt-amt:nth-of-type(4) { animation-delay: 0.66s; }
+.pt-stage.is-playing .pt-path { animation: pt-flow 1.1s 0.7s linear both, pt-march 0.7s 1.8s linear infinite; }
+.pt-stage.is-playing .pt-till { animation: pt-ring 0.45s 1.5s ease both; }
+.pt-stage.is-playing .pt-slip { animation: pt-print 0.85s 1.75s cubic-bezier(0.22, 0.8, 0.25, 1) both; }
+.pt-stage.is-playing .pt-total { animation: pt-print-text 0.85s 1.75s cubic-bezier(0.22, 0.8, 0.25, 1) both, pt-fade 0.25s 1.95s ease both; }
+
+@keyframes pt-drop { from { opacity: 0; transform: translateY(-34px); } to { opacity: 1; transform: none; } }
+@keyframes pt-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pt-flow { 0% { stroke-opacity: 0; stroke-dashoffset: 48; } 25% { stroke-opacity: 0.8; } 100% { stroke-opacity: 0.8; stroke-dashoffset: 0; } }
+/* after the trails draw, their dots keep moving down into the till while the slide is shown (owner, 16 Dec 2026);
+   one dash period (1 + 7) per loop, so it runs on without a jump */
+@keyframes pt-march { from { stroke-dashoffset: 8; } to { stroke-dashoffset: 0; } }
+@keyframes pt-ring { 0%, 100% { transform: none; } 35% { transform: scale(1.03, 0.95); } 70% { transform: scale(0.99, 1.02); } }
+@keyframes pt-print { from { transform: translateY(92px); } to { transform: none; } }
+@keyframes pt-print-text { from { transform: translateX(-50%) translateY(calc(92 * var(--u))) rotate(-3deg); } to { transform: translateX(-50%) rotate(-3deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-stage.is-playing * { animation: none !important; }
+}

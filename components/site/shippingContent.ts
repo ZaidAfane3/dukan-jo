@@ -3,14 +3,14 @@ import { bi, type Bi } from "./words";
 /* The words of the Shipping page (/solutions/shipping and /en/solutions/shipping, components/site/shipping.tsx), in both
    languages. Plain data, so the page's server files read the title and description for its metadata.
    The approved mock-up's words, as written (Dukkan-Dashboard-Redesign shipping.html / shipping-en.html, owner's decision
-   7 Dec 2026). Where the mock-up holds a place for Dukkan Ship's price and cities («بانتظار التأكيد»), the page shows
+   7 Dec 2026). Where the mock-up holds a place for Bastah Ship's price and cities («بانتظار التأكيد»), the page shows
    them live from Diwan (platform setting "dukkan_ship", components/platformPublic.ts). */
 
 export const SHIPPING_META = {
   title: bi("Shipping", "الشحن"),
   description: bi(
-    "Dukkan Ship is our own delivery at a flat price per order, or add the courier you already use. Track every order from pickup to the doorstep, from one dashboard.",
-    "شحن دكان توصيل خاص بسعر ثابت لكل طلب، أو أضف شركة التوصيل التي تعمل معها. تتبّع كل طلب من الاستلام حتى باب البيت، من لوحة واحدة.",
+    "Bastah Ship is our own delivery at a flat price per order, or add the courier you already use. Track every order from pickup to the doorstep, from one dashboard.",
+    "شحن بسطة توصيل خاص بسعر ثابت لكل طلب، أو أضف شركة التوصيل التي تعمل معها. تتبّع كل طلب من الاستلام حتى باب البيت، من لوحة واحدة.",
   ),
 };
 
@@ -21,24 +21,24 @@ export const SHIPPING = {
   eyebrow: bi("Shipping", "الشحن"),
   title: { before: bi("From your store to the", "من المتجر حتى"), highlight: bi("doorstep", "باب البيت"), after: bi(".", ".") },
   lead: bi(
-    "Dukkan Ship: our own delivery at a flat price per order. Already have a courier? Add them and keep working together.",
-    "شحن دكان: توصيلنا الخاص بسعر ثابت لكل طلب. لديك شركة توصيل؟ أضفها وواصل العمل معها.",
+    "Bastah Ship: our own delivery at a flat price per order. Already have a courier? Add them and keep working together.",
+    "شحن بسطة: توصيلنا الخاص بسعر ثابت لكل طلب. لديك شركة توصيل؟ أضفها وواصل العمل معها.",
   ),
-  shotAlt: bi("Order statuses in Dukkan: new, processing, out for delivery, delivered", "حالات الطلبات في دكان: جديد، قيد التنفيذ، جاري التوصيل، تم التوصيل"),
+  shotAlt: bi("Order statuses in Bastah: new, processing, out for delivery, delivered", "حالات الطلبات في بسطة: جديد، قيد التنفيذ، جاري التوصيل، تم التوصيل"),
   options: {
     eyebrow: bi("Your options", "خياراتك"),
     title: bi("Choose the delivery that suits you.", "اختر طريقة الشحن التي تناسبك."),
     points: [
-      bi("Dukkan Ship at a flat price per order.", "شحن دكان بسعر ثابت لكل طلب."),
+      bi("Bastah Ship at a flat price per order.", "شحن بسطة بسعر ثابت لكل طلب."),
       bi("Add the courier you already work with.", "أضف شركة التوصيل التي تعمل معها."),
       bi("Automatic free delivery when an order reaches an amount you set.", "توصيل مجاني تلقائي عندما يبلغ الطلب مبلغًا تحدّده."),
     ],
   } satisfies Row,
   methods: {
     title: bi("Shipping methods", "طرق الشحن"),
-    ship: bi("Dukkan Ship", "شحن دكان"),
+    ship: bi("Bastah Ship", "شحن بسطة"),
     perOrder: bi("per order", "لكل طلب"),
-    /* the mock-up's note in place of Dukkan Ship's price (owner, 7 Dec: keep "to confirm") */
+    /* the mock-up's note in place of Bastah Ship's price (owner, 7 Dec: keep "to confirm") */
     priceSoon: bi("Price to confirm", "السعر بانتظار التأكيد"),
     own: bi("Your own courier", "شركة التوصيل الخاصة بك"),
     pickup: bi("Pick up from the store", "الاستلام من المتجر"),
@@ -57,7 +57,7 @@ export const SHIPPING = {
     title: bi("Your order is on its way", "طلبك في الطريق"),
     number: bi("Order #1042", "طلب #1042"),
     arrives: bi("Arrives today", "يصل اليوم"),
-    courier: bi("Dukkan Ship", "شحن دكان"),
+    courier: bi("Bastah Ship", "شحن بسطة"),
     steps: [bi("Confirmed", "تم التأكيد"), bi("Preparing", "قيد التجهيز"), bi("Shipped", "تم الشحن"), bi("Delivered", "تم التسليم")],
   },
   /* the price and cities set in Diwan, put after the delivery answer in place of "to confirm" once they're known */
@@ -66,11 +66,11 @@ export const SHIPPING = {
     {
       q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
       a: bi(
-        "Dukkan Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
-        "شحن دكان هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
+        "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+        "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
       ),
       /* the mock-up's last sentence, its price and cities marked "to confirm" (owner, 7 Dec) */
-      pending: bi("To confirm with Dukkan", "بانتظار التأكيد من دكان"),
+      pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
     },
     {
       q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),

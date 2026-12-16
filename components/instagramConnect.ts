@@ -1,0 +1,83 @@
+import type { Lang } from "./content";
+
+/* "Connect with Instagram" for the import pop-up (components/InstagramImport.tsx; owner, 16 Dec 2026). The page opens
+   CONNECT_PATH as a normal link (not fetch): the server sends him to Meta's sign-in and back to
+   /products?instagram=<result> (app/api/instagram/connect and /callback, server/instagramLogin.ts). Offered only when
+   GET /api/instagram answers login: true (the server has its Meta settings) and he has an account: without one (guest
+   mode) there is nowhere to keep the token, so the pasted token stays the only way there. The pasted token stays for
+   everyone as a fallback under "Advanced: paste a token". */
+
+export const CONNECT_PATH = "/api/instagram/connect";
+
+/** What the callback can send back in ?instagram= */
+export type ConnectReturn =
+  | "connected"
+  | "cancelled"
+  | "state"
+  | "token"
+  | "limit"
+  | "slow-down"
+  | "down"
+  | "not-ready"
+  | "off"
+  | "signed-out"
+  | "other-account"
+  | "suspended"
+  | "error";
+const RETURNS = new Set<string>(["connected", "cancelled", "state", "token", "limit", "slow-down", "down", "not-ready", "off", "signed-out", "other-account", "suspended", "error"]);
+
+/** The result Meta's sign-in came back with (?instagram= on this page's address), or null. Read once: the address is
+    put back without it, so a reload does not open the pop-up again. */
+export function connectReturn(): ConnectReturn | null {
+  if (typeof window === "undefined") return null;
+  const url = new URL(window.location.href);
+  const v = url.searchParams.get("instagram");
+  if (v === null) return null;
+  url.searchParams.delete("instagram");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  return RETURNS.has(v) ? (v as ConnectReturn) : "error";
+}
+
+export const connectCopy: Record<
+  Lang,
+  { button: string; note: string; advanced: string; errors: Record<Exclude<ConnectReturn, "connected">, string> }
+> = {
+  ar: {
+    button: "اربط حسابك على إنستغرام",
+    note: "ستسجّل الدخول عبر ميتا وتختار حسابك التجاري أو حساب صانع المحتوى. تقرأ بسطة ملفك ومنشوراتك فقط، ولا تصل إلى رسائلك أو تعليقاتك ولا تنشر شيئًا.",
+    advanced: "متقدم: لصق رمز الوصول",
+    errors: {
+      cancelled: "لم يكتمل الربط لأنك أغلقت صفحة ميتا أو رفضت الإذن. حاول مرة أخرى متى شئت.",
+      state: "انتهت صلاحية طلب الربط. اضغط «اربط حسابك على إنستغرام» مرة أخرى.",
+      token: "لم يُكمل إنستغرام الربط. تأكد أن حسابك تجاري أو حساب صانع محتوى، وأنك اخترته عند تسجيل الدخول، ثم حاول مرة أخرى.",
+      limit: "يطلب إنستغرام الانتظار قليلًا. حاول بعد بضع دقائق.",
+      "slow-down": "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
+      down: "تعذّر الوصول إلى إنستغرام. حاول بعد لحظات.",
+      "not-ready": "ربط إنستغرام غير متاح الآن. حاول لاحقًا.",
+      off: "الاستيراد من إنستغرام متوقف حاليًا.",
+      "signed-out": "انتهت جلستك. سجّل الدخول ثم حاول مرة أخرى.",
+      "other-account": "هذه الصفحة لحساب آخر. حدّث الصفحة ثم حاول مرة أخرى.",
+      suspended: "حسابك موقوف، فلا يمكن ربط إنستغرام الآن.",
+      error: "حدث خطأ. حاول مرة أخرى.",
+    },
+  },
+  en: {
+    button: "Connect with Instagram",
+    note: "You'll sign in with Meta and choose your business or creator account. Bastah only reads your profile and posts: never your messages or comments, and it never posts anything.",
+    advanced: "Advanced: paste a token",
+    errors: {
+      cancelled: "The connection wasn't finished because Meta's page was closed or permission was declined. Try again whenever you like.",
+      state: "The connection request expired. Press \"Connect with Instagram\" again.",
+      token: "Instagram didn't finish the connection. Make sure your account is a business or creator account and that you picked it when signing in, then try again.",
+      limit: "Instagram asks to wait a little. Try again in a few minutes.",
+      "slow-down": "Too many tries. Wait a few minutes and try again.",
+      down: "Instagram couldn't be reached. Try again in a moment.",
+      "not-ready": "Connecting Instagram isn't available right now. Try again later.",
+      off: "Importing from Instagram is switched off right now.",
+      "signed-out": "Your session ended. Sign in and try again.",
+      "other-account": "This page belongs to another account. Reload the page and try again.",
+      suspended: "Your account is suspended, so Instagram can't be connected now.",
+      error: "Something went wrong. Try again.",
+    },
+  },
+};

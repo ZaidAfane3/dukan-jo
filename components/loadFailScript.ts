@@ -4,7 +4,7 @@
    very code, so the page would stay on its loading shapes for ever. This small script is written into every page's
    <head> (app/layout.tsx) and runs before any other: it watches for the site's own files (/_next/static: the code and the
    styles) failing to load and does what LoadError does, with the same memory in this tab so the two never loop each
-   other: one reload by itself, and if the same page fails again within a minute, a plain Dukkan error page in the
+   other: one reload by itself, and if the same page fails again within a minute, a plain Bastah error page in the
    visitor's language and look with Reload and Back. That page is laid over the stuck one (and put back if React, coming
    up late, clears the page), not written in its place.
 
@@ -22,13 +22,14 @@
 import { AGAIN_AFTER, RELOADED, UP } from "./loadFailKeys";
 
 const words = {
-  en: { title: "This page couldn't load", body: "Something went wrong while opening it. Reload to try again, or go back.", reload: "Reload", back: "Back", brand: "Dukkan" },
-  ar: { title: "تعذّر تحميل هذه الصفحة", body: "حدث خطأ أثناء فتحها. أعد التحميل للمحاولة مرة أخرى، أو ارجع.", reload: "إعادة التحميل", back: "رجوع", brand: "دكان" },
+  en: { title: "This page couldn't load", body: "Something went wrong while opening it. Reload to try again, or go back.", reload: "Reload", back: "Back", brand: "Bastah" },
+  ar: { title: "تعذّر تحميل هذه الصفحة", body: "حدث خطأ أثناء فتحها. أعد التحميل للمحاولة مرة أخرى، أو ارجع.", reload: "إعادة التحميل", back: "رجوع", brand: "بسطة" },
 };
 
-/* the page's colours (app/globals.css), written out: the site's styles may be the file that failed. Always light: Dukkan
-   has no dark mode */
-const look = { page: "#f8f5ef", fg: "#141414", muted: "#606064", primary: "#b85c17", onPrimary: "#fff", line: "rgba(20,20,20,.15)" };
+/* the page's colours (app/globals.css :root palette), written out as hex: the site's styles may be the file that failed,
+   so CSS variables can't be read here. Always light: Bastah has no dark mode. page = Neutral, fg = Dark, muted = Muted
+   text, icon = Purple text, primary = Lavender with Dark words on it (onPrimary), line = Line */
+const look = { page: "#F5F4F6", fg: "#1F0433", muted: "#6A5C78", icon: "#6D33D6", primary: "#AE72FF", onPrimary: "#1F0433", line: "#D9D2DF" };
 
 export const loadFailScript = `(function(){
 var W=${JSON.stringify(words)},L=${JSON.stringify(look)},KEY=${JSON.stringify(RELOADED)},AGAIN=${AGAIN_AFTER},UP=${JSON.stringify(UP)};
@@ -50,7 +51,7 @@ st.textContent="html,body{background:"+c.page+"!important}body{visibility:visibl
 var box=el("div","position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:64px 20px;box-sizing:border-box;overflow:auto;background:"+c.page+";color:"+c.fg+";font-family:"+font+";text-align:center");
 box.id="dk-load-failed";box.setAttribute("role","alert");box.dir=h.dir;box.lang=p.lang;
 var inner=el("div","width:100%;max-width:28rem");
-inner.innerHTML='<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="'+c.primary+'" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin:0 auto"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>';
+inner.innerHTML='<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="'+c.icon+'" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin:0 auto"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>';
 inner.appendChild(el("h1","margin:20px 0 0;font-size:28px;line-height:1.25;font-weight:800",w.title));
 inner.appendChild(el("p","margin:12px auto 0;max-width:24rem;line-height:1.6;color:"+c.muted,w.body));
 var row=el("div","margin-top:32px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center");

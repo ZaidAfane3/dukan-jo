@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { jordanMobile } from "../phone";
 import { visitorEmail } from "../safeOrder";
 
-/* The public store (app/[slug]) also keeps the visitor's basket on Dukkan's server once he has typed a valid email or
+/* The public store (app/[slug]) also keeps the visitor's basket on Bastah's server once he has typed a valid email or
    Jordan mobile at checkout, so the store's merchant can remind him of a cart he left (server/storeCarts.ts,
    Marketing > Abandoned carts). The checkout says so under the email field (Cart.tsx cartHint).
 

@@ -14,7 +14,7 @@ import { readSetting } from "./settings";
 
 /* The emails a store's customer gets after each step of his order (the steps, their starting words and the rules of
    the merchant's texts: components/orderNoticeRules.ts). The merchant chooses them on Marketing > Customer notifications
-   (GET/PUT /api/order-notices); Dukkan's team turns each step on or off for every store in Diwan (platform setting
+   (GET/PUT /api/order-notices); Bastah's team turns each step on or off for every store in Diwan (platform setting
    order_notices). A step Diwan has off is not shown to the merchant, his saves of it are refused, and it is never sent.
 
    The «وصلنا طلبك» step ("received", owner 15 Dec 2026) is sent by orderReceivedSoon once a customer's order from the

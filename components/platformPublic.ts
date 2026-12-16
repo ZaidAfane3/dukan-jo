@@ -6,8 +6,8 @@ import { moneyText } from "./moneyText";
 
 export { THEME_PAYS, type ThemePay };
 
-/* The platform settings Dukkan's staff save in Diwan that the merchant pages and the stores read (GET
-   /api/platform/settings): the ways to pay, Dukkan Ship, Dukkan support's contact and the legal pages a new
+/* The platform settings Bastah's staff save in Diwan that the merchant pages and the stores read (GET
+   /api/platform/settings): the ways to pay, Bastah Ship, Bastah support's contact and the legal pages a new
    store starts with. Diwan is where they are decided; the pages only show them, and the server checks again whatever is
    charged or paid (never trusting what a page sends).
 
@@ -105,7 +105,7 @@ export function usePublicSettings(): PublicSettings {
   return v;
 }
 
-/** Dukkan support's contact as the server read it when it drew the page (components/SupportSeed.tsx, the home page). The
+/** Bastah support's contact as the server read it when it drew the page (components/SupportSeed.tsx, the home page). The
     browser's own copy can be from an older visit, before staff changed it in Diwan: while this page's ask hasn't
     answered, the server's contact is shown, so a visitor never sees the old one first. */
 export const SupportSeedContext = createContext<PublicSettings["support_contact"] | null>(null);
@@ -131,7 +131,7 @@ export const storePayKey = (p: StorePay): PayMethod => (p === "cash" ? "cod" : p
 /** The ways a store's customer can pay now: only the ones Diwan has on */
 export const storePays = (s: Pick<PublicSettings, "payment_methods">): StorePay[] => STORE_PAYS.filter((p) => s.payment_methods[storePayKey(p)].on);
 
-/** The ways a merchant can pay Dukkan for a theme now (the theme checkout's own three, the ones Diwan has on) */
+/** The ways a merchant can pay Bastah for a theme now (the theme checkout's own three, the ones Diwan has on) */
 export const themePays = (s: Pick<PublicSettings, "payment_methods">): ThemePay[] => THEME_PAYS.filter((p) => s.payment_methods[p].on);
 
 /** A note staff wrote in both languages, in the visitor's language; the other language when his is empty ("" when both are) */
@@ -143,7 +143,7 @@ export const payNote = (s: Pick<PublicSettings, "payment_methods">, m: PayMethod
 /** A price in JOD as the shipping pages write it: "JOD 3" / "3 د.أ" */
 export const jod = (n: number, lang: "en" | "ar") => (lang === "ar" ? `${moneyText(n)} د.أ` : `JOD ${moneyText(n)}`);
 
-/** Dukkan Ship in the page's language: its price, the pickup cities, the line under the price and its points. A price of 0
+/** Bastah Ship in the page's language: its price, the pickup cities, the line under the price and its points. A price of 0
     reads "Free", the word the store's customers see at checkout, and `free` tells the page to leave out "per order". */
 export function shipWords(s: Pick<PublicSettings, "dukkan_ship">, lang: "en" | "ar") {
   const d = s.dukkan_ship;
@@ -157,14 +157,14 @@ export function shipWords(s: Pick<PublicSettings, "dukkan_ship">, lang: "en" | "
   };
 }
 
-/** Dukkan Ship's pickup cities in both languages, for turning a saved city into the page's language */
+/** Bastah Ship's pickup cities in both languages, for turning a saved city into the page's language */
 export const shipCityLists = (s: Pick<PublicSettings, "dukkan_ship">) => ({ en: s.dukkan_ship.cities.map((c) => c.en), ar: s.dukkan_ship.cities.map((c) => c.ar) });
 
-/** Whether Dukkan Ship still picks up from a saved city (in either language, or a name Diwan renamed since:
+/** Whether Bastah Ship still picks up from a saved city (in either language, or a name Diwan renamed since:
     platformSettings shipCityOf); "" is no city, not a removed one */
 export const shipServes = (s: Pick<PublicSettings, "dukkan_ship">, city: string) => !city || !!shipCityOf(s.dukkan_ship, city);
 
-/** A saved city as the city picker shows it: its name in the page's language from Dukkan Ship's list now (a city Diwan
+/** A saved city as the city picker shows it: its name in the page's language from Bastah Ship's list now (a city Diwan
     renamed shows its new name), or "" when the list no longer has it (the picker then asks for a city) */
 export const shipCityShown = (s: Pick<PublicSettings, "dukkan_ship">, city: string, lang: "en" | "ar") => shipCityOf(s.dukkan_ship, city)?.[lang] ?? "";
 
@@ -193,7 +193,7 @@ export function waLink(n: string): string {
   return d.length >= 8 ? `https://wa.me/${d}` : "";
 }
 
-/** Dukkan support's contact as Diwan has it now (platform setting support_contact), ready for links: each one "" when
+/** Bastah support's contact as Diwan has it now (platform setting support_contact), ready for links: each one "" when
     staff left it empty, so the page leaves it out */
 export function supportLinks(s: Pick<PublicSettings, "support_contact">) {
   const c = s.support_contact;
@@ -201,7 +201,7 @@ export function supportLinks(s: Pick<PublicSettings, "support_contact">) {
   return { phone: c.phone, tel: tel ? `tel:${tel}` : "", whatsapp: waLink(c.whatsapp), email: c.email, mailto: c.email ? `mailto:${c.email}` : "" };
 }
 
-/** How soon Dukkan's support usually answers (platform setting support_reply_hours), as the merchant Support page says it:
+/** How soon Bastah's support usually answers (platform setting support_reply_hours), as the merchant Support page says it:
     "We usually reply within 2 hours." / «نردّ عادةً خلال ساعتين.» (1 «ساعة واحدة», 2 «ساعتين», 3–10 «ساعات»). Diwan's
     settings page previews it with the same words. */
 export function replyWithin(hours: number, lang: "en" | "ar"): string {

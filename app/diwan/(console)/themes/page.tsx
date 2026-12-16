@@ -14,13 +14,13 @@ import { designFrom } from "@/components/storefront/storage";
 import { defaultTheme, designTheme, madaTheme, themes, withListing, type ThemeInfo } from "@/components/themes";
 import { LISTING_LIMITS, NEXT_STATUS, themeIdOk, type Bi, type ListingRow, type ThemeStatus } from "@/components/themeListing";
 
-/* The theme store, run by Dukkan's staff. Every theme merchants can buy is listed here (components/themeListing.ts):
-   - Dukkan's code themes (Misk, Lamma): their look is in the code; here staff show or hide them, set the price, the order,
+/* The theme store, run by Bastah's staff. Every theme merchants can buy is listed here (components/themeListing.ts):
+   - Bastah's code themes (Misk, Lamma): their look is in the code; here staff show or hide them, set the price, the order,
      "featured" and their words.
    - Themes made here: a copy of a design, changed in the store designer (/design?catalog=<id>). It starts
      Hidden (only staff see it); Live puts it in the merchants' theme store at once, and Hidden takes it out again (merchants
      who bought it keep it). Every change is in the activity log.
-   The two free designs every store has (Dukkan, Mada) are shown last, with their numbers; they are not sold. */
+   The two free designs every store has (Bastah, Mada) are shown last, with their numbers; they are not sold. */
 
 type Nums = { stores: number; bought: number; revenue: number };
 type Data = { themes: ListingRow[]; nums: Record<string, Nums> };
@@ -71,13 +71,13 @@ export default function ThemesPage() {
   useListScroll(s);
   return (
     <div>
-      {/* the mock-up's heading (html:1335): «ثيمات دكان», no line, and the black «+ ثيم جديد» */}
+      {/* the mock-up's heading (html:1335): «ثيمات بسطة», no line, and the black «+ ثيم جديد» */}
       <PageHead
         title={t("Themes", "الثيمات")}
         headline={
           <>
-            {t("Dukkan ", "ثيمات ")}
-            <Accent>{t("themes", "دكان")}</Accent>
+            {t("Bastah ", "ثيمات ")}
+            <Accent>{t("themes", "بسطة")}</Accent>
           </>
         }
         actions={<Btn onClick={() => setMaking(true)}>+ {t("New theme", "ثيم جديد")}</Btn>}
@@ -116,7 +116,7 @@ export default function ThemesPage() {
               </section>
               {filter !== "all" && <section>
                 <h2 className="mb-1 text-lg font-bold">{t("Free designs every store has", "التصاميم المجانية لكل متجر")}</h2>
-                <p className="mb-3 text-sm text-muted">{t("Not sold: every store has them. Their look is in Dukkan's code.", "لا تُباع: كل متجر يملكها. شكلها في كود دكان.")}</p>
+                <p className="mb-3 text-sm text-muted">{t("Not sold: every store has them. Their look is in Bastah's code.", "لا تُباع: كل متجر يملكها. شكلها في كود بسطة.")}</p>
                 <div className="diwan-stagger grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
                   {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
                 </div>
@@ -184,12 +184,12 @@ function ThemeCard({ theme: th, row, nums: n, onOpen }: { theme: ThemeInfo; row?
         <div className="pointer-events-none absolute inset-0 transition-transform duration-[1200ms] [transition-timing-function:var(--dk-ease)] group-hover:scale-[1.04] motion-reduce:transform-none" aria-hidden="true">
           <ThemePreview theme={th} height="100%" sample />
         </div>
-        <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2 rounded-[12px] bg-[#1b120cb3] px-3 py-2.5 text-white backdrop-blur-[10px]">
+        <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2 rounded-[12px] bg-fg/70 px-3 py-2.5 text-white backdrop-blur-[10px]">
           <div className="min-w-0">
             <button type="button" onClick={onOpen} dir="auto" className="block max-w-full truncate font-display font-bold after:absolute after:inset-0 after:content-[''] focus-visible:outline-none ltr:text-left rtl:text-right">
               {t(th.name.en, th.name.ar)}
             </button>
-            <small className="block text-[12px] text-[#d9cdbd]">{th.price > 0 ? f.jod(th.price) : t("Free", "مجاني")}</small>
+            <small className="block text-[12px] text-[rgb(var(--muted-on-dark))]">{th.price > 0 ? f.jod(th.price) : t("Free", "مجاني")}</small>
           </div>
           <span aria-hidden className="rtl:-scale-x-100">→</span>
         </div>
@@ -297,7 +297,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
             <Badge tone={statusTone[row.status]}>{w.status(row.status)}</Badge>
             <PriceBadge price={row.price} />
             {row.featured && <Badge tone="amber">★ {t("Featured", "مميّز")}</Badge>}
-            <Badge tone={row.source === "design" ? "blue" : "grey"}>{row.source === "design" ? t("Made in Diwan", "صُنع في الديوان") : t("In Dukkan's code", "في كود دكان")}</Badge>
+            <Badge tone={row.source === "design" ? "blue" : "grey"}>{row.source === "design" ? t("Made in Diwan", "صُنع في الديوان") : t("In Bastah's code", "في كود بسطة")}</Badge>
           </div>
           <div className="mx-5 mt-4 flex gap-1 rounded-xl bg-soft p-1" role="tablist">
             {(["release", "details"] as const).map((k) => (
@@ -339,7 +339,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
                     ))}
                   </div>
                 )}
-                {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.text}</p>}
+                {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-success" : "text-red-600"}`}>{msg.text}</p>}
               </div>
               {row.source === "design" && (
                 <div className="space-y-2">
@@ -459,7 +459,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
 
   return (
     <form onSubmit={save} className="space-y-4 p-5">
-      {code && <p className="rounded-xl bg-soft px-3 py-2 text-xs text-muted">{t("A theme in Dukkan's code: an empty box keeps the code's own words (shown grey).", "ثيم في كود دكان: الخانة الفارغة تُبقي كلمات الكود (تظهر باهتة).")}</p>}
+      {code && <p className="rounded-xl bg-soft px-3 py-2 text-xs text-muted">{t("A theme in Bastah's code: an empty box keeps the code's own words (shown grey).", "ثيم في كود بسطة: الخانة الفارغة تُبقي كلمات الكود (تظهر باهتة).")}</p>}
       {Pair({ label: t("Name", "الاسم"), v: name, set: setName, max: LISTING_LIMITS.name, phv: code ? { en: ph(code.name, "en"), ar: ph(code.name, "ar") } : undefined })}
       {Pair({ label: t("Short line", "سطر قصير"), v: tagline, set: setTagline, max: LISTING_LIMITS.tagline, phv: code ? { en: ph(code.tagline, "en"), ar: ph(code.tagline, "ar") } : undefined })}
       {Pair({ label: t("About it", "عنه"), v: about, set: setAbout, max: LISTING_LIMITS.about, ml: true, phv: code ? { en: ph(code.about, "en"), ar: ph(code.about, "ar") } : undefined })}
@@ -486,7 +486,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
           {Pair({ label: t("Store name", "اسم المتجر"), v: demo.name, set: (x) => setDemo({ ...demo, name: x }), max: LISTING_LIMITS.name })}
           {Pair({ label: t("What it sells", "ماذا يبيع"), v: demo.about, set: (x) => setDemo({ ...demo, about: x }), max: LISTING_LIMITS.tagline })}
           <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="color" className="h-9 w-12 cursor-pointer rounded-lg border border-fg/15 bg-card" value={demo.color} onChange={(e) => setDemo({ ...demo, color: e.target.value })} />
+            <input type="color" className="h-9 w-12 cursor-pointer rounded-lg border border-control bg-card" value={demo.color} onChange={(e) => setDemo({ ...demo, color: e.target.value })} />
             {t("Its colour", "لونه")}
           </label>
           <p className="text-xs text-muted">{t("Its pictures and texts are in its design (the designer).", "صوره ونصوصه في تصميمه (المصمّم).")}</p>
@@ -494,7 +494,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
       )}
       <div className="flex items-center gap-3">
         <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
-        {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.text}</p>}
+        {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-success" : "text-red-600"}`}>{msg.text}</p>}
       </div>
     </form>
   );
@@ -515,7 +515,7 @@ function FreePanel({ theme: th, nums: n, onClose }: { theme: ThemeInfo; nums: Nu
         <div className="space-y-5 border-t border-fg/10 p-5 lg:overflow-y-auto lg:border-s lg:border-t-0">
           <Num label={t("Stores using it", "متاجر تستخدمه")} value={f.num(n.stores)} />
           {about && <p className="text-sm leading-relaxed">{about}</p>}
-          <p className="text-xs text-muted">{t("Free for every store, so it is not in the theme store. Its look changes with Dukkan's code; the starter design new stores get is in Platform settings.", "مجاني لكل متجر، لذلك ليس في متجر الثيمات. شكله يتغير مع كود دكان، والتصميم الذي تبدأ به المتاجر الجديدة في إعدادات المنصة.")}</p>
+          <p className="text-xs text-muted">{t("Free for every store, so it is not in the theme store. Its look changes with Bastah's code; the starter design new stores get is in Platform settings.", "مجاني لكل متجر، لذلك ليس في متجر الثيمات. شكله يتغير مع كود بسطة، والتصميم الذي تبدأ به المتاجر الجديدة في إعدادات المنصة.")}</p>
           <a href={th.id === "dukkan" ? "/store?original=1" : `/store?theme=${th.id}`} target="_blank" rel="noreferrer" className="block rounded-xl border border-fg/15 px-3 py-2 text-center text-sm font-semibold hover:bg-soft">
             {t("Open the full sample store", "فتح المتجر التجريبي كاملًا")}
           </a>
@@ -530,7 +530,7 @@ function FreePanel({ theme: th, nums: n, onClose }: { theme: ThemeInfo; nums: Nu
 const codeNameOf = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^[^a-z]+/, "").slice(0, 31);
 
 /* A theme's permanent id, which stores and purchases point to. Staff never see or type it: it comes from the English name,
-   with a number added when that one is taken or belongs to Dukkan ("noir-blanc", "noir-blanc-2"...). */
+   with a number added when that one is taken or belongs to Bastah ("noir-blanc", "noir-blanc-2"...). */
 function themeIdFor(nameEn: string, taken: Set<string>): string {
   const base = (codeNameOf(nameEn) || "theme").slice(0, 27).replace(/-+$/, "");
   for (let n = 1; n < 1000; n++) {
@@ -547,7 +547,7 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const close = useCallback(onClose, [onClose]);
-  const choices = useMemo(() => [{ id: "starter", label: t("The starter design (Platform settings)", "التصميم الأساسي (إعدادات المنصة)") }, { id: "original", label: t("Dukkan's original design", "تصميم دكان الأصلي") }, ...[madaTheme, ...from].map((x) => ({ id: `theme:${x.id}`, label: t(`A copy of ${x.name.en}`, `نسخة من ${x.name.ar}`) }))], [from, t]);
+  const choices = useMemo(() => [{ id: "starter", label: t("The starter design (Platform settings)", "التصميم الأساسي (إعدادات المنصة)") }, { id: "original", label: t("Bastah's original design", "تصميم بسطة الأصلي") }, ...[madaTheme, ...from].map((x) => ({ id: `theme:${x.id}`, label: t(`A copy of ${x.name.en}`, `نسخة من ${x.name.ar}`) }))], [from, t]);
 
   const make = async (e: React.FormEvent) => {
     e.preventDefault();

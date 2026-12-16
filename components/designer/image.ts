@@ -1,5 +1,5 @@
 /* Reading a picture the merchant chooses. It is checked from its bytes (components/safe.ts), redrawn and shrunk, and kept as a
-   small data URL in this browser while he works on it (crops it). For a signed-in store it is then kept on Dukkan's server
+   small data URL in this browser while he works on it (crops it). For a signed-in store it is then kept on Bastah's server
    as a file and the saved data keeps its address (components/media.ts); signed out or in the tour, it stays here.
    Redrawing turns a phone photo the right way up (its EXIF orientation), drops its hidden data (EXIF, GPS) and turns an SVG
    into a normal picture, so its scripts can never run. */
@@ -104,7 +104,7 @@ export async function readPicture(file: File, lang: "en" | "ar", o: { max?: numb
 
 /** Turns a picture that is only shown through a temporary link into a small saved one. */
 export async function toSavedLogo(url: string): Promise<string> {
-  /* picture data, or a picture already kept on Dukkan's server */
+  /* picture data, or a picture already kept on Bastah's server */
   if (url.startsWith("data:") || isMediaUrl(url)) return url;
   try {
     const blob = await (await fetch(url)).blob();

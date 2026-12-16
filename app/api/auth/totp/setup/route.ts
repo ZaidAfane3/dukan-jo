@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 /* Turning on 2-step sign-in (optional for merchants): after the password, every sign-in asks for a 6-digit code sent to
    the account's email (server/emailVerify.ts), or by WhatsApp to a phone the merchant verified (owner, 15 Dec 2026:
    server/twoStep.ts; only while Diwan's two_step_phone switch is on and WhatsApp is set up, server/whatsapp.ts).
-   GET: { on, method, recoveryLeft, available, phone, mobile }. available: Dukkan can send email now; phone: the phone
+   GET: { on, method, recoveryLeft, available, phone, mobile }. available: Bastah can send email now; phone: the phone
    can be chosen now; mobile: the account's own mobile, offered as the number to verify; method: where the codes go now
    ("email" or "phone").
    POST { password, method: "email" }: the account's password (a session someone else got hold of can't turn it on and

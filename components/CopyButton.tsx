@@ -1,6 +1,6 @@
 "use client";
 
-/* Every copy-to-clipboard control in Dukkan (dashboard, Diwan, the store link, coupons, contacts, codes) uses this file.
+/* Every copy-to-clipboard control in Bastah (dashboard, Diwan, the store link, coupons, contacts, codes) uses this file.
    Built on Arc's Copy button, the one shown on https://uiarc.dev/components/button ("Feedback and states"); source:
    https://uiarc.dev/components/copy-button (registry: https://uiarc.dev/r/copy-button.json). MIT License,
    Copyright (c) 2026 Elia Kuratli (licenses/uiarc-LICENSE.txt). Rebuilt here with framer-motion (Arc uses "motion",
@@ -124,9 +124,9 @@ export function useCopyFeedback(duration = RESET_MS) {
   return { state, activeKey, pulse, copy, reset };
 }
 
-/* The icon's two colours, as every Dukkan icon (two-tone: an outline and one pale shape under it), set here so the
-   glyph looks the same in every button: outline #1B120C / tint #FBD9BF */
-const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF]";
+/* The icon's two colours, as every Bastah icon (two-tone: an outline and one pale shape under it), set here so the
+   glyph looks the same in every button: outline Dark / tint Lavender tint (the root tokens) */
+const TWO_TONE = "[--icon-line:rgb(var(--dark))] [--icon-tint:rgb(var(--lavender-tint))]";
 
 /** The glyph of a copy control: two sheets at rest; when copied they give way to a tick drawn inside a circle, and when
     the browser refused, a short alert mark. Only the HTML layers scale, never the SVG inside (Safari scales SVG groups

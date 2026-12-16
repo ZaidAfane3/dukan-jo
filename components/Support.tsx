@@ -31,28 +31,28 @@ import { PillGroup } from "./dash/PillGroup";
 import { Select } from "./dash/Select";
 import { DkIcon } from "./dash/Icon";
 import { toast } from "./dash/Toast";
-import { DUKKAN_MARK_PATH } from "./DukkanMark";
+import { BastahLogo } from "./BastahLogo";
 
-/* Support tickets. Signed in (and not in the tour), tickets go to Dukkan (app/api/tickets): the list comes from the
-   server, a ticket opens as a conversation with Dukkan's replies, and the merchant answers there. In the tour or signed
+/* Support tickets. Signed in (and not in the tour), tickets go to Bastah (app/api/tickets): the list comes from the
+   server, a ticket opens as a conversation with Bastah's replies, and the merchant answers there. In the tour or signed
    out, tickets stay in this browser as before. */
 
 const KEY = "seen-tickets";
 /** The bell asks Support to open a ticket when the page is already open (detail: the ticket number) */
 export const OPEN_TICKET_EVENT = "dukkan-open-ticket";
 const field =
-  "w-full rounded-xl border border-dk-line bg-white px-[14px] text-sm text-dk-ink outline-none transition placeholder:text-dk-muted focus:border-[rgb(var(--brand))] focus:ring-[3px] focus:ring-[rgb(var(--brand)/0.18)]";
+  "w-full rounded-xl border border-control bg-white px-[14px] text-sm text-dk-ink outline-none transition placeholder:text-dk-muted focus:border-primary focus:ring-[3px] focus:ring-[rgb(var(--primary)/0.18)]";
 /* a field's name over it (mock-up .mpf .l: 13px, semibold, in the titles' face) */
 const label = "mb-[7px] flex items-center gap-2 font-display text-[13px] font-semibold leading-snug text-dk-ink";
 /* bug or idea, and «رد جديد»: small round badges beside the subject (mock-up mps.js .mp-kb) */
 const kindBadge = (kind: "bug" | "idea" | "new") =>
-  `rounded-full px-2 font-display text-[10.5px] font-bold leading-[1.7] ${kind === "bug" ? "bg-dk-bad-tint text-dk-bad" : kind === "idea" ? "bg-[#e4eefa] text-[#1d5fa8]" : "bg-[rgb(var(--brand))] text-white"}`;
+  `rounded-full px-2 font-display text-[10.5px] font-bold leading-[1.7] ${kind === "bug" ? "bg-dk-bad-tint text-dk-bad" : kind === "idea" ? "bg-[#e4eefa] text-[#1d5fa8]" : "bg-[rgb(var(--brand))] text-onink"}`;
 /* the status as a solid tag with 7px corners and no dot (owner's «Option D», 10 Dec; mock-up mps.js:462-463) */
 const statusTag: Record<MerchantStatus, string> = {
   open: "dk-tag bg-[#F6B27A] text-[#4A2206]",
   reply: "dk-tag bg-[#F0CE5E] text-[#3F3000]",
-  solved: "dk-tag bg-[#7FD99A] text-[#0B3B1B]",
-  closed: "dk-tag bg-[#E3DED7] text-[#3D342C]",
+  solved: "dk-tag bg-success-fill text-dk-ink",
+  closed: "dk-tag bg-silver text-dk-ink-2",
 };
 /* how long a changed row stays pale orange (the flash itself is 2.4s, .dk-flash) */
 const FLASH_MS = 2600;
@@ -67,13 +67,12 @@ function ticketWhen(ts: number, lang: Lang) {
   return `${day} · ${time}`;
 }
 
-/* Dukkan's own replies carry the orange chamfered «D» (mock-up mps.js:1597) */
+/* Bastah's own replies carry Bastah's B (mock-up mps.js:1597): an avatar is a square spot, so the B alone
+   (components/BastahLogo.tsx), Purple on the white chat */
 function DukkanAvatar({ label }: { label: string }) {
   return (
     <span role="img" aria-label={label} className="grid h-8 w-8 shrink-0 place-items-center">
-      <svg viewBox="0 0 40 46" width={24} height={28} aria-hidden>
-        <path fill="rgb(var(--brand))" fillRule="evenodd" d={DUKKAN_MARK_PATH} />
-      </svg>
+      <BastahLogo variant="mark" height={32} hidden />
     </span>
   );
 }
@@ -88,7 +87,7 @@ function loadTickets(): Ticket[] {
   }
 }
 
-/* The help articles block: Dukkan's published pages for merchants (the From Dukkan pages, /from-dukkan) */
+/* The help articles block: Bastah's published pages for merchants (the From Bastah pages, /from-dukkan) */
 const helpWords = {
   en: { title: "Help articles", search: "Search help articles", searchPh: "Search by title", none: "No article matches this search." },
   ar: { title: "مقالات المساعدة", search: "ابحث في مقالات المساعدة", searchPh: "ابحث بالعنوان", none: "لا توجد مقالة تطابق هذا البحث." },
@@ -99,7 +98,7 @@ const searchIcon = <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stro
 
 const xIcon = <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>;
 
-/* A new ticket is held for a moment before it goes to Dukkan, with an Undo (like an email's "undo send", heldSend.tsx):
+/* A new ticket is held for a moment before it goes to Bastah, with an Undo (like an email's "undo send", heldSend.tsx):
    the form closes at once, a bar says it is being sent, and Undo opens the form again with everything still in it. */
 /* a ticket on its way: kept for this browser session BEFORE it is sent (heldSend.tsx keepDraft), and crossed out only
    once the server says it has it. A page that is closed or reloaded while it is on its way may never hear the answer, so
@@ -132,7 +131,7 @@ function takeHeld(owner: string): HeldDraft | null {
   };
 }
 
-/* The kept ticket reached Dukkan after all: the list has a ticket with its subject and first words */
+/* The kept ticket reached Bastah after all: the list has a ticket with its subject and first words */
 const arrived = (d: HeldDraft, list: ServerTicket[]) => {
   const subject = cleanLine(d.subject, ACCOUNT_LIMITS.subject);
   const words = cleanLines(d.message, ACCOUNT_LIMITS.message).slice(0, 140).trim();
@@ -312,7 +311,7 @@ export function Support() {
     setCreating(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, remote, loadError]);
-  /* how soon Dukkan usually answers: set in Diwan (platform setting support_reply_hours) */
+  /* how soon Bastah usually answers: set in Diwan (platform setting support_reply_hours) */
   const replyHours = usePublicSettings().support_reply_hours;
 
   usePageTitle(`${brandName(lang)} | ${s.title}`);
@@ -854,18 +853,10 @@ export function Support() {
               {count > 0 && shownCount === 0 && <p className="px-4 py-[38px] text-center text-[13px] text-dk-muted">{s.noneOfKind}</p>}
             </div>
           )}
-          {/* no tickets yet: the two-tone ticket, the words and the espresso «+ تذكرة جديدة» (mock-up mps.js:1494) */}
+          {/* no tickets yet: big, in the middle, with no button of its own: «+ تذكرة جديدة» is only the one at the top
+              (owner, 16 Dec 2026) */}
           {ready && count === 0 && (!server || remote !== null) && (
-            <EmptyState
-              icon="tickets"
-              title={s.empty}
-              hint={s.emptyHint}
-              action={
-                <Button disabled={holding || busy} onClick={openNew}>
-                  + {s.newTicket}
-                </Button>
-              }
-            />
+            <EmptyState icon="headset" title={s.empty} hint={s.emptyHint} className="dk-empty--big" />
           )}
         </section>
       </main>
@@ -919,7 +910,7 @@ export function Support() {
                 <span key={i} className="relative aspect-square overflow-hidden rounded-xl shadow-[0_0_0_1px_rgb(var(--dk-line))]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p} alt="" className="h-full w-full object-cover" />
-                  <button type="button" onClick={() => setPictures((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-[5px] top-[5px] grid h-6 w-6 place-items-center rounded-full bg-[rgba(27,18,12,.72)] text-white transition hover:bg-dk-bad">
+                  <button type="button" onClick={() => setPictures((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-[5px] top-[5px] grid h-6 w-6 place-items-center rounded-full bg-dk-ink/[.72] text-white transition hover:bg-dk-bad">
                     {xIcon}
                   </button>
                 </span>
@@ -941,7 +932,7 @@ export function Support() {
 
       {/* leaving the form with words not sent: asked in the page (the dashboard never uses the browser's own windows) */}
       {leaveAsk && (
-        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[#1b120c66] p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setLeaveAsk(null)}>
+        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-dk-ink/40 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setLeaveAsk(null)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="leave-ask" aria-describedby="leave-body" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
             <p id="leave-ask" className="text-base font-bold leading-relaxed">{dw.leaveAsk}</p>
             <p id="leave-body" className="mt-1 text-sm text-muted">{dw.leaveBody}</p>
@@ -977,7 +968,7 @@ export function Support() {
         </div>
       )}
       {deleteAsk && (
-        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[#1b120c66] p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setDeleteAsk(null)}>
+        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-dk-ink/40 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setDeleteAsk(null)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="delete-draft-ask" aria-describedby="delete-draft-body" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
             <p id="delete-draft-ask" className="text-base font-bold leading-relaxed">{dw.deleteAsk}</p>
             <p id="delete-draft-body" className="mt-1 text-sm text-muted">
@@ -1012,7 +1003,7 @@ export function Support() {
 }
 
 /* ====================================================================
-   Help articles: Dukkan's published pages (signed in only), searched by title
+   Help articles: Bastah's published pages (signed in only), searched by title
    ==================================================================== */
 
 function HelpArticles() {
@@ -1076,7 +1067,7 @@ function HelpArticles() {
    One ticket as a conversation (signed in only)
    ==================================================================== */
 
-/* The open conversation is live (owner 2026-11-24: like a real chat): a stream from the server says the moment Dukkan
+/* The open conversation is live (owner 2026-11-24: like a real chat): a stream from the server says the moment Bastah
    writes, and it loads again at once (components/ticketStream.ts). It also checks by itself every THREAD_SLOW_MS while
    the stream is open, and every THREAD_REFRESH_MS (as before the stream) while it can't be. */
 const THREAD_REFRESH_MS = 3_000;
@@ -1112,7 +1103,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
   const atBottom = useRef(true);
 
   /* Loads the conversation: on opening, after each change, and each time the live stream (or its fallback check) says
-     something changed while it is open and the tab is in view, so Dukkan's replies show up without closing it. The text being written and its pictures
+     something changed while it is open and the tab is in view, so Bastah's replies show up without closing it. The text being written and its pictures
      are never touched. Once the conversation shows, a failed load says nothing and the next one tries again. */
   const load = useCallback(async () => {
     const n = ++asked.current;
@@ -1123,7 +1114,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
       setT(next);
       setFailed("");
       const mark = `${next.status}|${next.messages.length}|${next.messages[next.messages.length - 1]?.id ?? ""}`;
-      /* opening it marks Dukkan's replies as seen: the list and the bell catch up */
+      /* opening it marks Bastah's replies as seen: the list and the bell catch up */
       if (mark !== last.current) onChanged();
       last.current = mark;
       /* a reply marked read by this load: the bell, woken by the same reply, may have read its list just before, and
@@ -1173,7 +1164,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
   /* the reply being written is one attempt (ticketsApi.ts replyTicket): sent again unchanged, the server keeps it once */
   const attempt = useRef("");
   /* The draft is looked at once the conversation has loaded: a reply sent as the page reloaded (keepalive) may have
-     reached Dukkan after all, and its draft is then dropped rather than brought back to be sent twice. Only a message of
+     reached Bastah after all, and its draft is then dropped rather than brought back to be sent twice. Only a message of
      his with the same words written since the draft was kept counts (an earlier "ok" is not this one). */
   const restored = useRef("");
   useEffect(() => {
@@ -1267,7 +1258,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
   return (
     <>
       {leaving && (
-        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[#1b120c66] p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setLeaving(false)}>
+        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-dk-ink/40 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setLeaving(false)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="reply-leave-ask" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
             <p id="reply-leave-ask" className="text-base font-bold leading-relaxed">{replyLeaveWords[lang].ask}</p>
             <div className="mt-6 flex flex-wrap gap-3">
@@ -1314,7 +1305,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
                     <span key={i} className="relative aspect-square overflow-hidden rounded-xl shadow-[0_0_0_1px_rgb(var(--dk-line))]">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={p} alt="" className="h-full w-full object-cover" />
-                      <button type="button" disabled={held.holding || busy} onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-[rgba(27,18,12,.72)] text-white transition hover:bg-dk-bad">
+                      <button type="button" disabled={held.holding || busy} onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-dk-ink/[.72] text-white transition hover:bg-dk-bad">
                         {xIcon}
                       </button>
                     </span>
@@ -1357,7 +1348,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
           }
           const mine = m.from === "me";
           return (
-            /* his own messages on his side with his letter on the pale tint; Dukkan's on the other with the orange «D» */
+            /* his own messages on his side with his letter on the pale tint; Bastah's on the other with the B mark */
             <div key={m.id} className={`flex max-w-[90%] gap-2.5 ${mine ? "flex-row-reverse self-end" : ""}`}>
               {mine ? (
                 <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-dk-tint font-display text-xs font-bold text-dk-brand-ink">

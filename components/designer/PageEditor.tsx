@@ -10,8 +10,8 @@ import { Field, input, Toggle } from "./controls";
    dashboard uses, and the preview shows the page as he writes it. */
 
 const words = {
-  en: { back: "Back to the home page", editing: "Editing the page", title: "Page title", content: "Text under the title (Optional)", published: "Published", footer: "Show the page link in the footer", delete: "Delete this page", ask: "Delete this page? This cannot be undone.", yes: "Yes, delete", cancel: "Cancel", demo: "Pages cannot be changed in the demo", missing: "This page was deleted", rich: "This page has formatting or follows Dukkan's template, so its text is edited on the Info pages screen.", open: "Open in Info pages" },
-  ar: { back: "العودة إلى الصفحة الرئيسية", editing: "تعديل الصفحة", title: "عنوان الصفحة", content: "نص تحت العنوان (اختياري)", published: "منشورة", footer: "عرض رابط الصفحة في التذييل", delete: "حذف هذه الصفحة", ask: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.", yes: "نعم، احذف", cancel: "إلغاء", demo: "لا يمكن تغيير الصفحات في النسخة التجريبية", missing: "تم حذف هذه الصفحة", rich: "لهذه الصفحة تنسيق أو نص من قالب دكان، لذلك يُعدَّل نصها في الصفحات التعريفية.", open: "فتح في الصفحات التعريفية" },
+  en: { back: "Back to the home page", editing: "Editing the page", title: "Page title", content: "Text under the title (Optional)", published: "Published", footer: "Show the page link in the footer", delete: "Delete this page", ask: "Delete this page? This cannot be undone.", yes: "Yes, delete", cancel: "Cancel", demo: "Pages cannot be changed in the demo", missing: "This page was deleted", rich: "This page has formatting or follows Bastah's template, so its text is edited on the Info pages screen.", open: "Open in Info pages" },
+  ar: { back: "العودة إلى الصفحة الرئيسية", editing: "تعديل الصفحة", title: "عنوان الصفحة", content: "نص تحت العنوان (اختياري)", published: "منشورة", footer: "عرض رابط الصفحة في التذييل", delete: "حذف هذه الصفحة", ask: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.", yes: "نعم، احذف", cancel: "إلغاء", demo: "لا يمكن تغيير الصفحات في النسخة التجريبية", missing: "تم حذف هذه الصفحة", rich: "لهذه الصفحة تنسيق أو نص من قالب بسطة، لذلك يُعدَّل نصها في الصفحات التعريفية.", open: "فتح في الصفحات التعريفية" },
 };
 
 export function PageEditor({ lang, id, onBack, onChanged }: { lang: Lang; id: number; onBack: () => void; onChanged: () => void }) {
@@ -56,7 +56,7 @@ export function PageEditor({ lang, id, onBack, onChanged }: { lang: Lang; id: nu
       </div>
       {page && (
         <div className="space-y-4 p-4">
-          {locked && <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-xs text-amber-700">{w.demo}</p>}
+          {locked && <p className="rounded-xl bg-lavender-wash px-4 py-3 text-xs text-primary">{w.demo}</p>}
           {/* a page written with the formatting bar, or an automated policy, keeps its text in the info pages' own editor
               (components/InfoPages.tsx): this plain box would change the plain copy while the store shows the formatted one */}
           {formattedIn(page, lang) ? (

@@ -132,7 +132,7 @@ export async function requestCode(req: NextRequest, c: Contact, asked: CodeLang 
   const byEmail = c.channel === "phone" && phoneCodesByEmail();
   const to = c.channel === "phone" && !byEmail ? a.phone : a.email;
   /* in the person's own language: what the page showed when it was asked for, else this browser's chosen language, else
-     the language the account last used Dukkan in, else the browser's own language, else Arabic */
+     the language the account last used Bastah in, else the browser's own language, else Arabic */
   const first = (req.headers.get("accept-language") ?? "").trim().slice(0, 2).toLowerCase();
   const lang: CodeLang = asked ?? cookieLang(req) ?? langOf(a.lang) ?? (first === "en" ? "en" : "ar");
   void sendCode(byEmail ? "email" : c.channel, to, code, lang).catch((e) => console.error("[reset] the code could not be sent:", (e as Error)?.message ?? e));

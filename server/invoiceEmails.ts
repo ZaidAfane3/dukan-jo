@@ -7,7 +7,7 @@ import { cleanInvoice } from "@/components/records";
 import { safeStoredImage } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizePages } from "@/components/safeDesign";
-import { inLang, KNOWN_CITIES } from "@/components/safeOrder";
+import { colourName, inLang, KNOWN_CITIES, lineColour } from "@/components/safeOrder";
 import { latin } from "@/components/digits";
 import { jordanNumber } from "@/components/phone";
 import { SITE_HOST, storeUrl } from "@/components/siteAddress";
@@ -103,7 +103,7 @@ async function sendInvoiceEmail(accountId: string, orderId: string, status: stri
   if (!emailOn() && !isDev()) return;
   if (!(await readSetting("invoice_emails")).on) return;
   const settings = await invoiceSettingsOf(accountId);
-  /* this status is the chosen one or a later stage of the board (Dukkan Ship can take an order from confirmed straight
+  /* this status is the chosen one or a later stage of the board (Bastah Ship can take an order from confirmed straight
      to delivered, and a cash order can go from new to delivered: the chosen stage was passed, not skipped) */
   const stages = BOARD_STAGES as readonly string[];
   const want = stages.indexOf(settings.sendStatuses[settings.sendStatuses.length - 1] ?? "delivered");
@@ -278,7 +278,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       qty: Number(it.qty) || 0,
       price: Number(it.price) || 0,
       ...(typeof it.image === "string" && it.image ? { image: it.image } : {}),
-      desc: typeof it.size === "string" && it.size.trim() ? `${w.size}: ${it.size}` : "",
+      desc: [typeof it.size === "string" && it.size.trim() ? `${w.size}: ${it.size}` : "", lineColour(it.colour) ? `${w.colour}: ${colourName(lineColour(it.colour), L)}` : ""].filter(Boolean).join(" · "),
     }))
     .filter((it: { name: string; qty: number }) => it.name && it.qty > 0);
   const city = text(o.city);
@@ -291,7 +291,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   return {
     settings,
     marks: sw.invoice_marks.on,
-    store: { name: storeName, color: setup?.color || "#e67726", url: slug ? storeUrl(slug) : "", logo, setupLogo: setup?.logo ?? "" },
+    store: { name: storeName, color: setup?.color || "#ae72ff", url: slug ? storeUrl(slug) : "", logo, setupLogo: setup?.logo ?? "" },
     data: {
       invoiceNo: text(o.number),
       orderNo: text(o.number),

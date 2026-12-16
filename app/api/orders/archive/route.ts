@@ -5,7 +5,7 @@ import { archiveHoursOf } from "@/components/orderArchive";
 
 export const dynamic = "force-dynamic";
 
-/* The merchant's order archive (components/orderArchive.ts), for his own store orders only; from Dukkan's own pages only
+/* The merchant's order archive (components/orderArchive.ts), for his own store orders only; from Bastah's own pages only
    (merchantRoute). Diwan's switch off (platform setting 'order_archive'): every change answers 403 "off".
      GET                              the store's setting: { on, hours, chosen, fallback }
      POST { ids: [serverId…], archived: true | false }
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export const GET = merchantRoute(async (_req, me) => answer({ result: "ok", ...(await storeArchive(me.id)) }));
 
 export const POST = merchantRoute(async (req, me) => {
-  /* a store Dukkan suspended changes nothing, like its other saves */
+  /* a store Bastah suspended changes nothing, like its other saves */
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
   const body = await readJson(req, 20_000);
   if (!body) return answer({ result: "invalid" }, 400);

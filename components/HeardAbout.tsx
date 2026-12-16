@@ -13,13 +13,13 @@ import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { usePrefs } from "./Prefs";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 
-/* «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" (owner, 15 Dec 2026): a small pop-up a new merchant gets once,
+/* «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" (owner, 15 Dec 2026): a small pop-up a new merchant gets once,
    the first time he is signed in, with a few big choices (one tap answers) and «تخطي» / "Skip". Answered or skipped, it
    is never asked again: the server keeps it on the account (app/api/account/heard-about, accounts.heard_about). Diwan
    switches it on or off and sets the choices (platform setting heard_about); accounts made before it are never asked.
 
    The order after signing in: this one first, then the 2-step sign-in ask (TwoStepPrompt.tsx waits while
-   heardAboutPending() says so, and tries again on onHeardAboutChange), then the store setup steps. Dukkan's pop-ups and
+   heardAboutPending() says so, and tries again on onHeardAboutChange), then the store setup steps. Bastah's pop-ups and
    the rejected-document one wait too: this one takes the tab's pop-up place (MerchantPopup.tsx popupSlot) as the page
    opens, while it asks the server.
 
@@ -27,7 +27,7 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
    nothing was started there meanwhile and the page is calm (MerchantPopup.tsx watchStarted / pageIsCalm, the rule every
    pop-up follows) and the server answered within LATE; otherwise on the next page that opens (the answer is kept for
    this tab, so then it shows at once). Never in the designer, the platform tour, staff (Diwan) pages or a store's public
-   pages. Signed in on Dukkan's server only. Esc is "Skip". */
+   pages. Signed in on Bastah's server only. Esc is "Skip". */
 
 const words = {
   en: {
@@ -94,7 +94,7 @@ export function onHeardAboutChange(f: () => void): () => void {
   return () => void waiting.delete(f);
 }
 
-/** Whether "How did you hear about Dukkan?" may still be asked in this tab: the 2-step sign-in ask waits while it is.
+/** Whether "How did you hear about Bastah?" may still be asked in this tab: the 2-step sign-in ask waits while it is.
     False for a signed-out page, the platform tour, staff pages, and once it is answered, skipped or not to be asked. */
 export function heardAboutPending(): boolean {
   if (typeof window === "undefined" || !onServer()) return false;
@@ -116,13 +116,13 @@ function settle(done: boolean) {
   });
 }
 
-/* the menu's two-tone megaphone (#1B120C line, its body in #FBD9BF, no tile; same drawing as Campaigns.tsx), owner 15 Dec 2026:
+/* the menu's two-tone megaphone (Dark line, its body in Lavender tint, no tile; same drawing as Campaigns.tsx), owner 15 Dec 2026:
    decoration only */
 const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";
 function MegaphoneIcon() {
   return (
-    <svg aria-hidden viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="#1B120C" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d={MEGAPHONE_BODY} fill="#FBD9BF" stroke="none" />
+    <svg aria-hidden viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d={MEGAPHONE_BODY} fill="var(--icon-tint)" stroke="none" />
       <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
     </svg>
   );
@@ -313,12 +313,12 @@ export function HeardAbout() {
                 maxLength={LIMITS.heardNote}
                 placeholder={w.otherHint}
                 onChange={(e) => setNote(e.target.value)}
-                className="h-11 min-w-0 flex-1 rounded-xl bg-page px-3 text-sm ring-1 ring-fg/15 placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary"
+                className="h-11 min-w-0 flex-1 rounded-xl bg-page px-3 text-sm ring-1 ring-control placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary"
               />
               <StatefulButton
                 type="submit"
                 state={button.state}
-                className="h-11 shrink-0 rounded-xl bg-btn-ink px-5 text-sm font-semibold text-[#f8f5ef] transition hover:bg-btn-ink-hover"
+                className="h-11 shrink-0 rounded-xl bg-btn-ink px-5 text-sm font-semibold text-white transition hover:bg-btn-ink-hover"
               >
                 {w.send}
               </StatefulButton>

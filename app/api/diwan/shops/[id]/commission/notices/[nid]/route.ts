@@ -13,7 +13,7 @@ const METHODS = ["cliq", "bank"];
 
 /* A merchant's commission payment notice (his Wallet's "I've paid — send the receipt"), answered on the store's Diwan page:
    { action: "confirm", amount?, method ("cliq" | "bank"), paidOn?, reference?, myPassword }: the payment is marked
-   received toward Dukkan's commission (payments.purpose 'commission', linked to the notice both ways), so what the store
+   received toward Bastah's commission (payments.purpose 'commission', linked to the notice both ways), so what the store
    owes on its Wallet goes down by it; the amount is the notice's unless staff write what really arrived.
    { action: "reject", reason, myPassword }: not confirmed, with a reason the merchant reads on his Wallet and in his bell.
    Only a notice still waiting; one answered already is 409 "answered".

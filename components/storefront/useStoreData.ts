@@ -10,7 +10,7 @@ import type { RichBi, RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
-import { checkoutShipMode, isUnlimited, money, productId, productShips, productSizes, salePrice, sellableStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
+import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { storeIsLive } from "./storage";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue, WARM_HUE } from "./NoPhoto";
@@ -22,6 +22,9 @@ import { storeCategories, withOtherCategory } from "./categories";
    so a product added in the dashboard appears in the store by itself. A new store has
    no products and starts empty. Only the designer can switch on sample products, as a
    preview that is never saved. */
+
+/** One colour of a product in the store: its stock as the stock reads it, and its own pictures (none: the product's) */
+export type StoreColour = ColourStock & { images?: string[] };
 
 export type StoreProduct = {
   id: number;
@@ -43,6 +46,9 @@ export type StoreProduct = {
   sizes?: SizeStock[];
   /* Clothing and shoes: a picture of the size chart, opened from the product page */
   sizeChart?: string;
+  /* Its colours (safeOrder productColours): the customer picks one, and its stock (of each size) is that colour's; a
+     colour with its own pictures shows them on the product page (and on its card when its dot is pressed) */
+  colours?: StoreColour[];
   /* Sample products get a color so their picture is not a gray box */
   hue?: number;
   /* A picture of the product (the platform tour uses real files in /public/demo) */
@@ -77,21 +83,21 @@ export type StoreData = {
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
-     checkout then says the store confirms the fee, never "Free"). null with Dukkan Ship or no choice yet: the checkout
-     charges Dukkan Ship's price from Diwan */
+     checkout then says the store confirms the fee, never "Free"). null with Bastah Ship or no choice yet: the checkout
+     charges Bastah Ship's price from Diwan */
   ownFee: number | "ask" | null;
   /* With his own courier: the cities he delivers to as saved (safeOrder deliveryCities reads them; none saved: all) */
   ownCities?: string[];
-  /* How he delivers: his own courier, Dukkan Ship, or null when he has not chosen yet (then home delivery is not
+  /* How he delivers: his own courier, Bastah Ship, or null when he has not chosen yet (then home delivery is not
      offered at checkout: safeOrder storeDelivery) */
   shipMode: "own" | "seen" | null;
-  /* With Dukkan Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
+  /* With Bastah Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
   shipSpeeds?: string[];
   /* The speeds his free delivery covers as saved (left out: Diwan's default; safeOrder freeKeys) */
   freeSpeeds?: string[];
   /* With his own courier: his own delivery options as saved (safeOrder ownSpeeds; none: his one fee) */
   ownOptions?: OwnSpeed[];
-  /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Dukkan has on */
+  /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Bastah has on */
   pays?: Payment[];
   isDemo: boolean;
 };
@@ -141,7 +147,9 @@ function read<T>(key: string): T | null {
 }
 
 /** A product as the dashboard saves it, turned into what the store shows. */
-export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
+export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
+  /* a product in colours: its stock (and each size's) is all its colours' together, whatever totals were saved */
+  const p = withColourTotals(raw);
   /* A price that is not a real amount can't be sold, a sale counts only below the price, and the stock is a whole number */
   const price = money(p.price);
   return {
@@ -159,6 +167,19 @@ export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
     quantity: sellableStock(p),
     ...(productSizes(p).length ? { sizes: productSizes(p) } : {}),
     ...(productSizes(p).length && safeStoredImage(p.sizeChart) ? { sizeChart: safeStoredImage(p.sizeChart) } : {}),
+    ...(() => {
+      /* its colours, each with its own pictures when the product has a picture for each colour (never a link to another site) */
+      const colours = productColours(p);
+      if (!colours.length) return {};
+      const raw = Array.isArray(p.colours) ? p.colours : [];
+      return {
+        colours: colours.map((c): StoreColour => {
+          const r = raw.find((y) => !!y && typeof y === "object" && (y as { id?: unknown }).id === c.id) as { images?: unknown } | undefined;
+          const images = p.colourPics === true && Array.isArray(r?.images) ? r.images.map((x) => safeStoredImage(x)).filter(Boolean).slice(0, COLOUR_MAX.pictures) : [];
+          return images.length ? { ...c, images } : c;
+        }),
+      };
+    })(),
     ...(isUnlimited(p) ? { unlimited: true } : {}),
     ...(productShips(p) ? {} : { noShip: true }),
     /* the color of its placeholder when it has no photo, the same one the dashboard shows */
@@ -192,7 +213,9 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
   const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : savedList("seen-products");
-  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map(toStoreProduct).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
+  /* Diwan's product colours off: his own preview shows no colours either (the public store gets none from the server) */
+  const coloursOn = visitor ? true : publicSettings().product_colours?.on !== false;
+  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct(coloursOn ? p : { ...p, colours: undefined })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
 
   const isDemo = sample;
   /* a product with no category shows under "Other", in every theme */
@@ -217,7 +240,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
     description: setup?.description?.trim() || "",
-    color: setup?.color || "#e67726",
+    color: setup?.color || "#ae72ff",
     /* the phone is optional once the contact step is answered (it has a WhatsApp then): empty stays empty */
     phone: (() => {
       const p = setup?.phone || (!visitor && setup?.whatsapp === undefined ? accountPhone() : "");
@@ -241,7 +264,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
     freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
     ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
-    /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Dukkan Ship (checkoutShipMode) */
+    /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Bastah Ship (checkoutShipMode) */
     shipMode: visitor ? visitor.setup.shipping?.mode ?? null : loadSetup()?.shipping?.mode ?? (storeIsLive() ? checkoutShipMode(loadSetup()) : null),
     ...(() => {
       const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
@@ -251,7 +274,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   };
 }
 
-const empty: StoreData = { name: "", description: "", color: "#e67726", phone: "", whatsapp: "", slug: "", logo: "", products: [], categories: [], links: [], pages: [], pickup: false, ownFee: null, shipMode: null, isDemo: true };
+const empty: StoreData = { name: "", description: "", color: "#ae72ff", phone: "", whatsapp: "", slug: "", logo: "", products: [], categories: [], links: [], pages: [], pickup: false, ownFee: null, shipMode: null, isDemo: true };
 
 /** The store's data has been read (the first draw has none yet: it is read after the page is in the browser) */
 export const storeDataReady = (d: StoreData) => d !== empty;
@@ -262,6 +285,8 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
      browser's first one (usePublicSettings gives the starting values until the page is in the browser) */
   const platform = usePublicSettings();
   const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
+  /* Diwan's product colours switch: his own preview is built again when it changes (build reads it) */
+  const coloursOn = platform.product_colours?.on !== false;
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
      code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
@@ -282,7 +307,7 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
     const onStorage = () => setData(build(lang, sample));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal]);
+  }, [lang, sample, visitor, legal, coloursOn]);
   return data;
 }
 

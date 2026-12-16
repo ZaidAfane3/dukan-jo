@@ -1,6 +1,6 @@
 "use client";
 
-/* "Undo send" for what a merchant sends to Dukkan (a new ticket in Support.tsx, a bug report or idea from the designer in
+/* "Undo send" for what a merchant sends to Bastah (a new ticket in Support.tsx, a bug report or idea from the designer in
    designer/BugReport.tsx, a reply on a ticket), like an email's: it is held for a moment before it goes, a bar says it
    is being sent with an Undo, and Undo brings it back as he left it. Leaving the page (or closing what sent it) in those
    seconds sends it at once, so it is never dropped quietly, and closing the tab asks first.

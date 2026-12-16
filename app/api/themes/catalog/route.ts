@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
     but kept by merchants who bought them, so My themes still knows them). Drafts and themes in review never leave
     Diwan. A design theme comes with its design, because the theme store draws its preview in the browser.
 
-    Only for a signed-in merchant or Dukkan's staff (Diwan's pop-ups page shows themes too): the designs are Dukkan's
+    Only for a signed-in merchant or Bastah's staff (Diwan's pop-ups page shows themes too): the designs are Bastah's
     work and are not handed to anyone passing by. Signed out (the platform tour): 401, and the pages show the themes
     written in the code, as they do before the list arrives. A design in the list is not a purchase: what a store may
     keep is decided on the server from the purchases it recorded (server/themeOwnership.ts). */

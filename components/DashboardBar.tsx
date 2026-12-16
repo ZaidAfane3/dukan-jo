@@ -11,6 +11,7 @@ import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
 import { StoreOpenedGreeting } from "./StoreOpenedPopup";
 import { Logo } from "./Nav";
+import { BastahLogo } from "./BastahLogo";
 import {
   NOTIFICATION_TAB,
   getNotifications,
@@ -31,7 +32,6 @@ import { ProfileMenu } from "./ProfileMenu";
 import { useProofs } from "./proofStatus";
 import { PROOF_LINK } from "./ReadyToSell";
 import { RevealAdded } from "./RevealAdded";
-import { loadSetup } from "./setup";
 import { HeardAbout } from "./HeardAbout";
 import { TwoStepPrompt } from "./TwoStepPrompt";
 import { UndoToast } from "./UndoToast";
@@ -113,7 +113,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       sub: ordersCopy[lang].menu.map((label, i) => ({ label, href: ["/orders", "/orders/invoices"][i] })),
     },
     { key: "products", label: nav[3], icon: tt("products"), href: "/products", section: "products" },
-    /* the store's money: sales by way to pay, Dukkan's commission and the Dukkan Card (components/Wallet.tsx) */
+    /* the store's money: sales by way to pay, Bastah's commission and the Bastah Card (components/Wallet.tsx) */
     { key: "wallet", label: ar ? "المحفظة" : "Wallet", icon: tt("card"), href: "/wallet", section: "wallet" },
     {
       key: "marketing",
@@ -146,7 +146,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         ...(tour ? [] : [{ label: ar ? "خيارات التوصيل" : "Delivery options", href: "/delivery" }]),
       ],
     },
-    /* Info pages folds into its two screens, as the mock-up has them (html:1180): Dukkan's policies and his own (/pages),
+    /* Info pages folds into its two screens, as the mock-up has them (html:1180): Bastah's policies and his own (/pages),
        and his other pages (/pages/mine) */
     {
       key: "pages",
@@ -158,7 +158,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         { label: ar ? "الصفحات" : "Pages", href: "/pages/mine" },
       ],
     },
-    /* Dukkan's guides and news (/from-dukkan) open from the bell's panel and the profile menu, not from here */
+    /* Bastah's guides and news (/from-dukkan) open from the bell's panel and the profile menu, not from here */
     { key: "reports", label: nav[6], icon: tt("reports"), href: "/reports", section: "reports" },
   ];
 }
@@ -184,13 +184,13 @@ function TopTip({ children, hide = false }: { children: React.ReactNode; /* whil
 /* short: the tip under the mark is one line */
 const proofWords = {
   en: {
-    waiting: "Courier proof: waiting for Dukkan's review",
+    waiting: "Courier proof: waiting for Bastah's review",
     approved: "Courier proof approved",
     rejected: "Courier proof not accepted: see why",
     other: "Approved proof is for another courier",
   },
   ar: {
-    waiting: "إثبات المندوب: بانتظار مراجعة دكان",
+    waiting: "إثبات المندوب: بانتظار مراجعة بسطة",
     approved: "تمت الموافقة على إثبات المندوب",
     rejected: "لم يُقبل إثبات المندوب: اعرف السبب",
     other: "الإثبات المقبول لمندوب آخر",
@@ -201,7 +201,7 @@ const proofWords = {
 const PROOF_SEEN = "dukkan-proof-approved-seen";
 
 /** A small mark beside the support tickets while he has courier proofs (proofStatus.ts, read every minute and when he
-    comes back to the tab): a clock while one waits for Dukkan's review, a cross when it was not accepted, a warning when
+    comes back to the tab): a clock while one waits for Bastah's review, a cross when it was not accepted, a warning when
     the approval is for another courier, and a check once approved, until he has seen it. Each goes to the proofs on the
     Delivery page. Signed in only (none in the tour). */
 function ProofMark() {
@@ -235,7 +235,7 @@ function ProofMark() {
   if (!p.read || !p.docs.length || p.state === "none") return null;
   if (p.state === "approved" && seen === newestApproved) return null;
   const tone =
-    p.state === "approved" ? "text-emerald-600" : p.state === "rejected" ? "text-rose-600" : "text-amber-600";
+    p.state === "approved" ? "text-success" : p.state === "rejected" ? "text-rose-600" : "text-amber-600";
   const icon =
     p.state === "waiting" ? <svg {...ico}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
     : p.state === "approved" ? <svg {...ico}><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.2 2.4 2.4 4.6-4.8" /></svg>
@@ -260,7 +260,7 @@ function ProofMark() {
 export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string };
 
 /* each notification shows what it is about with its own two-tone icon (mock-up hpr.js:683-694, owner 9 Dec): an order
-   bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Dukkan's
+   bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Bastah's
    news has the megaphone */
 const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
   orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert",
@@ -332,10 +332,10 @@ export function BellPanel({
           <span>{n.empty}</span>
         </p>
       )}
-      {/* Dukkan's guides, news and rules (Diwan's marketing pages), under the notifications they are announced in */}
+      {/* Bastah's guides, news and rules (Diwan's marketing pages), under the notifications they are announced in */}
       {moreHref && (
         <Link href={moreHref} className="flex w-full items-center justify-between border-t border-dk-line px-5 py-3.5 font-display text-[13px] font-semibold text-[rgb(var(--brand-deep))] transition-colors hover:bg-dk-soft">
-          {lang === "ar" ? "من دكان: كل الأدلة والأخبار" : "From Dukkan: all guides and news"}
+          {lang === "ar" ? "من بسطة: كل الأدلة والأخبار" : "From Bastah: all guides and news"}
           <span aria-hidden className="rtl:-scale-x-100">→</span>
         </Link>
       )}
@@ -373,7 +373,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     return onNotificationsChange(sync);
   }, []);
 
-  /* Signed in: what Dukkan sent this shop comes from the server, now, every minute while the page is in view, and
+  /* Signed in: what Bastah sent this shop comes from the server, now, every minute while the page is in view, and
      each time the bell opens */
   useEffect(() => {
     if (!serverMode()) return;
@@ -391,7 +391,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
   useEffect(() => {
     if (open) void refreshServerNotifications();
   }, [open]);
-  /* and the moment Dukkan's team writes to him or solves one of his tickets (a live stream, components/ticketStream.ts;
+  /* and the moment Bastah's team writes to him or solves one of his tickets (a live stream, components/ticketStream.ts;
      the minute above stays as the safety net) */
   const [live, setLive] = useState(false);
   useEffect(() => setLive(serverMode()), []);
@@ -534,71 +534,18 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
  * support tickets icon, notifications, language and theme.
  * Only pages that exist are links, the rest are shown but inactive.
  */
-/* The store setup (the 6 tasks of /onboarding) */
-const SETUP_TASKS = 6;
-
-/** While the store setup is not finished, every dashboard page shows how much of it is left, and a click goes back to it.
-    It hides on the setup page itself and once all the tasks are done. */
-function SetupChip({ lang }: { lang: "en" | "ar" }) {
-  const pathname = usePathname();
-  const [done, setDone] = useState<number | null>(null);
-  useEffect(() => {
-    const read = () => {
-      const s = loadSetup();
-      setDone(s && Array.isArray(s.done) ? s.done.filter(Boolean).length : 0);
-    };
-    read();
-    window.addEventListener("seen-setup", read);
-    window.addEventListener("storage", read);
-    return () => {
-      window.removeEventListener("seen-setup", read);
-      window.removeEventListener("storage", read);
-    };
-  }, []);
-  if (done === null || done >= SETUP_TASKS || pathname === "/onboarding") return null;
-  const pct = Math.round((done / SETUP_TASKS) * 100);
-  const left = 100 - pct;
-  /* the same 0-9 digits as the rest of the dashboard */
-  const label = lang === "ar" ? `إعداد متجرك: باقي ${left}%` : `Store setup: ${left}% left`;
-  const hint = lang === "ar" ? `أنجزت ${done} من ${SETUP_TASKS} مهام. اضغط لمتابعة الإعداد` : `${done} of ${SETUP_TASKS} tasks done. Press to continue the setup`;
-  /* a ring that fills as the tasks are done */
-  const r = 9;
-  const c = 2 * Math.PI * r;
-  return (
-    <Link href="/onboarding" data-nav-item title={hint} aria-label={`${label}. ${hint}`} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-2 text-xs font-bold text-primary transition hover:bg-primary/10 sm:px-3">
-      <svg viewBox="0 0 24 24" className="h-6 w-6 -rotate-90" aria-hidden>
-        <circle cx="12" cy="12" r={r} fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="3" />
-        <circle cx="12" cy="12" r={r} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - done / SETUP_TASKS)} className="transition-[stroke-dashoffset] duration-700" />
-      </svg>
-      <span className="hidden whitespace-nowrap sm:inline">{label}</span>
-    </Link>
-  );
-}
 
 /* the open sidebar's width and the folded rail's (mock-up html:43, sidebar-fold.js: 268px and 76px) are in globals.css */
 
-/** The logo at the top of the sidebar (mock-up html:46-49, :1186): the orange chamfered «D» on its own with a soft
-    gradient, its little cut corner settling into place once when the dashboard opens and lifting away on hover, and the
-    name beside it in a warm espresso gradient that slides out after the corner settles. Folded, only the mark stays. */
-function SideLogo({ lang }: { lang: "en" | "ar" }) {
-  useEffect(() => {
-    /* it animates once per visit: moving between dashboard pages shows it already in place (mock-up html:49, :1621) */
-    const t = window.setTimeout(() => document.documentElement.classList.add("dk-logo-done"), 1400);
-    return () => window.clearTimeout(t);
-  }, []);
+/** The logo at the top of the sidebar (mock-up html:46-49, :1186): Bastah's full logo on the white sidebar
+    (components/BastahLogo.tsx, on light); folded, the B alone in Purple (globals.css .dk-logo). A link to the dashboard
+    named "Bastah"; the drawings are hidden so it is read once. No slide-in or sheen: the brand kit allows no effect or
+    animation on the logo. */
+function SideLogo() {
   return (
-    <a href="/dashboard" data-nav-item className="dk-logo" aria-label={brandName(lang)}>
-      <svg viewBox="0 0 40 46" aria-hidden className="dk-logo-mark">
-        <defs>
-          <linearGradient id="dkLogoG" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#f0964f" />
-            <stop offset="1" stopColor="#e67726" />
-          </linearGradient>
-        </defs>
-        <path className="dk-logo-body" fill="url(#dkLogoG)" fillRule="evenodd" d="M0 0H24L40 16V30L24 46H16L0 30ZM11 11V35H20L29 26V20L20 11Z" />
-        <path className="dk-logo-cut" d="M0 40V46H6Z" />
-      </svg>
-      <span className="dk-logo-name">{brandName(lang)}</span>
+    <a href="/dashboard" data-nav-item className="dk-logo" aria-label="Bastah">
+      <BastahLogo height={40} className="dk-logo-full" hidden />
+      <BastahLogo variant="mark" height={34} className="dk-logo-mark" hidden />
     </a>
   );
 }
@@ -684,8 +631,8 @@ export function DashboardBar({
 
   const narrow = collapsed; /* icon-only on large screens */
 
-  /* the trail in the top bar: «دكان / <the open page>» (mock-up renderTop, hpr.js:805-807). The menu's own name for the
-     page, else the page's own name (Support, From Dukkan, Store setup, Account settings…) */
+  /* the trail in the top bar: «بسطة / <the open page>» (mock-up renderTop, hpr.js:805-807). The menu's own name for the
+     page, else the page's own name (Support, From Bastah, Store setup, Account settings…) */
   const crumb =
     entries.flatMap((e) => e.sub ?? []).find(subOn)?.label ??
     entries.find((e) => !e.sub && e.href === pathname)?.label ??
@@ -713,7 +660,7 @@ export function DashboardBar({
         data-dash-side
         className={`dk-side fixed inset-y-0 start-0 z-40 flex w-[var(--side-w)] flex-col max-lg:w-72 ${mobileOpen ? "" : "max-lg:-translate-x-full max-lg:rtl:translate-x-full"}`}
       >
-        <SideLogo lang={lang} />
+        <SideLogo />
 
         <nav className="dk-side-nav flex flex-1 flex-col gap-[3px] overflow-y-auto overflow-x-hidden">
           {entries.map((e) => {
@@ -805,7 +752,8 @@ export function DashboardBar({
             fold button on the far side of its own row (closing the drawer on a phone) */}
         <div className="dk-side-foot">
           <Link href="/support" title={ar ? "المساعدة" : "Help"} onClick={() => setMobileOpen(false)} aria-current={active === "support" ? "page" : undefined} className={`dk-nav${active === "support" ? " on" : ""}`}>
-            {tt("help")}
+            {/* the headset, as at the top and in the account menu: one icon for support everywhere (owner, 16 Dec 2026) */}
+            {tt("headset")}
             <span className="dk-nav-label min-w-0 flex-1 truncate">{ar ? "المساعدة" : "Help"}</span>
           </Link>
           <Link href="/settings" title={ar ? "الإعدادات" : "Settings"} onClick={() => setMobileOpen(false)} aria-current={active === "settings" ? "page" : undefined} className={`dk-nav${active === "settings" ? " on" : ""}`}>
@@ -854,17 +802,17 @@ export function DashboardBar({
           <GlobalSearch />
 
           <div className="flex shrink-0 items-center gap-2.5">
-            {/* the setup chip, the courier-proof mark and the support tickets button are the app's own (owner's choice) */}
-            <SetupChip lang={lang} />
+            {/* the courier-proof mark and the support tickets button are the app's own (owner's choice); the setup chip
+                («إعداد متجرك: باقي …%») was removed on the owner's word, 16 Dec 2026 */}
             {action}
             <ProofMark />
             <Link
               href="/support"
               data-nav-item
               aria-label={support.title}
-              className={`dk-ibtn group ${active === "support" ? "border-[rgb(var(--brand))]" : ""}`}
+              className={`dk-ibtn group ${active === "support" ? "border-brand" : ""}`}
             >
-              {tt("tickets")}
+              {tt("headset")}
               <TopTip>{support.title}</TopTip>
             </Link>
             <NotificationBell seenAt={seenAt} />
@@ -874,19 +822,19 @@ export function DashboardBar({
       </header>
       {/* Outside the sticky header, so it scrolls away with the page and is there again at the top */}
       <DemoStrip />
-      {/* «كيف سمعت عن دكان؟», once per account, the first time he is signed in: before every other pop-up, the 2-step ask
+      {/* «كيف سمعت عن بسطة؟», once per account, the first time he is signed in: before every other pop-up, the 2-step ask
           below waits for it (HeardAbout.tsx) */}
       <HeardAbout />
       {/* right after signing in or up without a 2-step code: a full page over the dashboard asking to turn it on, only as
           a page opens and never over something already started. It takes the tab's pop-up place first, before the two
           below (TwoStepPrompt.tsx) */}
       <TwoStepPrompt />
-      {/* Dukkan's pop-ups (Diwan: /diwan/popups): every merchant page draws this bar, so a pop-up for "any page" can show on
+      {/* Bastah's pop-ups (Diwan: /diwan/popups): every merchant page draws this bar, so a pop-up for "any page" can show on
           any of them, and one for the home page on /dashboard */}
       <MerchantPopup />
       {/* «مبروك! متجرك مفتوح الآن», once, the first time his store is open after the setup (wherever he opened it) */}
       <StoreOpenedGreeting />
-      {/* a document Dukkan's team rejected: told once, with the reason (DocumentRejected.tsx) */}
+      {/* a document Bastah's team rejected: told once, with the reason (DocumentRejected.tsx) */}
       <DocumentRejected />
       <UndoToast />
       {/* the bottom-corner toasts and the new-order pop-up (components/dash/Toast.tsx) */}

@@ -6,26 +6,26 @@ import { merchantMoney } from "@/components/moneyText";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
 import { PAYMENTS } from "./paymentsContent";
+import { PaymentsReceipt } from "./PaymentsReceipt";
 import { PayArt, ShotBrowser, SiteRows, TextRow } from "./solutionsAParts";
 import "./solutions-a.css";
 
 /* The Payments page (/solutions/payments, /en/solutions/payments): the approved mock-up's sections, in its order: the
-   top, the orders page in a browser frame, the ways to pay at checkout and the payments report, the questions and the
-   closing banner. Words in ./paymentsContent.ts. */
+   top, the orders page in a browser frame, the ways to pay at checkout and the payments report (the owner's printed
+   receipt, ./PaymentsReceipt.tsx), the questions and the closing banner. Words in ./paymentsContent.ts. */
 
 const CASH = (
   <Icon>
     <path d="M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15" />
   </Icon>
 );
-/* the ways' logos (public/landing/logos), at the mock-up's sizes: in the picker, and small in the report */
+/* the ways' logos (public/landing/logos), at the mock-up's sizes, in the picker (the report's receipt draws its own,
+   PaymentsReceipt.tsx) */
 const LOGO = {
-  visa: { src: "/landing/logos/visa-t.png", big: [74, 24], small: [46, 15] },
-  ap: { src: "/landing/logos/applepay-t.png", big: [64, 26], small: [40, 16] },
-  cliq: { src: "/landing/logos/cliq-t.png", big: [59, 26], small: [38, 17] },
+  visa: { src: "/landing/logos/visa-t.png", big: [74, 24] },
+  ap: { src: "/landing/logos/applepay-t.png", big: [64, 26] },
+  cliq: { src: "/landing/logos/cliq-t.png", big: [59, 26] },
 } as const;
-/* the report's colours, one per way to pay */
-const COLOUR = { visa: "#1a1f71", ap: "var(--ink)", cliq: "var(--brand)", cod: "var(--good)" } as const;
 
 type Way = "visa" | "ap" | "cliq" | "cod";
 const WAYS: Way[] = ["visa", "ap", "cliq", "cod"];
@@ -168,14 +168,13 @@ export function PaymentsPage() {
   const p = PAYMENTS;
   const r = p.report;
   const total = r.rows.reduce((a, x) => a + x.amount, 0);
-  const share = (n: number) => `${((n / total) * 100).toFixed(1)}%`;
   const amount = (n: number) => (lang === "ar" ? `${merchantMoney(n)} ${r.currency.ar}` : `${merchantMoney(n)} ${r.currency.en}`);
-  const logo = (k: Way, small = false) => {
+  const logo = (k: Way) => {
     if (k === "cod") return CASH;
     const l = LOGO[k];
-    const [w, h] = small ? l.small : l.big;
+    const [w, h] = l.big;
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={l.src} alt={small ? "" : p.picker[k][lang]} width={w} height={h} loading="lazy" />;
+    return <img src={l.src} alt={p.picker[k][lang]} width={w} height={h} loading="lazy" />;
   };
   return (
     <>
@@ -199,31 +198,17 @@ export function PaymentsPage() {
               <div className="ui pdash" style={{ maxWidth: 440, marginInline: "auto" }}>
                 <div className="pdash__top">
                   <span className="pdash__lbl">{r.label[lang]}</span>
-                  <span className="pdash__sub">{r.sub[lang]}</span>
-                  <b className="pdash__sum">
-                    {merchantMoney(total)} <small>{r.currency[lang]}</small>
-                  </b>
                 </div>
-                <div className="pdash__bar" aria-hidden="true">
-                  {r.rows.map((x) => (
-                    <i key={x.kind} style={{ "--w": share(x.amount), "--c": COLOUR[x.kind] } as React.CSSProperties} />
-                  ))}
-                </div>
-                <div className="pdash__rows">
-                  {r.rows.map((x) => (
-                    <div key={x.kind} className="pdash__row" style={{ "--c": COLOUR[x.kind] } as React.CSSProperties}>
-                      <span className={`pdash__lg pdash__lg--${x.kind}`}>{logo(x.kind, true)}</span>
-                      <span className="pdash__nm">
-                        <b>{r.names[x.kind][lang]}</b>
-                        {x.kind === "cod" && <> <span className="ph">{r.toConfirm[lang]}</span></>}
-                        <span className="pdash__mini">
-                          <i style={{ "--w": share(x.amount) } as React.CSSProperties} />
-                        </span>
-                      </span>
-                      <span className="pdash__amt">{amount(x.amount)}</span>
-                    </div>
-                  ))}
-                </div>
+                {/* everything under the title is the owner's printed receipt (16 Dec 2026: replaces the total, the split
+                    bar and the four rows); the amounts are still ./paymentsContent.ts's, and cash on delivery is the
+                    line waiting for confirmation */}
+                <PaymentsReceipt
+                  dir={lang === "ar" ? "rtl" : "ltr"}
+                  rows={r.rows.map((x) => ({ kind: x.kind, name: r.names[x.kind][lang], amount: amount(x.amount), pending: x.kind === "cod" }))}
+                  stamp={r.toConfirm[lang]}
+                  totalLabel={r.sub[lang]}
+                  total={amount(total)}
+                />
               </div>
             </div>
           </div>

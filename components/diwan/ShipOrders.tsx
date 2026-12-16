@@ -8,7 +8,7 @@ import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "./platformSettings";
 import { SpeedBadge } from "../ShipSpeed";
 import { usePrefs } from "../Prefs";
 
-/* Dukkan Ship's orders: every customer order of a store that delivers with Dukkan Ship, for Dukkan's staff to pick up
+/* Bastah Ship's orders: every customer order of a store that delivers with Bastah Ship, for Bastah's staff to pick up
    at the store and deliver. Staff mark each one delivered or not delivered (with the reason). Marking it delivered
    also marks the merchant's own order delivered and puts a note in the merchant's bell (done by the server,
    PATCH /api/diwan/ship/orders/<id>). Live from GET /api/diwan/ship/orders, newest first, 50 at a time. */
@@ -22,12 +22,12 @@ type ShipOrder = {
   ship: { state: ShipState; note: string | null; at: string | null; by: string | null };
   store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string };
   customer: { name: string; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null };
-  items: { name: string; qty: number; size?: string }[];
+  items: { name: string; qty: number; size?: string; colour?: { ar: string; en: string } }[];
   total: number;
   delivery: number;
   pay: "cliq" | "cash" | "card";
   payment: "test" | "unpaid" | "paid";
-  /* the Dukkan Ship speed it is delivered at (an order from before speeds: standard) */
+  /* the Bastah Ship speed it is delivered at (an order from before speeds: standard) */
   level: ShipLevel;
 };
 type Tab = "waiting" | "delivered" | "failed" | "cancelled" | "all";
@@ -44,7 +44,7 @@ const MERCHANT_STATUS: Record<ShipOrder["status"], { en: string; ar: string }> =
   refunded: { en: "Refunded", ar: "مسترجع" },
 };
 
-/* Dukkan's delivery state as one word; an order the merchant cancelled or refunded before delivery is its own state */
+/* Bastah's delivery state as one word; an order the merchant cancelled or refunded before delivery is its own state */
 const STATE: Record<Tab, { en: string; ar: string; tone: Tone }> = {
   waiting: { en: "To deliver", ar: "بانتظار التوصيل", tone: "amber" },
   delivered: { en: "Delivered", ar: "تم التوصيل", tone: "green" },
@@ -63,7 +63,7 @@ const REASONS = [
 const REASON_MAX = 300;
 
 const stopped = (o: ShipOrder) => o.status === "cancelled" || o.status === "refunded";
-/* what the badge says: cancelled only while Dukkan hadn't marked it yet (a delivered or failed mark stays shown) */
+/* what the badge says: cancelled only while Bastah hadn't marked it yet (a delivered or failed mark stays shown) */
 const stateOf = (o: ShipOrder): Tab => (o.ship.state === "waiting" && stopped(o) ? "cancelled" : o.ship.state);
 /* a phone number as a tel: link (only digits and a leading +) */
 const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
@@ -102,7 +102,7 @@ export function ShipOrders() {
       : tab === "delivered" ? t("No order has been delivered yet.", "لم يُوصَّل أي طلب بعد.")
         : tab === "failed" ? t("No order is marked not delivered.", "لا يوجد طلب مُعلَّم بأنه لم يُسلَّم.")
           : tab === "cancelled" ? t("No store cancelled an order before delivery.", "لم يلغِ أي متجر طلبًا قبل توصيله.")
-            : t("No Dukkan Ship order yet.", "لا توجد طلبات شحن دكان بعد.");
+            : t("No Bastah Ship order yet.", "لا توجد طلبات شحن بسطة بعد.");
 
   return (
     <section>
@@ -125,7 +125,7 @@ export function ShipOrders() {
               type="button"
               aria-pressed={speed === k}
               onClick={() => (setSpeed(k), setOpen(null))}
-              className={`h-9 rounded-full border px-3.5 text-[13px] font-medium transition-colors ${speed === k ? "border-[#1B120C] bg-[#1B120C] text-white" : "border-fg/15 bg-card hover:bg-soft"}`}
+              className={`h-9 rounded-full border px-3.5 text-[13px] font-medium transition-colors ${speed === k ? "border-dk-ink bg-dk-ink text-white" : "border-fg/15 bg-card hover:bg-soft"}`}
             >
               {k === "all" ? t("All", "الكل") : t(LEVEL_NAMES[k].en, LEVEL_NAMES[k].ar)}
             </button>
@@ -145,7 +145,7 @@ export function ShipOrders() {
                 role="tab"
                 aria-selected={tab === k}
                 onClick={() => (setTab(k), setOpen(null))}
-                className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${tab === k ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${tab === k ? "bg-ink text-onink" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
               >
                 {t(STATE[k].en, STATE[k].ar)}
               </button>
@@ -164,7 +164,7 @@ export function ShipOrders() {
         }
       />
 
-      {done && <p role="status" className="mb-3 rounded-xl bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-800 ring-1 ring-emerald-500/25">{done}</p>}
+      {done && <p role="status" className="mb-3 rounded-xl bg-success-tint px-4 py-2.5 text-sm text-success ring-1 ring-success/25">{done}</p>}
 
       <Loaded s={s}>
         {(d) =>
@@ -318,6 +318,7 @@ function Details({ o }: { o: ShipOrder }) {
                 <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
                   {x.name}
                   {x.size && <span className="ms-1 text-muted">({t("size", "المقاس")} {x.size})</span>}
+                  {x.colour && <span className="ms-1 text-muted">({t("colour", "اللون")} {t(x.colour.en || x.colour.ar, x.colour.ar || x.colour.en)})</span>}
                 </span>
               </li>
             ))}
@@ -341,7 +342,7 @@ function Details({ o }: { o: ShipOrder }) {
         <h3 className={head}>{t("Status", "الحالة")}</h3>
         <dl>
           <Row label={t("The store's status", "حالة الطلب عند المتجر")}>{t(MERCHANT_STATUS[o.status].en, MERCHANT_STATUS[o.status].ar)}</Row>
-          <Row label={t("Dukkan delivery", "توصيل دكان")}><Badge tone={STATE[stateOf(o)].tone}>{t(STATE[stateOf(o)].en, STATE[stateOf(o)].ar)}</Badge></Row>
+          <Row label={t("Bastah delivery", "توصيل بسطة")}><Badge tone={STATE[stateOf(o)].tone}>{t(STATE[stateOf(o)].en, STATE[stateOf(o)].ar)}</Badge></Row>
           {o.ship.state !== "waiting" && (
             <Row label={t("Marked", "عُلِّم")}>
               {f.dateTime(o.ship.at)}
@@ -488,7 +489,7 @@ function NotDelivered({ o, onClose, mark }: { o: ShipOrder; onClose: () => void;
               type="button"
               aria-pressed={note === words}
               onClick={() => (setNote(words), setErr(""))}
-              className={`rounded-full px-3 py-1 text-sm font-medium transition ${note === words ? "bg-primary text-white" : "bg-soft ring-1 ring-fg/10 hover:bg-fg/[0.06]"}`}
+              className={`rounded-full px-3 py-1 text-sm font-medium transition ${note === words ? "bg-ink text-onink" : "bg-soft ring-1 ring-fg/10 hover:bg-fg/[0.06]"}`}
             >
               {words}
             </button>

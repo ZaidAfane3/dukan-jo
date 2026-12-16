@@ -106,7 +106,7 @@ export const SettingsSkeleton = () => (
   </div>
 );
 
-/** Dukkan Ship: the price card, the cities and the words side by side, then the stores' table */
+/** Bastah Ship: the price card, the cities and the words side by side, then the stores' table */
 export const ShipSkeleton = () => (
   <div className="space-y-6">
     <div className={`${card} space-y-4 p-6`}>

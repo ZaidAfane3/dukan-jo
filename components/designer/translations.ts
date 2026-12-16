@@ -42,7 +42,7 @@ export function storeTexts(config: unknown): Texts {
   return out;
 }
 
-/** The sample words of the designs the store can have started from (Dukkan's, its theme's, a new block's) */
+/** The sample words of the designs the store can have started from (Bastah's, its theme's, a new block's) */
 export function sampleTexts(configs: unknown[]): Samples {
   const out: Samples = new Map();
   for (const c of configs)
@@ -58,7 +58,7 @@ export function sampleTexts(configs: unknown[]): Samples {
 /** The store's texts as they are now: where the count of changes since the designer opened starts from */
 export const textsNow = (config: unknown) => new Map(Array.from(storeTexts(config), ([path, t]) => [path, t.text] as const));
 
-/** The sample words of Dukkan's design (and the starter template), of the themes given (with and without sample products),
+/** The sample words of Bastah's design (and the starter template), of the themes given (with and without sample products),
  *  of every new block, and of any other design given (`more`) */
 export function startingWords(themeIds: (string | null | undefined)[], more: unknown[] = []): Samples {
   const configs: unknown[] = [defaultConfig, loadTemplate(), ...more];
@@ -117,6 +117,9 @@ export const TRANSLATE_WORDS = {
     go: "Open the Arabic version",
     ignore: "Ignore",
     menu: "العربية",
+    /* his store is in Arabic only (English off: components/storeEnglish.ts), and the designer is in English. (Only shown in
+       English: in Arabic he writes the texts his customers read.) */
+    arabicOnly: "Your store is in Arabic only, so customers don't see the texts you write in English. Write them in Arabic, or turn on English in Store identity.",
   },
   ar: {
     here: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالعربية فقط، فالزوار الذين يتصفحون متجرك بالإنجليزية سيرون النص القديم.`,

@@ -97,8 +97,8 @@ export default function ShopsPage() {
       if (r.status !== 401) await tell({ title: t("Not exported", "لم يتم التصدير"), body: passwordAgainWords(t, j, { exporting: true }) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
       return;
     }
-    downloadCsv(`dukkan-stores-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ["id", "store number", "store", "link", "owner", "email", "phone", "status", "setup", "published", "dukkan ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
+    downloadCsv(`bastah-stores-${new Date().toISOString().slice(0, 10)}.csv`, [
+      ["id", "store number", "store", "link", "owner", "email", "phone", "status", "setup", "published", "bastah ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
       ...(j.rows as Row[]).map((r) => [
         r.id,
         r.store_number ?? "",
@@ -198,12 +198,12 @@ export default function ShopsPage() {
           ]}
         />
         <Select
-          label={t("Dukkan Ship", "شحن دكان")}
+          label={t("Bastah Ship", "شحن بسطة")}
           value={filters.ship}
           onChange={setFilter("ship")}
           options={[
-            { value: "", label: `${t("Dukkan Ship", "شحن دكان")}: ${all}` },
-            { value: "yes", label: t("Uses Dukkan Ship", "يستخدم شحن دكان") },
+            { value: "", label: `${t("Bastah Ship", "شحن بسطة")}: ${all}` },
+            { value: "yes", label: t("Uses Bastah Ship", "يستخدم شحن بسطة") },
             { value: "no", label: t("Own delivery", "توصيل خاص") },
           ]}
         />

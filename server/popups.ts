@@ -6,7 +6,7 @@ import type { Audience } from "./announce";
 import { cleanAudience, cleanWhen } from "./audience";
 import { db } from "./db";
 
-/* Pop-ups Dukkan's team shows merchants in their dashboard (Diwan: /diwan/popups; merchants: components/MerchantPopup.tsx).
+/* Pop-ups Bastah's team shows merchants in their dashboard (Diwan: /diwan/popups; merchants: components/MerchantPopup.tsx).
    This checks what Diwan's form sends: the template and its slots against the template's definition
    (components/popupTemplateRules.ts), and who, where and when. */
 
@@ -19,7 +19,7 @@ export type PopupInput = {
   audience: Audience; startsAt: Date; endsAt: Date | null; priority: number;
 };
 
-/** The picture: a PNG, JPEG or WebP sent as picture data (its bytes checked, at most 400 KB), a picture on Dukkan itself
+/** The picture: a PNG, JPEG or WebP sent as picture data (its bytes checked, at most 400 KB), a picture on Bastah itself
     (/...), or an https address. "" for none; null when it is none of these. */
 export function cleanPopupImage(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return "";
@@ -40,7 +40,7 @@ const httpsOnly = (v: string): string | null => {
   return safeUrl(v) || null;
 };
 
-/** Where the button goes: a page of Dukkan itself (/...) or an https address. "" for none; null when it is neither. */
+/** Where the button goes: a page of Bastah itself (/...) or an https address. "" for none; null when it is neither. */
 export function cleanPopupLink(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return "";
   if (typeof v !== "string" || v.length > 300) return null;

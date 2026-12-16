@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { SuspendedNotice } from "@/components/SuspendedNotice";
 
 export const metadata: Metadata = {
-  title: "دكان | المتجر موقوف",
-  description: "Why your Dukkan store is suspended and how to reach support.",
+  title: "بسطة | المتجر موقوف",
+  description: "Why your Bastah store is suspended and how to reach support.",
   /* a page for one merchant, not for search engines */
   robots: { index: false, follow: false },
 };

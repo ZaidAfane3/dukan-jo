@@ -19,15 +19,18 @@ import { Skeleton } from "./Skeleton";
 import { storeIsLive } from "./storefront/storage";
 import { usePublicSettings } from "./platformPublic";
 import { StoreQrCard } from "./StoreQrCard";
+import { CustomDomainCard } from "./CustomDomainCard";
 
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoLink: Record<Lang, (s: string) => string> = { en: (s) => `Store link changed to ${s}`, ar: (s) => `تغيّر رابط المتجر إلى ${s}` };
 
-/* The store link: every store lives at Dukkan's address followed by its own link name (components/siteAddress.ts, e.g.
-   dukkan-demo.afaneh.dev/olive). Dukkan does not sell domains or connect a merchant's own domain, so this page is only
-   about that link and its QR code, as the mock-up draws it (work-in-progress-dashboard-diwan.html V.link, 6 Dec 2026):
+/* The store link: every store lives at Bastah's address followed by its own link name (components/siteAddress.ts, e.g.
+   dukkan-demo.afaneh.dev/olive), as the mock-up draws it (work-in-progress-dashboard-diwan.html V.link, 6 Dec 2026):
    the link card, always open for typing, says at each key whether the link can be his, and Save shows inside the box
-   once it changed; the QR code card beside it (StoreQrCard.tsx) is the store's printable code. */
+   once it changed; the QR code card beside it (StoreQrCard.tsx) is the store's printable code.
+   Under the free address, «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026; CustomDomainCard.tsx):
+   a domain the merchant already owns, pointed at Bastah with a CNAME record. Bastah does not sell domains (buying one
+   through Name.com comes later). Diwan's custom_domains switch hides that card. */
 
 const PREFIX = STORE_PREFIX;
 
@@ -46,11 +49,11 @@ const copy = {
     why: {
       short: "Too short: at least 3 characters.",
       long: "Too long: 30 characters at most.",
-      reserved: "This link is reserved by Dukkan, you can’t take it. Try another name.",
+      reserved: "This link is reserved by Bastah, you can’t take it. Try another name.",
       "dash-end": "The link can’t start or end with a dash.",
       "double-dash": "No two dashes in a row.",
     } satisfies Record<SlugProblem, string>,
-    /* what only Dukkan's server can say (the mock-up has no other stores to clash with) */
+    /* what only Bastah's server can say (the mock-up has no other stores to clash with) */
     checking: "Checking…",
     taken: "Another store uses this link.",
     held: "Another store used this link until recently, and it is kept for that store for 2 days.",
@@ -59,7 +62,7 @@ const copy = {
     noSlug: "You haven't chosen a store link yet. Finish setting up your store to pick one.",
     setup: "Choose link",
     lost: "Your store has no link right now, so visitors can't reach it. Choose a new one.",
-    pageNow: "This link is now one of Dukkan's own pages, so visitors can't reach your store at it. Choose another link.",
+    pageNow: "This link is now one of Bastah's own pages, so visitors can't reach your store at it. Choose another link.",
     warnTitle: "Change your store link?",
     warn: (from: string, to: string) =>
       `Links and QR codes you shared with ${from} will stop opening your store. For 2 days, anyone who opens the old link sees a page that sends them to ${to}, and no other store can take it. After that, another store can use it.`,
@@ -79,7 +82,7 @@ const copy = {
     why: {
       short: "الرابط قصير: 3 أحرف على الأقل.",
       long: "الرابط طويل: 30 حرفًا على الأكثر.",
-      reserved: "هذا الرابط محجوز لدكان، لا يمكنك أخذه. جرّب اسمًا آخر.",
+      reserved: "هذا الرابط محجوز لبسطة، لا يمكنك أخذه. جرّب اسمًا آخر.",
       "dash-end": "لا يبدأ الرابط أو ينتهي بشرطة.",
       "double-dash": "لا تضع شرطتين متتاليتين.",
     } satisfies Record<SlugProblem, string>,
@@ -91,7 +94,7 @@ const copy = {
     noSlug: "لم تختر رابط متجرك بعد. أكمل إعداد متجرك لاختياره.",
     setup: "اختيار الرابط",
     lost: "ليس لمتجرك رابط الآن، لذلك لا يستطيع الزوار الوصول إليه. اختر رابطًا جديدًا.",
-    pageNow: "أصبح هذا الرابط صفحة من صفحات دكان، لذلك لا يصل الزوار إلى متجرك من خلاله. اختر رابطًا آخر.",
+    pageNow: "أصبح هذا الرابط صفحة من صفحات بسطة، لذلك لا يصل الزوار إلى متجرك من خلاله. اختر رابطًا آخر.",
     warnTitle: "هل تريد تغيير رابط متجرك؟",
     warn: (from: string, to: string) =>
       `الروابط ورموز QR التي شاركتها بالرابط ${from} لن تفتح متجرك بعد الآن. لمدة يومين، من يفتح الرابط القديم يرى صفحة تنقله إلى ${to}، ولا يستطيع متجر آخر أخذه. بعد ذلك يمكن لمتجر آخر استخدامه.`,
@@ -103,14 +106,14 @@ const copy = {
    page can say "too long" (the mock-up's rule) instead of dropping his letters; 40 keeps a pasted sentence in check. */
 const typed = (s: string) => s.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 40);
 
-/* What Dukkan's server said about a link that passes the rules: free, another store's, kept for another store for 2
+/* What Bastah's server said about a link that passes the rules: free, another store's, kept for another store for 2
    days, or not asked yet / no answer (the tour has no server: it is free there) */
 type Check = { slug: string; result: "available" | "taken" | "held" | "reserved" | "invalid" | "checking" | "error" };
 
 /* the two-tone link icon of the page's eyebrow (owner's icon rule: espresso outline, one pale-orange shape) */
 const linkIcon = (
-  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#1b120c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" fill="#fbd9bf" />
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" fill="var(--icon-tint)" />
     <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
   </svg>
 );
@@ -155,7 +158,7 @@ export function StoreLink() {
 
   const changed = draft !== slug;
   const problem = changed ? slugProblem(draft) : null;
-  /* a link the rules allow is asked about on Dukkan's server a moment after he stops typing (signed in only; the tour
+  /* a link the rules allow is asked about on Bastah's server a moment after he stops typing (signed in only; the tour
      has no other stores, so it is free there) */
   useEffect(() => {
     if (!changed || problem) return;
@@ -234,7 +237,7 @@ export function StoreLink() {
         before = null;
       }
       saveSetup({ ...s, slug: v });
-      /* on Dukkan's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
+      /* on Bastah's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
          meanwhile, a reserved name, no connection): this browser has the server's setup back (saveNow), the page keeps
          the link it had and says why, so no refused link is left in his saved setup to refuse his later saves (testing S-3) */
       if (server && before !== null) {
@@ -291,112 +294,117 @@ export function StoreLink() {
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
         {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the orange
             script, and the line under it (mock-up html:1293) */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           {linkIcon}
           {c.title}
         </span>
         <div className="mb-[22px] mt-2.5">
           <h1 className="text-[32px] font-bold leading-tight">
             {c.headPre}
-            <span className="font-[family-name:var(--font-ruqaa)] text-[1.12em] text-brand ltr:font-[family-name:var(--font-lp-calli)] ltr:text-[1em] ltr:italic">{c.headAccent}</span>
+            <span className="font-[family-name:var(--font-ruqaa)] text-[1.12em] text-primary ltr:font-[family-name:var(--font-lp-calli)] ltr:text-[1em] ltr:italic">{c.headAccent}</span>
           </h1>
           <p className="mt-1.5 max-w-[620px] text-muted">{c.headLine}</p>
         </div>
 
         <div className="grid gap-[18px] lg:grid-cols-12">
-          {/* the link card: 7 of 12 columns, the QR code card the other 5 (one under the other on narrow screens) */}
-          <section className={`rounded-[18px] border border-[#ebe4da] bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
-            <h2 className="mb-3 text-base font-semibold">{c.current}</h2>
-            {/* a link taken before it became a page of the platform (safe.ts PAGES_ADDED_LATER): kept, but it can't be reached */}
-            {!tour && ready && slug && !changed && isPlatformPage(slug) && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.pageNow}</p>}
-            {!tour && lost && !changed && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.lost}</p>}
-            {!ready ? (
-              /* the link is read from this browser in a moment: its box's shape meanwhile, not a blank card */
-              <Skeleton className="h-12 w-full rounded-[14px]" />
-            ) : noLink ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#f6f2ec] px-5 py-5">
-                <p className="text-sm text-muted">{c.noSlug}</p>
-                <a href="/onboarding" className="rounded-full border border-[#ebe4da] bg-white px-4 py-2 text-[13px] font-semibold transition hover:bg-[#f6f2ec]">{c.setup}</a>
-              </div>
-            ) : (
-              <>
-                {/* in the tour the form is greyed and quiet: the tour's usual note on top of forms (DemoBoot.tsx) would squeeze
-                    into this one-row form, so the page says it under the box instead (owner, 14 Dec) */}
-                <form
-                  data-demo-quiet={tour ? "" : undefined}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void saveSlug(!!confirming);
-                  }}
-                  dir="ltr"
-                  className={`flex items-center overflow-hidden rounded-[14px] border transition ${tour ? "bg-[#f6f2ec]" : "bg-card"} focus-within:shadow-[0_0_0_3px_rgba(230,119,38,.15)] ${status.ok === false && changed ? "border-[#c0362c]/60" : "border-[#ebe4da] focus-within:border-brand"}`}
-                >
-                  <span className="flex-none bg-[#f6f2ec] px-3.5 py-3 text-sm text-muted">{PREFIX}</span>
-                  <input
-                    value={draft}
-                    disabled={tour}
-                    title={tour ? demoOffText(lang) : undefined}
-                    onChange={(e) => {
-                      setDraft(typed(e.target.value));
-                      setDropped(slugDropped(e.target.value));
-                      setSaveError("");
-                      setConfirming("");
+          {/* the link card and the own-domain card under it: 7 of 12 columns, the QR code card the other 5 (one under the
+              other on narrow screens) */}
+          <div className={`grid content-start gap-[18px] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
+            <section className="rounded-[18px] border border-dk-line bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both]">
+              <h2 className="mb-3 text-base font-semibold">{c.current}</h2>
+              {/* a link taken before it became a page of the platform (safe.ts PAGES_ADDED_LATER): kept, but it can't be reached */}
+              {!tour && ready && slug && !changed && isPlatformPage(slug) && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.pageNow}</p>}
+              {!tour && lost && !changed && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.lost}</p>}
+              {!ready ? (
+                /* the link is read from this browser in a moment: its box's shape meanwhile, not a blank card */
+                <Skeleton className="h-12 w-full rounded-[14px]" />
+              ) : noLink ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-dk-soft px-5 py-5">
+                  <p className="text-sm text-muted">{c.noSlug}</p>
+                  <a href="/onboarding" className="rounded-full border border-dk-line bg-white px-4 py-2 text-[13px] font-semibold transition hover:bg-dk-soft">{c.setup}</a>
+                </div>
+              ) : (
+                <>
+                  {/* in the tour the form is greyed and quiet: the tour's usual note on top of forms (DemoBoot.tsx) would squeeze
+                      into this one-row form, so the page says it under the box instead (owner, 14 Dec) */}
+                  <form
+                    data-demo-quiet={tour ? "" : undefined}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void saveSlug(!!confirming);
                     }}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
-                    spellCheck={false}
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    aria-label={c.current}
-                    aria-invalid={status.ok === false}
-                    aria-describedby="slug-msg"
-                    className="h-[46px] min-w-0 flex-1 bg-transparent px-3 text-sm outline-none"
-                  />
-                  {/* ✓ when the link is his or free to take, ✕ when it can't be saved, … while Dukkan is asked */}
-                  <span
-                    aria-hidden="true"
-                    className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-[#f6f2ec] text-muted" : status.ok ? "bg-[#e3f2ea] text-[#1f7a4d]" : "bg-[#fbe6e4] text-[#c0362c]"}`}
+                    dir="ltr"
+                    className={`flex items-center overflow-hidden rounded-[14px] border transition ${tour ? "bg-dk-soft" : "bg-card"} focus-within:shadow-[0_0_0_3px_rgb(var(--primary)/.15)] ${status.ok === false && changed ? "border-[#c0362c]/60" : "border-control focus-within:border-primary"}`}
                   >
-                    {status.ok === null ? "…" : status.ok ? "✓" : "✕"}
-                  </span>
-                  {/* «حفظ» shows only once the link is changed, and works only when the new link is acceptable (owner, 8 Dec) */}
-                  {(changed || tour) && !confirming && (
-                    /* PARITY: use <Button variant="ink" size="sm"> (the espresso pill) */
-                    <StatefulButton
-                      type="submit"
-                      state={saving.state}
-                      disabled={!canSave}
+                    <span className="flex-none bg-dk-soft px-3.5 py-3 text-sm text-muted">{PREFIX}</span>
+                    <input
+                      value={draft}
+                      disabled={tour}
                       title={tour ? demoOffText(lang) : undefined}
-                      className="me-2 flex-none whitespace-nowrap rounded-full bg-btn-ink px-3 py-1.5 text-xs font-semibold text-white transition enabled:hover:bg-btn-ink-hover disabled:cursor-not-allowed disabled:opacity-40"
+                      onChange={(e) => {
+                        setDraft(typed(e.target.value));
+                        setDropped(slugDropped(e.target.value));
+                        setSaveError("");
+                        setConfirming("");
+                      }}
+                      onFocus={() => setFocused(true)}
+                      onBlur={() => setFocused(false)}
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      aria-label={c.current}
+                      aria-invalid={status.ok === false}
+                      aria-describedby="slug-msg"
+                      className="h-[46px] min-w-0 flex-1 bg-transparent px-3 text-sm outline-none"
+                    />
+                    {/* ✓ when the link is his or free to take, ✕ when it can't be saved, … while Bastah is asked */}
+                    <span
+                      aria-hidden="true"
+                      className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-dk-soft text-muted" : status.ok ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}
                     >
-                      {c.save}
-                    </StatefulButton>
-                  )}
-                </form>
-                <p id="slug-msg" role="status" className={changed && !saveError ? (status.ok === true ? "mt-2 text-[13.5px] font-bold text-[#1f7a4d]" : status.ok === false ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted") : saveError ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted"}>
-                  {saveError || status.text}
-                </p>
-                {tour && <p className="mt-1 text-[12.5px] text-muted">{demoOffText(lang)}</p>}
-                {!saveError && dropped && <p role="status" className="mt-1 text-xs text-amber-700">{slugDroppedText[lang]}</p>}
-                {/* while he types, or with a change not saved: his printed QR code would stop matching */}
-                {(focused || changed) && <p className="mt-2 text-[12.5px] text-muted">{c.qrNote}</p>}
-                {confirming && (
-                  <div role="alertdialog" aria-labelledby="link-warn-title" aria-describedby="link-warn-text" className="mt-4 rounded-[14px] bg-amber-500/10 px-4 py-4 ring-1 ring-amber-500/30">
-                    <p id="link-warn-title" className="text-sm font-bold">{c.warnTitle}</p>
-                    <p id="link-warn-text" className="mt-1 text-sm text-fg/80">
-                      {c.warn(`${PREFIX}${slug}`, `${PREFIX}${confirming}`)}
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-3">
-                      {/* PARITY: use <Button variant="ink"> */}
-                      <StatefulButton type="button" autoFocus state={saving.state} onClick={() => saveSlug(true)} className="h-10 rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover">{c.warnYes}</StatefulButton>
-                      {/* PARITY: use <Button variant="ghost"> */}
-                      <button type="button" onClick={() => setConfirming("")} className="h-10 rounded-full border border-[#ebe4da] bg-white px-5 text-[13px] font-semibold transition hover:bg-[#f6f2ec]">{c.cancel}</button>
+                      {status.ok === null ? "…" : status.ok ? "✓" : "✕"}
+                    </span>
+                    {/* «حفظ» shows only once the link is changed, and works only when the new link is acceptable (owner, 8 Dec) */}
+                    {(changed || tour) && !confirming && (
+                      /* PARITY: use <Button variant="ink" size="sm"> (the espresso pill) */
+                      <StatefulButton
+                        type="submit"
+                        state={saving.state}
+                        disabled={!canSave}
+                        title={tour ? demoOffText(lang) : undefined}
+                        className="me-2 flex-none whitespace-nowrap rounded-full bg-btn-ink px-3 py-1.5 text-xs font-semibold text-white transition enabled:hover:bg-btn-ink-hover disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {c.save}
+                      </StatefulButton>
+                    )}
+                  </form>
+                  <p id="slug-msg" role="status" className={changed && !saveError ? (status.ok === true ? "mt-2 text-[13.5px] font-bold text-dk-good" : status.ok === false ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted") : saveError ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted"}>
+                    {saveError || status.text}
+                  </p>
+                  {tour && <p className="mt-1 text-[12.5px] text-muted">{demoOffText(lang)}</p>}
+                  {!saveError && dropped && <p role="status" className="mt-1 text-xs text-amber-700">{slugDroppedText[lang]}</p>}
+                  {/* while he types, or with a change not saved: his printed QR code would stop matching */}
+                  {(focused || changed) && <p className="mt-2 text-[12.5px] text-muted">{c.qrNote}</p>}
+                  {confirming && (
+                    <div role="alertdialog" aria-labelledby="link-warn-title" aria-describedby="link-warn-text" className="mt-4 rounded-[14px] bg-amber-500/10 px-4 py-4 ring-1 ring-amber-500/30">
+                      <p id="link-warn-title" className="text-sm font-bold">{c.warnTitle}</p>
+                      <p id="link-warn-text" className="mt-1 text-sm text-fg/80">
+                        {c.warn(`${PREFIX}${slug}`, `${PREFIX}${confirming}`)}
+                      </p>
+                      <div className="mt-4 flex flex-wrap gap-3">
+                        {/* PARITY: use <Button variant="ink"> */}
+                        <StatefulButton type="button" autoFocus state={saving.state} onClick={() => saveSlug(true)} className="h-10 rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover">{c.warnYes}</StatefulButton>
+                        {/* PARITY: use <Button variant="ghost"> */}
+                        <button type="button" onClick={() => setConfirming("")} className="h-10 rounded-full border border-dk-line bg-white px-5 text-[13px] font-semibold transition hover:bg-dk-soft">{c.cancel}</button>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
+                  )}
+                </>
+              )}
+            </section>
+            {/* a domain he owns, pointed at Bastah (Diwan's custom_domains switch hides it) */}
+            <CustomDomainCard lang={lang} />
+          </div>
 
           {/* the store's QR code: Diwan can switch the card off (platform setting store_qr). It is the saved link's code:
               a link typed but not saved yet is not his, so no code for it is offered to print */}

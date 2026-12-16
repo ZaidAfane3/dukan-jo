@@ -32,7 +32,7 @@ export function InvoiceLink({ settings, data, marks, store }: {
           </b>
           <small className="text-[12px] text-muted">{c.printHint}</small>
         </div>
-        <button type="button" onClick={() => window.print()} className="h-[42px] rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition hover:-translate-y-0.5 hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+        <button type="button" onClick={() => window.print()} className="h-[42px] rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition hover:-translate-y-0.5 hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           {c.print}
         </button>
       </div>
@@ -75,7 +75,7 @@ export function InvoiceGone({ why, store }: { why: GoneWhy; store?: { name: stri
                 href={store.contact}
                 rel="noopener noreferrer"
                 target={store.contact.startsWith("https:") ? "_blank" : undefined}
-                className="inline-flex h-[40px] items-center rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition hover:-translate-y-0.5 hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                className="inline-flex h-[40px] items-center rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition hover:-translate-y-0.5 hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span lang="ar">{c.contact.ar}</span>
                 <span className="mx-1.5 opacity-50">·</span>

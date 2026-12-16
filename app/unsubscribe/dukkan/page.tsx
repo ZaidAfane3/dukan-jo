@@ -5,13 +5,13 @@ import { marketingUnsubInfo, readUnsubText, unsubLinkLang } from "@/server/merch
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "دكان | رسائل دكان التسويقية",
-  description: "Pause or stop Dukkan's marketing emails.",
+  title: "بسطة | رسائل بسطة التسويقية",
+  description: "Pause or stop Bastah's marketing emails.",
   /* a page for one merchant's email, never for search engines */
   robots: { index: false, follow: false },
 };
 
-/* Where "Stop Dukkan's marketing emails" in a campaign Dukkan's team sent to merchants leads
+/* Where "Stop Bastah's marketing emails" in a campaign Bastah's team sent to merchants leads
    (server/merchantCampaigns.ts): /unsubscribe/dukkan?t=<link>. The link signs the account and the email's language, so
    the page opens in that language. Nothing changes until the account's email is typed and a button pressed, so a mail
    service that opens an email's links to check them never changes anyone's emails. */

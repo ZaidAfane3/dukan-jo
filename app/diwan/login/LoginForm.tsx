@@ -82,7 +82,7 @@ export function LoginForm() {
   const common = (r: Reply) => {
     if (r.status === 0 || r.status >= 500) return t("Diwan can't be reached right now. Try again in a moment.", "تعذر الوصول إلى الديوان الآن. حاول بعد قليل.");
     if (r.status === 429) return t("Too many tries. Wait 15 minutes and try again.", "محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجددًا.");
-    if (r.status === 403 && r.data?.result === "forbidden") return t("Open this page from Dukkan's own address.", "افتح هذه الصفحة من عنوان دكان نفسه.");
+    if (r.status === 403 && r.data?.result === "forbidden") return t("Open this page from Bastah's own address.", "افتح هذه الصفحة من عنوان بسطة نفسه.");
     return "";
   };
 
@@ -272,11 +272,11 @@ export function LoginForm() {
           <p className="mt-2 text-sm text-muted">{t("Diwan · Staff only", "للموظفين فقط")}</p>
         </div>
 
-        <div className="rounded-2xl bg-card p-6 shadow-[0_1px_2px_rgba(60,40,10,0.04),0_12px_32px_-16px_rgba(60,40,10,0.18)] ring-1 ring-fg/[0.08] sm:p-7">
+        <div className="rounded-2xl bg-card p-6 shadow-[0_1px_2px_rgb(var(--dark)/0.04),0_12px_32px_-16px_rgb(var(--dark)/0.18)] ring-1 ring-fg/[0.08] sm:p-7">
           <h1 className="text-xl font-bold tracking-tight">{title}</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-muted">{sub}</p>
 
-          {note && <p role="status" className="mt-5 rounded-xl bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-800">{note}</p>}
+          {note && <p role="status" className="mt-5 rounded-xl bg-success-tint px-3.5 py-2.5 text-sm text-success">{note}</p>}
 
           {step === "password" && (
             <form onSubmit={signIn} className="mt-6 space-y-5">

@@ -38,14 +38,14 @@ const W: Record<string, [en: string, ar: string]> = {
   "shop.payment": ["Marked a payment as received", "سجّل دفعة"],
   /* testing D-5: a recorded payment corrected (the values before are in the line's details) */
   "shop.payment_edit": ["Corrected a recorded payment", "صحّح دفعة مسجّلة"],
-  /* Dukkan's commission (a store's Diwan page): its own values, and the merchant's payment notices from his Wallet */
+  /* Bastah's commission (a store's Diwan page): its own values, and the merchant's payment notices from his Wallet */
   "shop.commission": ["Changed a store's commission", "غيّر عمولة متجر"],
   "shop.commission_confirm": ["Confirmed a commission payment", "أكّد دفعة عمولة"],
   "shop.commission_reject": ["Didn't accept a commission payment", "لم يقبل دفعة عمولة"],
   /* a merchant's objection to the commission: raised by him from his Wallet (no staff member), answered on his store's page */
   "shop.objection_raise": ["A merchant objected to the commission", "اعترض تاجر على العمولة"],
   "shop.objection_answer": ["Answered an objection to the commission", "ردّ على اعتراض على العمولة"],
-  /* no longer written (Dukkan has no plans or free trial since 2026-11-16); kept so older log lines still read in words */
+  /* no longer written (Bastah has no plans or free trial since 2026-11-16); kept so older log lines still read in words */
   "shop.plan": ["Changed a store's plan", "غيّر باقة متجر"],
   "shop.totp.off": ["Turned off a merchant's 2-step sign-in", "أوقف التحقق بخطوتين لتاجر"],
   /* "Show contacts" (security F08): a merchant's email and mobile shown, after the staff member's password */
@@ -64,9 +64,9 @@ const W: Record<string, [en: string, ar: string]> = {
   "tickets.canned.save": ["Saved the ready replies", "حفظ الردود الجاهزة"],
   "complaint.add": ["Added a store report", "أضاف بلاغًا عن متجر"],
   "complaint.update": ["Changed a store report", "عدّل بلاغًا عن متجر"],
-  /* written by Dukkan itself, not by staff: a store got more customer reports in an hour than are kept (app/api/store-reports) */
+  /* written by Bastah itself, not by staff: a store got more customer reports in an hour than are kept (app/api/store-reports) */
   "store_report.over_cap": ["Too many customer reports about this store in an hour: the ones after the first 30 were not kept", "بلاغات عملاء كثيرة عن هذا المتجر خلال ساعة: لم تُحفظ البلاغات بعد أول 30 بلاغًا"],
-  /* written by Dukkan itself too: a store took 1,000 orders in an hour, so customers were asked to try again shortly, and
+  /* written by Bastah itself too: a store took 1,000 orders in an hour, so customers were asked to try again shortly, and
      its merchant got a bell notice; at most once an hour per store (server/storeBusy.ts) */
   "store_order.over_cap": ["This store reached 1,000 orders in an hour: new customers were asked to try again shortly, and the merchant was told in their notifications", "وصل هذا المتجر إلى 1,000 طلب خلال ساعة: طُلب من العملاء الجدد المحاولة بعد قليل، وأُبلغ التاجر في إشعاراته"],
   "document.review": ["Reviewed a document", "راجع مستندًا"],
@@ -83,14 +83,14 @@ const W: Record<string, [en: string, ar: string]> = {
   "popup.delete": ["Deleted a pop-up", "حذف نافذة منبثقة"],
   /* a store's marketing campaign stopped while sending (Diwan > Campaigns) */
   "campaign.stop": ["Stopped a store's campaign", "أوقف حملة متجر"],
-  /* Dukkan's own campaigns to merchants (Diwan > Campaigns to merchants) */
+  /* Bastah's own campaigns to merchants (Diwan > Campaigns to merchants) */
   "merchant_campaign.create": ["Created a campaign to merchants", "أنشأ حملة للتجار"],
   "merchant_campaign.edit": ["Edited a campaign to merchants", "عدّل حملة للتجار"],
   "merchant_campaign.delete": ["Deleted a draft campaign to merchants", "حذف مسودة حملة للتجار"],
   "merchant_campaign.send": ["Sent a campaign to merchants", "أرسل حملة للتجار"],
   "merchant_campaign.stop": ["Stopped a campaign to merchants", "أوقف حملة للتجار"],
-  "merchant_campaign.unsub_text": ["Changed the message of the page that stops Dukkan's emails", "عدّل رسالة صفحة إيقاف رسائل دكان"],
-  "ship.order.mark":["Marked a Dukkan Ship order", "علّم طلب شحن دكان"],
+  "merchant_campaign.unsub_text": ["Changed the message of the page that stops Bastah's emails", "عدّل رسالة صفحة إيقاف رسائل بسطة"],
+  "ship.order.mark":["Marked a Bastah Ship order", "علّم طلب شحن بسطة"],
   "page.create": ["Created a page", "أنشأ صفحة"],
   "page.edit": ["Edited a page", "عدّل صفحة"],
   "page.status": ["Changed a page's status", "غيّر حالة صفحة"],
@@ -133,11 +133,11 @@ export const actionWords = (t: (en: string, ar: string) => string, action: strin
 };
 
 /* Each platform setting's name (the target of a "settings.change" line), in the same words as its card on Diwan's
-   Settings page (or its own page: Dukkan Ship). The keys no longer used stay here too, so their old lines still read
+   Settings page (or its own page: Bastah Ship). The keys no longer used stay here too, so their old lines still read
    (components/diwan/platformSettings.ts says why each went). */
 const SETTING: Record<string, [en: string, ar: string]> = {
   payment_methods: ["Payment methods", "طرق الدفع"],
-  dukkan_ship: ["Dukkan Ship", "شحن دكان"],
+  dukkan_ship: ["Bastah Ship", "شحن بسطة"],
   store_legal_templates: ["Store legal pages", "الصفحات القانونية للمتاجر"],
   support_contact: ["Support contact", "التواصل مع الدعم"],
   support_reply_hours: ["Support reply time", "مدة الرد على الدعم"],
@@ -151,7 +151,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   reports_features: ["Merchant reports", "تقارير التاجر"],
   order_archive: ["Order archive", "أرشيف الطلبات"],
   discount_features: ["Discounts", "الخصومات"],
-  commission: ["Dukkan's commission and cards", "عمولة دكان والبطاقات"],
+  commission: ["Bastah's commission and cards", "عمولة بسطة والبطاقات"],
   commission_payee: ["Where merchants pay the commission", "أين يدفع التجار العمولة"],
   commission_objection: ["Objections to the commission", "الاعتراض على العمولة"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
@@ -161,10 +161,14 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   product_alerts: ["Product alerts", "إشعارات المنتجات"],
   merchant_campaign_opens: ["Count email opens", "عدّ فتح الإيميلات"],
   setup_auto_open: ["Open stores after setup", "فتح المتجر بعد الإعداد"],
-  heard_about: ["“How did you hear about Dukkan?”", "«كيف سمعت عن دكان؟»"],
+  heard_about: ["“How did you hear about Bastah?”", "«كيف سمعت عن بسطة؟»"],
   two_step_phone: ["2-step codes by WhatsApp", "رمز التحقق بخطوتين عبر واتساب"],
   sms_daily_cap: ["WhatsApp messages a day", "رسائل واتساب في اليوم"],
   instagram_import: ["Import from Instagram", "الاستيراد من إنستغرام"],
+  custom_domains: ["Connect your own domain", "ربط نطاق خاص"],
+  store_english: ["English for stores", "اللغة الإنجليزية للمتاجر"],
+  product_colours: ["Product colours", "ألوان المنتجات"],
+  mega_menu: ["Mega menu and category links", "القائمة الكبيرة والروابط للتصنيفات"],
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],

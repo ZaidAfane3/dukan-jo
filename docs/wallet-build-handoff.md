@@ -1,4 +1,4 @@
-# Wallet + Dukkan commission: build handoff (WIP, 12 Dec 2026)
+# Wallet + Bastah commission: build handoff (WIP, 12 Dec 2026)
 
 Branch `build-wallet-2026-12-12` (off PR #41's branch). One WIP commit; not pushed, not merged.
 `npx tsc --noEmit -p .` passes. There is no lint script in package.json.
@@ -22,7 +22,7 @@ database (see "Not verified").
 - `components/Wallet.tsx` and `components/wallet.css`: the merchant Wallet page. It follows the mock-up
   `Downloads/Dukkan-QA/redesign/wip/payments.js`, with its words word for word.
   - Head, plus two round buttons: the card-progress ring and «!».
-  - Hero: the CSS brushed-metal Dukkan Card (the shine follows the cursor; the card never moves) and its caption.
+  - Hero: the CSS brushed-metal Bastah Card (the shine follows the cursor; the card never moves) and its caption.
   - «شهري / يومي» switch, plus a calendar button that opens a popover with two native date fields (see the TODO below).
   - Three figures and the commission strip: badge, amount, pay by, the late part, the «ادفع العمولة» button or the
     small stamp, the timing note, and «اعرض الطلبات».
@@ -77,13 +77,13 @@ database (see "Not verified").
   - `placeStoreOrder` keeps `commission_bp` and `commission_hours` from the effective settings, and removes CliQ
     from the allowed ways to pay when the store's CliQ is not open.
   - `sellPlatform(accountId?)` gates CliQ the same way, for the store save and for Diwan's "not ready" check.
-- `server/shipOrders.ts`: Dukkan Ship's mark also sets `delivered_at`.
+- `server/shipOrders.ts`: Bastah Ship's mark also sets `delivered_at`.
 - `server/publicStore.ts`: the public store page sends its ways to pay without CliQ when CliQ isn't open.
 - `app/api/store/route.ts`, `app/api/diwan/shops/[id]/route.ts`: pass the account id to `sellPlatform`.
 - `app/api/diwan/shops/[id]/payments/route.ts`: optional `purpose: "commission"` on "Mark a payment as received".
-- `app/diwan/(console)/shops/[id]/page.tsx`: the "This pays Dukkan's commission" checkbox in the payment form (off
+- `app/diwan/(console)/shops/[id]/page.tsx`: the "This pays Bastah's commission" checkbox in the payment form (off
   by default), and the `ShopCommission` section.
-- `app/diwan/(console)/settings/page.tsx`: the cards "Dukkan's commission and cards" and "Where merchants pay the
+- `app/diwan/(console)/settings/page.tsx`: the cards "Bastah's commission and cards" and "Where merchants pay the
   commission".
 - `app/diwan/(console)/payments/page.tsx`: `WaitingCommissionNotices` at the top.
 - `server/badges.ts`: Diwan's Payments red count also counts waiting notices.
@@ -123,8 +123,8 @@ database (see "Not verified").
     published`).
 - Settings (platform_settings; Diwan > Settings). All are **sample values**:
   - `commission` = `{ rateBp: 250 (2.5%), payHours: 72, graceDays: 7, silver: 20, gold: 75, black: 100 }`.
-  - `commission_payee` = `{ cliqAlias: "DUKKAN", cliqName: "DUKAN LLC", bank: { en: "Arab Bank", ar: "البنك العربي" },
-    accountName: "DUKAN LLC", iban: "JO00 0000 0000 0000 0000 0000 0000 00" }`.
+  - `commission_payee` = `{ cliqAlias: "BASTAH", cliqName: "BASTAH LLC", bank: { en: "Arab Bank", ar: "البنك العربي" },
+    accountName: "BASTAH LLC", iban: "JO00 0000 0000 0000 0000 0000 0000 00" }`.
 
 ## How CliQ gating and grandfathering work
 - `cliqOpen` = the store's card is ≥ Silver (delivered orders ≥ the effective `silver`) OR the store is in `cliq_kept`.

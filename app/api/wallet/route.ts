@@ -9,7 +9,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const real = (d: string) => DAY.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 
 /* The merchant's Wallet (components/Wallet.tsx): his sales for a period (?from=yyyy-mm-dd&to=yyyy-mm-dd, Jordan days,
-   at most a year and a few days; none: this month so far), Dukkan's commission he owes of all time, his Dukkan Card and
+   at most a year and a few days; none: this month so far), Bastah's commission he owes of all time, his Bastah Card and
    his ways to pay. Only the signed-in account's own store. */
 export const GET = documentsRoute(async (req, me) => {
   const q = req.nextUrl.searchParams;

@@ -9,7 +9,7 @@ import { jordanMobile } from "./phone";
 import { refreshProofs } from "./proofStatus";
 
 /* Proof for the merchant's own delivery partner (the setup's shipping step and the Delivery page). For a signed-in
-   merchant every file is sent to Dukkan's server as soon as it is picked (app/api/documents), lands in Diwan's Documents
+   merchant every file is sent to Bastah's server as soon as it is picked (app/api/documents), lands in Diwan's Documents
    queue for staff to check, and the list shows what the server holds, with the team's answer. Removing a file removes it
    from the server too. In the platform tour, or signed out, nothing is sent: the files stay in this browser, as before. */
 
@@ -69,7 +69,7 @@ export function approvedForPhone(f: ProofFile, phone?: string): boolean {
   if (!f.approvedPhone || !key(phone ?? "")) return true;
   return key(f.approvedPhone) === key(phone ?? "");
 }
-/** Whether the list has a proof that lets him save his own courier (owner decision 2026-12-04): one waiting for Dukkan's
+/** Whether the list has a proof that lets him save his own courier (owner decision 2026-12-04): one waiting for Bastah's
     review, one approved for this courier, or, in the tour or signed out, one picked in this browser (no check there). A
     rejected one, or one approved only for another courier, doesn't count: he sends a new one. As the server reads it
     before the store goes live the first time (sellWhy.ts proofSent). */
@@ -220,7 +220,7 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
         const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" });
         if (!r || r.status !== 200 || !r.data.document) {
           message = r ? refusal(r.status, r.data.result, s) : s.proofFailed;
-          /* a full list, too many tries or a full Dukkan won't change on the next file */
+          /* a full list, too many tries or a full Bastah won't change on the next file */
           if (r && (r.data.result === "too-many" || r.status === 429 || r.status === 503)) break;
           continue;
         }
@@ -245,7 +245,7 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     setError(message);
     if (!added.length) return;
     /* an Undo takes the files just added out again (from the server too), unless one of them is already gone. Until its
-       countdown ends they are held back; then they go to Dukkan (app/api/documents/send) */
+       countdown ends they are held back; then they go to Bastah (app/api/documents/send) */
     const sendIds = added.map(serverId).filter((x): x is string => !!x);
     const toastId = offerUndo({
       scope: "proofs",

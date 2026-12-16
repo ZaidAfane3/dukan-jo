@@ -11,7 +11,7 @@ const words = {
   ar: { owner: "متجرك غير منشور: هذه هي الصفحة التي يراها الزوار الآن.", back: "العودة إلى لوحة التحكم", signup: "افتح متجرك الآن" },
 };
 
-/* A wrench on a soft square, in Dukkan's colour: the page plainly says "under maintenance", whatever the store looks
+/* A wrench on a soft square, in Bastah's colour: the page plainly says "under maintenance", whatever the store looks
    like (its logo is never shown here). currentColor and a see-through fill, so it reads in light and dark. */
 function MaintenanceMark() {
   return (
@@ -24,9 +24,9 @@ function MaintenanceMark() {
   );
 }
 
-/** What visitors see while the store is not live: Dukkan's own "under maintenance" page, with a maintenance mark (never
+/** What visitors see while the store is not live: Bastah's own "under maintenance" page, with a maintenance mark (never
     the store's logo), "We'll be back soon", the merchant's message when he wrote one, and the store's name as plain
-    small text, in the visitor's language. Below it "Open your store now": to Dukkan's sign-up for visitors.
+    small text, in the visitor's language. Below it "Open your store now": to Bastah's sign-up for visitors.
     `owner`: he looks at it himself (app/store): a slim bar on top says this is what visitors see, with a way back to
     the dashboard, and `ownerAction` replaces the sign-up link (StoreStatus.tsx OpenStoreButton makes his store live). */
 export function MaintenancePage({ lang, name, message, owner = false, ownerAction }: { lang: Lang; name: string; message: string; owner?: boolean; ownerAction?: ReactNode }) {
@@ -51,7 +51,7 @@ export function MaintenancePage({ lang, name, message, owner = false, ownerActio
             ownerAction
           ) : (
             <div className="mt-8">
-              <a href="/signup" className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90">{w.signup}</a>
+              <a href="/signup" className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">{w.signup}</a>
             </div>
           )}
         </div>

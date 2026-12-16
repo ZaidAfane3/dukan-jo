@@ -14,19 +14,19 @@ import { usePageTitle } from "./pageTitle";
 
 const KEYS = { abandoned: "seen-reminders", repurchase: "seen-repurchase" };
 const field =
-  "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /* The mock-up's colours for this page (redesign/work-in-progress-dashboard-diwan.html :root): the line, the soft fill, the
    muted text and the brand's tints. Kept in one place so the shared espresso tokens can replace them in one go.
    PARITY: use the shared espresso colour tokens once build-shared lands. */
 const tone = {
-  line: "border-[#ebe4da]",
-  soft: "bg-[#f6f2ec]",
-  muted: "text-[#6e5f52]",
-  ink2: "text-[#34251a]",
+  line: "border-dk-line",
+  soft: "bg-dk-soft",
+  muted: "text-muted",
+  ink2: "text-dk-ink-2",
 };
 
-/* The page's icons, drawn like every Dukkan icon: a #1B120C outline over one pale #FBD9BF shape (the mock-up's two-tone
+/* The page's icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (the mock-up's two-tone
    icons, wip/marketing-pages-support.js P + TT). `tint` is that pale shape; an icon with none is a plain outline. */
 const ICONS = {
   /* the repurchase page's own menu icon (an alarm clock), shown in the heading's eyebrow */
@@ -46,8 +46,8 @@ const ICONS = {
 function Icon2({ name, size = 20 }: { name: keyof typeof ICONS; size?: number }) {
   const { tint, d } = ICONS[name];
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#1B120C" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-      {tint && <g fill="#FBD9BF" stroke="none">{tint}</g>}
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      {tint && <g fill="var(--icon-tint)" stroke="none">{tint}</g>}
       <path d={d} />
     </svg>
   );
@@ -79,10 +79,10 @@ const copy = {
     channels: ["Email", "SMS"],
     none: "No discount",
     emptyTitle: "No reminders yet",
-    emptyHint: "Create a reminder and Dukkan sends it by itself when a customer leaves a cart.",
+    emptyHint: "Create a reminder and Bastah sends it by itself when a customer leaves a cart.",
     /* nothing sends these reminders yet (abandoned carts have their own email reminder, sent by hand from the list) */
     soon: "Coming soon",
-    soonNote: "Automatic reminders are coming soon: Dukkan doesn't send them yet. Reminders you already made stay saved here.",
+    soonNote: "Automatic reminders are coming soon: Bastah doesn't send them yet. Reminders you already made stay saved here.",
     noMatch: "No reminders match your search",
     formTitle: "New reminder",
     name: "Reminder name",
@@ -122,9 +122,9 @@ const copy = {
     channels: ["البريد الإلكتروني", "رسالة نصية"],
     none: "بدون خصم",
     emptyTitle: "لا توجد تذكيرات بعد",
-    emptyHint: "أنشئ تذكيرًا وستُرسله دكان تلقائيًا عندما يترك العميل سلته.",
+    emptyHint: "أنشئ تذكيرًا وستُرسله بسطة تلقائيًا عندما يترك العميل سلته.",
     soon: "قريبًا",
-    soonNote: "التذكيرات التلقائية قريبًا: لا يُرسلها دكان بعد. التذكيرات التي أنشأتها تبقى محفوظة هنا.",
+    soonNote: "التذكيرات التلقائية قريبًا: لا تُرسلها بسطة بعد. التذكيرات التي أنشأتها تبقى محفوظة هنا.",
     noMatch: "لا توجد تذكيرات مطابقة لبحثك",
     formTitle: "تذكير جديد",
     name: "اسم التذكير",
@@ -158,16 +158,16 @@ const repurchase = {
     title: "Repurchase reminders",
     h1: ["Repurchase ", "reminders"],
     cols: ["Reminder name", "Send after delivery", "Channel", "Discount", "Actions"],
-    emptyHint: "Create a reminder and Dukkan sends it by itself to customers some time after their order is delivered.",
-    soonNote: "Repurchase reminders are coming soon: Dukkan doesn't send them yet. Reminders you already made stay saved here.",
+    emptyHint: "Create a reminder and Bastah sends it by itself to customers some time after their order is delivered.",
+    soonNote: "Repurchase reminders are coming soon: Bastah doesn't send them yet. Reminders you already made stay saved here.",
     after: "Send after the order was delivered by",
   },
   ar: {
     title: "تذكيرات إعادة الشراء",
     h1: ["تذكيرات ", "إعادة الشراء"],
     cols: ["اسم التذكير", "الإرسال بعد التسليم", "قناة الإرسال", "الخصم", "إجراءات"],
-    emptyHint: "أنشئ تذكيرًا وستُرسله دكان تلقائيًا للعملاء بعد فترة من تسليم طلبهم.",
-    soonNote: "تذكيرات إعادة الشراء قريبًا: لا يُرسلها دكان بعد. التذكيرات التي أنشأتها تبقى محفوظة هنا.",
+    emptyHint: "أنشئ تذكيرًا وستُرسله بسطة تلقائيًا للعملاء بعد فترة من تسليم طلبهم.",
+    soonNote: "تذكيرات إعادة الشراء قريبًا: لا تُرسلها بسطة بعد. التذكيرات التي أنشأتها تبقى محفوظة هنا.",
     after: "أرسل بعد تسليم الطلب بمدة",
   },
 };
@@ -277,7 +277,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     if (confirm !== null) askNoRef.current?.focus({ preventScroll: true });
   }, [confirm]);
 
-  /* The flash: a fade from a light orange back to nothing, played on the row itself (no CSS file needed). A new row is
+  /* The flash: a fade from a light brand purple back to nothing, played on the row itself (no CSS file needed). A new row is
      also scrolled into the middle of the screen. Skipped when the device asks for less motion. */
   useEffect(() => {
     if (!flash) return;
@@ -285,7 +285,8 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     if (!row) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!calm && row.animate) {
-      const lit = "color-mix(in srgb, #e67726 13%, transparent)";
+      /* the brand fill (globals.css --brand, Lavender), read here because the keyframes take a whole colour */
+      const lit = `color-mix(in srgb, rgb(${getComputedStyle(row).getPropertyValue("--brand").trim()}) 13%, transparent)`;
       row.animate([{ backgroundColor: lit, offset: 0 }, { backgroundColor: lit, offset: 0.45 }, { backgroundColor: "transparent", offset: 1 }], { duration: 2400, easing: "cubic-bezier(.22,1,.36,1)" });
     }
   }, [flash]);
@@ -341,9 +342,9 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
      "Coming soon" mark wherever the mock-up has it (the heading and the empty list), and the form never opens. The ones a
      merchant already saved stay as they are, and he can still pause or delete them. */
   const newButton = (
-    <button type="button" disabled title={c.soon} className="inline-flex shrink-0 cursor-not-allowed items-center gap-2 whitespace-nowrap rounded-full bg-[#1b120c]/[0.08] px-4 py-[9px] text-[13px] font-semibold text-[#6e5f52]">
+    <button type="button" disabled title={c.soon} className="inline-flex shrink-0 cursor-not-allowed items-center gap-2 whitespace-nowrap rounded-full bg-fg/[0.08] px-4 py-[9px] text-[13px] font-semibold text-muted">
       + {c.newReminder}
-      <span className="rounded-full bg-[#fdebdc] px-2 py-0.5 text-[11px] font-bold text-[#8f4512]">{c.soon}</span>
+      <span className="rounded-full bg-dk-tint px-2 py-0.5 text-[11px] font-bold text-dk-brand-ink">{c.soon}</span>
     </button>
   );
 
@@ -368,7 +369,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
         {/* The heading sits on the page, above the card: the eyebrow with the page's menu icon, the title with its last
             words in the accent colour, the line under it, and the "New reminder" button on the other side.
             PARITY: use PageHead */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           <Icon2 name={kind === "repurchase" ? "alarm" : "link"} size={15} />
           {c.eyebrow}
         </span>
@@ -376,7 +377,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
           <div>
             <h1 className="text-[32px] font-bold leading-[1.2]">
               {c.h1[0]}
-              <span className={`text-[#e67726] ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),var(--font-sans)]" : "italic [font-family:var(--font-lp-calli),Georgia,serif]"}`}>{c.h1[1]}</span>
+              <span className={`text-primary ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),var(--font-sans)]" : "italic [font-family:var(--font-lp-calli),Georgia,serif]"}`}>{c.h1[1]}</span>
             </h1>
             <p className={`mt-1.5 max-w-[620px] ${tone.muted}`}>{c.emptyHint}</p>
           </div>
@@ -399,7 +400,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
               onChange={(e) => setQuery(e.target.value)}
               placeholder={c.searchPh}
               aria-label={c.searchPh}
-              className={`h-11 w-full rounded-xl border ${tone.line} bg-card pe-3 ps-[42px] text-[13.5px] outline-none transition placeholder:text-[#6e5f52]/80 focus:border-[#e67726] focus:shadow-[0_0_0_3px_#e6772633]`}
+              className="h-11 w-full rounded-xl border border-control bg-card pe-3 ps-[42px] text-[13.5px] outline-none transition placeholder:text-muted/80 focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--primary)/.2)]"
             />
           </label>
 
@@ -421,12 +422,12 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                 </thead>
                 <tbody ref={tbodyRef} className="[&>tr:last-child>td]:border-b-0">
                   {shown.map((r) => (
-                    <tr key={r.id} data-rem={r.id} className="transition-colors duration-200 hover:bg-[#f6f2ec]">
+                    <tr key={r.id} data-rem={r.id} className="transition-colors duration-200 hover:bg-dk-soft">
                       <td className={td}>
                         <div className={`flex flex-wrap items-center gap-2.5 ${fade(r.active)}`}>
                           <b className="text-[13.5px] font-semibold">{r.name}</b>
                           {/* the state as a solid badge beside the name: green when on, grey when paused */}
-                          <span className={`whitespace-nowrap rounded-[7px] px-[9px] py-0.5 text-xs font-semibold leading-[18px] ${r.active ? "bg-[#7FD99A] text-[#0B3B1B]" : "bg-[#E3DED7] text-[#3D342C]"}`}>{r.active ? c.on : c.off}</span>
+                          <span className={`whitespace-nowrap rounded-[7px] px-[9px] py-0.5 text-xs font-semibold leading-[18px] ${r.active ? "bg-success-fill text-fg" : "bg-silver text-dk-ink-2"}`}>{r.active ? c.on : c.off}</span>
                         </div>
                       </td>
                       <td className={td}>
@@ -444,7 +445,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                       <td className={td}>
                         <span className={fade(r.active)}>
                           {r.discount ? (
-                            <span dir="ltr" className="inline-block rounded-full bg-[#fdebdc] px-2.5 py-[3px] text-xs font-bold text-[#8f4512]">{r.discount}%</span>
+                            <span dir="ltr" className="inline-block rounded-full bg-dk-tint px-2.5 py-[3px] text-xs font-bold text-dk-brand-ink">{r.discount}%</span>
                           ) : (
                             <span className={`text-[12.5px] ${tone.muted}`}>{c.none}</span>
                           )}
@@ -455,12 +456,12 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                           <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
                             <span>{c.deleteAsk}</span>
                             <button type="button" onClick={() => remove(r)} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
-                            <button type="button" ref={askNoRef} onClick={() => setConfirm(null)} className={`h-8 rounded-full border ${tone.line} px-3 text-xs font-semibold text-[#1b120c]`}>{c.cancel}</button>
+                            <button type="button" ref={askNoRef} onClick={() => setConfirm(null)} className={`h-8 rounded-full border ${tone.line} px-3 text-xs font-semibold text-fg`}>{c.cancel}</button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
                             {/* a round orange-outlined pause/turn-on button with its glyph, and a round trash button */}
-                            <button type="button" onClick={() => toggle(r)} className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e67726]/55 px-3 text-[12.5px] font-semibold text-[#c4621c] transition duration-200 hover:bg-[#e67726] hover:text-white active:scale-[.96]">
+                            <button type="button" onClick={() => toggle(r)} className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/55 px-3 text-[12.5px] font-semibold text-primary transition duration-200 hover:bg-ink hover:text-onink active:scale-[.96]">
                               <Glyph d={r.active ? GLYPH.pause : GLYPH.play} size={14} width={2} />
                               {r.active ? c.pause : c.resume}
                             </button>

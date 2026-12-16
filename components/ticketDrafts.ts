@@ -7,7 +7,7 @@ import { ACCOUNT_LIMITS, TICKET_PICTURES } from "./safeAccount";
    ("dukkan-ticket-drafts:<email>", like serverSync.ts keeps "dukkan-outbox:<email>") and only this account's key is
    ever read. Signed in, they stay in this browser (localStorage) until he sends or deletes them; signed out or in the
    tour, only for this tab (sessionStorage; in the tour that is the tour's own copy, see demoSandbox.ts). They are not
-   sent to Dukkan: the "dukkan-" keys are never part of the store's saved data.
+   sent to Bastah: the "dukkan-" keys are never part of the store's saved data.
 
    Two kinds: one he saved ("Save as draft"), and one kept by itself while he types (auto), so a closed tab, a crash or
    a page left without asking never loses his words. An auto draft shows as "Unsaved draft" until he saves, sends or

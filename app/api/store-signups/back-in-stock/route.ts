@@ -5,9 +5,9 @@ import { merchantRoute } from "@/server/tickets";
 export const dynamic = "force-dynamic";
 
 /* The merchant's two actions on one product's back-in-stock waiting list, by product and size only: he never sees who
-   is on it (server/storeSignups.ts). Body { product: <id>, size?: "<size as listed>" }. From Dukkan's own pages only
-   (merchantRoute); a store Dukkan suspended changes and sends nothing (423 "suspended"), like its saves.
-     POST    "Tell them it's back": Dukkan emails those waiting (up to 100 a press) that it can be bought again.
+   is on it (server/storeSignups.ts). Body { product: <id>, size?: "<size as listed>" }. From Bastah's own pages only
+   (merchantRoute); a store Bastah suspended changes and sends nothing (423 "suspended"), like its saves.
+     POST    "Tell them it's back": Bastah emails those waiting (up to 100 a press) that it can be bought again.
              200 { result: "ok", sent, left, stub? }, 202 { result: "sending", left } (the email service gave no clear
              answer, or nobody waits but some are in such a batch: finished by the sweep in a few minutes), 400 "invalid",
              404 "none" (gone, or nobody waiting),

@@ -53,7 +53,7 @@ export function FilterBar({
                 <path d="M3 5h18M6 12h12M10 19h4" />
               </svg>
               {t("Filters", "التصفية")}
-              {count > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-bold tabular-nums text-white">{count}</span>}
+              {count > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 text-[11px] font-bold tabular-nums text-onink">{count}</span>}
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`}>
                 <path d="m6 9 6 6 6-6" />
               </svg>

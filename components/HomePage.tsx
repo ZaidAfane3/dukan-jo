@@ -9,7 +9,7 @@ import { Hero } from "@/components/Hero";
 import { Experience, Faq, Features, FinalCta, Footer, Industries, Payments, Reveals, Themes, Trust } from "@/components/Sections";
 import "@/components/home.css";
 
-/* Dukkan's landing page, at / in Arabic and at /en in English (app/page.tsx, app/en/page.tsx): the redesign approved on
+/* Bastah's landing page, at / in Arabic and at /en in English (app/page.tsx, app/en/page.tsx): the redesign approved on
    6 Dec 2026, drawn by the site's own components (Nav, Hero, Sections) with their words in components/siteContent.ts
    and their styles in components/home.css, every rule of which stays inside .lp so the rest of the app looks as
    before. Both addresses carry the same page; /en opens in English whatever language the visitor chose before

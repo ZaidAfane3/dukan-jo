@@ -13,7 +13,7 @@ import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefr
 
 /* A merchant's store at its address, for its visitors (app/[slug]/page.tsx). Everything shown comes from what the server
    sent; the visitor's own browser storage is never read or written for it (see storefront/visitorStore.ts), so a visitor
-   who has a Dukkan store of their own sees this store only. Only the visitor's basket is kept there, per store
+   who has a Bastah store of their own sees this store only. Only the visitor's basket is kept there, per store
    (storefront/visitorBasket.ts). A product, page or category open has its own address (?p=<id>, ?page=<id>,
    ?category=<name>, see StorefrontTheme).
    The language is the visitor's own choice. */
@@ -24,7 +24,7 @@ import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefr
    product from the start. `phone`: the server guessed a phone from the browser's name, so the first drawing is the
    phone layout (it follows the real width once the page's code runs). `lang`: the language the server drew it in. */
 function OpenStore({ store, view, phone, lang }: { store: PublicStoreOpen; view?: FirstView; phone?: boolean; lang?: "en" | "ar" }) {
-  /* Dukkan's own settings (the delivery line of the perks): the starting values on the server and the browser's first
+  /* Bastah's own settings (the delivery line of the perks): the starting values on the server and the browser's first
      drawing, then the newest ones */
   const platform = usePublicSettings();
   const config = useMemo(() => visitorDesign(store.design, store.template, store.pages, store.setup.shipping?.mode, platform), [store, platform]);
@@ -68,7 +68,7 @@ function OpenStore({ store, view, phone, lang }: { store: PublicStoreOpen; view?
         {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
             (StorefrontTheme STORE_COLUMN) */}
         <div className="min-h-screen bg-white">
-          <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} />
+          <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} onlyArabic={!!store.arabicOnly} />
         </div>
       </VisitorRefreshContext.Provider>
     </VisitorStoreContext.Provider>
@@ -76,7 +76,13 @@ function OpenStore({ store, view, phone, lang }: { store: PublicStoreOpen; view?
 }
 
 export function PublicStore({ store, view, phone, lang: firstLang }: { store: Store; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar" }) {
-  const { lang } = usePrefs();
+  const { lang, setLang } = usePrefs();
+  /* a store in Arabic only (its English off: components/storeEnglish.ts) puts the page itself in Arabic too (its language
+     and direction), quietly: the visitor's own choice of language is kept for the rest of the site */
+  const arabicOnly = store.status === "open" && !!store.arabicOnly;
+  useEffect(() => {
+    if (arabicOnly && lang !== "ar") setLang("ar", { quiet: true });
+  }, [arabicOnly, lang, setLang]);
   if (store.status === "unavailable") return <Notice kind="unavailable" lang={lang} />;
   if (store.status === "soon") return <Notice kind="soon" name={store.name} lang={lang} />;
   if (store.status === "paused") {

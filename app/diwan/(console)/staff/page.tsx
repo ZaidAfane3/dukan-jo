@@ -11,7 +11,7 @@ import { Accent, Badge, Btn, SaveBtn, card, cardHov, field, Loaded, PageHead, se
 import { useSaveState } from "@/components/StatefulButton";
 import { StaffSkeleton } from "@/components/diwan/skeletons";
 
-/* Dukkan's staff: who they are, whether they can sign in and whether their email is confirmed (a sign-in on a browser not
+/* Bastah's staff: who they are, whether they can sign in and whether their email is confirmed (a sign-in on a browser not
    remembered yet asks for a code sent to it; "Sign out my other browsers" ends their sessions and makes all but this one ask again). Every staff member is an owner and may do everything (Diwan has no roles). They add staff with a
    temporary password, take access away (which signs them out everywhere) or reset a forgotten password, and change their
    own email. Diwan always keeps one staff member who can sign in; the server refuses anything that would leave none. */
@@ -99,7 +99,7 @@ export default function StaffPage() {
         }
         actions={<Btn onClick={() => setAdding((v) => !v)}>{adding ? t("Close", "إغلاق") : `+ ${t("Add member", "عضو جديد")}`}</Btn>}
       />
-      {msg && <p role="status" className={`mb-4 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-500/15 text-emerald-800" : "bg-red-500/15 text-red-700"}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`mb-4 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-success-tint text-success" : "bg-red-500/15 text-red-700"}`}>{msg.text}</p>}
       {adding && (
         <AddForm
           why={why}

@@ -10,10 +10,10 @@ export const dynamic = "force-dynamic";
    background with the file's bytes as the body. Answers { result: "ok", id, url, bytes }, and the page saves the url
    ("/media/<id>") in place of the picture (components/media.ts). Sending the same bytes again gives the same file.
 
-   Refused like saving the store (app/api/store): 401 signed out, 403 "forbidden" (not from Dukkan's own pages),
+   Refused like saving the store (app/api/store): 401 signed out, 403 "forbidden" (not from Bastah's own pages),
    423 "suspended", 409 "other-account" (the page names another account than the session's, server/auth.ts
    otherAccount). Also 400 "invalid" (not a picture or video this kind takes, read from its bytes), 413 "too-big" (over the file's limit), 409 "full" (the
-   store's space for files, or what it may send in a day, is used up), 503 "space" (Dukkan as a whole has no room left
+   store's space for files, or what it may send in a day, is used up), 503 "space" (Bastah as a whole has no room left
    for now, server/media.ts storageFull: the page tries again later) and 429 "slow-down". */
 
 /** Reads the body, stopping as soon as it is longer than max (a missing or false Content-Length can't get past it) */

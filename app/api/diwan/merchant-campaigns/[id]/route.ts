@@ -4,7 +4,7 @@ import { audit, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/* One of Dukkan's campaigns to merchants (server/merchantCampaigns.ts):
+/* One of Bastah's campaigns to merchants (server/merchantCampaigns.ts):
      GET     the campaign, its texts and numbers
      PUT     saves a draft's texts and audience (one that started can't change: 409 "not-draft")
      DELETE  deletes a draft (one that started stays, with its numbers) */

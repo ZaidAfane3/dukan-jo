@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
    The cart sends it a few seconds after each change, only once a valid email or mobile is typed at checkout. Every
    price is worked out again from the store's own products.
 
-   Limits: Dukkan's own pages only (the same origin check as the other public routes), a small body, a ceiling per
+   Limits: Bastah's own pages only (the same origin check as the other public routes), a small body, a ceiling per
    visitor, and per store from every visitor together (only saves that went through count, as store orders).
    Answers: 200 "ok" (with `lines` for a link), 400 "invalid", 404 "none", 409 "closed", 403 "forbidden",
    413 "too-big", 429 "slow-down". */

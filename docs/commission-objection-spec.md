@@ -17,7 +17,7 @@ and the button becomes «تابع اعتراضك» / "Follow your objection" (op
 
 ## Step 1: «راجع الحساب» / "Check the math" (the data first)
 One wide pop-up. Title «قبل أن تعترض، هذا كل ما حسبناه» / "Before you object, here is everything we counted".
-- Left/top: an **audit tape** printed by the same Dukkan printer (it feeds out line by line when the pop-up opens, ~40 ms
+- Left/top: an **audit tape** printed by the same Bastah printer (it feeds out line by line when the pop-up opens, ~40 ms
   per line, quicker when many): one line per delivered order behind the commission, each line showing the math in full:
   `#1003 · 13 Dec · 120.000 × 2.5% = 3.000` (products after discount, without delivery; the order's own saved rate).
   Lines already paid carry a small green «مدفوعة» tick; due lines an orange dot; late ones red.
@@ -48,8 +48,8 @@ Four statements, each with the owner-picked **Liquid Glass checkbox** (Downloads
 the mock-up: wip/glass-checkbox.js); all four must be ticked:
 1. «راجعت الطلبات والأرقام أعلاه» / "I checked the orders and numbers above".
 2. «أفهم أن الطلبات التي لا أعترض عليها تبقى مستحقة في موعدها» / "I understand the orders I don't object to stay due on time".
-3. «أفهم أن مهلة الدفع للطلبات المعترض عليها تتوقف حتى يردّ فريق دكان، وتعود إذا رُفض الاعتراض» / "I understand the time to pay
-   the disputed orders stops until Dukkan's team answers, and starts again if the objection is turned down".
+3. «أفهم أن مهلة الدفع للطلبات المعترض عليها تتوقف حتى يردّ فريق بسطة، وتعود إذا رُفض الاعتراض» / "I understand the time to pay
+   the disputed orders stops until Bastah's team answers, and starts again if the objection is turned down".
 4. «أؤكد أن ما أرسلته صحيح، وأن الاعتراض غير الصحيح قد يؤثّر على بطاقتي» / "I confirm what I sent is true, and that a false
    objection may affect my card".
 Then the raise control: a **hold-to-raise** button «اضغط مطولًا لرفع الاعتراض» / "Hold to raise the objection": holding
@@ -59,14 +59,14 @@ Keyboard: Enter/Space hold works too; reduced motion: a normal button with a con
 ## Step 4: the case stub («اعتراض #12»)
 The tape tears off (a zig-zag tear) into a **ticket stub**: case number «#12», date, orders and amount disputed, and a
 3-step status track: «استلمنا اعتراضك» / "We got your objection" → «قيد المراجعة» / "Under review" → «الرد» / "Answer".
-Line under it: «يردّ فريق دكان عادةً خلال 3 أيام عمل. ستصلك النتيجة في الإشعارات وهنا.» / "Dukkan's team usually answers within
+Line under it: «يردّ فريق بسطة عادةً خلال 3 أيام عمل. ستصلك النتيجة في الإشعارات وهنا.» / "Bastah's team usually answers within
 3 working days. You'll get the result in your notifications and here." (3 = a Diwan setting, sample value.)
 Close shrinks back into the strip, which now shows the amber pill.
 
 ## Diwan side (staff)
 - Diwan > Payments: a card «اعتراضات على العمولة» / "Commission objections" listing open ones (store, #, orders, amount,
   age), like the waiting payment notices; red count in the menu like other queues.
-- The store's page, Commission section: the objection with **side by side per order**: «حساب دكان» / "Dukkan's count" vs
+- The store's page, Commission section: the objection with **side by side per order**: «حساب بسطة» / "Bastah's count" vs
   «ما يقوله التاجر» / "What the merchant says" (reason, his amount), the note and proof. Per flagged order staff choose:
   «إلغاء العمولة» / "Waive the commission", «تصحيح المبلغ» / "Correct the amount" (number), or «تبقى كما هي» / "Keep as it is".
   Then «أرسل الرد» / "Send the answer" with an optional/required note (required if anything is kept), and the staff

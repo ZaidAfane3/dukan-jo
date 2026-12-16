@@ -4,7 +4,7 @@ import { SITE_HOST } from "./siteAddress";
 /* The rules of a marketing campaign (Marketing > Campaigns), shared by the page (components/Campaigns.tsx) and the server
    (server/campaigns.ts), so what the form accepts is exactly what the server keeps.
 
-   A campaign is one message the merchant writes once and Dukkan sends to his own store's customers:
+   A campaign is one message the merchant writes once and Bastah sends to his own store's customers:
    - "email": a subject, an optional heading inside the email, the message, and an optional button to a page of his store;
    - "mobile": a short plain-text message (SMS or WhatsApp) with an optional link written at its end. There is no SMS or
      WhatsApp provider yet: such a campaign can be written, counted and saved as a draft, never sent (MOBILE_SENDING).
@@ -73,11 +73,11 @@ export function cleanContent(v: Record<string, unknown>): CampaignContent {
   };
 }
 
-/** The store's own address on Dukkan, where a campaign's button or link may go */
+/** The store's own address on Bastah, where a campaign's button or link may go */
 export const storeHome = (slug: string) => `https://${SITE_HOST}/${slug}`;
 
-/** The button's address when it is one of the store's own pages on Dukkan (https, Dukkan's address, the store's link
-    name first), else null. Only these: an email sent in Dukkan's name never sends its readers to another site. */
+/** The button's address when it is one of the store's own pages on Bastah (https, Bastah's address, the store's link
+    name first), else null. Only these: an email sent in Bastah's name never sends its readers to another site. */
 export function campaignLink(url: string, slug: string): string | null {
   if (!url || !slug) return null;
   try {

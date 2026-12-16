@@ -7,7 +7,7 @@ import { storageFull } from "./media";
 import { stripMetadata } from "./mediaBytes";
 
 /* Tickets, bug reports and ideas: what the merchant routes (app/api/tickets) and Diwan's routes (app/api/diwan/tickets,
-   app/api/diwan/feedback) share. A ticket's number is Dukkan-wide (the ticket_number sequence). Pictures are kept as
+   app/api/diwan/feedback) share. A ticket's number is Bastah-wide (the ticket_number sequence). Pictures are kept as
    data URLs until file storage exists, and are only ever served back through a route that checks who is asking. */
 
 export type DbStatus = "new" | "open" | "waiting_merchant" | "waiting_dukkan" | "resolved" | "closed";
@@ -15,7 +15,7 @@ export const STATUSES: DbStatus[] = ["new", "open", "waiting_merchant", "waiting
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export const KINDS = ["support", "bug", "idea"] as const;
 
-/** What the merchant sees: open (Dukkan is on it), reply (Dukkan waits for him), solved, closed */
+/** What the merchant sees: open (Bastah is on it), reply (Bastah waits for him), solved, closed */
 export type MerchantStatus = "open" | "reply" | "solved" | "closed";
 export const merchantStatus = (s: string): MerchantStatus =>
   s === "waiting_merchant" ? "reply" : s === "resolved" ? "solved" : s === "closed" ? "closed" : "open";
@@ -117,7 +117,7 @@ const PICTURE_HEADERS = {
   "Cache-Control": PICTURE_CACHE,
   "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; sandbox",
-  /* only Dukkan's own pages may show it (an <img> on another site gets nothing) */
+  /* only Bastah's own pages may show it (an <img> on another site gets nothing) */
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
@@ -183,7 +183,7 @@ export async function inTransaction<T>(fn: (client: { query: (sql: string, param
 
 export type Merchant = { id: string; email: string; name: string };
 
-/** Wraps a merchant route: signed in, and (for changes) from Dukkan's own pages. Database errors become a 503. */
+/** Wraps a merchant route: signed in, and (for changes) from Bastah's own pages. Database errors become a 503. */
 export function merchantRoute(fn: (req: NextRequest, me: Merchant, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>

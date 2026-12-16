@@ -4,12 +4,12 @@ import { marketingUnsubscribe } from "@/server/merchantCampaigns";
 
 export const dynamic = "force-dynamic";
 
-/* Pausing, stopping or turning on again Dukkan's marketing emails to a merchant, without a session
+/* Pausing, stopping or turning on again Bastah's marketing emails to a merchant, without a session
    (server/merchantCampaigns.ts), from the /unsubscribe/dukkan page:
      POST /api/public/dukkan-unsubscribe { t, email, action: "pause" | "off", reason? }   pause 30 days / stop them
      POST /api/public/dukkan-unsubscribe { t, email, action: "on" }                        turn them on again
    Never one click (owner decision 2026-11-24): the merchant types his account's email, and only when it is the address
-   of the account the signed link was made for does anything change. From Dukkan's own pages only. Answers 200 "ok",
+   of the account the signed link was made for does anything change. From Bastah's own pages only. Answers 200 "ok",
    400 "invalid", 404 "none" (not a real link), 403 "forbidden", 409 "mismatch" (another address; the answer never
    says which one is right), 429 "slow-down". */
 const MAX_BODY = 1_000;

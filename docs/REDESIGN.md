@@ -1,4 +1,4 @@
-# Redesign: the new Dukkan look
+# Redesign: the new Bastah look
 
 Reference: the proposed preview at https://dukkan-preview.pages.dev/en/ (Arabic: https://dukkan-preview.pages.dev/).
 It is a static Astro mock-up. We rebuild its **style** inside our Next.js app, with live data and working pages. We do not copy its HTML. We take only the look and apply it to every page.
@@ -24,18 +24,18 @@ The site's colours are the Espresso palette (app/globals.css), not the preview's
 ## Patterns to reuse on every page
 
 1. **Header:** white and sticky with a hairline bottom border. Logo on the start side. Menus with a mega dropdown (an icon, a title and a one-line description). On the end side: language switch (globe icon), "Log in", and "Start free" in orange.
-2. **Hero:** a centred eyebrow pill, a very large display heading with one orange italic-serif word, a muted subtitle (max ~560px), two text-link CTAs, and a trust line with a shield icon. Below it a product shot: a browser frame around the **real** dashboard, a phone with the **real** store, and 1-2 floating cards that move in with the spring easing ("Paid with CliQ", "Dukkan Ship").
+2. **Hero:** a centred eyebrow pill, a very large display heading with one orange italic-serif word, a muted subtitle (max ~560px), two text-link CTAs, and a trust line with a shield icon. Below it a product shot: a browser frame around the **real** dashboard, a phone with the **real** store, and 1-2 floating cards that move in with the spring easing ("Paid with CliQ", "Bastah Ship").
 3. **Logo strip:** payment methods in grey (Visa, Apple Pay, CliQ, cash on delivery).
 4. **Bento grid:** soft-grey cards with a 28px radius, an icon tile, a title, two lines of text and a "More on … →" link. One card is black ("Design") and one is orange ("Payments"). Big cards hold a live mini screenshot.
 5. **Split sections:** on a soft-grey band, alternating sides. Eyebrow, big heading, a check-list, and an "Explore … →" link. On the other side, an illustration card: a phone mock-up with a floating card, or an order timeline card (Confirmed, Preparing, Shipped, Delivered with orange checks).
 6. **Dark section:** `#0e0e0c` with a faint repeating icon-grid pattern and white text. Theme cards carry a dark glass label at the bottom (name, one line, arrow).
 7. **FAQ, final CTA and footer:** the footer is dark with the same pattern and 4 columns (Solutions, Industries, Resources, Your account).
-8. **Dark mode:** removed (owner, 13 Dec 2026): Dukkan is always light. Earlier plan: the preview has none, but ours stays. The same tokens map to dark values: page `#0e0e0c`, cards `#181816`, lines `#2b2b28`, the same orange.
+8. **Dark mode:** removed (owner, 13 Dec 2026): Bastah is always light. Earlier plan: the preview has none, but ours stays. The same tokens map to dark values: page `#0e0e0c`, cards `#181816`, lines `#2b2b28`, the same orange.
 
 ## The prompt (paste to the agent building it)
 
 ```
-Redesign Dukkan in the style of https://dukkan-preview.pages.dev/en/ (and its Arabic version at /). Open both and study
+Redesign Bastah in the style of https://dukkan-preview.pages.dev/en/ (and its Arabic version at /). Open both and study
 them first: screenshot them at 1440px and 390px wide. That site is a static mock-up. Do NOT copy its HTML, its Astro
 code, its text or its numbers. Rebuild its LOOK inside our Next.js app, on our real data and working pages, and carry
 the same style to every page it doesn't show.

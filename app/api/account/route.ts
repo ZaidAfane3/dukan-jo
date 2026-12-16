@@ -72,7 +72,7 @@ export const PUT = guarded(async (req: NextRequest) => {
   }
 
   const newEmail = cur.rows[0].email_hash !== emailKey(email);
-  /* a new email waits for its code while Dukkan can send one (on the dev server the code is in its console); without
+  /* a new email waits for its code while Bastah can send one (on the dev server the code is in its console); without
      email it takes effect at once, since nothing could confirm it */
   const byCode = newEmail && (emailOn() || process.env.NODE_ENV === "development");
   if (newEmail && (await emailTaken(email, a.id))) return answer({ result: "taken" }, 409);

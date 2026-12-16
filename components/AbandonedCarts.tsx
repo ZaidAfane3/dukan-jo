@@ -258,7 +258,7 @@ function Ico({ d, size = 18, fill }: { d: string; size?: number; fill?: string }
     </svg>
   );
 }
-/** A two-tone icon (the icon rule: the line in the text's colour, one cream-orange shape `tint` under it) */
+/** A two-tone icon (the icon rule: the line in the text's colour, one Lavender tint shape `tint` under it) */
 function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: number; fill?: string }) {
   return (
     <svg className="cz-tt" viewBox="0 0 24 24" width={size} height={size} aria-hidden focusable="false">
@@ -303,7 +303,7 @@ export function AbandonedCarts() {
   const [flash, setFlash] = useState<string | null>(null);
   /* after a reminder the card and the road change in place, without drawing themselves again */
   const [still, setStill] = useState(false);
-  /* a signed-in merchant's store (not the tour): its real carts, from Dukkan's server (null: not read yet, or failed) */
+  /* a signed-in merchant's store (not the tour): its real carts, from Bastah's server (null: not read yet, or failed) */
   const [live, setLive] = useState(false);
   const [carts, setCarts] = useState<Cart[] | null>(null);
   const [stats, setStats] = useState<Stats>(NO_STATS);
@@ -485,7 +485,7 @@ export function AbandonedCarts() {
   };
 
   /* One cart's reminder. The tour acts it out on its samples (nothing is sent). A real cart is reminded by email through
-     Dukkan's server, which holds every limit (server/storeCarts.ts); the toast says sent only when an email really went
+     Bastah's server, which holds every limit (server/storeCarts.ts); the toast says sent only when an email really went
      out. WhatsApp is not built: a cart with only a mobile shows it as coming soon. */
   const remind = async (c: Cart) => {
     if (!canRemind) return;

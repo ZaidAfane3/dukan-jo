@@ -5,7 +5,7 @@ import { audit, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/* The page a merchant reaches from "Stop Dukkan's marketing emails" (app/unsubscribe/dukkan), as Diwan sees it
+/* The page a merchant reaches from "Stop Bastah's marketing emails" (app/unsubscribe/dukkan), as Diwan sees it
    (server/merchantCampaigns.ts):
      GET  its message in both languages (and the defaults), and how many merchants have these emails stopped or paused
           now, with counts per reason they gave (never who)

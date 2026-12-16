@@ -17,10 +17,12 @@ import { MaintenancePage } from "@/components/MaintenancePage";
 import { OpenStoreButton } from "@/components/StoreStatus";
 import { StoreOpenedGreeting } from "@/components/StoreOpenedPopup";
 import { demoActive } from "@/components/demoSandbox";
+import { usePublicSettings } from "@/components/platformPublic";
+import { storeArabicOnly } from "@/components/storeEnglish";
 
 const banner = {
-  en: { title: "Your store is under construction", body: "All you have to do is finish the launch steps today to start your journey with Dukkan.", button: "Finish the launch steps", preview: "Preview" },
-  ar: { title: "متجرك حاليًا قيد الإنشاء", body: "كل ما عليك هو إتمام خطوات التدشين اليوم لبدء رحلتك في التجارة مع دكان.", button: "استكمل خطوات التدشين", preview: "معاينة" },
+  en: { title: "Your store is under construction", body: "All you have to do is finish the launch steps today to start your journey with Bastah.", button: "Finish the launch steps", preview: "Preview" },
+  ar: { title: "متجرك حاليًا قيد الإنشاء", body: "كل ما عليك هو إتمام خطوات التدشين اليوم لبدء رحلتك في التجارة مع بسطة.", button: "استكمل خطوات التدشين", preview: "معاينة" },
 };
 
 /* The merchant's store as visitors see it: his saved design with the products he has added. Like the public store, the
@@ -45,6 +47,10 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
   const [paused, setPaused] = useState<string | null>(null);
   /* he opened his store here («افتح متجرك الآن»): the congratulations, if it is the first time (StoreOpenedPopup.tsx) */
   const [opened, setOpened] = useState(false);
+  /* his own store with English off (Diwan's store_english on): Arabic only, as his customers see it; never the sample
+     designs (original, starter, demo), which follow the page's language */
+  const englishFeature = usePublicSettings().store_english.on;
+  const arabicOnly = !demo && storeArabicOnly(config, englishFeature);
   /* the starter template came from the server and differs from this browser's copy: a store without a design of its
      own (and the template preview) is drawn again with it (storage.ts TEMPLATE_EVENT) */
   const [templateRev, setTemplateRev] = useState(0);
@@ -122,7 +128,7 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
   if (!ready) return <StoreSkeleton />;
 
   if (paused !== null) {
-    /* the visitors' page as they see it (no logo: Dukkan's maintenance mark), with his bar on top and "Open your store
+    /* the visitors' page as they see it (no logo: Bastah's maintenance mark), with his bar on top and "Open your store
        now", which makes it live by the profile menu switch's rules and then shows his store here */
     return <MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message={paused} owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setPaused(null); setOpened(true); }} />} />;
   }
@@ -160,7 +166,8 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
         {showcase ? (
           <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
-          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} />
+          /* his store in Arabic only (English off) shows here as his customers see it (components/storeEnglish.ts) */
+          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} />
         )}
       </div>
     </div>

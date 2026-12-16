@@ -201,7 +201,7 @@ export function UndoToast() {
   if (!mounted) return null;
 
   return createPortal(
-    /* above the page, its bar and side menu, and above every pop-up, dialog and drawer (Dukkan's pop-ups are z-[100],
+    /* above the page, its bar and side menu, and above every pop-up, dialog and drawer (Bastah's pop-ups are z-[100],
        a theme's preview z-[110]): what he just did can be undone even when one opens during the countdown (it moves off
        their buttons, see above). Only the other-tab screen (z-[200]), which stops this tab, covers it. Centred on a
        phone, at the start on a wide screen. */

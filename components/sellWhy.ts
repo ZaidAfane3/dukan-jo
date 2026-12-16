@@ -3,7 +3,7 @@ import { readyToSell, SETUP_STEPS, SHIP_STEP, shipStepProved, type SellNeed } fr
 
 /* Why exactly a store can't go live (or would stop selling), beyond safeOrder readyToSell's three codes, so the merchant
    is told what is missing for HIS store, not a list of everything that could be: which setup steps are left, and for
-   delivery whether it is the choice itself or his own courier's proof (none sent, waiting for Dukkan's review, not
+   delivery whether it is the choice itself or his own courier's proof (none sent, waiting for Bastah's review, not
    accepted, or approved for another courier). Worked out the same way on the server (app/api/store PUT "not-ready"
    answers it as `why`) and on the pages (ReadyToSell.tsx useSellReady), and said by ReadyToSell.tsx sellLines. */
 
@@ -29,7 +29,7 @@ const phoneKey = (p: string | null | undefined) => (p ? jordanMobile(p) || p.rep
 const approvedFor = (d: ProofLike, phone: string | null | undefined) =>
   d.status === "approved" && (d.approvedPhone == null || (!!phoneKey(d.approvedPhone) && phoneKey(d.approvedPhone) === phoneKey(phone)));
 
-/** Where his proofs stand for the courier with this phone: approved for it first, then one waiting for Dukkan's review,
+/** Where his proofs stand for the courier with this phone: approved for it first, then one waiting for Bastah's review,
     then one not accepted, then one approved only for another courier; "none" when he has none */
 export function proofStateOf(docs: readonly ProofLike[], phone: string | null | undefined): ProofState {
   if (docs.some((d) => approvedFor(d, phone))) return "approved";
@@ -39,7 +39,7 @@ export function proofStateOf(docs: readonly ProofLike[], phone: string | null | 
   return "none";
 }
 
-/** Whether his own courier (the one with this phone) has a proof sent: one waiting for Dukkan's review, or one approved
+/** Whether his own courier (the one with this phone) has a proof sent: one waiting for Bastah's review, or one approved
     for it. Without one the setup's shipping step is not finished (safeOrder readyToSell `courierProof`, owner decision
     2026-12-04); a rejected proof, or one approved only for another courier, doesn't count. */
 export const proofSent = (docs: readonly ProofLike[], phone: string | null | undefined): boolean => {

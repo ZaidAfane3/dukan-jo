@@ -4,7 +4,7 @@ import { setCatalog } from "./themes";
 import { signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
 
-/* Keeps the theme store's list from Dukkan's server (/api/themes/catalog) for the merchant pages: the theme store, My
+/* Keeps the theme store's list from Bastah's server (/api/themes/catalog) for the merchant pages: the theme store, My
    themes, the designer and the store preview. A copy is kept in this browser so the pages can show it at once; it is
    brought up to date when a page that shows themes opens and when the tab comes back into view, at most once a minute,
    so a merchant moving between pages (without reloading) sees the prices and featured themes staff set in Diwan.
@@ -26,7 +26,7 @@ function fromCache() {
   }
 }
 
-/* The route gives the list only to a signed-in merchant or to Dukkan's staff, and answers anyone else 401. A visitor who
+/* The route gives the list only to a signed-in merchant or to Bastah's staff, and answers anyone else 401. A visitor who
    is not signed in (a theme's preview, the shop preview, the platform tour) is not asked for it, so his console has no
    refused request in it; his pages show the themes written in the code, as they did after the 401. */
 function mayAsk(): boolean {

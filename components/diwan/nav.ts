@@ -18,7 +18,7 @@ export const DIWAN_NAV: NavItem[] = [
   { href: "/diwan", en: "Overview", ar: "نظرة عامة", perm: "shops.read", group: null, icon: "grid" },
   { href: "/diwan/shops", en: "Stores", ar: "المتاجر", perm: "shops.read", group: "stores", badge: "shops", icon: "store" },
   { href: "/diwan/payments", en: "Payments", ar: "المدفوعات", perm: "billing", group: "stores", badge: "payments", icon: "card" },
-  { href: "/diwan/ship", en: "Dukkan Ship", ar: "شحن دكان", perm: "settings", group: "stores", badge: "ship", icon: "truck" },
+  { href: "/diwan/ship", en: "Bastah Ship", ar: "شحن بسطة", perm: "settings", group: "stores", badge: "ship", icon: "truck" },
   /* the marketing campaigns stores send to their customers: what went out, and a stop for one still sending */
   { href: "/diwan/campaigns", en: "Store campaigns", ar: "حملات المتاجر", perm: "shops.read", group: "stores", icon: "mega" },
   { href: "/diwan/funnel", en: "Onboarding funnel", ar: "مراحل البدء", perm: "shops.read", group: "stores", icon: "funnel" },
@@ -28,13 +28,13 @@ export const DIWAN_NAV: NavItem[] = [
   /* no red count in the menu here (the mock-up, html:1181): bug reports and ideas are read when there is time, not
      waited on like a ticket. The server still counts them (BADGE_TABS) for anything else that asks. */
   { href: "/diwan/feedback", en: "Bugs and ideas", ar: "الأخطاء والأفكار", perm: "tickets", group: "support", icon: "bug" },
-  /* marketing: what Dukkan's team sends to merchants' dashboards */
+  /* marketing: what Bastah's team sends to merchants' dashboards */
   { href: "/diwan/announcements", en: "Announcements", ar: "الإعلانات", perm: "announce", group: "merchants", icon: "mega" },
   { href: "/diwan/popups", en: "Pop-ups", ar: "النوافذ المنبثقة", perm: "announce", group: "merchants", icon: "grid" },
   { href: "/diwan/pages", en: "Pages", ar: "الصفحات", perm: "announce", group: "merchants", icon: "pages" },
-  /* Dukkan's own email campaigns to merchants (server/merchantCampaigns.ts): counts only, never their addresses */
+  /* Bastah's own email campaigns to merchants (server/merchantCampaigns.ts): counts only, never their addresses */
   { href: "/diwan/merchant-campaigns", en: "Campaigns to merchants", ar: "حملات للتجار", perm: "announce", group: "merchants", icon: "mega" },
-  /* the theme store: Dukkan's themes and the outside developers' work */
+  /* the theme store: Bastah's themes and the outside developers' work */
   { href: "/diwan/themes", en: "Themes", ar: "الثيمات", perm: "marketplace", group: "themes", icon: "palette" },
   { href: "/diwan/marketplace", en: "Developers", ar: "المطورون", perm: "marketplace", group: "themes", icon: "code" },
   { href: "/diwan/staff", en: "Staff", ar: "الفريق", perm: "staff", group: "admin", icon: "users" },
@@ -53,7 +53,7 @@ export const NAV_GROUPS: Record<NavGroup, { en: string; ar: string }> = {
   logs: { en: "Logs", ar: "السجلات" },
 };
 
-/** Pages for Dukkan's staff, not for a merchant: Diwan itself, the starter template designer (/design?template=1) and a
+/** Pages for Bastah's staff, not for a merchant: Diwan itself, the starter template designer (/design?template=1) and a
     Diwan theme's designer (/design?catalog=<id>). The
     merchant's boot work (the tour, his account's storage and sync, the founders' gift) stays off them. */
 export function isStaffPage(path: string, search: string): boolean {

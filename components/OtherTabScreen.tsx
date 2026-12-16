@@ -8,15 +8,15 @@ import { usePrefs } from "./Prefs";
 
 const words = {
   en: {
-    title: "Dukkan is open in another tab",
-    body: "You can use Dukkan in one tab at a time, so your changes are never lost.",
+    title: "Bastah is open in another tab",
+    body: "You can use Bastah in one tab at a time, so your changes are never lost.",
     use: "Use here",
     taking: "Opening here…",
     close: "Or close this tab.",
   },
   ar: {
-    title: "دكان مفتوح في تبويب آخر",
-    body: "يمكنك استخدام دكان في تبويب واحد فقط في كل مرة، حتى لا تضيع تعديلاتك أبدًا.",
+    title: "بسطة مفتوحة في تبويب آخر",
+    body: "يمكنك استخدام بسطة في تبويب واحد فقط في كل مرة، حتى لا تضيع تعديلاتك أبدًا.",
     use: "استخدمه هنا",
     taking: "جارٍ الفتح هنا…",
     close: "أو أغلق هذا التبويب.",

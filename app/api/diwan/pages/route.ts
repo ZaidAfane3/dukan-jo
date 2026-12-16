@@ -9,7 +9,7 @@ import { onceByKey } from "@/server/onceKey";
 
 export const dynamic = "force-dynamic";
 
-/* Dukkan's pages for merchants (components/dukkanPages.tsx), run from Diwan's marketing pages */
+/* Bastah's pages for merchants (components/dukkanPages.tsx), run from Diwan's marketing pages */
 
 const MAX = 120_000;
 

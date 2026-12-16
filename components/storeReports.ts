@@ -1,4 +1,4 @@
-/* Reports about a store ("Report this store" in a store's footer, and the ones Dukkan's team adds in Diwan). The
+/* Reports about a store ("Report this store" in a store's footer, and the ones Bastah's team adds in Diwan). The
    rules and the words shared by the form (storefront/ReportStore.tsx), the server (app/api/store-reports) and Diwan.
    No React here, so the server can import it. */
 
@@ -12,7 +12,7 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 export const REPORT_LIMITS = { min: 10, body: 1000, contact: 120 };
 
 /** The reporter's contact as kept: "" when left empty, an email (as the checkout takes one) or a Jordan mobile (in its
-    saved form, +9627XXXXXXXX); null for anything else, so Dukkan's team is never left with a way to reach him that
+    saved form, +9627XXXXXXXX); null for anything else, so Bastah's team is never left with a way to reach him that
     cannot work. The form and the server check it the same way. */
 export function reportContact(v: unknown): string | null {
   const t = typeof v === "string" ? v.trim() : "";

@@ -51,7 +51,7 @@ function amountOf(raw: string): number | null {
 const plain = (s: string) => latin(s);
 
 /** The price the caption gives, when it gives one clearly: every amount written as a price is the same one. Two
-    different ones ("was 20 JD, now 15 JD"), none, or one Dukkan does not accept: null, and the product waits for his price. */
+    different ones ("was 20 JD, now 15 JD"), none, or one Bastah does not accept: null, and the product waits for his price. */
 export function captionPrice(caption: string): number | null {
   const text = plain(caption);
   const found = new Set<number>();

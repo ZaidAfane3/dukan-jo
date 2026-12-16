@@ -4,7 +4,7 @@ import { PICTURE_WIDTHS } from "./pictureSizes";
    pixels wide) for a box a third of that, and on a slow connection the cover came last. So a picture is offered in a
    few fixed widths (srcset), and the browser takes the smallest one that is still sharp for the box (`sizes`) and its
    screen:
-   - Dukkan's own pictures (the demo stores' photos, the theme screenshots): their WebP copies, made ahead of time by
+   - Bastah's own pictures (the demo stores' photos, the theme screenshots): their WebP copies, made ahead of time by
      scripts/picture-sizes.mjs and listed in pictureSizes.ts. The picture's own address stays as it is (src), so saved
      designs and old browsers keep working.
    - A merchant's stored picture (/media/<id>): ?w=<width>, made once by the server and kept (server/mediaSizes.ts).

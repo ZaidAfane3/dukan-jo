@@ -4,12 +4,12 @@
 
    Two kinds, as in the mock-up:
    - TwoTone: wherever an icon stands beside words (a button, a row, a heading). The icon rule (owner, 9 Dec): an espresso
-     outline #1B120C at 1.5 over one pale-orange shape #FBD9BF, with nothing behind it (no tile).
+     outline (--icon-line, Dark) at 1.5 over one pale shape (--icon-tint, Lavender tint), with nothing behind it (no tile).
    - Glyph: one colour, for the small round buttons (rename, preview, close) and on dark or orange surfaces (the picture's
      dark «معاينة» label, the orange «مميّز» pill), where a pale shape would not show. */
 
-const LINE = "#1B120C";
-const TINT = "#FBD9BF";
+const LINE = "var(--icon-line)";
+const TINT = "var(--icon-tint)";
 
 export const KL = {
   eye: ["M2 12C3.0523 7.3229 7.206 4 12 4C16.794 4 20.9477 7.3229 22 12C20.9477 16.6771 16.794 20 12 20C7.206 20 3.0523 16.6771 2 12ZM15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z"],

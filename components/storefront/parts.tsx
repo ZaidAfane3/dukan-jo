@@ -56,7 +56,7 @@ export const copy = {
       { t: "Secure payment", d: "Cards, CliQ or cash" },
       { t: "Easy returns", d: "Within 7 days" },
     ],
-    made: "Made with Dukkan",
+    made: "Made with Bastah",
     licenses: "Store licenses",
     certificate: { commercial: "Commercial registration no.", license: "Trade license no.", other: "Registration no." },
     rights: "All rights reserved",
@@ -91,7 +91,7 @@ export const copy = {
       { t: "دفع آمن", d: "بطاقة أو كليك أو نقدًا" },
       { t: "إرجاع سهل", d: "خلال 7 أيام" },
     ],
-    made: "صُنع بواسطة دكان",
+    made: "صُنع بواسطة بسطة",
     licenses: "رُخَص المتجر",
     certificate: { commercial: "سجل تجاري رقم", license: "رخصة مهن رقم", other: "رقم التسجيل" },
     rights: "جميع الحقوق محفوظة",
@@ -110,7 +110,7 @@ export const currency = (lang: Lang) => (lang === "ar" ? "د.أ" : "JOD");
 export const money = (n: number) => moneyText(n);
 /** The language the prices are shown in: the page's language, or the one the merchant chose for his prices */
 export const priceLang = (mode: "auto" | "ar" | "en" | undefined, lang: Lang): Lang => (mode === "ar" ? "ar" : mode === "en" ? "en" : lang);
-/** An amount for prices in `lang`. The digits are the Latin ones in both languages, as on every page of Dukkan (the
+/** An amount for prices in `lang`. The digits are the Latin ones in both languages, as on every page of Bastah (the
     merchant's pages too), so prices, counts, order numbers and quantities never mix two sets of digits; only the
     currency's word follows the language (currency()). */
 export const moneyIn = (n: number, _lang: Lang) => money(n);
@@ -174,7 +174,7 @@ export function picStyle(p?: { x: number; y: number; zoom: number }): React.CSSP
 }
 
 /** Readable text color on top of the brand color. */
-/* A background the merchant chose: one color ("#e67726"), or a gradient from one color to another ("linear-gradient(135deg, #a, #b)") */
+/* A background the merchant chose: one color ("#ae72ff"), or a gradient from one color to another ("linear-gradient(135deg, #a, #b)") */
 export const isGradient = (v?: string) => !!v && v.trim().startsWith("linear-gradient");
 /** The colors of a gradient (or the one color), so text on it can be made readable */
 export const fillColors = (v: string): string[] => (isGradient(v) ? v.match(/#[0-9a-f]{6}/gi) ?? [] : [v]);
@@ -197,13 +197,13 @@ function lightness(hex: string): number | null {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/* White or dark text, whichever reads better on the color (mid greens and oranges get dark text). The dark is Dukkan's
-   espresso #1b120c (it was a teal-black); 0.0569 is its lightness + 0.05, so the two contrasts compared are the real ones.
-   On the orange store color #e67726 espresso reads at about 6.2:1, white at 3:1. */
+/* White or dark text, whichever reads better on the color (mid greens and oranges get dark text). The dark is Bastah's
+   Dark #1f0433 (it was espresso #1b120c, before that a teal-black); 0.0562 is its lightness + 0.05, so the two contrasts
+   compared are the real ones. On the Lavender store color #ae72ff Dark reads at about 5.9:1, white at 3.2:1. */
 export function onColor(hex: string): string {
   const lum = lightness(hex);
   if (lum === null) return "#ffffff";
-  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.0569 ? "#ffffff" : "#1b120c";
+  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.0562 ? "#ffffff" : "#1f0433";
 }
 
 /** A color used for words (a sale price, a small label) that stays readable on the page: a color too close to the background

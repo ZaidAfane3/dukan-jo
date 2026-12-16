@@ -14,9 +14,9 @@ import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
 import MediaTakedown from "@/components/diwan/MediaTakedown";
 
-/* Platform settings (owners): the ways to pay, how merchants reach Dukkan support, the policy templates (the text of every automated policy; locked: see LegalTemplates), the info pages editor's switches and the
+/* Platform settings (owners): the ways to pay, how merchants reach Bastah support, the policy templates (the text of every automated policy; locked: see LegalTemplates), the info pages editor's switches and the
    starter template (edited in the store designer). Each setting has its own form and its own Save, checked again by the
-   server, and every save is written to the activity log with what it was before. Dukkan Ship has its own page
+   server, and every save is written to the activity log with what it was before. Bastah Ship has its own page
    (/diwan/ship); the free themes and the search engine defaults are set in the code (components/platformDefaults.ts).
    The merchant pages and the stores read them (components/platformPublic.ts; the server re-checks prices and ways to pay),
    so a save here reaches them: open pages pick it up within a minute or when their tab comes back into view. */
@@ -34,7 +34,7 @@ export default function SettingsPage() {
   const s = useApi<Data>("/api/diwan/settings");
   return (
     <div>
-      <PageHead title={t("Platform settings", "إعدادات المنصة")} sub={t("What every store on Dukkan starts with and can choose from.", "ما تبدأ به كل المتاجر في دكان وما تستطيع الاختيار منه.")} />
+      <PageHead title={t("Platform settings", "إعدادات المنصة")} sub={t("What every store on Bastah starts with and can choose from.", "ما تبدأ به كل المتاجر في بسطة وما تستطيع الاختيار منه.")} />
       <Loaded s={s} skeleton={<SettingsSkeleton />}>
         {(d) => (
           <div className="grid items-start gap-6 xl:grid-cols-2">
@@ -60,11 +60,15 @@ export default function SettingsPage() {
               <TwoStepPhone e={d.settings.two_step_phone} />
               <SmsDailyCap e={d.settings.sms_daily_cap} />
               <InstagramImport e={d.settings.instagram_import} />
+              <CustomDomains e={d.settings.custom_domains} />
+              <StoreEnglish e={d.settings.store_english} />
+              <ProductColours e={d.settings.product_colours} />
+              <MegaMenuSetting e={d.settings.mega_menu} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
             </div>
-            {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
+            {/* Bastah's commission and the Bastah Card, and where merchants pay it (their Wallet's pay slip); a store can
                 have its own commission values on its page */}
             <Commission e={d.settings.commission} />
             <Payee e={d.settings.commission_payee} />
@@ -180,13 +184,13 @@ function Section({ title, sub, info, state, button, onSave, children }: {
 
 /* what a note could say, in each language */
 const NOTE_EXAMPLES: Partial<Record<PayMethod, Bi>> = {
-  cliq: { en: "e.g. CliQ alias: dukkan", ar: "مثال: اسم كليك: dukkan" },
+  cliq: { en: "e.g. CliQ alias: bastah", ar: "مثال: اسم كليك: bastah" },
   cod: { en: "e.g. Cash or card to the courier", ar: "مثال: نقدًا أو بالبطاقة للمندوب" },
 };
 
 const PAY_NAMES = { cod: ["Cash on delivery", "الدفع عند الاستلام"], cliq: ["CliQ", "كليك"], card: ["Card", "البطاقة"] } as const;
 
-/* How each way to pay is shown: its logo (cash has none, so a drawn note), and where Dukkan offers it. A store's checkout
+/* How each way to pay is shown: its logo (cash has none, so a drawn note), and where Bastah offers it. A store's checkout
    (components/storefront/Cart.tsx) offers cash, CliQ and card; buying a theme (components/ThemeStore.tsx) offers card
    and CliQ. */
 const PAY_LOOK: Record<PayMethod, { store: boolean; themes: boolean }> = {
@@ -248,7 +252,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
                 <PayLogo method={m} className="h-11 w-16 rounded-xl" dim={!on} />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{name}</p>
-                  <p className={`text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
+                  <p className={`text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
                 </div>
                 {/* a switch, read by screen readers as one */}
                 <button
@@ -257,7 +261,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
                   aria-checked={on}
                   aria-label={name}
                   onClick={() => set(m, { on: !on })}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
                 >
                   <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
                 </button>
@@ -331,7 +335,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
   );
 }
 
-/* Dukkan support's phone, WhatsApp and email: the one copy the suspended-store page and the website's contact lines show
+/* Bastah support's phone, WhatsApp and email: the one copy the suspended-store page and the website's contact lines show
    (they read it from /api/platform/settings on each visit). An empty field hides that way everywhere; the preview below
    is what a suspended merchant sees with what is typed now. */
 function Support({ e }: { e: Entry<"support_contact"> }) {
@@ -351,7 +355,7 @@ function Support({ e }: { e: Entry<"support_contact"> }) {
   return (
     <Section
       title={t("Support contact", "التواصل مع الدعم")}
-      sub={t("How merchants reach Dukkan's team: on the suspended-store page and in the website's contact lines. Leave one empty to hide it.", "كيف يصل التجار إلى فريق دكان: في صفحة المتجر الموقوف وفي بيانات التواصل على الموقع. اترك أيًّا منها فارغًا لإخفائه.")}
+      sub={t("How merchants reach Bastah's team: on the suspended-store page and in the website's contact lines. Leave one empty to hide it.", "كيف يصل التجار إلى فريق بسطة: في صفحة المتجر الموقوف وفي بيانات التواصل على الموقع. اترك أيًّا منها فارغًا لإخفائه.")}
       info={s.info}
       state={s.state}
       button={s.button}
@@ -386,14 +390,14 @@ function Support({ e }: { e: Entry<"support_contact"> }) {
             {shown.mailto && <span className={`${chip} ring-1 ring-fg/15`} dir="ltr">{shown.email}</span>}
           </div>
         ) : (
-          <p className="mt-1 text-sm">{t("No way to reach support: only “To sort this out, contact Dukkan's support team.”", "لا توجد طريقة للتواصل مع الدعم: تظهر فقط عبارة «لحلّ الأمر تواصل مع فريق دعم دكان.»")}</p>
+          <p className="mt-1 text-sm">{t("No way to reach support: only “To sort this out, contact Bastah's support team.”", "لا توجد طريقة للتواصل مع الدعم: تظهر فقط عبارة «لحلّ الأمر تواصل مع فريق دعم بسطة.»")}</p>
         )}
       </div>
     </Section>
   );
 }
 
-/* How soon Dukkan's support usually answers a ticket, in hours: the merchant Support page says "We usually reply within N
+/* How soon Bastah's support usually answers a ticket, in hours: the merchant Support page says "We usually reply within N
    hours." (components/platformPublic.ts replyWithin, previewed here with the same words). The server refuses anything
    but a whole number from 1 to 168. */
 function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
@@ -408,7 +412,7 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
   return (
     <Section
       title={t("Support reply time", "مدة الرد على الدعم")}
-      sub={t("How soon Dukkan's team usually answers a ticket. Merchants see it at the top of their Support page.", "المدة التي يرد خلالها فريق دكان عادةً على التذكرة. يراها التاجر أعلى صفحة الدعم.")}
+      sub={t("How soon Bastah's team usually answers a ticket. Merchants see it at the top of their Support page.", "المدة التي يرد خلالها فريق بسطة عادةً على التذكرة. يراها التاجر أعلى صفحة الدعم.")}
       info={s.info}
       state={s.state}
       button={s.button}
@@ -476,7 +480,7 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
               aria-checked={s.value[r.k]}
               aria-label={r.name}
               onClick={() => s.setValue({ ...s.value, [r.k]: !s.value[r.k] })}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${s.value[r.k] ? "bg-primary" : "bg-fg/20"}`}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${s.value[r.k] ? "bg-ink" : "bg-fg/20"}`}
             >
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${s.value[r.k] ? "start-[1.375rem]" : "start-0.5"}`} />
             </button>
@@ -509,7 +513,7 @@ function OrderArchive({ e }: { e: Entry<"order_archive"> }) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold">{t("The archive", "الأرشيف")}</p>
-          <p className={`text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+          <p className={`text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
         </div>
         {/* PARITY: use <GlassSwitch> (the shared glass switch, build-shared branch) */}
         <button
@@ -518,7 +522,7 @@ function OrderArchive({ e }: { e: Entry<"order_archive"> }) {
           aria-checked={on}
           aria-label={t("The archive", "الأرشيف")}
           onClick={() => s.setValue({ ...s.value, on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
@@ -596,7 +600,7 @@ function InvoiceEmails({ e }: { e: Entry<"invoice_emails"> }) {
           aria-checked={v.on}
           aria-label={name}
           onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
@@ -683,7 +687,7 @@ function TwoStepPhone({ e }: { e: Entry<"two_step_phone"> }) {
   );
 }
 
-/* The most WhatsApp messages Dukkan sends in a day, all stores and accounts together (server/whatsapp.ts counts every
+/* The most WhatsApp messages Bastah sends in a day, all stores and accounts together (server/whatsapp.ts counts every
    one), so nobody can spend the WhatsApp credit by asking for code after code. Its setting keeps its first key,
    sms_daily_cap. Past it, a 2-step code goes to the account's email
    instead (server/twoStep.ts). A sample number, not decided. */
@@ -700,8 +704,8 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
     <Section
       title={t("WhatsApp messages a day", "رسائل واتساب في اليوم")}
       sub={t(
-        "The most WhatsApp messages Dukkan sends in a day, for all stores together, so nobody can run up the WhatsApp bill by asking for code after code. Past it, no WhatsApp message goes out that day: a 2-step code goes to the merchant's email instead.",
-        "أكثر عدد من رسائل واتساب يرسله دكان في اليوم لكل المتاجر معًا، حتى لا يستطيع أحد رفع تكلفة واتساب بطلب رمز بعد رمز. بعده لا تُرسل أي رسالة واتساب في ذلك اليوم: يصل رمز التحقق بخطوتين إلى البريد الإلكتروني للتاجر بدلها.",
+        "The most WhatsApp messages Bastah sends in a day, for all stores together, so nobody can run up the WhatsApp bill by asking for code after code. Past it, no WhatsApp message goes out that day: a 2-step code goes to the merchant's email instead.",
+        "أكثر عدد من رسائل واتساب ترسله بسطة في اليوم لكل المتاجر معًا، حتى لا يستطيع أحد رفع تكلفة واتساب بطلب رمز بعد رمز. بعده لا تُرسل أي رسالة واتساب في ذلك اليوم: يصل رمز التحقق بخطوتين إلى البريد الإلكتروني للتاجر بدلها.",
       )}
       info={s.info}
       state={s.state}
@@ -764,7 +768,7 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
           aria-checked={v.on}
           aria-label={name}
           onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
@@ -792,8 +796,82 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
   );
 }
 
+/* The Store link page's «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026; components/CustomDomainCard.tsx):
+   on or off for every store (off: the card is gone and app/api/shop/domain refuses every call; domains already connected
+   keep their rows). On as a sample, not decided. Serving a store at its domain needs the server's own setup
+   (docs/ON-LAUNCH.md "Custom domains"). */
+function CustomDomains({ e }: { e: Entry<"custom_domains"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="custom_domains"
+      e={e}
+      name={t("Connect your own domain", "ربط نطاق خاص")}
+      sub={t(
+        "On: merchants can connect a domain they already own (like example.com, which opens at www.example.com too, or a sub-name like shop.example.com) from their Store link page, with DNS records that Bastah checks (an A record for the domain itself, a CNAME for www or the sub-name). Off: the card is hidden and nothing can be connected or checked. A domain only opens a store once the server's custom domain setup is done.",
+        "عند التفعيل: يستطيع التاجر ربط نطاق يملكه (مثل example.com، ويفتح على www.example.com أيضًا، أو اسم فرعي مثل shop.example.com) من صفحة رابط المتجر، بسجلات DNS تتحقق منها بسطة (سجل A للنطاق نفسه، وسجل CNAME لـ www أو للاسم الفرعي). عند الإيقاف: تختفي البطاقة ولا يمكن ربط أي نطاق أو التحقق منه. لا يفتح النطاق المتجر إلا بعد إكمال إعداد النطاقات الخاصة على الخادم.",
+      )}
+    />
+  );
+}
+
+/* A store's «اللغة الإنجليزية» / "English" switch (owner, 16 Dec 2026; components/storeEnglish.ts): on, a store is Arabic
+   only until its merchant turns English on in the designer (then the language button shows); off, the switch is hidden and
+   every store is in both languages, as before. The store's page, its checkout and its emails follow it on the server
+   (app/[slug], server/storeEnglish.ts). */
+function StoreEnglish({ e }: { e: Entry<"store_english"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="store_english"
+      e={e}
+      name={t("English for stores", "اللغة الإنجليزية للمتاجر")}
+      sub={t(
+        "On: every store is in Arabic only until its merchant turns on English in the designer (Store identity). Then a language button shows on his store, and he is told to write the English texts himself. Off: the switch is hidden and every store shows in both languages, in the visitor's language, as before.",
+        "عند التفعيل: يكون كل متجر بالعربية فقط حتى يفعّل التاجر «اللغة الإنجليزية» من المصمم (هوية المتجر)، فيظهر زر اللغة في متجره ويُنبَّه إلى أن يكتب النصوص الإنجليزية بنفسه. عند الإيقاف: يختفي هذا الخيار ويظهر كل متجر باللغتين بلغة الزائر كما كان سابقًا.",
+      )}
+    />
+  );
+}
+
+/* Product colours (owner, 16 Dec 2026): on, a merchant can give a product colours (each with its swatch, its own pictures
+   and its own stock) and customers pick one; off, the form hides them and every store sells its products as having no
+   colours (server-enforced), while the colours already saved stay as they are for when it is back on. */
+function ProductColours({ e }: { e: Entry<"product_colours"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="product_colours"
+      e={e}
+      name={t("Product colours", "ألوان المنتجات")}
+      sub={t(
+        "On: merchants can add colours inside a product (a swatch, an optional picture and stock for each colour, per size for clothing and shoes), and customers choose a colour in the store. Off: the product form hides colours and every store sells its products without colours. Colours already saved are kept for when it is back on.",
+        "عند التفعيل: يستطيع التاجر إضافة ألوان داخل المنتج الواحد (لون وصورة اختيارية ومخزون لكل لون، ولكل مقاس في الملابس والأحذية)، ويختار العميل اللون في المتجر. عند الإيقاف: تختفي الألوان من نموذج المنتج وتبيع المتاجر منتجاتها بلا ألوان، وتبقى الألوان المحفوظة كما هي لحين إعادة التفعيل.",
+      )}
+    />
+  );
+}
+
+/* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026; components/storefront/categoryLinks.ts):
+   on, a header link can be a dropdown and any link can lead to a category; off, the designer hides both and every store
+   draws such links as plain ones (server/publicStore.ts), while what merchants saved stays for when it is back on. */
+function MegaMenuSetting({ e }: { e: Entry<"mega_menu"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="mega_menu"
+      e={e}
+      name={t("Mega menu and category links", "القائمة الكبيرة والروابط للتصنيفات")}
+      sub={t(
+        "On: in the designer a header link can be a dropdown menu (all the store's categories with pictures, or links the merchant picks), and any link can lead to a category of the store. Off: these choices are hidden and every store shows such links as plain links to its products. What merchants saved is kept for when it is back on.",
+        "عند التفعيل: يستطيع التاجر في المصمم جعل رابط في رأس المتجر قائمة منسدلة (كل تصنيفات المتجر بصورها، أو روابط يختارها)، وأن يجعل أي رابط يؤدي إلى تصنيف من تصنيفات متجره. عند الإيقاف: تختفي هذه الخيارات وتظهر هذه الروابط في كل المتجر روابطَ عادية إلى المنتجات. ويبقى ما حفظه التجار كما هو لحين إعادة التفعيل.",
+      )}
+    />
+  );
+}
+
 /* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone" | "custom_domains" | "store_english" | "product_colours" | "mega_menu">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
   const t = useT();
   const s = useSaver(k, e);
   const on = s.value.on;
@@ -815,7 +893,7 @@ function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_orde
           aria-checked={on}
           aria-label={name}
           onClick={() => s.setValue({ on: !on } as PlatformSettings[K])}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
@@ -850,7 +928,7 @@ function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
           aria-checked={on}
           aria-label={name}
           onClick={() => s.setValue({ on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
@@ -871,7 +949,7 @@ function StoreQr({ e }: { e: Entry<"store_qr"> }) {
   return (
     <Section
       title={name}
-      sub={t("Merchants get their store link's QR code on the Store link page: their logo in the middle or not, black or orange, as PNG or SVG.", "يجد التاجر رمز QR لرابط متجره في صفحة «رابط المتجر»: بشعاره في الوسط أو بدونه، أسود أو برتقالي، بصيغة PNG أو SVG.")}
+      sub={t("Merchants get their store link's QR code on the Store link page: their logo in the middle or not, black or purple, as PNG or SVG.", "يجد التاجر رمز QR لرابط متجره في صفحة «رابط المتجر»: بشعاره في الوسط أو بدونه، أسود أو بنفسجي، بصيغة PNG أو SVG.")}
       info={s.info}
       state={s.state}
       button={s.button}
@@ -886,7 +964,7 @@ function StoreQr({ e }: { e: Entry<"store_qr"> }) {
           aria-checked={on}
           aria-label={name}
           onClick={() => s.setValue({ on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
@@ -934,7 +1012,7 @@ function InfoPagesEditor({ e }: { e: Entry<"info_pages"> }) {
                 aria-checked={on}
                 aria-label={r.name}
                 onClick={() => s.setValue({ ...s.value, [r.k]: !on })}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
               </button>
@@ -992,7 +1070,7 @@ function DiscountSwitches({ e }: { e: Entry<"discount_features"> }) {
                 aria-checked={on}
                 aria-label={t(en, ar)}
                 onClick={() => s.setValue({ ...s.value, [k]: !on })}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
               </button>
@@ -1004,7 +1082,7 @@ function DiscountSwitches({ e }: { e: Entry<"discount_features"> }) {
   );
 }
 
-/* Whether Dukkan's campaigns to merchants count opens (Campaigns to merchants, the «فتح» column). On: each email of a
+/* Whether Bastah's campaigns to merchants count opens (Campaigns to merchants, the «فتح» column). On: each email of a
    campaign started from now carries a tiny picture that counts one open per merchant (counts only, never who). Off: new
    campaigns go without it and opens that come in are not counted (app/api/mc-open). Owner's rule (13 Dec 2026): every
    feature can be switched on and off here. */
@@ -1034,7 +1112,7 @@ function CampaignOpens({ e }: { e: Entry<"merchant_campaign_opens"> }) {
           aria-checked={on}
           aria-label={name}
           onClick={() => s.setValue({ on: !on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
@@ -1043,7 +1121,7 @@ function CampaignOpens({ e }: { e: Entry<"merchant_campaign_opens"> }) {
   );
 }
 
-/* The «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" pop-up a new merchant gets once after he is signed in
+/* The «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" pop-up a new merchant gets once after he is signed in
    (components/HeardAbout.tsx, owner 15 Dec 2026): on or off (the server refuses answers while off), the choices he can
    tap (each keeps its id, so answers stay counted under it when its words change; a removed choice's answers still count
    on the Funnel page, by id), and the «أخرى» choice with his own short line. The answers: Funnel page, and each store's
@@ -1052,7 +1130,7 @@ function HeardAboutCard({ e }: { e: Entry<"heard_about"> }) {
   const t = useT();
   const s = useSaver("heard_about", e);
   const v = s.value;
-  const name = t("“How did you hear about Dukkan?”", "«كيف سمعت عن دكان؟»");
+  const name = t("“How did you hear about Bastah?”", "«كيف سمعت عن بسطة؟»");
   const set = (part: Partial<typeof v>) => s.setValue({ ...v, ...part });
   /* a new choice gets an id of its own now; empty rows are left out when saved */
   const add = () => set({ choices: [...v.choices, { id: `c-${Date.now().toString(36)}`, en: "", ar: "" }] });
@@ -1064,7 +1142,7 @@ function HeardAboutCard({ e }: { e: Entry<"heard_about"> }) {
       aria-checked={on}
       aria-label={label}
       onClick={flip}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
     >
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
     </button>
@@ -1416,7 +1494,7 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
   const reset = async () => {
     const yes = await askConfirm({
       title: t("Back to the original design", "العودة إلى التصميم الأصلي"),
-      body: t("New stores will start from Dukkan's original design again. Continue?", "ستبدأ المتاجر الجديدة من تصميم دكان الأصلي مجددًا. متابعة؟"),
+      body: t("New stores will start from Bastah's original design again. Continue?", "ستبدأ المتاجر الجديدة من تصميم بسطة الأصلي مجددًا. متابعة؟"),
     });
     if (!yes) return;
     setBusy(true);
@@ -1432,7 +1510,7 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
         {info ? t(`Saved ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}.`, `حُفظ ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}.`) : t("Not made yet: new stores start from the original design.", "لم يُعدّ بعد: تبدأ المتاجر الجديدة من التصميم الأصلي.")}
       </p>
       <div className="mt-5 flex flex-wrap gap-2">
-        <a href="/design?template=1" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-white transition hover:bg-deep">
+        <a href="/design?template=1" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-xl bg-ink px-4 text-sm font-semibold text-onink transition hover:bg-deep">
           {t("Edit the starter template", "تعديل القالب الأساسي")}
         </a>
         {info && <Btn kind="ghost" disabled={busy} onClick={reset}>{t("Back to the original design", "العودة إلى التصميم الأصلي")}</Btn>}
@@ -1441,10 +1519,10 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
   );
 }
 
-/* ---------------- Dukkan's commission ---------------- */
+/* ---------------- Bastah's commission ---------------- */
 
-/* The commission merchants pay Dukkan on each delivered order, the time they have to pay it, the grace after, and the
-   delivered orders each Dukkan Card needs (Silver opens CliQ for a store's customers). Sample values until decided; a
+/* The commission merchants pay Bastah on each delivered order, the time they have to pay it, the grace after, and the
+   delivered orders each Bastah Card needs (Silver opens CliQ for a store's customers). Sample values until decided; a
    store can have its own commission, time to pay and grace on its page, but the cards' numbers are the same for every
    store (owner, 14 Dec 2026). A new rate or time applies to orders placed after the change. */
 function Commission({ e }: { e: Entry<"commission"> }) {
@@ -1486,10 +1564,10 @@ function Commission({ e }: { e: Entry<"commission"> }) {
   );
   return (
     <Section
-      title={t("Dukkan's commission and cards", "عمولة دكان والبطاقات")}
+      title={t("Bastah's commission and cards", "عمولة بسطة والبطاقات")}
       sub={t(
-        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Dukkan Card needs. A store's page can set its own commission, time to pay and grace; the cards are the same for every store. A new commission or time applies to orders placed after the change.",
-        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات دكان. يمكن تحديد عمولة ومدة دفع ومهلة سماح خاصة في صفحة المتجر، أما البطاقات فواحدة لكل المتاجر. تسري العمولة أو المدة الجديدة على الطلبات بعد التغيير.",
+        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Bastah Card needs. A store's page can set its own commission, time to pay and grace; the cards are the same for every store. A new commission or time applies to orders placed after the change.",
+        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات بسطة. يمكن تحديد عمولة ومدة دفع ومهلة سماح خاصة في صفحة المتجر، أما البطاقات فواحدة لكل المتاجر. تسري العمولة أو المدة الجديدة على الطلبات بعد التغيير.",
       )}
       info={s.info}
       state={s.state}
@@ -1510,12 +1588,12 @@ function Commission({ e }: { e: Entry<"commission"> }) {
       <div className="flex flex-wrap gap-4">
         {box("silver", t("Silver card at (opens CliQ)", "البطاقة الفضية عند (تفتح كليك)"), silver === null || !levelsOk, t("Silver below Gold below Black.", "الفضية قبل الذهبية قبل السوداء."))}
         {box("gold", t("Gold card at", "البطاقة الذهبية عند"), gold === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
-        {box("black", t("Black card at", "البطاقة السوداء عند"), black === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
+        {box("black", t("Royal card at", "البطاقة الملكية عند"), black === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
       </div>
       <p className="text-xs text-muted">
         {t(
-          "The Orange card is the start (cash on delivery). Stores that had CliQ on before the cards keep it.",
-          "البطاقة البرتقالية هي البداية (الدفع عند الاستلام). المتاجر التي كان كليك مفعّلًا لديها قبل البطاقات تحتفظ به.",
+          "The Purple card is the start (cash on delivery). Stores that had CliQ on before the cards keep it.",
+          "البطاقة البنفسجية هي البداية (الدفع عند الاستلام). المتاجر التي كان كليك مفعّلًا لديها قبل البطاقات تحتفظ به.",
         )}
       </p>
     </Section>
@@ -1530,11 +1608,6 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
   const s = useSaver("home_options", e);
   const v = s.value;
   const rows: { k: keyof typeof v; title: string; sub: string }[] = [
-    {
-      k: "goalColor",
-      title: t("Goal bar colour", "لون شريط الهدف"),
-      sub: t("Merchants can type a hex colour for their monthly goal's bar. Off: the bar is espresso brown.", "يستطيع التاجر كتابة رمز لون لشريط هدفه الشهري. عند الإيقاف: الشريط بلون الإسبريسو."),
-    },
     {
       k: "changeBadges",
       title: t("Change badges", "شارات التغيّر"),
@@ -1555,7 +1628,7 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
           <span>
             <span className="block text-sm font-semibold">{r.title}</span>
             <span className="block text-xs text-muted">{r.sub}</span>
-            <span className={`text-xs font-semibold ${v[r.k] ? "text-emerald-700" : "text-muted"}`}>{v[r.k] ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
+            <span className={`text-xs font-semibold ${v[r.k] ? "text-success" : "text-muted"}`}>{v[r.k] ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
           </span>
           {/* PARITY: use <GlassSwitch> */}
           <button
@@ -1565,7 +1638,7 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
             aria-label={r.title}
             /* from the value as it is now, so two quick clicks on the two switches both count */
             onClick={() => s.setValue((now) => ({ ...now, [r.k]: !now[r.k] }))}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v[r.k] ? "bg-primary" : "bg-fg/20"}`}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v[r.k] ? "bg-ink" : "bg-fg/20"}`}
           >
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v[r.k] ? "start-[1.375rem]" : "start-0.5"}`} />
           </button>
@@ -1609,14 +1682,14 @@ function Objections({ e }: { e: Entry<"commission_objection"> }) {
           aria-checked={v.on}
           aria-label={t("Objections to the commission", "الاعتراض على العمولة")}
           onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-primary" : "bg-fg/20"}`}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
       </div>
       <div>
         <label htmlFor="objection-days" className="mb-1 block text-xs font-semibold text-muted">
-          {t("Time for Dukkan's team to answer an objection (working days)", "مدة رد فريق دكان على الاعتراض (أيام عمل)")}
+          {t("Time for Bastah's team to answer an objection (working days)", "مدة رد فريق بسطة على الاعتراض (أيام عمل)")}
         </label>
         <input
           id="objection-days"
@@ -1685,14 +1758,14 @@ function SwitchRow({ id, on, onChange, title, sub }: { id: string; on: boolean; 
         <p id={`${id}-name`} className="text-sm font-semibold">{title}</p>
         <p className="mt-0.5 text-xs text-muted">{sub}</p>
       </div>
-      <span className={`mt-0.5 text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
+      <span className={`mt-0.5 text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
       <button
         type="button"
         role="switch"
         aria-checked={on}
         aria-labelledby={`${id}-name`}
         onClick={() => onChange(!on)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
       >
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
       </button>
@@ -1706,7 +1779,7 @@ const NOTICE_NAMES = {
   received: ["Order received", "وصلنا طلبك", "Sent the moment a customer places an order on the store's page, to the email he gave.", "يُرسل فور أن يطلب العميل من صفحة المتجر، إلى البريد الذي كتبه."],
   confirmed: ["Order confirmed", "تأكيد الطلب", "Sent when the merchant confirms an order (Processing).", "يُرسل حين يؤكّد التاجر الطلب (قيد التنفيذ)."],
   shipping: ["Out for delivery", "خرج للتوصيل", "Sent when an order goes out for delivery (not for pickup).", "يُرسل حين يخرج الطلب للتوصيل (ليس للاستلام من المتجر)."],
-  delivered: ["Delivered + review", "تم التوصيل + تقييم", "Sent when an order is delivered, by the merchant or by Dukkan Ship; asks how it went.", "يُرسل حين يُسلَّم الطلب، من التاجر أو من شحن دكان، ويسأل العميل عن تجربته."],
+  delivered: ["Delivered + review", "تم التوصيل + تقييم", "Sent when an order is delivered, by the merchant or by Bastah Ship; asks how it went.", "يُرسل حين يُسلَّم الطلب، من التاجر أو من شحن بسطة، ويسأل العميل عن تجربته."],
   refund: ["Refund", "استرجاع المبلغ", "Sent when the merchant marks an order refunded.", "يُرسل حين يجعل التاجر الطلب مسترجعًا."],
 } as const;
 
@@ -1777,7 +1850,7 @@ function CampaignTracking({ e }: { e: Entry<"campaign_tracking"> }) {
         on={s.value.on}
         onChange={(v) => s.setValue({ on: v })}
         title={t("Count opens and clicks", "عدّ الفتح والنقر")}
-        sub={t("Each campaign email carries an invisible picture and sends its button through Dukkan.", "تحمل كل رسالة حملة صورة غير مرئية، ويمرّ زرّها عبر دكان.")}
+        sub={t("Each campaign email carries an invisible picture and sends its button through Bastah.", "تحمل كل رسالة حملة صورة غير مرئية، ويمرّ زرّها عبر بسطة.")}
       />
     </Section>
   );
@@ -1817,7 +1890,7 @@ function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
             <div className="min-w-0 flex-1">
               <p className="font-semibold">{name}</p>
               <p className="text-xs text-muted">{sub}</p>
-              <p className={`mt-1 text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+              <p className={`mt-1 text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
             </div>
             {/* PARITY: use GlassSwitch */}
             <button
@@ -1826,7 +1899,7 @@ function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
               aria-checked={on}
               aria-label={name}
               onClick={() => s.setValue({ ...s.value, [k]: !on })}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
             >
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
             </button>

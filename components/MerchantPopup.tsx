@@ -12,7 +12,7 @@ import { usePrefs } from "./Prefs";
 import { PreviewWindow } from "./ThemePopup";
 import { applyTheme, findTheme, ownsLook, type ThemeInfo } from "./themes";
 
-/* A pop-up from Dukkan's team (Diwan: /diwan/popups), drawn by its template (components/popupTemplates.tsx). It is shown
+/* A pop-up from Bastah's team (Diwan: /diwan/popups), drawn by its template (components/popupTemplates.tsx). It is shown
    from the dashboard's shared bar (DashboardBar), so every merchant page can show one: the home page asks for home and
    any-page pop-ups, the other pages for any-page ones only. One at a time, and at most one per page view: each shop sees
    each pop-up once (it is marked seen on the server as soon as it shows), so after one is closed the next one waiting
@@ -24,10 +24,10 @@ import { applyTheme, findTheme, ownsLook, type ThemeInfo } from "./themes";
 const tell = (id: string, action: "seen" | "clicked") =>
   fetch(`/api/popups/${id}`, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
 
-/** One pop-up open in the whole tab, whatever page draws the bar: Dukkan's pop-ups here, the rejected-document one
+/** One pop-up open in the whole tab, whatever page draws the bar: Bastah's pop-ups here, the rejected-document one
     (DocumentRejected.tsx) and the 2-step sign-in one after signing in (TwoStepPrompt.tsx, which takes it first) take
     turns through it. `doc`: the rejected-document one has this page first (its answer is coming, or it is waiting or
-    open), so Dukkan's pop-up waits behind it */
+    open), so Bastah's pop-up waits behind it */
 export const popupSlot = { open: false, doc: false };
 
 /* whoever waits for the place on this page tries again when it is freed (or the documents answer is in) */
@@ -48,7 +48,7 @@ export function popupSlotChanged() {
    still on screen, do not count, so one can follow another on the same page. */
 
 /** Nothing on the page is open or being filled in: no dialog, checkout, drawer or menu over it, the page not held still
-    by one, and nothing focused to type in (Dukkan's own pop-ups, data-dukkan-popup, are not counted) */
+    by one, and nothing focused to type in (Bastah's own pop-ups, data-dukkan-popup, are not counted) */
 export function pageIsCalm(): boolean {
   const ours = (el: Element) => !!el.closest("[data-dukkan-popup]");
   for (const el of Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [data-theme-preview]'))) {
@@ -60,7 +60,7 @@ export function pageIsCalm(): boolean {
     const s = getComputedStyle(el);
     if (s.display !== "none" && s.visibility !== "hidden" && s.pointerEvents !== "none" && Number(s.opacity) > 0.05) return false;
   }
-  /* the page held still by something else (one of Dukkan's pop-ups closing still holds it for a moment) */
+  /* the page held still by something else (one of Bastah's pop-ups closing still holds it for a moment) */
   if (document.body.style.overflow === "hidden" && !document.querySelector("[data-dukkan-popup]")) return false;
   const a = document.activeElement;
   if (a instanceof HTMLElement && !ours(a) && (a.isContentEditable || a.matches("input, textarea, select"))) return false;
@@ -86,7 +86,7 @@ export function watchStarted(): { started: () => boolean; busy: () => boolean; s
   };
 }
 
-/* how long Dukkan's pop-up, once ready, waits for the documents answer before it shows anyway */
+/* how long Bastah's pop-up, once ready, waits for the documents answer before it shows anyway */
 const DOC_WAIT = 4000;
 
 /** The theme a theme gift gives (a theme made in Diwan needs the theme store's list first) */

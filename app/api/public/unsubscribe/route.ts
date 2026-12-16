@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
                                                            one of too-many, not-relevant, never-signed-up, other (only
                                                            counted, never kept with the address). `undo: true` is
                                                            still taken for "undo" (a page opened before this change).
-   Every POST comes from Dukkan's own pages only, with the address the reader typed: it must be the one the link was sent
+   Every POST comes from Bastah's own pages only, with the address the reader typed: it must be the one the link was sent
    to. There is no one-click unsubscribe (RFC 8058): the owner wants every unsubscribe confirmed by the typed address.
    Answers 200 "ok" with { state: "none" | "paused" | "unsubscribed", until } (the address's state now, never the
    address), 400 "mismatch" (another address) or "invalid" (no JSON, an unknown action), 404 "none" (not a real link),

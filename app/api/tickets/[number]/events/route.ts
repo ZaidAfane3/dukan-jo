@@ -6,7 +6,7 @@ import { merchantRoute, ticketNumber } from "@/server/tickets";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** A live stream for one of my tickets while its conversation is open (server/ticketEvents.ts): a line each time Dukkan
+/** A live stream for one of my tickets while its conversation is open (server/ticketEvents.ts): a line each time Bastah
     or I change it, so the page loads it again at once (GET /api/tickets/<n>, which checks everything again). Only my
     own ticket (another's answers 404, as its conversation does), and never a staff-only change (an internal note). */
 export const GET = merchantRoute(async (req, me, ctx) => {

@@ -6,10 +6,10 @@ import type { Lang } from "./content";
 import { loadMaintenance, MAINTENANCE_KEY, maintenanceText, saveMaintenance, type Maintenance } from "./maintenance";
 import { lastNotReady, saveFromPreview, saveNow } from "./serverSync";
 import { offerUndo } from "./undo";
-import { liveMissing, sellLines, SellNeeds, sellWords, useSellReady } from "./ReadyToSell";
-import type { SellNeed } from "./safeOrder";
+import { liveMissing, sellLines, SellNeeds, sellWords, setupComesFirst, useSellReady } from "./ReadyToSell";
 import { cleanWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
+import { SETUP_STEPS, type SellNeed } from "./safeOrder";
 
 const words = {
   /* his store is "live" or "not live": never "maintenance" (that is the visitors' page, MaintenancePage.tsx) */
@@ -34,6 +34,10 @@ const words = {
     askNo: "Cancel",
     /* the button on the page visitors see, when he looks at it himself (MaintenancePage.tsx) */
     goLive: "Open your store now",
+    /* the setup's steps are not all done and the store was never published: it can't go live yet (setupFirst below) */
+    setupFirst: "Finish setting up your store first",
+    stepsLeft: (n: number, total: number) => `${n} of ${total} setup steps left. Visitors can't see your store until they're done.`,
+    toSetup: "Go to the setup steps",
   },
   ar: {
     open: "المتجر منشور",
@@ -52,6 +56,10 @@ const words = {
     askYes: "إيقاف النشر",
     askNo: "إلغاء",
     goLive: "افتح متجرك الآن",
+    setupFirst: "أكمل إعداد متجرك أولًا",
+    /* 1: خطوة واحدة، 2: خطوتان، 3 إلى 6: خطوات */
+    stepsLeft: (n: number, total: number) => `${n === 1 ? "بقيت خطوة واحدة" : n === 2 ? "بقيت خطوتان" : `بقيت ${n} خطوات`} من ${total}. لا يستطيع الزوار رؤية متجرك قبل أن تكملها.`,
+    toSetup: "اذهب إلى خطوات الإعداد",
   },
 };
 
@@ -87,15 +95,20 @@ export async function openStore(): Promise<boolean> {
 
 /* What a paused store still needs before it opens again: by the rule that keeps a live store selling once it was live
    (liveMissing: setup steps left don't stop it, only going live the first time needs them, testing S-1). His own
-   courier counts only once Dukkan approved its proof (useSellReady proof), as the server checks it. */
+   courier counts only once Bastah approved its proof (useSellReady proof), as the server checks it. */
 function useOpenNeeds() {
   const sell = useSellReady({ proof: true });
-  const needs = storeIsLive() ? liveMissing(sell.missing, sell.shipDefault) : sell.missing;
-  return { read: sell.read, needs, why: sell.why };
+  /* the setup steps left (sellWhy stepsLeft), while the setup comes first (ReadyToSell setupComesFirst: not finished and
+     the store never really published; a store published on Bastah's server keeps the rule above, so a store published
+     before the setup asked for every step is never shown as closed by it) */
+  const setupLeft = sell.read && setupComesFirst(sell.missing) ? Math.max(1, sell.why.steps?.length ?? SETUP_STEPS) : 0;
+  /* and while they are left, what it needs is everything going live the first time needs (the steps included) */
+  const needs = !setupLeft && storeIsLive() ? liveMissing(sell.missing, sell.shipDefault) : sell.missing;
+  return { read: sell.read, needs, why: sell.why, setupLeft };
 }
 
 /** The profile menu's switch to take the store offline and make it live again ("live" / "not live" to him). Visitors
-    of a store that is not live see Dukkan's own "under maintenance" page (MaintenancePage.tsx); the merchant can't write his own text on it.
+    of a store that is not live see Bastah's own "under maintenance" page (MaintenancePage.tsx); the merchant can't write his own text on it.
     The switch goes to the server at once, on its own, and says "Saving…" until the server kept it: a pause that never
     reached the server would leave the store open while the menu says paused. Not kept: it shows the server's state again.
     `live`: the store was published (its design saved once). Until then visitors can't see it anyway, so the switch
@@ -139,14 +152,20 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
   /* a paused store opens again only when it is ready to sell (safeOrder readyToSell; the server holds the switch to the
      same rule: app/api/store PUT "not-ready"). Pausing is always allowed. */
   const sell = useOpenNeeds();
-  if (!m) return null;
-  const open = !m.on;
+  /* nothing until his setup is read too, so a store that can't go live never flashes as live first */
+  if (!m || !sell.read) return null;
+  /* the setup is not finished and the store was never published (owner, 16 Dec 2026: "I didn't finish the steps, why am
+     I able to see it"): it is not live and the switch can't make it live; the row says how many steps are left, with a
+     link to them. The server holds the same rule: a store's first design save, which publishes it, is refused until
+     every step is done (app/api/store PUT "not-ready", safeOrder readyToSell "setup"). */
+  const setupFirst = sell.setupLeft > 0;
+  const open = !m.on && !setupFirst;
   /* switched on but never published: visitors still can't see it */
   const waiting = open && !published;
   const needs = sell.needs;
-  const cantOpen = !open && sell.read && needs.length > 0;
+  const cantOpen = !open && !setupFirst && needs.length > 0;
   const flip = async (sure = false) => {
-    if (disabled || saving || inFlight || cantOpen) return;
+    if (disabled || saving || inFlight || cantOpen || setupFirst) return;
     /* open now: it pauses only once he says so */
     if (open && !sure) return setAsking(true);
     setAsking(false);
@@ -167,7 +186,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
         undo: () => (inFlight || loadMaintenance().on !== next.on ? false : putStatus(!next.on)),
       });
   };
-  const off = disabled || saving || cantOpen;
+  const off = disabled || saving || cantOpen || setupFirst;
   return (
     <div className="px-5 py-3.5">
       <button
@@ -179,19 +198,19 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
         aria-expanded={open ? asking : undefined}
         title={disabled ? disabledTitle : undefined}
         onClick={() => (asking ? setAsking(false) : void flip())}
-        className={`flex w-full items-center justify-between gap-3 text-start text-sm ${disabled ? "cursor-not-allowed opacity-40" : cantOpen ? "cursor-not-allowed" : saving ? "cursor-wait" : ""}`}
+        className={`flex w-full items-center justify-between gap-3 text-start text-sm ${disabled ? "cursor-not-allowed opacity-40" : cantOpen || setupFirst ? "cursor-not-allowed" : saving ? "cursor-wait" : ""}`}
       >
         <span className="flex min-w-0 items-start gap-3">
           <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${open && !waiting ? "bg-emerald-500" : "bg-amber-500"}`} />
           <span className="min-w-0">
-            <span className="block font-semibold">{waiting ? w.notLive : open ? w.open : w.paused}</span>
-            <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : waiting ? w.notLiveHint : open ? w.openHint : w.pausedHint}</span>
+            <span className="block font-semibold">{setupFirst ? w.setupFirst : waiting ? w.notLive : open ? w.open : w.paused}</span>
+            <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : setupFirst ? w.stepsLeft(sell.setupLeft, SETUP_STEPS) : waiting ? w.notLiveHint : open ? w.openHint : w.pausedHint}</span>
           </span>
         </span>
-        {/* drawn as the dashboard's switch (mock-up glass-switch.js: a 46×22 track, orange when on, the warm line colour
+        {/* drawn as the dashboard's switch (mock-up glass-switch.js: a 46×22 track, Lavender when on, the line colour
             when off, a white pill knob); the dot beside the words keeps saying live or paused in green or amber */}
-        <span aria-hidden dir="ltr" className={`relative h-[22px] w-[46px] shrink-0 rounded-full transition-colors duration-300 ${open ? "bg-[rgb(var(--brand))]" : "bg-[#e3dbd0]"} ${saving ? "opacity-60" : ""}`}>
-          <span className={`absolute top-[2px] h-[18px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(27,18,12,.25)] transition-all duration-300 ${open ? "left-[18px]" : "left-[2px]"}`} />
+        <span aria-hidden dir="ltr" className={`relative h-[22px] w-[46px] shrink-0 rounded-full transition-colors duration-300 ${open ? "bg-ink" : "bg-divider"} ${saving ? "opacity-60" : ""}`}>
+          <span className={`absolute top-[2px] h-[18px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgb(var(--dark)/.25)] transition-all duration-300 ${open ? "left-[18px]" : "left-[2px]"}`} />
         </span>
       </button>
       {asking && open && !saving && (
@@ -223,7 +242,12 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
           </ul>
         </div>
       )}
-      {!open && !disabled && !saving && (
+      {setupFirst && !disabled && (
+        <Link href="/onboarding" onClick={onLink} className="ms-5 mt-1.5 inline-block text-xs font-semibold text-primary hover:underline">
+          {w.toSetup}
+        </Link>
+      )}
+      {!open && !setupFirst && !disabled && !saving && (
         <Link href="/store" target="_blank" onClick={onLink} className="ms-5 mt-1.5 inline-block text-xs font-semibold text-primary hover:underline">
           {w.see}
         </Link>
@@ -277,7 +301,7 @@ export function OpenStoreButton({ lang, onOpened }: { lang: Lang; onOpened: () =
   };
   return (
     <div className="mt-8 flex flex-col items-center gap-3">
-      <button type="button" onClick={() => void go()} aria-busy={busy || undefined} disabled={busy} className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60">
+      <button type="button" onClick={() => void go()} aria-busy={busy || undefined} disabled={busy} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep disabled:cursor-wait disabled:opacity-60">
         {busy ? w.saving : w.goLive}
       </button>
       {failed && !busy && (

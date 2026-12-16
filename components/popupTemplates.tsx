@@ -35,7 +35,7 @@ function CloseX({ lang, onPicture, act }: { lang: Lang; onPicture: boolean; act:
   );
 }
 
-/** A button that goes to a Dukkan page, or to an https address in a new tab */
+/** A button that goes to a Bastah page, or to an https address in a new tab */
 function LinkButton({ label, link, act }: { label: string; link: string; act: TemplateProps["act"] }) {
   if (!label || !link) return null;
   return isOutside(link) ? (
@@ -110,7 +110,7 @@ function ThemeGiftPopup({ slots, lang, act, titleId }: TemplateProps) {
           <div className="h-full bg-gradient-to-br from-primary/30 via-primary/10 to-amber-300/30" aria-hidden />
         )}
         {w("badge") && (
-          <span className="absolute start-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-white shadow">
+          <span className="absolute start-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-xs font-bold text-onink shadow">
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.500a2.500 2.500 0 1 1 0-5C11 2 12 7 12 7ZM12 7h4.500a2.500 2.500 0 1 0 0-5C13 2 12 7 12 7Z" /></svg>
             {w("badge")}
           </span>
@@ -121,7 +121,7 @@ function ThemeGiftPopup({ slots, lang, act, titleId }: TemplateProps) {
         <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-fg/80">{w("body")}</p>
         {w("note") && <p className="mt-1.5 break-words text-xs text-muted">{w("note")}</p>}
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => act("use")} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-white transition hover:opacity-90">{w("use")}</button>
+          <button type="button" onClick={() => act("use")} className="h-11 rounded-xl bg-ink px-5 text-sm font-bold text-onink transition hover:bg-deep">{w("use")}</button>
           {w("preview") && (
             <button type="button" onClick={() => act("preview")} className="inline-flex h-11 items-center gap-2 rounded-xl border border-fg/15 px-4 text-sm font-semibold transition hover:bg-soft">{eye}{w("preview")}</button>
           )}

@@ -10,7 +10,7 @@ import { latin } from "./digits";
 import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
 import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { cleanLine, visibleLength } from "./safe";
-import { CONFIRMED_STATUSES, holdsStockAfter, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
+import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
 import { shipCityLists, usePublicSettings } from "./platformPublic";
 import { loadSetup } from "./setup";
@@ -35,7 +35,7 @@ import "./orders.css";
 /* Kept in this browser so orders are still there when he comes back. */
 const KEY = "seen-orders";
 const field =
-  "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 /* the undo note at the bottom (UndoToast.tsx); {status} is the status's name as the page shows it */
 const undoWords: Record<Lang, { added: (n: number) => string; deleted: (n: number) => string; status: (n: number, st: string) => string }> = {
   en: {
@@ -90,10 +90,10 @@ function loadOrders(): Order[] {
 }
 
 /* a product line as the page names it to the merchant (one short of stock, or pieces that could not go back) */
-type StockLine = { name: string; qty: number; size?: string };
+type StockLine = { name: string; qty: number; size?: string; /* the colour's names */ colour?: { ar: string; en: string } };
 const stockLines = (v: unknown): StockLine[] =>
   Array.isArray(v)
-    ? v.flatMap((x) => (x && typeof x === "object" && typeof (x as StockLine).name === "string" && typeof (x as StockLine).qty === "number" ? [{ name: cleanLine((x as StockLine).name, 80), qty: (x as StockLine).qty, ...(typeof (x as StockLine).size === "string" ? { size: cleanLine((x as StockLine).size, 12) } : {}) }] : [])).slice(0, 20)
+    ? v.flatMap((x) => (x && typeof x === "object" && typeof (x as StockLine).name === "string" && typeof (x as StockLine).qty === "number" ? [{ name: cleanLine((x as StockLine).name, 80), qty: (x as StockLine).qty, ...(typeof (x as StockLine).size === "string" ? { size: cleanLine((x as StockLine).size, 12) } : {}), ...(lineColour({ ...(x as StockLine).colour, id: "x", hex: "#000000" }) ? { colour: { ar: cleanLine((x as StockLine).colour?.ar, 24), en: cleanLine((x as StockLine).colour?.en, 24) } } : {}) }] : [])).slice(0, 20)
     : [];
 
 /* the products and coupons as saved in this browser, every part kept as it is */
@@ -115,8 +115,8 @@ function savedList(key: string): unknown[] | null {
     back (their size no longer exists). */
 function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; items?: OrderItem[]; notBack: StockLine[] } | { ok: false; short: StockLine[] } {
   const items = order.items ?? [];
-  const lines = items.flatMap((it, at) => (it.id !== undefined ? [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}) }] : []));
-  const told = (it: StockLine): StockLine => ({ name: it.name, qty: it.qty, ...(it.size ? { size: it.size } : {}) });
+  const lines = items.flatMap((it, at) => (it.id !== undefined ? [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: it.colour } : {}) }] : []));
+  const told = (it: StockLine): StockLine => ({ name: it.name, qty: it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
   const products = savedList("seen-products");
   let next: OrderItem[] | undefined;
   let notBack: StockLine[] = [];
@@ -255,7 +255,7 @@ export function Orders() {
   const all = useMemo<Row[]>(() => [...orders, ...serverOrders], [orders, serverOrders]);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  /* why the order is deleted: required, and sent to Dukkan with the deletion */
+  /* why the order is deleted: required, and sent to Bastah with the deletion */
   const [reason, setReason] = useState("");
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   /* one deletion per dialog, even on a double click */
@@ -592,7 +592,7 @@ export function Orders() {
         const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && orderMatches(x, query)).length;
         const words = query.trim() || filter === "all" ? o.storeShownFound : o.storeShownStatus.replace("{status}", o.statuses[filter]);
         /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
-           by Dukkan Ship, another tab or another device leaves it right too; with a search, the server's count of it.
+           by Bastah Ship, another tab or another device leaves it right too; with a search, the server's count of it.
            An order he just moved into this status counts too, so the total is never below what is shown */
         /* (the tab counts are the board's: cancelled and refunded, in the archive, take the server's count of them) */
         const counted = !query.trim() && filter !== "all" && !archivedAtOnce(filter) && serverCounts ? serverCounts[filter] : view.total;
@@ -619,7 +619,10 @@ export function Orders() {
 
   const statusLabel = (n: number, st: StatusKey) => (l: Lang) => undoWords[l].status(n, ordersCopy[l].statuses[st]);
   /* the lines named in a message: "Shirt (size M) ×2, Cap ×1" */
-  const itemsText = (lines: StockLine[]) => lines.map((l) => `${l.name}${l.size ? ` (${o.size}: ${l.size})` : ""} ×${l.qty}`).join(lang === "ar" ? "، " : ", ");
+  const itemsText = (lines: StockLine[]) => lines.map((l) => {
+    const extra = [l.size ? `${o.size}: ${l.size}` : "", l.colour ? `${o.colour}: ${colourName(l.colour, lang)}` : ""].filter(Boolean).join(lang === "ar" ? "، " : ", ");
+    return `${l.name}${extra ? ` (${extra})` : ""} ×${l.qty}`;
+  }).join(lang === "ar" ? "، " : ", ");
   /* each store order's latest status change: an older one that fails never puts its status back over a newer one */
   const changeSeq = useRef(new Map<string, number>());
   const off = (st: StatusKey) => st === "cancelled" || st === "refunded";
@@ -992,7 +995,7 @@ export function Orders() {
 
   /* Archiving: only delivered orders, and only while Diwan has the archive on. A store order goes through the server
      (POST /api/orders/archive); one kept in this browser keeps its mark there. It stays a delivered order everywhere
-     else (home page, Reports, Dukkan's commission). */
+     else (home page, Reports, Bastah's commission). */
   const archiveRows = async (rows: Row[]): Promise<boolean> => {
     if (!setting.on || !rows.length || rows.some((x) => x.status !== "delivered")) return false;
     const now = Date.now();
@@ -1468,8 +1471,8 @@ export function Orders() {
             platform.invoice_printing.on && (
               <button type="button" onClick={() => setInvoiceOpen(true)} aria-haspopup="dialog" className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" fill="#FBD9BF" stroke="none" />
-                  <g stroke="#1B120C">
+                  <path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" fill="var(--icon-tint)" stroke="none" />
+                  <g stroke="var(--icon-line)">
                     <path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" />
                     <path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" />
                   </g>
@@ -1563,7 +1566,7 @@ export function Orders() {
   }
 
   /* What the order panel keeps that the mock-up has no place for (owner, 13 Dec 2026: they stay): reaching the customer,
-     the Dukkan Ship state, the customer's note, where a manual order came from, cancelling or refunding (and bringing one
+     the Bastah Ship state, the customer's note, where a manual order came from, cancelling or refunding (and bringing one
      back), and deleting an order he added himself. How it is paid sits in the panel's order summary. */
   function panelExtras(row: Row) {
     const dial = row.phone ? dialOf(row.phone) : null;

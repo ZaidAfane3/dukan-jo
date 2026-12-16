@@ -6,7 +6,7 @@ import { can, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/* Diwan > Dukkan Ship: the setting as saved (platform_settings 'dukkan_ship', the same row Platform settings used to
+/* Diwan > Bastah Ship: the setting as saved (platform_settings 'dukkan_ship', the same row Platform settings used to
    edit; it is still saved with PUT /api/diwan/settings, which checks it and writes the activity log), how many stores
    deliver with it (shops SHIP_SQL: chosen, or live with no choice saved; a count only), how many of them pick up from each city on the list now and
    from cities taken off it since (their saved pickup city is kept as the merchant saved it, in English or Arabic; the
@@ -65,7 +65,7 @@ export const GET = staffRoute("settings", async (req, me) => {
 const PAGE = 20;
 type PriceChange = { id: string; at: string; by: string | null; reason: string | null; from: number; to: number };
 
-/** Every recorded change of Dukkan Ship's price, newest first, PAGE at a time (before: the id of the oldest one shown).
+/** Every recorded change of Bastah Ship's price, newest first, PAGE at a time (before: the id of the oldest one shown).
     Each is a "settings.change" line of the activity log (kept for good: audit_log is append-only) whose price after the
     save differs from the price before it; a save that changed only the cities or the words is not a price change. The
     first save of the setting has no "before" (it was the starting value then), so it compares with the starting price.

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { dateLocale, type Lang } from "./content";
 import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
 import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
-import { KNOWN_CITIES, inLang } from "./safeOrder";
+import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
 import { loadSetup } from "./setup";
 import { LogoMark, resolveLogo } from "./storefront/parts";
@@ -131,7 +131,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   const items = (o.items ?? []).map((it) => {
     const p = it.id ? list.find((x) => x.id === it.id) : undefined;
     const desc = p?.description ? p.description.split(/\n+/)[0].slice(0, 120) : "";
-    return { name: it.name, qty: it.qty, price: it.price, image: it.image, desc: [it.size ? `${w.size}: ${it.size}` : "", desc].filter(Boolean).join(" · ") };
+    return { name: it.name, qty: it.qty, price: it.price, image: it.image, desc: [it.size ? `${w.size}: ${it.size}` : "", it.colour ? `${w.colour}: ${colourName(it.colour, L)}` : "", desc].filter(Boolean).join(" · ") };
   });
   const delivery = pickup ? 0 : o.delivery ?? 0;
   /* what its discounts took off (a typed code's or an automatic one's: records.ts discountOf), and their names */
@@ -181,7 +181,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   useEffect(() => {
     if (given) return;
     const setup = loadSetup();
-    setMine({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#e67726", url: setup?.slug ? storeUrl(setup.slug) : "" });
+    setMine({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#ae72ff" /* a store with no colour yet: the brand's Lavender, as the store colour's hex */, url: setup?.slug ? storeUrl(setup.slug) : "" });
   }, [given]);
   const store = given ?? mine;
   const watermark = marks && s.watermarkOn ? s.watermarkImage : "";
@@ -201,7 +201,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
     <div
       dir={rtl ? "rtl" : "ltr"}
       lang={L}
-      className={`a4-sheet store-preview relative mx-auto aspect-[210/297] w-full max-w-[600px] overflow-clip rounded-[6px] bg-white px-[36px] pb-[30px] pt-[34px] text-[12px] leading-[1.65] text-[#111] shadow-[0_1px_2px_rgba(27,18,12,.08),0_24px_50px_-20px_rgba(27,18,12,.35)] [print-color-adjust:exact] max-[620px]:px-4 max-[620px]:py-[22px] max-[620px]:text-[10.5px] ${className}`}
+      className={`a4-sheet store-preview relative mx-auto aspect-[210/297] w-full max-w-[600px] overflow-clip rounded-[6px] bg-white px-[36px] pb-[30px] pt-[34px] text-[12px] leading-[1.65] text-[#111] shadow-[0_1px_2px_rgb(var(--dark)/.08),0_24px_50px_-20px_rgb(var(--dark)/.35)] [print-color-adjust:exact] max-[620px]:px-4 max-[620px]:py-[22px] max-[620px]:text-[10.5px] ${className}`}
     >
       {watermark && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -216,7 +216,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                   <LogoMark logo={store.logo} name={shop} className="h-full w-full rounded-full" />
                 </span>
               ) : (
-                <span className="mx-auto grid place-items-center rounded-full border border-[#e8dfd3] bg-[#f8f5ef] font-bold text-[#1b120c]" style={{ width: logo, height: logo, fontSize: Math.round(logo * 0.42) }}>
+                <span className="mx-auto grid place-items-center rounded-full border border-dk-line bg-dk-cream font-bold text-fg" style={{ width: logo, height: logo, fontSize: Math.round(logo * 0.42) }}>
                   {initialOf(shop)}
                 </span>
               ))}
@@ -275,7 +275,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={it.image} alt="" className="h-[34px] w-[34px] shrink-0 rounded-[7px] object-cover" />
                 ) : (
-                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[7px] bg-[#1b120c] text-[13px] font-bold text-white">{initialOf(it.name)}</span>
+                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[7px] bg-fg text-[13px] font-bold text-white">{initialOf(it.name)}</span>
                 ))}
               <div className="min-w-0">
                 <p style={main}>{it.name}</p>
@@ -366,9 +366,9 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
 
 const printIcon = (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {/* the icon rule: an espresso line and one cream-orange shape */}
-    <path d="M5 9h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z" fill="#FBD9BF" stroke="none" />
-    <g stroke="#1B120C">
+    {/* the icon rule: a Dark line and one Lavender tint shape */}
+    <path d="M5 9h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z" fill="var(--icon-tint)" stroke="none" />
+    <g stroke="var(--icon-line)">
       <path d="M7 9V3.5h10V9" />
       <path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
       <path d="M7 14h10v6.5H7Z" />
@@ -423,14 +423,14 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   const label = `${c.orderInvoice}${order.id}`;
   return createPortal(
     <div
-      className="invoice-print dash fixed inset-0 z-[120] grid place-items-center bg-[rgba(27,18,12,.55)] p-5 backdrop-blur-[6px] animate-[fadeIn_.3s_ease_both]"
+      className="invoice-print dash fixed inset-0 z-[120] grid place-items-center bg-[rgb(var(--dark)/.55)] p-5 backdrop-blur-[6px] animate-[fadeIn_.3s_ease_both]"
       role="dialog"
       aria-modal="true"
       aria-label={label}
       dir={lang === "ar" ? "rtl" : "ltr"}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="invoice-print-box grid max-h-[calc(100vh-40px)] w-[min(680px,100%)] grid-rows-[auto_1fr] overflow-hidden rounded-[28px] bg-card shadow-[0_2px_4px_rgba(27,18,12,.06),0_40px_80px_-24px_rgba(27,18,12,.28)]">
+      <div className="invoice-print-box grid max-h-[calc(100vh-40px)] w-[min(680px,100%)] grid-rows-[auto_1fr] overflow-hidden rounded-[28px] bg-card shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]">
         <header className="invoice-print-chrome flex items-center gap-2.5 border-b border-fg/10 px-5 py-4">
           <b className="flex-1 text-base font-bold">{c.orderInvoice}<span dir="ltr">{order.id}</span></b>
           <button ref={printBtn} type="button" onClick={print} aria-label={c.print} title={c.print} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

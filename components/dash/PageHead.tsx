@@ -5,7 +5,7 @@ import { DkIcon, type DkIconName } from "./Icon";
     the accent word (Aref Ruqaa in Arabic, Amiri italic in English, brand orange), a muted line under it, and the page's
     main button on the far side. Both rows rise in when the page opens (.dk-reveal).
 
-    <PageHead icon="support" eyebrow="الدعم" title="تذاكر " accent="الدعم" note="يقرأ فريق دعم دكان كل تذكرة…"
+    <PageHead icon="support" eyebrow="الدعم" title="تذاكر " accent="الدعم" note="يقرأ فريق دعم بسطة كل تذكرة…"
       action={<Button>+ تذكرة جديدة</Button>} />
 
     `title` is the words before the accent word, with its trailing space (as the mock-up's h1 arrays: ["تذاكر ", "الدعم"]).

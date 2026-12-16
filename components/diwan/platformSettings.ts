@@ -6,7 +6,7 @@ import { ARCHIVE_DEFAULT, archiveHoursOf, type ArchiveSetting } from "../orderAr
    Plain TypeScript with no browser APIs: the settings route runs the same clean functions on every value it is sent, and the
    settings page uses the types and the starting values. A clean function gives null when the value can't be used. */
 
-/* Dukkan takes no PayPal (removed 2026-11-16): a saved setting that still has it is read without it */
+/* Bastah takes no PayPal (removed 2026-11-16): a saved setting that still has it is read without it */
 export const PAY_METHODS = ["cod", "cliq", "card"] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
 /* note: the line shown under the way to pay at checkout, in English and Arabic (either may be empty; components/platformPublic.ts
@@ -20,11 +20,11 @@ export type ThemePay = (typeof THEME_PAYS)[number];
     and never counts it as money received (Payments, Settings' ways to pay, Themes). Turn on with a real checkout. */
 export const THEME_CHECKOUT_CHARGES = false;
 export type Bi = { en: string; ar: string };
-/* Dukkan Ship, Dukkan's own delivery service: its flat price per order (also what a store's customer pays for delivery), the
+/* Bastah Ship, Bastah's own delivery service: its flat price per order (also what a store's customer pays for delivery), the
    cities it picks up from, the short line under the price, the points listed beside it and its delivery speeds (`levels`).
    `former`: the names its cities had before Diwan renamed them (kept by the server, never edited: formerAfter) */
 export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels; rules: DeliveryRules; former?: FormerCity[] };
-/* A name (English or Arabic) a city of Dukkan Ship's list had before it was renamed, and the English name of that city
+/* A name (English or Arabic) a city of Bastah Ship's list had before it was renamed, and the English name of that city
    now. A store keeps its pickup city as the merchant saved it (his setup, shops.pickup_city), so a renamed city must
    still be found under its old name (shipCityOf), or every store there would read "no longer picks up from" it. */
 export type FormerCity = { name: string; en: string };
@@ -32,23 +32,23 @@ export type FormerCity = { name: string; en: string };
 const FORMER_MAX = 120;
 
 /* Free delivery and speeds, for every store (owner, 14 Dec 2026: "all those details should be changeable"; "own
-   courier speeds optional, they fill them as they want, Dukkan Ship adjustable from Diwan"). Kept with Dukkan Ship's
+   courier speeds optional, they fill them as they want, Bastah Ship adjustable from Diwan"). Kept with Bastah Ship's
    setting because its page edits the speeds; the own-courier part is for stores that deliver with their own courier.
    - freeChoice: a merchant chooses which speeds his free delivery covers (the Delivery page). Off: what Diwan sets in
      freeDefault holds for every store, whatever he chose (his choice is kept for when it is on again).
    - freeDefault: the speeds free delivery covers besides standard (always covered) for a store that has not chosen:
-     Dukkan Ship's express and same day, and a merchant's own courier options (`own`). Starts at standard only.
+     Bastah Ship's express and same day, and a merchant's own courier options (`own`). Starts at standard only.
    - ownSpeeds: a merchant with his own courier may add his own delivery options (a name, a price and a time he writes,
      each switched on or off; safeOrder OwnSpeed). Off: his checkout offers his one fee, as before, and the server
      refuses any other option (his options stay saved for when it is on again).
    - ownMax: the most of those options one store's checkout offers (1 to LIMITS.ownSpeedsMax).
-   SAMPLE values, not decided: staff change them in Diwan > Dukkan Ship > Settings (safeOrder freeKeys, ownSpeeds). */
+   SAMPLE values, not decided: staff change them in Diwan > Bastah Ship > Settings (safeOrder freeKeys, ownSpeeds). */
 export type DeliveryRules = { freeChoice: boolean; freeDefault: { express: boolean; sameDay: boolean; own: boolean }; ownSpeeds: boolean; ownMax: number };
 const RULES_DEFAULTS: DeliveryRules = { freeChoice: true, freeDefault: { express: false, sameDay: false, own: false }, ownSpeeds: true, ownMax: 4 };
 
-/* Dukkan Ship's delivery speeds (spec 13 Dec 2026, docs/ship-options-spec.md): standard (the price above, every city it
-   serves, always on), express and same day. Dukkan's team switches each faster one on or off and sets its price, the time
-   the customer reads and the cities it runs in (English names from `cities`; null: every city Dukkan Ship serves). Same
+/* Bastah Ship's delivery speeds (spec 13 Dec 2026, docs/ship-options-spec.md): standard (the price above, every city it
+   serves, always on), express and same day. Bastah's team switches each faster one on or off and sets its price, the time
+   the customer reads and the cities it runs in (English names from `cities`; null: every city Bastah Ship serves). Same
    day also has a cut-off: the hour (Jordan time, 1-23) after which it is not offered that day. A merchant then picks
    which of the ones that are on his customers can choose (his setup's shipping.speeds); the customer picks at checkout
    and the server prices it from here (components/safeOrder.ts shipSpeeds). Not decided yet (owner): every value is a
@@ -60,7 +60,7 @@ export const FAST_LEVELS = ["express", "sameDay"] as const satisfies readonly Sh
 export type FastLevel = (typeof FAST_LEVELS)[number];
 export type ShipSpeed = { on: boolean; price: number; time: Bi; cities: string[] | null };
 /* `on`: the speed choice as a whole (owner rule, 13 Dec 2026: every option can be switched off in Diwan). Off: no
-   merchant sees the speeds and no customer can pick one; Dukkan Ship is its one standard price, exactly as before. */
+   merchant sees the speeds and no customer can pick one; Bastah Ship is its one standard price, exactly as before. */
 export type ShipLevels = { on: boolean; standard: { time: Bi }; express: ShipSpeed; sameDay: ShipSpeed & { cutoff: number } };
 /** Each speed's name, as the merchant, the customer and Diwan read it */
 export const LEVEL_NAMES: Record<ShipLevel, Bi> = {
@@ -69,7 +69,7 @@ export const LEVEL_NAMES: Record<ShipLevel, Bi> = {
   sameDay: { en: "Same day", ar: "في نفس اليوم" },
 };
 /* SAMPLE values, not decided (owner, 13 Dec 2026): standard in 2-3 working days; express 4.000 JOD next day in every city
-   Dukkan Ship serves; same day 6.000 JOD in Amman for orders before 1 pm, off until staff turn it on */
+   Bastah Ship serves; same day 6.000 JOD in Amman for orders before 1 pm, off until staff turn it on */
 const LEVEL_DEFAULTS: ShipLevels = {
   on: true,
   standard: { time: { en: "in 2–3 working days", ar: "خلال 2–3 أيام عمل" } },
@@ -81,22 +81,22 @@ export type LegalTemplate = { title: Bi; body: Bi };
 export const LEGAL_PAGES = ["returns", "terms", "privacy"] as const;
 export type LegalPage = (typeof LEGAL_PAGES)[number];
 export type StoreLegalTemplates = Record<LegalPage, LegalTemplate>;
-/* How a merchant reaches Dukkan's own support team: shown on the suspended-store page and the website's contact lines.
+/* How a merchant reaches Bastah's own support team: shown on the suspended-store page and the website's contact lines.
    An empty field is left out wherever it would be shown. */
 export type SupportContact = { phone: string; whatsapp: string; email: string };
 
-/* Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts). Not decided yet (owner,
+/* Bastah's commission and the Bastah Card (components/commission.ts, server/commission.ts). Not decided yet (owner,
    12 Dec 2026): these are sample starting values staff change in Diwan, and a store can have its own rate, hours and
    grace on its Diwan page (shop_commission); the card thresholds are the same for every store (owner, 14 Dec 2026). rateBp: the commission in hundredths of a percent (250 = 2.5%) of each delivered order's products
    after the discount; payHours: the hours the merchant has to pay it, counted from the end of the store's return period
    for the order (from delivery while there is none); graceDays: the grace after it is late; silver / gold / black: the
    delivered orders each card needs (the Orange card is the start, 0). */
 export type CommissionSettings = { rateBp: number; payHours: number; graceDays: number; silver: number; gold: number; black: number };
-/* Where merchants pay Dukkan its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
+/* Where merchants pay Bastah its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
-/* The merchant home page's extras (components/Dashboard.tsx): goalColor = he may type his own colour for the monthly
-   goal's bar (off: no colour box, every bar is espresso brown, and the server does not keep a colour: app/api/store);
+/* The merchant home page's extras (components/Dashboard.tsx): goalColor = no longer used (the goal bar's colour option
+   was removed, owner 16 Dec 2026; kept in the type so saved values still read);
    changeBadges = each figure of the month summary shows its change from the same days of last month (off: no badges).
    Both sample values (13 Dec 2026). */
 export type HomeOptions = { goalColor: boolean; changeBadges: boolean };
@@ -111,7 +111,7 @@ export type CartReminders = { on: boolean; remindAll: boolean };
      page as plain text.
    - auto: «استخدم السياسة التلقائية» on the return, terms and privacy policies (their text follows Diwan's templates
      above). Off: the switch is not shown and every policy shows the text it has saved.
-   - ownPolicies: «+ سياسة جديدة», policies of his own listed with Dukkan's three. Off: the button is not shown and
+   - ownPolicies: «+ سياسة جديدة», policies of his own listed with Bastah's three. Off: the button is not shown and
      such a policy is listed as an ordinary page. */
 export type InfoPagesSwitches = { rich: boolean; auto: boolean; ownPolicies: boolean };
 /* The emails a store's customer gets after each step of his order (components/orderNoticeRules.ts, server/orderNotices.ts):
@@ -128,7 +128,7 @@ export type CampaignTracking = { on: boolean };
    the server keeps no saved report list) */
 export type ReportsFeatures = { activity: boolean; files: boolean };
 
-/* The Discounts page's four kinds and its options (13 Dec 2026), each one Dukkan can switch off for every store (owner's
+/* The Discounts page's four kinds and its options (13 Dec 2026), each one Bastah can switch off for every store (owner's
    rule: every option has its switch in Diwan): amount off products, buy X get Y, amount off the order, free delivery;
    automatic discounts (no code), who can use one (new or returning customers), once per customer, combining discounts,
    free delivery to chosen cities, free delivery only up to a fee, and a minimum number of pieces.
@@ -139,7 +139,7 @@ export type DiscountFeature = (typeof DISCOUNT_FEATURES)[number];
 export type DiscountFeatures = Record<DiscountFeature, boolean>;
 /* A merchant's objection to the commission (his Wallet's «اعترض على العمولة», server/objections.ts): on = merchants can
    raise new ones (off: the Wallet shows no button and the server refuses new ones; open ones still show and staff still
-   answer them); reviewDays = the working days Dukkan's team usually takes to answer, told to the merchant on his case
+   answer them); reviewDays = the working days Bastah's team usually takes to answer, told to the merchant on his case
    stub. Both sample values (owner, 13 Dec 2026). */
 export type CommissionObjection = { on: boolean; reviewDays: number };
 
@@ -148,7 +148,7 @@ export type PlatformSettings = {
   dukkan_ship: DukkanShip;
   store_legal_templates: StoreLegalTemplates;
   support_contact: SupportContact;
-  /* how soon Dukkan's support team usually answers a ticket, in whole hours (1 to 168, a week): the merchant Support
+  /* how soon Bastah's support team usually answers a ticket, in whole hours (1 to 168, a week): the merchant Support
      page says "We usually reply within N hours." */
   support_reply_hours: number;
   commission: CommissionSettings;
@@ -190,7 +190,7 @@ export type PlatformSettings = {
   /* the QR code card on the merchant's Store link page (its logo switch, black or orange, PNG / SVG download). Off: the
      card is gone from the page, and the store's QR choices ("seen-store-qr") are refused by app/api/store */
   store_qr: { on: boolean };
-  /* whether Dukkan's own campaigns to merchants count how many were opened (Diwan's «فتح» column, the redesign mock-up
+  /* whether Bastah's own campaigns to merchants count how many were opened (Diwan's «فتح» column, the redesign mock-up
      html:1334): a tiny picture in each email reports one open per merchant, counted only, never shown as who. Off: no
      new campaign carries the picture and opens that come in are not counted. Starts on. */
   merchant_campaign_opens: { on: boolean };
@@ -204,7 +204,7 @@ export type PlatformSettings = {
      phone, whatever this says (the courier calls him). Off: every order needs a phone, the email stays optional.
      server/storeOrders.ts reads it for every order (components/safeOrder.ts checkCheckout emailOnly) */
   email_checkout: { on: boolean };
-  /* The «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" pop-up a new merchant gets once, right after he is signed
+  /* The «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" pop-up a new merchant gets once, right after he is signed
      in (owner, 15 Dec 2026; components/HeardAbout.tsx). `on`: whether it is asked at all (off: nobody is asked, and the
      server refuses answers: app/api/account/heard-about). `choices`: the answers he can tap, in order, each with a fixed
      id the answers are counted by (Diwan's funnel page) and its words; `other`: an «أخرى» / "Other" choice at the end,
@@ -216,7 +216,7 @@ export type PlatformSettings = {
      (server/twoStep.ts). Needs WhatsApp set up too (server/whatsapp.ts): without it, the phone is not offered whatever
      this says. Starts off, until WhatsApp is set up. */
   two_step_phone: { on: boolean };
-  /* the most WhatsApp messages Dukkan sends in a day, all stores and accounts together (server/whatsapp.ts
+  /* the most WhatsApp messages Bastah sends in a day, all stores and accounts together (server/whatsapp.ts
      sendWhatsAppCode counts every one), so nobody can run up the WhatsApp bill by asking for code after code. Past it,
      no message goes out until the day's count comes down: a 2-step code then goes to the account's email instead
      (server/twoStep.ts), as when Meta refuses one. The key keeps its first name (codes were to go by SMS before
@@ -229,8 +229,31 @@ export type PlatformSettings = {
      most posts read from his account and shown to pick from, newest first, which is also the most one import adds. Not
      decided by the owner: the starting number is a sample staff change here. */
   instagram_import: { on: boolean; maxPosts: number };
+  /* The Store link page's «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026; components/CustomDomainCard.tsx):
+     a merchant points a domain he already owns at Bastah with a CNAME record. `on`: whether merchants have it at all
+     (off: the card is gone and app/api/shop/domain refuses every call with 403 "off"; domains already connected keep
+     their rows). Starts on as a SAMPLE, not decided by the owner. */
+  custom_domains: { on: boolean };
+  /* A store's «اللغة الإنجليزية» / "English" switch (owner, 16 Dec 2026; the designer's Store identity, kept in the store
+     design as header.showLanguage, components/storeEnglish.ts). On: a store with English off is Arabic only (no language
+     button, every visitor and his checkout, order page and emails in Arabic: app/[slug], server/storeEnglish.ts), and a
+     store that turns it on gets the language button and a 4-second notice that he writes the English himself. Off: the
+     switch is hidden and every store is in both languages as before (the visitor's language, the language button as the
+     header's own switch). Starts on. */
+  store_english: { on: boolean };
+  /* Product colours (owner, 16 Dec 2026; the product form's «ألوان المنتج», components/ColoursEditor.tsx): colours inside
+     the one product, each with its swatch, its own pictures if he wants and its own stock (per size for clothing and
+     shoes). Off: the product form hides colours, the store shows no colour and sells every product as having none
+     (server/storeOrders.ts catalogOf, server/publicStore.ts), and a save keeps the colours the server has
+     (server/productColours.ts): nothing saved is deleted. Starts on. */
+  product_colours: { on: boolean };
+  /* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026; components/storefront/
+     categoryLinks.ts, MegaMenu.tsx): a header link can be a dropdown (all the categories, or links he picks) and any link of
+     the design can lead to a category. Off: the designer hides both, and every store draws such links as plain ones
+     (server/publicStore.ts sends the design without them: categoryLinks.ts withoutMegaMenu); nothing saved is changed. Starts on. */
+  mega_menu: { on: boolean };
 };
-/** One answer of the "How did you hear about Dukkan?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
+/** One answer of the "How did you hear about Bastah?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
 export type HeardChoice = { id: string; en: string; ar: string };
 export type HeardAboutSetting = { on: boolean; choices: HeardChoice[]; other: boolean };
 /* the answers kept for the pop-up's own buttons, never a choice's id */
@@ -238,22 +261,23 @@ export const HEARD_RESERVED = ["other", "skip"] as const;
 export const okHeardId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,24}$/.test(id) && !(HEARD_RESERVED as readonly string[]).includes(id);
 export type SettingKey = keyof PlatformSettings;
 
-/* Dukkan once sold domains, with a "domain_prices" setting; it no longer does (every store lives at the site address/<its
-   link>), so that key is gone from here. The same goes for "trial_days": Dukkan has no plans and no free trial.
+/* Bastah once sold domains, with a "domain_prices" setting; it no longer does, so that key is gone from here (a merchant
+   may connect a domain he already owns since 16 Dec 2026: custom_domains, a switch only; buying one comes later). The same goes for "trial_days": Bastah has no plans and no free trial.
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
    merchant's Discounts page shows only the kinds and options that are on).
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
-   his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
+   his store's own values. Bastah's support contact is public on purpose: a suspended merchant reads it without being
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
-   its orders, GET /api/orders). */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout"] as const satisfies readonly SettingKey[];
+   its orders, GET /api/orders). Nor is the custom domains switch: the Store link page hides its card with it, nor the
+   stores' English switch (the designer shows it or the header's language button by it). */
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -310,11 +334,11 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   store_legal_templates: LEGAL_DEFAULTS,
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
-  support_contact: { phone: "", whatsapp: "", email: "hello@dukkan.store" },
+  support_contact: { phone: "", whatsapp: "", email: "hello@bastah.store" },
   support_reply_hours: 2,
-  /* SAMPLE values, not decided (owner, 12 Dec 2026): 2.5%, 72 hours to pay, 7 days' grace; Silver at 20 delivered
-     orders (it opens CliQ), Gold at 75, Black at 100 */
-  commission: { rateBp: 250, payHours: 72, graceDays: 7, silver: 20, gold: 75, black: 100 },
+  /* SAMPLE values, not decided (owner, 12 Dec 2026): 2.5%, 72 hours to pay, 7 days' grace; Silver at 5 delivered
+     orders (it opens CliQ; owner 16 Dec 2026, was 20), Gold at 75, the top card at 100 */
+  commission: { rateBp: 250, payHours: 72, graceDays: 7, silver: 5, gold: 75, black: 100 },
   /* SAMPLE account details, not a real account: staff write the real ones in Diwan before launch */
   commission_payee: {
     cliqAlias: "DUKKAN",
@@ -345,7 +369,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
   new_order_popup: { on: true },
   /* SAMPLE values (13 Dec 2026): both on, as the owner's mock-up shows the home page */
-  home_options: { goalColor: true, changeBadges: true },
+  home_options: { goalColor: false, changeBadges: true },
   /* SAMPLE: on, as the mock-up shows the section (owner's switch in Diwan) */
   product_alerts: { on: true },
   /* SAMPLE starting values: both on, as the carts page had its reminder button before this switch existed */
@@ -371,10 +395,18 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   /* off until WhatsApp is set up (15 Dec 2026): 2-step codes by email only */
   two_step_phone: { on: false },
-  /* SAMPLE value (15 Dec 2026), not decided: 500 WhatsApp messages a day for all of Dukkan */
+  /* SAMPLE value (15 Dec 2026), not decided: 500 WhatsApp messages a day for all of Bastah */
   sms_daily_cap: { perDay: 500 },
   /* on (owner asked for it, 15 Dec 2026); 200 posts is a SAMPLE value, not decided */
   instagram_import: { on: true, maxPosts: 200 },
+  /* on as a SAMPLE (16 Dec 2026), not decided: merchants can connect a domain they own */
+  custom_domains: { on: true },
+  /* on (owner, 16 Dec 2026): a store is Arabic only until its merchant turns English on */
+  store_english: { on: true },
+  /* on (owner, 16 Dec 2026): merchants can give a product colours */
+  product_colours: { on: true },
+  /* on (owner, 16 Dec 2026): header dropdowns and links to categories */
+  mega_menu: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -404,7 +436,7 @@ export function legalTemplateOf(page: { id: number; type: number; created: numbe
   return page.created === STARTER_MADE - i * 1000 || page.created < FIXED_STARTERS_SINCE ? k : null;
 }
 
-/** Which of Dukkan's three policies a page is: the one it was made as from its empty row (its "legal" field, since
+/** Which of Bastah's three policies a page is: the one it was made as from its empty row (its "legal" field, since
     13 Dec 2026), or a starting page of an older store (legalTemplateOf). Null for any other page. */
 export function legalOf(page: { id: number; type: number; created: number; legal?: unknown }): LegalPage | null {
   if (typeof page.legal === "string" && (LEGAL_PAGES as readonly string[]).includes(page.legal)) return page.legal as LegalPage;
@@ -454,13 +486,13 @@ export const LIMITS = {
   payeeLine: 80, cliqAlias: 40, iban: 42,
   /* a store's order emails in a day: 1 to 100,000 */
   noticesPerDayMax: 100_000,
-  /* the WhatsApp messages Dukkan sends in a day, all together: 1 to 100,000 */
+  /* the WhatsApp messages Bastah sends in a day, all together: 1 to 100,000 */
   smsPerDayMax: 100_000,
   /* the working days an objection usually takes to answer: 1 to 30 */
   reviewDaysMax: 30,
   /* the days an emailed invoice link keeps opening its invoice: 1 to 365 */
   invoiceLinkDaysMax: 365,
-  /* the "How did you hear about Dukkan?" pop-up: at most 12 choices of 40 letters, and his own words with «أخرى» at most
+  /* the "How did you hear about Bastah?" pop-up: at most 12 choices of 40 letters, and his own words with «أخرى» at most
      120 letters */
   heardChoices: 12, heardChoice: 40, heardNote: 120,
   /* the most Instagram posts read and imported at a time: 1 to 1,000 */
@@ -529,7 +561,7 @@ function biList(v: unknown, maxItems: number, max: number): Bi[] | null {
 }
 
 /* One faster speed as saved: switched on or off, its price, its time in both languages, and its cities (English names of
-   Dukkan Ship's own `served` cities; null: all of them). A city Dukkan Ship no longer serves is dropped, never refused:
+   Bastah Ship's own `served` cities; null: all of them). A city Bastah Ship no longer serves is dropped, never refused:
    the Cities card saves the list on its own, and taking a city off must not stop that save. null: unusable. */
 function speedOf(v: unknown, served: Bi[]): ShipSpeed | null {
   if (!isObj(v) || typeof v.on !== "boolean") return null;
@@ -541,7 +573,7 @@ function speedOf(v: unknown, served: Bi[]): ShipSpeed | null {
   return { on: v.on, price: Number(p), time, cities };
 }
 
-/** Dukkan Ship's value with the faster speeds' cities following the Cities card's renames (`renamed`: a city's English
+/** Bastah Ship's value with the faster speeds' cities following the Cities card's renames (`renamed`: a city's English
     name before → after): a speed keeps running in a renamed city (speedOf drops a name no longer on the list) */
 export function renameSpeedCities(v: DukkanShip, renamed: ReadonlyMap<string, string>): DukkanShip {
   const move = <S extends ShipSpeed>(s: S): S => (s.cities ? { ...s, cities: s.cities.map((c) => renamed.get(c) ?? c) } : s);
@@ -564,7 +596,7 @@ function formerOf(v: unknown, cities: Bi[]): FormerCity[] {
   return out.reverse();
 }
 
-/** The city of Dukkan Ship's list a saved pickup city is (its name now in either language, or a name it had before
+/** The city of Bastah Ship's list a saved pickup city is (its name now in either language, or a name it had before
     Diwan renamed it), or undefined when the list no longer has it. "" is no city. */
 export function shipCityOf(v: Pick<DukkanShip, "cities" | "former">, name: string): Bi | undefined {
   if (!name) return undefined;
@@ -597,7 +629,7 @@ export function formerAfter(before: DukkanShip, after: Bi[], moves: { from: Bi; 
   return formerOf([...kept, ...added], after);
 }
 
-/** The faster speeds a Dukkan Ship value has switched on with no city at all: such a speed would stop everywhere while
+/** The faster speeds a Bastah Ship value has switched on with no city at all: such a speed would stop everywhere while
     merchants still offer it, so the server refuses any save that leaves one, whatever the save changed (a city taken
     off or renamed by another staff member while a Speeds draft was open, a speed switched on again with none, ...) */
 export function speedsWithoutCity(v: DukkanShip): FastLevel[] {
@@ -673,7 +705,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const p = cleanMoney(typeof v.price === "number" ? String(v.price) : v.price, LIMITS.shipPrice);
       const cities = biList(v.cities, LIMITS.shipCities, LIMITS.city);
       const features = biList(v.features, LIMITS.shipFeatures, LIMITS.shipFeature);
-      /* a pickup city has to be offered, or no store could choose Dukkan Ship */
+      /* a pickup city has to be offered, or no store could choose Bastah Ship */
       if (p === "" || !cities?.length || !features || !isObj(v.policy)) return null;
       const levels = levelsOf(v.levels, cities);
       const rules = rulesOf(v.rules);
@@ -818,6 +850,10 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     case "setup_auto_open":
     case "email_checkout":
     case "two_step_phone":
+    case "custom_domains":
+    case "store_english":
+    case "product_colours":
+    case "mega_menu":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
     case "heard_about": {
       /* the switch, 1 to 12 choices each with its own id and both languages, and the «أخرى» switch; a choice with one

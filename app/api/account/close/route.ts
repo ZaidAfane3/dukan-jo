@@ -13,7 +13,7 @@ import { addMessage, inTransaction, merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/* "Close my account" (components/CloseAccount.tsx, on the settings page). Closing is done by Dukkan's team by hand for
+/* "Close my account" (components/CloseAccount.tsx, on the settings page). Closing is done by Bastah's team by hand for
    now, so this sends them the request as a support ticket (tickets.close_request), never deletes anything itself.
    GET: { open: <ticket number> | null }: the request still open (not resolved or closed), so the page hides the button.
    POST { send: true, lang? }: a 6-digit code to the account's email (ref "x:<account id>", purpose "close"; its own
@@ -81,7 +81,7 @@ export const POST = merchantRoute(async (req, me) => {
     const c = await checkCodeFor(ref, typed);
     if (c.result !== "ok") return answer({ result: c.result === "wrong" ? "wrong-code" : c.result }, 400);
     const w = words[lang];
-    /* the store as Dukkan keeps it, so the team knows which one without asking */
+    /* the store as Bastah keeps it, so the team knows which one without asking */
     const { rows: shop } = await (await db()).query(`SELECT name, slug, store_number FROM shops WHERE account_id = $1`, [me.id]);
     const s = shop[0] ?? {};
     const message = w.message(

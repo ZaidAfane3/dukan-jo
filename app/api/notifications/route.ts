@@ -5,12 +5,12 @@ import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/* The merchant's bell from the server: what Dukkan sent this shop (server/notify.ts), its newest 50, and every live
+/* The merchant's bell from the server: what Bastah sent this shop (server/notify.ts), its newest 50, and every live
    announcement meant for it (never pushed out by a busy store's own notices: the home page's banner and the bell need
    them all), newest first, each with whether it was read. The page words each one from its kind and params.
-   Old "domainStatus" notices (from when Dukkan connected merchants' own domains) stay in the table but are left out:
+   Old "domainStatus" notices (from when Bastah connected merchants' own domains) stay in the table but are left out:
    every store now lives at the site address/<its link>, so they would point to something that no longer exists. Old
-   "planChanged" notices ("Your plan is now ...") are left out the same way: Dukkan has no plans or free trial.
+   "planChanged" notices ("Your plan is now ...") are left out the same way: Bastah has no plans or free trial.
    An announcement is dated from when it reached the store (its start, or when "Start again" sent it out again): never
    before the store existed. */
 

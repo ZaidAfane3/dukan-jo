@@ -32,7 +32,7 @@ These files are plain TypeScript with no React or browser code. The backend shou
 - **Edits on two devices:** the two-tab fix in Products and Orders only works inside one browser. Edits on several devices need a version number per record, or per-record updates instead of saving the whole list.
 - **Deleting an order (decision C8):** a reason is required. Check it with `deleteReasonOk` and clean it with `cleanDeleteReason` (`components/orderDeletions.ts`): line breaks kept, invisible characters removed, at least 5 visible characters (`DELETE_REASON.min`), at most 500 (`DELETE_REASON.max`). Refuse the deletion without a valid reason.
   - Every deletion writes one record `{ orderId, orderNo, reason, deletedAt, by }` (`OrderDeletion`) in the same step as the delete. `orderNo` is the order number as shown (`#1001`), `deletedAt` is a timestamp in ms, `by` is the signed-in account (email, or `""`). The server must fill `by` from the session, never from the client.
-  - Today the records are kept in the browser under `seen-orders-deleted`, next to `seen-orders` and scoped per account the same way. The backend should keep them in a table and send each one to Dukkan (support/admin), so a disputed or mistaken deletion can be traced.
+  - Today the records are kept in the browser under `seen-orders-deleted`, next to `seen-orders` and scoped per account the same way. The backend should keep them in a table and send each one to Bastah (support/admin), so a disputed or mistaken deletion can be traced.
 - **Passwords:** these are only scrambled in the browser for now. Hash them with argon2 or bcrypt on the server.
 - **Coupons:** dates use Jordan time (Asia/Amman). A one-day coupon (start date = end date) is valid. Codes are unique per store and not case-sensitive.
   - The name is optional. Clean it with `cleanCouponName`: only spaces or invisible characters become `""`. Store `""`, not the code. Wherever a coupon is shown (admin list, reports, order details, checkout), use `couponName(c)`, which falls back to the code.
@@ -75,7 +75,7 @@ The basket (`components/storefront/Cart.tsx`) has four looks, chosen per design 
 | Look | Used by | What it is |
 |---|---|---|
 | `drawer` | default (Seen) | A side panel with soft item cards, a two-step bar and an icon to remove |
-| `editorial` | Mada (Dukkan Founders) | A sharp fashion bag: black hairlines, small capitals, tall photos, words to remove |
+| `editorial` | Mada (Bastah Founders) | A sharp fashion bag: black hairlines, small capitals, tall photos, words to remove |
 | `luxe` | Atelier (Misk) | A large centered sheet, the order summary in a framed card beside the products |
 | `pop` | Lamma | A floating card at the bottom corner with bold outlines and hard shadows |
 

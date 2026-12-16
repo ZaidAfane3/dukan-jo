@@ -9,7 +9,7 @@ import { passwordAgain } from "@/server/staffConfirm";
 
 export const dynamic = "force-dynamic";
 
-/** Everyone on Dukkan's staff (owners only). emailConfirmed: the member typed a code sent to their email (at a sign-in,
+/** Everyone on Bastah's staff (owners only). emailConfirmed: the member typed a code sent to their email (at a sign-in,
     or when they changed it); an address an owner typed when adding them is not confirmed until then. */
 export const GET = staffRoute("staff", async (_req, me) => {
   const { rows } = await (await db()).query(

@@ -4,13 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { LEVEL_NAMES, type ShipLevel } from "./diwan/platformSettings";
 import { speedKey, speedName, type SpeedOffer } from "./safeOrder";
 
-/* Dukkan Ship's delivery speeds as every page draws them (docs/ship-options-spec.md; the look is the redesign mock-up's
-   section 30): the speed's picture (two-tone, the icon rule: the #1B120C stroke and one #FBD9BF shape, no tile), its
+/* Bastah Ship's delivery speeds as every page draws them (docs/ship-options-spec.md; the look is the redesign mock-up's
+   section 30): the speed's picture (two-tone, the icon rule: the --icon-line stroke and one --icon-tint shape, no tile), its
    badge in Diwan's lists, a number that counts up to a new price, and the customer's choice of speed (radio cards with
    a highlight that slides to the one picked). The motion lives in app/globals.css ("delivery speeds"). */
 
 /** The speed's picture: a truck for standard and express (express with speed lines), a clock for same day. `store`: in
-    a store's checkout, drawn in the store's own colours instead of Dukkan's. */
+    a store's checkout, drawn in the store's own colours instead of Bastah's. */
 export function SpeedArt({ level, width = 64, store = false }: { level: ShipLevel; width?: number; store?: boolean }) {
   const h = Math.round((width * 44) / 64);
   const tone = store ? " spd-cur" : "";
@@ -58,14 +58,14 @@ export function SpeedArt({ level, width = 64, store = false }: { level: ShipLeve
 /** A small lock (standard can't be switched off) and a small clock (a speed's time), two-tone */
 export const LockMark = () => (
   <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M6 11h12v9H6Z" fill="#FBD9BF" />
+    <path d="M6 11h12v9H6Z" fill="var(--icon-tint)" />
     <path d="M6 11h12v9H6Z" />
     <path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" />
   </svg>
 );
 export const ClockMark = () => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-    <circle cx="12" cy="12" r="9" fill="#FBD9BF" stroke="none" />
+    <circle cx="12" cy="12" r="9" fill="var(--icon-tint)" stroke="none" />
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7v5l3 2" />
   </svg>
@@ -73,7 +73,7 @@ export const ClockMark = () => (
 
 /** A speed's name as a badge in Diwan's lists: standard quiet, express tinted, same day dark (it goes out today) */
 export function SpeedBadge({ level, lang }: { level: ShipLevel; lang: "en" | "ar" }) {
-  const tone = level === "sameDay" ? "bg-brand-deep text-white" : level === "express" ? "bg-[#FBD9BF] text-brand-ink" : "bg-soft text-muted";
+  const tone = level === "sameDay" ? "bg-brand-deep text-white" : level === "express" ? "bg-lavender-tint text-fg" : "bg-soft text-muted";
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-[3px] pe-2.5 ps-2 text-[11.5px] font-bold ${tone}`}>
       <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${level === "standard" ? "rtl:-scale-x-100" : ""}`}>
@@ -114,15 +114,15 @@ export function CountUp({ value, format, from, replay }: { value: number; format
 /** The customer's choice of speed: one radio card per speed his city can have, «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
     with its picture, and a highlight that slides to the one picked. Native radios, so the arrow keys move between them
     and a screen reader reads one group. `store`: inside a store's checkout (its colours, through CSS variables); else
-    Dukkan's own (the merchant's preview of it). `price` writes a speed's price ("Free" included). The options are
-    Dukkan Ship's speeds, or a merchant's own courier options (their own names; `value` is safeOrder speedKey). */
+    Bastah's own (the merchant's preview of it). `price` writes a speed's price ("Free" included). The options are
+    Bastah Ship's speeds, or a merchant's own courier options (their own names; `value` is safeOrder speedKey). */
 export function SpeedChoice({ options, value, onChange, lang, price, label, id, store = false }: { options: SpeedOffer[]; value: string; onChange: (v: string) => void; lang: "en" | "ar"; price: (o: SpeedOffer) => string; label: string; id?: string; store?: boolean }) {
   const name = useId();
   const k = Math.max(0, options.findIndex((o) => speedKey(o) === value));
-  const hl = store ? "border-[1.5px] border-[var(--sf-primary)] bg-[color-mix(in_srgb,var(--sf-primary)_12%,var(--sf-bg))]" : "border-[1.5px] border-brand bg-[color-mix(in_srgb,#FBD9BF_55%,#fff)]";
+  const hl = store ? "border-[1.5px] border-[var(--sf-primary)] bg-[color-mix(in_srgb,var(--sf-primary)_12%,var(--sf-bg))]" : "border-[1.5px] border-primary bg-[color-mix(in_srgb,rgb(var(--lavender-tint))_55%,#fff)]";
   const line = store ? "border-sf-text/15" : "border-fg/10";
-  const dotOn = store ? "border-[var(--sf-primary)] after:bg-[var(--sf-primary)]" : "border-brand after:bg-brand";
-  const dotOff = store ? "border-sf-text/30" : "border-fg/30";
+  const dotOn = store ? "border-[var(--sf-primary)] after:bg-[var(--sf-primary)]" : "border-primary after:bg-primary";
+  const dotOff = store ? "border-sf-text/30" : "border-control";
   return (
     <div id={id} role="radiogroup" aria-label={label} tabIndex={-1} className="relative grid gap-2 outline-none" style={{ ["--k" as string]: k }}>
       <span aria-hidden className={`spd-hl pointer-events-none absolute inset-x-0 top-0 h-14 rounded-2xl ${hl}`} />

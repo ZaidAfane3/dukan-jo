@@ -12,7 +12,7 @@ export const revalidate = 3600;
    English twin */
 export const metadata: Metadata = {
   alternates: { canonical: "/", languages: HOME_LANGUAGES },
-  ...shareMeta({ title: "دكان | أطلق متجرك الإلكتروني في دقائق", description: "أنشئ متجرك الإلكتروني في دقائق، واربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد.", url: "/" }),
+  ...shareMeta({ title: "بسطة | أطلق متجرك الإلكتروني في دقائق", description: "أنشئ متجرك الإلكتروني في دقائق، واربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد.", url: "/" }),
 };
 
 export default function Home() {

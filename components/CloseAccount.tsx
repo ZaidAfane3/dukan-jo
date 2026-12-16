@@ -14,7 +14,7 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CodeInput } from "./TwoStepSettings";
 
 /* "Close my account", on the settings page. The privacy policy and the terms (legalContent.ts) say a merchant can ask
-   Dukkan to close his account and delete his data. Closing it is not done by the app yet: Dukkan's support team does it
+   Bastah to close his account and delete his data. Closing it is not done by the app yet: Bastah's support team does it
    by hand, so the request goes to them as a support ticket (app/api/account/close), and the merchant follows it in
    Support like any other ticket. When the app can close an account by itself, this is the place to change.
    Before it goes (owner, 15 Dec 2026): a reason, chosen from a short list (components/closeReasons.ts) with an optional
@@ -29,7 +29,7 @@ const red = "h-11 rounded-xl border border-rose-500/50 px-5 text-sm font-semibol
 const ghost = "h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft";
 const sendCls = "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700";
 const link = "text-sm font-semibold text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline";
-const field = "w-full rounded-xl border border-fg/15 bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+const field = "w-full rounded-xl border border-control bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 const words = {
   en: {
@@ -37,7 +37,7 @@ const words = {
     hint: "Your store, products and orders will be deleted, except what the law requires us to keep.",
     open: "Close my account",
     askTitle: "Close your account?",
-    askBody: "Accounts are closed by Dukkan's support team. Send the request and they'll contact you in a support ticket before anything is deleted.",
+    askBody: "Accounts are closed by Bastah's support team. Send the request and they'll contact you in a support ticket before anything is deleted.",
     why: "Why are you leaving?",
     note: "Anything else you'd like to tell us? (optional)",
     sentTo: (to: string) => `To confirm it's you, we sent a 6-digit code to ${to}. Type it here.`,
@@ -54,15 +54,15 @@ const words = {
     close: "Close",
     pickReason: "Choose a reason.",
     typeCode: "Type the 6-digit code from the email.",
-    wrongCode: "That code isn't right. Use the code in the newest email from Dukkan.",
+    wrongCode: "That code isn't right. Use the code in the newest email from Bastah.",
     expired: "This code has expired. Send a new code.",
     tooMany: "Too many wrong tries for this code. Send a new code.",
     locked: "Too many wrong tries. For your safety, wait an hour and try again.",
     slow: "Too many tries. Wait a few minutes and try again.",
     sendFailed: "We couldn't send the email just now. Try again in a moment.",
-    unavailable: "Dukkan can't send email right now. Try again later.",
-    server: "We couldn't reach Dukkan right now. Try again.",
-    pending: (n: number) => `Your request to close this account is open as ticket #${n}. Dukkan's team will contact you there.`,
+    unavailable: "Bastah can't send email right now. Try again later.",
+    server: "We couldn't reach Bastah right now. Try again.",
+    pending: (n: number) => `Your request to close this account is open as ticket #${n}. Bastah's team will contact you there.`,
     see: "Open the ticket",
   },
   ar: {
@@ -70,7 +70,7 @@ const words = {
     hint: "سيُحذف متجرك ومنتجاتك وطلباتك، باستثناء ما يُلزمنا القانون بالاحتفاظ به.",
     open: "إغلاق حسابي",
     askTitle: "إغلاق حسابك؟",
-    askBody: "يُغلق فريق دعم دكان الحسابات بنفسه. أرسل الطلب وسيتواصل معك الفريق في تذكرة دعم قبل حذف أي شيء.",
+    askBody: "يُغلق فريق دعم بسطة الحسابات بنفسه. أرسل الطلب وسيتواصل معك الفريق في تذكرة دعم قبل حذف أي شيء.",
     why: "لماذا تغادر؟",
     note: "هل تودّ إخبارنا بشيء آخر؟ (اختياري)",
     sentTo: (to: string) => `للتأكد من أنك صاحب الحساب، أرسلنا رمزًا من 6 أرقام إلى ${to}. اكتبه هنا.`,
@@ -87,15 +87,15 @@ const words = {
     close: "إغلاق",
     pickReason: "اختر سببًا.",
     typeCode: "اكتب الرمز المكوّن من 6 أرقام من الرسالة.",
-    wrongCode: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة من دكان.",
+    wrongCode: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة من بسطة.",
     expired: "انتهت صلاحية هذا الرمز. أرسل رمزًا جديدًا.",
     tooMany: "محاولات خاطئة كثيرة لهذا الرمز. أرسل رمزًا جديدًا.",
     locked: "محاولات خاطئة كثيرة. حفاظًا على أمانك، انتظر ساعة ثم حاول مرة أخرى.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     sendFailed: "لم نتمكّن من إرسال الرسالة الآن. حاول مرة أخرى بعد قليل.",
-    unavailable: "لا يستطيع دكان إرسال البريد الآن. حاول لاحقًا.",
-    server: "تعذّر الاتصال بدكان الآن. حاول مرة أخرى.",
-    pending: (n: number) => `طلب إغلاق هذا الحساب مفتوح في التذكرة رقم ${n}. سيتواصل معك فريق دكان فيها.`,
+    unavailable: "لا تستطيع بسطة إرسال البريد الآن. حاول لاحقًا.",
+    server: "تعذّر الاتصال ببسطة الآن. حاول مرة أخرى.",
+    pending: (n: number) => `طلب إغلاق هذا الحساب مفتوح في التذكرة رقم ${n}. سيتواصل معك فريق بسطة فيها.`,
     see: "فتح التذكرة",
   },
 };
@@ -285,7 +285,7 @@ export function CloseAccount({ email }: { email?: string }) {
                       data-autofocus={i === 0 ? true : undefined}
                       checked={reason === i}
                       onChange={() => (setReason(i), setError(""))}
-                      className="h-4 w-4 accent-[rgb(var(--brand))]"
+                      className="h-4 w-4 accent-[rgb(var(--primary))]"
                     />
                     {text}
                   </label>

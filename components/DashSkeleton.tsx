@@ -11,7 +11,7 @@ const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
    sizes in globals.css), so nothing jumps when the page arrives: the sidebar with the logo, the quick switch (kept, an
    owner's choice), the menu rows and Help / Settings / fold at its foot; the top bar with the breadcrumb at the start and
    the search pill, the support and bell buttons and the account chip at the end. `tabs` is how deep the page sits (the
-   breadcrumb has one more step: Dukkan). */
+   breadcrumb has one more step: Bastah). */
 /* menu labels are of different lengths */
 const ROW_W = ["w-14", "w-16", "w-20", "w-12", "w-24", "w-16", "w-20"];
 
@@ -338,7 +338,7 @@ export function ListBody({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/* a grid of cards with a picture each (the theme store, my themes, Dukkan's guides) */
+/* a grid of cards with a picture each (the theme store, my themes, Bastah's guides) */
 function Cards() {
   return (
     <>
@@ -505,7 +505,7 @@ function Notices() {
       <Head />
       <div className="grid gap-[18px] min-[1100px]:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="rounded-[18px] border border-[#ebe4da] bg-white p-5">
+          <div key={i} className="rounded-[18px] border border-dk-line bg-white p-5">
             <Skeleton className="h-12 w-12" />
             <Skeleton className="mt-3 h-5 w-32 !rounded-md" />
             <div className="mt-3 flex items-center justify-between">
@@ -529,7 +529,7 @@ function Campaigns() {
       </div>
       <div className="grid gap-[18px] min-[1100px]:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className="rounded-[18px] border border-[#ebe4da] bg-white p-5">
+          <div key={i} className="rounded-[18px] border border-dk-line bg-white p-5">
             <Skeleton className="h-[130px] w-full !rounded-xl" />
             <Skeleton className="mt-4 h-5 w-2/3 !rounded-md" />
             <div className="mt-3 grid grid-cols-3 gap-2">

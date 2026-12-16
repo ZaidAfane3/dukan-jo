@@ -4,7 +4,7 @@ import { recordMerchantOpen } from "@/server/merchantCampaigns";
 
 export const dynamic = "force-dynamic";
 
-/* The 1×1 picture at the end of Dukkan's campaign emails to merchants (server/merchantCampaigns.ts, "opens"):
+/* The 1×1 picture at the end of Bastah's campaign emails to merchants (server/merchantCampaigns.ts, "opens"):
      GET /api/public/dukkan-open?t=<campaign>-<account>-<signature>
    Loading it counts that merchant's email of that campaign as opened, once, when the platform setting
    merchant_campaign_opens is on (Diwan > Platform settings > «عدّ فتح الإيميلات»). It always answers the same see-through

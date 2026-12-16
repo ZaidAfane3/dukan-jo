@@ -110,7 +110,7 @@ function saveLang(l: Lang) {
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function PrefsProvider({ children }: { children: React.ReactNode }) {
-  /* a first visit is Arabic; a saved choice wins (app/layout.tsx applies it before the first paint). Dukkan is always
+  /* a first visit is Arabic; a saved choice wins (app/layout.tsx applies it before the first paint). Bastah is always
      light: there is no dark mode (owner, 13 Dec 2026) */
   const [lang, setLangState] = useState<Lang>("ar");
   /* false on the server and in the browser's first drawing, until the saved choice and the address have been read below */

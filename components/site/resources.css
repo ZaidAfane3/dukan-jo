@@ -20,3 +20,63 @@
 /* contact: the email link in the details list */
 .lp .ticks a{color:inherit;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:4px}
 .lp .ticks a:hover{color:var(--brand-deep);text-decoration-color:currentColor}
+
+/* contact (/contact, components/site/contact.tsx): on the soft band with the site's pattern, one white panel with the
+   ways to reach Bastah as rows (the FAQ link its last row) beside the form card. Each side keeps its own height.
+   Desktop: two columns; 900px and under: one column. */
+.lp .ct__grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,3vw,40px);align-items:start}
+.lp .ct :focus-visible{outline-width:2px}
+.lp .ct__panel,.lp .ct .form{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:0 1px 2px rgba(var(--shade),.04),0 18px 48px -28px rgba(var(--shade),.18)}
+.lp .ct__panel{overflow:hidden}
+.lp .ct__title{font:700 22px/1.35 var(--display);color:var(--ink)}
+.lp .ct__panel>.ct__title{padding:26px 26px 6px}
+/* two-tone icons, no tile: the outline Dark, one shape Lavender tint */
+.lp .ct-ic{width:26px;height:26px;flex:none;color:var(--icon-line)}
+.lp .ct-ic .ct-tn{fill:var(--icon-tint)}
+.lp .ct__ways{list-style:none;margin:0;padding:0 10px}
+.lp .ct-way{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px;border-radius:var(--r-sm);transition:background-color .2s}
+/* thin Silver lines between the rows */
+.lp .ct-way+.ct-way::before{content:"";position:absolute;top:0;inset-inline:16px;border-top:1px solid var(--line)}
+.lp .ct-way__txt{display:grid;gap:2px;min-width:0}
+.lp .ct-way__label{font-size:14px;line-height:1.4;color:var(--muted)}
+.lp .ct-way__val{font:600 16.5px/1.45 var(--display);color:var(--ink);text-decoration:none;overflow-wrap:anywhere;justify-self:start}
+html[dir=rtl] .lp .ct-way__val[dir=ltr]{text-align:right}
+.lp .ct-way__val .ph{margin-top:3px}
+.lp .ct-way__copy{z-index:1}
+/* a row with a link: the value's link covers the whole row, the copy button stays above it */
+.lp .ct-way--link .ct-way__val::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.lp .ct-way--link:hover{background:var(--soft)}
+.lp .ct-way--link:hover .ct-way__val{color:var(--brand-deep)}
+.lp .ct-way--link:has(.ct-way__val:focus-visible){outline:2px solid var(--brand-deep);outline-offset:-2px}
+.lp .ct-way__val:focus-visible{outline:none}
+/* the FAQ link: the panel's last row, on the Lavender wash */
+.lp .ct-faq{display:flex;align-items:center;gap:16px;margin-top:10px;padding:18px 26px;background:var(--brand-tint);text-decoration:none;color:inherit;transition:background-color .2s}
+.lp .ct-faq b{font:600 16.5px/1.4 var(--display);color:var(--ink)}
+.lp .ct-faq .ct-way__txt{flex:1}
+.lp .ct-faq>svg:last-child{width:20px;height:20px;flex:none;color:var(--brand-deep);transition:transform .45s var(--ease)}
+html[dir=rtl] .lp .ct-faq>svg.flip{transform:scaleX(-1)}
+.lp .ct-faq:hover b{color:var(--brand-deep)}
+.lp .ct-faq:focus-visible{outline-offset:-3px;border-radius:0 0 var(--r-lg) var(--r-lg)}
+html[dir=ltr] .lp .ct-faq:hover>svg:last-child{transform:translate(4px)}
+html[dir=rtl] .lp .ct-faq:hover>svg.flip{transform:scaleX(-1) translate(4px)}
+/* the form: the same white card, its title, and a real Lavender button (colours: bg-ink text-onink hover:bg-deep in
+   contact.tsx) */
+.lp .ct .form{padding:26px clamp(20px,3vw,32px) 28px}
+.lp .ct .form>.ct__title{margin-bottom:2px}
+/* inside .lp, --ink is the website's Dark text colour; the button takes back the app's token (Lavender channels), which
+   Tailwind's bg-ink reads */
+.lp .ct__send{--ink:var(--lavender);justify-self:start;display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 34px;border:0;border-radius:999px;font:600 16px/1 var(--display);cursor:pointer;transition:background-color .2s}
+.lp .ct__send:focus-visible{outline:2px solid var(--brand-deep);outline-offset:3px}
+.lp .ct .form__note{margin:-4px 0 0}
+@media (prefers-reduced-motion:reduce){.lp .ct-way,.lp .ct-faq,.lp .ct-faq>svg:last-child{transition:none}}
+@media (max-width:900px){.lp .ct__grid{grid-template-columns:minmax(0,1fr)}}
+/* phones: one column, compact rows, the button the full width */
+@media (max-width:560px){
+  .lp .ct__panel>.ct__title{padding:22px 20px 4px}
+  .lp .ct__ways{padding:0 6px}
+  .lp .ct-way{gap:12px;padding:14px}
+  .lp .ct-way+.ct-way::before{inset-inline:14px}
+  .lp .ct-faq{padding:16px 20px}
+  .lp .ct__title{font-size:20px}
+  .lp .ct__send{justify-self:stretch}
+}

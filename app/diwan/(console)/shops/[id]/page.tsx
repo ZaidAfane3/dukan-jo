@@ -18,6 +18,7 @@ import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { REASON_WORDS, type ReportReason } from "@/components/storeReports";
 import type { Bi } from "@/components/storefront/config";
+import { domainForPeople, type DomainError, type DomainState } from "@/components/customDomain";
 import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
 import { dateLocale } from "@/components/content";
@@ -27,7 +28,7 @@ type Shop = {
   id: string;
   name: string;
   slug: string | null;
-  /* the store number (server/storeNumber.ts): on the merchant's Dukkan Card and in his transfer note; not its id */
+  /* the store number (server/storeNumber.ts): on the merchant's Bastah Card and in his transfer note; not its id */
   store_number: number | null;
   color: string;
   store_phone: string;
@@ -38,7 +39,7 @@ type Shop = {
   /* its own courier's name (ship_mode "own"), and whether customers may pick up their orders */
   ship_name?: string;
   pickup?: boolean;
-  /* the ways to pay the merchant chose ("cliq,cash", "" none yet); null: never chosen, every way Dukkan has on */
+  /* the ways to pay the merchant chose ("cliq,cash", "" none yet); null: never chosen, every way Bastah has on */
   store_pays?: string | null;
   pickup_city: string;
   pickup_address: string;
@@ -74,17 +75,21 @@ type Shop = {
   /* how its 2-step codes come while on: by email, or by WhatsApp to a phone the merchant verified */
   two_step_method: "email" | "phone" | null;
   signed_up: string;
-  /* «كيف سمعت عن دكان؟» (components/HeardAbout.tsx): a choice's id, "other", "skip", or null (not answered yet, or never
+  /* «كيف سمعت عن بسطة؟» (components/HeardAbout.tsx): a choice's id, "other", "skip", or null (not answered yet, or never
      asked when heard_about_at is set: an account made before the question); heard_label: the choice's words */
   heard_about: string | null;
   heard_about_note: string | null;
   heard_about_at: string | null;
   heard_label: Bi | null;
+  /* the domain it connected (components/CustomDomainCard.tsx), punycode, and where it stands; null: none */
+  custom_domain?: string | null;
+  custom_domain_status?: DomainState | null;
+  custom_domain_problem?: DomainError | null;
   status: string;
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
 type Part<R> = { rows: R[]; count: number } | null;
-/* purpose: "commission" when it pays Dukkan's commission (only those lower what the store owes on its Wallet) */
+/* purpose: "commission" when it pays Bastah's commission (only those lower what the store owes on its Wallet) */
 type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; purpose: string | null; marked_by: string | null };
 type ThemeRow = { id: string; theme_id: string; theme_name: Bi | null; price: string; method: string | null; paid_at: string };
 type TicketRow = { number: number; subject: string; kind: TKind; status: TStatus; priority: TPriority; created_at: string; updated_at: string };
@@ -116,7 +121,7 @@ type Panel = null | "suspend" | "reactivate" | "paid" | "totp";
 const docTone: Record<DocRow["status"], Tone> = { waiting: "amber", approved: "green", rejected: "red" };
 const reportTone: Record<ReportRow["status"], Tone> = { new: "red", checking: "amber", closed: "grey" };
 
-/* One shop: who owns it, how far it got, and its whole history with Dukkan (payments, themes bought, tickets,
+/* One shop: who owns it, how far it got, and its whole history with Bastah (payments, themes bought, tickets,
    documents, reports about it, deleted orders, the activity log), each part with its count, its newest rows and a "See
    all" to the full list narrowed to this store. A part shows only to staff whose role may open its own page (the server
    sends nothing for the others). The actions are only shown to staff whose role allows them (the server checks again).
@@ -181,7 +186,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               <StatusBadge status={sh.status} />
             </header>
 
-            {/* three soft tiles (html:1422): orders (through the store page, the figure Dukkan counts itself), products and
+            {/* three soft tiles (html:1422): orders (through the store page, the figure Bastah counts itself), products and
                 setup steps */}
             <div className="mb-5 grid grid-cols-3 gap-2.5">
               {[
@@ -222,7 +227,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               const look = STATUS_LOOK[key];
               const line =
                 key === "suspended"
-                  ? t(`Suspended by Dukkan on ${f.date(sh.suspended_at)}`, `أوقفته دكان في ${f.date(sh.suspended_at)}`)
+                  ? t(`Suspended by Bastah on ${f.date(sh.suspended_at)}`, `أوقفته بسطة في ${f.date(sh.suspended_at)}`)
                   : key === "ready"
                     ? t(`Ready, not opened yet: set up on ${f.date(sh.published_at)}, waiting for its merchant to open it`, `جاهز، لم يُفتح بعد: أنهى التاجر إعداده في ${f.date(sh.published_at)} ولم يفتحه بعد`)
                   : key === "paused"
@@ -271,7 +276,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 <ActionCard
                   icon="cash"
                   title={t("Mark a payment as received", "تسجيل دفعة مستلمة")}
-                  line={t("Record money the store paid Dukkan.", "سجّل مبلغًا دفعه المتجر لدكان.")}
+                  line={t("Record money the store paid Bastah.", "سجّل مبلغًا دفعه المتجر لبسطة.")}
                   onClick={() => setPanel("paid")}
                 />
               )}
@@ -329,11 +334,11 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   k={t("2-step code", "رمز التحقق بخطوتين")}
                   v={!sh.totp_on ? t("Off", "غير مفعّل") : sh.two_step_method === "phone" ? t("On, by WhatsApp to the phone", "مفعّل، عبر واتساب إلى الجوال") : t("On, by email", "مفعّل، عبر البريد الإلكتروني")}
                 />
-                <Line k={t("Heard about Dukkan", "سمع عن دكان")} v={heardText(t, sh)} />
+                <Line k={t("Heard about Bastah", "سمع عن بسطة")} v={heardText(t, sh)} />
                 <p className="pt-2 text-xs text-muted">{t("Email and mobile: Contact the merchant, above.", "البريد والجوال: «التواصل مع التاجر» في الأعلى.")}</p>
               </Info>
               <Info title={t("Store", "المتجر")}>
-                {/* the store's only address: Dukkan's, followed by its link name (Dukkan connects no other domain) */}
+                {/* the store's address at Bastah: Bastah's, followed by its link name (its own domain, if any, is the next line) */}
                 <Line
                   k={t("Store link", "رابط المتجر")}
                   v={
@@ -349,6 +354,18 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   }
                   ltr
                 />
+                {/* the domain the merchant connected and where it stands (read-only: he connects and removes it himself) */}
+                {sh.custom_domain && (
+                  <Line
+                    k={t("Own domain", "النطاق الخاص")}
+                    v={
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span dir="ltr" className="min-w-0 truncate" title={domainForPeople(sh.custom_domain)}>{domainForPeople(sh.custom_domain)}</span>
+                        <span className="shrink-0 text-xs text-muted">· {domainStateText(t, sh.custom_domain_status ?? "pending", sh.custom_domain_problem ?? null)}</span>
+                      </span>
+                    }
+                  />
+                )}
                 <Line
                   k={t("Color", "اللون")}
                   v={
@@ -369,21 +386,21 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 />
                 {d.theme && <ThemeLine theme={d.theme} link={!!d.can.themes} />}
                 <Line k={t("Paused for maintenance", "متوقف للصيانة")} v={sh.paused ? t("Yes", "نعم") : t("No", "لا")} />
-                {/* the way it delivers, as the merchant chose it: Dukkan Ship, its own courier (by name), pickup only, or none yet.
-                    A live store with no choice saved (from before one was asked for) delivers with Dukkan Ship by default
+                {/* the way it delivers, as the merchant chose it: Bastah Ship, its own courier (by name), pickup only, or none yet.
+                    A live store with no choice saved (from before one was asked for) delivers with Bastah Ship by default
                     (safeOrder checkoutShipMode, server/shops.ts SHIP_SQL), pickup on or off */}
                 <Line
                   k={t("Delivery", "التوصيل")}
                   v={(() => {
                     const way =
                       sh.ship_mode === "seen"
-                        ? t("Dukkan Ship", "شحن دكان")
+                        ? t("Bastah Ship", "شحن بسطة")
                         : sh.ship_mode === "own"
                           ? sh.ship_name
                             ? t(`Own courier: ${sh.ship_name}`, `مندوب خاص: ${sh.ship_name}`)
                             : t("Own courier", "مندوب خاص")
                           : sh.published
-                            ? t("Dukkan Ship (default, not chosen)", "شحن دكان (تلقائي، لم يُختر)")
+                            ? t("Bastah Ship (default, not chosen)", "شحن بسطة (تلقائي، لم يُختر)")
                             : null;
                     if (way) return sh.pickup ? `${way}${t(" · pickup too", " · والاستلام من المتجر")}` : way;
                     return sh.pickup ? t("Pickup only", "استلام من المتجر فقط") : t("Not chosen yet", "لم يُختر بعد");
@@ -391,7 +408,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 />
                 <Line
                   k={t("Ways to pay", "طرق الدفع")}
-                  v={sh.store_pays == null ? t("All Dukkan has on (not chosen)", "كل ما يتيحه دكان (لم يختر)") : sh.store_pays === "" ? t("None yet", "لا شيء بعد") : sh.store_pays.split(",").map((p) => (p === "cliq" ? t("CliQ", "كليك") : p === "cash" ? t("Cash on delivery", "الدفع عند الاستلام") : t("Card", "بطاقة"))).join(" · ")}
+                  v={sh.store_pays == null ? t("All Bastah has on (not chosen)", "كل ما تتيحه بسطة (لم يختر)") : sh.store_pays === "" ? t("None yet", "لا شيء بعد") : sh.store_pays.split(",").map((p) => (p === "cliq" ? t("CliQ", "كليك") : p === "cash" ? t("Cash on delivery", "الدفع عند الاستلام") : t("Card", "بطاقة"))).join(" · ")}
                 />
                 {sh.ship_mode === "seen" && (
                   <>
@@ -403,7 +420,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               <Info title={t("Status and numbers", "الحالة والأرقام")}>
                 <Line k={t("Status", "الحالة")} v={<StatusBadge status={sh.status} />} />
                 <Line k={t("Products", "المنتجات")} v={f.num(sh.product_count)} />
-                {/* two figures, each labelled: what came through the store page (counted by Dukkan's server) and what the
+                {/* two figures, each labelled: what came through the store page (counted by Bastah's server) and what the
                     merchant added himself (server/shops.ts STORE_PAGE_SQL) */}
                 <Line k={t("Orders through the store page", "الطلبات عبر صفحة المتجر")} v={f.num(sh.store_orders ?? 0)} />
                 <Line k={t("Orders the merchant added", "طلبات أضافها التاجر")} v={f.num(sh.hand_orders ?? 0)} />
@@ -422,19 +439,19 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 />
                 <p className="pt-2 text-xs text-muted">
                   {t(
-                    "Store page figures are counted by Dukkan from the orders customers placed; added figures are the orders the merchant added himself, which Dukkan can't check. Card and CliQ test orders are not counted, and sales are the paid orders (delivered, or marked paid when added by hand), without cancelled and refunded ones.",
-                    "أرقام صفحة المتجر يحسبها دكان من الطلبات التي قدّمها العملاء، والأرقام المضافة هي طلبات أضافها التاجر بنفسه ولا يستطيع دكان التحقق منها. الطلبات التجريبية بالبطاقة وكليك غير محسوبة، والمبيعات هي الطلبات المدفوعة (المُسلَّمة، أو المدفوعة إن أُضيفت يدويًا)، دون الملغاة والمستردة.",
+                    "Store page figures are counted by Bastah from the orders customers placed; added figures are the orders the merchant added himself, which Bastah can't check. Card and CliQ test orders are not counted, and sales are the paid orders (delivered, or marked paid when added by hand), without cancelled and refunded ones.",
+                    "أرقام صفحة المتجر تحسبها بسطة من الطلبات التي قدّمها العملاء، والأرقام المضافة هي طلبات أضافها التاجر بنفسه ولا تستطيع بسطة التحقق منها. الطلبات التجريبية بالبطاقة وكليك غير محسوبة، والمبيعات هي الطلبات المدفوعة (المُسلَّمة، أو المدفوعة إن أُضيفت يدويًا)، دون الملغاة والمستردة.",
                   )}
                 </p>
               </Info>
             </div>
 
-            {/* Dukkan's commission and the Dukkan Card for this store: its card, what it owes, its own values and the
+            {/* Bastah's commission and the Bastah Card for this store: its card, what it owes, its own values and the
                 payment notices its merchant sent from his Wallet (components/diwan/ShopCommission.tsx) */}
             {d.can.billing && <ShopCommission id={id} onChange={s.reload} />}
 
-            {/* the store's history with Dukkan, newest first in each part */}
-            <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Dukkan", "السجل مع دكان")}</h2>
+            {/* the store's history with Bastah, newest first in each part */}
+            <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Bastah", "السجل مع بسطة")}</h2>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {d.payments && (
                 <Part
@@ -449,7 +466,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                       <>
                         {[
                           f.date(r.paid_on),
-                          r.purpose === "commission" ? t("Dukkan's commission", "عمولة دكان") : t("not the commission", "ليست للعمولة"),
+                          r.purpose === "commission" ? t("Bastah's commission", "عمولة بسطة") : t("not the commission", "ليست للعمولة"),
                           r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : "",
                         ]
                           .filter(Boolean)
@@ -743,7 +760,7 @@ function Info({ title, children }: { title: string; children: React.ReactNode })
 }
 
 /** "Theme in use": its name (to the Themes page, for staff who may open it), and whether it is free or bought. A store
-    that never chose a theme uses Dukkan's default design, so it shows that one's name. */
+    that never chose a theme uses Bastah's default design, so it shows that one's name. */
 function ThemeLine({ theme: th, link }: { theme: ThemeInUse; link: boolean }) {
   const t = useT();
   const n = th.name ?? findTheme(th.id)?.name;
@@ -774,7 +791,21 @@ function ThemeLine({ theme: th, link }: { theme: ThemeInUse; link: boolean }) {
   );
 }
 
-/* how the merchant heard about Dukkan, in words (his own words with «أخرى» in quotes) */
+/* where a store's own domain stands, in the words the merchant sees on his Store link page (components/CustomDomainCard.tsx) */
+function domainStateText(t: (en: string, ar: string) => string, s: DomainState, problem: DomainError | null): string {
+  if (s === "active") return t("Working", "يعمل");
+  if (s === "found") return t("Record found, certificate not ready yet", "تم العثور على السجل، الشهادة لم تجهز بعد");
+  if (s === "pending") return t("Waiting for its DNS record", "بانتظار سجل DNS");
+  return problem === "taken"
+    ? t("Error: another store connected it first", "خطأ: ربطه متجر آخر أولًا")
+    : problem === "elsewhere"
+      ? t("Error: its record points elsewhere", "خطأ: سجله يشير إلى مكان آخر")
+      : problem === "www"
+        ? t("Error: its www record is wrong", "خطأ: سجل www غير صحيح")
+        : t("Error: it points to another server", "خطأ: يشير إلى خادم آخر");
+}
+
+/* how the merchant heard about Bastah, in words (his own words with «أخرى» in quotes) */
 function heardText(t: (en: string, ar: string) => string, sh: Shop): string {
   const a = sh.heard_about;
   if (!a) return sh.heard_about_at ? t("Not asked (older account)", "لم يُسأل (حساب أقدم)") : t("Not answered yet", "لم يجب بعد");
@@ -841,8 +872,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
-  /* the payment is toward Dukkan's commission: it lowers what the store owes on its Wallet (server/commission.ts).
-     Ticked at first: Dukkan has no plans, so what a store pays it is its commission unless staff untick it (a payment
+  /* the payment is toward Bastah's commission: it lowers what the store owes on its Wallet (server/commission.ts).
+     Ticked at first: Bastah has no plans, so what a store pays it is its commission unless staff untick it (a payment
      marked wrong is put right with "Correct"). */
   const [forCommission, setForCommission] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -933,8 +964,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
       <>
         <p className="text-sm text-muted">
           {t(
-            "Only after checking it is really the owner (for example a call to the mobile on the account). Their next sign-in needs only the password. The merchant is told in Dukkan and by email.",
-            "فقط بعد التأكد من أنه المالك فعلًا (مثلًا باتصال على جوال الحساب). يحتاج دخوله التالي إلى كلمة المرور فقط. يُبلَّغ التاجر بذلك في دكان وبالبريد.",
+            "Only after checking it is really the owner (for example a call to the mobile on the account). Their next sign-in needs only the password. The merchant is told in Bastah and by email.",
+            "فقط بعد التأكد من أنه المالك فعلًا (مثلًا باتصال على جوال الحساب). يحتاج دخوله التالي إلى كلمة المرور فقط. يُبلَّغ التاجر بذلك في بسطة وبالبريد.",
           )}
         </p>
         {reasonBox(t("How you checked it is the owner", "كيف تأكدت من أنه المالك"))}
@@ -977,11 +1008,11 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={forCommission} onChange={(e) => setForCommission(e.target.checked)} className="size-4 accent-primary" />
-          {t("This pays Dukkan's commission (it lowers what the store owes on its Wallet)", "هذه دفعة لعمولة دكان (تُنقص ما على المتجر في محفظته)")}
+          {t("This pays Bastah's commission (it lowers what the store owes on its Wallet)", "هذه دفعة لعمولة بسطة (تُنقص ما على المتجر في محفظته)")}
         </label>
       </>
     );
-    /* a payment on its own: Dukkan has no plans or free trial, so nothing is extended with it */
+    /* a payment on its own: Bastah has no plans or free trial, so nothing is extended with it */
     submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, ...(forCommission ? { purpose: "commission" } : {}) });
   }
 

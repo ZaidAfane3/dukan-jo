@@ -1,5 +1,5 @@
 /* What the browser (components/media.ts, serverSync.ts) and the server (server/media.ts, app/api/store) agree on about a
-   store's pictures and videos kept on Dukkan's server. Nothing here touches the page or the database, so both sides
+   store's pictures and videos kept on Bastah's server. Nothing here touches the page or the database, so both sides
    import it.
 
    Pictures used to be kept inside the store's saved data as picture data (data:image/...;base64,...), which made one
@@ -46,7 +46,7 @@ export const MEDIA_ID = /^[A-Za-z0-9_-]{24}$/;
 export const mediaIdsIn = (text: string): string[] => Array.from(text.matchAll(/\/media\/([A-Za-z0-9_-]{24})(?![A-Za-z0-9_-])/g), (m) => m[1]);
 
 /** The saved keys that can hold pictures, and the kind their pictures are. Only these are rewritten: other keys keep their
-    picture data on purpose (a support ticket's pictures, seen-tickets, are sent to Dukkan as data). */
+    picture data on purpose (a support ticket's pictures, seen-tickets, are sent to Bastah as data). */
 export const PICTURE_KEYS: Record<string, MediaKind> = {
   "seen-products": "product",
   /* an order keeps a copy of each product's photo */

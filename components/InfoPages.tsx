@@ -36,10 +36,10 @@ export type InfoPage = {
   sections?: SectionConfig[];
   /* the formatted text per language, from the full-page editor's formatting bar (richDoc.ts) */
   rich?: RichBi;
-  /* which of Dukkan's three policies it is, when made from that policy's empty row (older stores' starting pages are
+  /* which of Bastah's three policies it is, when made from that policy's empty row (older stores' starting pages are
      known by their id, type and time: platformSettings.ts legalOf) */
   legal?: LegalPage;
-  /* «استخدم السياسة التلقائية»: the policy's text follows Dukkan's template (Diwan) and can't be edited */
+  /* «استخدم السياسة التلقائية»: the policy's text follows Bastah's template (Diwan) and can't be edited */
   auto?: boolean;
   /* a policy of his own («+ سياسة جديدة»), listed under «السياسات» */
   pol?: boolean;
@@ -53,20 +53,20 @@ export const pagesScope = () => scope;
 const themePage = (id: number) => id >= 9100 && id < 9300;
 
 /* The info pages, as the mock-up draws them (work-in-progress-dashboard-diwan.html + wip/marketing-pages-support.js
-   «22 · info pages»): two screens, «السياسات» (Dukkan's return, terms and privacy policies, then his own) and «الصفحات»
+   «22 · info pages»): two screens, «السياسات» (Bastah's return, terms and privacy policies, then his own) and «الصفحات»
    (his other pages), each opening a full-page editor with a formatting bar and a side panel.
 
    Policies start empty (owner, 9 Dec): a store has no return, terms or privacy page until he turns on «استخدم السياسة
-   التلقائية» (the text then follows the template Dukkan's staff write in Diwan, store_legal_templates, and is locked) or
+   التلقائية» (the text then follows the template Bastah's staff write in Diwan, store_legal_templates, and is locked) or
    writes his own. A store that started before this keeps the pages it has (their old plain text reads as before).
    Each part of the editor can be switched off in Diwan (platform setting info_pages; the server keeps to it too). */
 
 /* the mock-up's colours (espresso): its ink, lines, soft fills and muted words */
 const field =
-  "w-full rounded-xl border border-[#ebe4da] bg-white px-3.5 text-sm text-[#1B120C] outline-none transition placeholder:text-[#6e5f52]/80 focus:border-[#1B120C] focus:shadow-[0_0_0_3px_rgba(27,18,12,.1)]";
+  "w-full rounded-xl border border-control bg-white px-3.5 text-sm text-fg outline-none transition placeholder:text-muted/80 focus:border-fg focus:shadow-[0_0_0_3px_rgb(var(--dark)/.1)]";
 /* PARITY: use <EspressoButton> (dark «ink» button and the ghost one; the shared buttons are built on build-shared-2026-12-13) */
-const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-[#F8F5EF] transition hover:-translate-y-px hover:bg-btn-ink-hover active:scale-[.97]`;
-const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-[#ebe4da] bg-white px-4 text-[13px] font-semibold text-[#1B120C] transition hover:-translate-y-px active:scale-[.97]";
+const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-white transition hover:-translate-y-px hover:bg-btn-ink-hover active:scale-[.97]`;
+const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-dk-line bg-white px-4 text-[13px] font-semibold text-fg transition hover:-translate-y-px active:scale-[.97]";
 
 const copy = {
   en: {
@@ -74,7 +74,7 @@ const copy = {
     policies: "Policies",
     pagesTab: "Pages",
     polH1: ["Policies that ", "build trust"],
-    polLead: "They start empty. Turn on «Use automated policy» inside a policy to have Dukkan fill it from its templates, or write it yourself.",
+    polLead: "They start empty. Turn on «Use automated policy» inside a policy to have Bastah fill it from its templates, or write it yourself.",
     polNote: "These templates are not legal advice. You are responsible for making sure they are accurate and comply with the laws that apply.",
     newPol: "New policy",
     yours: "Your pages",
@@ -107,7 +107,7 @@ const copy = {
     polTitlePh: "For example: Shipping policy, Warranty policy",
     contentL: "Content",
     contentPh: "Write the page content here",
-    polPh: "Empty. Turn on «Use automated policy» above to have Dukkan fill it, or write here.",
+    polPh: "Empty. Turn on «Use automated policy» above to have Bastah fill it, or write here.",
     ownPh: "Write your policy here: for example shipping, warranty or contact.",
     tools: "Formatting",
     blockType: "Text style",
@@ -139,23 +139,23 @@ const copy = {
     errContent: "Write some content for the page",
     errLong: "The content is longer than 10,000 characters.",
     autoUse: "Use automated policy",
-    autoOn: "The text stays the same as Dukkan's template and updates with it. Turn it off to write your own.",
-    autoOff: "You're writing the text yourself. Turn it on to put Dukkan's template back in place of your edits.",
-    autoEmpty: "This policy is empty. Turn it on to have Dukkan fill it with ready text from its templates, or write your own.",
+    autoOn: "The text stays the same as Bastah's template and updates with it. Turn it off to write your own.",
+    autoOff: "You're writing the text yourself. Turn it on to put Bastah's template back in place of your edits.",
+    autoEmpty: "This policy is empty. Turn it on to have Bastah fill it with ready text from its templates, or write your own.",
     lockNote: "The text is locked because it's automated. Turn off «Use automated policy» to edit it.",
-    autoBack: "Dukkan's template is back",
+    autoBack: "Bastah's template is back",
     autoLeft: "You can edit the text now",
     disc1: "This template is not legal advice, and you are responsible for making sure it is accurate and complies with the laws that apply. By using it you agree to the",
     discLink: "disclaimer",
-    disc2: "This template may not cover recent legal changes, and Dukkan does not guarantee its accuracy or completeness. Seek advice from a licensed lawyer where you operate. Dukkan accepts no liability for your use of this template or for any action taken or not taken based on it.",
-    disc3: "This is an automated policy from a template Dukkan provides. Review the text to make sure it matches how your store works. While this option is on, your policy updates when Dukkan updates the template. You are responsible for keeping a record of changes to your policies.",
+    disc2: "This template may not cover recent legal changes, and Bastah does not guarantee its accuracy or completeness. Seek advice from a licensed lawyer where you operate. Bastah accepts no liability for your use of this template or for any action taken or not taken based on it.",
+    disc3: "This is an automated policy from a template Bastah provides. Review the text to make sure it matches how your store works. While this option is on, your policy updates when Bastah updates the template. You are responsible for keeping a record of changes to your policies.",
   },
   ar: {
     group: "الصفحات التعريفية",
     policies: "السياسات",
     pagesTab: "الصفحات",
     polH1: ["سياسات ", "تبني الثقة"],
-    polLead: "تبدأ فارغة. شغّل «استخدم السياسة التلقائية» داخل السياسة ليملأها دكان من قوالبه، أو اكتبها بنفسك.",
+    polLead: "تبدأ فارغة. شغّل «استخدم السياسة التلقائية» داخل السياسة لتملأها بسطة من قوالبها، أو اكتبها بنفسك.",
     polNote: "هذه القوالب ليست استشارة قانونية. أنت مسؤول عن التأكد من دقتها ومطابقتها للقوانين المعمول بها.",
     newPol: "سياسة جديدة",
     yours: "صفحاتك",
@@ -188,7 +188,7 @@ const copy = {
     polTitlePh: "مثال: سياسة الشحن، سياسة الضمان",
     contentL: "المحتوى",
     contentPh: "اكتب محتوى الصفحة هنا",
-    polPh: "فارغة. شغّل «استخدم السياسة التلقائية» في الأعلى ليملأها دكان، أو اكتب هنا.",
+    polPh: "فارغة. شغّل «استخدم السياسة التلقائية» في الأعلى لتملأها بسطة، أو اكتب هنا.",
     ownPh: "اكتب سياستك هنا: مثل سياسة الشحن أو الضمان أو التواصل.",
     tools: "أدوات التنسيق",
     blockType: "نوع النص",
@@ -220,16 +220,16 @@ const copy = {
     errContent: "اكتب محتوى للصفحة",
     errLong: "المحتوى أطول من 10,000 حرف.",
     autoUse: "استخدم السياسة التلقائية",
-    autoOn: "يبقى النص مطابقًا لقالب دكان ويتحدّث معه. أوقفه لتكتب نصك بنفسك.",
-    autoOff: "أنت تكتب النص بنفسك. شغّله ليعود نص قالب دكان مكان تعديلاتك.",
-    autoEmpty: "هذه السياسة فارغة. شغّله ليملأها دكان بنص جاهز من قوالبه، أو اكتب نصك بنفسك.",
+    autoOn: "يبقى النص مطابقًا لقالب بسطة ويتحدّث معه. أوقفه لتكتب نصك بنفسك.",
+    autoOff: "أنت تكتب النص بنفسك. شغّله ليعود نص قالب بسطة مكان تعديلاتك.",
+    autoEmpty: "هذه السياسة فارغة. شغّله لتملأها بسطة بنص جاهز من قوالبها، أو اكتب نصك بنفسك.",
     lockNote: "النص مقفل لأنه تلقائي. أوقف «استخدم السياسة التلقائية» لتعديله.",
-    autoBack: "عاد نص قالب دكان",
+    autoBack: "عاد نص قالب بسطة",
     autoLeft: "يمكنك تعديل النص الآن",
     disc1: "هذا القالب ليس استشارة قانونية، وأنت مسؤول عن التأكد من دقته ومطابقته للقوانين المعمول بها. باستخدامه فإنك توافق على",
     discLink: "إخلاء المسؤولية",
-    disc2: "قد لا يشمل هذا القالب آخر التعديلات القانونية، ولا يضمن دكان دقته أو اكتماله. استشر محاميًا مرخّصًا حيث تعمل. لا يتحمل دكان أي مسؤولية عن استخدامك لهذا القالب أو عن أي إجراء يُتّخذ أو لا يُتّخذ بناءً عليه.",
-    disc3: "هذه سياسة تلقائية من قالب يضعه دكان. راجع النص لتتأكد أنه يطابق طريقة عمل متجرك. ما دام هذا الخيار مفعّلًا، تتحدّث سياستك عندما يحدّث دكان القالب. أنت مسؤول عن الاحتفاظ بسجل التغييرات على سياساتك.",
+    disc2: "قد لا يشمل هذا القالب آخر التعديلات القانونية، ولا تضمن بسطة دقته أو اكتماله. استشر محاميًا مرخّصًا حيث تعمل. لا تتحمل بسطة أي مسؤولية عن استخدامك لهذا القالب أو عن أي إجراء يُتّخذ أو لا يُتّخذ بناءً عليه.",
+    disc3: "هذه سياسة تلقائية من قالب تضعه بسطة. راجع النص لتتأكد أنه يطابق طريقة عمل متجرك. ما دام هذا الخيار مفعّلًا، تتحدّث سياستك عندما تحدّث بسطة القالب. أنت مسؤول عن الاحتفاظ بسجل التغييرات على سياساتك.",
   },
 };
 
@@ -323,8 +323,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
 
 /* ---------------------------------------------------------------- icons */
 
-/* Two-tone icons (Keyline, as the mock-up gives them): the line in #1B120C and one shape in #FBD9BF, no tile */
-const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF]";
+/* Two-tone icons (Keyline, as the mock-up gives them): the line in Dark and one shape in Lavender tint, no tile */
+const TWO_TONE = "[--icon-line:rgb(var(--dark))] [--icon-tint:rgb(var(--lavender-tint))]";
 function Icon2({ tint, line, size = 22 }: { tint: React.ReactNode; line: React.ReactNode; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${TWO_TONE}`}>
@@ -353,7 +353,7 @@ const PIC: Record<LegalPage | "own", React.ReactNode> = {
 /* the group pill's icon: the sidebar's page icon (two-tone) */
 const PAGES_ICON = <Icon2 size={15} tint={<path d="M6 3h8l4 4v14H6V3Z" />} line={<path d="M6 3h8l4 4v14H6V3ZM14 3v4h4M9 12h6M9 16h6" />} />;
 const CHEVRON = (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6B5A4E" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="justify-self-end ltr:-scale-x-100">
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="justify-self-end text-muted ltr:-scale-x-100">
     <path d="M10 3.5L5.5 8l4.5 4.5" />
   </svg>
 );
@@ -366,17 +366,17 @@ const s18 = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke:
 function Head({ eyebrow, title, lead, right }: { eyebrow: string; title: [string, string]; lead?: string; right?: React.ReactNode }) {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
-      <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+      <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
         {PAGES_ICON}
         {eyebrow}
       </span>
       <div className="mb-[22px] mt-2.5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[32px] font-bold leading-[1.2] text-[#1B120C]">
+          <h1 className="text-[32px] font-bold leading-[1.2] text-fg">
             {title[0]}
             <span className="sp-calli">{title[1]}</span>
           </h1>
-          {lead && <p className="mt-1.5 max-w-[620px] text-[15px] text-[#6e5f52]">{lead}</p>}
+          {lead && <p className="mt-1.5 max-w-[620px] text-[15px] text-muted">{lead}</p>}
         </div>
         {right}
       </div>
@@ -386,7 +386,7 @@ function Head({ eyebrow, title, lead, right }: { eyebrow: string; title: [string
 
 /* the list badges: «ظاهرة» green, «مخفية» / «فارغة» grey, 8px corners and no dot */
 function Badge({ on, children }: { on: boolean; children: React.ReactNode }) {
-  return <span className={`inline-flex justify-self-end whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[13px] font-semibold leading-5 ${on ? "bg-[#7FD99A] text-[#0B3B1B]" : "bg-[#F1EDE7] text-[#4A3F36]"}`}>{children}</span>;
+  return <span className={`inline-flex justify-self-end whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[13px] font-semibold leading-5 ${on ? "bg-success-fill text-fg" : "bg-silver text-dk-ink-2"}`}>{children}</span>;
 }
 
 /* a section that fades up when it scrolls into view (the mock-up's «reveal») */
@@ -416,7 +416,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const { lang } = usePrefs();
   const c = copy[lang];
   const other = lang === "ar" ? "en" : "ar";
-  /* what Diwan has on (platform setting info_pages) and Dukkan's policy templates */
+  /* what Diwan has on (platform setting info_pages) and Bastah's policy templates */
   const ps = usePublicSettings();
   const sw = ps.info_pages;
 
@@ -428,7 +428,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const pagesNow = useRef<InfoPage[]>([]);
   /* the list as read from storage (see the save below) */
   const loadedList = useRef<InfoPage[] | null>(null);
-  /* the store's link name, once the store is on Dukkan's server and live (its pages open at their own address then) */
+  /* the store's link name, once the store is on Bastah's server and live (its pages open at their own address then) */
   const [liveSlug, setLiveSlug] = useState("");
   useEffect(() => {
     pagesNow.current = pages;
@@ -438,7 +438,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   usePageTitle(`${brandName(lang)} | ${screen === "policies" ? c.policies : c.pagesTab}`);
   useEffect(() => setLiveSlug(onServer() && storeIsLive() ? loadSetup()?.slug ?? "" : ""), []);
 
-  /* a policy: one of Dukkan's three, or his own (while Diwan has his own policies on) */
+  /* a policy: one of Bastah's three, or his own (while Diwan has his own policies on) */
   const isPol = (p: InfoPage) => !!legalOf(p) || (sw.ownPolicies && p.pol === true);
 
   useEffect(() => {
@@ -556,7 +556,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     );
 
   if (screen === "policies") {
-    /* Dukkan's three, in this order (one he never made shows «فارغة»), then his own (and any second copy of one of the
+    /* Bastah's three, in this order (one he never made shows «فارغة»), then his own (and any second copy of one of the
        three, so no page is ever out of sight) */
     const firsts = new Map<LegalPage, InfoPage>();
     for (const p of pages) {
@@ -564,7 +564,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       if (k && !firsts.has(k)) firsts.set(k, p);
     }
     const own = pages.filter((p) => isPol(p) && !LEGAL_PAGES.some((k) => firsts.get(k) === p));
-    const rowCls = "flex w-full items-center gap-3 rounded-xl px-5 text-start transition-colors hover:bg-[#f6f2ec] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e67726]";
+    const rowCls = "flex w-full items-center gap-3 rounded-xl px-5 text-start transition-colors hover:bg-dk-soft focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
     const cells = "grid min-h-[56px] min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-4 md:grid-cols-[minmax(0,1fr)_220px_96px_16px]";
     return (
       <Shell screen={screen}>
@@ -575,10 +575,10 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           right={sw.ownPolicies ? <button type="button" onClick={() => openNew(true)} className={`${btnInk} h-10 px-4`}>+ {c.newPol}</button> : undefined}
         />
         {!ready ? (
-          <div className="rounded-2xl border border-[#ECE5DA] bg-white p-1.5">{[0, 1, 2].map((i) => <div key={i} className="skeleton my-1 h-12 rounded-xl" />)}</div>
+          <div className="rounded-2xl border border-dk-line bg-white p-1.5">{[0, 1, 2].map((i) => <div key={i} className="skeleton my-1 h-12 rounded-xl" />)}</div>
         ) : (
           <>
-            <Reveal className="mt-3.5 rounded-2xl border border-[#ECE5DA] bg-white px-0 py-1 shadow-[0_1px_2px_rgba(27,18,12,.05),0_6px_18px_rgba(27,18,12,.04)]">
+            <Reveal className="mt-3.5 rounded-2xl border border-dk-line bg-white px-0 py-1 shadow-[0_1px_2px_rgb(var(--dark)/.05),0_6px_18px_rgb(var(--dark)/.04)]">
               <ul>
                 {LEGAL_PAGES.map((k, i) => {
                   const p = firsts.get(k);
@@ -587,10 +587,10 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                     <li key={k}>
                       <button type="button" onClick={() => (p ? openPage(p) : openEmptyPolicy(k))} className={rowCls}>
                         {PIC[k]}
-                        <span className={`${cells} ${i ? "border-t border-[#F1EBE2]" : ""}`}>
-                          {/* an automated policy is called what Dukkan's template calls it now (its saved title can be older) */}
-                          <span className="truncate text-base font-medium leading-6 text-[#1B120C]">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
-                          <span className="hidden text-[15px] leading-6 text-[#6B5A4E] md:block">{p && sw.auto && p.auto ? c.auto : ""}</span>
+                        <span className={`${cells} ${i ? "border-t border-dk-line" : ""}`}>
+                          {/* an automated policy is called what Bastah's template calls it now (its saved title can be older) */}
+                          <span className="truncate text-base font-medium leading-6 text-fg">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
+                          <span className="hidden text-[15px] leading-6 text-muted md:block">{p && sw.auto && p.auto ? c.auto : ""}</span>
                           <Badge on={!!p?.published}>{p ? (p.published ? c.visible : c.hidden) : c.empty}</Badge>
                           {CHEVRON}
                         </span>
@@ -602,8 +602,8 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                   <li key={p.id}>
                     <button type="button" onClick={() => openPage(p)} className={rowCls}>
                       {PIC.own}
-                      <span className={`${cells} border-t border-[#F1EBE2]`}>
-                        <span className="truncate text-base font-medium leading-6 text-[#1B120C]">{t(p.title) || c.untitled}</span>
+                      <span className={`${cells} border-t border-dk-line`}>
+                        <span className="truncate text-base font-medium leading-6 text-fg">{t(p.title) || c.untitled}</span>
                         <span className="hidden md:block" />
                         <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
                         {CHEVRON}
@@ -614,7 +614,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
               </ul>
             </Reveal>
             <Reveal delay={0.06}>
-              <p className="mx-1 mb-6 mt-2.5 text-[12.5px] leading-[1.7] text-[#6e5f52]">{c.polNote}</p>
+              <p className="mx-1 mb-6 mt-2.5 text-[12.5px] leading-[1.7] text-muted">{c.polNote}</p>
             </Reveal>
           </>
         )}
@@ -632,12 +632,12 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           have yet: left out until that screen is built, so it never leads nowhere */}
       <Head eyebrow={c.group} title={[c.yours, ""]} lead={c.yoursLead} right={<button type="button" onClick={() => openNew(false)} className={`${btnInk} h-10 px-4`}>+ {c.newPage}</button>} />
       {!ready ? (
-        <div className="rounded-[18px] border border-[#ebe4da] bg-white p-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton my-1 h-12 rounded-xl" />)}</div>
+        <div className="rounded-[18px] border border-dk-line bg-white p-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton my-1 h-12 rounded-xl" />)}</div>
       ) : (
-        <Reveal className="overflow-hidden rounded-[18px] border border-[#ebe4da] bg-white">
-          <div className="flex gap-2 border-b border-[#ebe4da] p-3">
+        <Reveal className="overflow-hidden rounded-[18px] border border-dk-line bg-white">
+          <div className="flex gap-2 border-b border-dk-line p-3">
             <label className="relative min-w-0 flex-1">
-              <svg {...s18} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-[#6e5f52]">
+              <svg {...s18} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
               </svg>
@@ -651,15 +651,15 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           {mine.length === 0 ? (
             <div className="px-5 py-[46px] text-center">
               <b className="block text-base font-semibold">{c.emptyTitle}</b>
-              <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-relaxed text-[#6e5f52]">{c.emptyHint}</p>
+              <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-relaxed text-muted">{c.emptyHint}</p>
             </div>
           ) : shown.length === 0 ? (
-            <p className="px-4 py-[38px] text-center text-[13px] text-[#6e5f52]">{c.noMatch}</p>
+            <p className="px-4 py-[38px] text-center text-[13px] text-muted">{c.noMatch}</p>
           ) : (
             <ul className="grid gap-0.5 p-1.5">
               {shown.map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => openPage(p)} className="flex w-full items-center justify-between gap-2.5 rounded-xl px-4 py-[13px] text-start transition-colors duration-200 hover:bg-[#f6f2ec]">
+                  <button type="button" onClick={() => openPage(p)} className="flex w-full items-center justify-between gap-2.5 rounded-xl px-4 py-[13px] text-start transition-colors duration-200 hover:bg-dk-soft">
                     <b className="min-w-0 truncate text-sm font-semibold">{t(p.title) || c.untitled}</b>
                     <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
                   </button>
@@ -728,13 +728,13 @@ function Editor({
   const [url, setUrl] = useState("");
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, block: "p" });
   const [asking, setAsking] = useState(false);
-  /* PARITY: use <Toast> («تم حفظ الصفحة» + title on save, «عاد نص قالب دكان» / «يمكنك تعديل النص الآن» on the switch;
+  /* PARITY: use <Toast> («تم حفظ الصفحة» + title on save, «عاد نص قالب بسطة» / «يمكنك تعديل النص الآن» on the switch;
      built on build-shared-2026-12-13). Until then the switch says it in its own hint line below. */
   const saving = useSaveState();
   /* the selection inside the box when he went to the link box or a button, put back before a command runs */
   const range = useRef<Range | null>(null);
 
-  /* the template's text, as Dukkan's staff wrote it in Diwan, for this language */
+  /* the template's text, as Bastah's staff wrote it in Diwan, for this language */
   const tplDoc = (k: LegalPage): { title: string; doc: RichDoc } => {
     const tp = publicSettings().store_legal_templates[k];
     const title = tp.title[lang] || tp.title[other];
@@ -947,8 +947,8 @@ function Editor({
   };
   const startAl = rtl ? (["justifyRight", AL.right] as const) : (["justifyLeft", AL.left] as const);
   const endAl = rtl ? (["justifyLeft", AL.left] as const) : (["justifyRight", AL.right] as const);
-  const tb = "grid h-[34px] w-[34px] place-items-center rounded-[9px] text-[15px] font-semibold text-[#1B120C] transition-colors hover:bg-[#f6f2ec] disabled:cursor-not-allowed disabled:hover:bg-transparent aria-pressed:bg-[#fdebdc] aria-pressed:text-[#8f4512]";
-  const sep = <span aria-hidden className="mx-1.5 h-5 w-px bg-[#ebe4da]" />;
+  const tb = "grid h-[34px] w-[34px] place-items-center rounded-[9px] text-[15px] font-semibold text-fg transition-colors hover:bg-dk-soft disabled:cursor-not-allowed disabled:hover:bg-transparent aria-pressed:bg-dk-tint aria-pressed:text-dk-brand-ink";
+  const sep = <span aria-hidden className="mx-1.5 h-5 w-px bg-dk-line" />;
   const B = ({ cmd, label, children, pressed, mirror }: { cmd: () => void; label: string; children: React.ReactNode; pressed?: boolean; mirror?: boolean }) => (
     <button
       type="button"
@@ -967,10 +967,10 @@ function Editor({
   return (
     <>
       <div className="mb-3 flex items-center gap-2.5">
-        <button type="button" onClick={close} aria-label={policy ? c.back : c.backPages} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-[#ebe4da] bg-white transition hover:-translate-y-px">
+        <button type="button" onClick={close} aria-label={policy ? c.back : c.backPages} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-dk-line bg-white transition hover:-translate-y-px">
           {rtl ? "→" : "←"}
         </button>
-        <span className="text-[#6e5f52]">{policy ? c.pathPol : c.pathPages}</span>
+        <span className="text-muted">{policy ? c.pathPol : c.pathPages}</span>
       </div>
       {/* PARITY: use the shared top bar's crumb (build-shared-2026-12-13): the mock-up puts the policy's title there while
           its editor is open (mps.js pgEditor); the app's top bar has no crumb yet */}
@@ -995,24 +995,24 @@ function Editor({
 
       <form onSubmit={save} noValidate className="grid items-start gap-[22px] min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3.5">
-          {/* «استخدم السياسة التلقائية»: only on Dukkan's three policies, while Diwan has it on */}
+          {/* «استخدم السياسة التلقائية»: only on Bastah's three policies, while Diwan has it on */}
           {draft.legal && sw.auto && (
-            <Reveal className="flex items-center justify-between gap-4 rounded-[28px] bg-[#f6f2ec] px-[22px] py-[18px]">
+            <Reveal className="flex items-center justify-between gap-4 rounded-[28px] bg-dk-soft px-[22px] py-[18px]">
               <div>
                 <b id="pe-auto-l" className="block text-[15px] font-semibold">{c.autoUse}</b>
-                <small className="mt-[3px] block text-[12.5px] leading-relaxed text-[#6e5f52]">{lock ? c.autoOn : hasText ? c.autoOff : c.autoEmpty}</small>
+                <small className="mt-[3px] block text-[12.5px] leading-relaxed text-muted">{lock ? c.autoOn : hasText ? c.autoOff : c.autoEmpty}</small>
               </div>
               {/* PARITY: use <GlassSwitch> (built on build-shared-2026-12-13) */}
               <label className="relative shrink-0 cursor-pointer">
                 <input type="checkbox" role="switch" checked={lock} onChange={toggleAuto} aria-labelledby="pe-auto-l" className="peer sr-only" />
-                <span aria-hidden dir="ltr" className="relative block h-6 w-11 rounded-full bg-[#ebe4da] transition-colors peer-checked:bg-[#e67726] peer-focus-visible:shadow-[0_0_0_3px_rgba(230,119,38,.35)] peer-checked:[&>span]:left-[22px]">
+                <span aria-hidden dir="ltr" className="relative block h-6 w-11 rounded-full bg-dk-line transition-colors peer-checked:bg-ink peer-focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.35)] peer-checked:[&>span]:left-[22px]">
                   <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" />
                 </span>
               </label>
             </Reveal>
           )}
 
-          <Reveal className={`flex flex-col gap-4 rounded-[28px] bg-[#f6f2ec] px-[22px] py-5 ${lock ? "[--box:#ffffff]" : ""}`}>
+          <Reveal className={`flex flex-col gap-4 rounded-[28px] bg-dk-soft px-[22px] py-5 ${lock ? "[--box:#ffffff]" : ""}`}>
             <div>
               <label htmlFor="pg-title" className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold">
                 {c.titleL}
@@ -1032,7 +1032,7 @@ function Editor({
                 autoComplete="off"
                 aria-required
                 aria-invalid={!!errors.title}
-                className={`${field} h-[46px] text-sm ${lock ? "!bg-[#f8f5ef] text-[#34251a]" : ""} ${errors.title ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
+                className={`${field} h-[46px] text-sm ${lock ? "!bg-dk-cream text-dk-ink-2" : ""} ${errors.title ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
               />
               <AnimatePresence>{errors.title && <motion.p key="t" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.title}</motion.p>}</AnimatePresence>
             </div>
@@ -1041,12 +1041,12 @@ function Editor({
               <span id="pg-content-l" className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold">
                 {c.contentL}
                 <span aria-hidden className="text-[#c0362c]">*</span>
-                <span dir="ltr" className="ms-auto text-xs font-medium text-[#6e5f52]">{`${len.toLocaleString("en-US")} / ${RICH_MAX.toLocaleString("en-US")}`}</span>
+                <span dir="ltr" className="ms-auto text-xs font-medium text-muted">{`${len.toLocaleString("en-US")} / ${RICH_MAX.toLocaleString("en-US")}`}</span>
               </span>
-              <div className={`overflow-hidden rounded-[14px] border bg-white transition focus-within:border-[#1B120C] focus-within:shadow-[0_0_0_3px_rgba(27,18,12,.1)] ${errors.content ? "border-[#c0362c]" : "border-[#ebe4da]"} ${lock ? "!bg-[#f8f5ef]" : ""}`}>
+              <div className={`overflow-hidden rounded-[14px] border bg-white transition focus-within:border-fg focus-within:shadow-[0_0_0_3px_rgb(var(--dark)/.1)] ${errors.content ? "border-[#c0362c]" : "border-control"} ${lock ? "!bg-dk-cream" : ""}`}>
                 {rich && (
                   <>
-                    <div role="toolbar" aria-label={c.tools} className={`flex flex-wrap items-center gap-0.5 border-b border-[#ebe4da] bg-[#f8f5ef] px-2 py-1.5 ${lock ? "opacity-45" : ""}`}>
+                    <div role="toolbar" aria-label={c.tools} className={`flex flex-wrap items-center gap-0.5 border-b border-dk-line bg-dk-cream px-2 py-1.5 ${lock ? "opacity-45" : ""}`}>
                       {/* PARITY: use <GooeyDropdown> for «نوع النص» (built on build-shared-2026-12-13): in the mock-up it is a
                           full-width pill on its own row above the buttons */}
                       <select
@@ -1054,7 +1054,7 @@ function Editor({
                         value={marks.block}
                         aria-label={c.blockType}
                         onChange={(e) => run("formatBlock", e.target.value)}
-                        className="h-[34px] cursor-pointer rounded-[9px] border-0 bg-transparent px-1.5 text-[13px] font-semibold text-[#1B120C] hover:bg-[#f6f2ec] disabled:cursor-not-allowed"
+                        className="h-[34px] cursor-pointer rounded-[9px] border-0 bg-transparent px-1.5 text-[13px] font-semibold text-fg hover:bg-dk-soft disabled:cursor-not-allowed"
                       >
                         <option value="p">{c.para}</option>
                         <option value="h2">{c.h2}</option>
@@ -1084,7 +1084,7 @@ function Editor({
                       </B>
                     </div>
                     {linkOpen && (
-                      <div className="flex flex-wrap items-center gap-2 border-b border-[#ebe4da] bg-[#f8f5ef] p-2">
+                      <div className="flex flex-wrap items-center gap-2 border-b border-dk-line bg-dk-cream p-2">
                         <input
                           ref={urlRef}
                           dir="ltr"
@@ -1113,7 +1113,7 @@ function Editor({
                   </>
                 )}
                 {lock && (
-                  <p className="m-0 flex items-center gap-1.5 border-b border-[#ebe4da] bg-[#f6f2ec] px-4 py-2 text-xs text-[#6e5f52]">
+                  <p className="m-0 flex items-center gap-1.5 border-b border-dk-line bg-dk-soft px-4 py-2 text-xs text-muted">
                     <Icon2 size={20} tint={<path d={SHIELD} />} line={<path d={SHIELD} />} />
                     {c.lockNote}
                   </p>
@@ -1143,17 +1143,17 @@ function Editor({
                     /* with the formatting off, the keyboard's shortcuts make no formatting either */
                     if (!rich && (e.ctrlKey || e.metaKey) && /^[biu]$/i.test(e.key)) e.preventDefault();
                   }}
-                  className={`pe-ed relative max-h-[560px] min-h-[260px] overflow-auto px-4 py-3.5 text-[14.5px] leading-[1.8] outline-none ${lock ? "cursor-default text-[#34251a]" : ""} before:pointer-events-none before:absolute before:start-4 before:top-3.5 before:text-[#6e5f52] before:content-[attr(data-ph)] [&_a]:text-[#8f4512] [&_a]:underline [&_h2]:mb-2.5 [&_h2]:mt-1.5 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-1 [&_h3]:text-[16.5px] [&_h3]:font-semibold [&_ol]:mb-2.5 [&_ol]:list-decimal [&_ol]:ps-[22px] [&_p]:mb-2.5 [&_ul]:mb-2.5 [&_ul]:list-disc [&_ul]:ps-[22px]`}
+                  className={`pe-ed relative max-h-[560px] min-h-[260px] overflow-auto px-4 py-3.5 text-[14.5px] leading-[1.8] outline-none ${lock ? "cursor-default text-dk-ink-2" : ""} before:pointer-events-none before:absolute before:start-4 before:top-3.5 before:text-muted before:content-[attr(data-ph)] [&_a]:text-dk-brand-ink [&_a]:underline [&_h2]:mb-2.5 [&_h2]:mt-1.5 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-1 [&_h3]:text-[16.5px] [&_h3]:font-semibold [&_ol]:mb-2.5 [&_ol]:list-decimal [&_ol]:ps-[22px] [&_p]:mb-2.5 [&_ul]:mb-2.5 [&_ul]:list-disc [&_ul]:ps-[22px]`}
                 />
               </div>
               <AnimatePresence>{errors.content && <motion.p key="c" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.content}</motion.p>}</AnimatePresence>
             </div>
 
             {draft.legal && (
-              <details className="group text-[12.5px] leading-[1.7] text-[#6e5f52]">
+              <details className="group text-[12.5px] leading-[1.7] text-muted">
                 <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                   {c.disc1}{" "}
-                  <span className="whitespace-nowrap font-semibold text-[#8f4512]">
+                  <span className="whitespace-nowrap font-semibold text-dk-brand-ink">
                     {c.discLink}
                     <span aria-hidden className="ms-1 inline-block transition-transform duration-200 group-open:rotate-180">⌄</span>
                   </span>
@@ -1166,14 +1166,14 @@ function Editor({
         </div>
 
         <aside className="min-[1100px]:sticky min-[1100px]:top-[70px]">
-          <div className="rounded-[28px] border border-[#ebe4da] bg-white px-5 pb-[18px] pt-1 shadow-[0_10px_30px_-12px_rgba(27,18,12,.18)]">
-            <section className="border-b border-[#ebe4da] py-4">
+          <div className="rounded-[28px] border border-dk-line bg-white px-5 pb-[18px] pt-1 shadow-[0_10px_30px_-12px_rgb(var(--dark)/.18)]">
+            <section className="border-b border-dk-line py-4">
               <h4 className="mb-2.5 text-sm font-semibold">{c.vis}</h4>
               {/* the radios in the mock-up's ink, not the store colour the app's radios take (globals.css) */}
-              <div role="radiogroup" aria-label={c.vis} className="[--sf-primary:#1B120C]">
+              <div role="radiogroup" aria-label={c.vis} className="[--sf-primary:rgb(var(--dark))]">
                 {([[true, c.visible], [false, c.hidden]] as const).map(([v, label]) => (
                   <label key={label} className="flex cursor-pointer items-center gap-2.5 py-1.5 text-sm">
-                    <input type="radio" name="pg-vis" checked={draft.published === v} onChange={() => setDraft({ ...draft, published: v })} className="h-[17px] w-[17px] accent-[#1B120C]" />
+                    <input type="radio" name="pg-vis" checked={draft.published === v} onChange={() => setDraft({ ...draft, published: v })} className="h-[17px] w-[17px] accent-fg" />
                     <span>{label}</span>
                   </label>
                 ))}
@@ -1181,16 +1181,16 @@ function Editor({
             </section>
             {/* the footer link only means something for a visible page (owner, 9 Dec) */}
             {draft.published && (
-              <section className="border-b border-[#ebe4da] py-4">
+              <section className="border-b border-dk-line py-4">
                 {/* PARITY: use <GlassCheckbox> (built on build-shared-2026-12-13) */}
                 <label className="relative flex cursor-pointer items-start gap-3">
                   <input type="checkbox" checked={draft.footer} onChange={(e) => setDraft({ ...draft, footer: e.target.checked })} className="peer sr-only" />
-                  <span className="mt-px grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-[1.5px] border-[#1B120C]/30 text-transparent transition peer-checked:border-[#e67726] peer-checked:bg-[#e67726] peer-checked:text-white peer-focus-visible:shadow-[0_0_0_3px_rgba(230,119,38,.3)]">
+                  <span className="mt-px grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-[1.5px] border-control text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.3)]">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12 5 5 9-10" /></svg>
                   </span>
                   <span>
                     <b className="block text-[13.5px] font-medium">{c.footer}</b>
-                    <small className="mt-0.5 block text-xs text-[#6e5f52]">{c.footerHint}</small>
+                    <small className="mt-0.5 block text-xs text-muted">{c.footerHint}</small>
                   </span>
                 </label>
               </section>
@@ -1204,7 +1204,7 @@ function Editor({
                     <motion.div key="ask" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="mt-1.5 flex basis-full flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
                       <span>{c.deleteAsk}</span>
                       <button type="button" onClick={remove} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
-                      <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-[#ebe4da] px-3 text-xs font-semibold text-[#1B120C]">{c.cancel}</button>
+                      <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-dk-line px-3 text-xs font-semibold text-fg">{c.cancel}</button>
                     </motion.div>
                   ) : (
                     <motion.button key="del" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAsking(true)} className="mt-1.5 h-10 basis-full rounded-full border border-[#c0362c]/45 px-4 text-[12.5px] font-semibold text-[#c0362c] transition hover:bg-[#fbe6e4]">

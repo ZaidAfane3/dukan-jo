@@ -22,7 +22,7 @@ import "./wallet.css";
 /* the order panel's look (the Orders page's own side panel, shown here read-only) */
 import "./orders.css";
 
-/* «اعترض على العمولة»: the merchant questions Dukkan's commission (the owner's process, 13 Dec 2026:
+/* «اعترض على العمولة»: the merchant questions Bastah's commission (the owner's process, 13 Dec 2026:
    docs/commission-objection-spec.md, its words word for word; laid out as the mock-up's objection page,
    redesign/wip/payments.js W.mobj). Its own page, /wallet/objection, not a pop-up: it is money, and money is serious
    (the owner), so a plain, auditable statement and a plain form, calm fades only.
@@ -283,7 +283,7 @@ export function ObjectionPage() {
                 : why === "too-many-tries"
                   ? t("محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.", "Too many tries. Wait a few minutes and try again.")
                   : why === "storage-full"
-                    ? t("لا تستطيع دكان استقبال ملفات جديدة الآن. حاول لاحقًا، أو ارفع الاعتراض دون إثبات.", "Dukkan can't take new files right now. Try again later, or raise it without the proof.")
+                    ? t("لا تستطيع بسطة استقبال ملفات جديدة الآن. حاول لاحقًا، أو ارفع الاعتراض دون إثبات.", "Bastah can't take new files right now. Try again later, or raise it without the proof.")
                     : t("لم يُرفع الاعتراض. تحقّق من الاتصال وحاول مجددًا.", "The objection wasn't raised. Check your connection and try again."),
       );
       return;
@@ -312,8 +312,8 @@ export function ObjectionPage() {
     t("راجعت الطلبات والأرقام أعلاه", "I checked the orders and numbers above"),
     t("أفهم أن الطلبات التي لا أعترض عليها تبقى مستحقة في موعدها", "I understand the orders I don't object to stay due on time"),
     t(
-      "أفهم أن مهلة الدفع للطلبات المعترض عليها تتوقف حتى يردّ فريق دكان، وتعود إذا رُفض الاعتراض",
-      "I understand the time to pay the disputed orders stops until Dukkan's team answers, and starts again if the objection is turned down",
+      "أفهم أن مهلة الدفع للطلبات المعترض عليها تتوقف حتى يردّ فريق بسطة، وتعود إذا رُفض الاعتراض",
+      "I understand the time to pay the disputed orders stops until Bastah's team answers, and starts again if the objection is turned down",
     ),
     t("أؤكد أن ما أرسلته صحيح، وأن الاعتراض غير الصحيح قد يؤثّر على بطاقتي", "I confirm what I sent is true, and that a false objection may affect my card"),
   ];
@@ -331,7 +331,7 @@ export function ObjectionPage() {
     </button>
   );
 
-  /* in the order's panel: Dukkan's commission on it, as the statement counts it, and its rate, as their own block under
+  /* in the order's panel: Bastah's commission on it, as the statement counts it, and its rate, as their own block under
      the order summary's total (owner, 15 Dec 2026): it is not in the total, so the receipt lines above still add up */
   const feeRow = (n: number) => {
     const x = lines.find((l) => l.n === n);
@@ -339,7 +339,7 @@ export function ObjectionPage() {
     if (!x && !c) return null;
     return (
       <>
-        <b className="text-[13px] font-semibold">{t("عمولة دكان", "Dukkan's commission")}</b>
+        <b className="text-[13px] font-semibold">{t("عمولة بسطة", "Bastah's commission")}</b>
         {x && <SumRow label={t("النسبة", "Rate")}><bdi dir="ltr">{rateText(x.bp)}%</bdi></SumRow>}
         <SumRow label={t("العمولة", "Commission")}><Money n={x ? x.fee : (c as NonNullable<typeof c>).fee} lang={lang} /></SumRow>
       </>
@@ -357,7 +357,7 @@ export function ObjectionPage() {
     if (!(row.created > 0) && !x) return null;
     return (
       <>
-        <h3 className="ob-h3">{t("عمولة دكان على هذا الطلب", "Dukkan's commission on this order")}</h3>
+        <h3 className="ob-h3">{t("عمولة بسطة على هذا الطلب", "Bastah's commission on this order")}</h3>
         <div className="ob-soft ob-box">
           {row.created > 0 && fact(t("تاريخ الطلب", "Ordered"), long(row.created))}
           {x && fact(t("تاريخ التسليم", "Delivered"), long(x.at))}
@@ -551,8 +551,8 @@ export function ObjectionPage() {
                       </p>
                       <p>
                         {t(
-                          "النسبة من إعدادات دكان لمتجرك وقت وصول الطلب، وتُحفظ فيه، فلا يغيّرها تعديل لاحق.",
-                          "The rate comes from Dukkan's settings for your store when the order comes in, and is saved on it, so a later change doesn't touch it.",
+                          "النسبة من إعدادات بسطة لمتجرك وقت وصول الطلب، وتُحفظ فيه، فلا يغيّرها تعديل لاحق.",
+                          "The rate comes from Bastah's settings for your store when the order comes in, and is saved on it, so a later change doesn't touch it.",
                         )}
                       </p>
                     </div>
@@ -983,7 +983,7 @@ function CaseView({ t, c, reviewDays, long, jod, orderBtn, rowOpen }: {
       {answered ? (
         c.answer && (
           <p className="wl-onote">
-            <b>{t("رد فريق دكان", "Dukkan's answer")}</b>
+            <b>{t("رد فريق بسطة", "Bastah's answer")}</b>
             <br />
             <bdi>{c.answer}</bdi>
           </p>
@@ -991,8 +991,8 @@ function CaseView({ t, c, reviewDays, long, jod, orderBtn, rowOpen }: {
       ) : (
         <p className="wl-osla">
           {t(
-            `يردّ فريق دكان عادةً خلال ${workDays(reviewDays, "ar")}. ستصلك النتيجة في الإشعارات وهنا.`,
-            `Dukkan's team usually answers within ${workDays(reviewDays, "en")}. You'll get the result in your notifications and here.`,
+            `يردّ فريق بسطة عادةً خلال ${workDays(reviewDays, "ar")}. ستصلك النتيجة في الإشعارات وهنا.`,
+            `Bastah's team usually answers within ${workDays(reviewDays, "en")}. You'll get the result in your notifications and here.`,
           )}
         </p>
       )}
@@ -1003,7 +1003,7 @@ function CaseView({ t, c, reviewDays, long, jod, orderBtn, rowOpen }: {
               <th scope="col">{t("رقم الطلب", "Order")}</th>
               <th scope="col">{t("السبب", "Reason")}</th>
               <th scope="col" className="end">{t("المبلغ الصحيح برأيك", "The right amount, in your view")}</th>
-              <th scope="col" className="end">{t("حساب دكان", "Dukkan's count")}</th>
+              <th scope="col" className="end">{t("حساب بسطة", "Bastah's count")}</th>
               <th scope="col">{t("النتيجة", "Outcome")}</th>
             </tr>
           </thead>

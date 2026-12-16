@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TWO_STEP_ASK, TWO_STEP_BACK } from "./accounts";
-import { brandName } from "./content";
 import { DashSkeleton } from "./DashSkeleton";
 import { heardAboutPending, onHeardAboutChange } from "./HeardAbout";
 import { Select } from "./dash/Select";
@@ -13,7 +12,7 @@ import { isStaffPage } from "./diwan/nav";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { merchantCall, onServer } from "./merchantApi";
 import { LangSwitch, usePrefs } from "./Prefs";
-import { DukkanMark } from "./DukkanMark";
+import { BastahLogo } from "./BastahLogo";
 
 /* Right after signing up or in (accounts.ts marks the tab with TWO_STEP_ASK; signing in with a 2-step code does not), a
    full page over the dashboard asks to turn 2-step sign-in on, before the store setup's steps (owner, 15 Dec 2026: the
@@ -25,7 +24,7 @@ import { DukkanMark } from "./DukkanMark";
    only: it is back on the next sign-in, until the code is on.
 
    When it shows. It never lands on top of something the merchant has started:
-   - only as a page opens: it takes the tab's pop-up place (popupSlot) at once, before Dukkan's pop-ups and the
+   - only as a page opens: it takes the tab's pop-up place (popupSlot) at once, before Bastah's pop-ups and the
      rejected-document one, and asks the server whether the code is on;
    - the answer is in and nothing was touched yet (no click, key or typing, no dialog, drawer or checkout open, nothing
      focused to type in: MerchantPopup.tsx watchStarted / pageIsCalm, the rule every pop-up follows) and it came
@@ -37,7 +36,7 @@ import { DukkanMark } from "./DukkanMark";
      page opens, so it never covers a step already started;
    - never on the settings page (visiting it makes the next page ask the server again, the code may be on now), never
      in the designer, the platform tour, staff pages or a store's public pages (they do not draw the dashboard bar).
-   The page is checked again on every move inside the app and right before it shows. Signed in on Dukkan's server only.
+   The page is checked again on every move inside the app and right before it shows. Signed in on Bastah's server only.
 
    While the server is asked (right after signing in, nothing known yet), the page shows the dashboard's loading look over
    it, decided before the page is painted: the dashboard never shows first only to be swapped for this page seconds later.
@@ -125,16 +124,9 @@ const forget = () => {
   }
 };
 
-/* the brand mark as on the sign-in page (Nav.tsx Logo), without its link home: leaving is "Not now" */
-function Mark({ lang }: { lang: "en" | "ar" }) {
-  return (
-    <span className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-fg">
-      <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary text-white">
-        <DukkanMark />
-      </span>
-      {brandName(lang)}
-    </span>
-  );
+/* Bastah's full logo as on the sign-in page (Nav.tsx Logo), without its link home: leaving is "Not now" */
+function Mark() {
+  return <BastahLogo height={56} />;
 }
 
 /* how long the page takes to fade away once closed (globals.css .two-step-out); it is drawn until then */
@@ -171,7 +163,7 @@ export function TwoStepPrompt() {
   useEffect(() => {
     here.current = pathname;
   }, [pathname]);
-  /* «كيف سمعت عن دكان؟» goes first (HeardAbout.tsx): asked again once it is answered, skipped or not to be asked */
+  /* «كيف سمعت عن بسطة؟» goes first (HeardAbout.tsx): asked again once it is answered, skipped or not to be asked */
   const [heardGate, setHeardGate] = useState(0);
   useEffect(() => onHeardAboutChange(() => setHeardGate((n) => n + 1)), []);
 
@@ -323,7 +315,7 @@ export function TwoStepPrompt() {
   return createPortal(
     <>
     {/* the answer is not in yet: the page's loading look over it (the dashboard's, as the page itself shows it first).
-        Marked as one of Dukkan's own layers (data-dukkan-popup), so the calm-page check made the moment the answer comes
+        Marked as one of Bastah's own layers (data-dukkan-popup), so the calm-page check made the moment the answer comes
         (it is still drawn then) does not take it for something the merchant opened: it kept the ask off the first page
         after signing in */}
     {waiting && !show && (
@@ -343,7 +335,7 @@ export function TwoStepPrompt() {
           className={`dash fixed inset-0 z-[110] flex flex-col overflow-y-auto bg-page text-fg ${leaving ? "two-step-out" : "two-step-in"}`}
         >
           <header className="flex items-center justify-between px-6 py-6 sm:px-10">
-            <Mark lang={lang} />
+            <Mark />
             <div className="flex items-center gap-2">
               <LangSwitch />
             </div>

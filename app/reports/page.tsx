@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Reports } from "@/components/Reports";
 
 export const metadata: Metadata = {
-  title: "دكان | التقارير",
+  title: "بسطة | التقارير",
   description: "Your numbers, clearly: sales, visitors, payments and your busiest hours.",
 };
 

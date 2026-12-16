@@ -7,12 +7,12 @@ import { publicStore } from "@/server/publicStore";
 import { money, salePrice } from "@/components/safeOrder";
 import { moneyText } from "@/components/moneyText";
 import { SITE_HOST } from "@/components/siteAddress";
-import { DUKKAN_MARK_IN_64, DUKKAN_MARK_PATH } from "@/components/DukkanMark";
+import { BASTAH_B, BASTAH_B_IN_ICON } from "@/components/bastahLogoArt";
 
 /* A store's share card, 1200 x 630 (components/shareMeta.ts): what WhatsApp, Facebook or X show when someone shares the
    store (/<link>/og.png) or one of its products (/<link>/og.png?p=<id>). Drawn from what the store shows its visitors
    (server/publicStore.ts): its colour, logo, name and product pictures; a product's card shows that product and its price.
-   A store that can't be visited (unknown, suspended, paused, not open yet) gets Dukkan's own card.
+   A store that can't be visited (unknown, suspended, paused, not open yet) gets Bastah's own card.
 
    Two limits of the drawing engine (next/og) shape this file:
    - It does not lay out mixed right-to-left text: a run of Arabic words is drawn right, but "متجر Gifts 2026" comes out
@@ -78,7 +78,7 @@ async function picture(src: unknown, origin: string, size: number): Promise<stri
   }
 }
 
-const hex = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#e67726");
+const hex = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#ae72ff");
 function shade(c: string, f: number): string {
   const n = parseInt(c.slice(1), 16);
   const ch = (s: number) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
@@ -154,7 +154,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
         {product ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", marginTop: 22 }}>
             {price !== null && (
-              <div style={{ display: "flex", flexDirection: "row-reverse", gap: 14, alignItems: "baseline", fontSize: 54, color: "#ffd9b5" }}>
+              <div style={{ display: "flex", flexDirection: "row-reverse", gap: 14, alignItems: "baseline", fontSize: 54, color: "#dcc6ff" }}>
                 <span>{moneyText(price)}</span>
                 <span style={{ fontSize: 36 }}>دينار</span>
               </div>
@@ -169,14 +169,24 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
           </div>
         )}
       </div>
-      {/* the store's address and Dukkan's mark */}
+      {/* the store's address and Bastah's mark */}
       <div style={{ position: "absolute", right: 70, bottom: 56, display: "flex", alignItems: "center", gap: 16 }}>
         <div style={{ display: "flex", padding: "12px 22px", borderRadius: 999, background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.25)", fontSize: 24, color: "#fff" }}>{address}</div>
-        <div style={{ display: "flex", width: 52, height: 52, borderRadius: 14, background: "#e67726", alignItems: "center", justifyContent: "center" }}>
-          <svg viewBox="0 0 64 64" width="40" height="40">
-            <path fill="#fff" fillRule="evenodd" transform={DUKKAN_MARK_IN_64} d={DUKKAN_MARK_PATH} />
-          </svg>
-        </div>
+        {/* Bastah's app icon, as public/brand/bastah-app-icon-lavender.svg draws it (the same gradient, corners and white
+            B, from components/bastahLogoArt.ts). Hex values: the drawing engine can't read CSS variables. */}
+        <svg viewBox="0 0 512 512" width="52" height="52">
+          <defs>
+            <linearGradient id="bastah-lavender" gradientUnits="userSpaceOnUse" x1="51.5" y1="-36.1" x2="460.5" y2="548.1">
+              <stop offset="0" stopColor="#C9A6FF" />
+              <stop offset="0.48" stopColor="#AE72FF" />
+              <stop offset="1" stopColor="#8A4BEE" />
+            </linearGradient>
+          </defs>
+          <rect width="512" height="512" rx="138.24" fill="url(#bastah-lavender)" />
+          <g transform={BASTAH_B_IN_ICON}>
+            <path d={BASTAH_B} fill="#FFFFFF" fillRule="evenodd" />
+          </g>
+        </svg>
       </div>
     </div>
   );

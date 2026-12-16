@@ -5,7 +5,7 @@ import { addMessage, inTransaction, merchantRoute, merchantStatus, ticketNumber 
 
 export const dynamic = "force-dynamic";
 
-/** One of my tickets with its conversation (never the staff's internal notes). Opening it marks Dukkan's replies as seen. */
+/** One of my tickets with its conversation (never the staff's internal notes). Opening it marks Bastah's replies as seen. */
 export const GET = merchantRoute(async (_req, me, ctx) => {
   const number = ticketNumber(ctx.params.number);
   if (!number) return answer({ result: "none" }, 404);
@@ -27,7 +27,7 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
       [t.id],
     ),
   ]);
-  /* Dukkan's replies to this ticket, and its "solved" or "closed" notices, are now seen. `seen` tells the page when this
+  /* Bastah's replies to this ticket, and its "solved" or "closed" notices, are now seen. `seen` tells the page when this
      marked one: the bell may have asked for its list a moment before (the same change wakes both), and asks again
      (components/notifications.ts) */
   const read = await pool.query(
@@ -51,7 +51,7 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
       updated: new Date(t.updated_at).getTime(),
       messages: msgs.rows.map((m) => ({
         id: String(m.id),
-        /* who wrote it, as the merchant sees it: him, Dukkan, or a note of what happened */
+        /* who wrote it, as the merchant sees it: him, Bastah, or a note of what happened */
         from: m.author === "merchant" ? "me" : m.author === "staff" ? "dukkan" : "system",
         body: m.body,
         at: new Date(m.created_at).getTime(),

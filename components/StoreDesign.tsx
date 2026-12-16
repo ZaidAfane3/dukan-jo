@@ -12,7 +12,7 @@ import { STORE_PREFIX } from "./siteAddress";
 /* The Store design page of the dashboard (mock-up wip/themes-account.js W.design, section 27, 13 Dec 2026): the store
    designer itself (app/design, components/designer) is not drawn inside the dashboard. This page says what it holds and
    opens it in a new tab, so the dashboard stays where it was (openDesigner.ts), with My themes and the Theme store under
-   it. The sidebar's «تصميم المتجر» opens the designer straight away; Dukkan's search and the home page's setup step lead
+   it. The sidebar's «تصميم المتجر» opens the designer straight away; Bastah's search and the home page's setup step lead
    here. */
 
 const words: Record<Lang, { chip: string; headPre: string; headAccent: string; line: string; card: string; h2Pre: string; h2Accent: string; text: string; open: string; mine: string; store: string }> = {
@@ -46,8 +46,8 @@ const words: Record<Lang, { chip: string; headPre: string; headAccent: string; l
 
 /* the page's two-tone brush (owner's icon rule: espresso outline, one pale-orange shape) */
 const brushIcon = (
-  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#1b120c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M8 2h8a2 2 0 0 1 2 2v8H6V4a2 2 0 0 1 2-2Z" fill="#fbd9bf" stroke="none" />
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M8 2h8a2 2 0 0 1 2 2v8H6V4a2 2 0 0 1 2-2Z" fill="var(--icon-tint)" stroke="none" />
     <path d="M12 2h4a2 2 0 0 1 2 2v7.5a.5.5 0 0 0 .5.5.5.5 0 0 1 .5.5v.5a3 3 0 0 1-3 3h-.37a1.5 1.5 0 0 0-1.47 1.79l.34 1.71a2.5 2.5 0 0 1-5 0l.34-1.71A1.5 1.5 0 0 0 8.37 16H8a3 3 0 0 1-3-3v-.5a.5.5 0 0 1 .5-.5.5.5 0 0 0 .5-.5V4a2 2 0 0 1 2-2ZM6 12h12M10 2v4M14 2v6" />
   </svg>
 );
@@ -59,8 +59,11 @@ const extIcon = (
   </svg>
 );
 
-/* the title's last words in the orange script (Ruqaa in Arabic, the calligraphic italic in English) */
-const accent = "font-[family-name:var(--font-ruqaa)] text-[1.12em] text-brand ltr:font-[family-name:var(--font-lp-calli)] ltr:text-[1em] ltr:italic";
+/* the title's last words in the brand's script (Ruqaa in Arabic, the calligraphic italic in English) */
+const accent = "font-[family-name:var(--font-ruqaa)] text-[1.12em] ltr:font-[family-name:var(--font-lp-calli)] ltr:text-[1em] ltr:italic";
+/* its colour: Purple text on the light page, Lavender on the dark card (Lavender text on white is too faint) */
+const accentLight = `${accent} text-primary`;
+const accentDark = `${accent} text-lavender`;
 
 export function StoreDesign() {
   const { lang } = usePrefs();
@@ -82,24 +85,24 @@ export function StoreDesign() {
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
         {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the orange
             script, and the line under it (mock-up themes-account.js:282) */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           {brushIcon}
           {w.chip}
         </span>
         <div className="mb-[22px] mt-2.5">
           <h1 className="text-[32px] font-bold leading-tight">
             {w.headPre}
-            <span className={accent}>{w.headAccent}</span>
+            <span className={accentLight}>{w.headAccent}</span>
           </h1>
           <p className="mt-1.5 max-w-[620px] text-muted">{w.line}</p>
         </div>
 
         {/* the dark card with the faint pattern: what the designer holds, and the button that opens it */}
-        <section className="dark-pattern relative grid animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both] items-center gap-7 overflow-hidden rounded-[28px] border border-[#1b120c] bg-[#1b120c] p-6 text-[#f8f5ef] min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,.9fr)] min-[900px]:p-[34px]">
+        <section className="dark-pattern relative grid animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both] items-center gap-7 overflow-hidden rounded-[28px] border border-dk-ink bg-dk-ink p-6 text-white min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,.9fr)] min-[900px]:p-[34px]">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#ffb27a]">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-lavender">
               {/* an eyebrow without a page icon starts with the brand's small eight-point star */}
-              <svg viewBox="-10 -10 20 20" width="11" height="11" fill="#e67726" aria-hidden="true">
+              <svg viewBox="-10 -10 20 20" width="11" height="11" fill="rgb(var(--lavender))" aria-hidden="true">
                 <rect x="-6" y="-6" width="12" height="12" />
                 <rect x="-6" y="-6" width="12" height="12" transform="rotate(45)" />
               </svg>
@@ -107,9 +110,9 @@ export function StoreDesign() {
             </span>
             <h2 className="mb-2.5 mt-3 text-[28px] font-bold leading-[1.25]">
               {w.h2Pre}
-              <span className={accent}>{w.h2Accent}</span>
+              <span className={accentDark}>{w.h2Accent}</span>
             </h2>
-            <p className="m-0 max-w-[460px] leading-[1.7] text-[#c9c6bd]">{w.text}</p>
+            <p className="m-0 max-w-[460px] leading-[1.7] text-[rgb(var(--muted-on-dark))]">{w.text}</p>
             <div className="mt-[22px] flex flex-wrap items-center gap-2.5">
               <a
                 href={DESIGNER_PATH}
@@ -120,12 +123,12 @@ export function StoreDesign() {
                   e.preventDefault();
                   open();
                 }}
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-brand px-[22px] py-3 text-sm font-semibold text-white transition-transform duration-200 hover:-translate-y-px active:translate-y-0"
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-brand px-[22px] py-3 text-sm font-semibold text-onink transition-transform duration-200 hover:-translate-y-px active:translate-y-0"
               >
                 {extIcon}
                 {w.open}
               </a>
-              <span dir="ltr" className="rounded-full bg-white/[0.08] px-3 py-1.5 text-xs text-[#c9c6bd]">
+              <span dir="ltr" className="rounded-full bg-white/[0.08] px-3 py-1.5 text-xs text-[rgb(var(--muted-on-dark))]">
                 {STORE_PREFIX}
                 {DESIGNER_PATH.slice(1)}
               </span>
@@ -142,32 +145,32 @@ export function StoreDesign() {
             <div className="relative overflow-hidden rounded-xl bg-white">
               <div className="absolute inset-0 grid grid-rows-[auto_1fr_auto] gap-2.5 bg-white p-3.5">
                 <div className="flex items-center gap-2">
-                  <i className="block h-[22px] w-[22px] rounded-[7px] bg-[#e67726]" />
-                  <b className="block h-2 w-[70px] rounded bg-[#1b120c]" />
-                  <span className="ms-auto block h-2 w-[90px] rounded bg-[#e8dfd3]" />
+                  <i className="block h-[22px] w-[22px] rounded-[7px] bg-brand" />
+                  <b className="block h-2 w-[70px] rounded bg-dk-ink" />
+                  <span className="ms-auto block h-2 w-[90px] rounded bg-silver" />
                 </div>
-                <div className="grid content-end gap-1.5 rounded-[14px] bg-[linear-gradient(135deg,#fdebdc,#f6d6a6)] p-3.5">
-                  <b className="block h-2.5 w-[55%] rounded-[5px] bg-[#1b120c]" />
-                  <span className="block h-[7px] w-[35%] rounded bg-[#1b120c]/[0.33]" />
-                  <em className="mt-1 block h-5 w-16 rounded-full bg-[#1b120c]" />
+                <div className="grid content-end gap-1.5 rounded-[14px] bg-[linear-gradient(135deg,rgb(var(--lavender-wash)),rgb(var(--lavender-tint)))] p-3.5">
+                  <b className="block h-2.5 w-[55%] rounded-[5px] bg-dk-ink" />
+                  <span className="block h-[7px] w-[35%] rounded bg-dk-ink/[0.33]" />
+                  <em className="mt-1 block h-5 w-16 rounded-full bg-dk-ink" />
                 </div>
                 <div className="grid grid-cols-4 gap-2">
                   {[0, 1, 2, 3].map((i) => (
-                    <i key={i} className="block h-[46px] rounded-[10px] bg-[#f2ece3]" />
+                    <i key={i} className="block h-[46px] rounded-[10px] bg-dk-soft" />
                   ))}
                 </div>
               </div>
-              <span className="sd-cursor absolute bottom-[30%] end-[26%] h-[18px] w-[18px] rounded-full bg-brand shadow-[0_0_0_6px_rgba(230,119,38,.25)]" />
+              <span className="sd-cursor absolute bottom-[30%] end-[26%] h-[18px] w-[18px] rounded-full bg-brand shadow-[0_0_0_6px_rgb(var(--brand)/.25)]" />
             </div>
           </div>
         </section>
 
         <div className="mt-[18px] flex animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_.08s_both] flex-wrap gap-2.5">
           {/* PARITY: use <Button variant="ghost"> */}
-          <Link href="/themes/mine" className="inline-flex items-center rounded-full border border-[#ebe4da] bg-white px-[18px] py-2.5 text-[13px] font-semibold transition hover:bg-[#f6f2ec]">
+          <Link href="/themes/mine" className="inline-flex items-center rounded-full border border-dk-line bg-white px-[18px] py-2.5 text-[13px] font-semibold transition hover:bg-dk-soft">
             {w.mine}
           </Link>
-          <Link href="/themes" className="inline-flex items-center rounded-full border border-[#ebe4da] bg-white px-[18px] py-2.5 text-[13px] font-semibold transition hover:bg-[#f6f2ec]">
+          <Link href="/themes" className="inline-flex items-center rounded-full border border-dk-line bg-white px-[18px] py-2.5 text-[13px] font-semibold transition hover:bg-dk-soft">
             {w.store}
           </Link>
         </div>

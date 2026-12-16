@@ -6,8 +6,8 @@ import { merchantMoney } from "./moneyText";
 /* The bell's list. Two sources, shown as one list:
    - this browser session: pages add to it when something happens here (a task is finished, a coupon is created, ...).
      Kept in sessionStorage; nothing leaves the browser.
-   - the server, when a merchant is signed in (never in the tour): what Dukkan sent this shop (a ticket answered, a
-     paper checked, a payment received, ... see server/notify.ts) and Dukkan's announcements meant for it. Fetched
+   - the server, when a merchant is signed in (never in the tour): what Bastah sent this shop (a ticket answered, a
+     paper checked, a payment received, ... see server/notify.ts) and Bastah's announcements meant for it. Fetched
      from /api/notifications when the bell opens and every minute while the page is in view; read marks go back to the
      server. Their ids start with "s:". */
 
@@ -34,19 +34,19 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   shopReactivated: 1,
   paymentReceived: 4, /* Payments */
   orderPlaced: 2, /* a customer's order on the public store (Orders) */
-  shipDelivered: 2, /* Dukkan Ship delivered one of his orders */
-  shipFailed: 2, /* Dukkan Ship could not deliver it */
-  shipCityGone: 1, /* Dukkan Ship no longer picks up from his city */
-  payOff: 1, /* Dukkan switched off the last way to pay his store had */
-  twoStepOff: 1, /* his 2-step sign-in was turned off (by Dukkan, or by him in Settings) */
+  shipDelivered: 2, /* Bastah Ship delivered one of his orders */
+  shipFailed: 2, /* Bastah Ship could not deliver it */
+  shipCityGone: 1, /* Bastah Ship no longer picks up from his city */
+  payOff: 1, /* Bastah switched off the last way to pay his store had */
+  twoStepOff: 1, /* his 2-step sign-in was turned off (by Bastah, or by him in Settings) */
   twoStepOn: 1, /* 2-step sign-in was turned on in his Settings (by email, or by WhatsApp to a phone) */
   lowStock: 1, /* an order took a product down to his low-stock number */
   outOfStock: 1, /* an order took a product's last piece */
-  campaignStopped: 1, /* Dukkan stopped one of his marketing campaigns */
+  campaignStopped: 1, /* Bastah stopped one of his marketing campaigns */
   storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
-  commissionConfirmed: 4, /* Dukkan confirmed the commission he paid (Payments) */
-  commissionRejected: 4, /* Dukkan could not confirm it */
-  objectionAnswered: 4, /* Dukkan answered his objection to the commission */
+  commissionConfirmed: 4, /* Bastah confirmed the commission he paid (Payments) */
+  commissionRejected: 4, /* Bastah could not confirm it */
+  objectionAnswered: 4, /* Bastah answered his objection to the commission */
   supportViewed: 1,
   announcement: 1,
 };
@@ -108,7 +108,7 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
   }
   loading ??= fetch("/api/notifications", { credentials: "same-origin", cache: "no-store" })
     .then(async (r) => {
-      /* signed out while the page was open: if Dukkan suspended the store, the merchant is shown why */
+      /* signed out while the page was open: if Bastah suspended the store, the merchant is shown why */
       if (r.status === 401) void bounceIfSuspended();
       if (!r.ok) return;
       const j = (await r.json()) as { items?: { id: string; kind: string; params: Record<string, unknown>; ts: number; read: boolean }[] };
@@ -219,10 +219,10 @@ export function notificationLink(item: AppNotification): string | null {
   if ((item.kind === "ticketReplied" || item.kind === "ticketStatus") && /^\d+$/.test(item.params.number ?? "")) return `/support?ticket=${item.params.number}`;
   /* an order a customer placed on the public store: the Orders page opens it */
   if ((item.kind === "orderPlaced" || item.kind === "shipDelivered" || item.kind === "shipFailed") && /^\d+$/.test(item.params.number ?? "")) return `/orders?open=${item.params.number}`;
-  /* his Dukkan Ship pickup city was taken off the list: Delivery options, where he chooses another */
+  /* his Bastah Ship pickup city was taken off the list: Delivery options, where he chooses another */
   if (item.kind === "shipCityGone") return "/delivery";
-  /* the last way to pay his store had was switched off by Dukkan: the Ways to pay card, where he turns on another */
-  if (item.kind === "payOff") return "/delivery#ways-to-pay";
+  /* the last way to pay his store had was switched off by Bastah: the Ways to pay card, where he turns on another */
+  if (item.kind === "payOff") return "/wallet#wl-methods"; /* the ways to pay live in the Wallet (owner, 16 Dec 2026) */
   /* his 2-step sign-in was turned off (Settings, where he turns it on again) or on (where he sees how) */
   if (item.kind === "twoStepOff" || item.kind === "twoStepOn") return "/settings#two-step";
   /* a product running low or out: Products opens it, where he adds stock */
@@ -235,7 +235,7 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "commissionConfirmed" || item.kind === "commissionRejected") return "/wallet";
   /* his objection to the commission was answered: his Wallet, with the case's stub open (each order's answer) */
   if (item.kind === "objectionAnswered") return "/wallet/objection";
-  /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Dukkan */
+  /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Bastah */
   if (item.kind === "ticketCreated") {
     const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
     return n && serverMode() ? `/support?ticket=${n}` : "/support";

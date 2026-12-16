@@ -7,7 +7,7 @@ import { isMediaUrl } from "../safe";
    localStorage, which only holds a few megabytes. Everything stays in this browser.
 
    Today this is where the page background waits while it is being cut, and where it stays for a store that is not on
-   the server (signed out, the tour). A signed-in store keeps it on Dukkan's server instead, and the design names it by
+   the server (signed out, the tour). A signed-in store keeps it on Bastah's server instead, and the design names it by
    its address ("/media/<id>", see components/media.ts); a background kept here before that is sent there the next
    time the store is opened (serverSync.ts resendOldPictures). useMediaUrl shows both. */
 
@@ -61,7 +61,7 @@ export function setLiveMedia(id: string, url: string | null) {
   listeners.forEach((fn) => fn());
 }
 
-/** A link to a stored file, for <img> and <video>: a file on Dukkan's server as it is, or a temporary link to one kept
+/** A link to a stored file, for <img> and <video>: a file on Bastah's server as it is, or a temporary link to one kept
     in this browser. */
 export function useMediaUrl(id: string): string {
   const [url, setUrl] = useState("");

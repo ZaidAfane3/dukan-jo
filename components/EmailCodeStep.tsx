@@ -5,7 +5,7 @@ import type { CodeAnswer } from "./accounts";
 import { usePrefs } from "./Prefs";
 import { CodeInput, RecoveryInput, recoveryReady } from "./TwoStepSettings";
 
-/* The page that asks for the 6-digit code Dukkan emailed: at sign-up (the account is made once it is right), at sign-in
+/* The page that asks for the 6-digit code Bastah emailed: at sign-up (the account is made once it is right), at sign-in
    with 2-step on, and in Settings for a new email or for turning 2-step on or off (server/emailVerify.ts). It takes the
    place of the form, in the page's own language. The code box, Continue, "Send a new code" (it waits a minute after
    each code, and after "too many" too, so pressing it again and again can't use the allowance up), and a way back.
@@ -42,7 +42,7 @@ const words = {
     sent: "We sent a new code. Use the code in the newest email; it works for 10 minutes.",
     short: "Type the 6 digits from the email.",
     shortRecovery: "Type the 8 letters and digits of the recovery code.",
-    wrong: "That code isn't right. Use the code in the newest email from Dukkan.",
+    wrong: "That code isn't right. Use the code in the newest email from Bastah.",
     wrongRecovery: "That recovery code isn't right, or it was already used.",
     expired: "This code has expired. Send a new code.",
     tooMany: "Too many wrong tries for this code. Send a new code.",
@@ -54,7 +54,7 @@ const words = {
     taken: "This email is already in use.",
     takenPhone: "This mobile number is already in use.",
     gone: "This took too long. Start again.",
-    noAnswer: "No answer from Dukkan. Check your connection and try again.",
+    noAnswer: "No answer from Bastah. Check your connection and try again.",
     spam: "Can't find it? Check your spam or junk folder.",
     useRecovery: "Can't reach your email? Use a recovery code",
     useEmail: "Use the code from the email",
@@ -76,7 +76,7 @@ const words = {
     sent: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة، وهو صالح لمدة 10 دقائق.",
     short: "اكتب الأرقام الستة الموجودة في الرسالة.",
     shortRecovery: "اكتب الأحرف والأرقام الثمانية في رمز الاسترداد.",
-    wrong: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة من دكان.",
+    wrong: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة من بسطة.",
     wrongRecovery: "رمز الاسترداد غير صحيح، أو سبق استخدامه.",
     expired: "انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.",
     tooMany: "محاولات خاطئة كثيرة لهذا الرمز. اطلب رمزًا جديدًا.",
@@ -88,7 +88,7 @@ const words = {
     taken: "هذا البريد مستخدم بالفعل.",
     takenPhone: "رقم الجوال هذا مستخدم بالفعل.",
     gone: "استغرق الأمر وقتًا طويلًا. ابدأ من جديد.",
-    noAnswer: "لا يوجد رد من دكان. تحقّق من اتصالك وحاول مرة أخرى.",
+    noAnswer: "لا يوجد رد من بسطة. تحقّق من اتصالك وحاول مرة أخرى.",
     spam: "لم تجده؟ تحقّق من مجلد الرسائل غير المرغوب فيها.",
     useRecovery: "لا يمكنك الوصول إلى بريدك؟ الدخول برمز استرداد",
     useEmail: "الدخول بالرمز المُرسَل إلى بريدك",
@@ -102,7 +102,7 @@ const phoneWords = {
   en: {
     sent: "We sent a new code. Use the code in the newest WhatsApp message; it works for 10 minutes.",
     short: "Type the 6 digits from the WhatsApp message.",
-    wrong: "That code isn't right. Use the code in the newest WhatsApp message from Dukkan.",
+    wrong: "That code isn't right. Use the code in the newest WhatsApp message from Bastah.",
     lockedRecovery: "Too many wrong tries with codes sent to your phone. You can still sign in with a recovery code.",
     slowDown: "Too many codes were sent to this number. Try again later.",
     sendFailed: "We couldn't send the WhatsApp message. Try again in a moment.",
@@ -112,7 +112,7 @@ const phoneWords = {
   ar: {
     sent: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة واتساب، وهو صالح لمدة 10 دقائق.",
     short: "اكتب الأرقام الستة الموجودة في رسالة واتساب.",
-    wrong: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة واتساب من دكان.",
+    wrong: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة واتساب من بسطة.",
     lockedRecovery: "محاولات خاطئة كثيرة بالرموز المُرسَلة إلى جوالك. لا يزال بإمكانك الدخول برمز استرداد.",
     slowDown: "أُرسلت رموز كثيرة إلى هذا الرقم. حاول مرة أخرى لاحقًا.",
     sendFailed: "لم نتمكّن من إرسال رسالة واتساب. حاول مرة أخرى بعد قليل.",
@@ -311,7 +311,7 @@ export function EmailCodeStep({
           )}
         </fieldset>
         {note && (
-          <p id="email-code-note" role={note.ok ? "status" : "alert"} className={`text-sm font-medium ${note.ok ? "text-emerald-700" : "text-rose-600"}`}>
+          <p id="email-code-note" role={note.ok ? "status" : "alert"} className={`text-sm font-medium ${note.ok ? "text-success" : "text-rose-600"}`}>
             {noteText(!note.ok && note.byEmail ? words[lang] : w, note)}
           </p>
         )}

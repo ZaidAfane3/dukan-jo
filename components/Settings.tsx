@@ -27,7 +27,7 @@ import { usePageTitle } from "./pageTitle";
 
 const PROFILE_KEY = "seen-account-profile";
 
-/* A signed-in account saves to Dukkan's server (/api/account and /api/account/password); signed out or in the tour,
+/* A signed-in account saves to Bastah's server (/api/account and /api/account/password); signed out or in the tour,
    the page keeps the profile in this tab only, as before. */
 const live = {
   en: {
@@ -128,11 +128,11 @@ export function TwoTone({ name, size = 22 }: { name: keyof typeof SET_ICONS; siz
   const i: TwoToneIcon = SET_ICONS[name];
   const tint = i.t ?? (SELF_TINT.has(name) ? i.d.split("ZM")[0] + (i.d.includes("ZM") ? "Z" : "") : undefined);
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-      {i.circle && <circle cx={i.circle[0]} cy={i.circle[1]} r={i.circle[2]} fill="#FBD9BF" stroke="none" />}
-      {tint && <path d={tint} fill="#FBD9BF" stroke="none" />}
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="var(--icon-line)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      {i.circle && <circle cx={i.circle[0]} cy={i.circle[1]} r={i.circle[2]} fill="var(--icon-tint)" stroke="none" />}
+      {tint && <path d={tint} fill="var(--icon-tint)" stroke="none" />}
       <path d={i.d} />
-      {i.dot && <path d={i.dot} fill="#1B120C" stroke="none" />}
+      {i.dot && <path d={i.dot} fill="var(--icon-line)" stroke="none" />}
     </svg>
   );
 }
@@ -162,7 +162,7 @@ export function SettingsTop({ page }: { page: "account" | "notif" }) {
             href={href}
             role="tab"
             aria-selected={on}
-            className={`inline-flex h-9 items-center rounded-full border px-4 text-[13px] font-semibold transition-colors duration-300 ${on ? "border-[#1b120c] bg-[#1b120c] text-white" : "border-fg/10 bg-card text-[#34251a] hover:bg-soft"}`}
+            className={`inline-flex h-9 items-center rounded-full border px-4 text-[13px] font-semibold transition-colors duration-300 ${on ? "border-dk-ink bg-dk-ink text-white" : "border-fg/10 bg-card text-dk-ink-2 hover:bg-soft"}`}
           >
             {label}
           </Link>
@@ -202,7 +202,7 @@ function moveStoreTo(from: string, email: string) {
 const card = "rounded-[28px] border border-fg/10 bg-card p-6 animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]";
 /* the mock-up's field (46px, 12px corners); focus draws a dark line and a faint dark ring, as its phone box does */
 const field =
-  "h-[46px] w-full rounded-xl border border-fg/10 bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-fg focus:ring-[3px] focus:ring-fg/10";
+  "h-[46px] w-full rounded-xl border border-control bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-fg focus:ring-[3px] focus:ring-fg/10";
 /* the mock-up's dropdowns: a soft pill with its own chevron (html select rules). PARITY: use <Dropdown> (the shared gooey
    dropdown, build-shared-2026-12-13) once merged. */
 const selectBox = "h-[46px] w-full appearance-none rounded-full border border-transparent bg-soft pe-10 ps-[18px] text-sm outline-none transition focus:border-fg focus:ring-[3px] focus:ring-fg/10";
@@ -286,7 +286,7 @@ function PasswordInput({ id, value, onChange, placeholder, autoComplete, invalid
 export function Settings() {
   const { lang } = usePrefs();
   const s = content[lang].settings;
-  /* the cities Dukkan Ship works in, as Dukkan's staff set them in Diwan */
+  /* the cities Bastah Ship works in, as Bastah's staff set them in Diwan */
   const cities = shipWords(usePublicSettings(), lang).cities;
 
   const [p, setP] = useState<Profile>(EMPTY);
@@ -299,7 +299,7 @@ export function Settings() {
   const [toast, setToast] = useState("");
   /* the note says something went through (a green tick) or that something did not (a red mark) */
   const [toastOk, setToastOk] = useState(true);
-  /* signed in (not the tour): the profile is Dukkan's, saved on the server */
+  /* signed in (not the tour): the profile is Bastah's, saved on the server */
   const [server, setServer] = useState(false);
   /* Save shows the settings reaching the server (StatefulButton.tsx) */
   const saving = useSaveState();
@@ -598,7 +598,7 @@ export function Settings() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="settings" subtabs={[s.tab]} activeSub={0} />
 
-      {/* one column of cards, as wide as From Dukkan's (FromDukkan.tsx), so the fields keep a comfortable length */}
+      {/* one column of cards, as wide as From Bastah's (FromDukkan.tsx), so the fields keep a comfortable length */}
       <main data-lang-fade className="mx-auto max-w-[860px] px-5 py-8 md:px-10">
         <SettingsTop page="account" />
 
@@ -625,7 +625,7 @@ export function Settings() {
                 </Field>
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <Field label={s.account.phone} error={err("phone")} id="set-phone" required>
-                    <span dir="ltr" className={`flex h-[46px] items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:border-fg focus-within:ring-[3px] focus-within:ring-fg/10 ${errors.phone ? "!border-rose-600 focus-within:!ring-rose-600/20" : "border-fg/10"}`}>
+                    <span dir="ltr" className={`flex h-[46px] items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:border-fg focus-within:ring-[3px] focus-within:ring-fg/10 ${errors.phone ? "!border-rose-600 focus-within:!ring-rose-600/20" : "border-control"}`}>
                       <span className="flex h-full items-center gap-2 border-e border-fg/10 bg-soft px-3 text-sm font-semibold">
                         <FlagJO />+962
                       </span>
@@ -646,10 +646,10 @@ export function Settings() {
                     <input id="set-email" aria-invalid={!!errors.email} type="email" dir="ltr" maxLength={254} value={p.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" className={`${field} text-start ${errors.email ? bad : ""}`} />
                   </Field>
                 </div>
-                {/* his password for a new email or mobile: slides open on an orange tint only while either has changed */}
+                {/* his password for a new email or mobile: slides open on a purple tint only while either has changed */}
                 <div className={`grid transition-[grid-template-rows,opacity] duration-[450ms] ease-[cubic-bezier(.22,1,.36,1)] ${contactChanged ? "grid-rows-[1fr] opacity-100" : "-mt-4 grid-rows-[0fr] opacity-0"}`} aria-hidden={!contactChanged} inert={!contactChanged}>
                   <div className="overflow-hidden">
-                    <div className="mt-0.5 grid gap-[7px] rounded-[18px] bg-[#fdebdc] p-3.5">
+                    <div className="mt-0.5 grid gap-[7px] rounded-[18px] bg-dk-tint p-3.5">
                       <Field label={l.contactPw} error={err("contactPw")} id="set-contactPw">
                         <PasswordInput id="set-contactPw" value={contactPw} onChange={(v) => { setContactPw(v); clearError("contactPw"); }} placeholder={s.password.ph} autoComplete="current-password" invalid={!!errors.contactPw} lang={lang} />
                       </Field>
@@ -674,7 +674,7 @@ export function Settings() {
                           role="radio"
                           aria-checked={p.gender === g}
                           onClick={() => set("gender", g)}
-                          className={`h-[38px] rounded-[10px] text-[13px] font-semibold transition-[background-color,color,box-shadow] duration-300 ${p.gender === g ? "bg-card text-fg shadow-[0_1px_3px_rgba(27,18,12,.12)]" : "text-muted"}`}
+                          className={`h-[38px] rounded-[10px] text-[13px] font-semibold transition-[background-color,color,box-shadow] duration-300 ${p.gender === g ? "bg-card text-fg shadow-[0_1px_3px_rgb(var(--dark)/.12)]" : "text-muted"}`}
                         >
                           {s.account[g]}
                         </button>
@@ -683,10 +683,10 @@ export function Settings() {
                   </div>
                 </div>
                 <div className="grid gap-3.5 sm:grid-cols-2">
-                  {/* Jordan is the only country Dukkan works in, so no dropdown (owner, 15 Dec: "why do we have a drop
+                  {/* Jordan is the only country Bastah works in, so no dropdown (owner, 15 Dec: "why do we have a drop
                       box"): a locked field with the flag and the name and a small lock. Nothing is saved or sent for it. */}
                   <Field label={s.account.country} id="set-country">
-                    <span className="flex h-[46px] items-center gap-2.5 rounded-xl border border-fg/10 bg-soft px-3.5 text-sm transition focus-within:border-fg/40 focus-within:ring-[3px] focus-within:ring-fg/10">
+                    <span className="flex h-[46px] items-center gap-2.5 rounded-xl border border-control bg-soft px-3.5 text-sm transition focus-within:border-fg/40 focus-within:ring-[3px] focus-within:ring-fg/10">
                       <span aria-hidden className="flex">
                         <FlagJO />
                       </span>
@@ -698,7 +698,7 @@ export function Settings() {
                     </span>
                   </Field>
                   <Field label={s.account.city} id="set-city">
-                    {/* the cities Dukkan Ship works in, from Diwan (the mock-up lists the 12 governorates: the owner decides) */}
+                    {/* the cities Bastah Ship works in, from Diwan (the mock-up lists the 12 governorates: the owner decides) */}
                     <SelectWrap>
                       <select id="set-city" value={p.city} onChange={(e) => set("city", e.target.value)} className={`${selectBox} ${p.city ? "" : "text-muted"}`}>
                         <option value="">{s.account.cityPh}</option>
@@ -778,7 +778,7 @@ export function Settings() {
           )}
           {/* real account protection the mock-up does not draw: kept below the mock-up's two cards */}
           <TwoStepSettings email={keptEmail || undefined} />
-          {/* last on the page: asking Dukkan to close the account (the privacy policy and terms say he can) */}
+          {/* last on the page: asking Bastah to close the account (the privacy policy and terms say he can) */}
           <CloseAccount email={keptEmail || undefined} />
         </div>
       </main>
@@ -786,8 +786,8 @@ export function Settings() {
       {/* PARITY: use <Toast> (the shared bottom-corner toasts, build-shared-2026-12-13) once merged. Until then this note
           is drawn like the mock-up's toast: a white card with a green tick square, at the bottom corner. */}
       {toast && (
-        <div role="status" className="fixed bottom-[22px] end-[22px] z-50 flex min-w-[260px] max-w-[min(440px,calc(100vw-44px))] animate-[pop_0.6s_cubic-bezier(.34,1.56,.64,1)_both] items-center gap-3 rounded-[18px] border border-fg/10 bg-card px-4 py-3 text-sm font-semibold shadow-[0_2px_4px_rgba(27,18,12,.06),0_40px_80px_-24px_rgba(27,18,12,.28)]">
-          <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] font-bold ${toastOk ? "bg-[#e3f2ea] text-[#1f7a4d]" : "bg-[#fbe6e4] text-[#c0362c]"}`}>{toastOk ? "✓" : "!"}</span>
+        <div role="status" className="fixed bottom-[22px] end-[22px] z-50 flex min-w-[260px] max-w-[min(440px,calc(100vw-44px))] animate-[pop_0.6s_cubic-bezier(.34,1.56,.64,1)_both] items-center gap-3 rounded-[18px] border border-fg/10 bg-card px-4 py-3 text-sm font-semibold shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]">
+          <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] font-bold ${toastOk ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}>{toastOk ? "✓" : "!"}</span>
           {toast}
         </div>
       )}

@@ -9,9 +9,9 @@ import { refreshPublicSettings, supportLinks, usePublicSettings } from "./platfo
 import { LangSwitch, usePrefs } from "./Prefs";
 import { checkSuspension, readSuspension, rememberSuspension, type Suspension } from "./suspended";
 
-/* The page a merchant sees when Dukkan suspended their store: after signing in with the right password, or in a tab
+/* The page a merchant sees when Bastah suspended their store: after signing in with the right password, or in a tab
    that was open when it happened. It says why (the reason staff wrote in Diwan), since when, and how to reach support.
-   Support tickets need a signed-in store, so it gives Dukkan support's phone, WhatsApp and email as staff set them in
+   Support tickets need a signed-in store, so it gives Bastah support's phone, WhatsApp and email as staff set them in
    Diwan > Platform settings (the public setting support_contact, read from /api/platform/settings, which needs no
    sign-in), so a change there shows here on the next visit; an empty one is left out. The reason comes from this tab
    (components/suspended.ts) or, when the page is opened again, from the session the merchant signed in with; anyone else
@@ -20,11 +20,11 @@ import { checkSuspension, readSuspension, rememberSuspension, type Suspension } 
 const words = {
   en: {
     title: "Your store is suspended",
-    contactTitle: "To sort this out, contact Dukkan support:",
-    contactNone: "To sort this out, contact Dukkan's support team.",
+    contactTitle: "To sort this out, contact Bastah support:",
+    contactNone: "To sort this out, contact Bastah's support team.",
     call: "Call",
     whatsapp: "WhatsApp",
-    intro: "Dukkan's team has paused your store for now. While it is suspended you can't sign in or make changes.",
+    intro: "Bastah's team has paused your store for now. While it is suspended you can't sign in or make changes.",
     reason: "The reason our team gave",
     noReason: "No reason was written.",
     since: "Suspended since",
@@ -37,11 +37,11 @@ const words = {
   },
   ar: {
     title: "تم إيقاف متجرك مؤقتًا",
-    contactTitle: "لحلّ الأمر تواصل مع دعم دكان:",
-    contactNone: "لحلّ الأمر تواصل مع فريق دعم دكان.",
+    contactTitle: "لحلّ الأمر تواصل مع دعم بسطة:",
+    contactNone: "لحلّ الأمر تواصل مع فريق دعم بسطة.",
     call: "اتصال",
     whatsapp: "واتساب",
-    intro: "أوقف فريق دكان متجرك مؤقتًا. لا يمكنك تسجيل الدخول أو إجراء أي تغيير طوال فترة الإيقاف.",
+    intro: "أوقف فريق بسطة متجرك مؤقتًا. لا يمكنك تسجيل الدخول أو إجراء أي تغيير طوال فترة الإيقاف.",
     reason: "السبب الذي ذكره فريقنا",
     noReason: "لم يُكتب سبب.",
     since: "موقوف منذ",

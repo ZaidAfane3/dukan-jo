@@ -18,7 +18,7 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "ticket_pictures", key: ["id"], cols: ["data"] },
   { table: "store_reports", key: ["id"], cols: ["reporter_contact", "body", "notes", "ip"] },
   { table: "order_deletions", key: ["id"], cols: ["reason", "deleted_by"] },
-  { table: "payments", key: ["id"], cols: ["note"] }, // the bank reference stays plain: Dukkan's own code, searched by staff
+  { table: "payments", key: ["id"], cols: ["note"] }, // the bank reference stays plain: Bastah's own code, searched by staff
   { table: "documents", key: ["id"], cols: ["name", "note", "partner"] },
   /* a merchant's Instagram access token (server/instagram.ts): sealed when written; listed here so one ever stored plain is sealed too */
   { table: "instagram_links", key: ["account_id"], cols: ["token"] },

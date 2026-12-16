@@ -2,7 +2,7 @@ import { demoActive, signedInAs } from "./demoSandbox";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 
-/* The calls a merchant's pages make to Dukkan's server for things that must reach Dukkan itself (a deleted order, a
+/* The calls a merchant's pages make to Bastah's server for things that must reach Bastah itself (a deleted order, a
    theme bought, the account's profile and password), next to what the pages keep in the browser. Only for a
    signed-in account, and never during the platform tour (demoSandbox.ts): signed out or in the tour, nothing is sent. */
 
