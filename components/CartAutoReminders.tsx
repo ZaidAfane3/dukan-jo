@@ -11,7 +11,7 @@ import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
-import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanCartText, FIRST_HOURS, laterHours, type CartAuto } from "./cartReminderRules";
+import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanCartText, FIRST_HOURS, fitCartAuto, laterHours, type CartAuto } from "./cartReminderRules";
 
 /* Marketing > Automatic reminders (owner, 16 Dec 2026: «make it تذكيرات تلقائية, not one button that sends to all, so it
    limits spam; he chooses the time and what to include, and show him what the automatic reminder email looks like»).
@@ -214,10 +214,12 @@ export function CartAutoReminders() {
     setFailed(false);
     const r = await merchantCall("/api/abandoned-carts/auto", "GET");
     if (r?.status === 200 && r.data.result === "ok" && r.data.settings) {
-      const s = r.data.settings as CartAuto;
+      const l = r.data.limits as Limits;
+      /* his steps as Diwan allows them now (a step past Diwan's most has no picker on this page): what a save keeps */
+      const s = fitCartAuto(r.data.settings as CartAuto, l);
       setV(s);
       setSaved(s);
-      setLimits(r.data.limits as Limits);
+      setLimits(l);
       setCoupons(Array.isArray(r.data.coupons) ? (r.data.coupons as Coupon[]) : []);
       setEnglish(r.data.english !== false);
       setReady(true);

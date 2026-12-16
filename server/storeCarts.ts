@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { storeHome } from "@/components/campaignRules";
 import { jordanMobile } from "@/components/phone";
-import { cartSteps, CART_AUTO_DEFAULT, checkCartAuto, cleanCartText, type CartAuto, type CartAutoProblem } from "@/components/cartReminderRules";
+import { cartSteps, CART_AUTO_DEFAULT, checkCartAuto, cleanCartText, fitCartAuto, laterHours, type CartAuto, type CartAutoProblem } from "@/components/cartReminderRules";
 import { discountAllowed } from "@/components/discounts";
 import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from "@/components/records";
 import { cleanText } from "@/components/safe";
@@ -435,7 +435,8 @@ export async function cartAutoOf(accountId: string): Promise<{ settings: CartAut
   const [limits, mine, coupons, lang] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), customerLang(pool, accountId, "en")]);
   const { onSince: _since, ...settings } = mine ?? { ...CART_AUTO_DEFAULT, onSince: null };
   return {
-    settings,
+    /* his steps as Diwan allows them now (fitCartAuto): a step past Diwan's most has no picker, and a save keeps these */
+    settings: fitCartAuto(settings, limits),
     limits: { on: limits.on, max: limits.max, gapHours: limits.gapHours },
     coupons: coupons.map((c) => ({ id: c.id, code: c.code, name: c.name })),
     english: lang === "en",
@@ -447,7 +448,7 @@ export type CartAutoSave =
   | { status: 400; body: { result: "invalid"; problem: CartAutoProblem; long?: ("ar" | "en")[] } };
 
 /** Saves the merchant's choice (checked again here, refused when anything is off: components/cartReminderRules.ts
-    checkCartAuto). A code must be one he can use now, unless it is the one already saved (it may have ended since: it
+    checkCartAuto; his steps fitted to Diwan's limits now, so a step past Diwan's most never stops a save). A code must be one he can use now, unless it is the one already saved (it may have ended since: it
     is then just left out of the emails). Turning them on starts the clock: only carts left from now get reminders. */
 export async function saveCartAuto(accountId: string, body: unknown): Promise<CartAutoSave> {
   const limits = await readSetting("cart_reminders");
@@ -555,12 +556,19 @@ export async function previewCartAuto(accountId: string, body: unknown): Promise
    merchant's carts and reminders pages, so a server that missed its start still sends). Only one process sweeps at a
    time (a Postgres advisory lock held for the sweep, LOCK), and each step of each cart is taken in the database before
    its email goes (the cart's reminders count moves from step-1 to step, and store_cart_reminder_sends gets the cart's
-   step, unique), so no step is ever sent twice, even with two servers. A reminder that could not go is given back and
-   tried on a later sweep. The counts of the last 24 hours (per store, per address) are read from
+   step, unique), so no step is ever sent twice, even with two servers. Each email is sent with Resend's Idempotency-Key
+   cart-reminder:<cart>:<step>: when Resend's answer is lost (a timeout) the step is given back and sent again later
+   with the same key, and Resend, which keeps the key for 24 hours, never delivers it twice. A reminder that could not
+   go is given back and tried on a later sweep. The counts of the last 24 hours (per store, per address) are read from
    store_cart_reminder_sends, so they hold across servers and restarts. Each email waits for its turn on the clock all
    of Bastah's bulk email shares (server/resendPace.ts), and a "too many" from Resend ends the sweep until the next one.
    In development without email set up, the email is written to the server's console instead, and counted as sent, so
-   the timing and the limits can be watched there. */
+   the timing and the limits can be watched there.
+
+   No cart that can't go now holds the others back (the sweep reads the oldest due carts first, SWEEP_BATCH at a time):
+   the query leaves out carts of stores that are closed, paused or suspended, and of stores that sent their most for
+   24 hours, and takes from each store no more carts than it may still send today; a cart whose address had its most
+   for 24 hours, or whose email failed, rests a while (REST_*) in this process before it is tried again. */
 
 const SWEEP_MS = 60_000;
 /* the most due reminders one sweep reads (the rest wait for the next sweep) */
@@ -569,12 +577,30 @@ const SWEEP_BATCH = 200;
 const SENDS_KEEP_HOURS = 48;
 /* the advisory lock's number (server/db.ts holds 71001 for the schema) */
 const LOCK = 71_020;
+/* how long a cart rests before it is tried again: its address had its most for 24 hours; its email failed */
+const REST_ADDRESS_MS = 60 * 60_000;
+const REST_FAILED_MS = 15 * 60_000;
+/* the most carts resting at once (the oldest rest ends first past it) */
+const REST_MAX = 10_000;
 
 /* one loop per server process, kept across Next's reloads of this file in development; `tick` is always this file's
-   newest sweep, so a reload never leaves the old code running */
-const ga = globalThis as typeof globalThis & { dukkanCartAuto?: { timer: ReturnType<typeof setTimeout> | null; running: boolean; tick: () => void } };
+   newest sweep, so a reload never leaves the old code running. `rest`: carts resting (their id → when they may be
+   tried again) */
+const ga = globalThis as typeof globalThis & { dukkanCartAuto?: { timer: ReturnType<typeof setTimeout> | null; running: boolean; tick: () => void; rest?: Map<string, number> } };
 const loop = (ga.dukkanCartAuto ??= { timer: null, running: false, tick: () => {} });
 loop.tick = () => void runSweep();
+const rest = (loop.rest ??= new Map<string, number>());
+const restCart = (cartId: string, ms: number) => {
+  rest.delete(cartId);
+  rest.set(cartId, Date.now() + ms);
+  if (rest.size > REST_MAX) rest.delete(rest.keys().next().value as string);
+};
+/* the carts still resting (the ones whose rest is over are forgotten) */
+const resting = (): string[] => {
+  const now = Date.now();
+  for (const [id, until] of rest) if (until <= now) rest.delete(id);
+  return [...rest.keys()];
+};
 
 const later = (ms: number) => {
   if (loop.timer) return;
@@ -620,18 +646,32 @@ export async function sweepCartReminders(): Promise<number> {
     if (got.rows[0]?.ok !== true) return 0;
     try {
       await pool.query(`DELETE FROM store_cart_reminder_sends WHERE sent_at < now() - make_interval(hours => ${SENDS_KEEP_HOURS})`);
-      /* a step is due: the first `first_hours` after his last change, each later one its hours (at least Diwan's gap)
-         after the one before; at most Diwan's most; only carts left after the store turned reminders on */
+      /* a step is due: the first `first_hours` after his last change, each later one its hours after the one before,
+         fitted to Diwan's gap as cartSteps does (the shortest later choice, laterHours, that is at least the saved
+         hours); at most Diwan's most; only carts left after the store turned reminders on. Only open stores, each with
+         no more carts than it may still send in these 24 hours (Diwan's storeDay less what it sent), and no cart that
+         is resting. */
+      const laterList = laterHours(limits.gapHours);
+      const fit = (col: string) => `COALESCE((SELECT min(h) FROM unnest($2::int[]) h WHERE h >= ${col}), (SELECT max(h) FROM unnest($2::int[]) h))`;
       const due = await pool.query(
-        `SELECT c.id, c.account_id, c.reminders FROM store_carts c JOIN store_cart_auto a ON a.account_id = c.account_id
-          WHERE a.enabled AND a.on_since IS NOT NULL AND c.updated_at >= a.on_since
-            AND c.recovered_at IS NULL AND c.email IS NOT NULL AND jsonb_array_length(c.items) > 0
-            AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < $1
-            AND ((c.reminders = 0 AND c.updated_at < now() - make_interval(hours => a.first_hours))
-              OR (c.reminders = 1 AND a.second_hours > 0 AND c.reminded_at < now() - make_interval(hours => GREATEST(a.second_hours, $2)))
-              OR (c.reminders = 2 AND a.second_hours > 0 AND a.third_hours > 0 AND c.reminded_at < now() - make_interval(hours => GREATEST(a.third_hours, $2))))
-          ORDER BY c.updated_at, c.id LIMIT ${SWEEP_BATCH}`,
-        [limits.max, limits.gapHours],
+        `WITH due AS (
+           SELECT c.id, c.account_id, c.reminders, c.updated_at,
+                  row_number() OVER (PARTITION BY c.account_id ORDER BY c.updated_at, c.id) AS nth
+             FROM store_carts c JOIN store_cart_auto a ON a.account_id = c.account_id JOIN shops s ON s.account_id = c.account_id
+            WHERE a.enabled AND a.on_since IS NOT NULL AND c.updated_at >= a.on_since
+              AND s.status <> 'suspended' AND s.published AND NOT s.paused
+              AND c.recovered_at IS NULL AND c.email IS NOT NULL AND jsonb_array_length(c.items) > 0
+              AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < $1
+              AND NOT (c.id = ANY($4::bigint[]))
+              AND ((c.reminders = 0 AND c.updated_at < now() - make_interval(hours => a.first_hours))
+                OR (c.reminders = 1 AND a.second_hours > 0 AND c.reminded_at < now() - make_interval(hours => ${fit("a.second_hours")}))
+                OR (c.reminders = 2 AND a.second_hours > 0 AND a.third_hours > 0 AND c.reminded_at < now() - make_interval(hours => ${fit("a.third_hours")}))))
+         SELECT d.id, d.account_id, d.reminders FROM due d
+           LEFT JOIN (SELECT account_id, count(*)::int AS n FROM store_cart_reminder_sends WHERE sent_at > now() - interval '24 hours' GROUP BY account_id) t
+             ON t.account_id = d.account_id
+          WHERE d.nth <= $3 - COALESCE(t.n, 0)
+          ORDER BY d.updated_at, d.id LIMIT ${SWEEP_BATCH}`,
+        [limits.max, laterList, limits.storeDay, resting()],
       );
       const shops = new Map<string, ShopCtx | null>();
       for (const r of due.rows as { id: string; account_id: string; reminders: number }[]) {
@@ -666,7 +706,8 @@ async function shopCtx(q: Q, accountId: string, limits: { max: number; gapHours:
 }
 
 /* one step of one cart: "sent" (or written to the console in development), "skip" (taken meanwhile, the address had its
-   most for 24 hours, or the email failed: tried again later), "store-full", or "busy" (Resend's "too many") */
+   most for 24 hours, or the email failed: the cart rests, then is tried again), "store-full", or "busy" (Resend's "too
+   many") */
 async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: number, limits: { storeDay: number; addressDay: number }): Promise<"sent" | "skip" | "store-full" | "busy"> {
   const day = await pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE account_id = $1 AND sent_at > now() - interval '24 hours'`, [ctx.accountId]);
   if (Number(day.rows[0]?.n) >= limits.storeDay) return "store-full";
@@ -692,6 +733,7 @@ async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: num
   const most = await pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE address_key = $1 AND sent_at > now() - interval '24 hours'`, [address]);
   if (Number(most.rows[0]?.n) >= limits.addressDay) {
     await giveBack();
+    restCart(cartId, REST_ADDRESS_MS);
     return "skip";
   }
   const kept = await pool.query(
@@ -707,7 +749,9 @@ async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: num
   try {
     if (emailOn()) {
       await resendTurn();
-      await sendEmail({ ...email, to: row.email });
+      /* the same key for every try of this step: a try whose answer was lost (a timeout) and is sent again is never
+         delivered twice (Resend keeps the key for 24 hours) */
+      await sendEmail({ ...email, to: row.email }, { key: `cart-reminder:${cartId}:${step}` });
     } else {
       /* development without email: what would have gone, so the timing and the content can be checked (never the address) */
       console.info(
@@ -723,9 +767,15 @@ async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: num
     }
     return "sent";
   } catch (e) {
+    const why = String((e as Error)?.message ?? e);
+    /* server/email.ts sendEmail names Resend's status in its error. 409: this step's key was used by an earlier try that
+       Resend took (its answer was lost; or it is still being answered): that email went, so the step stays counted */
+    if (/\(409\)/.test(why)) return "sent";
     await giveBack();
-    console.error("[carts] reminder could not be sent:", (e as Error)?.message ?? e);
-    /* server/email.ts sendEmail names Resend's status in its error: 429 is "too many for now" */
-    return /\(429\)/.test(String((e as Error)?.message ?? "")) ? "busy" : "skip";
+    console.error("[carts] reminder could not be sent:", why);
+    /* 429 is "too many for now" (nothing went): the rest wait for the next sweep */
+    if (/\(429\)/.test(why)) return "busy";
+    restCart(cartId, REST_FAILED_MS);
+    return "skip";
   }
 }

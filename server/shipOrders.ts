@@ -89,7 +89,8 @@ export async function listShipOrders(tab: ShipTab, q: string, before: string | n
   const where = `WHERE o.ship_by = 'dukkan'${search}${speed !== "all" ? ` AND ${LEVEL_SQL} = $${params.length}` : ""}`;
   /* the batch after: older than the last order (newest first), or, fastest first, after its speed and order ("rank.id") */
   const cursor = before && (fastest ? /^[0-2]\.\d{1,18}$/ : /^\d{1,18}$/).test(before) ? before : null;
-  const listParams = [...params, ...(cursor ? (fastest ? cursor.split(".").map(Number) : [cursor]) : [])];
+  /* the id part stays a string: a bigint id past 2^53 would lose digits as a JS number */
+  const listParams = [...params, ...(cursor ? (fastest ? cursor.split(".").map((v, i) => (i ? v : Number(v))) : [cursor]) : [])];
   const after = !cursor ? "" : fastest ? ` AND (${RANK_SQL} > $${listParams.length - 1} OR (${RANK_SQL} = $${listParams.length - 1} AND o.id < $${listParams.length}))` : ` AND o.id < $${listParams.length}`;
   const [rows, counts] = await Promise.all([
     pool.query(

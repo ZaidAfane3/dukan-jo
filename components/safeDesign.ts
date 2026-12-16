@@ -113,10 +113,13 @@ export function safeDesignLink(v: unknown): string | undefined {
   const t = (cleanWords(v.replace(/[\t\n\r]/g, ""), 500) ?? "").trim();
   if (!t) return "";
   if (/^page:\d{1,12}$/.test(t)) return t;
-  /* a category of the store ("cat:Women", storefront/categoryLinks.ts): its name as he wrote it, without < > or quotes */
+  /* a category of the store ("cat:Women", storefront/categoryLinks.ts): its name as he wrote it, quotes too ("Women's":
+     category names keep them, safe.ts cleanCategory), as the store matches it against its categories. It is only ever
+     text React escapes or an address built with URLSearchParams, never raw HTML or CSS; < > (which no category name
+     has) still make it "" */
   if (/^cat:/i.test(t)) {
     const name = t.slice(4).trim().slice(0, CATEGORY_LINK_MAX);
-    return name && !/[<>"'`]/.test(name) ? categoryLink(name) : "";
+    return name && !/[<>]/.test(name) ? categoryLink(name) : "";
   }
   if (/^[\w-]{1,60}$/.test(t)) return t;
   if (/^(?:mailto|tel|sms|whatsapp):[^\s<>"'`]+$/i.test(t)) return t;

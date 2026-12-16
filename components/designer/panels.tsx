@@ -287,6 +287,7 @@ const popT = {
     colContent: "Edit what this column shows",
     colRename: "Rename this column",
     linkPickTarget: "Choose where this link goes",
+    linkOutside: "The sidebar only opens places inside the store, so this link won't show there. Choose a page of the store, a part of the page or a category.",
     pagesFrom: "Store pages: {p} · Your own links: {o}",
     pagesHint: "To show an info page here (like your return policy), open it in Info pages in your dashboard and turn on \"Show the page link in the store footer\".",
     licensesEmpty: "Nothing shows yet. Add a license number, logo or name under Store licenses.",
@@ -562,6 +563,7 @@ const popT = {
     colContent: "تعديل ما يعرضه هذا العمود",
     colRename: "تغيير اسم هذا العمود",
     linkPickTarget: "اختر إلى أين يذهب هذا الرابط",
+    linkOutside: "القائمة الجانبية تفتح أماكن داخل المتجر فقط، لذلك لن يظهر هذا الرابط فيها. اختر صفحة من المتجر أو جزءًا من الصفحة أو تصنيفًا.",
     pagesFrom: "صفحات المتجر: {p} · روابطك الخاصة: {o}",
     pagesHint: "لإظهار صفحة تعريفية هنا (مثل سياسة الاسترجاع)، افتحها من «الصفحات التعريفية» في لوحة التحكم وفعّل «عرض رابط الصفحة في تذييل الموقع».",
     licensesEmpty: "لا يظهر شيء بعد. أضف رقم الرخصة أو شعارها أو اسمها من «رُخَص المتجر».",
@@ -1481,7 +1483,8 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
       <SubShell lang={lang} title={t.rows[sub]} spot={subSpot[sub]} tag={sub !== "searchCart"} onBack={() => { setSub(null); setFootAsk(null); }}>
         <PartFocus.Provider value={{ field: focus?.id === "footer" ? focus.field : undefined, n: focus?.n ?? 0 }}>
         {sub === "nameLogo" && <NameLogoForm lang={lang} cfg={cfg} setCfg={setCfg} draft={draft} update={update} />}
-        {sub === "sidebarSettings" && <SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} />}
+        {/* the parts of the page a sidebar link can lead to (as the header's links): without them its picker offers none and a link to one is marked as leading outside */}
+        {sub === "sidebarSettings" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "navigation" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "searchCart" && <SearchCartForm lang={lang} cfg={cfg} setCfg={setCfg} />}
         {sub === "announcement" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
@@ -5384,16 +5387,27 @@ function UpDown({ lang, i, n, move }: { lang: Lang; i: number; n: number; move: 
    destination picker and the same checks, and a link made in one can be copied into another. */
 
 type OwnLink = Tabs[number];
-type LinkProblem = "target" | "web" | "page" | null;
+type LinkProblem = "target" | "web" | "page" | "outside" | null;
+
+/** A link that stays inside the store: a page of it, a part of the page, or a category (the only kinds the sidebar opens) */
+const insideLink = (raw: string, sections: string[]) => {
+  const l = (raw ?? "").trim();
+  return /^page:\d+$/.test(l) || sections.includes(l) || categoryOfLink(l) !== null;
+};
 
 /** What is wrong with where a link leads, by the rules the store follows when it draws it (see resolveLink in the storefront).
-    `pages`: the published pages of the store (null while they are still being read). `sections`: the parts it can scroll to. */
-export function ownLinkProblem(raw: string, pages: number[] | null, sections: string[]): LinkProblem {
+    `pages`: the published pages of the store (null while they are still being read). `sections`: the parts it can scroll to.
+    `web` false: a list that leads only inside the store (the sidebar): any other link (a web address, an email or a phone
+    from an older or imported design) is "outside", since the store does not show it there (StorefrontTheme). */
+export function ownLinkProblem(raw: string, pages: number[] | null, sections: string[], web = true): LinkProblem {
   const l = (raw ?? "").trim();
   if (!l) return "target";
   const pg = /^page:(\d+)$/.exec(l);
   if (pg) return pages && !pages.includes(Number(pg[1])) ? "page" : null;
   if (sections.includes(l)) return null;
+  /* a category he picked (one the store no longer has is marked by the picker itself) */
+  if (categoryOfLink(l) !== null) return null;
+  if (!web) return "outside";
   if (/^(javascript|data|vbscript|file):/i.test(l)) return "web";
   if (/^(mailto|tel|sms|whatsapp):\S+$/i.test(l)) return null;
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(l)) return null;
@@ -5436,14 +5450,15 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   useEffect(() => setPages(loadInfoPages().filter((p) => p.published).map((p) => p.id)), [links]);
   const edit = (id: string, patch: Partial<OwnLink>) => update((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const move = (from: number, to: number) => update((all) => reorder(all, from, to));
-  const copyable = others.map((g) => ({ ...g, links: g.links.filter((x) => !tabs.some((y) => y.link.trim() === x.link.trim() && (y.label[lang] ?? "").trim() === (x.label[lang] ?? "").trim())) })).filter((g) => g.links.length);
+  /* a list that leads only inside the store (the sidebar) is offered only links that stay inside it */
+  const copyable = others.map((g) => ({ ...g, links: g.links.filter((x) => (web || insideLink(x.link, sections)) && !tabs.some((y) => y.link.trim() === x.link.trim() && (y.label[lang] ?? "").trim() === (x.label[lang] ?? "").trim())) })).filter((g) => g.links.length);
   return (
     <div className="space-y-2">
       <p className="text-sm font-semibold">{title}</p>
       <p className="text-xs leading-relaxed text-muted">{hint}</p>
       <ItemList>
       {tabs.map((x, i) => {
-        const problem = ownLinkProblem(x.link, pages, sections);
+        const problem = ownLinkProblem(x.link, pages, sections, web);
         const noWords = !(x.label?.[lang] ?? "").trim() && !(x.label?.[other] ?? "").trim();
         return (
           <div
@@ -5491,11 +5506,12 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
               {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
+              {problem === "outside" && <p role="alert" className="text-xs font-semibold text-rose-600">{pp.linkOutside}</p>}
               {tabs.length > 1 && <MoveRow lang={lang} first={i === 0} last={i === tabs.length - 1} onMove={(d) => move(i, i + d)} />}
               {asking === x.id && <LinkAsk lang={lang} onYes={() => { update((all) => all.filter((y) => y.id !== x.id)); setAsking(null); }} onNo={() => setAsking(null)} />}
             </ItemCard>
             {/* a problem shows under the card while it is folded (open, it shows by its field) */}
-            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : ol.pageGone}</p>}
+            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : problem === "outside" ? pp.linkOutside : ol.pageGone}</p>}
           </div>
         );
       })}

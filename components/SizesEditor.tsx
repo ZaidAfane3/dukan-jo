@@ -12,44 +12,13 @@ import { DitherPicture } from "./DitherUpload";
 import { kindWords, productsCopy, sizePresets } from "./productsContent";
 import { SIZE_MAX, sizeTwice, type ProductKind } from "./safeOrder";
 
-/* Sizes are listed biggest first (owner, 15 Dec: "45, 44 … 38, biggest on top"; letter sizes too: 3XL, 2XL, XL, L, M, S,
-   XS). A size written only in digits (40, 42.5, Arabic digits too) is a number size; XXS…4XL (XXL and 2XL alike, any
-   capitals or spaces) is a letter size. Number sizes move only among the places number sizes hold, letter sizes among the
-   places letter sizes hold, and any other size («مقاس واحد», "One size") stays where he put it. */
-const sizeNumber = (name: string): number | null => {
-  const t = latin(name).trim().replace(",", ".");
-  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
-};
-/** How big a letter size is (M is 3, each X up from M adds one, each X down takes one); null for any other name */
-const letterRank = (name: string): number | null => {
-  const t = latin(name).replace(/\s+/g, "").toUpperCase();
-  if (t === "M") return 3;
-  const m = /^(?:(\d)X|(X{0,5}))(S|L)$/.exec(t);
-  if (!m) return null;
-  const xs = m[1] ? Number(m[1]) : m[2].length;
-  return m[3] === "S" ? 2 - xs : 4 + xs;
-};
-/** The order the sizes go in (indexes into `list`): number sizes and letter sizes each biggest first, the others where they are */
-export function sizeOrder(list: { name: string }[]): number[] {
-  const order = list.map((_, i) => i);
-  for (const measure of [sizeNumber, letterRank]) {
-    const at = list.map((z, i) => (measure(z.name) === null ? -1 : i)).filter((i) => i >= 0);
-    /* a stable sort: two sizes of the same size keep their order */
-    const bySize = [...at].sort((a, b) => (measure(list[b].name) as number) - (measure(list[a].name) as number));
-    at.forEach((slot, k) => (order[slot] = bySize[k]));
-  }
-  return order;
-}
-/** The sizes in their order (the same list when nothing moves) */
-export function sortSizes<T extends { name: string }>(list: T[]): T[] {
-  const order = sizeOrder(list);
-  return order.every((j, i) => j === i) ? list : order.map((j) => list[j]);
-}
+import { sizeOrder, sortSizes } from "./sizeOrder";
+export { sizeOrder, sortSizes };
 
 /** The sizes of a piece of clothing or a pair of shoes: one press adds a usual size, each size has its own quantity.
     Without `onChart` the size chart part is left out (setup leaves it for the Products page). `onBusy` hears when the size
     chart starts and finishes uploading, so the form waits for it before saving. */
-export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart = "", onChart, onBusy, error, inputClass, bare = false, lockedQty }: { /* the heading is the section's own (the product form) */ bare?: boolean; /* a product in colours: each size's stock is its colours' together (ColoursEditor.tsx), shown here and typed there */ lockedQty?: number[]; id?: string; lang: Lang; kind: ProductKind; sizes: { name: string; quantity: string }[]; onChange: (v: { name: string; quantity: string }[]) => void; chart?: string; onChart?: (v: string) => void; onBusy?: (busy: boolean) => void; error?: string; inputClass: string }) {
+export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart = "", onChart, onBusy, error, inputClass, bare = false, lockedQty, lockedNote }: { /* the heading is the section's own (the product form) */ bare?: boolean; /* a product in colours: each size's stock is its colours' together (ColoursEditor.tsx), shown here and typed there */ lockedQty?: number[]; /* what the locked quantities say instead of "from Product colours below" (colours paused by Diwan: Products.tsx) */ lockedNote?: string; id?: string; lang: Lang; kind: ProductKind; sizes: { name: string; quantity: string }[]; onChange: (v: { name: string; quantity: string }[]) => void; chart?: string; onChart?: (v: string) => void; onBusy?: (busy: boolean) => void; error?: string; inputClass: string }) {
   const w = kindWords[lang];
   /* the size chart: a picture he uploads (a file that is not a picture says so) */
   const [chartBad, setChartBad] = useState(false);
@@ -149,7 +118,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
         <span className="text-[12.5px] text-dk-muted">
           {w.total}: <b dir="ltr" className="font-semibold text-dk-ink">{total}</b> {p.piecesWord}
           {/* in colours: the quantities are typed colour by colour, below */}
-          {lockedQty && <span className="block">{lang === "ar" ? "الكميات من «ألوان المنتج» بالأسفل." : "Quantities come from “Product colours” below."}</span>}
+          {lockedQty && <span className="block">{lockedNote ?? (lang === "ar" ? "الكميات من «ألوان المنتج» بالأسفل." : "Quantities come from “Product colours” below.")}</span>}
         </span>
       </div>
       {/* the size chart: optional, a picture customers open from the product page beside the sizes */}

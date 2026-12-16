@@ -14,6 +14,7 @@ import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostW
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink } from "./categoryLinks";
+import { sizeOrder } from "../sizeOrder";
 import { productCount, searchCopy } from "./search";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
@@ -1207,10 +1208,11 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
         )}
       </div>
       {/* the sizes read small to big from the left (XS → XL, 38 → 46), in Arabic too (owner, 16 Dec 2026: they showed XL → XS).
-          A product keeps its sizes biggest first (SizesEditor sortSizes, the dashboard's list), so the shop turns them
-          round; in Arabic the row still starts at the right edge */}
+          A product keeps its number and letter sizes biggest first (SizesEditor sortSizes, the dashboard's list), so the
+          shop puts those smallest first (sizeOrder); a size with no measure («صغير»، "One size") stays where the merchant
+          put it. In Arabic the row still starts at the right edge */}
       <div role="radiogroup" aria-label={w.size} dir="ltr" className={`flex flex-wrap gap-2 ${luxe ? "justify-center" : "rtl:justify-end"}`}>
-        {[...(p.sizes ?? [])].reverse().map((z) => {
+        {sizeOrder(p.sizes ?? [], true).map((j) => (p.sizes ?? [])[j]).map((z) => {
           /* with a colour chosen, a size is sold out when that colour has none of it */
           const gone = (chosen ? chosen.sizes?.[z.name] ?? 0 : z.quantity) <= 0;
           const on = size === z.name;

@@ -12,9 +12,12 @@
    shopper_sessions: a signed-in browser (cookie bastah-shopper holds a random token; only its SHA-256 is kept). Several
      per account (his phone and his laptop); deleting the account ends them all.
    shopper_promo_off: fingerprints (blind "shopper-contact:<email|mobile>:<value>") of every mobile and email of a shopper
-     who turned promotional messages off: his mobile, his account email and the emails of his orders. Stores' campaigns
-     leave them out (server/campaigns.ts). Kept when the account is deleted (shopper_id becomes NULL), so deleting the
-     account never starts the messages again.
+     who turned promotional messages off: his mobile, his account email and the emails of his orders. One row per contact
+     and account (an email nobody confirmed can be on two shoppers' orders): a contact stays off while any row for it
+     remains, and turning messages back on takes away only that shopper's rows (and the rows his deleted account left on
+     his own mobile). Stores' campaigns leave them out (server/campaigns.ts). Kept when the account is deleted
+     (shopper_id becomes NULL), so deleting the account never starts the messages again. (Until 16 Dec 2026 contact_hash
+     was the key, one row per contact: the statements after the table turn that table into this one.)
    store_orders.shopper_hash: the account an order belongs to (the same fingerprint as phone_hash). '' means it belongs to
      none: placed without a mobile, or its account was deleted (so a new account with the same mobile never sees it). */
 export const SHOPPER_SCHEMA = `
@@ -42,10 +45,14 @@ export const SHOPPER_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS shopper_sessions_shopper ON shopper_sessions (shopper_id);
   CREATE TABLE IF NOT EXISTS shopper_promo_off (
-    contact_hash TEXT PRIMARY KEY,
+    contact_hash TEXT NOT NULL,
     shopper_id   BIGINT REFERENCES shopper_accounts (id) ON DELETE SET NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
   );
+  ALTER TABLE shopper_promo_off DROP CONSTRAINT IF EXISTS shopper_promo_off_pkey;
+  ALTER TABLE shopper_promo_off ALTER COLUMN contact_hash SET NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS shopper_promo_off_pair ON shopper_promo_off (contact_hash, shopper_id) WHERE shopper_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS shopper_promo_off_contact ON shopper_promo_off (contact_hash);
   CREATE INDEX IF NOT EXISTS shopper_promo_off_shopper ON shopper_promo_off (shopper_id);
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS shopper_hash TEXT;
   CREATE INDEX IF NOT EXISTS store_orders_shopper ON store_orders (shopper_hash, created_at DESC) WHERE shopper_hash IS NOT NULL AND shopper_hash <> '';

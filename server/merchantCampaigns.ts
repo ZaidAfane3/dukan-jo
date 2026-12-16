@@ -541,11 +541,10 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
 /* ---------------- the worker ---------------- */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/* the wait before the next request to Resend: at least PACE_MS after this one, then a turn on the clock shared with the
-   stores' campaigns and «ذكّر الكل» (server/resendPace.ts), so the three together stay under Resend's limit */
+/* the wait before the next request to Resend; every request also waits for its own turn on the clock shared with the
+   stores' campaigns and «ذكّر الكل» (server/resendPace.ts, in sendUnderKey), so the three together stay under Resend's limit */
 async function paceNext(): Promise<void> {
   await sleep(PACE_MS - RESEND_PACE_MS);
-  await resendTurn();
 }
 /* one worker per server process, kept across Next's reloads of this file in development */
 const g = globalThis as typeof globalThis & { dukkanMerchantCampaigns?: { running: boolean; again: boolean; retry: ReturnType<typeof setTimeout> | null } };
@@ -729,12 +728,16 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
 const unclear = (status: number) => status === 0 || status >= 500;
 
 /** Sends one request under its key, and again under the same key (which Resend answers without sending twice) while the
-    answer is unclear, a few times. `maybe`: whether any try under this key, this time or before, may have gone out. */
+    answer is unclear, a few times; every try on its turn of the shared clock (resendTurn), as the stores' campaigns do,
+    the first batch after the worker wakes and each try again included. `maybe`: whether any try under this key, this
+    time or before, may have gone out. */
 async function sendUnderKey(emails: Email[], key: string, maybe: boolean): Promise<{ status: number; maybe: boolean }> {
+  await resendTurn();
   let status = await sendEmailBatch(emails, key);
   maybe ||= unclear(status);
   for (let i = 0; i < 2 && unclear(status); i++) {
     await sleep(5_000 * (i + 1));
+    await resendTurn();
     status = await sendEmailBatch(emails, key);
   }
   return { status, maybe };

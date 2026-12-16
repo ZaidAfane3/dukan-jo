@@ -37,10 +37,15 @@ export const PUT = staffRoute("announce", async (req, staff, ctx) => {
             /* an edit that puts its end back in the future makes it current again: no longer "ended early" */
             ended_at = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_at END,
             ended_by = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_by END
-      WHERE id = $1`,
+      WHERE id = $1 AND (draft OR NOT $10::boolean)`,
     plainParams([id, a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, a.startsAt, a.endsAt, draft]),
   );
-  if (!rowCount) return answer({ result: "none" }, 404);
+  /* nothing changed: deleted meanwhile, or (saved as a draft) published meanwhile by another staff member: the check above
+     read it before that, and a published one never goes back to being a draft */
+  if (!rowCount) {
+    const now = (await pool.query(`SELECT draft FROM announcements WHERE id = $1`, [id])).rows[0];
+    return now ? answer({ result: "bad", field: "draft" }, 400) : answer({ result: "none" }, 404);
+  }
   /* a draft published now is its first time out, so the log says "created" for it, like a new one published at once */
   await audit(req, staff.id, was.draft && !draft ? "announcement.create" : "announcement.edit", { type: "announcement", id }, null, {
     title: a.titleEn || a.titleAr, audience: a.audience, banner: a.banner, ...(draft ? { draft: true } : {}),

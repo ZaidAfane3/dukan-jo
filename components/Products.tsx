@@ -614,9 +614,13 @@ export function Products() {
     /* colours (Diwan's switch on, a kind that ships, «ألوان المنتج» on): each one's stock, per size (by the size's name)
        or its own quantity; the product's stock is then all of them together */
     const coloursOn = coloursFeature && kindShips(draft.kind) && draft.colourOn;
+    /* Diwan's switch off and the product has colours: its stock is still its colours' (locked in the form, the server
+       makes the totals from them), so the counts below come from the colours it has */
+    const held = !coloursFeature && draft.colourOn && draft.colours.length > 0;
+    const byColour = coloursOn || held;
     const cnt = (v: string | undefined) => Math.max(0, Math.min(MAX_COUNT, Math.floor(Number(v) || 0)));
     const namedSizes = draft.sizes.map((z, i) => ({ name: sizeName(z.name), i })).filter((x) => x.name);
-    const colours: ProductColour[] = coloursOn
+    const colours: ProductColour[] = byColour
       ? draft.colours.map((c) => ({
           id: c.id,
           ar: colourWord(c.ar),
@@ -628,11 +632,11 @@ export function Products() {
       : [];
     const sizes = sortSizes(
       draft.sizes
-        .map((z) => ({ name: sizeName(z.name), quantity: coloursOn ? colours.reduce((n, c) => n + (c.sizes?.[sizeName(z.name)] ?? 0), 0) : Math.max(0, Math.floor(Number(z.quantity) || 0)) }))
+        .map((z) => ({ name: sizeName(z.name), quantity: byColour ? colours.reduce((n, c) => n + (c.sizes?.[sizeName(z.name)] ?? 0), 0) : Math.max(0, Math.floor(Number(z.quantity) || 0)) }))
         .filter((z) => z.name),
     );
     const colourSum = colours.reduce((n, c) => n + (c.quantity ?? 0), 0);
-    const bad = productProblems({ name: draft.name, price, sale, images: shownPhotos, quantity: coloursOn && !sized ? colourSum : quantity, unlimited: draft.unlimited, kind: draft.kind, sizes });
+    const bad = productProblems({ name: draft.name, price, sale, images: shownPhotos, quantity: byColour && !sized ? colourSum : quantity, unlimited: draft.unlimited, kind: draft.kind, sizes });
     if (bad.includes("name")) next.name = p.errName;
     /* a photo still on its way would be left out: Save says to wait for it (the mock-up's message) */
     if (uploading > 0) next.images = p.imagesUploading;
@@ -680,7 +684,7 @@ export function Products() {
       description: cleanLines(draft.description, PRODUCT_MAX.description),
       notes: cleanLine(draft.notes, PRODUCT_MAX.notes),
       badge: cleanLine(draft.badge, PRODUCT_MAX.badge),
-      quantity: sized ? sizes.reduce((n, z) => n + z.quantity, 0) : coloursOn && !draft.unlimited ? colourSum : Math.max(0, Math.floor(Number(draft.quantity) || 0)),
+      quantity: sized ? sizes.reduce((n, z) => n + z.quantity, 0) : byColour && !draft.unlimited ? colourSum : Math.max(0, Math.floor(Number(draft.quantity) || 0)),
       unlimited: sized ? false : draft.unlimited,
       /* its colours; with Diwan's switch off, the ones it already has stay as they are */
       colours: coloursFeature ? colours : opened.current?.colours,
@@ -712,7 +716,7 @@ export function Products() {
       /* the stock he typed, as a change from what the editor opened with: what sold meanwhile is not put back */
       const now = list.find((x) => x.id === editing);
       /* a product in colours: each colour (and size) on its own, then the totals from them */
-      if (!base.unlimited && coloursOn) Object.assign(base, coloursSince(base.colours ?? [], base.sizes, opened.current, now));
+      if (!base.unlimited && byColour) Object.assign(base, coloursSince(base.colours ?? [], base.sizes, opened.current, now));
       else if (!base.unlimited) Object.assign(base, stockSince({ quantity: base.quantity, sizes: base.sizes }, opened.current, now));
       /* if the product was removed meanwhile (in another tab), his edits bring it back instead of being lost */
       change(
@@ -728,7 +732,7 @@ export function Products() {
        puts those sold pieces back. */
     const after: Draft = !saved || saved.unlimited
       ? draft
-      : coloursOn && saved.colours?.length
+      : byColour && saved.colours?.length
         ? {
             ...draft,
             colours: draft.colours.map((c) => {
@@ -849,7 +853,11 @@ export function Products() {
   const sizedNow = kindHasSizes(draft.kind);
   /* colours on in the editor: the sizes' stock and the product's come from the colours */
   const coloursNow = coloursFeature && kindShips(draft.kind) && draft.colourOn;
-  const colourCells = coloursNow && sizedNow ? draft.sizes.map((_, i) => draft.colours.reduce((n, c) => n + Math.max(0, Math.floor(Number(c.cells[i]) || 0)), 0)) : undefined;
+  /* Diwan's switch off and the product has colours: the colours are hidden but still hold its stock, so the stock fields
+     show their totals and can't be typed in (the server keeps the totals from its colours: server/productColours.ts) */
+  const coloursHeld = !coloursFeature && draft.colourOn && draft.colours.length > 0;
+  const heldNote = lang === "ar" ? "كمية هذا المنتج محفوظة لكل لون. ألوان المنتجات متوقفة الآن، لذلك لا تتغير الكمية من هنا." : "This product's stock is kept colour by colour. Product colours are paused for now, so its stock can't be changed here.";
+  const colourCells = (coloursNow || coloursHeld) && sizedNow ? draft.sizes.map((_, i) => draft.colours.reduce((n, c) => n + Math.max(0, Math.floor(Number(c.cells[i]) || 0)), 0)) : undefined;
   const sizeTotal = colourCells ? colourCells.reduce((n, q) => n + q, 0) : draft.sizes.reduce((n, z) => n + Math.max(0, Math.floor(Number(z.quantity) || 0)), 0);
   const colourSumNow = draft.colours.reduce((n, c) => n + colourTotal(c, sizedNow, draft.sizes.length), 0);
   const deletedItem = isDeleted ? items.find((x) => x.id === editing) : undefined;
@@ -1224,7 +1232,7 @@ export function Products() {
                   <section id="p-sizes-card" className="pp-card pp-sec scroll-mt-24">
                     <h3>{kw.sizes}</h3>
                     {sizedNow ? (
-                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
+                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldNote : undefined} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
                     ) : (
                       <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
                     )}
@@ -1275,6 +1283,12 @@ export function Products() {
                           <button type="button" onClick={() => { document.getElementById("p-sizes-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("p-sizes")?.focus({ preventScroll: true }); }} className="font-semibold text-primary underline underline-offset-2 hover:text-royal">{kw.stockBySize.link}</button>
                           {kw.stockBySize.after}
                         </span>
+                      </div>
+                    ) : coloursHeld ? (
+                      /* colours paused by Diwan: the stock its colours hold (or no limit), shown and not changed here */
+                      <div className="pp-off">
+                        <b className="block text-[13.5px] font-semibold text-fg">{draft.unlimited ? p.unlimitedShort : <>{kw.stockTotal} <span dir="ltr">{colourSumNow}</span> {p.piecesWord}</>}</b>
+                        <span className="mt-0.5 block">{heldNote}</span>
                       </div>
                     ) : coloursNow && !draft.unlimited ? (
                       /* colours: the total of the colours, set colour by colour, or unlimited stock instead */

@@ -11,8 +11,10 @@ export const dynamic = "force-dynamic";
    (server/shoppers.ts startShopperSession: an http-only cookie for the whole site).
    Every wrong answer is the same "wrong", whatever the reason (a wrong code, one that ran out, no code sent, no account,
    the code's tries used up, locked): a stranger trying numbers learns nothing about which mobiles have an account.
-   Limits, counted on every try: per visitor 30 an hour; per mobile and visitor 8 in 15 minutes; per mobile from everyone
-   30 an hour; and server/emailVerify.ts's own (5 tries per code, 10 wrong per hour per mobile, then locked).
+   Limits, counted on every try: per visitor 30 an hour; per mobile and visitor 8 in 15 minutes; and server/emailVerify.ts's
+   own (5 tries per code; 10 wrong an hour per mobile and visitor, then locked). Nothing counts a mobile's tries from
+   everyone together: a stranger typing wrong codes for someone's mobile must never keep him out. Guessing stays out of
+   reach: each code takes 5 tries, and app/api/shopper/code sends a mobile 20 codes a day at most.
    Answers: 200 "ok", 400 "invalid", 401 "wrong", 403 "forbidden", 413 "too-big", 429 "slow-down". */
 
 export const POST = guarded(async (req: NextRequest) => {
@@ -24,8 +26,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const code = typeof read.body.code === "string" ? latin(read.body.code.slice(0, 20)).replace(/\s/g, "") : "";
   if (!phone || !/^\d{6}$/.test(code)) return answer({ result: "invalid" }, 400);
   const h = shopperKey(phone);
-  const over = [tooManyFor(`shopper-verify:${h}|${visitorIp(req)}`, 8, 15), tooManyFor(`shopper-verify-m:${h}`, 30, 60)];
-  if (over.some(Boolean)) return answer({ result: "slow-down" }, 429);
+  if (tooManyFor(`shopper-verify:${h}|${visitorIp(req)}`, 8, 15)) return answer({ result: "slow-down" }, 429);
   const checked = await checkCodeFor(shopperRef(phone), code);
   if (checked.result !== "ok") return answer({ result: "wrong" }, 401);
   const account = await shopperByPhone(phone);

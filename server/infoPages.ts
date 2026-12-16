@@ -1,6 +1,6 @@
 import { cleanRichBi } from "@/components/safeDesign";
 import type { InfoPagesSwitches } from "@/components/diwan/platformSettings";
-import { db } from "./db";
+import type { PoolClient } from "pg";
 import { open } from "./crypto";
 
 /* A save of the store's info pages ("seen-pages", app/api/store) as the server keeps it. The browser's copy is never
@@ -20,11 +20,14 @@ import { open } from "./crypto";
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const LEGAL = ["returns", "terms", "privacy"];
 
-/** The pages as the server has them now, by id (only read when a part is switched off) */
-async function storedPages(accountId: string | number): Promise<Map<number, Record<string, unknown>>> {
+/** The pages as the server has them now, by id (only read when a part is switched off). Read in the save's own
+    transaction and held (FOR UPDATE) until it ends, so a save of the pages running at the same time waits, and this one
+    keeps what that one stored, never an older copy. */
+async function storedPages(c: PoolClient, accountId: string | number): Promise<Map<number, Record<string, unknown>>> {
   const out = new Map<number, Record<string, unknown>>();
+  /* a failed read is not swallowed: it would leave the save's transaction unusable */
+  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-pages' FOR UPDATE`, [accountId]);
   try {
-    const { rows } = await (await db()).query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-pages'`, [accountId]);
     const list = rows[0] ? JSON.parse(open(rows[0].value as string)) : [];
     if (Array.isArray(list)) for (const p of list) if (isObj(p) && typeof p.id === "number") out.set(p.id, p);
   } catch {
@@ -33,8 +36,9 @@ async function storedPages(accountId: string | number): Promise<Map<number, Reco
   return out;
 }
 
-/** The list to keep instead of the one sent, or null when the one sent is kept as it is (or is not a list) */
-export async function enforcePagesSave(raw: string, sw: InfoPagesSwitches, accountId: string | number): Promise<string | null> {
+/** The list to keep instead of the one sent, or null when the one sent is kept as it is (or is not a list). Run inside
+    the save's transaction (c), as app/api/store PUT does. */
+export async function enforcePagesSave(c: PoolClient, raw: string, sw: InfoPagesSwitches, accountId: string | number): Promise<string | null> {
   let list: unknown;
   try {
     list = JSON.parse(raw);
@@ -42,7 +46,7 @@ export async function enforcePagesSave(raw: string, sw: InfoPagesSwitches, accou
     return null;
   }
   if (!Array.isArray(list)) return null;
-  const before = !sw.rich || !sw.auto || !sw.ownPolicies ? await storedPages(accountId) : null;
+  const before = !sw.rich || !sw.auto || !sw.ownPolicies ? await storedPages(c, accountId) : null;
   /* a switched-off field: what this page had on the server before, else nothing */
   const kept = (next: Record<string, unknown>, id: unknown, field: string) => {
     const was = typeof id === "number" ? before?.get(id) : undefined;

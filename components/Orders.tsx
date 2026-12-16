@@ -218,6 +218,9 @@ export function Orders() {
   const [toasts, toast] = useToasts();
   /* the store's archive (GET /api/orders: Diwan's switch and the time he chose); before it came, Diwan's own */
   const [archive, setArchive] = useState<ArchiveSetting | null>(null);
+  /* how many of his store orders are in the archive (the server's count, GET /api/orders?view=board: `archived`), so a
+     store whose orders are all archived keeps its board, its archive box and chips instead of "No orders yet" */
+  const [serverArchived, setServerArchived] = useState(0);
   /* the table's «المؤرشفة» and its Cancelled / Refunded chips: his archived store orders (GET /api/orders?view=archive,
      with &status= for a closed chip), fetched when one is picked, a page at a time: which list they are (`key`), the rows
      loaded and where the next older page starts (null: none); and its "Load more" request (one at a time) */
@@ -364,7 +367,7 @@ export function Orders() {
       try {
         /* only the orders on the board (the archive has its own page): GET /api/orders?view=board */
         let url = "/api/orders?view=board";
-        let j: { orders?: unknown; rev?: unknown; next?: unknown; total?: unknown; counts?: unknown; archive?: unknown } = {};
+        let j: { orders?: unknown; rev?: unknown; next?: unknown; total?: unknown; counts?: unknown; archive?: unknown; archived?: unknown } = {};
         /* the newest page, then older pages until they reach the orders already here, so no order between them is
            missed even when more than a page arrived while the tab was hidden. After 20 pages (2,000 new orders) the
            list starts again from what was just read, and "Load more" goes on from there, so it never has a hole */
@@ -379,6 +382,7 @@ export function Orders() {
             /* the store's archive as the server has it (Diwan's switch, the time he chose) */
             const a = got.archive as { on?: unknown; hours?: unknown } | undefined;
             if (a && typeof a.on === "boolean" && typeof a.hours === "number") setArchive({ on: a.on, hours: a.hours });
+            if (typeof got.archived === "number") setServerArchived(got.archived);
             if (got.counts && typeof got.counts === "object") setServerCounts(Object.fromEntries(STATUS_KEYS.map((k) => [k, Number((got.counts as Record<string, unknown>)[k]) || 0])) as Record<StatusKey, number>);
           }
           const rows = serverRows(got.orders);
@@ -1152,10 +1156,10 @@ export function Orders() {
   }, [creating, platform]);
 
   const loading = serverState === "loading";
-  /* no orders at all (none on the board, none archived in this browser): the app's one empty state instead of the
-     board or the table, with «+ طلب جديد» in it; the filter, «تحديد» and board/table switch are gone too, nothing to
-     sort through (owner, 16 Dec 2026) */
-  const noOrders = !loading && serverState !== "failed" && all.length === 0 && archivedList.length === 0;
+  /* no orders at all (none on the board, none in the archive on the server or in this browser): the app's one empty
+     state instead of the board or the table, with «+ طلب جديد» in it; the filter, «تحديد» and board/table switch are
+     gone too, nothing to sort through (owner, 16 Dec 2026) */
+  const noOrders = !loading && serverState !== "failed" && all.length === 0 && archivedList.length === 0 && serverArchived === 0;
   /* under the archive's chips: their own "Load more" (the board's pages are not theirs) */
   const archLine = archRows && (!!arch?.next || archMore === "failed") && (
     <div className="mt-3 flex flex-col items-center gap-2 text-sm">

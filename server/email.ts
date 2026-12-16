@@ -43,8 +43,11 @@ const payloadOf = (e: Email, from: string) => ({
   ...(e.headers && Object.keys(e.headers).length ? { headers: e.headers } : {}),
 });
 
-/** Sends one email. Throws when it is off or Resend refuses it (the caller logs it, never with the text). */
-export async function sendEmail(e: Email): Promise<void> {
+/** Sends one email. Throws when it is off or Resend refuses it (the caller logs it, never with the text); the error
+    names Resend's status in brackets, e.g. "(429)". `o.key`: Resend's Idempotency-Key (kept by Resend for 24 hours),
+    so the same email sent again after a lost answer is not delivered twice; Resend then answers 409 when that key was
+    used for an email with other content, or is still being answered (server/storeCarts.ts automatic reminders). */
+export async function sendEmail(e: Email, o: { key?: string } = {}): Promise<void> {
   const key = process.env.RESEND_API_KEY?.trim();
   const from = process.env.EMAIL_FROM?.trim();
   if (!key || !from) throw new Error("email is off (RESEND_API_KEY / EMAIL_FROM not set)");
@@ -52,7 +55,7 @@ export async function sendEmail(e: Email): Promise<void> {
   if (!payload.to.length) return;
   const r = await fetch(RESEND_URL, {
     method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(o.key ? { "Idempotency-Key": o.key.slice(0, 256) } : {}) },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

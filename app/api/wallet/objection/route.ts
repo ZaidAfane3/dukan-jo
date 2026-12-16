@@ -103,8 +103,10 @@ export const POST = documentsRoute(async (req, me) => {
     for (const p of picked) {
       const o = byNumber.get(p.n);
       const x = o && owed.get(o.id);
-      if (!o || !x || x.fee <= 0) notOurs.push(p.n);
+      if (!o || !x) notOurs.push(p.n);
+      /* objected to before, before the fee: a waived one owes 0 now, and is "objected", not "invalid" */
       else if (held.has(o.id)) objected.push(p.n);
+      else if (x.fee <= 0) notOurs.push(p.n);
       else rows.push({ id: o.id, n: p.n, fee: x.fee, covered: x.covered, reason: p.reason, claimed: p.claimed });
     }
     if (notOurs.length) return { why: "invalid" as const, orders: notOurs };

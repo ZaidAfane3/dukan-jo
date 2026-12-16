@@ -10,7 +10,7 @@ import { cleanLines } from "./safe";
    - first: the first reminder, this many hours after the customer last touched his cart (FIRST_HOURS).
    - second, third: each this many hours after the reminder before it (LATER_HOURS; 0: none). Never more steps than
      Diwan's most reminders a cart (cart_reminders.max), and never closer than Diwan's least gap (gapHours): a step
-     saved before Diwan raised the gap waits the gap.
+     saved before Diwan lowered the most or raised the gap is fitted to them (fitCartAuto), on his page and when he saves.
    - items: the cart's products with their pictures and prices in the email.
    - message: his short message on top of the email, in Arabic and in English (`text`); the customer gets the one in the
      language he shopped in (an email is never in two languages), none when that box is empty.
@@ -67,30 +67,48 @@ export const laterHours = (gapHours: number): number[] => {
 
 export type CartAutoProblem = "first" | "second" | "third" | "text" | "coupon";
 
-/** His choices as sent from the page, checked: what is kept, or why not. Nothing is rounded or cut: a choice outside the
-    lists, a third step without a second, more steps than Diwan's most, or a message over the limit is refused. */
+/* a later step as Diwan allows it now: 0 stays 0 (none); one closer than Diwan's least gap (saved before he raised it)
+   becomes the shortest choice that waits the gap */
+const fitLater = (h: number, later: number[]) => (h ? (later.find((x) => x >= h) ?? later[later.length - 1]) : 0);
+
+/** His steps fitted to Diwan's limits now (the page shows these, and the server keeps these): steps past Diwan's most
+    reminders a cart are dropped (their pickers are not shown, so he could never change them), a third without a second
+    goes, and a step closer than Diwan's least gap waits the gap (the shortest choice that does). The rest is kept as it
+    is. */
+export function fitCartAuto<T extends Pick<CartAuto, "second" | "third">>(s: T, limits: { max: number; gapHours: number }): T {
+  const later = laterHours(limits.gapHours);
+  const second = limits.max >= 2 ? fitLater(s.second, later) : 0;
+  const third = limits.max >= 3 && second ? fitLater(s.third, later) : 0;
+  return { ...s, second, third };
+}
+
+/** His choices as sent from the page, checked: what is kept, or why not. A time that is none of the choices, or a
+    message over the limit, is refused (never cut). The steps are then fitted to Diwan's limits now (fitCartAuto): a
+    step past Diwan's most, or one he saved before Diwan raised its least gap, never stops a save (even turning
+    reminders off). */
 export function checkCartAuto(v: unknown, limits: { max: number; gapHours: number }): { ok: true; value: CartAuto } | { ok: false; problem: CartAutoProblem; long?: ("ar" | "en")[] } {
   const o = isObj(v) ? v : {};
   const first = Number(o.first);
   if (!(FIRST_HOURS as readonly number[]).includes(first)) return { ok: false, problem: "first" };
-  const later = laterHours(limits.gapHours);
   const second = Number(o.second ?? 0);
-  if (second !== 0 && (!later.includes(second) || limits.max < 2)) return { ok: false, problem: "second" };
+  if (second !== 0 && !(LATER_HOURS as readonly number[]).includes(second)) return { ok: false, problem: "second" };
   const third = Number(o.third ?? 0);
-  if (third !== 0 && (!second || !later.includes(third) || limits.max < 3)) return { ok: false, problem: "third" };
+  if (third !== 0 && !(LATER_HOURS as readonly number[]).includes(third)) return { ok: false, problem: "third" };
   const text = cleanCartText(o.text);
   const long = cartTextTooLong(text);
   if (long.length) return { ok: false, problem: "text", long };
   const coupon = typeof o.coupon === "string" ? o.coupon.trim() : "";
   if (coupon && !COUPON_ID.test(coupon)) return { ok: false, problem: "coupon" };
-  return { ok: true, value: { on: o.on === true, first, second, third, items: o.items !== false, message: o.message === true, text, coupon } };
+  return { ok: true, value: fitCartAuto({ on: o.on === true, first, second, third, items: o.items !== false, message: o.message === true, text, coupon }, limits) };
 }
 
 /** Each reminder's wait in hours, in order (the first after the cart was left, each next after the one before), as many
-    as Diwan allows now, each later one at least Diwan's gap */
+    as Diwan allows now, each later one at least Diwan's gap: the steps fitted as his page shows them (fitCartAuto). The
+    sweep's query in server/storeCarts.ts picks due carts by the same rule. */
 export function cartSteps(s: Pick<CartAuto, "first" | "second" | "third">, limits: { max: number; gapHours: number }): number[] {
+  const f = fitCartAuto(s, limits);
   const out = [s.first];
-  if (s.second) out.push(Math.max(s.second, limits.gapHours));
-  if (s.second && s.third) out.push(Math.max(s.third, limits.gapHours));
+  if (f.second) out.push(f.second);
+  if (f.second && f.third) out.push(f.third);
   return out.slice(0, Math.max(1, limits.max));
 }

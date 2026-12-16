@@ -129,7 +129,7 @@ export async function noteShopperOrder(c: PoolClient, orderId: unknown, phone: s
       if (mail) {
         await c.query(
           `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT $1, id FROM shopper_accounts WHERE phone_hash = $2 AND promo_off_at IS NOT NULL
-           ON CONFLICT (contact_hash) DO UPDATE SET shopper_id = EXCLUDED.shopper_id`,
+           ON CONFLICT DO NOTHING`,
           [promoKey("email", mail), h],
         );
       }
@@ -275,7 +275,7 @@ export async function saveShopperProfile(id: string, body: Record<string, unknow
   if (email) {
     await pool.query(
       `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT $2, id FROM shopper_accounts WHERE id = $1 AND promo_off_at IS NOT NULL
-       ON CONFLICT (contact_hash) DO UPDATE SET shopper_id = EXCLUDED.shopper_id`,
+       ON CONFLICT DO NOTHING`,
       [id, promoKey("email", email)],
     );
   }
@@ -297,20 +297,32 @@ async function contactsOf(q: Pool | PoolClient, id: string, hash: string): Promi
 }
 
 /** «الرسائل الترويجية»: whether Bastah stores may send him their campaigns. Off: every mobile and email of his goes on the
-    "no" list the stores' campaigns read (server/campaigns.ts); on: they come off it. */
+    "no" list the stores' campaigns read (server/campaigns.ts), as his own rows; on: his own rows come off it. An email is
+    never confirmed (it is whatever was typed on an order or «حسابي»), so another shopper may have put the same one on the
+    list: it stays off while that shopper's row remains. Only his mobile, which his sign-in proved is his, also loses the
+    rows an account of his deleted earlier left on it. */
 export async function setShopperPromo(me: { id: string; hash: string }, on: boolean): Promise<void> {
+  await shopperReady();
   const c = await (await db()).connect();
   try {
     await c.query("BEGIN");
-    const keys = await contactsOf(c, me.id, me.hash);
     await c.query(`UPDATE shopper_accounts SET promo_off_at = ${on ? "NULL" : "COALESCE(promo_off_at, now())"}, updated_at = now() WHERE id = $1`, [me.id]);
-    if (on) await c.query(`DELETE FROM shopper_promo_off WHERE shopper_id = $1 OR contact_hash = ANY($2::text[])`, [me.id, keys]);
-    else if (keys.length)
-      await c.query(
-        `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT k, $1 FROM unnest($2::text[]) AS k
-         ON CONFLICT (contact_hash) DO UPDATE SET shopper_id = EXCLUDED.shopper_id`,
-        [me.id, keys],
-      );
+    if (on) {
+      const a = await c.query(`SELECT phone FROM shopper_accounts WHERE id = $1`, [me.id]);
+      const phone = savedMobile(String(a.rows[0]?.phone ?? ""));
+      await c.query(`DELETE FROM shopper_promo_off WHERE shopper_id = $1 OR (shopper_id IS NULL AND contact_hash = $2)`, [
+        me.id,
+        phone ? promoKey("mobile", phone) : "",
+      ]);
+    } else {
+      const keys = await contactsOf(c, me.id, me.hash);
+      if (keys.length)
+        await c.query(
+          `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT k, $1 FROM unnest($2::text[]) AS k
+           ON CONFLICT DO NOTHING`,
+          [me.id, keys],
+        );
+    }
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});

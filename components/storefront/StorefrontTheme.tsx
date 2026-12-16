@@ -1616,17 +1616,17 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                     : it.kind === "custom"
                       ? (config.drawer.custom ?? [])
                           /* trimmed first, so a label of only spaces counts as empty and the other language is used */
-                          .filter((x) => x.visible && (x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim()))
+                          /* the sidebar leads only inside the store: a web address, an email or a phone (an older or imported design) is not shown (the designer marks it) */
+                          .filter((x) => x.visible && (x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim()) && resolveLink(x.link)?.kind !== "url")
                           .map((x) => ({
                             key: x.id,
                             title: x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim() || "",
                             on: () => {
                               setMenu(false);
                               if (design || !x.link.trim()) return;
-                              /* the same rules as every button: a store page, a part of the page, or a web address */
+                              /* the same rules as every button: a store page, a part of the page, or a category */
                               const lp = linkProps(x.link, ctx, [x.label.en, x.label.ar]);
                               if (lp.onClick) lp.onClick({ preventDefault() {} } as React.MouseEvent<HTMLAnchorElement>);
-                              else if (lp.href) window.open(lp.href, "_blank", "noreferrer");
                             },
                           }))
                     : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));

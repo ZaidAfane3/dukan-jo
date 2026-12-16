@@ -31,7 +31,7 @@ import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
    person only has to look at the newest email.
 
    Wrong tries ("locked" for the hour, both checking and sending new codes, once REF_TRIES of them are reached):
-   - per ref, across all its codes (whoever typed them);
+   - per ref, across all its codes (whoever typed them), except a shopper's sign-in codes (refLockedFor);
    - per address and visitor (the address the code went to, the visitor's connection), across every ref of one kind of
      code, kept in memory: so starting again (a new sign-in, "Change my details" and a new sign-up) doesn't give new
      tries, while a stranger's wrong guesses never lock the owner out from his own connection. Across visitors the
@@ -100,6 +100,11 @@ export async function refLocked(ref: string): Promise<boolean> {
   );
   return rows[0].n >= REF_TRIES;
 }
+/* The lock per ref, except for a shopper's sign-in codes ("sh:<mobile fingerprint>", server/shoppers.ts shopperRef):
+   anyone who knows a mobile could type ten wrong codes and keep its shopper out. Guessing his codes stays held back by
+   each code's CODE_TRIES, the caps on codes sent to one mobile and app/api/shopper/verify's caps per mobile and visitor;
+   the lock per address and visitor below still applies. */
+const refLockedFor = (ref: string): Promise<boolean> => (ref.startsWith("sh:") ? Promise.resolve(false) : refLocked(ref));
 
 /* Wrong tries per address and visitor, for one kind of code (see the top of this file). In memory, like the other
    limits (server/auth.ts): an hour from the first wrong try, REF_TRIES of them and that visitor waits. A try is counted
@@ -250,7 +255,7 @@ export async function sendRefused(req: NextRequest, purpose: CodePurpose, ref: s
 async function refusedFor(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest): Promise<Exclude<SendResult, "sent" | "failed"> | null> {
   if (!channelOn(dest) && process.env.NODE_ENV !== "development") return "off";
   /* locked for this ref, or for this address from this visitor (wrong codes on an earlier sign-in or sign-up) */
-  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, lockId(ref, destKey(dest)), visitorIp(req)))) return "locked";
+  if ((await refLockedFor(ref)) || wrongLocked(wrongKey(purpose, lockId(ref, destKey(dest)), visitorIp(req)))) return "locked";
   if (codeMailLimited(capsId(dest), purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
   return null;
 }
@@ -289,7 +294,8 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   try {
     if (devConsole && dest.by === "phone") console.info(`[whatsapp] (dev, WhatsApp not set up) the ${purpose} code for ${email}: ${code}`);
     else if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
-    else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang);
+    /* a shopper's code takes only the shoppers' share of the day's WhatsApp messages (server/whatsapp.ts) */
+    else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang, purpose === "shopper-login" ? { shopper: visitorIp(req) } : undefined);
     /* a staff member's code points to the owners on the team for help, a merchant's to Bastah's contact page */
     else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
@@ -341,7 +347,7 @@ const LIVE = `ref = $1 AND used_at IS NULL AND cancelled_at IS NULL AND expires_
     answers as it did the first time instead of "expired". */
 export async function checkCodeFor(ref: string, code: string): Promise<CheckResult> {
   const pool = await db();
-  if (await refLocked(ref)) return { result: "locked" };
+  if (await refLockedFor(ref)) return { result: "locked" };
   const visitor = await visitorNow();
   /* the good code's kind and address, for the lock per address and visitor (see the top of this file) */
   const { rows: good } = await pool.query(`SELECT purpose, email_hash FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1`, [ref]);
@@ -386,7 +392,7 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
       giveBack();
       return { result: "expired" };
     }
-    if ((await refLocked(ref)) || (wk && wrongLocked(wk))) return { result: "locked" };
+    if ((await refLockedFor(ref)) || (wk && wrongLocked(wk))) return { result: "locked" };
     return { result: r.attempts >= CODE_TRIES ? "too-many" : "wrong" };
   }
   const used = await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = now() WHERE id = $1 AND used_at IS NULL`, [r.id]);

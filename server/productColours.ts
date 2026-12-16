@@ -8,8 +8,8 @@ import { readSetting } from "./settings";
    pictures only when the product has a picture for each colour, a whole stock per colour or per size) and the product's
    totals are made from them, so a page that sent other totals can't sell more than its colours have. While Diwan has
    colours off (platform setting product_colours) the page hides them, and the server does not take colours from a save
-   either: each product keeps the colours it has on the server (none for a new one), so nothing saved is deleted and an
-   old tab can't change them. */
+   either: each product keeps the colours it has on the server (none for a new one), with its totals made from them, so
+   nothing saved is deleted and an old tab can't change them or the stock they hold. */
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -51,9 +51,12 @@ export async function keepProductColours(c: { query: PoolClient["query"] }, acco
       if (p.colours === undefined && p.colourPics === undefined) return p;
       next = withCleanColours(p);
     } else {
+      /* the colours kept, and the totals made from them again: the page can't show colours now, so a quantity it sent
+         for a product in colours would let the store sell more (or less) than its colours hold (the product form locks
+         that stock while colours are off) */
       const was = stored.get(p.id);
       const { colours: _c, colourPics: _p, ...rest } = p;
-      next = was && Array.isArray(was.colours) ? { ...rest, colours: was.colours, ...(was.colourPics === true ? { colourPics: true } : {}) } : rest;
+      next = was && Array.isArray(was.colours) ? withColourTotals({ ...rest, colours: was.colours, ...(was.colourPics === true ? { colourPics: true } : {}) }) : rest;
     }
     if (JSON.stringify(next) !== JSON.stringify(p)) changed = true;
     return next;

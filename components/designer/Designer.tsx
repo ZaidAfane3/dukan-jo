@@ -166,6 +166,12 @@ function keepDraft(d: Draft | null) {
   }
 }
 
+/* the store's name, description, colour and phone as the setup has them (the store name is only what he typed himself,
+   in setup or here, never his own name from signup) */
+function setupIdentity(s: SavedSetup | null): Draft["identity"] {
+  return { name: s?.name ?? "", description: s?.description ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) };
+}
+
 function initial(): Draft {
   const s = loadSetup();
   const config = loadConfig();
@@ -173,9 +179,34 @@ function initial(): Draft {
   const wa = s?.whatsapp ? `+962 ${shownMobile(s.whatsapp)}` : "";
   return {
     config: wa && !config.footer.whatsapp?.trim() ? { ...config, footer: { ...config.footer, whatsapp: wa } } : config,
-    /* the store name is only what he typed himself (in setup or here), never his own name from signup */
-    identity: { name: s?.name ?? "", description: s?.description ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) },
+    identity: setupIdentity(s),
   };
+}
+
+/* Keeps his work as the draft. A store not live yet has its name, description, colour and phone in the setup, which the
+   setup page changes too: its draft holds only the design, and what he changed in Store identity here goes to the setup
+   (only what differs from it), so reopening the draft never brings back an older name or colour over one set in the
+   setup since, and the first real Save never writes that older one back. A live store's draft keeps them with the
+   design, unsaved until its Save. */
+function keepWork(d: Draft): boolean {
+  const s = storeIsLive() ? null : loadSetup();
+  if (!s) return keepDraft(d);
+  const was = setupIdentity(s);
+  const id = d.identity;
+  const next: SavedSetup = {
+    ...s,
+    ...(id.name !== was.name ? { name: id.name.trim() } : {}),
+    ...(id.description !== was.description ? { description: id.description.trim() } : {}),
+    ...(id.color !== was.color && HEX.test(id.color) ? { color: id.color } : {}),
+    ...(id.phone !== was.phone ? { phone: savedPhone(id.phone) } : {}),
+  };
+  if (next.name !== s.name || next.description !== s.description || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function Designer() {
@@ -220,23 +251,57 @@ export function Designer() {
       /* storage blocked: it lasts for this visit */
     }
   }, []);
-  /* dragging the edge: in Arabic the panel is on the right, so moving left makes it wider */
+  /* the panel itself: while its edge is dragged, its width is set on it directly (once a frame), and the page draws
+     again and the width is remembered only when the drag ends */
+  const panelAside = useRef<HTMLElement>(null);
+  /* dragging the edge: in Arabic the panel is on the right, so moving left makes it wider. The handle holds the pointer
+     (pointer capture), so the drag always ends: let go anywhere, the browser taking the pointer away, or the handle
+     losing it */
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+    const handle = e.currentTarget;
+    const id = e.pointerId;
+    const rtl = getComputedStyle(handle).direction === "rtl";
     const x0 = e.clientX, w0 = panelW;
-    const move = (ev: PointerEvent) => sizePanel(w0 + (rtl ? x0 - ev.clientX : ev.clientX - x0));
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+    const widthAt = (x: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w0 + (rtl ? x0 - x : x - x0))));
+    let w = w0;
+    let frame = 0;
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      w = widthAt(ev.clientX);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        panelAside.current?.style.setProperty("--panel-w", `${w}px`);
+      });
+    };
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      handle.removeEventListener("lostpointercapture", end);
+      if (frame) cancelAnimationFrame(frame);
+      /* where the drag ended, even back where it started (React's own value would not change then) */
+      panelAside.current?.style.setProperty("--panel-w", `${w}px`);
+      if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      if (w !== w0) sizePanel(w);
     };
+    try {
+      handle.setPointerCapture(id);
+    } catch {
+      /* the pointer is already gone: no drag */
+      return;
+    }
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+    handle.addEventListener("lostpointercapture", end);
   };
   /* On a phone or a tablet (under 1024px) the panel takes the whole height and the store is shown instead of it, by the Settings / Preview switch.
      Anything that opens the panel (a tap on the store, a rail button) brings the settings back. */
@@ -493,7 +558,9 @@ export function Designer() {
          in My themes), so it opens as saved, and the first real Save puts it on the store. */
       const left = !ro && !tryTheme ? loadDraft() : null;
       if (left) {
-        const back = { ...left, identity: left.identity ?? d.identity, config: lightPage(withoutUnboughtLooks(left.config)) };
+        /* a store not live yet: its name, colour and contact always come from the setup (see keepWork), never from an
+           older draft */
+        const back = { ...left, identity: (storeIsLive() || !loadSetup() ? left.identity : undefined) ?? d.identity, config: lightPage(withoutUnboughtLooks(left.config)) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
@@ -603,7 +670,7 @@ export function Designer() {
   /* Another tab takes over this account's Bastah (oneTab.ts): the unsaved work is kept as the draft the designer opens
      on there, so nothing is lost and this tab's own warning about leaving no longer applies */
   useEffect(() => onHandOver(() => {
-    if (dirty && draft && !readOnly && keepDraft(draft)) setSaved(JSON.stringify(draft));
+    if (dirty && draft && !readOnly && keepWork(draft)) setSaved(JSON.stringify(draft));
   }), [dirty, draft, readOnly]);
 
   /* Closing the tab or reloading with unsaved changes asks first. */
@@ -961,7 +1028,7 @@ export function Designer() {
     }
     const config = withoutUnboughtLooks(draft.config);
     const kept = config === draft.config ? draft : { ...draft, config };
-    if (!keepDraft(kept)) {
+    if (!keepWork(kept)) {
       setFlash("full");
       setTimeout(() => setFlash(null), 4000);
       return false;
@@ -1558,8 +1625,9 @@ export function Designer() {
           <PreviewProducts.Provider value={previewOfLinks}>
           <OpenPage.Provider value={(id) => { setOpenedPage(id); setProductView(false); setCartView(false); setPanelOpen(true); }}>
           {/* --sf-heading: the store's titles font, so the font pickers' "like the titles" choice writes in it */}
-          <aside className={`relative flex min-h-0 flex-1 flex-col bg-card ${phoneStore ? "max-lg:hidden" : ""} lg:w-[var(--panel-w)] lg:flex-none lg:shrink-0 lg:border-e lg:border-fg/10`} style={{ "--sf-heading": headingFamily(draft.config.theme), "--panel-w": `${panelW}px` } as React.CSSProperties}>
-            {/* its edge: drag (or arrow keys) to make the panel wider or narrower, double-click for its usual size */}
+          <aside ref={panelAside} className={`relative flex min-h-0 flex-1 flex-col bg-card ${phoneStore ? "max-lg:hidden" : ""} lg:w-[var(--panel-w)] lg:flex-none lg:shrink-0 lg:border-e lg:border-fg/10`} style={{ "--sf-heading": headingFamily(draft.config.theme), "--panel-w": `${panelW}px` } as React.CSSProperties}>
+            {/* its edge: drag (or arrow keys) to make the panel wider or narrower, double-click for its usual size. The
+                handle sits just outside the panel, so the panel's scrollbar (at the same edge) stays its own */}
             <div
               role="separator"
               aria-orientation="vertical"
@@ -1579,9 +1647,9 @@ export function Designer() {
                   sizePanel(panelW + ((e.key === "ArrowRight") !== rtl ? step : -step));
                 }
               }}
-              className="group absolute inset-y-0 -end-1.5 z-30 hidden w-3 cursor-col-resize touch-none outline-none lg:block"
+              className="group absolute inset-y-0 -end-2.5 z-30 hidden w-2.5 cursor-col-resize touch-none outline-none lg:block"
             >
-              <span aria-hidden className="absolute inset-y-0 start-1/2 w-0.5 -translate-x-1/2 bg-primary opacity-0 transition group-hover:opacity-60 group-focus-visible:opacity-100 group-active:opacity-100" />
+              <span aria-hidden className="absolute inset-y-0 start-0 w-0.5 bg-primary opacity-0 transition group-hover:opacity-60 group-focus-visible:opacity-100 group-active:opacity-100" />
             </div>
             <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto">
               {!pic && openedPage !== null && pagePanel && (
@@ -1680,7 +1748,7 @@ export function Designer() {
             </span>
             <h2 className="mt-4 text-lg font-bold">{t.modal.title}</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">{notReadyToOpen && !trying ? (lang === "ar" ? "متجرك غير جاهز للبيع بعد، لذلك ستُحفظ تغييراتك كمسودة. أكمل خطوات الإعداد الست، وفعّل طريقة دفع، واختر كيف يستلم العملاء طلباتهم، ثم عُد واحفظ لتنشر متجرك." : "Your store isn't ready to sell yet, so your changes will be kept as a draft. Finish all 6 setup steps, turn on a way to pay and choose how customers get their orders, then come back and save to make your store live.") : asDraft ? t.modal.draftBody : t.modal.body}</p>
-            <button type="button" onClick={() => { if (asDraft) { if (keepDraft(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); }} className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+            <button type="button" onClick={() => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); }} className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>
               {asDraft ? t.modal.draftExit : t.modal.saveExit}
             </button>

@@ -1775,12 +1775,17 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
    ==================================================================== */
 
 /* What the Delivery page saved that the setup's shipping step doesn't ask about (the Bastah Ship speeds he offers, his
-   own courier's options, the speeds his free delivery covers): kept as saved while the way he delivers stays the same, so finishing a setup step
-   never drops them */
+   own courier's options, the speeds his free delivery covers, his note for Bastah Ship's courier): kept as saved while
+   the way he delivers stays the same, so opening this page or finishing a setup step never drops them */
 function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<SavedSetup["shipping"]>> {
   const was = loadSetup()?.shipping;
   if (!was || was.mode !== mode) return {};
-  return { ...(was.speeds?.length ? { speeds: was.speeds } : {}), ...(was.options?.length ? { options: was.options } : {}), ...(was.free ? { free: was.free } : {}) };
+  return {
+    ...(was.speeds?.length ? { speeds: was.speeds } : {}),
+    ...(was.options?.length ? { options: was.options } : {}),
+    ...(was.free ? { free: was.free } : {}),
+    ...(mode === "seen" && was.courierNote ? { courierNote: was.courierNote } : {}),
+  };
 }
 
 export function Onboarding() {

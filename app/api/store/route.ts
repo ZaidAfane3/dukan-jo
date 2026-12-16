@@ -82,6 +82,9 @@ const okKey = (k: string) =>
 
 /* the keys that decide whether the store is live and ready to sell (see PUT "not-ready") */
 const LIVE_KEYS = ["seen-setup", "seen-storefront", "seen-maintenance"];
+/* the rows a store order locks (server/storeOrders.ts placeStoreOrder, under the store-order lock): a save writing one
+   of them takes that lock first (PUT) */
+const ORDER_ROW_KEYS = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons"];
 const parsed = (v: string | null): unknown => {
   if (v === null) return null;
   try {
@@ -310,16 +313,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       rewritten[entry[0]] = next;
     }
   }
-  /* his info pages: formatted text cleaned again here, and a part of the editor Diwan switched off can't be added
-     (server/infoPages.ts); the browser gets back what was kept */
+  /* his info pages: checked inside the save's transaction (below), against the pages as stored then */
   const pagesEntry = set.find(([k]) => k === "seen-pages");
-  if (pagesEntry) {
-    const kept = await enforcePagesSave(pagesEntry[1] as string, await readSetting("info_pages"), a.id);
-    if (kept !== null) {
-      pagesEntry[1] = kept;
-      rewritten["seen-pages"] = kept;
-    }
-  }
+  const pagesSwitches = pagesEntry ? await readSetting("info_pages") : null;
   const tooLong = set.find(([, v]) => (v as string).length > MAX_VALUE);
   if (tooLong) return answer({ result: "too-big", key: tooLong[0] }, 413);
 
@@ -338,10 +334,14 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   const client = await (await db()).connect();
   try {
     await client.query("BEGIN");
-    /* a save of the products or coupons waits for an order being placed on the store, and takes again what the store
-       sold online that the browser's copy has not seen */
-    if (online.length || numberEntry || ordersSave) await shopLock(client, a.id);
     const asked = set.map(([k]) => k).filter((k) => Object.hasOwn(base, k));
+    /* a save of the products or coupons waits for an order being placed on the store, and takes again what the store
+       sold online that the browser's copy has not seen. Any save that locks or writes a row a store order locks too
+       (the lists read FOR UPDATE below, the setup, design and pause, or one of the order's own keys) takes the same lock
+       first, before any row: a store order takes it and then those rows, so the two can never each hold what the other
+       waits for (a deadlock that would fail one of them) */
+    const touched = [...set.map(([k]) => k), ...(remove as string[])];
+    if (online.length || numberEntry || ordersSave || asked.length || touchesLive || touched.some((k) => ORDER_ROW_KEYS.includes(k))) await shopLock(client, a.id);
     /* one save of the account's lists, or of what decides whether the store is live (setup, design, pause), at a time:
        a lock that exists before any row does, so a second device that also had no copy on the server ("") waits for
        the first and then finds its row, and gets "stale" to merge with it, instead of writing over it (a row lock alone
@@ -474,6 +474,20 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       /* an approval given while a proof had no courier phone is for the courier this kept setup saves (not when it was
          held back above) */
       if (set.some(([k]) => k === "seen-setup")) await pinNextApprovals(client, a.id, ownCourierPhone(after("seen-setup")));
+    }
+    /* his info pages: formatted text cleaned again here, and a part of the editor Diwan switched off can't be added
+       (server/infoPages.ts), against the pages as stored now, read and held in this transaction (a save of the pages
+       running at the same time can't make this one put back an older copy); the browser gets back what was kept */
+    if (pagesEntry && pagesSwitches && set.includes(pagesEntry)) {
+      const kept = await enforcePagesSave(client, pagesEntry[1] as string, pagesSwitches, a.id);
+      if (kept !== null) {
+        if (kept.length > MAX_VALUE) {
+          await client.query("ROLLBACK");
+          return answer({ result: "too-big", key: "seen-pages" }, 413);
+        }
+        pagesEntry[1] = kept;
+        rewritten["seen-pages"] = kept;
+      }
     }
     if (online.length) {
       for (const entry of online) {

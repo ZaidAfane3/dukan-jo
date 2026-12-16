@@ -1053,12 +1053,14 @@ export async function sizesNamedTwice(c: { query: PoolClient["query"] }, account
     The product form already turns it as he types; this keeps the rule for any save that still sends one (an old tab,
     a hand-made request). A product the server already keeps as a set number above 999 (saved before the rule) is left
     as it is, so no existing product changes by itself; one that is new, was 999 or less, or was unlimited becomes
-    unlimited. Clothing and shoes count their sizes and are never unlimited, so they are not touched. Run inside the
-    save's transaction. Gives the value to keep (the same text when nothing changed). */
+    unlimited. Clothing and shoes count their sizes and are never unlimited, so they are not touched. A product in colours
+    is not touched either: its quantity is all its colours together (Black 600 + White 500 = 1100), and unlimited would
+    let a colour with none left still sell. Run inside the save's transaction, after keepProductColours (its colours as
+    kept). Gives the value to keep (the same text when nothing changed). */
 export async function bigStockUnlimited(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<string> {
   const incoming = parse(value);
   if (!Array.isArray(incoming)) return value;
-  const big = (p: Record<string, unknown>) => !kindHasSizes(productKind(p.kind)) && !isUnlimited(p) && Number(p.quantity) > LIMITED_STOCK_MAX;
+  const big = (p: Record<string, unknown>) => !kindHasSizes(productKind(p.kind)) && !productColours(p).length && !isUnlimited(p) && Number(p.quantity) > LIMITED_STOCK_MAX;
   if (!incoming.some((p) => isObj(p) && big(p))) return value;
   const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
   const stored = parse(rows[0]?.value as string | undefined);
