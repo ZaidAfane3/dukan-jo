@@ -1310,7 +1310,7 @@ export function Products() {
                   <section className="pp-card pp-sec">
                     <h3>{p.category} <span className="pp-opt">{p.optional}</span></h3>
                     <p className="pp-hint">{p.catHint}</p>
-                    <CategoryPicker value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+                    <CategoryPicker key={opening} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
                     <RudeNote lang={lang} text={draft.categories.join(" ")} />
                     <div className="pp-f">
                       <Lbl id="p-brand">{p.brand}</Lbl>
