@@ -683,8 +683,9 @@ export function AbandonedCarts() {
 
   const firstLoad = !tour && (!live || (loading && carts === null));
   const leftLine = top.open ? (top.notReminded ? counted(t.leftSome, top.open, { k: counted(t.leftK, top.notReminded) }) : counted(t.leftAll, top.open)) : "";
-  /* the status under the amount: every cart reminded (as before), else whether the automatic reminders are going */
-  const allDone = top.notReminded === 0;
+  /* the status under the amount: every cart reminded (as before), else whether the automatic reminders are going. With no
+     cart at all «every cart got a reminder» would be true only in words, so the real state shows then */
+  const allDone = top.count > 0 && top.notReminded === 0;
   const status = allDone ? t.allDone : on ? t.autoOn : t.autoOff;
   const filters: Filter[] = ["all", "hot", "not", "sent"];
 

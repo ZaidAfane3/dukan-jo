@@ -496,8 +496,9 @@ function Preview({ t, lang, v, live, tour, english, steps }: { t: Words; lang: L
     if (doc?.documentElement) setHeight(Math.max(300, doc.documentElement.scrollHeight));
   };
   useEffect(() => {
-    const id = window.setTimeout(fit, 60);
-    return () => window.clearTimeout(id);
+    /* again once the width has finished changing (its 300 ms transition): a narrower email is taller */
+    const ids = [60, 420].map((ms) => window.setTimeout(fit, ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
   }, [wide, mail]);
 
   const seg = (on: boolean) => `h-8 rounded-full px-3.5 text-[12.5px] font-semibold transition ${on ? "bg-card text-fg shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : "text-muted hover:text-fg"}`;
