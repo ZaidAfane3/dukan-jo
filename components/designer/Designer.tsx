@@ -753,6 +753,28 @@ export function Designer() {
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
   }, [dirty]);
+  /* The browser's Back button moves inside the site without closing the page, so the question above is never asked: with
+     unsaved changes, one extra step of this same page is put in the history, and Back takes only that step and asks
+     the leave question instead (QA: leaving the designer lost the uploaded logo and other changes without a warning) */
+  const leavingPage = useRef(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const here = window.location.href;
+    const guard = () => window.history.pushState({ ...(window.history.state ?? {}), dkDesignGuard: true }, "", here);
+    if (!window.history.state?.dkDesignGuard) guard();
+    const onPop = () => {
+      if (window.location.href !== here) return;
+      guard();
+      leaveTo.current = "/dashboard";
+      setExiting(true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      /* saved (nothing to ask any more): the extra step goes, so Back leaves at once again */
+      if (!leavingPage.current && window.history.state?.dkDesignGuard && window.location.href === here) window.history.back();
+    };
+  }, [dirty]);
 
   /* The leave question keeps the keyboard inside it: it starts on "keep editing", Escape closes it, and Tab goes round its buttons.
      When it closes, the exit button gets the keyboard back. */
@@ -890,7 +912,9 @@ export function Designer() {
   }, [panelOpen, ready, t]);
   useEffect(() => {
     const go = (e: Event) => {
-      if (saveRef.current()) router.push((e as CustomEvent<string>).detail);
+      if (!saveRef.current()) return;
+      leavingPage.current = true;
+      router.push((e as CustomEvent<string>).detail);
     };
     window.addEventListener("dk-save-go", go);
     return () => window.removeEventListener("dk-save-go", go);
@@ -1275,7 +1299,10 @@ export function Designer() {
   const originalTheme = findTheme(trying?.id ?? usingTheme) ?? defaultTheme;
 
   /* where leaving goes: the dashboard, or the theme store from its button at the top left */
-  const leave = () => router.push(leaveTo.current);
+  const leave = () => {
+    leavingPage.current = true;
+    router.push(leaveTo.current);
+  };
   const tryExit = (to = "/dashboard") => { leaveTo.current = to; if (dirty) setExiting(true); else leave(); };
 
   /* The red frame and the red dot go away as soon as the field they point at is fixed */
