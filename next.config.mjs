@@ -39,6 +39,11 @@ const nextConfig = {
          stores for good (components/safe.ts), so this one is permanent
          (301). */
       { source: "/yourstore", destination: "/your-store", statusCode: 301 },
+      /* Bastah's privacy policy and terms have no /en twin: each is one page in both languages (components/LegalPage.tsx).
+         The English address people guess from the other /en pages opens it in English (?lang=en). Not permanent, so an
+         English twin can still be added later. */
+      { source: "/en/privacy", destination: "/privacy?lang=en", permanent: false },
+      { source: "/en/terms", destination: "/terms?lang=en", permanent: false },
       /* Bastah's old Dukkan-named addresses (16 Dec 2026), kept for good: the campaign emails already sent link to
          /unsubscribe/dukkan?t=... (also in their List-Unsubscribe header) and saved links or notifications to /from-dukkan.
          Next passes the query (the signed ?t=) on. The emails' open-counting picture keeps its old address as a route of

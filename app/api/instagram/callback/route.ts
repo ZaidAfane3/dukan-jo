@@ -3,6 +3,7 @@ import { guarded, secureCookies } from "@/server/auth";
 import { db } from "@/server/db";
 import { forgetPosts, IgError, saveLink, tokenAccount } from "@/server/instagram";
 import { cleanCode, codeToToken, siteBase, STATE_COOKIE, STATE_PATH, stateMatches } from "@/server/instagramLogin";
+import { RETURN_COOKIE, RETURN_MINUTES, RETURN_PATH } from "@/components/instagramConnect";
 import { igCall } from "../guard";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,8 @@ const back = (req: NextRequest, why: string) => {
   res.headers.set("Cache-Control", "no-store");
   /* the state is used once, whatever happened */
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: STATE_PATH, maxAge: 0 });
+  /* the page shows ?instagram= only when this cookie says the same (components/instagramConnect.ts) */
+  res.cookies.set(RETURN_COOKIE, why, { sameSite: "lax", secure: secureCookies(req), path: RETURN_PATH, maxAge: RETURN_MINUTES * 60 });
   return res;
 };
 

@@ -61,11 +61,17 @@ export function twinPath(pathname: string, to: "ar" | "en"): string | null {
   return to === "en" ? enPath(ar) : ar;
 }
 
-/** The address of a page in the language on screen ("/solutions/payments" on an English page → "/en/solutions/payments").
-    Other links (sign-up, a store, "#faq") are given back as they are. */
+/* Bastah's privacy policy and terms are one page each in both languages, with no /en twin (components/LegalPage.tsx):
+   in English they are linked with ?lang=en (app/layout.tsx and Prefs.tsx read it), so they open in English even for a
+   visitor whose saved choice is Arabic. A guessed /en/privacy or /en/terms is sent there too (next.config.mjs). */
+const LEGAL_PATHS = new Set(["/privacy", "/terms"]);
+
+/** The address of a page in the language on screen ("/solutions/payments" on an English page → "/en/solutions/payments";
+    "/privacy" → "/privacy?lang=en"). Other links (sign-up, a store, "#faq") are given back as they are. */
 export function inLang(href: string, lang: "ar" | "en"): string {
   if (lang !== "en") return href;
   const [path, rest = ""] = href.split(/(?=[?#])/);
+  if (LEGAL_PATHS.has(path)) return rest.startsWith("?") ? `${path}?lang=en&${rest.slice(1)}` : `${path}?lang=en${rest}`;
   return path === "/" || PATHS.has(path) ? enPath(path) + rest : href;
 }
 

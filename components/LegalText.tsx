@@ -5,6 +5,7 @@ import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { LEGAL_WORDS, type LegalKind } from "./legalContent";
 import { usePublicSettings } from "./platformPublic";
 import { SITE_DEFAULTS } from "./siteContent";
+import { inLang } from "./site/sitePages";
 import { useSiteLang } from "./useSiteContent";
 
 /* A line of Bastah's privacy policy or terms (components/LegalPage.tsx), or the sign-up form's "you agree to" line,
@@ -28,7 +29,7 @@ export function LegalText({ text, newTab = false }: { text: string; newTab?: boo
         if (part === "{privacy}" || part === "{terms}") {
           const kind = part === "{privacy}" ? "privacy" : "terms";
           return (
-            <a key={i} href={PAGE_OF[kind]} className={link} {...(newTab ? { target: "_blank", rel: "noopener" } : {})}>
+            <a key={i} href={inLang(PAGE_OF[kind], lang)} className={link} {...(newTab ? { target: "_blank", rel: "noopener" } : {})}>
               {LEGAL_WORDS[kind][lang]}
             </a>
           );
