@@ -25,7 +25,7 @@ import { jordanNumber, shownMobile } from "../phone";
 import { latin } from "../digits";
 import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
-import { AccountButton, AccountView, accountTabOf, type AccountTab } from "./ShopperAccount";
+import { AccountButton, AccountButtonLook, AccountView, accountTabOf, type AccountTab } from "./ShopperAccount";
 /* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
    sections use it too) */
 const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
@@ -881,7 +881,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The shopper's account icon (ShopperAccount.tsx): the public store only, drawn like the header's other buttons; a text
      header (`word`) writes «حسابي» instead */
   const accountButton = (className: string, style?: React.CSSProperties, word = false) =>
-    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : null;
+    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
   const tagline = config.identity.tagline?.[lang] || config.identity.tagline?.[lang === "ar" ? "en" : "ar"];
   /* the name shows beside the logo unless he switched it off; with no logo the name always shows */
   const nameShown = config.identity.showName !== false || !config.identity.showLogo;

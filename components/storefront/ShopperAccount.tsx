@@ -289,6 +289,16 @@ const RED = "#c0262d"; /* sign-out and delete: the error red (not a store colour
 
 /** The account icon of the store's header, drawn like the buttons beside it (`className`, `style`). `word`: a text
     header shows the word «حسابي» instead of the icon. */
+/** The account button as the live store draws it, for the designer's preview (which has no shoppers): the same look in the
+    same place, so what he designs matches his store; pressing it does nothing there */
+export function AccountButtonLook({ lang, className, style, word = false }: { lang: Lang; className: string; style?: CSSProperties; word?: boolean }) {
+  return (
+    <span aria-hidden data-account-button="" className={`${className} pointer-events-none`} style={style}>
+      {word ? W[lang].account : I.user}
+    </span>
+  );
+}
+
 export function AccountButton({ lang, className, style, word = false, onOpen, onSignOut }: { lang: Lang; className: string; style?: CSSProperties; word?: boolean; onOpen: (tab: AccountTab) => void; /* signed out from the menu: the account's pages, if open, give way to the store */ onSignOut: () => void }) {
   const w = W[lang];
   const who = useShopper(true);
