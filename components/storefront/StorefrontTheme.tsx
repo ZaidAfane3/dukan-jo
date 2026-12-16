@@ -2129,18 +2129,21 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
         <span className="shrink-0 text-[var(--sf-primary)]">{icons.shield}</span>
       )}
       {certText && (
-        <span className="min-w-0">
+        <span className="min-w-[7rem] flex-1">
           {certText}
           {cert.number.trim() && <> <span dir="ltr">{cert.number}</span></>}
         </span>
       )}
     </>
   );
-  const certCls = simple ? "flex max-w-full items-center gap-2 text-xs font-semibold" : `inline-flex max-w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-xs font-semibold ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
+  /* the badge's words follow «النصوص والروابط» / "Texts and links" (a little smaller, as at the first size: 12 px at 14); in a
+     narrow column they go under the logo instead of being squeezed into a thin strip beside it */
+  const certCls = simple ? "flex max-w-full flex-wrap items-center gap-2 font-semibold" : `inline-flex max-w-full flex-wrap items-center gap-3 rounded-2xl px-3.5 py-2.5 font-semibold ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
+  const certSize = { fontSize: Math.round((sizeText * 6) / 7) };
   const certBadge = certUrl ? (
-    <a href={certUrl.href} {...(certUrl.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { color: dim(75) } : undefined}>{certBody}{certUrl.blank && newTab}</a>
+    <a href={certUrl.href} {...(certUrl.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}{certUrl.blank && newTab}</a>
   ) : (
-    <div onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { color: dim(75) } : undefined}>{certBody}</div>
+    <div onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}</div>
   );
 
   /* One column: its title and its content */
@@ -2226,7 +2229,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   return (
     <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
       {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
-      <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
+      <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
         {shown.map(column)}
       </div>
       {ring}
