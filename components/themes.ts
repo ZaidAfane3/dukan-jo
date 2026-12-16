@@ -602,7 +602,7 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
   const theirs = l.header && typeof l.header === "object" ? Object.fromEntries(Object.entries(l.header).filter(([k, v]) => k in cur.header && typeof v === "boolean")) : {};
   const header = { ...cur.header, ...theirs, showLanguage: cur.header.showLanguage };
   /* the theme's links to its sample pages lead to his own pages (or his products) */
-  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, cart: l.cart ?? cur.cart, productPage: l.productPage ?? cur.productPage, header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
+  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, cart: l.cart ?? cur.cart, /* a theme brings its product page look; his "Buy it now" button and its words stay his */ productPage: l.productPage ? { ...cur.productPage, style: l.productPage.style } : cur.productPage, header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
 }
 
 /** A whole theme design (as its build makes it) on his store: all of the theme, but who the store is stays his: the logo, the tab
@@ -620,6 +620,8 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
     announcement: cur.announcement,
     pageBackground: cur.pageBackground,
     texts: cur.texts,
+    /* the theme's product page look; his "Buy it now" button and its words stay his */
+    productPage: { ...cur.productPage, style: b.productPage?.style ?? cur.productPage?.style ?? "classic" },
     drawer: { ...b.drawer, custom: cur.drawer.custom },
     footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list),
   }, list, sampleWords);

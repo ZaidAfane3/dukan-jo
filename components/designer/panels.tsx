@@ -104,15 +104,23 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
 };
 
 /* The looks of the product page (see ProductPage in sections.tsx): a name and a short line for each */
-const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<ProductPageStyle, [string, string]> }> = {
+const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<ProductPageStyle, [string, string]>; buyNow: string; buyNowHint: string; buyNowText: string; buyNowDefault: string }> = {
   en: {
     title: "Product page design",
     hint: "How a product's own page looks when a customer opens it. It uses your colors and fonts.",
+    buyNow: "\"Buy it now\" button",
+    buyNowHint: "A second button under \"Add to cart\" that takes the customer straight to checkout with this product only. Their cart stays as it is.",
+    buyNowText: "Button words",
+    buyNowDefault: "Buy it now",
     kinds: { classic: ["Classic", "Soft panels, clean and modern"], editorial: ["Bastah Founders", "Tall photo, small capitals"], luxe: ["Misk", "Framed photo, centered, airy"], pop: ["Lamma", "Bold lines, hard shadow"] },
   },
   ar: {
     title: "تصميم صفحة المنتج",
     hint: "شكل صفحة المنتج عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
+    buyNow: "زر «اشترِ الآن»",
+    buyNowHint: "زر ثانٍ تحت «أضف إلى السلة» يأخذ العميل مباشرة لإتمام الطلب بهذا المنتج وحده. تبقى سلته كما هي.",
+    buyNowText: "كلمات الزر",
+    buyNowDefault: "اشترِ الآن",
     kinds: { classic: ["كلاسيكي", "لوحات ناعمة، نظيف وعصري"], editorial: ["مؤسسو بسطة", "صورة طويلة وخطوط رفيعة"], luxe: ["مِسك", "صورة بإطار، في المنتصف، واسع"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
   },
 };
@@ -2636,11 +2644,29 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       <Part lang={lang} force={attn === "productPage"} label={productPageT[lang].title} hint={productPageT[lang].hint} onOpen={() => product?.(true)} onClose={() => product?.(false)}>
         <div className="grid grid-cols-2 gap-2">
           {productPageStyles.map((r) => (
-            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {productPageT[lang].kinds[r][0]}
               <span className="text-[11px] font-normal text-muted">{productPageT[lang].kinds[r][1]}</span>
             </button>
           ))}
+        </div>
+        {/* «اشترِ الآن» / "Buy it now": a second button that checks out this product alone, the basket kept */}
+        <div className="mt-4 space-y-2 border-t border-fg/10 pt-3">
+          <Toggle on={!!draft.config.productPage?.buyNow} onChange={(buyNow) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNow } } }))} label={productPageT[lang].buyNow} />
+          <p className="text-xs text-muted">{productPageT[lang].buyNowHint}</p>
+          {draft.config.productPage?.buyNow && (
+            <Field label={productPageT[lang].buyNowText}>
+              <input
+                value={draft.config.productPage?.buyNowText?.[lang] ?? ""}
+                onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNowText: { en: "", ar: "", ...d.config.productPage?.buyNowText, [lang]: v } } } })); }}
+                placeholder={productPageT[lang].buyNowDefault}
+                maxLength={40}
+                className={`${input} h-11`}
+              />
+              <CharCount value={draft.config.productPage?.buyNowText?.[lang] ?? ""} max={40} />
+              <RudeNote lang={lang} text={draft.config.productPage?.buyNowText?.[lang] ?? ""} />
+            </Field>
+          )}
         </div>
       </Part>
       </div>

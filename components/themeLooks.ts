@@ -34,7 +34,8 @@ export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<Storefr
       sections: b.sections,
       cards: b.cards,
       cart: b.cart ?? c.cart,
-      productPage: b.productPage ?? c.productPage,
+      /* the look's product page style; his "Buy it now" button and its words stay his */
+      productPage: b.productPage ? { ...c.productPage, style: b.productPage.style } : c.productPage,
       nav: { ...b.nav, links: c.nav?.links?.length ? c.nav.links : b.nav?.links ?? [] },
       header: { ...c.header, ...b.header, showLanguage: c.header?.showLanguage ?? false },
       identity: { ...c.identity, showLogo: b.identity?.showLogo ?? c.identity.showLogo, align: b.identity?.align ?? c.identity.align, nameFont: b.identity?.nameFont, nameColor: b.identity?.nameColor },

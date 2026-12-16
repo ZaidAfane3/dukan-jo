@@ -383,7 +383,7 @@ const top: Top = {
     image: oneOf("portrait", "square", "wide"), style: oneOf("shadow", "outline", "flat", "pop"), info: oneOf("stack", "row", "center"), add: oneOf("wide", "plus"), priceColor: color, addColor: color,
   }),
   cart: obj({ style: oneOf(...cartStyles) }),
-  productPage: obj({ style: oneOf(...productPageStyles) }),
+  productPage: obj({ style: oneOf(...productPageStyles), buyNow: bool, buyNowText: bi(40) }),
   texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200) }),
   footer: obj({
     showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, tabs: list(tab, 30), columns: list(column, 12),

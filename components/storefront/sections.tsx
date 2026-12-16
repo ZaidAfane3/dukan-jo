@@ -9,7 +9,7 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type Bi, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -52,6 +52,9 @@ export type Ctx = {
   off?: number;
   /* a product in sizes is added with its size, one in colours with its colour (its id); without it its page opens to choose it */
   setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
+  /* «اشترِ الآن» / "Buy it now": checks out this product alone (its size, colour and how many), the basket left as it is;
+     not in the designer */
+  buyNow?: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
   /* Opens a page of the store (an info page the merchant wrote) in place of the home page */
   openPage?: (id: number) => void;
   /* Shows a part of the home page (from a page of the store, it goes back home first) */
@@ -680,14 +683,14 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
 const pageWords = {
   en: {
     home: "Store", crumbs: "You are here", save: "You save", left: (n: number) => `Only ${n} left`, inStock: "In stock", always: "Always available", noPrice: "Price on request",
-    qty: "Quantity", size: "Size", sizeChart: "Size chart", pickSize: "Choose a size first", colour: "Colour", pickColour: "Choose a colour first", less: "Remove one", more: "Add one more", inCart: (n: number) => `In your cart: ${n}`, total: "Total", about: "About this product", details: "Details",
+    qty: "Quantity", size: "Size", sizeChart: "Size chart", pickSize: "Choose a size first", colour: "Colour", pickColour: "Choose a colour first", buyNow: "Buy it now", less: "Remove one", more: "Add one more", inCart: (n: number) => `In your cart: ${n}`, total: "Total", about: "About this product", details: "Details",
     category: "Category", brand: "Brand", availability: "Availability", notes: "Description",
     freeFrom: "Free delivery on orders above", freeLeft: "Add", freeLeftEnd: "more for free delivery", freeHere: "Your order gets free delivery", ask: "Ask about this product", askText: (n: string) => `Hello, I have a question about: ${n}`, more2: "Read more", less2: "Show less",
     pickup: "Pick it up yourself", pickupD: "Collect your order from the store", picture: (i: number, n: number) => `Picture ${i} of ${n}`, prev: "Previous picture", next: "Next picture", also: "You may also like",
   },
   ar: {
     home: "المتجر", crumbs: "أنت هنا", save: "توفّر", left: (n: number) => `بقي ${n} فقط`, inStock: "متوفر", always: "متوفر دائمًا", noPrice: "السعر عند الطلب",
-    qty: "الكمية", size: "المقاس", sizeChart: "جدول المقاسات", pickSize: "اختر المقاس أولًا", colour: "اللون", pickColour: "اختر اللون أولًا", less: "إنقاص", more: "زيادة", inCart: (n: number) => `في سلتك: ${n}`, total: "المجموع", about: "عن المنتج", details: "التفاصيل",
+    qty: "الكمية", size: "المقاس", sizeChart: "جدول المقاسات", pickSize: "اختر المقاس أولًا", colour: "اللون", pickColour: "اختر اللون أولًا", buyNow: "اشترِ الآن", less: "إنقاص", more: "زيادة", inCart: (n: number) => `في سلتك: ${n}`, total: "المجموع", about: "عن المنتج", details: "التفاصيل",
     category: "التصنيف", brand: "العلامة", availability: "التوفر", notes: "الوصف",
     freeFrom: "توصيل مجاني للطلبات فوق", freeLeft: "أضف", freeLeftEnd: "بعد للحصول على توصيل مجاني", freeHere: "طلبك يحصل على توصيل مجاني", ask: "اسأل عن هذا المنتج", askText: (n: string) => `مرحبًا، عندي سؤال عن: ${n}`, more2: "اقرأ المزيد", less2: "عرض أقل",
     pickup: "استلمه بنفسك", pickupD: "استلم طلبك من المتجر", picture: (i: number, n: number) => `الصورة ${i} من ${n}`, prev: "الصورة السابقة", next: "الصورة التالية", also: "قد يعجبك أيضًا",
@@ -717,6 +720,8 @@ type PageSkin = {
   step: string;
   buy: string;
   added: string;
+  /* «اشترِ الآن» / "Buy it now": an outlined button under the add button */
+  now: string;
   /* the perks and details */
   panel: string;
   chip: string;
@@ -740,6 +745,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-11 rounded-[var(--sf-pill)] text-xl hover:bg-sf-text/[0.07]",
     buy: "h-12 rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-6 text-[15px] font-bold text-[var(--sf-on)] shadow-[0_12px_28px_-14px_var(--sf-primary)] hover:-translate-y-0.5 hover:shadow-[0_18px_34px_-14px_var(--sf-primary)]",
     added: "h-12 rounded-[var(--sf-pill)] bg-sf-primary/10 px-5 text-sm font-bold",
+    now: "h-12 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-6 text-[15px] font-bold hover:bg-sf-text/[0.06]",
     panel: "rounded-[var(--sf-r2)] bg-sf-text/[0.035] p-5 ring-1 ring-sf-text/[0.07]",
     chip: "rounded-[var(--sf-pill)] bg-sf-text/[0.06] px-3 py-1 text-sm font-semibold",
   },
@@ -760,6 +766,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-12 text-lg hover:bg-sf-text/[0.06]",
     buy: "h-14 rounded-[var(--sf-ri)] bg-[var(--sf-primary)] px-6 text-xs font-bold uppercase tracking-[0.24em] text-[var(--sf-on)] hover:opacity-85 rtl:tracking-normal",
     added: "h-14 rounded-[var(--sf-ri)] border border-sf-text/25 px-5 text-xs font-bold uppercase tracking-[0.18em] rtl:tracking-normal",
+    now: "h-14 rounded-[var(--sf-ri)] border border-[var(--sf-text)] px-6 text-xs font-bold uppercase tracking-[0.24em] hover:bg-sf-text/[0.06] rtl:tracking-normal",
     panel: "border-t border-sf-text/15",
     chip: "border border-sf-text/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] rounded-[var(--sf-ri)] rtl:tracking-normal rtl:text-xs",
   },
@@ -780,6 +787,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-11 rounded-[var(--sf-pill)] text-lg font-light hover:bg-sf-text/[0.05]",
     buy: "h-[52px] rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-8 text-[13px] font-semibold uppercase tracking-[0.22em] text-[var(--sf-on)] hover:opacity-90 rtl:tracking-normal",
     added: "h-[52px] rounded-[var(--sf-pill)] border border-[var(--sf-accent)] px-6 text-[13px] font-semibold tracking-[0.08em] rtl:tracking-normal",
+    now: "h-[52px] rounded-[var(--sf-pill)] border border-[var(--sf-text)] px-8 text-[13px] font-semibold uppercase tracking-[0.22em] hover:bg-sf-text/[0.06] rtl:tracking-normal",
     panel: "rounded-[var(--sf-ri)] border p-1.5",
     chip: "rounded-[var(--sf-pill)] border px-4 py-1.5 text-sm",
   },
@@ -800,6 +808,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-12 rounded-[var(--sf-pill)] text-2xl font-extrabold hover:bg-sf-text/10",
     buy: "h-14 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] bg-[var(--sf-primary)] px-6 text-base font-extrabold text-[var(--sf-on)] shadow-[4px_4px_0_var(--sf-text)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--sf-text)] active:translate-y-0.5 active:shadow-[1px_1px_0_var(--sf-text)]",
     added: "h-14 rounded-[var(--sf-pill)] border-2 border-dashed border-[var(--sf-text)] px-5 text-sm font-extrabold",
+    now: "h-14 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] bg-[var(--sf-bg)] px-6 text-base font-extrabold shadow-[4px_4px_0_var(--sf-text)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--sf-text)]",
     panel: "rounded-[var(--sf-r2)] border-2 border-[var(--sf-text)] p-4",
     chip: "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-3 py-1 text-sm font-bold",
   },
@@ -1009,12 +1018,14 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 /* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
 export { basketKey } from "./basketKeys";
 
-export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask }: {
+export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow }: {
   p: StoreProduct; ctx: Ctx; onBack: () => void; look?: ProductPageStyle; fd?: FreeDelivery; pickup?: boolean;
   /* the store's sections: the promises of its perks section (delivery, returns...) show on the page too, in the merchant's own words */
   sections?: SectionConfig[];
   /* the store's WhatsApp chat: a button asks about this product there */
   ask?: string;
+  /* the «اشترِ الآن» / "Buy it now" button is on (productPage.buyNow), with his own words for it (empty: the store's) */
+  buyNow?: Bi;
 }) {
   const c = copy[ctx.lang];
   const w = pageWords[ctx.lang];
@@ -1188,6 +1199,18 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           {icons.bag}
           {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : c.add}
           {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">– {amount(now * pick)}</span>}
+        </button>
+      )}
+      {/* «اشترِ الآن» / "Buy it now": straight to the checkout with this product alone (as many as chosen, or as in the
+          basket), the basket kept as it is. In the designer it shows but does nothing. */}
+      {buyNow && !out && p.price !== null && (
+        <button
+          type="button"
+          disabled={needSize}
+          onClick={() => ctx.buyNow?.(p, count, size ?? undefined, chosen?.id)}
+          className={`inline-flex w-full items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:opacity-50 ${s.now}`}
+        >
+          {buyNow[ctx.lang].trim() || w.buyNow}
         </button>
       )}
     </div>

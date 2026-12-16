@@ -305,7 +305,9 @@ export type StorefrontConfig = {
   /* How the basket looks (see Cart.tsx). A design saved before it was kept has none: the side panel. */
   cart?: { style: CartStyle };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
-  productPage?: { style: ProductPageStyle };
+  /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
+     for it (empty: the store's own "Buy it now") */
+  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi };
   /* Words the store uses in small places. An empty text falls back to the built-in wording. */
   texts: { search: Bi; viewAll: Bi; allFilter: Bi; noProducts: Bi };
   footer: {
