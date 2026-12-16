@@ -4437,7 +4437,8 @@ const WEB = /^(https?:\/\/)?[^\s/?#.]+(\.[^\s/?#.]+)*\.[a-z؀-ۿ]{2,}(:\d+)?([/?
 /** The one check for every web address he types (the footer's links, the license link, the social pages): it must look like one and
     open as http or https, so javascript:, data: and the like are always wrong (safeUrl gives "" for them). */
 export const okWeb = (v: string) => !v.trim() || (WEB.test(v.trim()) && !!safeUrl(v.trim()));
-const okSocial = (v: string) => !v.trim() || /^@[\w.-]{1,60}$/.test(v.trim()) || okWeb(v);
+/** A social account: its page's address, or its name ("@shop", or "shop" with no dot), as the store reads it (StorefrontTheme resolveLink) */
+export const okSocial = (v: string) => !v.trim() || /^@[\w.-]{1,60}$/.test(v.trim()) || /^[\w-]{1,60}$/.test(v.trim()) || okWeb(v);
 export const okEmail = (v: string) => !v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 /** A phone or WhatsApp number of the store: empty, or a Jordan mobile or landline (see jordanNumber) */
 export const okPhone = (v: string) => !v.trim() || isJordanNumber(v);
@@ -4540,7 +4541,8 @@ function FooterForm({ lang, draft, update, ask }: { lang: Lang; draft: Draft; up
   const off = (kind: FooterColumn["kind"]) => !colOn(f, colOf(f, kind));
   /* the links column lists the store pages shown in the footer, then his own links: the count says the same */
   const ownLinks = (loadInfoPages() as { published: boolean; footer: boolean }[]).filter((p) => p.published && p.footer).length + (f.tabs ?? []).filter((x) => x.visible && (x.label[lang]?.trim() || x.label[other]?.trim())).length;
-  const socials = Object.values(f.social).filter((v) => v?.trim()).length;
+  /* only the accounts the footer shows (one written wrong is not, and the save stops at it) */
+  const socials = Object.values(f.social).filter((v) => v?.trim() && okSocial(v)).length;
   const contact = [draft.identity.phone && `+962 ${draft.identity.phone}`, f.whatsapp, f.email].find((v) => v?.trim()) || undefined;
   return (
     <>
