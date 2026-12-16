@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type ProductTab, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -2203,6 +2203,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <>
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } }), t.form.title, false, "title", titleLook)}
         <GridProducts lang={lang} s={s} onChange={onChange} />
+        <GridTabs lang={lang} s={s} onChange={onChange} />
         <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => onChange({ ...s, settings: { ...s.settings, ...patch } } as SectionConfig)} />
         <Part lang={lang} label={t.luxe.limit}>
           <Seg value={String(s.settings.limit ?? 0)} cols={3} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={[0, 4, 8, 12, 18, 24].map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
@@ -3512,16 +3513,16 @@ const itemWords = {
 const arCount = (n: number, plural: string, one: string) => `${n} ${n >= 3 && n <= 10 ? plural : one}`;
 const enLimit = (counted: string, things: string): LimitText => ({ counted, full: (n) => `You can add up to ${n} ${things}` });
 const arLimit = (counted: string, plural: string, one: string): LimitText => ({ counted, full: (n) => `يمكنك إضافة ${arCount(n, plural, one)} كحد أقصى` });
-const limitWords: Record<Lang, Record<"messages" | "reviews" | "promises" | "items" | "links" | "pictures" | "backgrounds" | "banners" | "words" | "buttons" | "columns", LimitText>> = {
+const limitWords: Record<Lang, Record<"messages" | "reviews" | "promises" | "items" | "links" | "pictures" | "backgrounds" | "banners" | "words" | "buttons" | "columns" | "tabs", LimitText>> = {
   en: {
     messages: enLimit("Messages", "messages"), reviews: enLimit("Reviews", "reviews"), promises: enLimit("Promises", "promises"), items: enLimit("Items", "items"),
     links: enLimit("Links", "links"), pictures: enLimit("Pictures", "pictures"), backgrounds: enLimit("Backgrounds", "backgrounds"), banners: enLimit("Banners", "banners"),
-    words: enLimit("Words", "words"), buttons: enLimit("Buttons", "buttons"), columns: enLimit("Your columns", "columns of your own"),
+    words: enLimit("Words", "words"), buttons: enLimit("Buttons", "buttons"), columns: enLimit("Your columns", "columns of your own"), tabs: enLimit("More lists", "more lists"),
   },
   ar: {
     messages: arLimit("الرسائل", "رسائل", "رسالةً"), reviews: arLimit("الآراء", "آراء", "رأيًا"), promises: arLimit("الوعود", "وعود", "وعدًا"), items: arLimit("العناصر", "عناصر", "عنصرًا"),
     links: arLimit("الروابط", "روابط", "رابطًا"), pictures: arLimit("الصور", "صور", "صورةً"), backgrounds: arLimit("الخلفيات", "خلفيات", "خلفيةً"), banners: arLimit("البنرات", "بنرات", "بنرًا"),
-    words: arLimit("الكلمات", "كلمات", "كلمةً"), buttons: arLimit("الأزرار", "أزرار", "زرًّا"), columns: arLimit("أعمدتك", "أعمدة خاصة بك", "عمودًا خاصًا بك"),
+    words: arLimit("الكلمات", "كلمات", "كلمةً"), buttons: arLimit("الأزرار", "أزرار", "زرًّا"), columns: arLimit("أعمدتك", "أعمدة خاصة بك", "عمودًا خاصًا بك"), tabs: arLimit("القوائم الإضافية", "قوائم إضافية", "قائمةً إضافية"),
   },
 };
 /* said when pictures were picked past a list's limit: the ones that did not fit were not added */
@@ -3801,6 +3802,54 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
             {limit > 0 && live > limit && <p className="text-xs font-semibold text-amber-700">{t.gridLimitNote(limit, live)}</p>}
           </>
         )}
+      </div>
+    </Part>
+  );
+}
+
+/* «تبويبات» / "Tabs" of a Product grid: the block's own list gets a tab name, and each more list has its name and its products
+   (picked the same way as the block's own, GridProducts) */
+const tabsT = {
+  en: { title: "Tabs (Optional)", hint: "Show more lists in this block, each behind its own tab (like “New” and “Best sellers”). Tabs show when two or more lists have a name; a list with an empty name has no tab.", first: "Tab name of the list above", name: "Tab name", newTab: "New list", add: "Add a list", remove: "Remove this list", products: "Its products" },
+  ar: { title: "تبويبات (اختياري)", hint: "اعرض قوائم أخرى في هذا القسم، لكل قائمة تبويب خاص (مثل «الجديد» و«الأكثر مبيعًا»). تظهر التبويبات عندما يكون لقائمتين أو أكثر اسم؛ القائمة بلا اسم لا تبويب لها.", first: "اسم تبويب القائمة أعلاه", name: "اسم التبويب", newTab: "قائمة جديدة", add: "إضافة قائمة", remove: "حذف هذه القائمة", products: "منتجاتها" },
+} as const;
+function GridTabs({ lang, s, onChange }: { lang: Lang; s: Extract<SectionConfig, { type: "products" }>; onChange: (s: SectionConfig) => void }) {
+  const w = tabsT[lang];
+  const tabs = s.settings.tabs ?? [];
+  const set = (patch: Partial<typeof s.settings>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const edit = (i: number, patch: Partial<ProductTab>) => set({ tabs: tabs.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const first = s.settings.tabName ?? { en: "", ar: "" };
+  return (
+    <Part lang={lang} label={w.title} hint={w.hint}>
+      <div className="space-y-3.5">
+        <Field label={w.first}>
+          <input value={first[lang] ?? ""} onChange={(e) => set({ tabName: { ...first, [lang]: e.target.value } })} maxLength={30} aria-label={w.first} className={`${input} h-10`} />
+          <CharCount value={first[lang] ?? ""} max={30} />
+          <RudeNote lang={lang} text={first[lang]} />
+        </Field>
+        {tabs.length > 0 && (
+          <ItemList>
+            {tabs.map((x, i) => (
+              <ItemCard key={x.key ?? i} lang={lang} name={x.label?.[lang]?.trim() || x.label?.[lang === "ar" ? "en" : "ar"]} empty={w.newTab} onRemove={() => set({ tabs: tabs.filter((_, j) => j !== i) })} removeLabel={w.remove}>
+                <Field label={w.name}>
+                  <input value={x.label?.[lang] ?? ""} onChange={(e) => edit(i, { label: { ...(x.label ?? { en: "", ar: "" }), [lang]: e.target.value } })} maxLength={30} aria-label={w.name} className={`${input} h-10`} />
+                  <CharCount value={x.label?.[lang] ?? ""} max={30} />
+                  <RudeNote lang={lang} text={x.label?.[lang]} />
+                </Field>
+                {/* the same choice as the block's own list: all, by category, or picked */}
+                <GridProducts
+                  lang={lang}
+                  s={{ ...s, settings: { ...s.settings, source: x.source ?? "all", categories: x.categories, productIds: x.productIds } }}
+                  onChange={(n) => {
+                    const ns = (n as typeof s).settings;
+                    edit(i, { source: ns.source, categories: ns.categories, productIds: ns.productIds });
+                  }}
+                />
+              </ItemCard>
+            ))}
+          </ItemList>
+        )}
+        <AddLimited compact count={tabs.length} max={4} label={w.add} words={limitWords[lang].tabs} onAdd={() => set({ tabs: [...tabs, { key: newKey(), label: { en: "", ar: "" }, source: "all" }] })} />
       </div>
     </Part>
   );

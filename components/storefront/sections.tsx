@@ -3150,12 +3150,19 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
      A choice that matches nothing (a category emptied, every picked product deleted) shows all his products:
      this grid is where the store's links lead, so it never goes empty. A search shows its own results in place of the
      home page (SearchResults), so this grid never changes with it. */
-  const cats = (s.categories ?? []).filter((x) => x.trim());
+  /* «تبويبات» / "Tabs": more lists of the same block, each with its own name and products; the visitor switches between them.
+     Only the lists named in the visitor's language become tabs, and only when there are two or more (one alone: no tab row) */
+  const [tabAt, setTabAt] = useState(0);
+  const lists = [{ label: s.tabName, source: s.source, categories: s.categories, productIds: s.productIds }, ...(s.tabs ?? [])];
+  const named = lists.filter((x) => inLang(x.label, ctx.lang).trim());
+  const tabbed = named.length >= 2;
+  const cur = tabbed ? named[Math.min(tabAt, named.length - 1)] : lists[0];
+  const cats = (cur.categories ?? []).filter((x) => x.trim());
   const chosen =
-    s.source === "picked" ? (s.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
-    : s.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x)))
+    cur.source === "picked" ? (cur.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
+    : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x)))
     : null;
-  const narrowed = s.source === "picked" || (s.source === "categories" && cats.length > 0);
+  const narrowed = cur.source === "picked" || (cur.source === "categories" && cats.length > 0);
   const all = chosen?.length ? chosen : ctx.data.products;
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   const items = s.limit ? all.slice(0, s.limit) : all;
@@ -3171,6 +3178,29 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   return (
     <section className={section(ctx.compact)}>
       <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} right={items.length > cols && s.arrange !== "rows" ? railCtl.arrows : null} />
+      {tabbed && (
+        <div role="tablist" className={`-mt-1 mb-5 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${ctx.compact ? "" : "flex-wrap"}`}>
+          {named.map((x, n) => {
+            const on = n === Math.min(tabAt, named.length - 1);
+            return (
+              <button
+                key={n}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setTabAt(n);
+                }}
+                className="min-h-[40px] shrink-0 whitespace-nowrap border-2 px-5 text-sm font-bold transition"
+                style={{ borderRadius: "var(--sf-pill)", borderColor: on ? "var(--sf-primary)" : "color-mix(in srgb, var(--sf-text) 18%, transparent)", background: on ? "var(--sf-primary)" : "transparent", color: on ? "var(--sf-on)" : "var(--sf-text)" }}
+              >
+                <Say>{inLang(x.label, ctx.lang)}</Say>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {note && (
         <p className="mb-4 rounded-xl border-2 border-dashed px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]" style={{ borderColor: "color-mix(in srgb, var(--sf-primary) 35%, transparent)" }}>
           {note}
