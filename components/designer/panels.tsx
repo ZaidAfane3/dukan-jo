@@ -2415,13 +2415,13 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             >
               {/* the words first, each with its name and an example; the icon under them */}
               <Field label={t.form.title}>
-                <input value={p.title[lang]} onChange={(e) => setItem(i, { title: { ...p.title, [lang]: e.target.value } })} placeholder={popT[lang].perkTitlePh} aria-label={t.form.itemTitle} maxLength={40} className={`${input} h-10`} />
-                <CharCount value={p.title[lang] ?? ""} max={40} />
+                <input value={p.title[lang]} onChange={(e) => setItem(i, { title: { ...p.title, [lang]: e.target.value } })} placeholder={popT[lang].perkTitlePh} aria-label={t.form.itemTitle} maxLength={60} className={`${input} h-10`} />
+                <CharCount value={p.title[lang] ?? ""} max={60} />
                 <RudeNote lang={lang} text={p.title[lang]} />
               </Field>
               <Field label={t.form.subtitle}>
-                <input value={p.desc[lang]} onChange={(e) => setItem(i, { desc: { ...p.desc, [lang]: e.target.value } })} placeholder={popT[lang].perkSubPh} aria-label={t.form.subtitle} maxLength={60} className={`${input} h-10`} />
-                <CharCount value={p.desc[lang] ?? ""} max={60} />
+                <textarea value={p.desc[lang]} onChange={(e) => setItem(i, { desc: { ...p.desc, [lang]: e.target.value } })} placeholder={popT[lang].perkSubPh} aria-label={t.form.subtitle} maxLength={160} rows={2} className={`${input} resize-none py-2.5`} />
+                <CharCount value={p.desc[lang] ?? ""} max={160} />
                 <RudeNote lang={lang} text={p.desc[lang]} />
               </Field>
               <Field label={popT[lang].perkIcon}>
