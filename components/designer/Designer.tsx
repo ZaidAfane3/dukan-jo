@@ -1737,7 +1737,7 @@ export function Designer() {
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
                 {TRANSLATE_WORDS[lang].menu}
               </button>
-              <a href={templateMode ? "/store?original=1" : `/store?theme=${originalTheme.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
+              <a href={templateMode ? "/store?original=1" : `/store?theme=${originalTheme.id}`} target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
               {!templateMode && (
                 /* the design the store is built on, as it first came, back in the draft: one step Undo can take back, saved only with Save */
                 <button
@@ -1763,7 +1763,7 @@ export function Designer() {
                 </button>
               )}
               {templateMode && !catalogTheme && (
-                <a href="/store?starter=1" target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
+                <a href="/store?starter=1" target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
               )}
               {themeName === null ? (
                 <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = null; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>

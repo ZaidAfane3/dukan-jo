@@ -43,7 +43,7 @@ export const themeWords = {
       title: "My themes",
       /* the page head's big title; its last words are in the purple script style */
       head: ["Your ", "saved themes"],
-      sub: "The themes you bought. Use one to make it your store design.",
+      sub: "Your free, bought and saved designs. Use one to make it your store design.",
       emptyTitle: "Want more designs?",
       emptyBody: "Besides the free designs above, the theme store has more designs for your store.",
       visit: "Visit the theme store",
@@ -142,7 +142,7 @@ export const themeWords = {
     mine: {
       title: "ثيماتي",
       head: ["ثيماتك ", "المحفوظة"],
-      sub: "الثيمات التي اشتريتها. استخدم أحدها ليصبح تصميم متجرك.",
+      sub: "تصاميمك المجانية والمشتراة والمحفوظة. استخدم أحدها ليصبح تصميم متجرك.",
       emptyTitle: "تريد تصاميم أكثر؟",
       emptyBody: "إلى جانب التصاميم المجانية أعلاه، في متجر الثيمات تصاميم أخرى لمتجرك.",
       visit: "زيارة متجر الثيمات",
