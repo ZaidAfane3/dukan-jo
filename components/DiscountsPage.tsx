@@ -317,14 +317,15 @@ function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
   if (d.type !== "bxgy" && d.min === "amt" && !(num(d.minAmt) > 0)) e.minAmt = w.errAmount;
   if (d.type !== "bxgy" && d.min === "qty" && !(num(d.minQty) >= 1)) e.minQty = w.errQty;
   if (d.limOn && !(num(d.lim) >= 1)) e.lim = w.errCount;
-  if (d.endOn && (!d.end || d.end < d.start || (d.end === d.start && d.endT <= d.startT))) e.end = w.errEnd;
+  if (d.endOn && !d.end) e.end = w.errEndPick;
+  else if (d.endOn && (d.end < d.start || (d.end === d.start && d.endT <= d.startT))) e.end = w.errEnd;
   return e;
 }
 
 /* ---------------- the summary's details («التفاصيل») ---------------- */
 
-/* a number as the mock-up writes it (en-US, at most 2 decimals) */
-const fmt = (v: string | number) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+/* a number as the mock-up writes it (en-US), to the fils (at most 3 decimals: the store charges 1.234, never "1.23") */
+const fmt = (v: string | number) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 3 });
 const dayText = (iso: string, lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${iso}T00:00:00`));
 
 /* the lines under «التفاصيل», in the mock-up's order (details()); a list row shows the 2nd and 3rd */
@@ -652,7 +653,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                     <small className={`block text-[11.5px] ${tone.muted}`}>{c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByDukkan}`}</small>
                   </span>
                   <span>
-                    <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${PILL[st]}`}>{w.status[st]}</span>
+                    <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${PILL[st]}`}>{st === "exp" && c.limit > 0 && c.used >= c.limit && couponDates(c) !== "ended" ? w.usedUp : w.status[st]}</span>
                   </span>
                   <span dir="ltr" className="text-start text-[13px] font-semibold">
                     {c.used}
@@ -865,13 +866,19 @@ function Check({ on, onChange, label, hint, children }: { on: boolean; onChange:
 /* an amount in JOD, the unit box before the field (left to right, as the mock-up) */
 function Money({ k, unit, ph = "0.00", max = 9 }: { k: "buyAmt" | "getVal" | "cap" | "minAmt" | "value"; unit?: string; ph?: string; max?: number }) {
   const { d, set, err, w } = useForm();
+  /* more than 3 decimals typed or pasted: 3 are kept (the fils) and he is told, never cut silently */
+  const [cut, setCut] = useState(false);
   return (
     <>
       <div dir="ltr" className="flex items-center">
         <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 border-control bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? w.cur}</span>
-        <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => set(k, typedMoney(e.target.value, 3))} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
+        <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => {
+            setCut((latin(e.target.value).replace(/[^\d.]/g, "").split(".")[1] ?? "").length > 3);
+            set(k, typedMoney(e.target.value, 3));
+          }} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
       </div>
       <Err k={k} />
+      {cut && !err[k] && <Hint>{w.filsOnly}</Hint>}
     </>
   );
 }
