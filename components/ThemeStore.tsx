@@ -25,7 +25,7 @@ export const priceText = (n: number, lang: "en" | "ar", free: string) => {
   return lang === "ar" ? `${num} د.أ` : `JOD ${num}`;
 };
 
-/* The theme checkout's ways to pay, each with its two-tone icon (a card, CliQ's paper plane); only the ones Dukkan's staff
+/* The theme checkout's ways to pay, each with its two-tone icon (a card, CliQ's paper plane); only the ones Bastah's staff
    have on in Diwan (platform settings) are offered */
 const methods: { key: ThemePay; icon: KLName }[] = [
   { key: "card", icon: "card" },
@@ -45,7 +45,7 @@ export function ThemeStore() {
   const [serverPriced, setServerPriced] = useState(false);
   const listed = buying ? findTheme(buying.id) ?? buying : null;
   const buyingNow = listed && buying ? (serverPriced ? { ...listed, price: buying.price } : listed) : null;
-  /* the list Dukkan's staff run from Diwan (what is in the store, its order and prices), and the free designs */
+  /* the list Bastah's staff run from Diwan (what is in the store, its order and prices), and the free designs */
   useCatalog();
   usePublicSettings();
 
@@ -98,7 +98,7 @@ export function ThemeStore() {
                 initial={reduced ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: i * 0.08, ease: EASE }}
-                className={`grid scroll-mt-24 gap-[26px] rounded-[28px] border bg-card p-3.5 transition-[box-shadow,border-color] duration-[400ms] hover:shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] ${focus === t.id ? "border-brand shadow-[0_0_0_1px_rgba(230,119,38,.35)]" : line}`}
+                className={`grid scroll-mt-24 gap-[26px] rounded-[28px] border bg-card p-3.5 transition-[box-shadow,border-color] duration-[400ms] hover:shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] ${focus === t.id ? "border-primary shadow-[0_0_0_1px_rgb(var(--primary)/.35)]" : line}`}
               >
                 {/* the picture: the page's top standing still, sliding down on hover; pressing it opens the preview */}
                 <ThemePreview theme={t} height="auto" still onOpen={() => setPreviewing(t)} label={w.store.preview} className="min-h-[260px] sm:min-h-[320px] lg:min-h-[460px]" />
@@ -141,7 +141,7 @@ export function ThemeStore() {
                   <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-[22px]">
                     {owned ? (
                       <>
-                        <span className="inline-flex items-center gap-[7px] rounded-full bg-[#e3f2ea] px-4 py-2.5 text-[13px] font-semibold text-[#1f7a4d]">
+                        <span className="inline-flex items-center gap-[7px] rounded-full bg-dk-good-tint px-4 py-2.5 text-[13px] font-semibold text-dk-good">
                           <TwoTone name="check" size={20} />
                           {free ? w.store.freeOwned : w.store.owned}
                         </span>
@@ -164,7 +164,7 @@ export function ThemeStore() {
         </div>
 
         {/* between two thin lines across the page */}
-        <p className="mt-[30px] flex items-center gap-3.5 text-[13px] text-muted before:h-px before:flex-1 before:bg-[#ebe4da] before:content-[''] after:h-px after:flex-1 after:bg-[#ebe4da] after:content-['']">{w.store.more}</p>
+        <p className="mt-[30px] flex items-center gap-3.5 text-[13px] text-muted before:h-px before:flex-1 before:bg-dk-line before:content-[''] after:h-px after:flex-1 after:bg-dk-line after:content-['']">{w.store.more}</p>
       </main>
 
       {previewing && <PreviewWindow theme={previewing} onClose={() => setPreviewing(null)} />}
@@ -222,7 +222,7 @@ function SidePanel({ children, onClose, label }: { children: React.ReactNode; on
     <>
       <motion.div
         aria-hidden
-        className="fixed inset-0 z-[70] bg-[rgba(27,18,12,.4)] backdrop-blur-[2px]"
+        className="fixed inset-0 z-[70] bg-[rgb(var(--dark)/.4)] backdrop-blur-[2px]"
         onMouseDown={onClose}
         initial={reduced ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -279,7 +279,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
 
   return (
     <SidePanel onClose={close} label={w.checkout.title}>
-      <header className="flex items-center gap-2.5 border-b border-[#ebe4da] px-[22px] py-[18px]">
+      <header className="flex items-center gap-2.5 border-b border-dk-line px-[22px] py-[18px]">
         <TwoTone name="palette" size={22} />
         <div className="min-w-0">
           <b className="block text-[17px] font-bold leading-snug">{w.checkout.title}</b>
@@ -296,8 +296,8 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
             <div className="px-2 pb-2.5 pt-9 text-center">
               {/* the tick circle pops in and its tick draws itself */}
               <motion.span className="mx-auto mb-[18px] grid h-12 w-12 place-items-center" initial={reduced ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.6, ease: SPRING }}>
-                <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="#1B120C" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d={KL.check[0]} fill="#FBD9BF" stroke="none" />
+                <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d={KL.check[0]} fill="var(--icon-tint)" stroke="none" />
                   <path d={KL.check[0]} />
                   <motion.path d={KL.check[1]} initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.5, delay: 0.35, ease: EASE }} />
                 </svg>
@@ -308,7 +308,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
               </p>
             </div>
           </div>
-          <footer className="flex gap-2 border-t border-[#ebe4da] px-[22px] py-3.5">
+          <footer className="flex gap-2 border-t border-dk-line px-[22px] py-3.5">
             <Link href="/themes/mine" className={`${btnInk} h-12 flex-1 text-sm`}>{w.store.goMine}</Link>
             <button type="button" onClick={onClose} className={`${btnGhost} h-12 flex-1 text-sm`}>{w.checkout.close}</button>
           </footer>
@@ -317,7 +317,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
         <>
           <div className="flex-1 overflow-auto px-[22px] py-5">
             {/* the theme being bought: its picture, its name and its line */}
-            <div className="flex items-center gap-3.5 rounded-[18px] border border-[#ebe4da] p-2.5">
+            <div className="flex items-center gap-3.5 rounded-[18px] border border-dk-line p-2.5">
               <ThemePreview theme={theme} height={92} still className="!w-[92px] shrink-0 !rounded-[14px]" />
               <div className="min-w-0">
                 <b className="block text-base font-bold">{theme.name[lang]}</b>
@@ -333,10 +333,10 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
                 {!offered.length && <p role="alert" className="text-sm text-[#c0362c]">{w.checkout.noMethod}</p>}
                 <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-labelledby="theme-pay-label">
                   {offered.map((m) => (
-                    <button key={m.key} type="button" role="radio" aria-checked={method === m.key} disabled={step === "paying"} onClick={() => setMethod(m.key)} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m.key ? "border-[#1B120C] shadow-[0_0_0_1px_#1B120C]" : "border-[#ebe4da]"}`}>
+                    <button key={m.key} type="button" role="radio" aria-checked={method === m.key} disabled={step === "paying"} onClick={() => setMethod(m.key)} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m.key ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
                       <TwoTone name={m.icon} size={22} />
                       {w.checkout.methods[m.key]}
-                      <span aria-hidden className={`ms-auto h-[18px] w-[18px] shrink-0 rounded-full transition-[border] duration-300 ${method === m.key ? "border-[6px] border-[#1B120C]" : "border-2 border-[#ebe4da]"}`} />
+                      <span aria-hidden className={`ms-auto h-[18px] w-[18px] shrink-0 rounded-full transition-[border] duration-300 ${method === m.key ? "border-[6px] border-dk-ink" : "border-2 border-control"}`} />
                     </button>
                   ))}
                 </div>
@@ -346,13 +346,13 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
             )}
             {refused && <p role="alert" className="mt-3 text-sm text-[#c0362c]">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : w.checkout.failed}</p>}
 
-            <div className="mt-[22px] flex items-center justify-between border-t border-dashed border-[#ebe4da] pt-4">
+            <div className="mt-[22px] flex items-center justify-between border-t border-dashed border-dk-line pt-4">
               <span className="text-[13px] text-muted">{w.checkout.total}</span>
               <b dir="ltr" className="text-lg font-bold">{priceText(theme.price, lang, w.store.free)}</b>
             </div>
             {!free && <p className="mt-3 text-xs text-muted">{w.checkout.note}</p>}
           </div>
-          <footer className="flex gap-2 border-t border-[#ebe4da] px-[22px] py-3.5">
+          <footer className="flex gap-2 border-t border-dk-line px-[22px] py-3.5">
             <button type="button" onClick={pay} disabled={step === "paying" || (!method && !free)} className={`${btnInk} h-12 flex-1 text-sm disabled:!pointer-events-auto disabled:cursor-wait`}>
               {step === "paying" ? (
                 <>

@@ -317,12 +317,12 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, child
           {/* The name tag of a selected element sits over the store's header, so the first element's tag is not hidden under it */}
           <div ref={frame} className="absolute start-0 top-0 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 [&_[data-sf]>div>span:last-child]:z-30" style={{ width: BASE, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
             {children}
-            {/* what the open settings change: the same teal outline and name tag as a selected block */}
+            {/* what the open settings change: the same purple outline and name tag as a selected block */}
             {mark && (
               <>
-                <span aria-hidden data-spot-mark className="pointer-events-none absolute z-40 rounded-[10px] ring-2 ring-brand transition-[top,left,width,height] duration-200" style={{ top: mark.top, left: mark.left, width: mark.width, height: mark.height }} />
+                <span aria-hidden data-spot-mark className="pointer-events-none absolute z-40 rounded-[10px] ring-2 ring-primary transition-[top,left,width,height] duration-200" style={{ top: mark.top, left: mark.left, width: mark.width, height: mark.height }} />
                 {mark.label && (
-                  <span aria-hidden dir={lang === "ar" ? "rtl" : "ltr"} className="pointer-events-none absolute z-40 max-w-[60%] -translate-y-1/2 truncate rounded-md bg-brand px-2.5 py-1 text-[11px] font-bold text-white shadow" style={{ /* at the very top of the page the tag would cover what it names: it sits on the outline's lower edge instead */ top: mark.top >= 14 ? mark.top : mark.top + mark.height, /* at the reading start of the outline, unless that would push it off the page's edge */ ...((lang === "ar" ? mark.left + mark.width > 240 : mark.left > BASE - 240) ? { right: BASE - mark.left - mark.width + 8 } : { left: mark.left + 8 }) }}>
+                  <span aria-hidden dir={lang === "ar" ? "rtl" : "ltr"} className="pointer-events-none absolute z-40 max-w-[60%] -translate-y-1/2 truncate rounded-md bg-ink px-2.5 py-1 text-[11px] font-bold text-onink shadow" style={{ /* at the very top of the page the tag would cover what it names: it sits on the outline's lower edge instead */ top: mark.top >= 14 ? mark.top : mark.top + mark.height, /* at the reading start of the outline, unless that would push it off the page's edge */ ...((lang === "ar" ? mark.left + mark.width > 240 : mark.left > BASE - 240) ? { right: BASE - mark.left - mark.width + 8 } : { left: mark.left + 8 }) }}>
                     {mark.label}
                   </span>
                 )}

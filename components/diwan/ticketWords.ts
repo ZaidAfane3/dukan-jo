@@ -6,7 +6,7 @@ export type TStatus = "new" | "open" | "waiting_merchant" | "waiting_dukkan" | "
 export type TPriority = "low" | "normal" | "high" | "urgent";
 export type TKind = "support" | "bug" | "idea";
 
-/* The colours follow the redesign mock-up's pills (html:139-142, 1323): «جديدة» pale orange, every «بانتظار…» pale
+/* The colours follow the redesign mock-up's pills (html:139-142, 1323): «جديدة» Lavender wash, every «بانتظار…» pale
    yellow, done pale green, closed grey. «مفتوحة» (not in the mock-up) is pale blue so it never reads as new. */
 export const STATUS: Record<TStatus, { en: string; ar: string; tone: Tone }> = {
   new: { en: "New", ar: "جديدة", tone: "primary" },

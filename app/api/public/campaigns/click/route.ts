@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 
 /* A store's campaign button whose clicks are counted (server/campaigns.ts, "Opened and clicked"):
    GET /api/public/campaigns/click?t=<signed link> counts that reader once as having pressed it (and opened it), then
-   sends them on (302) to the campaign's own button link. It only ever sends to a page on Dukkan's site (the button link
+   sends them on (302) to the campaign's own button link. It only ever sends to a page on Bastah's site (the button link
    was checked to be a page of the merchant's store when it was saved, and is checked again here); a link that isn't real
-   goes to Dukkan's home page. */
+   goes to Bastah's home page. */
 const home = `https://${SITE_HOST}/`;
 const onSite = (u: string | null): string | null => {
   if (!u) return null;

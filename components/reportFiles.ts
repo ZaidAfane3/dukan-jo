@@ -247,7 +247,7 @@ export function downloadCsv(t: Table, fileName: string) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
-/* the page's own font (Readex Pro, kept by the site), so the printed report looks like Dukkan: its @font-face rules */
+/* the page's own font (Readex Pro, kept by the site), so the printed report looks like Bastah: its @font-face rules */
 function pageFonts(): { faces: string; family: string } {
   const family = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
   const names = family.split(",").map((x) => x.trim().replace(/^["']|["']$/g, ""));
@@ -273,12 +273,15 @@ export function reportPage(t: Table, section: string, lang: "ar" | "en"): string
   const [head, ...body] = t.rows;
   const name = t.meta[0][1];
   const store = t.meta[1][1];
+  /* the print page is its own document, so it can't read app/globals.css: the purple palette is written out as hex
+     (Dark text, Lavender wash + Purple text eyebrow, Muted text, Silver head row over a Lavender line, Line dividers,
+     Neutral stripes) */
   return `<!DOCTYPE html><html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${faces}
-@page{size:A4;margin:16mm}body{font-family:${family};color:#1b120c;margin:0}h1{font-size:24px;margin:6px 0 4px}
-.eb{display:inline-block;background:#fdebdc;color:#8f4512;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600}
-.m{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 24px;margin:14px 0 20px;font-size:12.5px;color:#6e5f52}.m b{color:#1b120c}
-table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:start;font-weight:600;background:#f2ece3;padding:9px 10px;border-bottom:2px solid #e67726}
-td{padding:8px 10px;border-bottom:1px solid #e8dfd3}tr:nth-child(even) td{background:#f8f5ef}.f{margin-top:18px;font-size:11px;color:#6e5f52}
+@page{size:A4;margin:16mm}body{font-family:${family};color:#1F0433;margin:0}h1{font-size:24px;margin:6px 0 4px}
+.eb{display:inline-block;background:#F3ECFF;color:#6D33D6;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600}
+.m{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 24px;margin:14px 0 20px;font-size:12.5px;color:#6A5C78}.m b{color:#1F0433}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:start;font-weight:600;background:#E8E4EB;padding:9px 10px;border-bottom:2px solid #AE72FF}
+td{padding:8px 10px;border-bottom:1px solid #D9D2DF}tr:nth-child(even) td{background:#F5F4F6}.f{margin-top:18px;font-size:11px;color:#6A5C78}
 </style></head><body><span class="eb">${esc(section)}</span><h1>${esc(name)}</h1><div class="m">${t.meta
     .slice(1)
     .map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`)

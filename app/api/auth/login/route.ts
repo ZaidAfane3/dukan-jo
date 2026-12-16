@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
    account); "slow-down" (too many tries from this address, or too many wrong ones on this email or mobile from this
    address: wait 15 minutes; or 50 wrong ones on the account from everywhere together in 15 minutes: no password is
    checked for 5 minutes, except from an address the account signed in from before, so nobody can keep the owner out
-   where he usually signs in: server/auth.ts signInTries. Before that they only make each try wait longer); "suspended" (Dukkan suspended the store: no sign-in until it is back; with the reason staff wrote and since
+   where he usually signs in: server/auth.ts signInTries. Before that they only make each try wait longer); "suspended" (Bastah suspended the store: no sign-in until it is back; with the reason staff wrote and since
    when, told only after the right password); "code" (the account has 2-step sign-in on: a code went to its email, or by
    WhatsApp to the phone it chose (server/twoStep.ts; its email when WhatsApp fails), and the session waits for it, given to /api/auth/totp within
    15 minutes). */

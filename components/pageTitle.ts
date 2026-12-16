@@ -6,7 +6,7 @@ import { useEffect } from "react";
 
    Each page's file (app/<page>/page.tsx) sends a fixed title with the page (Next's `metadata`, in Arabic: the language
    every page is first drawn in). Next can put that <title> in the page after the page has already set its own (the
-   metadata streams in, or is drawn again on a move inside the app), and the tab then kept the fixed one: "Dukkan |
+   metadata streams in, or is drawn again on a move inside the app), and the tab then kept the fixed one: "Bastah |
    Create account" on an Arabic page. So the page's title is set when the page opens and whenever its language changes,
    and put back whenever something else replaces it while the page is open.
 

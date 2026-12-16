@@ -4,7 +4,7 @@ import { staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/** The marketplace as it is: developers (with how many items each sent), every item with its step, and for each of Dukkan's
+/** The marketplace as it is: developers (with how many items each sent), every item with its step, and for each of Bastah's
     own themes how many stores use it now, how many bought it and what it brought in */
 export const GET = staffRoute("marketplace", async () => {
   const pool = await db();

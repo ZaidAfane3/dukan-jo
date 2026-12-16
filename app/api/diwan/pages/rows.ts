@@ -2,7 +2,7 @@ import type { QueryResultRow } from "pg";
 import { AUDIENCE_REACH, PAGE_SINCE } from "@/server/announce";
 import { db } from "@/server/db";
 
-/* One of Dukkan's pages as Diwan's list shows it, for the list (route.ts) and for the answer to a save (route.ts,
+/* One of Bastah's pages as Diwan's list shows it, for the list (route.ts) and for the answer to a save (route.ts,
    [id]/route.ts), so the row a save answers with is the row the list will show. */
 
 /** The list's query, for the pages `where` picks (none: all of them); the caller adds its order and limit */

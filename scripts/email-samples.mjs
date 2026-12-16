@@ -1,13 +1,13 @@
-/* The owner's preview of every email Dukkan sends (owner, 2026-12-14: "make sample emails, with a nice design").
+/* The owner's preview of every email Bastah sends (owner, 2026-12-14: "make sample emails, with a nice design").
    Run:  node scripts/email-samples.mjs [output folder]
    Default folder: Downloads/Dukkan-QA/email-samples in the user's home. It writes there:
-   - index.html: every email, grouped by who gets it (merchants, their customers, Dukkan's team in Diwan), in Arabic or
+   - index.html: every email, grouped by who gets it (merchants, their customers, Bastah's team in Diwan), in Arabic or
      English, each drawn at a computer's width and at a phone's width side by side, with its sender, subject and its
      plain-text copy;
    - emails/<name>.<lang>.html: each email on its own, to open in a browser;
-   - dukkan-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark, and
+   - bastah-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark, and
      sample-*.jpg: the sample products' pictures, so the preview shows them without the live site (a real email loads
-     them from Dukkan's own address, server/emailLayout.ts EMAIL_BRAND_URL).
+     them from Bastah's own address, server/emailLayout.ts EMAIL_BRAND_URL).
 
    The emails are drawn by the very code that sends them: server/emailLayout.ts (the look) and server/emailWords.ts (the
    words), loaded here with jiti (it comes with Tailwind), so the preview can never drift from what is sent. Only the
@@ -95,7 +95,7 @@ const orderNotice = (step) => (l) => {
 
 const MERCHANTS = "To merchants";
 const CUSTOMERS = "To a store's customers";
-const STAFF = "To Dukkan's team (Diwan)";
+const STAFF = "To Bastah's team (Diwan)";
 
 /* [group, name, when it is sent, build(lang), note?] */
 const EMAILS = [
@@ -105,10 +105,10 @@ const EMAILS = [
   [MERCHANTS, "2-step settings code", "A merchant changes 2-step sign-in in Settings.", coded((l) => W.codeEmail("twostep", l, S.minutes))],
   [MERCHANTS, "Approve an email change", "A merchant asks to change his email: sent to the current address first.", coded((l) => W.codeEmail("change-old", l, S.minutes, S.masked))],
   [MERCHANTS, "Confirm the new email", "Then sent to the new address.", coded((l) => W.codeEmail("change", l, S.minutes))],
-  [MERCHANTS, "Close account code", "A merchant asks Dukkan to close his account in Settings.", coded((l) => W.codeEmail("close", l, S.minutes))],
+  [MERCHANTS, "Close account code", "A merchant asks Bastah to close his account in Settings.", coded((l) => W.codeEmail("close", l, S.minutes))],
   [MERCHANTS, "Email was changed", "Sent to the old address once the change is done.", plain((l) => W.emailChangedEmail(l, S.masked))],
   [MERCHANTS, "Password reset code", "A merchant forgot his password.", coded((l) => W.resetCodeEmail(l))],
-  [MERCHANTS, "2-step turned off by Dukkan", "Dukkan's team turned off a merchant's 2-step sign-in.", notice((l) => W.twoStepOffEmail(l))],
+  [MERCHANTS, "2-step turned off by Bastah", "Bastah's team turned off a merchant's 2-step sign-in.", notice((l) => W.twoStepOffEmail(l))],
   [MERCHANTS, "2-step turned off by the merchant", "The merchant turned off 2-step sign-in himself.", notice((l) => W.twoStepOffEmail(l, true))],
   /* ---- the store ---- */
   [MERCHANTS, "New order", "A customer orders (if New orders by email is on).", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cash", fulfil: "delivery", order: sampleOrder(l) }))],
@@ -116,19 +116,19 @@ const EMAILS = [
   [MERCHANTS, "A product ran out", "An order took the last piece (if Out of stock by email is on).", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [] }))],
   [MERCHANTS, "A product is running low", "An order brought a product down to its warning number.", notice((l) => W.stockAlertEmail(l, { out: [], low: [{ id: 8, name: S.products[l][1], left: 3 }] }))],
   [MERCHANTS, "Several products low or out", "One order changed several products at once.", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [{ id: 8, name: S.products[l][1], left: 3 }, { id: 9, name: S.products[l][2], left: 1 }] }))],
-  [MERCHANTS, "Delivery failed", "Dukkan Ship could not deliver an order.", notice((l) => W.shipFailedEmail(l, { number: S.order, note: tr("لم يرد الزبون على الهاتف بعد ثلاث محاولات", "The customer didn't answer the phone after three tries")(l) }))],
-  [MERCHANTS, "Support replied", "Dukkan's support answered a ticket.", notice((l) => W.ticketRepliedEmail(l, { number: 318, subject: tr("مشكلة في رفع صور المنتجات", "Trouble uploading product photos")(l) }))],
-  [MERCHANTS, "Document approved", "Dukkan approved a document the merchant sent.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: true }))],
-  [MERCHANTS, "Document not accepted", "Dukkan did not accept a document.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: false, note: tr("الصورة غير واضحة، أرسل صورة أوضح.", "The photo is blurry; please send a clearer one.")(l) }))],
-  [MERCHANTS, "Commission payment confirmed", "Dukkan confirmed the commission the merchant paid.", notice((l) => W.commissionConfirmedEmail(l, { amount: "12.75" }))],
-  [MERCHANTS, "Commission payment not confirmed", "Dukkan could not confirm it.", notice((l) => W.commissionRejectedEmail(l, { reason: tr("لم نجد تحويلًا بهذا الرقم المرجعي في حسابنا", "We couldn't find a transfer with this reference in our account")(l) }))],
-  [MERCHANTS, "Store suspended", "Dukkan suspended the store.", notice((l) => W.shopSuspendedEmail(l, { reason: tr("طلبات متكررة لم تُسلَّم للزبائن", "Repeated orders not delivered to customers")(l) }))],
-  [MERCHANTS, "Store reopened", "Dukkan opened the store again.", notice((l) => W.shopReactivatedEmail(l))],
+  [MERCHANTS, "Delivery failed", "Bastah Ship could not deliver an order.", notice((l) => W.shipFailedEmail(l, { number: S.order, note: tr("لم يرد الزبون على الهاتف بعد ثلاث محاولات", "The customer didn't answer the phone after three tries")(l) }))],
+  [MERCHANTS, "Support replied", "Bastah's support answered a ticket.", notice((l) => W.ticketRepliedEmail(l, { number: 318, subject: tr("مشكلة في رفع صور المنتجات", "Trouble uploading product photos")(l) }))],
+  [MERCHANTS, "Document approved", "Bastah approved a document the merchant sent.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: true }))],
+  [MERCHANTS, "Document not accepted", "Bastah did not accept a document.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: false, note: tr("الصورة غير واضحة، أرسل صورة أوضح.", "The photo is blurry; please send a clearer one.")(l) }))],
+  [MERCHANTS, "Commission payment confirmed", "Bastah confirmed the commission the merchant paid.", notice((l) => W.commissionConfirmedEmail(l, { amount: "12.75" }))],
+  [MERCHANTS, "Commission payment not confirmed", "Bastah could not confirm it.", notice((l) => W.commissionRejectedEmail(l, { reason: tr("لم نجد تحويلًا بهذا الرقم المرجعي في حسابنا", "We couldn't find a transfer with this reference in our account")(l) }))],
+  [MERCHANTS, "Store suspended", "Bastah suspended the store.", notice((l) => W.shopSuspendedEmail(l, { reason: tr("طلبات متكررة لم تُسلَّم للزبائن", "Repeated orders not delivered to customers")(l) }))],
+  [MERCHANTS, "Store reopened", "Bastah opened the store again.", notice((l) => W.shopReactivatedEmail(l))],
   /* server/merchantCampaigns.ts emailOf: the words are the team's, written in Diwan */
   [
     MERCHANTS,
-    "Dukkan's campaign to merchants",
-    "Dukkan's team sends a campaign from Diwan (the words below are only an example of theirs).",
+    "Bastah's campaign to merchants",
+    "Bastah's team sends a campaign from Diwan (the words below are only an example of theirs).",
     (l) => {
       const foot = W.dukkanCampaignFoot(l);
       return {
@@ -140,13 +140,13 @@ const EMAILS = [
           "Gift orders rise in the coming weeks.\nAdd clear photos of your products, set up a discount coupon for your customers, and check your stock before it runs out.",
         )(l),
         button: { label: tr("افتح لوحة التحكم", "Open your dashboard")(l), url: site("/dashboard") },
-        foot: { lang: l, text: foot.text, link: { label: foot.link, url: site("/unsubscribe/dukkan?t=sample") } },
+        foot: { lang: l, text: foot.text, link: { label: foot.link, url: site("/unsubscribe/bastah?t=sample") } },
         help: "dashboard",
       };
     },
   ],
-  [MERCHANTS, "Objection answered", "Dukkan answered the merchant's objection to the commission.", notice((l) => W.objectionAnsweredEmail(l, { case: 27, result: "partly", orders: 3, back: "4.2" })), "Not sent yet: the merchant sees it in the bell only."],
-  [MERCHANTS, "Announcement from Dukkan", "Dukkan's team posts an announcement in Diwan.", notice((l) => W.announcementEmail(l, { title: tr("صفحات متجرك صارت أسرع", "Your store's pages are faster")(l), body: tr("حسّنا طريقة تحميل الصور، فصارت صفحات المتاجر تفتح أسرع على الهاتف.\nلا تحتاج إلى فعل شيء.", "We improved how pictures load, so store pages open faster on phones.\nYou don't need to do anything.")(l) })), "Not sent yet: the merchant sees it in the bell only."],
+  [MERCHANTS, "Objection answered", "Bastah answered the merchant's objection to the commission.", notice((l) => W.objectionAnsweredEmail(l, { case: 27, result: "partly", orders: 3, back: "4.2" })), "Not sent yet: the merchant sees it in the bell only."],
+  [MERCHANTS, "Announcement from Bastah", "Bastah's team posts an announcement in Diwan.", notice((l) => W.announcementEmail(l, { title: tr("صفحات متجرك صارت أسرع", "Your store's pages are faster")(l), body: tr("حسّنا طريقة تحميل الصور، فصارت صفحات المتاجر تفتح أسرع على الهاتف.\nلا تحتاج إلى فعل شيء.", "We improved how pictures load, so store pages open faster on phones.\nYou don't need to do anything.")(l) })), "Not sent yet: the merchant sees it in the bell only."],
 
   /* ---- a store's customers ---- */
   [CUSTOMERS, "Order confirmed", "The merchant confirms the order (the merchant can change these words).", orderNotice("confirmed")],
@@ -163,14 +163,15 @@ const EMAILS = [
       return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, sender: S.store[l], contact: site(`/${S.slug}`), button: { label: w.button, url: site("/invoice?t=sample") }, foot: { lang: l, text: w.foot } };
     },
   ],
-  /* server/storeCarts.ts sendReminder */
+  /* server/storeCarts.ts sendAutoReminder (the store's automatic reminders, with its products shown) */
   [
     CUSTOMERS,
     "Cart reminder",
-    "The merchant reminds a customer of the cart he left (at most 3 per cart).",
+    "The store's automatic reminder of the cart a customer left (at most 3 per cart), with the cart's products.",
     (l) => {
-      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`) });
-      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
+      const items = sampleOrder(l).items.slice(0, 2);
+      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`), items, max: 3 });
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, details: w.details, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
     },
   ],
   /* server/storeSignups.ts emailsOf */
@@ -224,7 +225,7 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 fs.mkdirSync(path.join(OUT, "emails"), { recursive: true });
-for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("dukkan-email-") && f.endsWith(".png")))
+for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("bastah-email-") && f.endsWith(".png")))
   fs.copyFileSync(path.join(ROOT, "public/brand", f), path.join(OUT, f));
 /* the sample products' pictures, next to index.html like the brand pictures */
 for (const p of SAMPLE_PICTURES) fs.copyFileSync(path.join(ROOT, "public", p), path.join(OUT, `sample-${path.basename(p)}`));
@@ -239,7 +240,7 @@ const data = EMAILS.map(([group, name, when, build, note]) => {
     const html = L.htmlOf(e);
     /* the preview's pictures: the copies next to index.html (a real email loads them from the live site) */
     fs.writeFileSync(path.join(OUT, "emails", `${id}.${l}.html`), local(html, "../"));
-    langs[l] = { from: e.sender || (l === "ar" ? "دكان" : "Dukkan"), subject: e.subject, html: local(html, ""), text: L.textOf(e) };
+    langs[l] = { from: e.sender || (l === "ar" ? "بسطة" : "Bastah"), subject: e.subject, html: local(html, ""), text: L.textOf(e) };
   }
   return { group, id, name, when, note: note || "", ...langs };
 });
@@ -247,12 +248,12 @@ const data = EMAILS.map(([group, name, when, build, note]) => {
 const groups = [...new Set(data.map((d) => d.group))];
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dukkan emails: samples</title>
+<title>Bastah emails: samples</title>
 <style>
-:root{--bg:#F8F5EF;--ink:#1B120C;--muted:#6B5D52;--line:#E3D9CC;--orange:#E67726;--pale:#FBD9BF;--card:#fff}
+:root{--bg:#F5F4F6;--ink:#1F0433;--muted:#6A5C78;--line:#D9D2DF;--lavender:#AE72FF;--purple:#6D33D6;--pale:#DCC6FF;--card:#fff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif}
-header{position:sticky;top:0;z-index:2;background:rgba(248,245,239,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:2;background:rgba(245,244,246,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .bar{max-width:1180px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .bar img{width:32px;height:32px;border-radius:8px}
 .bar h1{font-size:18px;margin:0;font-weight:800}
@@ -266,11 +267,11 @@ main{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
 .toc h3{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .toc ol{margin:0;padding-left:20px}
 .toc a{color:var(--ink);text-decoration:none}
-.toc a:hover{color:var(--orange)}
-h2.group{font-size:22px;margin:44px 0 16px;padding-bottom:8px;border-bottom:2px solid var(--orange)}
+.toc a:hover{color:var(--purple)}
+h2.group{font-size:22px;margin:44px 0 16px;padding-bottom:8px;border-bottom:2px solid var(--lavender)}
 section.mail{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 22px 22px;margin:0 0 22px}
 .head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.num{font-weight:800;color:var(--orange)}
+.num{font-weight:800;color:var(--purple)}
 .head h3{margin:0;font-size:18px}
 .tag{font-size:12px;font-weight:700;background:var(--pale);color:var(--ink);border-radius:999px;padding:2px 10px}
 .when{color:var(--muted);margin:2px 0 12px}
@@ -289,12 +290,12 @@ summary{cursor:pointer;color:var(--muted);font-size:14px}
 pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;font:13px/1.6 Consolas,monospace;max-width:1080px}
 </style></head>
 <body data-view="both">
-<header><div class="bar"><img src="dukkan-email-logo.png" alt=""><h1>Dukkan emails: samples</h1><span class="sp"></span>
+<header><div class="bar"><img src="bastah-email-logo.png" alt=""><h1>Bastah emails: samples</h1><span class="sp"></span>
 <div class="seg" id="lang"><button data-v="ar">العربية</button><button data-v="en">English</button></div>
 <div class="seg" id="view"><button data-v="both">Computer + phone</button><button data-v="desk">Computer</button><button data-v="phone">Phone</button></div>
 </div></header>
 <main>
-<p class="intro">Every email Dukkan sends, drawn by the same code that sends them (server/emailLayout.ts and server/emailWords.ts). Sample store: «${esc(S.store.ar)}» / "${esc(S.store.en)}". Each email is shown at a computer's width and a phone's width; the language buttons above switch every email. Made ${new Date().toISOString().slice(0, 10)}: run <code>node scripts/email-samples.mjs</code> again after a change.</p>
+<p class="intro">Every email Bastah sends, drawn by the same code that sends them (server/emailLayout.ts and server/emailWords.ts). Sample store: «${esc(S.store.ar)}» / "${esc(S.store.en)}". Each email is shown at a computer's width and a phone's width; the language buttons above switch every email. Made ${new Date().toISOString().slice(0, 10)}: run <code>node scripts/email-samples.mjs</code> again after a change.</p>
 <nav class="toc">${groups
   .map(
     (g) =>

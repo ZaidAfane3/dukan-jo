@@ -20,7 +20,8 @@ export const dynamic = "force-dynamic";
    orders took (components/serverSync.ts).
    &view=board or &view=archive (with any of the lists above but ?all=1 and ?number=): only the orders on the board, or
    only those in the archive (components/orderArchive.ts); `total` and `counts` count only those. The newest page also
-   carries `archive`: the store's archive setting (Diwan's switch, the time he chose or Diwan's default). Every order
+   carries `archive`: the store's archive setting (Diwan's switch, the time he chose or Diwan's default), and with
+   view=board `archived`: how many store orders are in the archive. Every order
    carries `archived` (when it went to the archive) when it is there. */
 /* the most orders ?all=1 gives (100 pages of ORDERS_PAGE) */
 const ALL_MAX = 10_000;
@@ -44,10 +45,14 @@ export const GET = merchantRoute(async (req, me) => {
   }
   const before = sp.get("before");
   const page = await listStoreOrders(me.id, before, undefined, view);
+  /* the board's newest page also says how many orders are in the archive, so a store whose orders are all archived
+     still sees its Orders page (the archive's chip and its box) instead of "No orders yet" */
+  const archived = !before && view === "board" ? Object.values(await storeOrderCounts(me.id, undefined, "archive")).reduce((s, n) => s + n, 0) : null;
   return answer({
     result: "ok",
     ...page,
     ...(before ? {} : { counts: await storeOrderCounts(me.id, undefined, view), archive: await storeArchive(me.id) }),
+    ...(archived !== null ? { archived } : {}),
     rev: await onlineRev(await db(), me.id),
   });
 });

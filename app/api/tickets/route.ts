@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 /* the support categories in content.ts (support.categories): 0 Orders ... 5 Other */
 const CATEGORIES = 6;
 
-/** My tickets, newest first: status in merchant terms, last activity, and whether Dukkan replied since I last looked */
+/** My tickets, newest first: status in merchant terms, last activity, and whether Bastah replied since I last looked */
 export const GET = merchantRoute(async (_req, me) => {
   const { rows } = await (await db()).query(
     `SELECT t.number, t.kind, t.category, t.subject, t.status, t.created_at, t.updated_at,

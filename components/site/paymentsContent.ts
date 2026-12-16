@@ -8,8 +8,8 @@ import { bi, type Bi } from "./words";
 export const PAYMENTS_META = {
   title: bi("Payments", "المدفوعات"),
   description: bi(
-    "Accept Visa, Apple Pay, CliQ and cash on delivery in your Dukkan store. Activate payments within a day, with payouts after the customer’s return period ends, or after one day.",
-    "اقبل الدفع بفيزا وابل باي وكليك والدفع عند الاستلام في متجرك على دكان. فعّل المدفوعات خلال يوم واحد، وتصلك المبالغ بعد انتهاء فترة الإرجاع لدى الزبون أو بعد يوم واحد.",
+    "Accept Visa, Apple Pay, CliQ and cash on delivery in your Bastah store. Activate payments within a day, with payouts after the customer’s return period ends, or after one day.",
+    "اقبل الدفع بفيزا وابل باي وكليك والدفع عند الاستلام في متجرك على بسطة. فعّل المدفوعات خلال يوم واحد، وتصلك المبالغ بعد انتهاء فترة الإرجاع لدى الزبون أو بعد يوم واحد.",
   ),
 };
 
@@ -20,7 +20,7 @@ export const PAYMENTS = {
   eyebrow: bi("Payments", "المدفوعات"),
   title: { before: bi("Familiar payment methods your customers already", "طرق دفع مألوفة"), highlight: bi("trust", "يثق"), after: bi(".", "بها عملاؤك.") },
   lead: bi("Cards, wallets and local payment methods, in one store. Activate payments within a day.", "بطاقات ومحافظ إلكترونية ووسائل دفع محلية، في متجر واحد. فعّل المدفوعات خلال يوم واحد."),
-  shotAlt: bi("Order management in Dukkan", "إدارة الطلبات في دكان"),
+  shotAlt: bi("Order management in Bastah", "إدارة الطلبات في بسطة"),
   checkout: {
     eyebrow: bi("At checkout", "عند الدفع"),
     title: bi("Every way your customer likes to pay.", "كل طريقة دفع يعرفها عميلك."),
@@ -59,9 +59,9 @@ export const PAYMENTS = {
       bi("A payments report inside your store reports.", "تقرير مدفوعات ضمن تقارير متجرك."),
     ],
   } satisfies Row,
-  /* «مدفوعات دكان»: the mock-up's report picture and its amounts */
+  /* «مدفوعات بسطة»: the mock-up's report picture and its amounts */
   report: {
-    label: bi("Dukkan payments", "مدفوعات دكان"),
+    label: bi("Bastah payments", "مدفوعات بسطة"),
     sub: bi("Total this week", "المجموع هذا الأسبوع"),
     currency: bi("JOD", "د.أ"),
     names: { visa: bi("Visa", "فيزا"), ap: bi("Apple Pay", "ابل باي"), cliq: bi("CliQ", "كليك"), cod: bi("Cash on delivery", "الدفع عند الاستلام") },
@@ -86,7 +86,7 @@ export const PAYMENTS = {
       a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
     },
     {
-      q: bi("How much does it cost to create a store on Dukkan?", "كم تكلفة إنشاء متجر على دكان؟"),
+      q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
       a: bi(
         "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
         "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",

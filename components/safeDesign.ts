@@ -10,6 +10,8 @@
 
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartStyles, defaultConfig, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
+import { NAV_MENU_LINKS_MAX } from "./storefront/config";
+import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
 
@@ -111,6 +113,14 @@ export function safeDesignLink(v: unknown): string | undefined {
   const t = (cleanWords(v.replace(/[\t\n\r]/g, ""), 500) ?? "").trim();
   if (!t) return "";
   if (/^page:\d{1,12}$/.test(t)) return t;
+  /* a category of the store ("cat:Women", storefront/categoryLinks.ts): its name as he wrote it, quotes too ("Women's":
+     category names keep them, safe.ts cleanCategory), as the store matches it against its categories. It is only ever
+     text React escapes or an address built with URLSearchParams, never raw HTML or CSS; < > (which no category name
+     has) still make it "" */
+  if (/^cat:/i.test(t)) {
+    const name = t.slice(4).trim().slice(0, CATEGORY_LINK_MAX);
+    return name && !/[<>]/.test(name) ? categoryLink(name) : "";
+  }
   if (/^[\w-]{1,60}$/.test(t)) return t;
   if (/^(?:mailto|tel|sms|whatsapp):[^\s<>"'`]+$/i.test(t)) return t;
   if (/^[^\s@:/]+@[^\s@:/]+\.[^\s@:/]+$/.test(t)) return t;
@@ -327,6 +337,20 @@ export function sanitizeSections(v: unknown): SectionConfig[] | undefined {
   return out;
 }
 
+/** A header link's dropdown (config.ts NavMenu): all the categories, or up to NAV_MENU_LINKS_MAX links he picked. None
+    (or of no known kind): the link is a plain one, as every link was before dropdowns. */
+const navMenu: Spec = (v) => {
+  if (!isObj(v)) return undefined;
+  const kind = oneOf("categories", "links")(v.kind, 0);
+  if (!kind) return undefined;
+  const links = list((x, i) => {
+    if (!isObj(x)) return undefined;
+    const t = obj({ id, label: bi(40), link })(x, i) as Obj;
+    return { id: t.id ?? `m${i}`, label: t.label ?? E(), link: t.link ?? "" };
+  }, NAV_MENU_LINKS_MAX)(v.links, 0);
+  return { kind, ...(typeof v.pictures === "boolean" ? { pictures: v.pictures } : {}), ...(typeof v.counts === "boolean" ? { counts: v.counts } : {}), ...(links !== undefined ? { links } : {}) };
+};
+
 type Top = { [K in keyof Required<StorefrontConfig>]: Spec };
 const top: Top = {
   drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200) }), 8), custom: list(tab, 30) }),
@@ -337,7 +361,7 @@ const top: Top = {
   }),
   nav: obj({
     style: oneOf("button", "links", "pill"),
-    links: list((v) => (isObj(v) ? { en: cleanWords(v.en, 120) ?? "", ar: cleanWords(v.ar, 120) ?? "", ...(link(v.to, 0) !== undefined ? { to: link(v.to, 0) } : {}), ...(color(v.color, 0) !== undefined ? { color: color(v.color, 0) } : {}) } : undefined), 20),
+    links: list((v) => (isObj(v) ? { en: cleanWords(v.en, 120) ?? "", ar: cleanWords(v.ar, 120) ?? "", ...(link(v.to, 0) !== undefined ? { to: link(v.to, 0) } : {}), ...(color(v.color, 0) !== undefined ? { color: color(v.color, 0) } : {}), ...(navMenu(v.menu, 0) !== undefined ? { menu: navMenu(v.menu, 0) } : {}) } : undefined), 20),
     activeColor: color, cartColor: color, place: oneOf("below", "start"), cartLook: oneOf("icon", "text"), searchLook: oneOf("bar", "icon"), searchSize: oneOf("small", "medium", "large"), searchPlace: oneOf("middle", "cart"), cartTotal: bool, showSaved: bool,
   }),
   texture: obj({ pattern: (v) => (v === true ? "stars" : v === false ? "none" : oneOf("none", "stars", "dots", "lines", "diamonds", "waves")(v, 0)), watermark: bi(80), area: oneOf("all", "below", "top"), strength: oneOf("light", "medium", "strong"), fade: bool }),
@@ -350,7 +374,7 @@ const top: Top = {
   pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
   announcement: obj({
     show: bool, motion: oneOf("fade", "ticker"), seconds, speed: oneOf("slow", "normal", "fast"),
-    messages: list(obj({ text: messageText, link, color, textColor: color }, () => ({ text: E(), link: "", color: "#e67726", textColor: "" })), ANNOUNCE_MESSAGES_MAX),
+    messages: list(obj({ text: messageText, link, color, textColor: color }, () => ({ text: E(), link: "", color: "#1f0433", textColor: "" })), ANNOUNCE_MESSAGES_MAX),
     /* a bar saved by an older version had one message with its own link and color (see mergeAnnouncement) */
     text: messageText, link, color,
   }),
@@ -391,7 +415,7 @@ export function sanitizeDesign(v: unknown): Partial<StorefrontConfig> {
 /** The store's own pages (InfoPages): each with a number id, its words and its sections checked. Entries that are not pages go.
     The full-page editor (since 13 Dec 2026) adds, all optional, so a page saved before reads as it did:
     - rich: the formatted text per language (cleanRich below); `content` keeps the same text without formatting
-    - legal: which of Dukkan's policies it is (returns, terms, privacy), for one made from an empty policy row
+    - legal: which of Bastah's policies it is (returns, terms, privacy), for one made from an empty policy row
     - auto: «استخدم السياسة التلقائية»: the policy's text follows Diwan's template (platformSettings.ts pagesForShow)
     - pol: a policy of his own (listed under «السياسات», not «الصفحات») */
 export function sanitizePages(v: unknown): unknown[] | undefined {

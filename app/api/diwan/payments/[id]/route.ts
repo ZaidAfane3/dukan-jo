@@ -17,8 +17,8 @@ export const dynamic = "force-dynamic";
      the payment as it is now, and saves nothing). Needs the staff member's own password with it (server/staffConfirm.ts
      passwordAgain) and a reason (5 characters or more). The values before are kept in the activity-log line
      ("shop.payment_edit"), written in the same step as the change. The store's totals are counted from the payments
-     themselves, so they follow at once. The merchant is not told (a correction of Dukkan's own record).
-     purpose: "commission" when it pays Dukkan's commission (only those lower what the store owes on its Wallet,
+     themselves, so they follow at once. The merchant is not told (a correction of Bastah's own record).
+     purpose: "commission" when it pays Bastah's commission (only those lower what the store owes on its Wallet,
      server/commission.ts), "" for anything else, so a payment marked with the box left unticked can be put right here.
    Answers: "ok" { payment }, "invalid", "reason-needed", "same" (nothing changed), "changed" (409), "not-found",
    "password" (403), "slow-down" (429). */

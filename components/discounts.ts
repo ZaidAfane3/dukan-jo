@@ -9,7 +9,7 @@
    as one automatic free delivery discount (legacyFreeDelivery) until the merchant edits it on the Discounts page.
 
    How a cart's discounts are chosen (priceDiscounts):
-   - each discount must be on, inside its dates and hours (Jordan time), not used up, allowed by Dukkan (the Diwan
+   - each discount must be on, inside its dates and hours (Jordan time), not used up, allowed by Bastah (the Diwan
      switches, discountAllowed), for this customer (new or returning, once per customer) and met by the cart (its
      minimum, its products);
    - the code the customer typed is always taken when it can be; then the automatic ones, the one saving the most first,
@@ -43,7 +43,7 @@ export function combOf(c: Coupon): NonNullable<Coupon["comb"]> {
 /** Every Diwan switch on: what a store gets while the setting was never saved */
 export const ALL_FEATURES: DiscountFeatures = Object.fromEntries(DISCOUNT_FEATURES.map((k) => [k, true])) as DiscountFeatures;
 
-/** Whether Dukkan's switches (Diwan > Platform settings > Discounts) allow this discount: its kind and every option it
+/** Whether Bastah's switches (Diwan > Platform settings > Discounts) allow this discount: its kind and every option it
     uses must be on. Combining is not checked here: with it off, discounts just never combine. */
 export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
   const t = discountType(c);
@@ -147,7 +147,7 @@ function cityKey(city: string | undefined): string {
 }
 
 /* Is the discount running now: switched on, inside its dates and hours (a next-order code: inside its days too), not
-   used up, allowed by Dukkan */
+   used up, allowed by Bastah */
 function running(c: Coupon, f: DiscountFeatures, today: string, now: string): CouponRefusal | null {
   if (!c.active) return "off";
   const when = couponDates(c, today, now);

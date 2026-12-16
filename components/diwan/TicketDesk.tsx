@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ShopOnly, useUrlParam } from "./shopBits";
-import { Accent, Badge, Bone, Btn, field, Loaded, LoadMore, PageHead, useFmt, useMore, useT, chip } from "./ui";
+import { Accent, Badge, Btn, Busy, Empty, field, Loaded, LoadMore, PageHead, useFmt, useMore, useT, chip } from "./ui";
 import { PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER } from "./ticketWords";
 import type { TicketRow } from "./TicketBits";
 import { TicketChat } from "./TicketChat";
+import { ChatPaneSkeleton, TicketListSkeleton } from "./skeletons";
 import { FilterBar } from "./Filters";
 import { oneOf, shaped, typedText, useListScroll, useListState } from "./useListState";
 
@@ -57,6 +58,10 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
     { key: "", label: t("All", "الكل") },
   ];
   const label = "mb-1 block text-xs font-medium text-muted";
+  /* no ticket at all (the counts are every status's, for the same filters and search): not "none match", so the tabs,
+     search and filters hide and the page is only the empty state, until there is one (owner, 16 Dec 2026) */
+  const nothingAtAll =
+    !fixed && !!s.data && Object.values(s.data.counts).every((n) => !n) && !filters.q && !q.trim() && !filters.priority && !filters.assignee;
 
   /* the chosen ticket: the address's, else the first in the list (the mock-up opens on the first one) */
   const asked = fixed ?? sp?.get("t") ?? "";
@@ -82,6 +87,10 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
 
       <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shop || s.data.rows[0].owner : null} onClear={() => setShop("")} />
 
+      {nothingAtAll ? (
+        <Empty title={t("No tickets yet.", "لا تذاكر بعد.")} />
+      ) : (
+      <>
       {/* the status tabs at the start of the row, the search and filters at its end (FilterBar) */}
       <FilterBar
         tabs={
@@ -141,7 +150,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
       {/* the split box (css html:323): the list beside the conversation; one column under 1100px wide (html:423) */}
       <div className="grid min-h-[560px] overflow-hidden rounded-[18px] border border-dk-line bg-white min-[1100px]:h-[max(560px,min(760px,calc(100dvh-300px)))] min-[1100px]:grid-cols-[320px_minmax(0,1fr)]">
         <div className="diwan-scroll min-h-0 overflow-y-auto border-dk-line max-[1099px]:max-h-[340px] max-[1099px]:border-b min-[1100px]:border-e" aria-label={t("Tickets", "التذاكر")}>
-          <Loaded s={s} skeleton={<ListSkeleton />}>
+          <Loaded s={s} skeleton={<TicketListSkeleton />}>
             {(d) =>
               d.rows.length ? (
                 <>
@@ -153,7 +162,9 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
                   </div>
                 </>
               ) : (
-                <p className="px-4 py-10 text-center text-[13px] text-dk-muted">{t("No tickets match.", "لا توجد تذاكر مطابقة.")}</p>
+                <div className="p-3">
+                  <Empty title={t("No tickets match.", "لا توجد تذاكر مطابقة.")} compact />
+                </div>
               )
             }
           </Loaded>
@@ -161,17 +172,22 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
         <div className="flex min-h-0 min-w-0 flex-col">
           {picked ? (
             <TicketChat area="tickets" number={picked} embedded />
+          ) : s.data ? (
+            <p className="m-auto px-6 py-16 text-center text-[13px] text-dk-muted">{t("Choose a ticket to read it here.", "اختر تذكرة لتقرأها هنا.")}</p>
           ) : (
-            s.data && <p className="m-auto px-6 py-16 text-center text-[13px] text-dk-muted">{t("Choose a ticket to read it here.", "اختر تذكرة لتقرأها هنا.")}</p>
+            /* while the list loads, the conversation's place in grey too (the first ticket opens here once it has) */
+            !s.error && <Busy className="flex min-h-0 flex-1 flex-col"><ChatPaneSkeleton /></Busy>
           )}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }
 
 /* one ticket in the list (html:1323): the store in bold with the time since its last activity, the subject, the status
-   pill and the number; the chosen one on the pale orange. Urgent and high priority add their pill (an app extra). The
+   pill and the number; the chosen one on the Lavender wash. Urgent and high priority add their pill (an app extra). The
    link replaces the address (the same page, a new ?t=) and keeps the window where it is. */
 function Row({ r, on, href }: { r: TicketRow; on: boolean; href: string }) {
   const t = useT();
@@ -197,35 +213,5 @@ function Row({ r, on, href }: { r: TicketRow; on: boolean; href: string }) {
         <span dir="ltr" className="text-[11px] text-dk-muted">#{r.number}</span>
       </div>
     </Link>
-  );
-}
-
-/* the list while it loads: the same rows, in grey */
-function ListSkeleton() {
-  return (
-    <div aria-hidden>
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="space-y-2 border-b border-dk-line px-4 py-3.5">
-          <div className="flex justify-between">
-            <Bone className="h-3.5 w-28" />
-            <Bone className="h-3 w-12" />
-          </div>
-          <Bone className="h-3.5 w-44" />
-          <Bone className="h-4 w-20" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The whole split box while the route loads (the tickets' loading.tsx): the list's rows beside an empty conversation */
-export function DeskSkeleton() {
-  return (
-    <div className="grid min-h-[560px] overflow-hidden rounded-[18px] border border-dk-line bg-white min-[1100px]:grid-cols-[320px_minmax(0,1fr)]">
-      <div className="border-dk-line max-[1099px]:border-b min-[1100px]:border-e">
-        <ListSkeleton />
-      </div>
-      <div aria-hidden className="bg-dk-soft" />
-    </div>
   );
 }

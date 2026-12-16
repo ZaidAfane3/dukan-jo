@@ -10,7 +10,7 @@
    Adapted from beui's Stateful Button (https://beui.dev/components/motion/button/stateful, source
    https://github.com/starc007/ui-components components/motion/button/stateful.tsx), MIT License,
    Copyright (c) 2026 Saurabh Chauhan: licenses/beui-LICENSE.txt. Same motion as the original (springs, timings, blur,
-   letter cascade); changed for Dukkan: framer-motion instead of motion/react, the three icons drawn here (no icon
+   letter cascade); changed for Bastah: framer-motion instead of motion/react, the three icons drawn here (no icon
    library) plus the "Check connection" state, the words in Arabic and English, the button keeps each page's own classes (colours, size, corners), and
    Arabic is never cut into letters (see `units`). */
 
@@ -102,11 +102,11 @@ const Cross = () => (
 );
 
 /* No connection: a Wi-Fi fan with only its smallest band left, struck through. Drawn the dashboard's two-tone way
-   (components/dash/Icon.tsx: the outline at 1.5 over one pale-orange shape, --icon-tint #FBD9BF), the outline in the
-   button's text colour like the other icons: espresso on a light button, white on a dark one. */
+   (components/dash/Icon.tsx: the outline at 1.5 over one pale shape, --icon-tint, Lavender tint), the outline in the
+   button's text colour like the other icons: Dark on a light button, white on a dark one. */
 const NoSignal = () => (
   <svg {...svg} strokeWidth={1.5}>
-    <path d="M12 20 8.5 16.43a5 5 0 0 1 7 0Z" fill="var(--icon-tint, #fbd9bf)" stroke="none" />
+    <path d="M12 20 8.5 16.43a5 5 0 0 1 7 0Z" fill="var(--icon-tint)" stroke="none" />
     <path d="M8.5 16.43a5 5 0 0 1 7 0" />
     <path d="M5 12.86a10 10 0 0 1 5.17-2.69" />
     <path d="M19 12.86a10 10 0 0 0-2-1.52" />

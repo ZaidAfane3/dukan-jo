@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Invoices } from "@/components/Invoices";
 
 export const metadata: Metadata = {
-  title: "دكان | تخصيص الفاتورة",
+  title: "بسطة | تخصيص الفاتورة",
   description: "Choose how your invoices look.",
 };
 

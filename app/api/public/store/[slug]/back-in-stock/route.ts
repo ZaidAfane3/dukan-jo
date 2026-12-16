@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
    { email, lang, product, size? }, without a session. server/storeSignups.ts checks the store is open (like an order)
    and that the product (or that size) is really sold out, and keeps the email, sealed, once per product and size, for
    the store's merchant, who sees only how many wait. Nothing is sent to the email until he says the product is back
-   (POST /api/store-signups/back-in-stock): then Dukkan emails it once.
+   (POST /api/store-signups/back-in-stock): then Bastah emails it once.
 
-   Limits: the same as the newsletter (app/api/public/store/[slug]/newsletter): Dukkan's own pages only, a small body, a
+   Limits: the same as the newsletter (app/api/public/store/[slug]/newsletter): Bastah's own pages only, a small body, a
    few per visitor and a ceiling per store from every visitor together.
    Answers: 200 "ok" (also for an email already on the list: the answer never tells), 400 "invalid", 404 "none",
    409 "closed" / "in-stock" (it can be bought now), 403 "forbidden", 413 "too-big", 429 "slow-down". */

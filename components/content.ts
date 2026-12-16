@@ -11,8 +11,8 @@ export type Lang = "en" | "ar";
  */
 export const dateLocale = (lang: Lang) => (lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB-u-ca-gregory");
 
-/** The brand is "Dukkan" in English and "دكان" in Arabic. */
-export const brandName = (lang: Lang) => (lang === "ar" ? "دكان" : "Dukkan");
+/** The brand is "Bastah" in English and "بسطة" in Arabic. */
+export const brandName = (lang: Lang) => (lang === "ar" ? "بسطة" : "Bastah");
 
 /** One card on a report page. The kind decides how it is drawn. */
 export type ReportWidget = {
@@ -59,6 +59,8 @@ export type Content = {
     loginIdPh: string;
     forgot: string;
     or: string;
+    google: string;
+    googleSoon: string;
     guest: string;
     errTaken: string;
     errPhoneTaken: string;
@@ -88,8 +90,8 @@ export type Content = {
         heading: [string, string];
         today: string;
         currency: string;
-        newOrder: string;
-        orders: { n: string; amount: number; method: string; icon: "cliq" | "applepay" | "visa" | "cash" }[];
+        /* the sample amounts that drop into the till, in the order of the drawing: CliQ, Apple Pay, card, cash */
+        orders: { amount: number }[];
         caption: string;
       };
       ship: {
@@ -185,14 +187,14 @@ export type Content = {
       phoneInvalid: string;
       proofLabel: string;
       proofHint: string;
-      /* what counts as proof, said by example next to the field: the papers Dukkan's team approve in Diwan (Documents) */
+      /* what counts as proof, said by example next to the field: the papers Bastah's team approve in Diwan (Documents) */
       proofExample: string;
       /* his own courier can't be saved without a proof sent (owner decision 2026-12-04), nor while one is still on its way */
       errProof: string;
       errProofWait: string;
       /* the setup's task list: step 5 was saved with his own courier and no proof (a store from before the proof was asked) */
       proofMissing: string;
-      /* his own shipping waits for Dukkan's team to approve a proof (the Delivery page says the same) */
+      /* his own shipping waits for Bastah's team to approve a proof (the Delivery page says the same) */
       deliveryWaits: string;
       proofAdd: string;
       proofLimit: string;
@@ -205,7 +207,7 @@ export type Content = {
       proofFull: string;
       /* a 429 from the documents route: too many files sent in a short time */
       proofSlow: string;
-      /* a 503 "storage-full": Dukkan has no room for new files for now */
+      /* a 503 "storage-full": Bastah has no room for new files for now */
       proofBusy: string;
       proofWaiting: string;
       proofApproved: string;
@@ -221,7 +223,7 @@ export type Content = {
       pickupHint: string;
       modes: { title: string; desc: string }[];
       seenName: string;
-      /* Dukkan Ship's price, its line under the price, pickup cities and points are platform settings (Diwan, dukkan_ship):
+      /* Bastah Ship's price, its line under the price, pickup cities and points are platform settings (Diwan, dukkan_ship):
          components/platformPublic.ts shipWords gives them in the page's language */
       perOrder: string;
       cityLabel: string;
@@ -232,7 +234,7 @@ export type Content = {
       addressPh: string;
       previewSeen: string;
       errCity: string;
-      /* the saved pickup city is no longer one Dukkan Ship serves (Diwan took it off the list): {city} is its name */
+      /* the saved pickup city is no longer one Bastah Ship serves (Diwan took it off the list): {city} is its name */
       cityGone: string;
       errName: string;
       errAddress: string;
@@ -243,11 +245,9 @@ export type Content = {
       hint: string;
       prefix: string;
       ph: string;
-      examples: string;
       invalid: string;
       errEmpty: string;
       previewHint: string;
-      suggest: string;
       fallback: string;
     };
   };
@@ -280,7 +280,6 @@ export type Content = {
     welcomeNoName: string;
     welcomeSub: string;
     /** the setup card: its pill, its title ({name}: the store's name, drawn in the script font) and «{done}/{total}» */
-    setupEyebrow: string;
     setupTitle: string;
     setupProgress: string;
     setupCta: string;
@@ -307,9 +306,6 @@ export type Content = {
     goalLabel: string;
     goalSave: string;
     goalChange: string;
-    goalColor: string;
-    goalColorHint: string;
-    goalColorBad: string;
     lastHourTitle: string;
     empty: string;
     emptyVisits: string;
@@ -368,7 +364,7 @@ export type Content = {
     /* «ذكّر الكل» / "Remind all" sent a reminder to {n} carts (components/AbandonedCarts.tsx): the counted form the
        number takes, 1, 2, 3 to 10, 11 and up (components/notifications.ts remindAllText) */
     remindAllSent: { one: string; two: string; few: string; many: string };
-    /* what Dukkan's side sends to the bell (server/notify.ts); {name} parts come from the notification, {note} and
+    /* what Bastah's side sends to the bell (server/notify.ts); {name} parts come from the notification, {note} and
        {reason} already start with `sep` when there is one */
     server: {
       ticketReplied: string; ticketSolved: string; ticketClosed: string;
@@ -381,14 +377,14 @@ export type Content = {
          (NOTIF-007); a card or CliQ one waits for the customer to pay the merchant */
       orderPlaced: string;
       orderHow: { cash: string; pickup: string; card: string; cliq: string };
-      /* Dukkan Ship delivered one of his orders, or could not ({note}: why, with its separator) */
+      /* Bastah Ship delivered one of his orders, or could not ({note}: why, with its separator) */
       shipDelivered: string;
       shipFailed: string;
-      /* Dukkan Ship no longer picks up from his pickup city ({city}) */
+      /* Bastah Ship no longer picks up from his pickup city ({city}) */
       shipCityGone: string;
-      /* Dukkan switched off the last way to pay his store had on */
+      /* Bastah switched off the last way to pay his store had on */
       payOff: string;
-      /* Dukkan's team turned his 2-step sign-in off */
+      /* Bastah's team turned his 2-step sign-in off */
       twoStepOff: string;
       /* an order took a product down to his low-stock number ({left} still there), or took its last piece */
       lowStock: string;
@@ -399,7 +395,7 @@ export type Content = {
       /* his Wallet's commission payment: confirmed ({amount}) or not ({reason}: why, with its separator) */
       commissionConfirmed: string;
       commissionRejected: string;
-      /* Dukkan answered his objection to the commission (#{case}): every order accepted, some, or none */
+      /* Bastah answered his objection to the commission (#{case}): every order accepted, some, or none */
       objectionAccepted: string;
       objectionPartly: string;
       objectionRejected: string;
@@ -454,7 +450,7 @@ export type Content = {
     note: string;
     errSubject: string;
     errMessage: string;
-    /* signed in: tickets go to Dukkan and are answered in a conversation */
+    /* signed in: tickets go to Bastah and are answered in a conversation */
     server: {
       note: string;
       cols: string[];
@@ -564,11 +560,13 @@ export const content: Record<Lang, Content> = {
       loginIdPh: "Enter your email or phone number",
       forgot: "Forgot your password?",
       or: "or",
+      google: "Continue with Google",
+      googleSoon: "Signing in with Google is coming soon.",
       guest: "Continue without an account",
       errTaken: "This email is already in use.",
       errPhoneTaken: "This mobile number is already in use.",
-      errServer: "We couldn't reach Dukkan right now. Check your connection and try again.",
-      errServerDown: "Dukkan has a problem on its side right now. Your password was not checked. Please try again later.",
+      errServer: "We couldn't reach Bastah right now. Check your connection and try again.",
+      errServerDown: "Bastah has a problem on its side right now. Your password was not checked. Please try again later.",
       errWrongPassword: "The email, number or password is not right. Try again.",
       errTooMany: "Too many wrong tries. Wait 15 minutes and try again.",
       errSignupMany: "Too many sign-up tries from this connection in the last hour. Wait an hour and try again.",
@@ -584,7 +582,7 @@ export const content: Record<Lang, Content> = {
             { text: "The number your customers can reach you on.", time: "1 min" },
             { text: "Pick the address your customers will visit.", time: "1 min" },
             { text: "A photo, a name and a price.", time: "3 min" },
-            { text: "Dukkan Ship or your own courier.", time: "2 min" },
+            { text: "Bastah Ship or your own courier.", time: "2 min" },
             { text: "Choose a theme and make it yours.", time: "3 min" },
           ],
           done: { title: "Your store is ready for its first order", text: "All six steps done. Now it's the customers' turn." },
@@ -595,13 +593,7 @@ export const content: Record<Lang, Content> = {
           heading: ["Customers pay ", "their way"],
           today: "Sales today",
           currency: "JOD",
-          newOrder: "New order",
-          orders: [
-            { n: "1027", amount: 23, method: "CliQ", icon: "cliq" },
-            { n: "1026", amount: 61, method: "Apple Pay", icon: "applepay" },
-            { n: "1025", amount: 37, method: "Card", icon: "visa" },
-            { n: "1024", amount: 20, method: "On delivery", icon: "cash" },
-          ],
+          orders: [{ amount: 23 }, { amount: 61 }, { amount: 37 }, { amount: 20 }],
           caption: "CliQ, cards, Apple Pay and cash on delivery.",
         },
         ship: {
@@ -609,7 +601,7 @@ export const content: Record<Lang, Content> = {
           heading: ["Your orders arrive ", "safely"],
           eta: "Arrives in 25 min",
           delivered: "Delivered",
-          courier: "Dukkan Ship",
+          courier: "Bastah Ship",
           order: "Order #1042 · Amman",
           steps: [
             { label: "Confirmed", time: "10:24 AM" },
@@ -617,7 +609,7 @@ export const content: Record<Lang, Content> = {
             { label: "Shipped", time: "11:02 AM" },
             { label: "Delivered", time: "11:40 AM" },
           ],
-          caption: "Dukkan Ship or your own courier.",
+          caption: "Bastah Ship or your own courier.",
         },
       },
     },
@@ -641,8 +633,8 @@ export const content: Record<Lang, Content> = {
       fromLogo: "Picked from your logo",
       pickColor: "Open color picker",
       hexLabel: "Hex color code",
-      hexHint: "Type any hex code, like #e67726 or 0af, or pick a color.",
-      hexInvalid: "That isn't a valid hex code. Use 3 or 6 characters, like #e67726.",
+      hexHint: "Type any hex code, like #ae72ff or 0af, or pick a color.",
+      hexInvalid: "That isn't a valid hex code. Use 3 or 6 characters, like #ae72ff.",
       nameLabel: "Store name",
       nameHint: "Choose a distinctive name for your brand.",
       namePh: "For example: Olive & Co",
@@ -711,19 +703,19 @@ export const content: Record<Lang, Content> = {
         errProof: "Add at least one proof for this partner to finish this step.",
         errProofWait: "Wait until your files have finished uploading, then save.",
         proofMissing: "Send a proof for your delivery partner to finish this step.",
-        deliveryWaits: "Customers can't choose delivery with your own shipping until the Dukkan team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on in Delivery options.",
+        deliveryWaits: "Customers can't choose delivery with your own shipping until the Bastah team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on in Delivery options.",
         proofAdd: "Upload your documents",
         proofLimit: "Up to 5 files, 5 MB each. PNG, JPG, WebP or PDF. Files that were not accepted don't count, so you can send new ones any time.",
         proofTooBig: "That file is larger than 5 MB.",
         proofType: "Only PNG, JPG, WebP or PDF files are allowed (not HEIC or GIF). Take a screenshot of it, or save it as JPG.",
         proofMax: "You can have up to 5 files waiting or approved. Remove one to add another (files that were not accepted don't count).",
-        serverNote: "Your files are sent to the Dukkan team to check. Only the team can see them.",
+        serverNote: "Your files are sent to the Bastah team to check. Only the team can see them.",
         proofSending: "Uploading…",
         proofFailed: "That file could not be uploaded. Check your connection and try again.",
         proofFull: "Your account has no room for more files. Remove one first.",
         proofSlow: "Too many tries in a short time. Wait a few minutes, then add the file again.",
-        proofBusy: "Dukkan can't take new files right now. Try again later.",
-        proofWaiting: "Waiting for the Dukkan team's review",
+        proofBusy: "Bastah can't take new files right now. Try again later.",
+        proofWaiting: "Waiting for the Bastah team's review",
         proofApproved: "Approved",
         proofApprovedOther: "Approved for another partner. Send a new proof for this one.",
         proofRejected: "Not accepted",
@@ -737,10 +729,10 @@ export const content: Record<Lang, Content> = {
         pickupHint: "Customers who choose pickup pay no shipping fee. You can turn this off at any time.",
         modes: [
           { title: "I have my own delivery", desc: "A courier or delivery company I already work with." },
-          { title: "Use Dukkan Ship", desc: "Our own delivery service. One flat price for every order." },
+          { title: "Use Bastah Ship", desc: "Our own delivery service. One flat price for every order." },
         ],
-        seenName: "Dukkan Ship",
-        /* Dukkan Ship's price, the line under it, its pickup cities and its points are platform settings Dukkan's staff
+        seenName: "Bastah Ship",
+        /* Bastah Ship's price, the line under it, its pickup cities and its points are platform settings Bastah's staff
            change in Diwan (dukkan_ship): components/platformPublic.ts shipWords */
         perOrder: "per order",
         cityLabel: "Pickup city",
@@ -748,9 +740,9 @@ export const content: Record<Lang, Content> = {
         allCities: ["Amman", "Irbid", "Zarqa", "Balqa", "Madaba", "Karak", "Tafilah", "Ma'an", "Aqaba", "Jerash", "Ajloun", "Mafraq", "Salt"],
         addressLabel: "Pickup address",
         addressPh: "Street, building number, landmark",
-        previewSeen: "This is how Dukkan Ship will appear in your account",
+        previewSeen: "This is how Bastah Ship will appear in your account",
         errCity: "Choose a pickup city.",
-        cityGone: "Dukkan Ship no longer picks up from {city}. Choose another pickup city so your orders can be collected.",
+        cityGone: "Bastah Ship no longer picks up from {city}. Choose another pickup city so your orders can be collected.",
         errName: "Enter their name, at least 2 letters.",
         errAddress: "Enter the pickup address: area, street and building.",
       },
@@ -782,11 +774,9 @@ export const content: Record<Lang, Content> = {
         hint: "This is the link your customers use to visit your store.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `Examples: ${STORE_PREFIX}oud-house or ${STORE_PREFIX}amman-perfumes`,
         invalid: "Use 3 to 30 letters (a to z), numbers or hyphens. It can't start or end with a hyphen.",
         errEmpty: "Choose your store link.",
         previewHint: "Your store link appears in the browser tab and when your store is shared",
-        suggest: "Use",
         fallback: "your-store",
       },
     },
@@ -878,7 +868,6 @@ export const content: Record<Lang, Content> = {
       welcome: "Welcome back, {name}",
       welcomeNoName: "Welcome back",
       welcomeSub: "Here is how your store is doing today.",
-      setupEyebrow: "Store setup",
       setupTitle: "Launching {name}",
       setupProgress: "{done}/{total}",
       setupCta: "Start",
@@ -902,9 +891,6 @@ export const content: Record<Lang, Content> = {
       goalLabel: "Monthly sales goal",
       goalSave: "Save goal",
       goalChange: "Change goal",
-      goalColor: "Bar colour",
-      goalColorHint: "Type a hex colour code. Leave it empty for espresso brown.",
-      goalColorBad: "Not a valid code: 3 or 6 characters, like E67726.",
       lastHourTitle: "Visitors in the last hour",
       empty: "No data yet",
       emptyVisits: "You'll see more data here as your store grows.",
@@ -976,7 +962,7 @@ export const content: Record<Lang, Content> = {
         many: "A reminder was sent to {n} carts",
       },
       server: {
-        ticketReplied: "Dukkan replied to your ticket #{number}: {subject}",
+        ticketReplied: "Bastah replied to your ticket #{number}: {subject}",
         ticketSolved: "Your ticket #{number} was marked as solved: {subject}",
         ticketClosed: "Your ticket #{number} was closed: {subject}",
         documentApproved: "Your document “{name}” was approved{note}",
@@ -984,31 +970,31 @@ export const content: Record<Lang, Content> = {
         documentOther: "Your document “{name}”: {status}{note}",
         shopSuspended: "Your store was suspended{reason}",
         shopReactivated: "Your store is open again",
-        paymentReceived: "Dukkan received your payment of {amount} JOD by {method}",
+        paymentReceived: "Bastah received your payment of {amount} JOD by {method}",
         methods: { bank: "bank transfer", cliq: "CliQ", cash: "cash", card: "card" },
-        supportViewed: "Dukkan support opened your store to help you",
+        supportViewed: "Bastah support opened your store to help you",
         orderPlaced: "New order #{number} from {name}: {total} JOD{how}",
         orderHow: { cash: "cash on delivery", pickup: "cash on pickup", card: "awaiting payment by card", cliq: "awaiting payment by CliQ" },
-        shipDelivered: "Dukkan Ship delivered order #{number}",
-        shipFailed: "Dukkan Ship couldn't deliver order #{number}{note}",
-        shipCityGone: "Dukkan Ship no longer picks up from {city}. Choose another pickup city on Delivery options so your orders can be collected.",
-        payOff: "Dukkan switched off a way to pay your store used, so customers can't complete an order now. Turn on another way to pay.",
-        twoStepOff: "Dukkan's team turned off 2-step sign-in on your account. You can turn it on again in Settings. If you did not ask for this, change your password now.",
+        shipDelivered: "Bastah Ship delivered order #{number}",
+        shipFailed: "Bastah Ship couldn't deliver order #{number}{note}",
+        shipCityGone: "Bastah Ship no longer picks up from {city}. Choose another pickup city on Delivery options so your orders can be collected.",
+        payOff: "Bastah switched off a way to pay your store used, so customers can't complete an order now. Turn on another way to pay.",
+        twoStepOff: "Bastah's team turned off 2-step sign-in on your account. You can turn it on again in Settings. If you did not ask for this, change your password now.",
         lowStock: "“{name}” is almost out of stock: {left} left",
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
-        campaignStopped: "Dukkan stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
+        campaignStopped: "Bastah stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
-        commissionConfirmed: "Dukkan confirmed your commission payment of {amount} JOD",
-        commissionRejected: "Dukkan couldn't confirm your commission payment{reason}",
-        objectionAccepted: "Dukkan accepted your objection #{case} to the commission",
-        objectionPartly: "Dukkan partly accepted your objection #{case} to the commission",
-        objectionRejected: "Dukkan turned down your objection #{case} to the commission",
+        commissionConfirmed: "Bastah confirmed your commission payment of {amount} JOD",
+        commissionRejected: "Bastah couldn't confirm your commission payment{reason}",
+        objectionAccepted: "Bastah accepted your objection #{case} to the commission",
+        objectionPartly: "Bastah partly accepted your objection #{case} to the commission",
+        objectionRejected: "Bastah turned down your objection #{case} to the commission",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
-        twoStepOnEmail: "2-step sign-in was turned on for your account in Settings: sign-in codes now go to your email. If this wasn't you, change your password now and contact Dukkan support.",
-        twoStepOnPhone: "2-step sign-in was turned on for your account in Settings: sign-in codes now go on WhatsApp to {to}. If this wasn't you, change your password now and contact Dukkan support.",
+        twoStepOnEmail: "2-step sign-in was turned on for your account in Settings: sign-in codes now go to your email. If this wasn't you, change your password now and contact Bastah support.",
+        twoStepOnPhone: "2-step sign-in was turned on for your account in Settings: sign-in codes now go on WhatsApp to {to}. If this wasn't you, change your password now and contact Bastah support.",
         statusWords: { approved: "approved", rejected: "not accepted", waiting: "waiting" },
         sep: ": ",
-        announcement: "From Dukkan",
+        announcement: "From Bastah",
         dismiss: "Dismiss",
       },
     },
@@ -1048,7 +1034,7 @@ export const content: Record<Lang, Content> = {
       errSubject: "Enter a subject.",
       errMessage: "Describe your problem in at least 10 characters.",
       server: {
-        note: "Dukkan's support team reads every ticket and answers you here.",
+        note: "Bastah's support team reads every ticket and answers you here.",
         cols: ["Ticket", "Category", "Status", "Last activity", "Actions"],
         statuses: { open: "Open", reply: "Waiting for your reply", solved: "Solved", closed: "Closed" },
         newReply: "New reply",
@@ -1061,7 +1047,7 @@ export const content: Record<Lang, Content> = {
         picturesBad: "One of the pictures could not be sent. Remove it and try again.",
         picturesRoom: "You've sent a lot of pictures to support this month. Send this without pictures, or with fewer.",
         you: "You",
-        dukkan: "Dukkan support",
+        dukkan: "Bastah support",
         where: "Where",
         replyLabel: "Your reply",
         replyPh: "Write your reply…",
@@ -1072,7 +1058,7 @@ export const content: Record<Lang, Content> = {
         enlarge: "Open the picture",
         retry: "Try again",
         notFound: "This ticket could not be found.",
-        system: { closedByYou: "You closed this ticket", reopenedByYou: "You reopened this ticket", solved: "Dukkan marked this ticket as solved", closed: "Dukkan closed this ticket" },
+        system: { closedByYou: "You closed this ticket", reopenedByYou: "You reopened this ticket", solved: "Bastah marked this ticket as solved", closed: "Bastah closed this ticket" },
       },
     },
     settings: {
@@ -1154,11 +1140,13 @@ export const content: Record<Lang, Content> = {
       loginIdPh: "أدخل بريدك الإلكتروني أو رقم جوالك",
       forgot: "نسيت كلمة المرور؟",
       or: "أو",
+      google: "المتابعة باستخدام Google",
+      googleSoon: "تسجيل الدخول باستخدام Google قريبًا.",
       guest: "المتابعة بدون حساب",
       errTaken: "هذا البريد مستخدم بالفعل.",
       errPhoneTaken: "رقم الجوال هذا مستخدم بالفعل.",
-      errServer: "تعذّر الاتصال بدكان الآن. تحقّق من اتصالك وحاول مرة أخرى.",
-      errServerDown: "يواجه دكان مشكلة من جهته الآن، ولم تُفحص كلمة المرور. حاول مرة أخرى لاحقًا.",
+      errServer: "تعذّر الاتصال ببسطة الآن. تحقّق من اتصالك وحاول مرة أخرى.",
+      errServerDown: "تواجه بسطة مشكلة من جهتها الآن، ولم تُفحص كلمة المرور. حاول مرة أخرى لاحقًا.",
       errWrongPassword: "البريد أو الرقم أو كلمة المرور غير صحيحة. حاول مرة أخرى.",
       errTooMany: "محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.",
       errSignupMany: "محاولات تسجيل كثيرة من هذا الاتصال خلال الساعة الأخيرة. انتظر ساعة ثم حاول مرة أخرى.",
@@ -1174,7 +1162,7 @@ export const content: Record<Lang, Content> = {
             { text: "الرقم الذي يتواصل معك عليه عملاؤك.", time: "دقيقة" },
             { text: "اختر العنوان الذي يزوره عملاؤك.", time: "دقيقة" },
             { text: "صورة واسم وسعر.", time: "3 دقائق" },
-            { text: "شحن دكان أو شركة التوصيل الخاصة بك.", time: "دقيقتان" },
+            { text: "شحن بسطة أو شركة التوصيل الخاصة بك.", time: "دقيقتان" },
             { text: "اختر ثيمًا واجعله على ذوقك.", time: "3 دقائق" },
           ],
           done: { title: "متجرك جاهز لأول طلب", text: "أنهيت الخطوات الست، والآن دور الزبائن." },
@@ -1185,13 +1173,7 @@ export const content: Record<Lang, Content> = {
           heading: ["عملاؤك يدفعون ", "بطريقتهم"],
           today: "مبيعات اليوم",
           currency: "د.أ",
-          newOrder: "طلب جديد",
-          orders: [
-            { n: "1027", amount: 23, method: "كليك", icon: "cliq" },
-            { n: "1026", amount: 61, method: "Apple Pay", icon: "applepay" },
-            { n: "1025", amount: 37, method: "بطاقة", icon: "visa" },
-            { n: "1024", amount: 20, method: "عند الاستلام", icon: "cash" },
-          ],
+          orders: [{ amount: 23 }, { amount: 61 }, { amount: 37 }, { amount: 20 }],
           caption: "كليك وبطاقات وApple Pay والدفع عند الاستلام.",
         },
         ship: {
@@ -1199,7 +1181,7 @@ export const content: Record<Lang, Content> = {
           heading: ["طلباتك تصل ", "بأمان"],
           eta: "يصل خلال 25 دقيقة",
           delivered: "تم التسليم",
-          courier: "شحن دكان",
+          courier: "شحن بسطة",
           order: "طلب #1042 · عمّان",
           steps: [
             { label: "تم التأكيد", time: "10:24 ص" },
@@ -1207,7 +1189,7 @@ export const content: Record<Lang, Content> = {
             { label: "تم الشحن", time: "11:02 ص" },
             { label: "تم التسليم", time: "11:40 ص" },
           ],
-          caption: "شحن دكان أو شركة التوصيل الخاصة بك.",
+          caption: "شحن بسطة أو شركة التوصيل الخاصة بك.",
         },
       },
     },
@@ -1231,8 +1213,8 @@ export const content: Record<Lang, Content> = {
       fromLogo: "لون مأخوذ من شعارك",
       pickColor: "افتح منتقي الألوان",
       hexLabel: "رمز اللون (Hex)",
-      hexHint: "اكتب أي رمز لون مثل #e67726 أو 0af، أو اختر لونًا.",
-      hexInvalid: "هذا ليس رمز لون صحيحًا. استخدم 3 أو 6 خانات مثل #e67726.",
+      hexHint: "اكتب أي رمز لون مثل #ae72ff أو 0af، أو اختر لونًا.",
+      hexInvalid: "هذا ليس رمز لون صحيحًا. استخدم 3 أو 6 خانات مثل #ae72ff.",
       nameLabel: "اسم المتجر",
       nameHint: "اختر اسمًا مميزًا لعلامتك التجارية.",
       namePh: "مثال: زيتون وشركاه",
@@ -1301,19 +1283,19 @@ export const content: Record<Lang, Content> = {
         errProof: "أضف إثباتًا واحدًا على الأقل لهذه الجهة لإكمال هذه الخطوة.",
         errProofWait: "انتظر حتى ينتهي رفع ملفاتك، ثم احفظ.",
         proofMissing: "أرسل إثباتًا لجهة التوصيل لإكمال هذه الخطوة.",
-        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق دكان على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في خيارات التوصيل.",
+        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق بسطة على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في خيارات التوصيل.",
         proofAdd: "ارفع مستنداتك",
         proofLimit: "حتى 5 ملفات، 5 ميغابايت لكل ملف، بصيغة PNG أو JPG أو WebP أو PDF. الملفات غير المقبولة لا تُحسب، فيمكنك إرسال ملفات جديدة في أي وقت.",
         proofTooBig: "حجم الملف أكبر من 5 ميغابايت.",
         proofType: "يُسمح بملفات PNG وJPG وWebP وPDF فقط (لا HEIC ولا GIF). التقط صورة شاشة له أو احفظه بصيغة JPG.",
         proofMax: "يمكن أن يكون لديك 5 ملفات كحد أقصى بانتظار المراجعة أو مقبولة. احذف ملفًا لتضيف غيره (الملفات غير المقبولة لا تُحسب).",
-        serverNote: "تُرسَل ملفاتك إلى فريق دكان لمراجعتها، ولا يراها أحد غيرهم.",
+        serverNote: "تُرسَل ملفاتك إلى فريق بسطة لمراجعتها، ولا يراها أحد غيرهم.",
         proofSending: "جارٍ الرفع…",
         proofFailed: "تعذّر رفع الملف. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.",
         proofFull: "لا توجد مساحة لملفات أخرى في حسابك. احذف ملفًا أولًا.",
         proofSlow: "محاولات كثيرة في وقت قصير. انتظر بضع دقائق ثم أضف الملف مرة أخرى.",
-        proofBusy: "لا تستطيع دكان استقبال ملفات جديدة الآن. حاول لاحقًا.",
-        proofWaiting: "بانتظار مراجعة فريق دكان",
+        proofBusy: "لا تستطيع بسطة استقبال ملفات جديدة الآن. حاول لاحقًا.",
+        proofWaiting: "بانتظار مراجعة فريق بسطة",
         proofApproved: "مقبول",
         proofApprovedOther: "مقبول لجهة توصيل أخرى. أرسل إثباتًا جديدًا لهذه الجهة.",
         proofRejected: "غير مقبول",
@@ -1327,18 +1309,18 @@ export const content: Record<Lang, Content> = {
         pickupHint: "العميل الذي يختار الاستلام من المتجر لا يدفع رسوم شحن. يمكنك إيقاف هذا الخيار في أي وقت.",
         modes: [
           { title: "لدي طريقة توصيل خاصة", desc: "شركة توصيل أو شخص أتعامل معه بالفعل." },
-          { title: "استخدم شحن دكان", desc: "خدمة التوصيل الخاصة بنا، بسعر ثابت لكل طلب." },
+          { title: "استخدم شحن بسطة", desc: "خدمة التوصيل الخاصة بنا، بسعر ثابت لكل طلب." },
         ],
-        seenName: "شحن دكان",
+        seenName: "شحن بسطة",
         perOrder: "لكل طلب",
         cityLabel: "مدينة الاستلام",
         cityPh: "اختر المدينة",
         allCities: ["عمّان", "إربد", "الزرقاء", "البلقاء", "مأدبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق", "السلط"],
         addressLabel: "عنوان الاستلام",
         addressPh: "الشارع، رقم المبنى، أقرب معلم",
-        previewSeen: "هكذا سيظهر شحن دكان في حسابك",
+        previewSeen: "هكذا سيظهر شحن بسطة في حسابك",
         errCity: "اختر مدينة الاستلام.",
-        cityGone: "لم يعد شحن دكان يستلم الطلبات من {city}. اختر مدينة استلام أخرى ليتمكّن من استلام طلباتك.",
+        cityGone: "لم يعد شحن بسطة يستلم الطلبات من {city}. اختر مدينة استلام أخرى ليتمكّن من استلام طلباتك.",
         errName: "أدخل الاسم، حرفان على الأقل.",
         errAddress: "أدخل عنوان الاستلام: المنطقة والشارع والمبنى.",
       },
@@ -1370,11 +1352,9 @@ export const content: Record<Lang, Content> = {
         hint: "هذا هو الرابط الذي يستخدمه العملاء لزيارة متجرك.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `أمثلة: ${STORE_PREFIX}oud-house أو ${STORE_PREFIX}amman-perfumes`,
         invalid: "استخدم من 3 إلى 30 حرفًا لاتينيًا (a-z) أو أرقامًا أو شرطات، ولا يبدأ أو ينتهي بشرطة.",
         errEmpty: "اختر رابط متجرك.",
         previewHint: "يظهر رابط متجرك في تبويب المتصفح وعند مشاركة المتجر",
-        suggest: "استخدم",
         fallback: "your-store",
       },
     },
@@ -1466,7 +1446,6 @@ export const content: Record<Lang, Content> = {
       welcome: "حيّاك الله، {name}",
       welcomeNoName: "حيّاك الله",
       welcomeSub: "هذا ملخص أداء متجرك اليوم.",
-      setupEyebrow: "تجهيز المتجر",
       setupTitle: "رحلة إطلاق {name}",
       setupProgress: "{done}/{total}",
       setupCta: "ابدأ",
@@ -1490,9 +1469,6 @@ export const content: Record<Lang, Content> = {
       goalLabel: "هدف المبيعات الشهري",
       goalSave: "حفظ الهدف",
       goalChange: "تغيير الهدف",
-      goalColor: "لون الشريط",
-      goalColorHint: "اكتب رمز اللون (Hex). اتركه فارغًا للون الإسبريسو.",
-      goalColorBad: "رمز غير صحيح: 3 أو 6 خانات مثل E67726.",
       lastHourTitle: "الزوار في آخر ساعة",
       empty: "لا توجد بيانات بعد",
       emptyVisits: "سترى مزيدًا من البيانات هنا مع نمو متجرك.",
@@ -1564,7 +1540,7 @@ export const content: Record<Lang, Content> = {
         many: "أُرسل تذكير إلى {n} سلة",
       },
       server: {
-        ticketReplied: "ردّ دكان على تذكرتك رقم {number}: {subject}",
+        ticketReplied: "ردّت بسطة على تذكرتك رقم {number}: {subject}",
         ticketSolved: "تم حل تذكرتك رقم {number}: {subject}",
         ticketClosed: "أُغلقت تذكرتك رقم {number}: {subject}",
         documentApproved: "تمت الموافقة على مستندك «{name}»{note}",
@@ -1572,31 +1548,31 @@ export const content: Record<Lang, Content> = {
         documentOther: "مستندك «{name}»: {status}{note}",
         shopSuspended: "تم إيقاف متجرك{reason}",
         shopReactivated: "عاد متجرك للعمل",
-        paymentReceived: "استلم دكان دفعتك بقيمة {amount} د.أ عبر {method}",
+        paymentReceived: "استلمت بسطة دفعتك بقيمة {amount} د.أ عبر {method}",
         methods: { bank: "تحويل بنكي", cliq: "كليك", cash: "نقدًا", card: "بطاقة" },
-        supportViewed: "فتح فريق دعم دكان متجرك لمساعدتك",
+        supportViewed: "فتح فريق دعم بسطة متجرك لمساعدتك",
         orderPlaced: "طلب جديد رقم {number} من {name}: {total} د.أ{how}",
         orderHow: { cash: "الدفع عند الاستلام", pickup: "الدفع نقدًا عند الاستلام من المتجر", card: "بانتظار الدفع بالبطاقة", cliq: "بانتظار الدفع عبر كليك" },
-        shipDelivered: "سلّم شحن دكان الطلب رقم {number}",
-        shipFailed: "تعذّر على شحن دكان تسليم الطلب رقم {number}{note}",
-        shipCityGone: "لم يعد شحن دكان يستلم الطلبات من {city}. اختر مدينة استلام أخرى في خيارات التوصيل ليتمكّن من استلام طلباتك.",
-        payOff: "أوقف دكان طريقة دفع كان متجرك يستخدمها، لذلك لا يستطيع العملاء إتمام الطلب الآن. فعّل طريقة دفع أخرى.",
-        twoStepOff: "أوقف فريق دكان التحقق بخطوتين في حسابك. يمكنك تشغيله من جديد من الإعدادات. إذا لم تطلب هذا، فغيّر كلمة المرور الآن.",
+        shipDelivered: "سلّم شحن بسطة الطلب رقم {number}",
+        shipFailed: "تعذّر على شحن بسطة تسليم الطلب رقم {number}{note}",
+        shipCityGone: "لم يعد شحن بسطة يستلم الطلبات من {city}. اختر مدينة استلام أخرى في خيارات التوصيل ليتمكّن من استلام طلباتك.",
+        payOff: "أوقفت بسطة طريقة دفع كان متجرك يستخدمها، لذلك لا يستطيع العملاء إتمام الطلب الآن. فعّل طريقة دفع أخرى.",
+        twoStepOff: "أوقف فريق بسطة التحقق بخطوتين في حسابك. يمكنك تشغيله من جديد من الإعدادات. إذا لم تطلب هذا، فغيّر كلمة المرور الآن.",
         lowStock: "قاربت كمية «{name}» على النفاد: بقي {left}",
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
-        campaignStopped: "أوقف دكان حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
+        campaignStopped: "أوقفت بسطة حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
-        commissionConfirmed: "أكّد دكان دفعة العمولة بقيمة {amount} د.أ",
-        commissionRejected: "لم يتمكّن دكان من تأكيد دفعة العمولة{reason}",
-        objectionAccepted: "قبل دكان اعتراضك #{case} على العمولة",
-        objectionPartly: "قبل دكان اعتراضك #{case} على العمولة جزئيًا",
-        objectionRejected: "لم يقبل دكان اعتراضك #{case} على العمولة",
+        commissionConfirmed: "أكّدت بسطة دفعة العمولة بقيمة {amount} د.أ",
+        commissionRejected: "لم تتمكّن بسطة من تأكيد دفعة العمولة{reason}",
+        objectionAccepted: "قبلت بسطة اعتراضك #{case} على العمولة",
+        objectionPartly: "قبلت بسطة اعتراضك #{case} على العمولة جزئيًا",
+        objectionRejected: "لم تقبل بسطة اعتراضك #{case} على العمولة",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
-        twoStepOnEmail: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن إلى بريدك. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
-        twoStepOnPhone: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن عبر واتساب إلى {to}. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
+        twoStepOnEmail: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن إلى بريدك. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",
+        twoStepOnPhone: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن عبر واتساب إلى {to}. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",
         statusWords: { approved: "مقبول", rejected: "غير مقبول", waiting: "بالانتظار" },
         sep: ": ",
-        announcement: "من دكان",
+        announcement: "من بسطة",
         dismiss: "إخفاء",
       },
     },
@@ -1636,7 +1612,7 @@ export const content: Record<Lang, Content> = {
       errSubject: "أدخل موضوع التذكرة.",
       errMessage: "اشرح مشكلتك في 10 أحرف على الأقل.",
       server: {
-        note: "يقرأ فريق دعم دكان كل تذكرة ويرد عليك هنا.",
+        note: "يقرأ فريق دعم بسطة كل تذكرة ويرد عليك هنا.",
         cols: ["التذكرة", "التصنيف", "الحالة", "آخر نشاط", "إجراءات"],
         statuses: { open: "مفتوحة", reply: "بانتظار ردّك", solved: "تم الحل", closed: "مغلقة" },
         newReply: "رد جديد",
@@ -1649,7 +1625,7 @@ export const content: Record<Lang, Content> = {
         picturesBad: "تعذّر إرسال إحدى الصور. احذفها وحاول مرة أخرى.",
         picturesRoom: "أرسلت صورًا كثيرة إلى الدعم هذا الشهر. أرسل رسالتك دون صور أو بصور أقل.",
         you: "أنت",
-        dukkan: "دعم دكان",
+        dukkan: "دعم بسطة",
         where: "المكان",
         replyLabel: "ردّك",
         replyPh: "اكتب ردّك…",
@@ -1660,7 +1636,7 @@ export const content: Record<Lang, Content> = {
         enlarge: "فتح الصورة",
         retry: "حاول مرة أخرى",
         notFound: "لم نجد هذه التذكرة.",
-        system: { closedByYou: "أغلقت هذه التذكرة", reopenedByYou: "أعدت فتح هذه التذكرة", solved: "حدّد دكان هذه التذكرة كمحلولة", closed: "أغلق دكان هذه التذكرة" },
+        system: { closedByYou: "أغلقت هذه التذكرة", reopenedByYou: "أعدت فتح هذه التذكرة", solved: "حدّدت بسطة هذه التذكرة كمحلولة", closed: "أغلقت بسطة هذه التذكرة" },
       },
     },
     settings: {

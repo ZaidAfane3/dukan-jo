@@ -58,7 +58,7 @@ export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: (
       role="dialog"
       aria-modal="true"
       aria-label={`${w.previewTitle}: ${theme.name[lang]}`}
-      className="fixed inset-0 z-[110] grid place-items-center bg-[rgba(27,18,12,.55)] p-2.5 backdrop-blur-[6px] sm:p-6"
+      className="fixed inset-0 z-[110] grid place-items-center bg-[rgb(var(--dark)/.55)] p-2.5 backdrop-blur-[6px] sm:p-6"
       onClick={close}
       initial={reduced ? false : { opacity: 0 }}
       animate={{ opacity: leaving ? 0 : 1 }}
@@ -71,9 +71,9 @@ export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: (
         animate={{ y: 0, scale: 1 }}
         transition={{ duration: 0.5, ease: EASE }}
       >
-        <div className="flex items-center gap-3 border-b border-[#ebe4da] px-4 py-3">
+        <div className="flex items-center gap-3 border-b border-dk-line px-4 py-3">
           <span aria-hidden className="hidden gap-1.5 sm:flex">
-            {[0, 1, 2].map((i) => <i key={i} className="h-2.5 w-2.5 rounded-full bg-[#ebe4da]" />)}
+            {[0, 1, 2].map((i) => <i key={i} className="h-2.5 w-2.5 rounded-full bg-dk-line" />)}
           </span>
           <div className="min-w-0">
             <b className="block text-sm font-bold">{w.previewTitle}</b>

@@ -3,11 +3,12 @@ import { useId } from "react";
 /* The big, playful drawing on a store's "under maintenance" pages (MaintenancePage.tsx, and StoreNotice.tsx while the
    store is not open yet): a little shop with a goofy face and a tilted hard hat, a traffic cone, a wrench, caution tape
    and two turning gears. Drawn here (no picture file), in the store's own colour when the page has it (`color`), in
-   Dukkan's orange otherwise. The gears turn, the dots blink and the hat wobbles, all still for visitors who ask their
+   Bastah's Lavender otherwise. The gears turn, the dots blink and the hat wobbles, all still for visitors who ask their
    device for less motion. Made for the light page those notices always use. */
 
-const INK = "#2b2118";
-const PAPER = "#f6f5f2";
+/* the outline in Dark and the gears' holes in Neutral (globals.css palette); the hat and the cone keep their own colours */
+const INK = "rgb(var(--dark))";
+const PAPER = "rgb(var(--neutral))";
 const HAT = "#f6b51e";
 const CONE = "#f97316";
 
@@ -30,7 +31,7 @@ export function MaintenanceArt({ color, className = "" }: { color?: string; clas
       viewBox="0 22 280 200"
       aria-hidden
       focusable="false"
-      className={`mx-auto block h-auto w-[200px] max-w-full sm:w-[260px] ${color ? "" : "text-primary"} ${className}`}
+      className={`mx-auto block h-auto w-[200px] max-w-full sm:w-[260px] ${color ? "" : "text-lavender"} ${className}`}
       style={color ? { color } : undefined}
       fill="none"
       strokeLinecap="round"

@@ -6,14 +6,14 @@ import { cleanLine } from "./safe";
 /* the reason's rule lives in orderDeleteRule.ts, so the server can use it too */
 export { DELETE_REASON, cleanDeleteReason, deleteReasonOk } from "./orderDeleteRule";
 
-/* Deleting an order needs a reason. The reason is kept with the deletion so it reaches Dukkan if anything goes wrong.
+/* Deleting an order needs a reason. The reason is kept with the deletion so it reaches Bastah if anything goes wrong.
 
    FOR THE BACKEND: each deletion is one record { orderId, orderNo, reason, deletedAt, by }. Today the records are kept
    in this browser under "seen-orders-deleted", next to the orders ("seen-orders"), in the same per-account storage.
    On the server, deleting an order must require the same reason (checked with deleteReasonOk) and write this record
-   in the same step, then send it to Dukkan (docs/forms-and-uploads-notes.md).
+   in the same step, then send it to Bastah (docs/forms-and-uploads-notes.md).
    For a signed-in account the record is also sent to /api/order-deletions (the order number and the reason only; the
-   server takes "by" from the session), where Dukkan can see it on the shop's page in Diwan. */
+   server takes "by" from the session), where Bastah can see it on the shop's page in Diwan. */
 
 export const DELETED_KEY = "seen-orders-deleted";
 /* Older records are dropped first so the browser storage never fills up */
@@ -67,7 +67,7 @@ const sending = new Map<number, Promise<void>>();
 /* the sends waiting to be tried again, by order: an undo ends the wait at once (the send then sees it was undone) */
 const waiting = new Map<number, Set<() => void>>();
 
-/* Sends one deletion to Dukkan. The server keeps one record per order, so sending it twice does no harm: when the
+/* Sends one deletion to Bastah. The server keeps one record per order, so sending it twice does no harm: when the
    server could not be reached, it is tried again a little later (twice at most). The tries all happen inside the one
    promise kept in `sending`, so an undo waits for every one of them: a try still on its way when Undo is clicked can
    never save the record after the undo took it back. */
@@ -100,7 +100,7 @@ function pause(orderId: number, ms: number): Promise<void> {
 const wakeSends = (orderId: number) => [...(waiting.get(orderId) ?? [])].forEach((wake) => wake());
 
 /** Takes back the record of a deletion that was undone (the order is back in the list): from this browser, and from
-    Dukkan's side for a signed-in account (the server takes back only a record made in the last few minutes). Without
+    Bastah's side for a signed-in account (the server takes back only a record made in the last few minutes). Without
     this an order that was put back would still be listed as deleted, with its reason, in Diwan. */
 export function unlogDeletion(orderId: number): void {
   try {

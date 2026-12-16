@@ -39,6 +39,13 @@ const nextConfig = {
          stores for good (components/safe.ts), so this one is permanent
          (301). */
       { source: "/yourstore", destination: "/your-store", statusCode: 301 },
+      /* Bastah's old Dukkan-named addresses (16 Dec 2026), kept for good: the campaign emails already sent link to
+         /unsubscribe/dukkan?t=... (also in their List-Unsubscribe header) and saved links or notifications to /from-dukkan.
+         Next passes the query (the signed ?t=) on. The emails' open-counting picture keeps its old address as a route of
+         its own (app/api/public/dukkan-open), so a mail app gets the picture without a redirect. */
+      { source: "/unsubscribe/dukkan", destination: "/unsubscribe/bastah", permanent: true },
+      { source: "/from-dukkan", destination: "/from-bastah", permanent: true },
+      { source: "/from-dukkan/:slug", destination: "/from-bastah/:slug", permanent: true },
     ];
   },
   async headers() {
@@ -73,7 +80,9 @@ const nextConfig = {
          Pages only, never files (a last part with an extension): the theme screenshots in /themes and the demo stores'
          photos in /demo are pictures of the public landing page, not private screens. */
       ...["diwan", "dashboard", "onboarding", "orders", "products", "reports", "settings", "design", "themes", "pages", "marketing",
-        "delivery", "store-link", "support", "preview", "store", "demo", "from-dukkan", "suspended", "unsubscribe", "invoice"].flatMap((p) =>
+        "delivery", "store-link", "support", "preview", "store", "demo", "from-bastah", "from-dukkan", "suspended", "unsubscribe", "invoice",
+        /* the Wallet (and /wallet/objection under it) and the dashboard's Store design page, as in app/robots.ts */
+        "wallet", "store-design"].flatMap((p) =>
         [`/${p}`, `/${p}/:path((?!.*\\.\\w+$).*)`].map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
       ),
       /* Pages (and their in-app answers, ?_rsc=) are never kept by a cache in between. Next sends the pages it draws

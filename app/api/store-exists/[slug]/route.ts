@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 /* Only for middleware.ts: whether a store link can be visited, without reading the store itself (the page reads it once,
    right after). One row of the shops table, by its link index:
      200 { result: "ok" }    a shop has this link (open, paused or not open yet: the page says which)
-     404 { result: "none" }  no shop has it, or Dukkan suspended it (a visitor is told "unavailable", with a 404)
+     404 { result: "none" }  no shop has it, or Bastah suspended it (a visitor is told "unavailable", with a 404)
    It says nothing GET /api/public/store/<link> does not already say. */
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 

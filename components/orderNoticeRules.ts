@@ -7,7 +7,7 @@ import { cleanLine, cleanLines } from "./safe";
    Five steps. The first goes the moment the customer places his order (owner, 15 Dec 2026: «وصلنا طلبك»):
    - received:  the order came in from the store's page (server/storeOrders.ts placeStoreOrder, once it is saved);
    the other four, as the mock-up names them, are each started by the order's status on the merchant's Orders page (or
-   by Dukkan Ship marking it delivered in Diwan):
+   by Bastah Ship marking it delivered in Diwan):
    - confirmed: the order moves to Processing (the merchant confirmed it);
    - shipping:  it moves to Out for delivery (not sent for pickup orders, or orders with nothing to deliver);
    - delivered: it moves to Delivered (the email also asks how it went: the "+ review" of the mock-up);
@@ -16,7 +16,7 @@ import { cleanLine, cleanLines } from "./safe";
 
    The merchant switches each one on or off and may write his own subject and message, in Arabic and in English. A box
    he leaves empty uses the starting words below. The customer gets the language he ordered in (an email is never in two
-   languages: owner decision 2026-11-24). Dukkan's team turns each step on or off for every store in Diwan > Platform
+   languages: owner decision 2026-11-24). Bastah's team turns each step on or off for every store in Diwan > Platform
    settings (platform setting order_notices). */
 
 export const NOTICE_STEPS = ["received", "confirmed", "shipping", "delivered", "refund"] as const;

@@ -10,7 +10,7 @@ import { ANNOUNCE_MESSAGES_MAX, defaultConfig, relinkPages, type Bi, type PageRe
 
    There are two starter versions:
    - the ORIGINAL design, which is the one written in the code (`defaultConfig`) and never changes;
-   - the TEMPLATE, an editable copy Dukkan's staff change and save on the server (from Diwan, in /design?template=1).
+   - the TEMPLATE, an editable copy Bastah's staff change and save on the server (from Diwan, in /design?template=1).
      A store that has not saved a design of its own starts from the template, if there is one:
      the template is the default design of every new store. This browser keeps a copy of it (see refreshTemplate). */
 const KEY = "seen-storefront";
@@ -97,7 +97,7 @@ export const designFrom = (raw: unknown): StorefrontConfig => merge(sanitizeDesi
 /** The platform's template: what new stores start from. Null when the admin has not made one. */
 export const loadTemplate = () => read(TEMPLATE_KEY);
 
-/* The template itself is kept on Dukkan's server (staff edit it from Diwan); this browser keeps a copy under TEMPLATE_KEY so a
+/* The template itself is kept on Bastah's server (staff edit it from Diwan); this browser keeps a copy under TEMPLATE_KEY so a
    design can be read at once. The copy is brought up to date once per page load (or right now, with force).
    That copy is only a cache: a browser that never had it (a merchant on another device, cleared storage) or has an older
    one would show, and then save, the wrong starting design. So when the server's template differs from the copy,
@@ -136,7 +136,7 @@ export function templateReady(waitMs = 4000): Promise<void> {
   return Promise.race([refreshTemplate(), new Promise<void>((r) => setTimeout(r, waitMs))]);
 }
 
-/** Saves the starter template on the server (Dukkan staff only: the route checks the Diwan session). False when it was not kept. */
+/** Saves the starter template on the server (Bastah staff only: the route checks the Diwan session). False when it was not kept. */
 export async function sendTemplate(config: StorefrontConfig): Promise<boolean> {
   try {
     const r = await fetch("/api/diwan/settings/template", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }) });
@@ -147,7 +147,7 @@ export async function sendTemplate(config: StorefrontConfig): Promise<boolean> {
   }
 }
 
-/** Saves the design of a theme made in Diwan (/design?catalog=<id>; Dukkan staff only, checked by the route) */
+/** Saves the design of a theme made in Diwan (/design?catalog=<id>; Bastah staff only, checked by the route) */
 export async function sendThemeDesign(id: string, config: StorefrontConfig): Promise<boolean> {
   try {
     const r = await fetch(`/api/diwan/themes/${encodeURIComponent(id)}/design`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }) });
@@ -185,9 +185,9 @@ export function loadConfig(): StorefrontConfig {
   return withDeliveryLine(own ? relinkPages(own, savedPages()) : loadTemplate() ?? defaultConfig, loadSetup()?.shipping?.mode);
 }
 
-/** A store's design as its visitors see it (the public store, app/[slug]), from what Dukkan's server sent: its own
+/** A store's design as its visitors see it (the public store, app/[slug]), from what Bastah's server sent: its own
     design (led to its published pages like loadConfig does), else the starter template the server sent, else the
-    original. Nothing is read from this browser's storage, which belongs to the visitor. `platform`: Dukkan's settings
+    original. Nothing is read from this browser's storage, which belongs to the visitor. `platform`: Bastah's settings
     as the page has them (usePublicSettings), so the server's drawing and the browser's first one say the same. */
 export function visitorDesign(own: unknown, template: unknown, pages: unknown[] | null, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
   const isObj = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -199,10 +199,10 @@ export function visitorDesign(own: unknown, template: unknown, pages: unknown[] 
   return withDeliveryLine(cfg, shipMode, platform);
 }
 
-/* The line under a delivery perk that Dukkan wrote (he never changed it) follows how the store delivers: with Dukkan's delivery,
+/* The line under a delivery perk that Bastah wrote (he never changed it) follows how the store delivers: with Bastah's delivery,
    the cities it reaches (the list of the delivery setup); with his own delivery, or none chosen yet, no city at all. */
 const cityList = (l: string[], and: string, comma: string) => (l.length > 1 ? `${l.slice(0, -1).join(comma)}${and}${l[l.length - 1]}` : l[0] ?? "");
-/* Dukkan Ship's cities as Dukkan's staff set them in Diwan (platform settings, dukkan_ship) */
+/* Bastah Ship's cities as Bastah's staff set them in Diwan (platform settings, dukkan_ship) */
 const dukkanCities = (platform?: PublicSettings): Bi => {
   const l = shipCityLists(platform ?? publicSettings());
   return { en: cityList(l.en, " and ", ", "), ar: l.ar.join(" و") };

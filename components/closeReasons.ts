@@ -1,4 +1,4 @@
-/* Why a merchant asks Dukkan to close his account (Settings > Close account, CloseAccount.tsx). One must be chosen; the
+/* Why a merchant asks Bastah to close his account (Settings > Close account, CloseAccount.tsx). One must be chosen; the
    server (app/api/account/close) takes only these numbers and writes the chosen reason into the request's ticket, so
    the team sees it. "Other" (the last) asks for nothing more than the optional note any reason has. */
 

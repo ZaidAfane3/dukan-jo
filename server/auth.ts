@@ -290,7 +290,7 @@ export function otherAccount(req: NextRequest, a: { id: string; email: string })
 /* a copy running on this computer */
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
-/** Requests that change something must come from Dukkan's own pages (against cross-site requests, CSRF). The page's
+/** Requests that change something must come from Bastah's own pages (against cross-site requests, CSRF). The page's
     address (Origin, set by the browser) is compared with the site's own configured address (components/siteAddress.ts
     SITE_HOST, on https), never with the Host or X-Forwarded-Host headers, which a request can carry made up.
     Also accepted: a copy on this computer (a localhost page talking to a server reached at localhost, as in local

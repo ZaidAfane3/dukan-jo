@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useMemo, useState } from "react";
-import { Accent, Badge, card, cardHov, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
+import { Accent, Empty, Badge, card, cardHov, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
 import { FeedbackSkeleton } from "@/components/diwan/skeletons";
 import { ticketPicture, type TicketRow } from "@/components/diwan/TicketBits";
 import { KIND, STATUS, STATUS_ORDER } from "@/components/diwan/ticketWords";
@@ -65,6 +65,9 @@ export default function FeedbackPage() {
       {/* one row: the status tabs at the start, the bug / idea filter at the end (ListBar). No numbers beside the status
           tabs (Diwan shows none beside tabs) */}
       {/* PARITY: use <Pill> (the gliding pill) around both chip rows once build-shared-2026-12-13 has it */}
+      {/* hidden while there is no bug report or idea at all (both kinds chosen and every status's count 0), only the empty
+          state then (owner, 16 Dec 2026) */}
+      {!(kind === "" && s.data && Object.values(s.data.counts).every((n) => !n)) && (
       <ListBar
         className="mb-5"
         tabs={
@@ -88,11 +91,12 @@ export default function FeedbackPage() {
           </button>
         ))}
       />
+      )}
 
       <Loaded s={s} skeleton={<FeedbackSkeleton />}>
         {(d) => (
           <>
-            {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("Nothing here.", "لا يوجد شيء هنا.")}</p>}
+            {d.rows.length === 0 && <Empty title={t("Nothing here.", "لا يوجد شيء هنا.")} />}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {d.rows.map((r) => (
                 /* the mock-up's cards lift a little under the pointer (.card.hov, html:119, 1328) */

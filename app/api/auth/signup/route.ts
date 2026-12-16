@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 /* Signing up, step 1. The same rules as the sign-up form (SignupForm.tsx), checked again here because anything in the
    browser can be skipped. Answers "taken" (the email has an account), "taken-phone" (the mobile has one), "invalid",
    "slow-down" (too many sign-ups from here, or too many different emails and mobiles tried from here: CONTACTS).
-   While Dukkan can send email (server/email.ts emailOn; on the dev server the code is shown in its console) nothing is
+   While Bastah can send email (server/email.ts emailOn; on the dev server the code is shown in its console) nothing is
    made yet: the sign-up waits (server/signup.ts) and a 6-digit code goes to the email (in `lang`, else the page's
    language). Answers "code" with the address; step 2 is app/api/auth/signup/code. "email-slow-down": too many codes
    went to this address lately; "send-failed": the email could not be sent (often a mistyped address); "locked": too

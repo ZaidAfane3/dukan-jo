@@ -1,4 +1,4 @@
-/* Dukkan's own public website pages beside the landing page (/ and /en): every address the site's menus, footer,
+/* Bastah's own public website pages beside the landing page (/ and /en): every address the site's menus, footer,
    sitemap (app/sitemap.ts) and llms.txt lead to. Each page has an Arabic address and an English twin under /en
    (/solutions/payments and /en/solutions/payments), like the landing page, so search engines see each language at an
    address of its own. A new page is added here (and its folders in app/ and app/en/); its first part ("solutions",
@@ -11,8 +11,6 @@ export type SitePage = { path: string; title: Bi; priority: number };
 
 export const INDUSTRY_SLUGS = ["fashion", "perfumes", "jewelry", "beauty", "electronics", "home", "digital-products"] as const;
 export type IndustrySlug = (typeof INDUSTRY_SLUGS)[number];
-export const GUIDE_SLUGS = ["start-online-store-jordan", "cliq-cash-on-delivery"] as const;
-export type GuideSlug = (typeof GUIDE_SLUGS)[number];
 
 const INDUSTRY_TITLES: Record<IndustrySlug, Bi> = {
   fashion: bi("Fashion", "الأزياء"),
@@ -23,10 +21,6 @@ const INDUSTRY_TITLES: Record<IndustrySlug, Bi> = {
   home: bi("Home", "المنزل"),
   "digital-products": bi("Digital products", "المنتجات الرقمية"),
 };
-const GUIDE_TITLES: Record<GuideSlug, Bi> = {
-  "start-online-store-jordan": bi("Start an online store in Jordan", "ابدأ متجرك الإلكتروني في الأردن"),
-  "cliq-cash-on-delivery": bi("CliQ and cash on delivery", "كليك والدفع عند الاستلام"),
-};
 
 export const SITE_PAGES: SitePage[] = [
   { path: "/solutions/payments", title: bi("Payments", "المدفوعات"), priority: 0.8 },
@@ -36,19 +30,18 @@ export const SITE_PAGES: SitePage[] = [
   { path: "/solutions/themes", title: bi("Themes", "الثيمات"), priority: 0.7 },
   { path: "/industries", title: bi("Industries", "القطاعات"), priority: 0.7 },
   ...INDUSTRY_SLUGS.map((s) => ({ path: `/industries/${s}`, title: INDUSTRY_TITLES[s], priority: 0.6 })),
-  { path: "/guides", title: bi("Guides", "الأدلة"), priority: 0.7 },
-  ...GUIDE_SLUGS.map((s) => ({ path: `/guides/${s}`, title: GUIDE_TITLES[s], priority: 0.6 })),
+  /* the Guides pages (/guides) were deleted (owner, 16 Dec 2026) */
   { path: "/faq", title: bi("FAQ", "الأسئلة الشائعة"), priority: 0.7 },
   { path: "/about", title: bi("About", "من نحن"), priority: 0.5 },
   { path: "/contact", title: bi("Contact", "تواصل معنا"), priority: 0.5 },
 ];
 
 /** The first part of every page above: names no store may take (components/safe.ts) */
+/* "guides" stays reserved after the Guides pages were deleted (16 Dec 2026), so no store takes the old address */
 export const SITE_SECTIONS = ["solutions", "industries", "guides", "faq", "about", "contact"];
 
 const PATHS = new Set(SITE_PAGES.map((p) => p.path));
 export const industryTitle = (s: IndustrySlug) => INDUSTRY_TITLES[s];
-export const guideTitle = (s: GuideSlug) => GUIDE_TITLES[s];
 
 /** "/solutions/payments" → "/en/solutions/payments"; "/" → "/en" */
 export const enPath = (path: string) => (path === "/" ? "/en" : `/en${path}`);

@@ -17,7 +17,7 @@ const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 /* ---------------- the store designer at work ---------------- */
 
-/** The designer with the Dukkan Founders theme, working on its own: the cursor clicks something in the store, the side
+/** The designer with the Bastah Founders theme, working on its own: the cursor clicks something in the store, the side
     panel opens that part's settings, the text is typed in the panel while the store changes with it, then back to the
     list of sections. Four edits down the page, then it starts again (only while it is on screen). Every picture is a
     capture of the real designer (components/site/designerDemo.ts). */
@@ -70,7 +70,7 @@ export function DesignerDemo({ lang, label }: { lang: Lang; label: string }) {
       <img className="msd__field" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
       <span className="msd__cur" aria-hidden="true">
         <svg viewBox="0 0 24 24">
-          <path d="M4 2.5l15 9.2-6.6 1.3 3.9 7.4-2.9 1.5-3.9-7.5L4 19z" fill="#1b120c" stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M4 2.5l15 9.2-6.6 1.3 3.9 7.4-2.9 1.5-3.9-7.5L4 19z" className="fill-fg" stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
         </svg>
       </span>
     </div>
@@ -231,6 +231,18 @@ const ICONS: Record<string, string> = {
   nav: '<path d="M4 3H9C9.55228 3 10 3.44772 10 4V11C10 11.55228 9.55228 12 9 12H4C3.44772 12 3 11.55228 3 11V4C3 3.44772 3.44772 3 4 3ZM4 16H9C9.55228 16 10 16.44772 10 17V20C10 20.55228 9.55228 21 9 21H4C3.44772 21 3 20.55228 3 20V17C3 16.44772 3.44772 16 4 16ZM15 3H20C20.55228 3 21 3.44772 21 4V7C21 7.55228 20.55228 8 20 8H15C14.44772 8 14 7.55228 14 7V4C14 3.44772 14.44772 3 15 3ZM15 12H20C20.55228 12 21 12.44772 21 13V20C21 20.55228 20.55228 21 20 21H15C14.44772 21 14 20.55228 14 20V13C14 12.44772 14.44772 12 15 12Z"/>',
   upload: '<path d="M12 14V3M8 7L12 3L16 7M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18"/>',
   sidebar: '<path d="M6 3H18C19.6569 3 21 4.34315 21 6V18C21 19.6569 19.6569 21 18 21H6C4.34315 21 3 19.6569 3 18V6C3 4.34315 4.34315 3 6 3ZM9 3V21"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5L5 20"/>',
+  droplet: '<path d="M12 3C9 7 6 10.2 6 14a6 6 0 0 0 12 0c0-3.8-3-7-6-11Z"/>',
+  picker: '<path d="m15 6 3.4-3.4a2.12 2.12 0 0 1 3 3L18 9"/><path d="m12 6 6 6"/><path d="M14 8 4.5 17.5 3 21l3.5-1.5L16 10"/>',
+  /* painting tools for the store design page (Lucide, ISC licence; owner 16 Dec 2026: "nothing related to painting") */
+  roller: '<rect width="16" height="6" x="2" y="2" rx="2"/><path d="M10 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect width="4" height="6" x="8" y="16" rx="1"/>',
+  bucket: '<path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  swatches: '<path d="M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z"/><path d="M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7"/><path d="M7 17h.01"/><path d="m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8"/>',
+  spray: '<path d="M3 3h.01"/><path d="M7 5h.01"/><path d="M11 7h.01"/><path d="M3 7h.01"/><path d="M7 9h.01"/><path d="M3 11h.01"/><rect width="4" height="4" x="15" y="5"/><path d="m19 9 2 2v10c0 .6-.4 1-1 1h-6c-.6 0-1-.4-1-1V11l2-2"/><path d="m13 14 8-2"/><path d="m13 19 8-2"/>',
+  eraser: '<path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/>',
+  blend: '<circle cx="9" cy="9" r="7"/><circle cx="15" cy="15" r="7"/>',
+  easel: '<rect x="4" y="3" width="16" height="11" rx="1.5"/><path d="M12 14v3M8 21l3-4M16 21l-3-4"/><path d="m8 11 3-3 2 2 3-3"/>',
   card: '<path d="M3 4L3 9C3 9.5523 3.4477 10 4 10L11 10C11.5523 10 12 9.5523 12 9L12 4C12 3.4477 11.5523 3 11 3L4 3C3.4477 3 3 3.4477 3 4ZM16 4L16 9C16 9.5523 16.4477 10 17 10L20 10C20.5523 10 21 9.5523 21 9L21 4C21 3.4477 20.5523 3 20 3L17 3C16.4477 3 16 3.4477 16 4ZM3 15L3 20C3 20.5523 3.4477 21 4 21L7 21C7.5523 21 8 20.5523 8 20L8 15C8 14.4477 7.5523 14 7 14L4 14C3.4477 14 3 14.4477 3 15ZM12 15L12 20C12 20.5523 12.4477 21 13 21L20 21C20.5523 21 21 20.5523 21 20L21 15C21 14.4477 20.5523 14 20 14L13 14C12.4477 14 12 14.4477 12 15Z" fill="none"/>',
 };
 /* where each icon sits: start %, top %, size in px, turn in degrees */
@@ -238,10 +250,11 @@ const SLOTS = [[3, 8, 112, -8], [27, 2, 84, 8], [49, 12, 104, -5], [72, 4, 78, 1
 const SETS = {
   /* marketing: the dashboard's marketing icons, flying out of the megaphone (the 6th) */
   burst: ["coupon", "email", "sparkle", "eye", "cart", "megaphone", "message", "bell", "people", "box", "reports"],
-  /* store design: the designer's own icons, painted in one after another by a brush */
-  draw: ["palette", "texts", "store", "eye", "pages", "upload", "nav", "undo", "card", "sidebar", "redo"],
+  /* store design: painting tools and paint (palette, roller, bucket, spray, swatches...), painted in one after another by a brush */
+  draw: ["palette", "roller", "droplet", "pencil", "bucket", "swatches", "spray", "picker", "easel", "blend", "eraser"],
 };
-const BRUSH = <><path d="M15.2184 21.4679C14.1819 21.8203 13.0947 22 12 22C6.4772 22 2 17.5228 2 12C2 6.4772 6.4772 2 12 2C17.5228 2 22 6.4772 22 12C22 13.7005 20.6215 15.079 18.921 15.079C18.7666 15.079 18.6124 15.0674 18.4598 15.0443C18.3111 15.0217 18.1608 15.0104 18.0104 15.0104C16.3536 15.0104 15.0104 16.3536 15.0104 18.0104C15.0104 18.6956 15.2449 19.3601 15.675 19.8935C15.8184 20.0713 15.8965 20.2928 15.8965 20.5212C15.8965 20.9494 15.6238 21.3301 15.2184 21.4679Z" fill="none" /><path d="M11.6189 17.1683C11.6189 17.9967 10.9473 18.6683 10.1189 18.6683C9.2905 18.6683 8.6189 17.9967 8.6189 17.1683C8.6189 16.3399 9.2905 15.6683 10.1189 15.6683C10.9473 15.6683 11.6189 16.3399 11.6189 17.1683ZM8.1304 13.1904C8.1304 14.0188 7.4588 14.6904 6.6304 14.6904C5.8019 14.6904 5.1304 14.0188 5.1304 13.1904C5.1304 12.362 5.8019 11.6904 6.6304 11.6904C7.4588 11.6904 8.1304 12.362 8.1304 13.1904ZM9.6109 8.1109C9.6109 8.9393 8.9393 9.6109 8.1109 9.6109C7.2825 9.6109 6.6109 8.9393 6.6109 8.1109C6.6109 7.2825 7.2825 6.6109 8.1109 6.6109C8.9393 6.6109 9.6109 7.2825 9.6109 8.1109ZM14.6904 6.6304C14.6904 7.4588 14.0188 8.1304 13.1904 8.1304C12.362 8.1304 11.6904 7.4588 11.6904 6.6304C11.6904 5.8019 12.362 5.1304 13.1904 5.1304C14.0188 5.1304 14.6904 5.8019 14.6904 6.6304ZM18.6683 10.1189C18.6683 10.9473 17.9967 11.6189 17.1683 11.6189C16.3399 11.6189 15.6683 10.9473 15.6683 10.1189C15.6683 9.2905 16.3399 8.6189 17.1683 8.6189C17.9967 8.6189 18.6683 9.2905 18.6683 10.1189Z" fill="currentColor" stroke="none" /></>;
+/* Lucide «brush» (ISC licence), the owner's pick 16 Dec 2026: the bristle tip at the bottom left, where the paint stroke pivots */
+const BRUSH = <><path d="m11 10 3 3" /><path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z" /><path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031" /></>;
 
 /** A big faded cluster of the app's own icons behind the page's title (the `.phero` of components/site/parts.tsx
     PageHero, which this joins once the page is open): "burst" (marketing) the icons fly out of a megaphone that sends

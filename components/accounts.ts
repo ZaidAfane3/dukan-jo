@@ -1,6 +1,6 @@
 import { timeoutSignal } from "./timeoutSignal";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, leaveWithoutAsking, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sendAllWaiting, setOnlineRev, stopSaves, waitingKeys, whenSignedOut } from "./serverSync";
+import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, leaveWithoutAsking, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { releaseTab, tabState } from "./oneTab";
@@ -224,7 +224,7 @@ export const loginCodeTo = () => lastCodeTo;
 
 /** Signs in with an email (or mobile) and password, and brings back that account's store. "wrong": no such account,
     or the password does not match (the server gives one answer for both, so nobody can test which emails have an
-    account); "slow-down": too many wrong tries, wait 15 minutes; "suspended": Dukkan suspended the store (its reason
+    account); "slow-down": too many wrong tries, wait 15 minutes; "suspended": Bastah suspended the store (its reason
     and date are kept for the /suspended page); "code": the account has 2-step codes on, so logInCode must follow;
     "server": the server answered with a problem of its own (its data key, say: try later, the password was not checked);
     "error": the server could not be reached. */
@@ -312,7 +312,7 @@ function askTwoStep() {
 /** Before a log out (LogOut.tsx): sends everything of the account still waiting to go and waits for it, at most `waitMs`
     (a slow connection never holds the log out: what is still on its way goes on by itself, and he is asked). `saved`:
     none is left (false: some could not go, or not yet, and a log out now loses them); `drafts`: the account's support
-    ticket drafts in this browser, which a log out removes (they are never sent to Dukkan, see ticketDrafts.ts). */
+    ticket drafts in this browser, which a log out removes (they are never sent to Bastah, see ticketDrafts.ts). */
 export async function readyToLogOut(waitMs = 5_000): Promise<{ saved: boolean; drafts: number }> {
   if (!signedInAs()) return { saved: true, drafts: 0 };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -589,7 +589,8 @@ function watchSession() {
 }
 
 /* Once per tab, when a page opens with an account signed in: checks the session is still good and brings in what the
-   store has on the server, in case it was changed on another device. If anything differs, the page loads again with it. */
+   store has on the server, in case it was changed on another device. If anything differs, the page loads again with it,
+   unless only keys an open page takes live differ (serverSync.ts takeLive): those are taken without a reload. */
 let checked = false;
 export async function syncOnOpen() {
   /* Diwan's pages are staff pages: never a merchant's */
@@ -600,7 +601,7 @@ export async function syncOnOpen() {
     /* a log out the server has not heard of yet: told now */
     void tellPendingLogOut();
     /* the browser names no account, but this tab still does (its profile, kept until a log out): its session ended
-       without a log out here (a suspension signed it out, then Dukkan reactivated the store; another tab signed out).
+       without a log out here (a suspension signed it out, then Bastah reactivated the store; another tab signed out).
        A dashboard page then never shows the empty store of no account under that name: it goes to sign in, like any
        ended session */
     if (tabHadAccount() && onDashboard(window.location.pathname)) leaveForSignIn();
@@ -616,7 +617,7 @@ export async function syncOnOpen() {
     return;
   }
   watchSession();
-  /* not the account's active Dukkan tab (oneTab.ts): it loads and sends nothing until "Use here", which loads it again */
+  /* not the account's active Bastah tab (oneTab.ts): it loads and sends nothing until "Use here", which loads it again */
   if (tabState() === "inactive") return;
   lastCheck = Date.now();
   /* this tab already has the store as the server has it (then only the session is asked) */
@@ -645,7 +646,7 @@ export async function syncOnOpen() {
   const [me, r] = await Promise.all([call("/api/auth/me", "GET"), done ? Promise.resolve(null) : call("/api/store", "GET")]);
   /* the server can't be reached: carry on with this browser's copy */
   if (!me || me.status >= 500 || leaving) return;
-  /* Dukkan suspended the store while this tab was signed in: the tab is signed out like below, but goes to the page
+  /* Bastah suspended the store while this tab was signed in: the tab is signed out like below, but goes to the page
      that says why rather than to the sign-in form, which would only refuse them */
   const suspension = asSuspension(me.reply);
   if (suspension) {
@@ -700,6 +701,16 @@ export async function syncOnOpen() {
   /* and the versions of the lists it took, which their next save names (serverSync.ts, listMerge.ts) */
   adoptVersions(r.reply.data, r.reply.versions, kept);
   if (same) return pictures();
+  /* Only the products, coupons or the product and order numbers differ (as after an Instagram import, made on the
+     server: server/instagram.ts): taken while the page stays open, as pullOnlineKeys does. Loading the page again for
+     them threw away what the merchant had already done on it meanwhile: a product he pressed opened, and was gone a
+     moment later with the reload. */
+  const changed = Object.fromEntries(
+    Array.from(new Set([...Object.keys(local), ...Object.keys(server)]))
+      .filter((k) => local[k] !== server[k])
+      .map((k) => [k, server[k] ?? null]),
+  );
+  if (takeLive(changed, local)) return pictures();
   replaceAccountData(server);
   /* the reload below has the server's copy: it does not take it again (see `reloaded` above) */
   try {

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LEVEL_NAMES, LIMITS, SHIP_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
+import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
 import { hourWords, LockMark, SpeedArt } from "@/components/ShipSpeed";
 import { Dialog } from "@/components/diwan/dialogs";
-import { area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Empty, area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { ShipSkeleton } from "@/components/diwan/skeletons";
 import { useUrlParam } from "@/components/diwan/shopBits";
@@ -13,10 +13,10 @@ import { ShipOrders } from "@/components/diwan/ShipOrders";
 import { typedText, useListScroll, useListState } from "@/components/diwan/useListState";
 import { latin } from "@/components/digits";
 
-/* Dukkan Ship, Dukkan's own delivery. Two tabs, kept in the address (?tab=settings) so a reload or a shared link opens
+/* Bastah Ship, Bastah's own delivery. Two tabs, kept in the address (?tab=settings) so a reload or a shared link opens
    the same one: Orders (the first), the customer orders of stores that deliver with it, for staff to pick up, deliver
    and mark (components/diwan/ShipOrders.tsx); and Settings. In Settings its one price for every order and every city
-   comes first: the checkout charges it on every new order of a store that delivers with Dukkan Ship (the server prices each order again from this
+   comes first: the checkout charges it on every new order of a store that delivers with Bastah Ship (the server prices each order again from this
    setting, server/storeOrders.ts; an order already placed keeps the delivery fee it was placed with). Then the cities it
    picks up from and delivers to, its delivery speeds (standard, express, same day: Speeds), what merchants read about it,
    and the stores that use it. Everything is the one
@@ -48,14 +48,14 @@ export default function ShipPage() {
   return (
     <div>
       <PageHead
-        title={t("Dukkan Ship", "شحن دكان")}
+        title={t("Bastah Ship", "شحن بسطة")}
         sub={
           tab === "settings" && s.data
-            ? `${t("Dukkan's own delivery.", "خدمة التوصيل الخاصة بدكان.")} ${s.data.stores === 0 ? t("No store delivers with it yet.", "لا يوصّل بها أي متجر بعد.") : f.count(s.data.stores, ["store delivers with it.", "stores deliver with it."], { one: "يوصّل بها متجر واحد.", two: "يوصّل بها متجران.", few: "متاجر توصّل بها.", many: "متجرًا يوصّل بها." })}`
-            : t("Dukkan's own delivery.", "خدمة التوصيل الخاصة بدكان.")
+            ? `${t("Bastah's own delivery.", "خدمة التوصيل الخاصة ببسطة.")} ${s.data.stores === 0 ? t("No store delivers with it yet.", "لا يوصّل بها أي متجر بعد.") : f.count(s.data.stores, ["store delivers with it.", "stores deliver with it."], { one: "يوصّل بها متجر واحد.", two: "يوصّل بها متجران.", few: "متاجر توصّل بها.", many: "متجرًا يوصّل بها." })}`
+            : t("Bastah's own delivery.", "خدمة التوصيل الخاصة ببسطة.")
         }
       />
-      <div role="tablist" aria-label={t("Dukkan Ship", "شحن دكان")} className="mb-6 flex flex-wrap gap-2">
+      <div role="tablist" aria-label={t("Bastah Ship", "شحن بسطة")} className="mb-6 flex flex-wrap gap-2">
         {tabs.map((x) => (
           <button
             key={x.key}
@@ -63,7 +63,7 @@ export default function ShipPage() {
             role="tab"
             aria-selected={tab === x.key}
             onClick={() => setTab(x.key === "orders" ? "" : x.key)}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${tab === x.key ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${tab === x.key ? "bg-ink text-onink" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
           >
             {x.label}
           </button>
@@ -82,7 +82,7 @@ export default function ShipPage() {
             {d.canSeeStores ? (
               <Stores total={d.stores} />
             ) : (
-              <p className={`${card} text-sm text-muted`}>{d.stores === 0 ? t("No store delivers with Dukkan Ship yet.", "لا يوصّل أي متجر عبر شحن دكان بعد.") : f.count(d.stores, ["store delivers with Dukkan Ship.", "stores deliver with Dukkan Ship."], { one: "يوصّل متجر واحد عبر شحن دكان.", two: "يوصّل متجران عبر شحن دكان.", few: "متاجر توصّل عبر شحن دكان.", many: "متجرًا يوصّل عبر شحن دكان." })}</p>
+              <p className={`${card} text-sm text-muted`}>{d.stores === 0 ? t("No store delivers with Bastah Ship yet.", "لا يوصّل أي متجر عبر شحن بسطة بعد.") : f.count(d.stores, ["store delivers with Bastah Ship.", "stores deliver with Bastah Ship."], { one: "يوصّل متجر واحد عبر شحن بسطة.", two: "يوصّل متجران عبر شحن بسطة.", few: "متاجر توصّل عبر شحن بسطة.", many: "متجرًا يوصّل عبر شحن بسطة." })}</p>
             )}
           </div>
         )}
@@ -101,13 +101,13 @@ function ChangedLine({ d }: { d: Data }) {
         ? t(`Changed ${f.dateTime(d.updatedAt)}${d.by ? ` by ${d.by}` : ""}`, `عُدّل ${f.dateTime(d.updatedAt)}${d.by ? ` بواسطة ${d.by}` : ""}`)
         : d.history.length
           ? /* changes were recorded but the saved setting is gone: never "never changed" above a change */
-            t("The saved setting wasn't found, so Dukkan Ship uses the starting values.", "لم يُعثر على الإعداد المحفوظ، لذا يستخدم شحن دكان القيم الأولى.")
+            t("The saved setting wasn't found, so Bastah Ship uses the starting values.", "لم يُعثر على الإعداد المحفوظ، لذا يستخدم شحن بسطة القيم الأولى.")
           : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}
     </span>
   );
 }
 
-/** Saves only the part of the Dukkan Ship setting one card changes; the server merges it into what is saved now, so
+/** Saves only the part of the Bastah Ship setting one card changes; the server merges it into what is saved now, so
     another card's save never undoes it. Resolves to "" when saved, or what went wrong; `kept` gets the whole value
     the server saved (after its own clean-up, e.g. a city written twice kept once). */
 async function saveShip(_d: Data, part: Partial<DukkanShip>, reason = "", kept?: (v: DukkanShip) => void, renamed?: { from: string; to: string }[]): Promise<string> {
@@ -198,7 +198,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
           <h2 className="text-base font-bold">{t("Delivery price for every order", "سعر التوصيل لكل طلب")}</h2>
           <p className="mt-0.5 text-sm text-muted">{t("The same price for every city.", "السعر نفسه لكل المدن.")}</p>
           <p className="mt-4 text-5xl font-extrabold tabular-nums tracking-tight">{f.jod(current)}</p>
-          <p className="mt-2 text-sm text-muted">{t("What a customer pays for delivery on each order from a store that delivers with Dukkan Ship.", "ما يدفعه العميل للتوصيل في كل طلب من متجر يوصّل عبر شحن دكان.")}</p>
+          <p className="mt-2 text-sm text-muted">{t("What a customer pays for delivery on each order from a store that delivers with Bastah Ship.", "ما يدفعه العميل للتوصيل في كل طلب من متجر يوصّل عبر شحن بسطة.")}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <Btn onClick={start}>{t("Change the price", "تغيير السعر")}</Btn>
@@ -234,7 +234,9 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
           ))}
         </ul>
       ) : d.historyGap ? null : (
-        <p className="mt-2 text-sm text-muted">{t("The price has not been changed yet.", "لم يتغير السعر بعد.")}</p>
+        <div className="mt-2">
+          <Empty title={t("The price has not been changed yet.", "لم يتغير السعر بعد.")} compact />
+        </div>
       )}
       {next && (
         <div className="mt-3 flex flex-col items-start gap-1">
@@ -333,7 +335,13 @@ function useSave(d: Data, onSaved: () => void) {
     button.start();
     const why = await saveShip(d, part, "", kept, renamed);
     button.finish(!why);
-    if (why) return setState(why === "speed-cities" ? "speed-cities" : "bad");
+    if (why === "speed-cities") {
+      /* refused because the cities changed since this page loaded them (another staff member, another tab): the page
+         asks for them again, so the card shows the speed with no city left and a retry is not refused the same way */
+      setState("speed-cities");
+      return onSaved();
+    }
+    if (why) return setState("bad");
     setState("saved");
     setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     onSaved();
@@ -358,7 +366,7 @@ function SaveRow({ state, button, onSave, d }: { state: string; button: SaveStat
 }
 
 /* a city row of the Cities card: `was`, the English name it was saved with (none: a row added here), so a city renamed
-   in place is sent as a rename and the speeds running in it keep it (server: platformSettings renameSpeedCities) */
+   in place is sent as a rename and the speeds running in it keep it (server: platformSettings cityMoves, followSpeedCities) */
 type CityRow = Bi & { was?: string };
 const cityRows = (l: Bi[]): CityRow[] => l.map((c) => ({ ...c, was: c.en }));
 
@@ -377,7 +385,7 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
     <section className={card}>
       <h2 className="text-base font-bold">{t("Cities", "المدن")}</h2>
       <p className="mt-0.5 text-sm text-muted">
-        {t("Where Dukkan Ship picks orders up from a store and delivers them to customers: one list for both. A customer outside these cities can't choose delivery.", "المدن التي يستلم منها شحن دكان الطلبات من المتجر ويوصّلها إلى العملاء: قائمة واحدة للاثنين. العميل خارج هذه المدن لا يستطيع اختيار التوصيل.")}
+        {t("Where Bastah Ship picks orders up from a store and delivers them to customers: one list for both. A customer outside these cities can't choose delivery.", "المدن التي يستلم منها شحن بسطة الطلبات من المتجر ويوصّلها إلى العملاء: قائمة واحدة للاثنين. العميل خارج هذه المدن لا يستطيع اختيار التوصيل.")}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         {d.value.cities.map((c, i) => (
@@ -394,7 +402,7 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
           </span>
         ))}
       </div>
-      {/* stores whose saved pickup city was taken off the list: counted apart, never under a city Dukkan Ship serves */}
+      {/* stores whose saved pickup city was taken off the list: counted apart, never under a city Bastah Ship serves */}
       {!!d.goneCities?.length && (
         <div className="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm ring-1 ring-amber-500/25">
           <p className="font-semibold text-amber-900">{t("Pickup cities no longer served", "مدن استلام لم تعد مخدومة")}</p>
@@ -456,7 +464,7 @@ function Words({ d, onSaved }: { d: Data; onSaved: () => void }) {
 /* ---------------- delivery speeds ---------------- */
 
 /* The speeds as the card edits them: prices as typed (text, so Arabic digits work), the rest as saved; standard's price
-   is Dukkan Ship's own price (the card above edits it too, with its history) */
+   is Bastah Ship's own price (the card above edits it too, with its history) */
 type SpeedDraft = Omit<ShipSpeed, "price"> & { price: string };
 type LevelsDraft = { on: boolean; standard: { time: Bi; price: string }; express: SpeedDraft; sameDay: SpeedDraft & { cutoff: number } };
 const fils = (n: number) => n.toFixed(3);
@@ -482,7 +490,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
       aria-checked={on}
       aria-label={label}
       onClick={() => onChange(!on)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-brand" : "bg-fg/20"}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-ink" : "bg-fg/20"}`}
     >
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all motion-reduce:transition-none ${on ? "start-[1.375rem]" : "start-0.5"}`} />
     </button>
@@ -490,7 +498,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
 }
 
 /** «سرعات التوصيل»: the speed choice as a whole (off: merchants see no speeds section and customers pay the standard
-    price only, the server holds to it too), then one row per speed: standard (always on, Dukkan Ship's price, every city),
+    price only, the server holds to it too), then one row per speed: standard (always on, Bastah Ship's price, every city),
     express and same day (each switched on or off, priced, timed and limited to cities; same day stops at its last order
     time, Jordan time). Saved as `levels` (and standard's price as `price`) of the dukkan_ship setting: the server checks
     it again and writes it to the staff log with what it was. Every value is a sample until the owner decides. */
@@ -517,10 +525,10 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const priceOf = (k: K) => draft[k].price;
   const badPrice = (k: K) => !okPrice(priceOf(k));
   const badTime = (k: K, l: "en" | "ar") => !okTime(draft[k].time[l]);
-  /* a faster speed switched on with no city Dukkan Ship serves (switched on again after its cities were emptied, or its
-     only city taken off or renamed while this draft was open): the server refuses it (platformSettings
-     speedsWithoutCity), so it is stopped here first */
-  const noCity = (k: K) => k !== "standard" && draft.on && draft[k].on && draft[k].cities !== null && !draft[k].cities.some((c) => served.some((x) => x.en === c));
+  /* a faster speed switched on with no city Bastah Ship serves (switched on again after its cities were emptied, or its
+     only city taken off while this draft was open; a city renamed meanwhile is still that city: shipCityOf): the server
+     refuses it (platformSettings speedsWithoutCity), so it is stopped here first */
+  const noCity = (k: K) => k !== "standard" && draft.on && draft[k].on && draft[k].cities !== null && !draft[k].cities.some((c) => shipCityOf(d.value, c));
   const anyBad = SHIP_LEVELS.some((k) => badPrice(k) || badTime(k, "en") || badTime(k, "ar") || noCity(k));
   const set = (k: K, part: Record<string, unknown>) => setDraft((x) => ({ ...x, [k]: { ...x[k], ...part } }));
   const save = () => {
@@ -562,7 +570,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
         </span>
       </div>
       {!draft.on && (
-        <p role="status" className="rounded-xl bg-[color-mix(in_srgb,#FBD9BF_55%,transparent)] px-3.5 py-2.5 text-[12.5px] font-semibold text-brand-ink">
+        <p role="status" className="rounded-xl bg-lavender-tint/55 px-3.5 py-2.5 text-[12.5px] font-semibold text-brand-ink">
           {t("Speeds are off: merchants don't see the speeds section, and customers pay the standard delivery price only.", "السرعات متوقفة: التجار لا يرون قسم السرعات، والعملاء يدفعون سعر التوصيل العادي فقط.")}
         </p>
       )}
@@ -572,8 +580,11 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
           const name = t(LEVEL_NAMES[k].en, LEVEL_NAMES[k].ar);
           const fast = k !== "standard" ? (k as FastLevel) : null;
           const on = fast ? draft[fast].on : true;
-          /* the cities it runs in: null is every city Dukkan Ship serves (new ones too) */
-          const list = fast ? draft[fast].cities ?? served.map((c) => c.en) : served.map((c) => c.en);
+          /* the cities it runs in: null is every city Bastah Ship serves (new ones too) */
+          /* a city the draft still names as it was before a rename made while it was open counts as the city it is now
+             (platformSettings shipCityOf; the server moves it the same way when saved: followSpeedCities) */
+          const picked = fast ? draft[fast].cities : null;
+          const list = picked ? served.filter((c) => picked.some((x) => shipCityOf(d.value, x)?.en === c.en)).map((c) => c.en) : served.map((c) => c.en);
           return (
             <div key={k} className={`grid gap-4 rounded-[18px] border border-fg/10 p-4 transition-colors duration-300 md:grid-cols-[200px_minmax(0,1fr)] ${on ? "bg-white" : "bg-soft"}`}>
               <div className="grid content-start gap-2">
@@ -617,7 +628,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                   </label>
                 ))}
                 <div className="sm:col-span-3">
-                  <p className="mb-1.5 text-[11.5px] font-semibold text-muted">{t("Cities", "المدن")}{!fast && ` · ${t("Every Dukkan Ship city", "كل مدن شحن دكان")}`}</p>
+                  <p className="mb-1.5 text-[11.5px] font-semibold text-muted">{t("Cities", "المدن")}{!fast && ` · ${t("Every Bastah Ship city", "كل مدن شحن بسطة")}`}</p>
                   <div
                     role="group"
                     tabIndex={-1}
@@ -637,11 +648,11 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                           onClick={() => {
                             if (!fast) return;
                             /* never none: the last city stays (turn the speed off instead); every city is saved as "every
-                               Dukkan Ship city", so a city added later is served too */
+                               Bastah Ship city", so a city added later is served too */
                             const next = pressed ? (list.length > 1 ? list.filter((x) => x !== c.en) : list) : served.map((x) => x.en).filter((x) => x === c.en || list.includes(x));
                             set(fast, { cities: next.length === served.length ? null : next });
                           }}
-                          className={`h-[30px] rounded-full border px-3 text-xs font-semibold transition-colors duration-200 disabled:cursor-default ${pressed ? "border-[#1B120C] bg-[#1B120C] text-white" : "border-fg/10 text-muted hover:bg-soft"}`}
+                          className={`h-[30px] rounded-full border px-3 text-xs font-semibold transition-colors duration-200 disabled:cursor-default ${pressed ? "border-dk-ink bg-dk-ink text-white" : "border-fg/10 text-muted hover:bg-soft"}`}
                         >
                           {t(c.en, c.ar)}
                         </button>
@@ -678,7 +689,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
         )}
         {logged && s.state !== "bad" && s.state !== "speed-cities" && (
           <span aria-live="polite" className="text-xs text-muted">
-            {t("Written to the staff log:", "سُجّل في سجل الفريق:")} <b dir="auto" className="text-fg">{t(`${d.by ?? "You"} changed Dukkan Ship speeds`, `${d.by ?? "أنت"} غيّر سرعات شحن دكان`)}</b> · <bdi>{logged}</bdi>
+            {t("Written to the staff log:", "سُجّل في سجل الفريق:")} <b dir="auto" className="text-fg">{t(`${d.by ?? "You"} changed Bastah Ship speeds`, `${d.by ?? "أنت"} غيّر سرعات شحن بسطة`)}</b> · <bdi>{logged}</bdi>
           </span>
         )}
       </div>
@@ -751,7 +762,7 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
             <b className="text-[14px] font-bold">{t("Own-courier speeds", "سرعات المندوب الخاص")}</b>
             <p className="mt-0.5 text-[12.5px] text-muted">
               {draft.ownSpeeds
-                ? t("A merchant with his own courier can add his own delivery options (name, price and time he writes) beside his fee. Optional for him. Dukkan Ship's speeds stay the ones above.", "يستطيع التاجر الذي يوصّل بمندوبه الخاص إضافة خيارات توصيل خاصة به (اسم وسعر ومدة يكتبها بنفسه) إلى جانب رسومه. اختياري له. تبقى سرعات شحن دكان كما في الأعلى.")
+                ? t("A merchant with his own courier can add his own delivery options (name, price and time he writes) beside his fee. Optional for him. Bastah Ship's speeds stay the ones above.", "يستطيع التاجر الذي يوصّل بمندوبه الخاص إضافة خيارات توصيل خاصة به (اسم وسعر ومدة يكتبها بنفسه) إلى جانب رسومه. اختياري له. تبقى سرعات شحن بسطة كما في الأعلى.")
                 : t("Off: a store with its own courier offers its one fee only, and the server refuses any other option (merchants' options stay saved).", "متوقف: المتجر الذي يوصّل بمندوبه الخاص يعرض رسومه فقط، ويرفض الخادم أي خيار آخر (تبقى خيارات التجار محفوظة).")}
             </p>
           </div>
@@ -853,17 +864,20 @@ function Stores({ total }: { total: number }) {
     <section>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold">{t("Stores using Dukkan Ship", "المتاجر التي تستخدم شحن دكان")} <span className="font-normal text-muted">({f.num(total)})</span></h2>
+          <h2 className="text-base font-bold">{t("Stores using Bastah Ship", "المتاجر التي تستخدم شحن بسطة")} <span className="font-normal text-muted">({f.num(total)})</span></h2>
           <p className="mt-0.5 text-sm text-muted">{t("Newest first. Search by store name or link, or an owner's full email or mobile.", "الأحدث أولًا. ابحث باسم المتجر أو رابطه، أو بالبريد أو الجوال الكامل للمالك.")}</p>
         </div>
-        <input type="search" aria-label={t("Search stores", "ابحث في المتاجر")} placeholder={t("Search stores", "ابحث في المتاجر")} className={`${field} w-full sm:w-72`} value={typed} onChange={(x) => setTyped(x.target.value)} />
+        {/* no store delivers with Bastah Ship at all: no search until there is one (owner, 16 Dec 2026) */}
+        {!(total === 0 && !typed && !q) && (
+          <input type="search" aria-label={t("Search stores", "ابحث في المتاجر")} placeholder={t("Search stores", "ابحث في المتاجر")} className={`${field} w-full sm:w-72`} value={typed} onChange={(x) => setTyped(x.target.value)} />
+        )}
       </div>
       {s.error ? (
         <p role="alert" className={`${card} text-sm text-red-600`}>{t("The stores couldn't be loaded.", "تعذّر تحميل المتاجر.")} <button type="button" className="font-semibold underline" onClick={s.reload}>{t("Try again", "حاول مجددًا")}</button></p>
       ) : (
         <DataTable
-          head={[t("Store", "المتجر"), t("Link", "الرابط"), t("Pickup city", "مدينة الاستلام"), t("Status", "الحالة"), t("Orders", "الطلبات"), t("Dukkan Ship orders", "طلبات شحن دكان")]}
-          empty={s.data && !s.data.rows.length ? (q ? t("No store matches this search.", "لا يوجد متجر يطابق هذا البحث.") : t("No store delivers with Dukkan Ship yet.", "لا يوجد متجر يوصّل عبر شحن دكان بعد.")) : false}
+          head={[t("Store", "المتجر"), t("Link", "الرابط"), t("Pickup city", "مدينة الاستلام"), t("Status", "الحالة"), t("Orders", "الطلبات"), t("Bastah Ship orders", "طلبات شحن بسطة")]}
+          empty={s.data && !s.data.rows.length ? (q ? t("No store matches this search.", "لا يوجد متجر يطابق هذا البحث.") : t("No store delivers with Bastah Ship yet.", "لا يوجد متجر يوصّل عبر شحن بسطة بعد.")) : false}
         >
           {/* while the first rows load: pulsing rows in the table's own columns, not bare headers (the empty message only
               shows once the answer is in) */}
@@ -889,12 +903,12 @@ function Stores({ total }: { total: number }) {
                 <td className={td}>{r.slug ? <code dir="ltr" className="text-xs">/{r.slug}</code> : <span className="text-muted">—</span>}</td>
                 <td className={td}>
                   {r.city ? <bdi>{r.city}</bdi> : <span className="text-muted">—</span>}
-                  {/* its saved pickup city was taken off Dukkan Ship's list: no courier collects from there now */}
+                  {/* its saved pickup city was taken off Bastah Ship's list: no courier collects from there now */}
                   {r.served === false && <p className="mt-0.5"><Badge tone="amber">{t("Pickup city no longer served", "مدينة الاستلام لم تعد مخدومة")}</Badge></p>}
                 </td>
                 <td className={td}>{statusWord(r)}</td>
                 <td className={`${td} tabular-nums`}>{f.num(r.order_count)}</td>
-                {/* the ones Dukkan Ship delivers (or was asked to); 0 until the server sends it */}
+                {/* the ones Bastah Ship delivers (or was asked to); 0 until the server sends it */}
                 <td className={`${td} tabular-nums`}>{f.num(r.ship_orders ?? 0)}</td>
               </tr>
             );

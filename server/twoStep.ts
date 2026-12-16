@@ -8,7 +8,7 @@ import { maskPhone, phoneCodesPossible } from "./whatsapp";
    'phone', two_step_phone), the phone by WhatsApp (owner, 15 Dec 2026). The phone is used only while Diwan's
    two_step_phone switch is on and codes can go by WhatsApp (server/whatsapp.ts: set up, or the dev server's console).
    Otherwise an account that chose the phone gets its codes by email, so nobody is locked out when WhatsApp stops. And
-   when a WhatsApp message fails this time (Meta refuses it, is down or slow, or Dukkan's daily number of messages is
+   when a WhatsApp message fails this time (Meta refuses it, is down or slow, or Bastah's daily number of messages is
    reached: Diwan's sms_daily_cap), the code goes to the account's email instead (sendTwoStepCode), so a failing
    WhatsApp never keeps a merchant out either. Meta can also take a message the phone never gets (no WhatsApp on that
    number, the phone off): every code page that sent to the phone offers "Email me the code", which sends the same ref's

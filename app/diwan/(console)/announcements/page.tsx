@@ -8,7 +8,7 @@ import { AnnouncementCard } from "@/components/AnnouncementBanner";
 import { content } from "@/components/content";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
 import { DkIcon } from "@/components/dash/Icon";
-import { Accent, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
 
@@ -172,7 +172,7 @@ export default function AnnouncementsPage() {
                 <div className="relative">
                   <SavedNote note={js.note} />
                   <div className="space-y-3">
-                    {js.rows(d.announcements).length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("Nothing live, scheduled or in draft. Ended ones are under Past.", "لا يوجد إعلان ظاهر أو مجدول أو مسودة. المنتهية في «السابقة».")}</p>}
+                    {js.rows(d.announcements).length === 0 && <Empty title={t("Nothing live, scheduled or in draft. Ended ones are under Past.", "لا يوجد إعلان ظاهر أو مجدول أو مسودة. المنتهية في «السابقة».")} />}
                     {js.rows(d.announcements).map((r) => (
                       <article key={r.id} id={`row-${r.id}`} className={`${card} ${js.ring(r.id)}`}>
                         <Summary r={r} shops={d.shops} />
@@ -197,7 +197,7 @@ export default function AnnouncementsPage() {
             return (
               <>
                 <div className="space-y-3">
-                  {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("No past announcements yet.", "لا توجد إعلانات سابقة بعد.")}</p>}
+                  {d.rows.length === 0 && <Empty title={t("No past announcements yet.", "لا توجد إعلانات سابقة بعد.")} />}
                   {/* the past is kept as it ran: no editing here, only starting it again or copying it into a new one */}
                   {d.rows.map((r) => (
                     <article key={r.id} className={card}>

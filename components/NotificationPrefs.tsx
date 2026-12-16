@@ -41,10 +41,10 @@ const channelIcons: Record<NotifyChannel, React.ReactNode> = {
 const colW: Record<NotifyChannel, string> = { whatsapp: "w-[62px] sm:w-[120px]", email: "w-[62px] sm:w-[140px]" };
 
 /* Which events should reach him by email (and, later, by WhatsApp: each one has its own switch).
-   A signed-in merchant's choices are kept on Dukkan's server (/api/notification-prefs, table notification_prefs), and
+   A signed-in merchant's choices are kept on Bastah's server (/api/notification-prefs, table notification_prefs), and
    server/notify.ts reads the email switch of an event before it emails him about it. Only the switches that do something
    today can be flipped (notifyPrefs.ts notifyLive: new orders and the two stock alerts, by email). WhatsApp is not built,
-   and customers can't send ratings or questions to Dukkan yet, so those switches are shown off, can't be flipped and
+   and customers can't send ratings or questions to Bastah yet, so those switches are shown off, can't be flipped and
    say "Coming soon"; what was saved for them before stays saved as it was. Each switch is saved as it is flipped (shown
    at once, put back if the server refuses it). Choices this browser kept before that are handed to the server once, if
    it has none yet, then forgotten here. In the tour (or signed out) nothing is sent: the choices stay in this browser's
@@ -260,7 +260,7 @@ export function NotificationPrefs() {
               {/* "Saved": a green pill with a tick that slides in beside the heading for a moment after each switch */}
               <span
                 role="status"
-                className={`inline-flex items-center gap-1.5 rounded-full bg-[#e3f2ea] px-[11px] py-[5px] text-xs font-semibold text-[#1f7a4d] transition-[opacity,transform] duration-300 ${status === "saved" || status === "savedLocal" ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"}`}
+                className={`inline-flex items-center gap-1.5 rounded-full bg-dk-good-tint px-[11px] py-[5px] text-xs font-semibold text-dk-good transition-[opacity,transform] duration-300 ${status === "saved" || status === "savedLocal" ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"}`}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M4.5 12.5l5 5L19.5 7" />
@@ -291,14 +291,16 @@ export function NotificationPrefs() {
           ) : (
             <ul aria-busy={phase === "loading"}>
               {phase === "loading" && <li className="sr-only" role="status">{c.loading}</li>}
-              {NOTIFY_EVENTS.map((event, i) => (
+              {/* the delivery company rating row was removed on the owner's word (16 Dec 2026); its id stays in NOTIFY_EVENTS
+                  because saved choices use it */}
+              {NOTIFY_EVENTS.filter((e) => e !== "shippingRating").map((event, i) => (
                 /* rows fade in one after another, 0.04s apart, and shade on hover */
                 <li key={event} style={{ animationDelay: `${(0.04 * i).toFixed(2)}s` }} className="grid animate-[fadeIn_0.45s_cubic-bezier(.22,1,.36,1)_both] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 border-t border-fg/10 px-3.5 py-3 transition-colors duration-[250ms] hover:bg-soft sm:gap-2 sm:px-[22px] sm:py-[13px]">
                   <span className="flex items-center gap-[9px] text-[13px] font-medium sm:gap-3 sm:text-sm">
                     <TwoTone name={rowIcons[event]} />
                     <span>
                       {labels[event]}
-                      {/* nothing can tell Dukkan about this event yet (no ratings or questions reach it) */}
+                      {/* nothing can tell Bastah about this event yet (no ratings or questions reach it) */}
                       {!NOTIFY_CHANNELS.some((ch) => notifyLive(event, ch)) && (
                         <span className="ms-2 inline-block rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[10px] font-semibold text-primary">{c.soon}</span>
                       )}
@@ -319,12 +321,12 @@ export function NotificationPrefs() {
                         </span>
                       </span>
                     ) : (
-                      /* the mock-up's switch: orange when on (its Liquid Glass switch, wip/glass-switch.js), 42 by 24, the knob
+                      /* the mock-up's switch: Lavender when on (its Liquid Glass switch, wip/glass-switch.js), 42 by 24, the knob
                          springs across.
                          PARITY: use <Switch> (the shared glass switch, build-shared-2026-12-13) once merged. */
                       <label key={ch} className={`grid ${colW[ch]} cursor-pointer place-items-center`}>
                         <input type="checkbox" role="switch" checked={prefs[event][ch]} onChange={() => toggle(event, ch)} className="peer sr-only" aria-label={`${labels[event]}: ${c[ch]}`} />
-                        <span aria-hidden className="relative h-6 w-[42px] rounded-full bg-[#ebe4da] transition-colors duration-300 peer-checked:bg-brand peer-focus-visible:shadow-[0_0_0_3px_rgba(230,119,38,.3)] peer-checked:[&>span]:translate-x-[18px] rtl:peer-checked:[&>span]:-translate-x-[18px]">
+                        <span aria-hidden className="relative h-6 w-[42px] rounded-full bg-dk-line transition-colors duration-300 peer-checked:bg-ink peer-focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.3)] peer-checked:[&>span]:translate-x-[18px] rtl:peer-checked:[&>span]:-translate-x-[18px]">
                           <span className="absolute start-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)]" />
                         </span>
                       </label>

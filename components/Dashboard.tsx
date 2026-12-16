@@ -10,8 +10,9 @@ import { demoActive } from "./demoSandbox";
 import { ordersCopy, type StatusKey } from "./ordersContent";
 import { defaultStoreName, loadSetup } from "./setup";
 import { rowIcons } from "./setupIcons";
+import { LaunchRibbon, RIBBON_CUT_MS } from "./LaunchRibbon";
 import { shipServes, usePublicSettings } from "./platformPublic";
-import { liveMissing, SellNeeds, sellWords, ShipDefaultNote, storeLiveNow, useSellReady } from "./ReadyToSell";
+import { liveMissing, SellNeeds, sellWords, setupComesFirst, useSellReady } from "./ReadyToSell";
 import { cleanOrder, money, parseList, typedMoney } from "./records";
 import { Skeleton } from "./Skeleton";
 import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, salesFigures, salesSeries } from "./storeNumbers";
@@ -25,15 +26,17 @@ import { storeIsLive } from "./storefront/storage";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { onServer } from "./merchantApi";
-import { sendNow } from "./serverSync";
+import { lastNotReady, sendNow } from "./serverSync";
+import { cleanWhy, type SellWhy } from "./sellWhy";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { storeUrl } from "./siteAddress";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
 import { MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
-import { inLang, KNOWN_CITIES } from "./safeOrder";
+import { inLang, KNOWN_CITIES, type SellNeed } from "./safeOrder";
 import { cleanGoalColor, GOAL_COLOR_KEY, goalHexNorm, goalHexOk } from "./goalColor";
 import "./dashHome.css";
+import { EmptyState } from "./dash/EmptyState";
 
 const TOTAL_TASKS = 6;
 
@@ -54,15 +57,15 @@ const card = "min-w-0 rounded-[18px] border border-fg/10 bg-card p-5";
 const rise = "dh-rise";
 const head = "mb-3.5 flex items-center justify-between gap-2.5";
 
-/* A real store's home page: what Dukkan does not count yet says so, instead of showing a 0 that looks like a fact. A
-   signed-in store's visitors and abandoned carts are kept by Dukkan's server (components/storeVisits.ts, storeCartsSummary.ts). */
+/* A real store's home page: what Bastah does not count yet says so, instead of showing a 0 that looks like a fact. A
+   signed-in store's visitors and abandoned carts are kept by Bastah's server (components/storeVisits.ts, storeCartsSummary.ts). */
 const words = {
   en: {
     notTracked: "Not tracked yet", visitsNote: "{brand} counts the visitors of a store that is signed in and open at its link.", cartsNote: "{brand} keeps the carts customers leave on a store that is signed in and open at its link.",
     cartsFailed: "Your abandoned carts couldn't be loaded.", open: "Open order {id}", ordersWord: "orders",
     visitsViews: "{visits} visits · {views} page views",
     noVisitors: "No visitors yet", shareHint: "Share your store's link on WhatsApp or Instagram. Visitors show here within a minute.",
-    /* the server leaves out the merchant's own visits (signed in on that browser), Dukkan's staff and programs */
+    /* the server leaves out the merchant's own visits (signed in on that browser), Bastah's staff and programs */
     ownVisits: "Your own visits aren't counted",
     /* the orders (his browser's and his store's) could not be read */
     loadFailed: "Your orders couldn't be loaded. Check your connection and try again.", visitsFailed: "Your visitor numbers couldn't be loaded.", retry: "Try again",
@@ -75,7 +78,7 @@ const words = {
     cancel: "Cancel", minsAgo: "60 min ago", now: "Now", noPay: "Not recorded",
   },
   ar: {
-    notTracked: "لا يُتتبّع بعد", visitsNote: "يحسب {brand} زوار المتجر المسجّل الدخول والمفتوح على رابطه.", cartsNote: "يحفظ {brand} السلات التي يتركها العملاء في المتجر المسجّل الدخول والمفتوح على رابطه.",
+    notTracked: "لا يُتتبّع بعد", visitsNote: "تحسب {brand} زوار المتجر المسجّل الدخول والمفتوح على رابطه.", cartsNote: "تحفظ {brand} السلات التي يتركها العملاء في المتجر المسجّل الدخول والمفتوح على رابطه.",
     cartsFailed: "تعذّر تحميل السلات المتروكة.", open: "فتح الطلب {id}", ordersWord: "طلبات",
     visitsViews: "{visits} زيارة · {views} مشاهدة صفحة",
     noVisitors: "لا زوار بعد", shareHint: "شارك رابط متجرك على واتساب أو إنستغرام. يظهر الزوار هنا خلال دقيقة.",
@@ -90,20 +93,6 @@ const words = {
   },
 };
 
-/* The setup card's track fills and its steps tick in the first time he sees it, not on every visit (the mock-up's
-   "first view"). Kept in this browser only: it is a greeting, not something his other devices need to know. */
-const LAUNCH_SEEN = "dukkan-launch-seen";
-
-function launchSeenBefore(): boolean {
-  try {
-    const seen = localStorage.getItem(LAUNCH_SEEN) === "1";
-    if (!seen) localStorage.setItem(LAUNCH_SEEN, "1");
-    return seen;
-  } catch {
-    return true;
-  }
-}
-
 /* The monthly sales goal he sets on the home page. A "seen-" key, so it is kept on the server with the rest of his store */
 const GOAL_KEY = "seen-goal";
 
@@ -115,36 +104,9 @@ function readGoal(): number {
   }
 }
 
-function readGoalColor(): string {
-  try {
-    return cleanGoalColor(localStorage.getItem(GOAL_COLOR_KEY));
-  } catch {
-    return "";
-  }
-}
-
+/* the home page's widgets with nothing to show: the app's one empty state, compact (it sits inside a widget's card) */
 function NotTracked({ title, note }: { title: string; note: string }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
-      <span className="grid h-20 w-20 place-items-center rounded-3xl bg-soft text-muted">
-        <svg {...icon} className="h-9 w-9"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-      </span>
-      <p className="mt-4 font-bold">{title}</p>
-      <p className="mt-1 max-w-[16rem] text-sm text-muted">{note}</p>
-    </div>
-  );
-}
-
-function EmptyState({ title, hint }: { title: string; hint: string }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
-      <span className="grid h-20 w-20 place-items-center rounded-3xl bg-soft text-primary">
-        <svg {...icon} className="h-9 w-9"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
-      </span>
-      <p className="mt-4 font-bold">{title}</p>
-      <p className="mt-1 max-w-[16rem] text-sm text-muted">{hint}</p>
-    </div>
-  );
+  return <EmptyState compact icon="clock" title={title} hint={note} className="my-auto" />;
 }
 
 /** 950 stays 950; 1,250 becomes 1.2K; 15,300 becomes 15K; 2,400,000 becomes 2.4M. Short enough for a narrow bar. */
@@ -192,7 +154,7 @@ function ChangeBadge({ d, up, down }: { d: number | null; up: string; down: stri
   const n = d === null ? 0 : Math.round(Math.abs(d));
   if (!n || d === null) return null;
   const rise = d > 0;
-  const c = rise ? "#1F7A3D" : "#B93A2B";
+  const c = rise ? "rgb(var(--success))" : "#B93A2B";
   return (
     <span className="dh-badge" dir="ltr" role="img" aria-label={`${rise ? up : down}${n}%`} style={{ "--kc": c } as React.CSSProperties}>
       <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -211,7 +173,7 @@ function PayMark({ pay, label }: { pay?: "cliq" | "cash" | "card"; label: string
         // eslint-disable-next-line @next/next/no-img-element
         <img src={pay === "cliq" ? "/logos/cliq-tight.png" : "/logos/visa.png"} alt="" className={`${pay === "cliq" ? "h-[70%]" : "h-[45%]"} w-auto max-w-[80%] object-contain`} />
       ) : pay === "cash" ? (
-        <svg viewBox="0 0 24 24" className="h-[70%] w-auto text-emerald-700" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <svg viewBox="0 0 24 24" className="h-[70%] w-auto text-success" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
         </svg>
       ) : (
@@ -276,10 +238,19 @@ export function Dashboard() {
   const [name, setName] = useState("");
   const [done, setDone] = useState<boolean[]>(() => Array(TOTAL_TASKS).fill(false));
   const doneCount = done.filter(Boolean).length;
-  const [logo, setLogo] = useState("");
-  const [launchGo, setLaunchGo] = useState(false);
   /* the saved setup was read (until then neither the setup card nor the live card shows, so neither flashes) */
   const [setupRead, setSetupRead] = useState(false);
+  /* the last task was finished while the launch bar was on screen: the bar stays while its ribbon is cut, then goes, as
+     it always did at 6 of 6 (LaunchRibbon.tsx RIBBON_CUT_MS). Decided as the page draws (not in an effect), so the bar
+     is never taken away for a frame and drawn again already cut. A page opened at 6 of 6 has no bar, as before. */
+  const [cutHold, setCutHold] = useState(false);
+  const [ribbonWas, setRibbonWas] = useState({ count: doneCount, shown: false });
+  const ribbonShows = !tour && setupRead && doneCount < TOTAL_TASKS;
+  if (ribbonWas.count !== doneCount || ribbonWas.shown !== ribbonShows) {
+    setRibbonWas({ count: doneCount, shown: ribbonShows });
+    if (ribbonShows) setCutHold(false);
+    else if (ribbonWas.shown && doneCount === TOTAL_TASKS) setCutHold(true);
+  }
   /* his store's link, once the setup gave it one */
   const [slug, setSlug] = useState("");
   /* closed since the setup ended, never opened (maintenance.ts `ready`): the banner above the date with «افتح متجرك» */
@@ -290,44 +261,51 @@ export function Dashboard() {
   /* what customers can't do yet: order delivery (no delivery choice: safeOrder storeDelivery, while pickup is on) */
   const [noShipping, setNoShipping] = useState(false);
   /* whether the store can sell (safeOrder readyToSell: a way to pay that is on, and pickup or a valid delivery choice),
-     and whether customers can see it now (its design saved, not taken offline). His own courier counts once Dukkan
+     and whether customers can see it now (its design saved, not taken offline). His own courier counts once Bastah
      approved its proof, as on the server (useSellReady proof), so the list says when that is what is missing. */
   const sell = useSellReady({ proof: true });
-  const [liveNow, setLiveNow] = useState(false);
   /* the store is published but taken offline (not live): said at the top, so he never forgets it is closed */
-  const [paused, setPaused] = useState(false);
-  /* his Dukkan Ship pickup city as saved ("" when he does not use Dukkan Ship): a city Diwan took off the list is said here
+  const [pausedSaved, setPaused] = useState(false);
+  /* published only once the setup is done, or already on Bastah's server (ReadyToSell setupComesFirst, the account
+     menu's rule too): a design kept only in this browser before the setup ended is not live, nor paused */
+  const published = sell.read && !setupComesFirst(sell.missing);
+  const paused = pausedSaved && published;
+  /* his Bastah Ship pickup city as saved ("" when he does not use Bastah Ship): a city Diwan took off the list is said here
      too, not only on Delivery options (the bell tells him once) */
   const [shipCity, setShipCity] = useState("");
   const platform = usePublicSettings();
   /* Diwan's switches for this page (platform setting home_options): his own goal colour, the change badges */
   const options = platform.home_options;
-  /* live with no delivery choice saved: it delivers with Dukkan Ship by default (ReadyToSell shipsByDefault) */
-  const shipDefault = liveNow && sell.read && sell.shipDefault;
   /* «افتح متجرك» waits until the store can sell, by the rule the server opens a saved store with (safeOrder liveMissing) */
-  const canOpen = sell.read && liveMissing(sell.missing, sell.shipDefault).length === 0;
+  const canOpen = sell.read && liveMissing(sell.missing).length === 0;
+  /* the server did not open it as not ready to sell (app/api/store PUT "not-ready", serverSync.ts lastNotReady) for
+     something this page did not know of (changed on another device or in Diwan): what it said is missing */
+  const [openRefused, setOpenRefused] = useState<{ missing: SellNeed[]; why?: SellWhy } | null>(null);
   const openNow = async () => {
     if (opening || !canOpen) return;
     setOpening(true);
     setOpenFailed(false);
+    setOpenRefused(null);
+    const before = lastNotReady();
     const ok = await openStore();
     setOpening(false);
     /* opened: the congratulations pop-up comes from the dashboard's bar (StoreOpenedPopup.tsx StoreOpenedGreeting), once */
-    if (!ok || loadMaintenance().on) setOpenFailed(true);
+    if (ok && !loadMaintenance().on) return;
+    const r = lastNotReady();
+    const missing = r !== before && Array.isArray(r.missing) ? (r.missing as unknown[]).filter((m): m is SellNeed => m === "pay" || m === "delivery" || m === "setup") : [];
+    if (missing.length && missing.length === (r.missing as unknown[]).length) setOpenRefused({ missing, why: cleanWhy(r.why) });
+    else setOpenFailed(true);
   };
   const [goal, setGoal] = useState(0);
-  /* the goal bar's colour he typed ("" is espresso brown) */
-  const [goalColor, setGoalColor] = useState("");
   const [goalOpen, setGoalOpen] = useState(false);
   /* "Save goal" shows the goal reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
   const goalSaving = useSaveState();
   const [goalText, setGoalText] = useState("");
-  const [colorText, setColorText] = useState("");
   const [now, setNow] = useState<Date | null>(null);
-  /* A signed-in store's visitors, from Dukkan's server (read again every minute); the tour keeps its made-up ones */
+  /* A signed-in store's visitors, from Bastah's server (read again every minute); the tour keeps its made-up ones */
   const visitors = useStoreVisits();
   const realVisits = visitors.on && !sample ? visitors.stats : null;
-  /* A signed-in store's abandoned carts this month (the month the page's other figures are for), from Dukkan's server */
+  /* A signed-in store's abandoned carts this month (the month the page's other figures are for), from Bastah's server */
   const carts = useCartSums(2);
   /* A real store's orders (his browser's and, signed in, the ones customers placed on his store: the same list the
      Orders page shows) and products: read when the page opens, every minute, when he comes back to the tab and by
@@ -343,14 +321,11 @@ export function Dashboard() {
     const s = loadSetup();
     setNoShipping(!s?.shipping);
     setShipCity(s?.shipping?.mode === "seen" ? s.shipping.city : "");
-    setLiveNow(storeLiveNow());
     if (s) {
       setName(s.name);
       setDone(Array.from({ length: TOTAL_TASKS }, (_, i) => s.done[i] === true));
-      setLogo(s.logo ?? "");
       setSlug(s.slug ?? "");
-      if (s.done.filter(Boolean).length < TOTAL_TASKS && !demoActive()) setLaunchGo(!launchSeenBefore());
-    } else if (!demoActive()) setLaunchGo(!launchSeenBefore());
+    }
     setSetupRead(true);
     /* In the platform tour the home page starts with its sample numbers on, so it is not empty */
     if (demoActive()) {
@@ -367,10 +342,31 @@ export function Dashboard() {
       setNow(new Date());
     } else {
       setGoal(readGoal());
-      setGoalColor(readGoalColor());
       setNow(new Date());
     }
   }, []);
+
+  /* the setup steps read again when they change (a step finished in another tab, or the product step ticked by a product
+     he added: setup.ts loadSetup), so the setup card and "steps left" follow at once */
+  useEffect(() => {
+    const again = () => {
+      const s = loadSetup();
+      if (s) setDone((d) => (d.every((v, i) => v === (s.done[i] === true)) ? d : Array.from({ length: TOTAL_TASKS }, (_, i) => s.done[i] === true)));
+    };
+    window.addEventListener("seen-setup", again);
+    window.addEventListener("storage", again);
+    return () => {
+      window.removeEventListener("seen-setup", again);
+      window.removeEventListener("storage", again);
+    };
+  }, []);
+
+  /* the launch bar goes once the ribbon's cut has played */
+  useEffect(() => {
+    if (!cutHold) return;
+    const t = window.setTimeout(() => setCutHold(false), RIBBON_CUT_MS);
+    return () => window.clearTimeout(t);
+  }, [cutHold]);
 
   /* paused or opened from the profile menu (or in another tab): the home page follows */
   useEffect(() => {
@@ -378,7 +374,6 @@ export function Dashboard() {
       const m = loadMaintenance();
       setPaused(storeIsLive() && m.on);
       setReady(storeIsLive() && m.on && m.ready === true);
-      setLiveNow(storeLiveNow());
     };
     read();
     const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
@@ -449,35 +444,21 @@ export function Dashboard() {
       },
     });
   };
-  /* the bar's colour, kept with the goal (the server keeps it only while Diwan allows a colour: app/api/store) */
-  const putGoalColor = (v: string) => {
-    setGoalColor(v);
-    if (tour) return;
-    try {
-      localStorage.setItem(GOAL_COLOR_KEY, v);
-    } catch {
-      /* storage blocked: the colour lasts until the page closes */
-    }
-  };
   const openGoal = () => {
     setGoalText(goal > 0 ? String(goal) : "");
-    setColorText(goalColor ? goalColor.slice(1).toUpperCase() : "");
     goalSaving.reset();
     setGoalOpen(true);
   };
   const closeGoal = () => {
     setGoalOpen(false);
     setGoalText("");
-    setColorText("");
   };
-  const colorBad = options.goalColor && colorText !== "" && !goalHexOk(colorText);
   const goalTyped = money(goalText) ?? 0;
   const saveGoal = () => {
     /* already saved and about to close */
     if (goalSaving.state === "success") return;
-    if (!(goalTyped > 0) || colorBad) return;
+    if (!(goalTyped > 0)) return;
     keepGoal(goalTyped);
-    if (options.goalColor) putGoalColor(colorText ? goalHexNorm(colorText) : "");
     void goalSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
       if (!ok) return;
       setTimeout(closeGoal, SAVED_CLOSE_MS);
@@ -565,14 +546,8 @@ export function Dashboard() {
 
   const goalProgress = goal > 0 ? Math.min((netSales / goal) * 100, 100) : 0;
   const grow = useGoalGrow(goalProgress, netSales, `${goal}-${goalOpen}`);
-  const barColor = options.goalColor && goalColor ? goalColor : undefined;
 
   /* ---------- The setup card ---------- */
-  const n = TOTAL_TASKS;
-  /* where each step sits on the track (4% to 84%, the shop at the end), and the step he is on: the first not done */
-  const X = (k: number) => 4 + k * (80 / (n - 1));
-  const at = done.findIndex((d) => !d);
-  const allDone = at < 0;
   const storeName = name || defaultStoreName(lang);
   const [titlePre, titlePost = ""] = h.setupTitle.split("{name}");
 
@@ -581,73 +556,40 @@ export function Dashboard() {
 
   return (
     <div className="dash dh min-h-screen bg-page">
-      {/* PARITY: the shared top bar shows the path «دكان / الرئيسية» once it is merged */}
+      {/* PARITY: the shared top bar shows the path «بسطة / الرئيسية» once it is merged */}
       <DashboardBar active="home" subtabs={[h.summaryTab]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-6 px-5 py-8 md:px-10">
-        {/* Dukkan's announcements meant for this shop (signed in only) */}
+        {/* Bastah's announcements meant for this shop (signed in only) */}
         <AnnouncementBanner />
         {/* a paid theme in use that was never bought: the store goes back to the free theme, and this says so once */}
         <ThemeAccessNotice />
 
-        {/* The setup card, above the greeting, until every task is done (the tour shows a store already running, so it has
-            none): a dark card with the store's launch as a track of its setup tasks. Each step opens its task; the track
-            fills and the done steps tick in the first time he sees it. */}
-        {!tour && setupRead && doneCount < TOTAL_TASKS && (
-          <section className={`dh-lc ${launchGo ? "go" : ""} ${rise}`} aria-labelledby="dh-launch">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-                <span className="dh-eb">{h.setupEyebrow}</span>
-                <h2 id="dh-launch" className="text-lg font-semibold">
-                  {titlePre}
-                  <span dir="auto" className="dh-acc">{storeName}</span>
-                  {titlePost}
-                </h2>
-              </div>
-              <div className="flex shrink-0 items-center gap-2.5">
-                <span className="dh-lcount"><bdi>{h.setupProgress.replace("{done}", String(doneCount)).replace("{total}", String(n))}</bdi></span>
-                <a href="/onboarding" className="dh-lgo">
-                  {h.setupCta} <span aria-hidden>{lang === "ar" ? "←" : "→"}</span>
-                </a>
-              </div>
-            </div>
-            <div className="dh-track" style={{ "--p": allDone ? 100 : X(at) } as React.CSSProperties} role="list">
-              <i className="dh-lane" aria-hidden />
-              <i className="dh-fill" aria-hidden />
-              {tasks.map((t, k) => (
-                /* the design is its own page; every other task opens on the setup page (Onboarding ?task=) */
-                <a
-                  key={k}
-                  role="listitem"
-                  href={k === n - 1 ? "/design" : `/onboarding?task=${k}`}
-                  className={`dh-node ${done[k] ? "done" : k === at ? "cur" : ""}`}
-                  style={{ "--x": X(k), "--i": k } as React.CSSProperties}
-                  aria-label={`${t.title}: ${done[k] ? content[lang].onboarding.taskDone : content[lang].onboarding.taskNotDone}`}
-                >
-                  <span className="dh-dot">
-                    <i>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d={rowIcons[k].line} />
-                        {rowIcons[k].dots && <path d={rowIcons[k].dots} fill="currentColor" stroke="none" />}
-                      </svg>
-                    </i>
-                  </span>
-                  <small>{t.title}</small>
-                </a>
-              ))}
-              {/* the shop at the end (his logo once he uploaded one), lit when every step is done */}
-              <span className={`dh-shop ${allDone ? "on" : ""} ${logo ? "logo" : ""}`} aria-hidden="true">
-                {logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={logo} alt="" />
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                    <path d={rowIcons[0].line} />
-                  </svg>
-                )}
-              </span>
-            </div>
-          </section>
+        {/* The launch journey bar (the setup card), above the greeting, until every task is done (the tour shows a store
+            already running, so it has none): the store's launch as a satin ribbon of its six setup tasks
+            (LaunchRibbon.tsx, the owner's art of 16 Dec 2026). Each length and each name opens its task; the step he is
+            on is the first not done. The task finished last while the page is open cuts the ribbon, and the bar goes
+            once the cut has played (cutHold). */}
+        {(ribbonShows || cutHold) && (
+          <LaunchRibbon
+            className={rise}
+            lang={lang}
+            titleId="dh-launch"
+            titlePre={titlePre}
+            titlePost={titlePost}
+            storeName={storeName}
+            progress={h.setupProgress}
+            cta={h.setupCta}
+            ctaHref="/onboarding"
+            done={done}
+            steps={tasks.map((t, k) => ({
+              title: t.title,
+              /* the design is its own page; every other task opens on the setup page (Onboarding ?task=) */
+              href: k === TOTAL_TASKS - 1 ? "/design" : `/onboarding?task=${k}`,
+              label: `${t.title}: ${done[k] ? content[lang].onboarding.taskDone : content[lang].onboarding.taskNotDone}`,
+              icon: rowIcons[k],
+            }))}
+          />
         )}
 
         {/* The setup is done and the store is closed until he opens it himself (owner, 15 Dec 2026; Diwan's setup_auto_open
@@ -655,7 +597,7 @@ export function Dashboard() {
             openStore, checked by the server: app/api/store PUT). Opened, the congratulations pop-up shows once
             (StoreOpenedPopup.tsx, from the dashboard's bar, wherever he opens it). What it still
             needs to sell is listed under the greeting (SellNeeds), and the button waits for it. */}
-        {!tour && setupRead && ready && slug && (
+        {!tour && setupRead && ready && published && slug && (
           <section role="status" aria-labelledby="dh-ready" className={`${rise} flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-[18px] border border-primary/30 bg-brand-mist p-5`}>
             <div className="flex min-w-0 flex-1 items-center gap-4">
               <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-card ring-1 ring-primary/25" aria-hidden>
@@ -670,6 +612,8 @@ export function Dashboard() {
                 <h2 id="dh-ready" className="font-bold">{w.readyTitle}</h2>
                 <p className="mt-1 text-sm text-muted">{w.readySub}</p>
                 {openFailed && !opening && <p role="alert" className="mt-1 text-xs font-semibold text-rose-600">{w.readyFailed}</p>}
+                {/* once this page knows it too, the list under the greeting says it (and the button waits) */}
+                {openRefused && !opening && canOpen && <SellNeeds lang={lang} missing={openRefused.missing} why={openRefused.why} className="mt-2" />}
               </div>
             </div>
             <button
@@ -739,13 +683,9 @@ export function Dashboard() {
         {/* Not ready to sell: what is missing before the store can go live (the setup's own checklist), each a link to fix
             it on Delivery options. A store already live stays live (it is never taken offline for it): the same list
             then warns that customers can't complete an order, once Diwan's settings are in (a change there can cause it) */}
-        {!tour && setupRead && sell.read && liveMissing(sell.missing, shipDefault).length > 0 && (!liveNow || sell.checked) && (
-          <SellNeeds lang={lang} missing={liveMissing(sell.missing, shipDefault)} why={sell.why} title={liveNow ? sellWords[lang].liveNotReady : undefined} />
-        )}
-        {/* a live store that never chose how it delivers delivers with Dukkan Ship by default (pickup on or off): it says so
-            and asks him to choose, instead of "customers can't complete an order" */}
-        {!tour && setupRead && shipDefault && sell.checked && <ShipDefaultNote lang={lang} />}
-        {/* Dukkan Ship no longer picks up from his saved city: he chooses another on Delivery options */}
+        {/* (no standing «متجرك غير جاهز للبيع بعد» list on the home page: deleted, owner 16 Dec 2026; the setup steps and
+            the open-store switch still say what is missing when he tries to open it) */}
+        {/* Bastah Ship no longer picks up from his saved city: he chooses another on Delivery options */}
         {!tour && setupRead && sell.checked && !shipServes(platform, shipCity) && (
           <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">
             {content[lang].onboarding.shipping.cityGone.split("{city}")[0]}
@@ -755,7 +695,7 @@ export function Dashboard() {
           </p>
         )}
         {/* not live yet, ready to sell with pickup only: delivery is not offered until he chooses how he delivers */}
-        {!tour && setupRead && sell.ok && noShipping && !shipDefault && (
+        {!tour && setupRead && sell.ok && noShipping && (
           <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">
             {lang === "ar" ? "لا يستطيع العملاء طلب التوصيل حتى تختار طريقة التوصيل." : "Customers can't order delivery until you choose how you deliver."}{" "}
             <a href="/delivery" className="font-bold underline underline-offset-2">{lang === "ar" ? "خيارات التوصيل" : "Delivery options"}</a>
@@ -786,7 +726,7 @@ export function Dashboard() {
                   <button type="button" onClick={() => refresh("summary")} disabled={!!busy.summary} className="mt-2 rounded-lg border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">{w.retry}</button>
                 </div>
               )}
-              {/* Chart: each day of the month (Daily) or each month of the year (Monthly), today's bar in orange. Pointed at
+              {/* Chart: each day of the month (Daily) or each month of the year (Monthly), today's bar in Lavender. Pointed at
                   or focused, a bar shows its day, its net sales and its orders above it. */}
               {numbersLoading ? (
                 <Skeleton className="h-[118px] w-full" />
@@ -885,7 +825,7 @@ export function Dashboard() {
               </div>
             </div>
 
-            {/* Monthly goal: the bar (espresso brown, or his own colour), the month's sales against it and the percent */}
+            {/* Monthly goal: the bar (Dark to Royal), the month's sales against it and the percent */}
             <div className="mt-4 border-t border-fg/10 pt-4">
               {goal > 0 && !goalOpen ? (
                 <div>
@@ -894,7 +834,7 @@ export function Dashboard() {
                     <span dir="ltr" className="text-xs text-muted"><span ref={grow.num}>{fmt(0)}</span> / {fmt(goal)} {cur}</span>
                   </div>
                   <div className="dh-meter mt-2.5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(goalProgress)} aria-label={h.goalLabel}>
-                    <span ref={grow.bar} style={{ width: 0, ...(barColor ? { background: barColor } : {}) }} />
+                    <span ref={grow.bar} style={{ width: 0 }} />
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted">
                     <span ref={grow.pct}>0%</span>
@@ -918,33 +858,11 @@ export function Dashboard() {
                   <label className="mb-2.5 block text-sm font-bold" htmlFor="goal">{h.goalLabel}</label>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-0 flex-[1_1_140px]" dir="ltr">
-                      <input id="goal" autoFocus value={goalText} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-fg/15 bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                      <input id="goal" autoFocus value={goalText} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">{cur}</span>
                     </div>
-                    {/* the bar's colour: a hex code (Diwan can switch this off: home_options.goalColor) */}
-                    {options.goalColor && (
-                      <div className="my-0.5 grid basis-full gap-1.5">
-                        <label htmlFor="goal-color" className="text-[12.5px] font-semibold">{h.goalColor}</label>
-                        <div className="dh-gcin relative max-w-[220px]" dir="ltr">
-                          <i aria-hidden className="absolute left-2.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-md border border-fg/15" style={{ background: colorText && !colorBad ? goalHexNorm(colorText) : colorText ? "transparent" : "linear-gradient(90deg, #1b120c, #5c3f2c)" }} />
-                          <span aria-hidden className="absolute left-[34px] top-1/2 -translate-y-1/2 text-[13px] font-semibold text-muted">#</span>
-                          <input
-                            id="goal-color"
-                            value={colorText}
-                            onChange={(e) => setColorText(e.target.value.replace(/[^0-9a-f#]/gi, "").replace(/(?!^)#/g, "").replace(/^#/, ""))}
-                            maxLength={7}
-                            autoComplete="off"
-                            spellCheck={false}
-                            placeholder="34251A"
-                            aria-invalid={colorBad || undefined}
-                            aria-describedby="goal-color-hint"
-                            className="h-10 w-full rounded-xl border border-fg/15 bg-card pe-3 ps-[54px] text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20"
-                          />
-                        </div>
-                        <small id="goal-color-hint" role={colorBad ? "alert" : undefined} className={`text-[11.5px] ${colorBad ? "text-rose-700" : "text-muted"}`}>{colorBad ? h.goalColorBad : h.goalColorHint}</small>
-                      </div>
-                    )}
-                    <StatefulButton type="submit" state={goalSaving.state} disabled={!(goalTyped > 0) || colorBad} className="dh-ink rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45">{h.goalSave}</StatefulButton>
+                    {/* the bar is always Bastah's colours: the colour option was removed (owner, 16 Dec 2026) */}
+                    <StatefulButton type="submit" state={goalSaving.state} disabled={!(goalTyped > 0)} className="dh-ink rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45">{h.goalSave}</StatefulButton>
                     {/* changing a saved goal can be given up: the old one stays */}
                     {goal > 0 && (
                       <button type="button" onClick={closeGoal} className="rounded-full border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft">
@@ -965,7 +883,7 @@ export function Dashboard() {
                       <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{h.goalHint}</p>
                     </div>
                   </div>
-                  <button type="button" onClick={openGoal} className="mt-3 rounded-full border border-brand/55 px-3 py-1.5 text-xs font-semibold text-brand-deep transition hover:border-brand hover:bg-brand hover:text-white">{h.goalBtn}</button>
+                  <button type="button" onClick={openGoal} className="mt-3 rounded-full border border-brand/55 px-3 py-1.5 text-xs font-semibold text-brand-deep transition hover:border-brand hover:bg-brand hover:text-onink">{h.goalBtn}</button>
                 </div>
               )}
             </div>
@@ -986,7 +904,7 @@ export function Dashboard() {
                 {sample || (visitors.on && realVisits && !(realVisits.days30.views === 0 && realVisits.lastHour.views === 0)) ? (
                   (() => {
                     /* the tour's made-up hour, or a signed-in store's, in steps of 5 minutes: the newest five minutes in full
-                       orange, a number over each bar (cut short to fit: its full number is its title) */
+                       Lavender, a number over each bar (cut short to fit: its full number is its title) */
                     const steps = sample ? lastHour : (realVisits?.minutes ?? Array.from({ length: 12 }, () => 0));
                     const top = Math.max(...steps, 1);
                     const count = sample ? lastHourSum : (realVisits?.lastHour.visitors ?? 0);
@@ -1014,7 +932,7 @@ export function Dashboard() {
                   })()
                 ) : visitors.on ? (
                   visitors.loaded && realVisits ? (
-                    <EmptyState title={w.noVisitors} hint={`${w.shareHint} ${w.ownVisits}.`} />
+                    <EmptyState compact icon="users" title={w.noVisitors} hint={`${w.shareHint} ${w.ownVisits}.`} className="my-auto" />
                   ) : visitors.loaded ? (
                     <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
                       <p className="max-w-[16rem] text-sm text-rose-600">{w.visitsFailed}</p>
@@ -1057,13 +975,13 @@ export function Dashboard() {
                 </div>
               ) : (
                 <div className={`transition-opacity duration-300 ${busy.carts ? "opacity-40" : ""}`}>
-                  <b className="dk-kpi dk-kpi-lg block text-[34px] leading-tight text-brand"><AnimatedNumber value={sample ? abandoned : (carts.sums?.open ?? 0)} /></b>
+                  <b className="dk-kpi dk-kpi-lg block text-[34px] leading-tight text-primary"><AnimatedNumber value={sample ? abandoned : (carts.sums?.open ?? 0)} /></b>
                   <p className="mb-2.5 mt-0.5 text-muted">{h.cartsToday}</p>
                   <div className="mb-3.5 flex items-baseline justify-between gap-2 border-t border-fg/10 py-2.5">
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>
                     <b dir="ltr" className="tabular-nums">{fmt(sample ? waiting : (carts.sums?.openValue ?? 0))} {cur}</b>
                   </div>
-                  {/* PARITY: the shared espresso ink button once merged (dashHome.css .dh-ink until then) */}
+                  {/* PARITY: the shared dark ink button once merged (dashHome.css .dh-ink until then) */}
                   <a href="/marketing/abandoned-carts" className="dh-ink inline-flex items-center rounded-full px-4 py-[9px] text-[13px] font-semibold transition hover:-translate-y-px">{h.cartsRemind}</a>
                 </div>
               )}
@@ -1128,7 +1046,7 @@ export function Dashboard() {
                   </table>
                 </div>
               ) : (
-                <EmptyState title={h.empty} hint={h.emptyOrders} />
+                <EmptyState compact icon="orders" title={h.empty} hint={h.emptyOrders} />
               )}
             </div>
           </section>

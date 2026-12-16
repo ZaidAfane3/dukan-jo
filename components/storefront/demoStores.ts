@@ -33,17 +33,18 @@ export const demoStores: DemoStore[] = [
     id: "perfume",
     name: bi("Perfume Store", "متجر عطور"),
     about: bi("Fine fragrances and body mists, made in small batches.", "عطور راقية ومعطّرات جسم، تُصنع بكميات صغيرة."),
-    color: "#1c1a17",
-    background: "#f7f2ea",
-    text: "#1c1a17",
+    /* Bastah's own colors (the tour is Bastah's showcase): Dark store color, white page, Dark words */
+    color: "#1f0433",
+    background: "#ffffff",
+    text: "#1f0433",
     mark: "star",
     logo: "/demo/perfume/logo.png",
     favicon: "/demo/perfume/favicon.png",
     hero: { title: bi("Noir Blanc", "Noir Blanc"), subtitle: bi("A soft, sweet scent for every hour", "عطرٌ حلوٌ ناعم لكل الأوقات"), button: bi("Shop now", "تسوّق الآن") },
     announcement: [
-      { text: bi("Free gift box with every order above 40 JOD", "علبة هدية مجانية مع كل طلب فوق 40 د.أ"), color: "#2b241d" },
-      { text: bi("Free delivery across Jordan on orders above 25 JOD", "توصيل مجاني لكل الأردن للطلبات فوق 25 د.أ"), color: "#8a6a3a" },
-      { text: bi("New: Cuir Curcuma is back in stock", "جديد: عاد كوير كركوما إلى المخزون"), color: "#5c4631" },
+      { text: bi("Free gift box with every order above 40 JOD", "علبة هدية مجانية مع كل طلب فوق 40 د.أ"), color: "#1f0433" },
+      { text: bi("Free delivery across Jordan on orders above 25 JOD", "توصيل مجاني لكل الأردن للطلبات فوق 25 د.أ"), color: "#3c1c54" },
+      { text: bi("New: Cuir Curcuma is back in stock", "جديد: عاد كوير كركوما إلى المخزون"), color: "#6d33d6" },
     ],
     featured: bi("Best sellers", "الأكثر طلبًا"),
     products: [
@@ -65,9 +66,10 @@ export const demoStores: DemoStore[] = [
 
 export const perfumeStore = demoStores[0];
 
-/** The design of a demo store: the "Misk" theme (atelier) with the made-up store's pictures, logo and texts. */
+/** The design of a demo store: the "Misk" theme's layout (atelier) with the made-up store's pictures, logo and texts, in
+    Bastah's brand colors (the designer names it «ثيم بسطة»). Misk itself, in the theme store, keeps its own warm colors. */
 export function demoConfig(d: DemoStore, lang: "en" | "ar"): StorefrontConfig {
-  const c = atelierConfig(lang, { samples: true });
+  const c = brandColors(atelierConfig(lang, { samples: true }), d);
   c.identity.logo = { kind: "image", sample: d.mark, image: d.logo };
   c.identity.favicon = d.favicon;
   c.footer.about = d.about;
@@ -83,6 +85,32 @@ export function demoConfig(d: DemoStore, lang: "en" | "ar"): StorefrontConfig {
         : x,
   );
   c.footer.columns = c.footer.columns?.map((col) => (col.id === "shop" ? { ...col, links: demoCategories.map((k) => ({ id: `shop-${k.name.en.toLowerCase().replace(/\W+/g, "-")}`, label: k.name, link: "products", visible: true })) } : col));
+  return c;
+}
+
+/* Misk's warm colors (cream page, near-black and gold) swapped for Bastah's palette by role: page White, words and headings
+   Dark #1f0433, the small coloured lines Purple #6d33d6, Dark strips with Lavender tint #dcc6ff words, soft panels
+   Lavender wash #f3ecff, Dark buttons with white words (the store color is Dark). */
+function brandColors(c: StorefrontConfig, d: DemoStore): StorefrontConfig {
+  c.theme = { ...c.theme, background: d.background, text: d.text, titleColor: "#1f0433", accent: "#6d33d6" };
+  c.footer = { ...c.footer, background: "#1f0433", text: "#ffffff" };
+  c.sections = c.sections.map((x) => {
+    if (x.type === "hero") return { ...x, settings: { ...x.settings, backgrounds: x.settings.backgrounds.map((b) => ({ ...b, color: "#f3ecff" })), panelColor: "#f3ecff" } };
+    if (x.type === "ribbon") return { ...x, settings: { ...x.settings, background: "#1f0433", color: "#dcc6ff" } };
+    if (x.type === "banners")
+      return {
+        ...x,
+        settings: {
+          ...x.settings,
+          items: x.settings.items.map((b) =>
+            b.panel === "dark"
+              ? { ...b, panelColor: "#1f0433", titleColor: "#dcc6ff", eyebrowColor: "#dcc6ff", textColor: "#ffffff", accent: "#ae72ff" }
+              : { ...b, panelColor: "#ffffff", titleColor: "#6d33d6", eyebrowColor: "#6d33d6", textColor: "#1f0433", accent: "#1f0433" },
+          ),
+        },
+      };
+    return x;
+  });
   return c;
 }
 

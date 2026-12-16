@@ -1,18 +1,18 @@
 import { cleanLine, cleanLines } from "./safe";
 import { SITE_HOST } from "./siteAddress";
 
-/* The rules of a campaign Dukkan's team emails to merchants (Diwan > Marketing > Campaigns to merchants), shared by the
+/* The rules of a campaign Bastah's team emails to merchants (Diwan > Marketing > Campaigns to merchants), shared by the
    page (app/diwan/(console)/merchant-campaigns) and the server (server/merchantCampaigns.ts), so what the form accepts
    is exactly what the server keeps.
 
    One campaign is written in Arabic and in English, and both are needed before it can be sent: every email is in one
-   language only (owner rule 2026-11-24), so each merchant gets the version in the language he uses Dukkan in
+   language only (owner rule 2026-11-24), so each merchant gets the version in the language he uses Bastah in
    (accounts.lang), and one who never chose gets the Arabic one. Every text is plain: no HTML, no formatting. A text over
-   its limit is refused, never cut. The optional button goes to a page on Dukkan's own address only.
+   its limit is refused, never cut. The optional button goes to a page on Bastah's own address only.
 
    Who it goes to (the audience) is a set of filters on the merchants' accounts and stores; the server counts them live
-   and never shows who they are. Merchants who turned Dukkan's marketing emails off or paused them (the link in each of
-   these emails) and stores Dukkan suspended are always left out. */
+   and never shows who they are. Merchants who turned Bastah's marketing emails off or paused them (the link in each of
+   these emails) and stores Bastah suspended are always left out. */
 
 export const MERCHANT_CAMPAIGN_MAX = {
   subject: 150,
@@ -22,14 +22,14 @@ export const MERCHANT_CAMPAIGN_MAX = {
   buttonUrl: 500,
 };
 
-/** The most campaigns Dukkan's team can start in a day (Jordan time), all staff together */
+/** The most campaigns Bastah's team can start in a day (Jordan time), all staff together */
 export const MERCHANT_CAMPAIGNS_PER_DAY = 5;
 
 /* ---------------- who it is for ---------------- */
 
 /** stores: every merchant, live stores (published and open), not live yet (never published, or taken offline), or
     paused (published, closed for a while by the merchant). joined: signed up in the last 7, 30 or 90 days (0: any
-    time). orders: any, has orders, no orders yet. lang: the language the merchant uses Dukkan in (any: everyone,
+    time). orders: any, has orders, no orders yet. lang: the language the merchant uses Bastah in (any: everyone,
     including those who never chose one) */
 export type MerchantAudience = {
   stores: "all" | "live" | "notLive" | "paused";
@@ -84,7 +84,7 @@ export function cleanMerchantContent(v: Record<string, unknown>): MerchantCampai
   };
 }
 
-/** The button's address when it is a page on Dukkan's own address (https), else null: an email in Dukkan's name never
+/** The button's address when it is a page on Bastah's own address (https), else null: an email in Bastah's name never
     sends merchants to another site */
 export function dukkanLink(url: string): string | null {
   if (!url) return null;
@@ -130,7 +130,7 @@ function problemsOf(c: MerchantCampaignContent, sending: boolean): MerchantCampa
   return out;
 }
 
-/* ---------------- the page that turns these emails off (/unsubscribe/dukkan) ---------------- */
+/* ---------------- the page that turns these emails off (/unsubscribe/bastah) ---------------- */
 
 /** How long "Pause for 30 days" stops these emails; after it they come again by themselves */
 export const MARKETING_PAUSE_DAYS = 30;
@@ -145,12 +145,12 @@ export const UNSUB_REASON_WORDS: Record<UnsubReason, { en: string; ar: string }>
   other: { en: "Other", ar: "سبب آخر" },
 };
 
-/** The message at the top of the page, which Dukkan's team can change in Diwan (each language up to this long); an
+/** The message at the top of the page, which Bastah's team can change in Diwan (each language up to this long); an
     empty one shows the default */
 export const UNSUB_TEXT_MAX = 1_000;
 export const UNSUB_TEXT_DEFAULT = {
-  en: "Pause or stop Dukkan's marketing emails? While they're off you won't get Dukkan's news and offers. Your account's own emails (sign-in codes, new orders, replies to your tickets) still come.",
-  ar: "هل تريد إيقاف رسائل دكان التسويقية مؤقتًا أو نهائيًا؟ ما دامت متوقفة لن تصلك أخبار دكان وعروضه. رسائل حسابك (رموز الدخول والطلبات الجديدة والردود على تذاكرك) تبقى كما هي.",
+  en: "Pause or stop Bastah's marketing emails? While they're off you won't get Bastah's news and offers. Your account's own emails (sign-in codes, new orders, replies to your tickets) still come.",
+  ar: "هل تريد إيقاف رسائل بسطة التسويقية مؤقتًا أو نهائيًا؟ ما دامت متوقفة لن تصلك أخبار بسطة وعروضها. رسائل حسابك (رموز الدخول والطلبات الجديدة والردود على تذاكرك) تبقى كما هي.",
 };
 export type UnsubText = { en: string; ar: string };
 

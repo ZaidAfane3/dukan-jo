@@ -22,7 +22,7 @@ import { readSetting } from "@/server/settings";
 export const dynamic = "force-dynamic";
 
 /** The theme the store uses now (shops.theme_id, worked out from its saved seen-themes by server/shops.ts themeOf, the same
-    column the Themes page counts "stores use it" from). kind: "free" one of the free designs every store has (Dukkan, Mada),
+    column the Themes page counts "stores use it" from). kind: "free" one of the free designs every store has (Bastah, Mada),
     "listed" a theme in the theme store's list, "code" a code theme with no row in the list, "removed" a theme deleted from
     the list since. how: "free" it costs nothing, "bought" a purchase is recorded, "not_bought" it has a price (or had one)
     and no purchase is recorded. shownFree: it is a theme for sale at a price now with no purchase, so the public store
@@ -52,7 +52,7 @@ function themeInUse(r: Record<string, unknown>): ThemeInUse {
 /* how many rows of each part of the store's history the page shows; "See all" opens the whole list, filtered to it */
 const FEW = 5;
 
-/* One shop, as Diwan shows it: the shop row, its owner, its status, and its whole history with Dukkan, each part with
+/* One shop, as Diwan shows it: the shop row, its owner, its status, and its whole history with Bastah, each part with
    its count and newest rows: payments and themes bought, tickets (support, bugs and ideas), documents, reports about it,
    deleted orders and the activity log's lines about it. A part comes only to staff whose role may open its own page
    (payments: billing, tickets: tickets, and so on); for the others it is null and the page leaves it out.
@@ -94,7 +94,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               /* never the owner's email or mobile (security F08): "Contact the merchant" asks for them with the password
                  (app/api/diwan/shops/[id]/contacts) */
               a.name AS owner, a.last_login_at, a.login_count, a.totp_on, a.created_at AS signed_up,
-              /* how he heard about Dukkan (components/HeardAbout.tsx): his answer, his own words with "other", and when */
+              /* how he heard about Bastah (components/HeardAbout.tsx): his answer, his own words with "other", and when */
               a.heard_about, a.heard_about_note, a.heard_about_at,
               /* how its 2-step codes come ('email' or 'phone'): the way only, never the number */
               CASE WHEN a.totp_on THEN COALESCE(a.two_step_method, 'email') END AS two_step_method,
@@ -108,12 +108,15 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
                  one deleted from the list the name the activity log kept */
               s.theme_id, ct.name AS theme_listed_name, ct.source AS theme_source, ct.price::float AS theme_list_price,
               tp.price::float AS theme_paid,
+              /* its own domain, if it connected one (server/customDomains.ts): the domain and where it stands only */
+              sd.domain AS custom_domain, sd.status AS custom_domain_status, sd.problem AS custom_domain_problem,
               CASE WHEN ct.id IS NULL THEN (SELECT l.meta->'name' FROM audit_log l WHERE l.action = 'theme.delete' AND l.target_type = 'theme'
                                               AND l.target_id = s.theme_id ORDER BY l.at DESC LIMIT 1) END AS theme_deleted_name
          FROM shops s JOIN accounts a ON a.id = s.account_id
          LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true
          LEFT JOIN catalog_themes ct ON ct.id = s.theme_id
          LEFT JOIN theme_purchases tp ON tp.account_id = s.account_id AND tp.theme_id = s.theme_id
+         LEFT JOIN store_domains sd ON sd.account_id = s.account_id
         WHERE s.account_id = $1`),
     part(
       billing,
@@ -201,9 +204,8 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
        shipping step is finished only with a proof sent for it (owner decision 2026-12-04), as his own saves read it */
     const phone = setup?.shipping?.mode === "own" ? setup.shipping.phone : null;
     notReady = readyToSell(setup, { ...platform, courierApproved: approvedFor(platform.approvals, phone), courierProof: proofSent(platform.proofs, phone) }).missing;
-    /* a live store with no delivery choice saved delivers with Dukkan Ship by default while it serves a city (safeOrder
-       checkoutShipMode): it is not "without delivery"; its Delivery line says "Dukkan Ship (default, not chosen)" */
-    if (shop[0].published && !setup?.shipping && platform.shipCities.en.length > 0) notReady = notReady.filter((m) => m !== "delivery");
+    /* a store with no delivery choice saved (and no pickup) is "without delivery": nothing delivers for it by default
+       (owner, 16 Dec 2026) */
     /* a store already live keeps selling with setup steps left: they only stop it going live */
     if (shop[0].published) notReady = notReady.filter((m) => m !== "setup");
   }

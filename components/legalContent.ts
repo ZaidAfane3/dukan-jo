@@ -1,12 +1,12 @@
 import type { Bi } from "./siteContent";
-/* The words of Dukkan's own privacy policy (/privacy) and terms of use (/terms): Dukkan the platform, for merchants and
+/* The words of Bastah's own privacy policy (/privacy) and terms of use (/terms): Bastah the platform, for merchants and
    for the customers of their stores. A store's own return, terms and privacy pages are something else: each merchant
    edits his own (Diwan > Platform settings > store legal templates, components/diwan/platformSettings.ts).
 
    Like the rest of the website's copy (components/siteContent.ts), this is changed here in the code and shipped. When a
    page changes, change its `updated` date too (YYYY-MM-DD): the page shows it as "Last updated".
 
-   Every line must match what Dukkan really does. The facts behind them, so a later edit can check them again:
+   Every line must match what Bastah really does. The facts behind them, so a later edit can check them again:
    - passwords: scrypt with a salt per password (server/auth.ts hashPassword); sessions: cookie "dukkan-session",
      60 days, one device at a time (server/auth.ts)
    - sealed data: AES-256-GCM, "e1:" values, the key in the server's environment only (server/crypto.ts, the tables in
@@ -17,18 +17,18 @@ import type { Bi } from "./siteContent";
    - visits: no cookie, no IP kept, a daily keyed code per store, raw rows for 2 days (server/storeVisits.ts)
    - sign-in places: a keyed code of the address, 90 days (server/auth.ts noteSigninPlace)
    - Diwan: own sign-in with an emailed code every time, roles, an activity log (server/staff.ts); customers' details
-     only on Dukkan Ship orders (server/shipOrders.ts)
+     only on Bastah Ship orders (server/shipOrders.ts)
    - ways to pay at a store: CliQ, cash on delivery, and "card" which asks for no card details (components/safeOrder.ts
      PAYMENTS, components/storefront/Cart.tsx)
 
-   - commission (owner, 12 Dec 2026): customers pay the merchant directly, the merchant pays Dukkan its commission within
+   - commission (owner, 12 Dec 2026): customers pay the merchant directly, the merchant pays Bastah its commission within
      72 h after the store's return period ends, or of delivery when the store has no return period (owner, 12 Dec), then a 7-day grace period (SAMPLE, owner to decide), then the store
      may be paused and the debt claimed in court. Written ahead of the feature: the app does not charge or track it yet
      (see the PR's notes), and the rate itself is not decided (docs/open-questions.md).
-   - payment methods and the Dukkan Card: cash on delivery from the start, CliQ at 20 delivered orders; card and Apple Pay
+   - payment methods and the Bastah Card: cash on delivery from the start, CliQ at 5 delivered orders (owner, 16 Dec 2026; a Diwan setting); card and Apple Pay
      are "coming soon", not tied to the levels (owner, 12 Dec 2026; the Wallet mock-up, not in the app yet)
 
-   Text may hold {email} (Dukkan support's email as staff set it in Diwan, shown as a link), {number} (the commercial
+   Text may hold {email} (Bastah support's email as staff set it in Diwan, shown as a link), {number} (the commercial
    registration number in siteContent.ts legal), {privacy} and {terms} (links to the other page). */
 
 /** A paragraph, or a list of points */
@@ -53,8 +53,8 @@ export const LEGAL_WORDS = {
   updated: bi("Last updated", "آخر تحديث"),
   /* the short note that these are the first version */
   draft: bi(
-    "This is a starting version. We will add to it as Dukkan grows, and the date above changes each time we do.",
-    "هذه نسخة أولى. سنضيف إليها مع نموّ دكان، ويتغيّر التاريخ أعلاه في كل مرة نحدّثها.",
+    "This is a starting version. We will add to it as Bastah grows, and the date above changes each time we do.",
+    "هذه نسخة أولى. سنضيف إليها مع نموّ بسطة، ويتغيّر التاريخ أعلاه في كل مرة نحدّثها.",
   ),
   privacy: bi("Privacy policy", "سياسة الخصوصية"),
   terms: bi("Terms and conditions", "الشروط والأحكام"),
@@ -69,12 +69,12 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
     updated: "2026-12-12",
     title: bi("Privacy policy", "سياسة الخصوصية"),
     description: bi(
-      "What personal data Dukkan collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
-      "ما البيانات الشخصية التي يجمعها دكان من التجّار وعملائهم، ولماذا، وكيف نحميها، وما الذي يحق لك أن تطلبه منّا.",
+      "What personal data Bastah collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
+      "ما البيانات الشخصية التي تجمعها بسطة من التجّار وعملائهم، ولماذا، وكيف نحميها، وما الذي يحق لك أن تطلبه منّا.",
     ),
     intro: bi(
-      "Dukkan is a platform for building and running online stores, run by Dukkan, a company registered in Jordan (commercial registration {number}) and based in Amman. This policy explains what personal data we collect, why we collect it, who sees it, and what you can ask of us. We follow Jordan's Personal Data Protection Law No. 24 of 2023.",
-      "دكان منصة لإنشاء المتاجر الإلكترونية وإدارتها، تديرها شركة دكان المسجّلة في الأردن (رقم السجل التجاري {number}) ومقرّها عمّان. توضّح هذه السياسة ما نجمعه من بيانات شخصية، ولماذا نجمعها، ومن يطّلع عليها، وما الذي يحق لك أن تطلبه منّا. نلتزم بقانون حماية البيانات الشخصية الأردني رقم 24 لسنة 2023.",
+      "Bastah is a platform for building and running online stores, run by Bastah, a company registered in Jordan (commercial registration {number}) and based in Amman. This policy explains what personal data we collect, why we collect it, who sees it, and what you can ask of us. We follow Jordan's Personal Data Protection Law No. 24 of 2023.",
+      "بسطة منصة لإنشاء المتاجر الإلكترونية وإدارتها، تديرها شركة بسطة المسجّلة في الأردن (رقم السجل التجاري {number}) ومقرّها عمّان. توضّح هذه السياسة ما نجمعه من بيانات شخصية، ولماذا نجمعها، ومن يطّلع عليها، وما الذي يحق لك أن تطلبه منّا. نلتزم بقانون حماية البيانات الشخصية الأردني رقم 24 لسنة 2023.",
     ),
     sections: [
       {
@@ -82,12 +82,12 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         body: [
           list(
             bi(
-              "Merchants: people who create an account on Dukkan to run a store. For your account and your store, Dukkan decides how the data is used.",
-              "التجّار: من ينشئ حسابًا في دكان ليدير متجرًا. بالنسبة لحسابك ومتجرك، يحدّد دكان كيفية استخدام البيانات.",
+              "Merchants: people who create an account on Bastah to run a store. For your account and your store, Bastah decides how the data is used.",
+              "التجّار: من ينشئ حسابًا في بسطة ليدير متجرًا. بالنسبة لحسابك ومتجرك، تحدّد بسطة كيفية استخدام البيانات.",
             ),
             bi(
-              "Customers: people who visit a store on Dukkan or order from it. Each store's merchant decides how their customers' data is used, and Dukkan keeps and processes it on the merchant's behalf. Every store also has its own privacy page, and questions about an order go to that store first.",
-              "العملاء: من يزور متجرًا على دكان أو يطلب منه. يحدّد تاجر كل متجر كيفية استخدام بيانات عملائه، ويحفظها دكان ويعالجها نيابةً عنه. ولكل متجر صفحة خصوصية خاصة به، والأسئلة المتعلقة بطلبٍ ما توجَّه إلى المتجر أولًا.",
+              "Customers: people who visit a store on Bastah or order from it. Each store's merchant decides how their customers' data is used, and Bastah keeps and processes it on the merchant's behalf. Every store also has its own privacy page, and questions about an order go to that store first.",
+              "العملاء: من يزور متجرًا على بسطة أو يطلب منه. يحدّد تاجر كل متجر كيفية استخدام بيانات عملائه، وتحفظها بسطة وتعالجها نيابةً عنه. ولكل متجر صفحة خصوصية خاصة به، والأسئلة المتعلقة بطلبٍ ما توجَّه إلى المتجر أولًا.",
             ),
           ),
         ],
@@ -127,8 +127,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("What stores collect from their customers", "ما تجمعه المتاجر من عملائها"),
         body: [
           bi(
-            "Dukkan keeps these for the store's merchant, on the merchant's behalf:",
-            "يحفظ دكان هذه البيانات لتاجر المتجر ونيابةً عنه:",
+            "Bastah keeps these for the store's merchant, on the merchant's behalf:",
+            "تحفظ بسطة هذه البيانات لتاجر المتجر ونيابةً عنه:",
           ),
           list(
             bi(
@@ -140,16 +140,16 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "سلّتك، بعد أن تكتب بريدًا أو رقم هاتف عند إتمام الطلب، ليرى المتجر السلال التي تُركت دون طلب ويرسل إليك تذكيرًا بالبريد (3 مرات على الأكثر). تُحذف السلال التي لم تتغيّر منذ 30 يومًا.",
             ),
             bi(
-              "Your email, if you join a store's newsletter or ask to be told when a product is back in stock. The merchant sees only how many people signed up, never the addresses: Dukkan uses them only to send the store's emails, and each email has a link to stop them.",
-              "بريدك الإلكتروني، إن اشتركت في النشرة البريدية لمتجر أو طلبت إشعارك عند توفّر منتج. لا يرى التاجر إلا عدد المشتركين دون عناوينهم، ويستخدمها دكان فقط لإرسال رسائل المتجر، وفي كل رسالة رابط لإيقافها.",
+              "Your email, if you join a store's newsletter or ask to be told when a product is back in stock. The merchant sees only how many people signed up, never the addresses: Bastah uses them only to send the store's emails, and each email has a link to stop them.",
+              "بريدك الإلكتروني، إن اشتركت في النشرة البريدية لمتجر أو طلبت إشعارك عند توفّر منتج. لا يرى التاجر إلا عدد المشتركين دون عناوينهم، وتستخدمها بسطة فقط لإرسال رسائل المتجر، وفي كل رسالة رابط لإيقافها.",
             ),
             bi(
               "A report you send us about a store, with your contact details if you give them.",
               "البلاغ الذي ترسله إلينا عن متجر، مع بيانات التواصل إن أدخلتها.",
             ),
             bi(
-              "Visit counts: when you open a store's pages, Dukkan counts the visit for its merchant without a cookie and without keeping your IP address. We keep only a code made from it that can't be traced back, and that changes every day and in every store. Detailed visit records are kept for 2 days, then only daily totals.",
-              "عدد الزيارات: عندما تفتح صفحات متجر، يحسب دكان الزيارة لتاجره دون ملفات تعريف ارتباط ودون حفظ عنوان IP الخاص بك. نحفظ فقط رمزًا مشتقًّا منه لا يمكن تتبّعه إليك، ويتغيّر كل يوم وفي كل متجر. تُحفظ سجلات الزيارة التفصيلية يومين، ثم المجاميع اليومية فقط.",
+              "Visit counts: when you open a store's pages, Bastah counts the visit for its merchant without a cookie and without keeping your IP address. We keep only a code made from it that can't be traced back, and that changes every day and in every store. Detailed visit records are kept for 2 days, then only daily totals.",
+              "عدد الزيارات: عندما تفتح صفحات متجر، تحسب بسطة الزيارة لتاجره دون ملفات تعريف ارتباط ودون حفظ عنوان IP الخاص بك. نحفظ فقط رمزًا مشتقًّا منه لا يمكن تتبّعه إليك، ويتغيّر كل يوم وفي كل متجر. تُحفظ سجلات الزيارة التفصيلية يومين، ثم المجاميع اليومية فقط.",
             ),
           ),
         ],
@@ -168,17 +168,17 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "لإرسال الرسائل التي تحتاجها الخدمة: رموز الدخول والتأكيد، واستعادة كلمة المرور، وإشعارات الطلبات وتذاكر الدعم، ورسائل كل متجر إلى عملائه (تحديثات الطلب، وتذكير السلّة، والنشرات، وإشعارات توفّر المنتجات).",
             ),
             bi(
-              "To keep Dukkan safe: limiting repeated sign-in attempts, spotting misuse, and checking stores that customers report.",
-              "للحفاظ على أمان دكان: الحدّ من محاولات الدخول المتكررة، وكشف إساءة الاستخدام، والتحقق من المتاجر التي يبلّغ عنها العملاء.",
+              "To keep Bastah safe: limiting repeated sign-in attempts, spotting misuse, and checking stores that customers report.",
+              "للحفاظ على أمان بسطة: الحدّ من محاولات الدخول المتكررة، وكشف إساءة الاستخدام، والتحقق من المتاجر التي يبلّغ عنها العملاء.",
             ),
             bi("To answer your support tickets.", "للردّ على تذاكر الدعم."),
             bi(
-              "To work out the commission a merchant owes Dukkan, send reminders about it, and, if it stays unpaid, claim it through the courts using the merchant's account details and order records.",
-              "لاحتساب العمولة المستحقة على التاجر لدكان، وإرسال التذكير بها، والمطالبة بها أمام المحاكم إذا بقيت غير مدفوعة، باستخدام بيانات حساب التاجر وسجلات طلباته.",
+              "To work out the commission a merchant owes Bastah, send reminders about it, and, if it stays unpaid, claim it through the courts using the merchant's account details and order records.",
+              "لاحتساب العمولة المستحقة على التاجر لبسطة، وإرسال التذكير بها، والمطالبة بها أمام المحاكم إذا بقيت غير مدفوعة، باستخدام بيانات حساب التاجر وسجلات طلباته.",
             ),
             bi(
-              "To send merchants news from Dukkan's team. You can pause or stop these from the link in any of them; emails about your account, such as codes and new orders, still come.",
-              "لإرسال أخبار فريق دكان إلى التجّار. يمكنك إيقافها مؤقتًا أو نهائيًا من الرابط الموجود في أيٍّ منها، وتبقى رسائل حسابك، مثل الرموز والطلبات الجديدة، تصلك.",
+              "To send merchants news from Bastah's team. You can pause or stop these from the link in any of them; emails about your account, such as codes and new orders, still come.",
+              "لإرسال أخبار فريق بسطة إلى التجّار. يمكنك إيقافها مؤقتًا أو نهائيًا من الرابط الموجود في أيٍّ منها، وتبقى رسائل حسابك، مثل الرموز والطلبات الجديدة، تصلك.",
             ),
           ),
           bi(
@@ -196,16 +196,16 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "التاجر: يرى طلبات متجره وعملاءه فقط.",
             ),
             bi(
-              "Dukkan's staff: a small team works in Dukkan's staff console (Diwan), each with their own sign-in, an emailed code at every sign-in, and access limited by role. Their actions are logged. Staff see merchants' accounts and stores, and mostly counts about orders; they see a customer's name, phone and address only for orders delivered by Dukkan Ship, so the order can be delivered.",
-              "فريق دكان: فريق صغير يعمل في لوحة موظفي دكان (ديوان)، لكلٍّ منهم دخوله الخاص، مع رمز يصله بالبريد عند كل دخول، وصلاحيات محدودة بحسب دوره. تُسجَّل أعمالهم. يرى الفريق حسابات التجّار ومتاجرهم، وأعدادًا عن الطلبات في الغالب، ولا يرى اسم العميل وهاتفه وعنوانه إلا في الطلبات التي يوصلها دكان شيب، كي يتمكن من توصيلها.",
+              "Bastah's staff: a small team works in Bastah's staff console (Diwan), each with their own sign-in, an emailed code at every sign-in, and access limited by role. Their actions are logged. Staff see merchants' accounts and stores, and mostly counts about orders; they see a customer's name, phone and address only for orders delivered by Bastah Ship, so the order can be delivered.",
+              "فريق بسطة: فريق صغير يعمل في لوحة موظفي بسطة (ديوان)، لكلٍّ منهم دخوله الخاص، مع رمز يصله بالبريد عند كل دخول، وصلاحيات محدودة بحسب دوره. تُسجَّل أعمالهم. يرى الفريق حسابات التجّار ومتاجرهم، وأعدادًا عن الطلبات في الغالب، ولا يرى اسم العميل وهاتفه وعنوانه إلا في الطلبات التي يوصلها شحن بسطة، كي يتمكن من توصيلها.",
             ),
             bi(
-              "Couriers: for Dukkan Ship orders, the courier gets what is needed to pick the order up and deliver it. A merchant who uses their own courier shares the order with them.",
-              "مندوبو التوصيل: في طلبات دكان شيب، يحصل المندوب على ما يلزم لاستلام الطلب وتوصيله. والتاجر الذي يستخدم مندوبه الخاص هو من يشارك الطلب معه.",
+              "Couriers: for Bastah Ship orders, the courier gets what is needed to pick the order up and deliver it. A merchant who uses their own courier shares the order with them.",
+              "مندوبو التوصيل: في طلبات شحن بسطة، يحصل المندوب على ما يلزم لاستلام الطلب وتوصيله. والتاجر الذي يستخدم مندوبه الخاص هو من يشارك الطلب معه.",
             ),
             bi(
-              "Companies that help us run Dukkan: Cloudflare, which carries traffic to Dukkan and protects it from attacks, and Resend, which delivers Dukkan's emails. They get only what they need for this.",
-              "شركات تساعدنا في تشغيل دكان: Cloudflare التي تنقل حركة الزيارات إلى دكان وتحميها من الهجمات، وResend التي توصل رسائل دكان البريدية. ولا تحصل إلا على ما تحتاجه لذلك.",
+              "Companies that help us run Bastah: Cloudflare, which carries traffic to Bastah and protects it from attacks, and Resend, which delivers Bastah's emails. They get only what they need for this.",
+              "شركات تساعدنا في تشغيل بسطة: Cloudflare التي تنقل حركة الزيارات إلى بسطة وتحميها من الهجمات، وResend التي توصل رسائل بسطة البريدية. ولا تحصل إلا على ما تحتاجه لذلك.",
             ),
             bi("Authorities, when Jordanian law requires it.", "الجهات الرسمية، عندما يفرض القانون الأردني ذلك."),
           ),
@@ -215,7 +215,7 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("How we protect it", "كيف نحميها"),
         body: [
           list(
-            bi("Every connection to Dukkan is encrypted (HTTPS).", "كل اتصال بدكان مشفّر (HTTPS)."),
+            bi("Every connection to Bastah is encrypted (HTTPS).", "كل اتصال ببسطة مشفّر (HTTPS)."),
             bi(
               "Private data in our database (names, emails, phones, store data, orders, tickets and papers) is encrypted, with a key kept outside the database.",
               "البيانات الخاصة في قاعدة بياناتنا (الأسماء والبريد والهواتف وبيانات المتاجر والطلبات والتذاكر والمستندات) مشفّرة، بمفتاح يُحفظ خارج قاعدة البيانات.",
@@ -303,8 +303,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Contact us", "تواصل معنا"),
         body: [
           bi(
-            "Dukkan, Amman, Jordan. Commercial registration {number}. Email: {email}.",
-            "دكان، عمّان، الأردن. رقم السجل التجاري {number}. البريد الإلكتروني: {email}.",
+            "Bastah, Amman, Jordan. Commercial registration {number}. Email: {email}.",
+            "بسطة، عمّان، الأردن. رقم السجل التجاري {number}. البريد الإلكتروني: {email}.",
           ),
         ],
       },
@@ -315,20 +315,20 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
     updated: "2026-12-12",
     title: bi("Terms and conditions", "الشروط والأحكام"),
     description: bi(
-      "The terms for using Dukkan to create an account and run an online store: accounts, what merchants sell, payments, Dukkan's commission, delivery, suspension and the law that applies.",
-      "شروط استخدام دكان لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، وعمولة دكان، والتوصيل، والإيقاف، والقانون المعمول به.",
+      "The terms for using Bastah to create an account and run an online store: accounts, what merchants sell, payments, Bastah's commission, delivery, suspension and the law that applies.",
+      "شروط استخدام بسطة لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، وعمولة بسطة، والتوصيل، والإيقاف، والقانون المعمول به.",
     ),
     intro: bi(
-      "These terms apply when you use Dukkan to create an account and run an online store. Dukkan is run by Dukkan, a company registered in Jordan (commercial registration {number}) and based in Amman. By creating an account you agree to these terms and to our {privacy}.",
-      "تسري هذه الشروط عند استخدامك دكان لإنشاء حساب وإدارة متجر إلكتروني. تدير دكان شركة دكان المسجّلة في الأردن (رقم السجل التجاري {number}) ومقرّها عمّان. بإنشائك حسابًا فإنك توافق على هذه الشروط وعلى {privacy}.",
+      "These terms apply when you use Bastah to create an account and run an online store. Bastah is run by Bastah, a company registered in Jordan (commercial registration {number}) and based in Amman. By creating an account you agree to these terms and to our {privacy}.",
+      "تسري هذه الشروط عند استخدامك بسطة لإنشاء حساب وإدارة متجر إلكتروني. تدير بسطة شركة بسطة المسجّلة في الأردن (رقم السجل التجاري {number}) ومقرّها عمّان. بإنشائك حسابًا فإنك توافق على هذه الشروط وعلى {privacy}.",
     ),
     sections: [
       {
-        title: bi("What Dukkan is", "ما هو دكان"),
+        title: bi("What Bastah is", "ما هي بسطة"),
         body: [
           bi(
-            "Dukkan lets you build an online store at Dukkan's address followed by your store's link, take orders, and manage your products, delivery and marketing. Dukkan is the platform, not the seller: each sale is between the store's merchant and the customer. We keep improving Dukkan, so features may change.",
-            "يتيح لك دكان إنشاء متجر إلكتروني على عنوان دكان متبوعًا برابط متجرك، واستقبال الطلبات، وإدارة منتجاتك والتوصيل والتسويق. دكان هو المنصة وليس البائع: كل عملية بيع تتم بين تاجر المتجر والعميل. نطوّر دكان باستمرار، لذا قد تتغيّر بعض الميزات.",
+            "Bastah lets you build an online store at Bastah's address followed by your store's link, take orders, and manage your products, delivery and marketing. Bastah is the platform, not the seller: each sale is between the store's merchant and the customer. We keep improving Bastah, so features may change.",
+            "تتيح لك بسطة إنشاء متجر إلكتروني على عنوان بسطة متبوعًا برابط متجرك، واستقبال الطلبات، وإدارة منتجاتك والتوصيل والتسويق. بسطة هي المنصة وليست البائع: كل عملية بيع تتم بين تاجر المتجر والعميل. نطوّر بسطة باستمرار، لذا قد تتغيّر بعض الميزات.",
           ),
         ],
       },
@@ -359,8 +359,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             ),
             bi("Keep your prices and product details accurate. Prices are in Jordanian dinars.", "حافظ على دقة أسعارك وتفاصيل منتجاتك. الأسعار بالدينار الأردني."),
             bi(
-              "Deliver what you sell as promised, with Dukkan Ship, your own courier, or pickup from your store.",
-              "سلّم ما تبيعه كما وعدت، عبر دكان شيب أو مندوبك الخاص أو الاستلام من متجرك.",
+              "Deliver what you sell as promised, with Bastah Ship, your own courier, or pickup from your store.",
+              "سلّم ما تبيعه كما وعدت، عبر شحن بسطة أو مندوبك الخاص أو الاستلام من متجرك.",
             ),
             bi(
               "Follow Jordan's consumer protection law with your customers, including refunds and honest advertising.",
@@ -375,8 +375,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "استخدم بيانات عملائك فقط لخدمة طلباتهم ولرسائل يمكنهم إيقافها، وفق القانون وصفحة الخصوصية في متجرك.",
             ),
             bi(
-              "Your store's link can't be offensive or look like one of Dukkan's own pages.",
-              "لا يجوز أن يكون رابط متجرك مسيئًا أو أن يشبه إحدى صفحات دكان نفسها.",
+              "Your store's link can't be offensive or look like one of Bastah's own pages.",
+              "لا يجوز أن يكون رابط متجرك مسيئًا أو أن يشبه إحدى صفحات بسطة نفسها.",
             ),
           ),
         ],
@@ -385,38 +385,38 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Payments", "الدفع"),
         body: [
           bi(
-            "Customers pay the merchant directly, in the ways the store offers: cash on delivery, a CliQ transfer to the merchant's own account, and later card or Apple Pay through the merchant's own payment account. Dukkan never receives or holds customers' money. The merchant confirms when a payment has arrived, and refunds are between the merchant and the customer. Dukkan does not ask for or keep customers' card details.",
-            "يدفع العملاء للتاجر مباشرة بالطرق التي يوفّرها المتجر: الدفع عند الاستلام، أو التحويل عبر كليك (CliQ) إلى حساب التاجر نفسه، ولاحقًا البطاقة أو Apple Pay عبر حساب الدفع الخاص بالتاجر. لا يستلم دكان أموال العملاء ولا يحتفظ بها. يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا يطلب دكان بيانات بطاقات العملاء ولا يحتفظ بها.",
+            "Customers pay the merchant directly, in the ways the store offers: cash on delivery, a CliQ transfer to the merchant's own account, and later card or Apple Pay through the merchant's own payment account. Bastah never receives or holds customers' money. The merchant confirms when a payment has arrived, and refunds are between the merchant and the customer. Bastah does not ask for or keep customers' card details.",
+            "يدفع العملاء للتاجر مباشرة بالطرق التي يوفّرها المتجر: الدفع عند الاستلام، أو التحويل عبر كليك (CliQ) إلى حساب التاجر نفسه، ولاحقًا البطاقة أو Apple Pay عبر حساب الدفع الخاص بالتاجر. لا تستلم بسطة أموال العملاء ولا تحتفظ بها. يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا تطلب بسطة بيانات بطاقات العملاء ولا تحتفظ بها.",
           ),
           bi(
-            "Your store starts with cash on delivery, and CliQ opens with your store's Dukkan Card once your store has delivered enough orders; your dashboard shows your card and how many delivered orders are left. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Dukkan Card is your store's level on Dukkan, not a payment card. We may change these numbers; we tell you first, and a way to pay you already have stays open.",
-            "يبدأ متجرك بالدفع عند الاستلام، ويُفتح كليك مع «بطاقة دكان» الخاصة بمتجرك عندما يسلّم متجرك عددًا كافيًا من الطلبات، وتعرض لوحة تحكمك بطاقتك وعدد الطلبات المُسلَّمة المتبقية. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة دكان» هي مستوى متجرك على دكان، وليست بطاقة دفع. قد نغيّر هذه الأعداد، ونُبلغك قبل ذلك، وتبقى طريقة الدفع التي فُتحت لك مفتوحة.",
+            "Your store starts with cash on delivery, and CliQ opens with your store's Bastah Card once your store has delivered enough orders; your dashboard shows your card and how many delivered orders are left. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Bastah Card is your store's level on Bastah, not a payment card. We may change these numbers; we tell you first, and a way to pay you already have stays open.",
+            "يبدأ متجرك بالدفع عند الاستلام، ويُفتح كليك مع «بطاقة بسطة» الخاصة بمتجرك عندما يسلّم متجرك عددًا كافيًا من الطلبات، وتعرض لوحة تحكمك بطاقتك وعدد الطلبات المُسلَّمة المتبقية. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة بسطة» هي مستوى متجرك على بسطة، وليست بطاقة دفع. قد نغيّر هذه الأعداد، ونُبلغك قبل ذلك، وتبقى طريقة الدفع التي فُتحت لك مفتوحة.",
           ),
         ],
       },
       {
-        title: bi("Dukkan's commission", "عمولة دكان"),
+        title: bi("Bastah's commission", "عمولة بسطة"),
         body: [
           list(
             bi(
-              "Dukkan charges a commission on each order your store delivers, at the rate shown in your dashboard when the order is placed. An order cancelled before delivery has no commission.",
-              "يتقاضى دكان عمولة عن كل طلب يسلّمه متجرك، بالنسبة الظاهرة في لوحة تحكمك وقت تقديم الطلب. ولا عمولة على طلب أُلغي قبل تسليمه.",
+              "Bastah charges a commission on each order your store delivers, at the rate shown in your dashboard when the order is placed. An order cancelled before delivery has no commission.",
+              "تتقاضى بسطة عمولة عن كل طلب يسلّمه متجرك، بالنسبة الظاهرة في لوحة تحكمك وقت تقديم الطلب. ولا عمولة على طلب أُلغي قبل تسليمه.",
             ),
             bi(
-              "Because customers pay you directly, you pay Dukkan its commission yourself, within 72 hours, in the ways shown in your dashboard. The 72 hours start when your store's return period for the order ends; if your store has no return period, they start when the order is delivered. If the customer returns the order within the return period, no commission is due on it. The dashboard shows what you owe and the time left to pay.",
-              "لأن العملاء يدفعون لك مباشرة، تدفع أنت عمولة دكان خلال 72 ساعة، بالطرق الظاهرة في لوحة تحكمك. وتبدأ الـ72 ساعة عند انتهاء فترة الإرجاع في متجرك لهذا الطلب، فإن لم تكن لمتجرك فترة إرجاع تبدأ عند تسليم الطلب. وإذا أعاد العميل الطلب خلال فترة الإرجاع فلا عمولة عليه. وتعرض لوحة التحكم ما عليك والوقت المتبقي للدفع.",
+              "Because customers pay you directly, you pay Bastah its commission yourself, within 72 hours, in the ways shown in your dashboard. The 72 hours start when your store's return period for the order ends; if your store has no return period, they start when the order is delivered. If the customer returns the order within the return period, no commission is due on it. The dashboard shows what you owe and the time left to pay.",
+              "لأن العملاء يدفعون لك مباشرة، تدفع أنت عمولة بسطة خلال 72 ساعة، بالطرق الظاهرة في لوحة تحكمك. وتبدأ الـ72 ساعة عند انتهاء فترة الإرجاع في متجرك لهذا الطلب، فإن لم تكن لمتجرك فترة إرجاع تبدأ عند تسليم الطلب. وإذا أعاد العميل الطلب خلال فترة الإرجاع فلا عمولة عليه. وتعرض لوحة التحكم ما عليك والوقت المتبقي للدفع.",
             ),
             bi(
-              "Commission is subject to sales tax as Jordanian law requires, and Dukkan gives you a tax invoice for every payment. If the law requires you to withhold income tax from a commission, send us the withholding certificate; without it, the full amount stays due.",
-              "تخضع العمولة لضريبة المبيعات وفق القانون الأردني، ويصدر لك دكان فاتورة ضريبية عن كل دفعة. وإذا أوجب القانون عليك اقتطاع ضريبة دخل من العمولة، أرسل إلينا شهادة الاقتطاع، وإلا يبقى المبلغ كاملًا مستحقًّا.",
+              "Commission is subject to sales tax as Jordanian law requires, and Bastah gives you a tax invoice for every payment. If the law requires you to withhold income tax from a commission, send us the withholding certificate; without it, the full amount stays due.",
+              "تخضع العمولة لضريبة المبيعات وفق القانون الأردني، وتصدر لك بسطة فاتورة ضريبية عن كل دفعة. وإذا أوجب القانون عليك اقتطاع ضريبة دخل من العمولة، أرسل إلينا شهادة الاقتطاع، وإلا يبقى المبلغ كاملًا مستحقًّا.",
             ),
             bi(
               "If you think a commission is wrong, for example for an order that was returned, write to us at {email} within 14 days of the order being delivered, before it falls due if you can. We check it against the order and correct it if it is wrong.",
               "إذا رأيت أن عمولة ما غير صحيحة، مثلًا عن طلب أُرجع، راسلنا على {email} خلال 14 يومًا من تسليم الطلب، وقبل موعد استحقاقها إن أمكن. نراجعها مع الطلب ونصحّحها إن كانت خاطئة.",
             ),
             bi(
-              "The orders your store marks as delivered, and the records Dukkan keeps of them, are the basis of the commission you owe.",
-              "الطلبات التي يحدّدها متجرك على أنها مُسلَّمة، والسجلات التي يحتفظ بها دكان عنها، هي أساس العمولة المستحقة عليك.",
+              "The orders your store marks as delivered, and the records Bastah keeps of them, are the basis of the commission you owe.",
+              "الطلبات التي يحدّدها متجرك على أنها مُسلَّمة، والسجلات التي تحتفظ بها بسطة عنها، هي أساس العمولة المستحقة عليك.",
             ),
           ),
         ],
@@ -430,12 +430,12 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "عند انتهاء الـ72 ساعة تصبح العمولة متأخرة دون حاجة إلى إنذار أو إخطار آخر. ومع ذلك نذكّرك، ونمنحك مهلة سماح مدتها 7 أيام للدفع.",
             ),
             bi(
-              "If the commission is still unpaid after the grace period, Dukkan may stop new ways to pay from opening, then pause your store until it is paid. We tell you before your store is paused. Your orders, products and customers' details stay safe: you can still sign in to your dashboard to see and download them, and the store opens again once you pay.",
-              "إذا بقيت العمولة غير مدفوعة بعد مهلة السماح، يحق لدكان إيقاف فتح طرق دفع جديدة، ثم إيقاف متجرك مؤقتًا حتى الدفع. ونُبلغك قبل إيقاف متجرك. تبقى طلباتك ومنتجاتك وبيانات عملائك محفوظة: يمكنك الدخول إلى لوحة تحكمك لعرضها وتنزيلها، ويعود متجرك عند الدفع.",
+              "If the commission is still unpaid after the grace period, Bastah may stop new ways to pay from opening, then pause your store until it is paid. We tell you before your store is paused. Your orders, products and customers' details stay safe: you can still sign in to your dashboard to see and download them, and the store opens again once you pay.",
+              "إذا بقيت العمولة غير مدفوعة بعد مهلة السماح، يحق لبسطة إيقاف فتح طرق دفع جديدة، ثم إيقاف متجرك مؤقتًا حتى الدفع. ونُبلغك قبل إيقاف متجرك. تبقى طلباتك ومنتجاتك وبيانات عملائك محفوظة: يمكنك الدخول إلى لوحة تحكمك لعرضها وتنزيلها، ويعود متجرك عند الدفع.",
             ),
             bi(
-              "Dukkan may also claim the unpaid amount through the competent Jordanian courts, and enforce the judgment through the Execution Department, together with the costs and fees the court awards. To do so, Dukkan may use your account details and the records of your orders and payments.",
-              "ويحق لدكان أيضًا المطالبة بالمبلغ غير المدفوع أمام المحاكم الأردنية المختصة، وتنفيذ الحكم عبر دائرة التنفيذ، مع الرسوم والمصاريف التي تحكم بها المحكمة. ولهذا الغرض يحق لدكان استخدام بيانات حسابك وسجلات طلباتك ودفعاتك.",
+              "Bastah may also claim the unpaid amount through the competent Jordanian courts, and enforce the judgment through the Execution Department, together with the costs and fees the court awards. To do so, Bastah may use your account details and the records of your orders and payments.",
+              "ويحق لبسطة أيضًا المطالبة بالمبلغ غير المدفوع أمام المحاكم الأردنية المختصة، وتنفيذ الحكم عبر دائرة التنفيذ، مع الرسوم والمصاريف التي تحكم بها المحكمة. ولهذا الغرض يحق لبسطة استخدام بيانات حسابك وسجلات طلباتك ودفعاتك.",
             ),
             bi(
               "Closing your account or your store does not cancel a commission you already owe.",
@@ -445,16 +445,16 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         ],
       },
       {
-        title: bi("Dukkan Ship and couriers", "دكان شيب ومندوبو التوصيل"),
+        title: bi("Bastah Ship and couriers", "شحن بسطة ومندوبو التوصيل"),
         body: [
           list(
             bi(
-              "Dukkan Ship is Dukkan's delivery service in the cities it serves, at the price shown in your dashboard. Dukkan's team marks each order delivered or not delivered, and you see it on the order.",
-              "دكان شيب هي خدمة التوصيل التابعة لدكان في المدن التي تخدمها، بالسعر الظاهر في لوحة تحكمك. يحدّد فريق دكان لكل طلب ما إذا سُلّم أو لم يُسلَّم، وتظهر لك الحالة على الطلب.",
+              "Bastah Ship is Bastah's delivery service in the cities it serves, at the price shown in your dashboard. Bastah's team marks each order delivered or not delivered, and you see it on the order.",
+              "شحن بسطة هو خدمة التوصيل التابعة لبسطة في المدن التي يخدمها، بالسعر الظاهر في لوحة تحكمك. يحدّد فريق بسطة لكل طلب ما إذا سُلّم أو لم يُسلَّم، وتظهر لك الحالة على الطلب.",
             ),
             bi(
-              "To offer home delivery with your own courier, send us proof for that courier first: customers can choose it once Dukkan's team approves it. You are responsible for your own courier.",
-              "لتوفير التوصيل إلى المنزل عبر مندوبك الخاص، أرسل إلينا إثباتًا لهذا المندوب أولًا: يمكن للعملاء اختياره بعد موافقة فريق دكان. وأنت المسؤول عن مندوبك.",
+              "To offer home delivery with your own courier, send us proof for that courier first: customers can choose it once Bastah's team approves it. You are responsible for your own courier.",
+              "لتوفير التوصيل إلى المنزل عبر مندوبك الخاص، أرسل إلينا إثباتًا لهذا المندوب أولًا: يمكن للعملاء اختياره بعد موافقة فريق بسطة. وأنت المسؤول عن مندوبك.",
             ),
           ),
         ],
@@ -463,12 +463,12 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Content and ownership", "المحتوى والملكية"),
         body: [
           bi(
-            "What you put in your store (text, pictures, logos, products) stays yours. You allow Dukkan to store, copy and show it as needed to run your store, for example showing your pictures in your store and in previews of links to it. Only upload what you have the right to use.",
-            "ما تضعه في متجرك (النصوص والصور والشعارات والمنتجات) يبقى ملكك. وتسمح لدكان بحفظه ونسخه وعرضه بالقدر اللازم لتشغيل متجرك، مثل عرض صورك في متجرك وفي معاينات روابطه. لا ترفع إلا ما يحق لك استخدامه.",
+            "What you put in your store (text, pictures, logos, products) stays yours. You allow Bastah to store, copy and show it as needed to run your store, for example showing your pictures in your store and in previews of links to it. Only upload what you have the right to use.",
+            "ما تضعه في متجرك (النصوص والصور والشعارات والمنتجات) يبقى ملكك. وتسمح لبسطة بحفظه ونسخه وعرضه بالقدر اللازم لتشغيل متجرك، مثل عرض صورك في متجرك وفي معاينات روابطه. لا ترفع إلا ما يحق لك استخدامه.",
           ),
           bi(
-            "Dukkan's name, logo, themes and software belong to Dukkan. Using a theme lets you use it in your store; it does not make it yours.",
-            "اسم دكان وشعاره وثيماته وبرمجياته ملك لدكان. استخدامك لثيم يتيح لك استعماله في متجرك، ولا يجعله ملكًا لك.",
+            "Bastah's name, logo, themes and software belong to Bastah. Using a theme lets you use it in your store; it does not make it yours.",
+            "اسم بسطة وشعارها وثيماتها وبرمجياتها ملك لبسطة. استخدامك لثيم يتيح لك استعماله في متجرك، ولا يجعله ملكًا لك.",
           ),
         ],
       },
@@ -476,9 +476,9 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("What is not allowed", "ما هو غير مسموح"),
         body: [
           list(
-            bi("Pretending to be Dukkan, or using a store to collect passwords or payment details by deceit.", "انتحال صفة دكان، أو استخدام متجر لجمع كلمات المرور أو بيانات الدفع بالخداع."),
+            bi("Pretending to be Bastah, or using a store to collect passwords or payment details by deceit.", "انتحال صفة بسطة، أو استخدام متجر لجمع كلمات المرور أو بيانات الدفع بالخداع."),
             bi("Sending spam, or messages to people who did not agree to get them.", "إرسال رسائل مزعجة، أو رسائل لأشخاص لم يوافقوا على تلقّيها."),
-            bi("Attacking, overloading or copying Dukkan in bulk, or getting into what isn't yours.", "مهاجمة دكان أو إثقاله أو نسخه على نطاق واسع، أو الدخول إلى ما لا يخصّك."),
+            bi("Attacking, overloading or copying Bastah in bulk, or getting into what isn't yours.", "مهاجمة بسطة أو إثقالها أو نسخها على نطاق واسع، أو الدخول إلى ما لا يخصّك."),
           ),
         ],
       },
@@ -486,8 +486,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Suspension", "الإيقاف"),
         body: [
           bi(
-            "Dukkan may suspend a store or an account that breaks these terms or the law, including after checking reports from customers, or that leaves a commission unpaid after the grace period. A suspended store can't be visited, and you can contact us at {email} about it. You can pause your own store at any time, and you can ask us to close your account.",
-            "يحق لدكان إيقاف متجر أو حساب يخالف هذه الشروط أو القانون، بما في ذلك بعد التحقق من بلاغات العملاء، أو يترك عمولة غير مدفوعة بعد مهلة السماح. لا يمكن زيارة المتجر الموقوف، ويمكنك التواصل معنا بشأنه على {email}. ويمكنك إيقاف متجرك مؤقتًا في أي وقت، وأن تطلب منّا إغلاق حسابك.",
+            "Bastah may suspend a store or an account that breaks these terms or the law, including after checking reports from customers, or that leaves a commission unpaid after the grace period. A suspended store can't be visited, and you can contact us at {email} about it. You can pause your own store at any time, and you can ask us to close your account.",
+            "يحق لبسطة إيقاف متجر أو حساب يخالف هذه الشروط أو القانون، بما في ذلك بعد التحقق من بلاغات العملاء، أو يترك عمولة غير مدفوعة بعد مهلة السماح. لا يمكن زيارة المتجر الموقوف، ويمكنك التواصل معنا بشأنه على {email}. ويمكنك إيقاف متجرك مؤقتًا في أي وقت، وأن تطلب منّا إغلاق حسابك.",
           ),
         ],
       },
@@ -495,8 +495,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Limits of our responsibility", "حدود مسؤوليتنا"),
         body: [
           bi(
-            "We work to keep Dukkan running and your data safe, but we can't promise it will never be interrupted. Dukkan is not a party to sales between merchants and customers, and is not responsible for the goods, their delivery by a merchant's own courier, or what a store says about them. As far as the law allows, Dukkan is not liable for indirect losses such as lost profits.",
-            "نعمل على إبقاء دكان متاحًا وبياناتك آمنة، لكن لا يمكننا أن نضمن عدم انقطاعه أبدًا. دكان ليس طرفًا في البيع بين التجّار والعملاء، وليس مسؤولًا عن السلع، ولا عن توصيلها عبر مندوب التاجر الخاص، ولا عمّا يقوله المتجر عنها. وفي الحدود التي يسمح بها القانون، لا يتحمّل دكان المسؤولية عن الخسائر غير المباشرة مثل فوات الأرباح.",
+            "We work to keep Bastah running and your data safe, but we can't promise it will never be interrupted. Bastah is not a party to sales between merchants and customers, and is not responsible for the goods, their delivery by a merchant's own courier, or what a store says about them. As far as the law allows, Bastah is not liable for indirect losses such as lost profits.",
+            "نعمل على إبقاء بسطة متاحة وبياناتك آمنة، لكن لا يمكننا أن نضمن عدم انقطاعها أبدًا. بسطة ليست طرفًا في البيع بين التجّار والعملاء، وليست مسؤولة عن السلع، ولا عن توصيلها عبر مندوب التاجر الخاص، ولا عمّا يقوله المتجر عنها. وفي الحدود التي يسمح بها القانون، لا تتحمّل بسطة المسؤولية عن الخسائر غير المباشرة مثل فوات الأرباح.",
           ),
         ],
       },
@@ -504,8 +504,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Changes to these terms", "التغييرات على هذه الشروط"),
         body: [
           bi(
-            "When we change these terms, we update this page and the date at the top, and tell merchants about important changes by email or in their dashboard. A change to the commission rate or to the time to pay applies only to orders placed at least 30 days after we tell you; if you don't accept it, you can close your store before then and pay only what was already due. Using Dukkan after a change means you accept the new terms.",
-            "عندما نغيّر هذه الشروط، نحدّث هذه الصفحة والتاريخ في أعلاها، ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم. ولا يسري تغيير نسبة العمولة أو مدة الدفع إلا على الطلبات المقدَّمة بعد 30 يومًا على الأقل من إبلاغك، وإن لم تقبله يمكنك إغلاق متجرك قبل ذلك ودفع ما كان مستحقًّا فقط. استمرارك في استخدام دكان بعد التغيير يعني قبولك للشروط الجديدة.",
+            "When we change these terms, we update this page and the date at the top, and tell merchants about important changes by email or in their dashboard. A change to the commission rate or to the time to pay applies only to orders placed at least 30 days after we tell you; if you don't accept it, you can close your store before then and pay only what was already due. Using Bastah after a change means you accept the new terms.",
+            "عندما نغيّر هذه الشروط، نحدّث هذه الصفحة والتاريخ في أعلاها، ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم. ولا يسري تغيير نسبة العمولة أو مدة الدفع إلا على الطلبات المقدَّمة بعد 30 يومًا على الأقل من إبلاغك، وإن لم تقبله يمكنك إغلاق متجرك قبل ذلك ودفع ما كان مستحقًّا فقط. استمرارك في استخدام بسطة بعد التغيير يعني قبولك للشروط الجديدة.",
           ),
         ],
       },
@@ -513,8 +513,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Law and courts", "القانون والمحاكم"),
         body: [
           bi(
-            "These terms are governed by the laws of the Hashemite Kingdom of Jordan, and the courts of Amman decide any dispute about them. You accept them electronically when you create your account; Dukkan keeps a record of that acceptance (the version, date and time), and it binds you as a signed contract would. If the Arabic and English texts differ, the Arabic text applies.",
-            "تخضع هذه الشروط لقوانين المملكة الأردنية الهاشمية، وتختص محاكم عمّان بالنظر في أي نزاع بشأنها. تقبل هذه الشروط إلكترونيًا عند إنشاء حسابك، ويحتفظ دكان بسجلّ لهذا القبول (النسخة والتاريخ والوقت)، ويُلزمك كما يُلزمك العقد الموقّع. وإذا اختلف النصّان العربي والإنجليزي، يُعتمد النص العربي.",
+            "These terms are governed by the laws of the Hashemite Kingdom of Jordan, and the courts of Amman decide any dispute about them. You accept them electronically when you create your account; Bastah keeps a record of that acceptance (the version, date and time), and it binds you as a signed contract would. If the Arabic and English texts differ, the Arabic text applies.",
+            "تخضع هذه الشروط لقوانين المملكة الأردنية الهاشمية، وتختص محاكم عمّان بالنظر في أي نزاع بشأنها. تقبل هذه الشروط إلكترونيًا عند إنشاء حسابك، وتحتفظ بسطة بسجلّ لهذا القبول (النسخة والتاريخ والوقت)، ويُلزمك كما يُلزمك العقد الموقّع. وإذا اختلف النصّان العربي والإنجليزي، يُعتمد النص العربي.",
           ),
         ],
       },
@@ -522,8 +522,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Contact us", "تواصل معنا"),
         body: [
           bi(
-            "Dukkan, Amman, Jordan. Commercial registration {number}. Email: {email}.",
-            "دكان، عمّان، الأردن. رقم السجل التجاري {number}. البريد الإلكتروني: {email}.",
+            "Bastah, Amman, Jordan. Commercial registration {number}. Email: {email}.",
+            "بسطة، عمّان، الأردن. رقم السجل التجاري {number}. البريد الإلكتروني: {email}.",
           ),
         ],
       },

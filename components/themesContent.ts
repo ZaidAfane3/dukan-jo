@@ -4,7 +4,7 @@ export const themeWords = {
   en: {
     store: {
       title: "Theme store",
-      /* the page head's big title; its last words are in the orange script style */
+      /* the page head's big title; its last words are in the purple script style */
       head: ["Ready designs that ", "become yours"],
       sub: "Ready-made designs for your store. Buy one, use it, then make it yours in the store designer.",
       featured: "Featured",
@@ -41,7 +41,7 @@ export const themeWords = {
     },
     mine: {
       title: "My themes",
-      /* the page head's big title; its last words are in the orange script style */
+      /* the page head's big title; its last words are in the purple script style */
       head: ["Your ", "saved themes"],
       sub: "The themes you bought. Use one to make it your store design.",
       emptyTitle: "Want more designs?",
@@ -91,7 +91,7 @@ export const themeWords = {
       dupTag: "Copy",
       dupOf: "Copy of",
       deleteCopyAsk: "Delete this copy? The theme it was copied from stays as it is, and so does your store design.",
-      /* deleting the one in use: the store really switches to Dukkan's default design (deleteSavedTheme in themes.ts) */
+      /* deleting the one in use: the store really switches to Bastah's default design (deleteSavedTheme in themes.ts) */
       deleteActiveAsk: (dflt: string) => `This theme is your store design now. If you delete it, your store will switch to ${dflt}, and the changes you made in it (colors, fonts, sections and the rest of its design) are deleted with it. Your logo, store name, menu links, announcement bar and footer details stay.`,
       deletedSwitched: (dflt: string) => `Deleted. Your store design is now ${dflt}.`,
       rename: "Rename",

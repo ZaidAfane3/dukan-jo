@@ -11,7 +11,7 @@ const words = {
   ar: { owner: "متجرك غير منشور: هذه هي الصفحة التي يراها الزوار الآن.", back: "العودة إلى لوحة التحكم", signup: "افتح متجرك الآن" },
 };
 
-/* A wrench on a soft square, in Dukkan's colour: the page plainly says "under maintenance", whatever the store looks
+/* A wrench on a soft square, in Bastah's colour: the page plainly says "under maintenance", whatever the store looks
    like (its logo is never shown here). currentColor and a see-through fill, so it reads in light and dark. */
 function MaintenanceMark() {
   return (
@@ -24,9 +24,22 @@ function MaintenanceMark() {
   );
 }
 
-/** What visitors see while the store is not live: Dukkan's own "under maintenance" page, with a maintenance mark (never
+/** The slim bar on top when the merchant looks at the page his visitors get instead of his store (this page, or the
+    "coming soon" notice of a store never opened yet, StoreNotice.tsx Notice): it says so, with a way back to the
+    dashboard */
+export function OwnerBar({ lang }: { lang: Lang }) {
+  const w = words[lang];
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-brand-dark px-4 py-2.5 text-center text-sm text-white">
+      <span>{w.owner}</span>
+      <Link href="/dashboard" className="rounded-lg bg-brand-light px-3 py-1 text-xs font-bold text-brand-dark transition hover:bg-brand-pale">{w.back}</Link>
+    </div>
+  );
+}
+
+/** What visitors see while the store is not live: Bastah's own "under maintenance" page, with a maintenance mark (never
     the store's logo), "We'll be back soon", the merchant's message when he wrote one, and the store's name as plain
-    small text, in the visitor's language. Below it "Open your store now": to Dukkan's sign-up for visitors.
+    small text, in the visitor's language. Below it "Open your store now": to Bastah's sign-up for visitors.
     `owner`: he looks at it himself (app/store): a slim bar on top says this is what visitors see, with a way back to
     the dashboard, and `ownerAction` replaces the sign-up link (StoreStatus.tsx OpenStoreButton makes his store live). */
 export function MaintenancePage({ lang, name, message, owner = false, ownerAction }: { lang: Lang; name: string; message: string; owner?: boolean; ownerAction?: ReactNode }) {
@@ -34,12 +47,7 @@ export function MaintenancePage({ lang, name, message, owner = false, ownerActio
   const w = words[lang];
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      {owner && (
-        <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-brand-dark px-4 py-2.5 text-center text-sm text-white">
-          <span>{w.owner}</span>
-          <Link href="/dashboard" className="rounded-lg bg-brand-light px-3 py-1 text-xs font-bold text-brand-dark transition hover:bg-brand-pale">{w.back}</Link>
-        </div>
-      )}
+      {owner && <OwnerBar lang={lang} />}
       <main className="grid flex-1 place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
           <MaintenanceMark />
@@ -51,7 +59,7 @@ export function MaintenancePage({ lang, name, message, owner = false, ownerActio
             ownerAction
           ) : (
             <div className="mt-8">
-              <a href="/signup" className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90">{w.signup}</a>
+              <a href="/signup" className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">{w.signup}</a>
             </div>
           )}
         </div>

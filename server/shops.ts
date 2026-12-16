@@ -49,7 +49,7 @@ const parse = (v: string | undefined): unknown => {
 };
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 /* The theme in use: seen-themes.active, or for a design he saved from a theme ("mine-..."), the theme it came from. Only an
-   id from a fixed shape is kept (it is shown in Diwan and counted); anything else counts as Dukkan's default design. */
+   id from a fixed shape is kept (it is shown in Diwan and counted); anything else counts as Bastah's default design. */
 function themeOf(v: unknown): string {
   if (!isObj(v) || typeof v.active !== "string") return "dukkan";
   const custom = Array.isArray(v.custom) ? v.custom.find((c): c is Record<string, unknown> => isObj(c) && c.id === v.active) : undefined;
@@ -149,25 +149,27 @@ export async function syncShop(
     k.first_at,
     k.theme_id,
     k.first_product,
-    /* the ways to pay he chose, for Diwan's store page (null: never chosen, every way Dukkan has on) */
+    /* the ways to pay he chose, for Diwan's store page (null: never chosen, every way Bastah has on) */
     setup?.pays ? setup.pays.join(",") : null,
     SHOP_COUNTS_VERSION,
     /* its own courier's name and whether customers may pick up, for Diwan's store page (its delivery way) */
     plainText(ship?.mode === "own" ? ship.name : ""),
     !!setup?.pickup,
+    /* his note for Bastah Ship's courier at pickup (sealed), for Diwan > Bastah Ship's orders */
+    seal(ship?.mode === "seen" ? ship.courierNote ?? "" : ""),
   ];
   const sql = `
     INSERT INTO shops (account_id, name, slug, phone, color, setup_done, published, paused, ship_mode, pickup_city, pickup_address,
-                       product_count, order_count, total_sales, published_at, first_product_at, first_order_at, theme_id, store_pays, counts_v, ship_name, pickup, opened_at, updated_at)
+                       product_count, order_count, total_sales, published_at, first_product_at, first_order_at, theme_id, store_pays, counts_v, ship_name, pickup, opened_at, courier_note, updated_at)
     VALUES ($1, $2, $3::text, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
             CASE WHEN $7 THEN now() END, COALESCE($17::timestamptz, CASE WHEN $12 > 0 THEN now() END),
-            COALESCE($15::timestamptz, CASE WHEN $13 > 0 THEN now() END), $16, $18::text, $19, $20, $21, CASE WHEN $7 AND NOT $8 THEN now() END, now())
+            COALESCE($15::timestamptz, CASE WHEN $13 > 0 THEN now() END), $16, $18::text, $19, $20, $21, CASE WHEN $7 AND NOT $8 THEN now() END, $22, now())
     ON CONFLICT (account_id) DO UPDATE SET
       name = EXCLUDED.name, slug = EXCLUDED.slug, phone = EXCLUDED.phone, color = EXCLUDED.color, setup_done = EXCLUDED.setup_done,
       published = EXCLUDED.published, paused = EXCLUDED.paused, ship_mode = EXCLUDED.ship_mode, pickup_city = EXCLUDED.pickup_city,
       pickup_address = EXCLUDED.pickup_address, product_count = EXCLUDED.product_count, order_count = EXCLUDED.order_count,
       total_sales = EXCLUDED.total_sales, theme_id = EXCLUDED.theme_id, store_pays = EXCLUDED.store_pays, counts_v = EXCLUDED.counts_v,
-      ship_name = EXCLUDED.ship_name, pickup = EXCLUDED.pickup,
+      ship_name = EXCLUDED.ship_name, pickup = EXCLUDED.pickup, courier_note = EXCLUDED.courier_note,
       published_at = COALESCE(shops.published_at, EXCLUDED.published_at),
       opened_at = COALESCE(shops.opened_at, EXCLUDED.opened_at),
       /* the oldest of: what was kept, the oldest saved time, and now when this is the first time it has any (LEAST skips
@@ -273,7 +275,7 @@ export async function slugTaken(slug: string, accountId: string | number | null)
    one), older accounts get their name's fingerprints, and rows counted by an older rule are counted again. They run once
    when the server starts (instrumentation.ts), not inside staff requests: Diwan's pages still call prepareShops, which
    costs nothing once they are done, and runs them (once, shared) only when the start-up run has not finished or failed
-   (the database was not reachable yet). Dukkan has no plans and no free trial, so nothing about a subscription is made
+   (the database was not reachable yet). Bastah has no plans and no free trial, so nothing about a subscription is made
    here. */
 /* kept on the process, not this module: the start-up code and the routes are bundled apart, each with its own copy */
 const prep = ((globalThis as { __dukkanShopsPrep?: { done: boolean; running: Promise<void> | null } }).__dukkanShopsPrep ??= { done: false, running: null });
@@ -322,8 +324,8 @@ export function touchShop(accountId: string | number): void {
 
 /* ---------------- what Diwan shows ---------------- */
 
-/** A shop's status for Diwan. Dukkan has no plans and no free trial, so it says nothing about paying: suspended (by
-    Dukkan) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
+/** A shop's status for Diwan. Bastah has no plans and no free trial, so it says nothing about paying: suspended (by
+    Bastah) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
     merchant closed the store for a while), else open */
 export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
 
@@ -351,10 +353,9 @@ export const SALES_SQL = `(s.total_sales + so.sales)::numeric(14, 3)`;
     from his own preview: countShop), which the server cannot check. Platform figures go by the store page's only. */
 export const STORE_PAGE_SQL = `so.n AS store_orders, so.sales::numeric(14, 3) AS store_sales, s.order_count AS hand_orders, s.total_sales AS hand_sales`;
 
-/** A shop that delivers with Dukkan Ship: it chose it, or it is live (published) with no delivery choice saved, a store
-    from before one was asked for, which delivers with Dukkan Ship by default (safeOrder checkoutShipMode). Diwan's
-    Dukkan Ship list and count go by this, and the store page says "default, not chosen" for the second. */
-export const SHIP_SQL = (s = "s") => `(${s}.ship_mode = 'seen' OR (${s}.ship_mode = '' AND ${s}.published))`;
+/** A shop that delivers with Bastah Ship: it chose it. Nothing delivers by default (owner, 16 Dec 2026: a store with no
+    choice saved has no home delivery, safeOrder checkoutShipMode). Diwan's Bastah Ship list and count go by this. */
+export const SHIP_SQL = (s = "s") => `(${s}.ship_mode = 'seen')`;
 
 /* ---------------- the shop list (Diwan's Shops page and its CSV) ---------------- */
 
@@ -416,7 +417,7 @@ export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_nu
   (${STATUS_SQL}) AS status, s.setup_done, s.published, (s.opened_at IS NOT NULL) AS opened, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
   s.last_seen_at, s.created_at,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
-     store's name when it is a theme made in Diwan (Dukkan's built-in ones are named by the page) */
+     store's name when it is a theme made in Diwan (Bastah's built-in ones are named by the page) */
   s.theme_id, (SELECT ct.name FROM catalog_themes ct WHERE ct.id = s.theme_id) AS theme_name`;
 /** The same with the owner's email and mobile, for the password-protected CSV export only */
 export const SHOP_EXPORT_COLUMNS = `${SHOP_LIST_COLUMNS}, a.email, a.phone`;

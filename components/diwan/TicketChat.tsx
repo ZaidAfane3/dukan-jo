@@ -12,7 +12,7 @@ import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner } from "@/components/diwan/shopBits";
 import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, SaveBtn, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { StatefulButton, useSaveState } from "@/components/StatefulButton";
-import { ChatSkeleton } from "@/components/diwan/skeletons";
+import { ChatPaneSkeleton, ChatSkeleton } from "@/components/diwan/skeletons";
 import { BACKGROUND, toSignIn } from "@/components/diwan/signInAgain";
 import { ticketPicture } from "@/components/diwan/TicketBits";
 import { useTicketStream } from "@/components/ticketStream";
@@ -21,7 +21,7 @@ import { CATEGORY, KIND, PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER, systemL
 /* what a ticket's picture may be on the server (server/tickets.ts checkPictures): never a GIF, which stays a GIF */
 const TICKET_PICTURE_RULE = { ...imageRules.photo, kinds: ["png", "jpeg", "webp"] as FileKind[] };
 
-/* One ticket (support, bug or idea) as a conversation between Dukkan's team and the merchant, drawn as the redesign
+/* One ticket (support, bug or idea) as a conversation between Bastah's team and the merchant, drawn as the redesign
    mock-up's thread (html:1324, css html:329-336): his messages in white bubbles on one side, the team's in black ones on
    the other with «10:05 · <name>» under them, internal notes as yellow sticky notes (never sent to him), status lines in
    the middle, all on the soft grey. The newest message is at the bottom and the page opens there; the box to write in sits under the conversation
@@ -78,7 +78,7 @@ export function TicketChat({ area, number: given, embedded = false }: { area: "t
   /* a new view per ticket: the composer always opens in "Reply", never in the mode the last ticket was left in. Inside
      the split box the loading shape is the conversation's own grey (the list beside it already says it is loading). */
   return (
-    <Loaded s={s} skeleton={embedded ? <div aria-hidden className="min-h-[480px] flex-1 animate-pulse bg-dk-soft motion-reduce:animate-none" /> : <ChatSkeleton />} missing={missing}>
+    <Loaded s={s} skeleton={embedded ? <ChatPaneSkeleton /> : <ChatSkeleton />} missing={missing}>
       {(d) => <TicketView key={d.ticket.number} first={d} embedded={embedded} />}
     </Loaded>
   );
@@ -220,7 +220,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
 
   const label = "mb-1 flex items-center justify-between text-xs font-medium text-muted";
   const savedMark = (k: keyof Fields) =>
-    saving === k ? <span>{t("Saving…", "جارٍ الحفظ…")}</span> : saved === k ? <span className="text-emerald-700">{t("Saved", "حُفظ")}</span> : null;
+    saving === k ? <span>{t("Saving…", "جارٍ الحفظ…")}</span> : saved === k ? <span className="text-success">{t("Saved", "حُفظ")}</span> : null;
 
   /* one status line (a change of status, priority or assignee) */
   const sysLine = (m: Msg) => (
@@ -294,7 +294,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
       continue;
     }
     const staffSide = m.author === "staff";
-    const who = staffSide ? m.staff?.name ?? t("Dukkan team", "فريق دكان") : merchantName;
+    const who = staffSide ? m.staff?.name ?? t("Bastah team", "فريق بسطة") : merchantName;
     /* The mock-up's bubbles (css html:330-332): the merchant's white with a thin line at the start, the team's black at
        the end; they pop in. The time sits under the words, with the team member's name after it («10:05 · Zaid»); the
        merchant's name is in the conversation's header, so his bubbles carry only the time. An internal note is the
@@ -302,7 +302,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
     const bubble = m.internal
       ? "diwan-note self-center max-w-[80%] !px-3.5 !py-2.5"
       : staffSide
-        ? "diwan-pop self-end max-w-[72%] rounded-[18px] border border-dk-ink bg-dk-ink text-[#f8f5ef]"
+        ? "diwan-pop self-end max-w-[72%] rounded-[18px] border border-dk-ink bg-dk-ink text-white"
         : "diwan-pop self-start max-w-[72%] rounded-[18px] border border-dk-line bg-white";
     items.push(
       <div key={m.id} data-msg={m.id} className="flex flex-col">
@@ -615,7 +615,7 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
       {note && (
         <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-900">
           {lockIcon}
-          {t("Internal note: only Dukkan staff see it. The merchant is not told.", "ملاحظة داخلية: لا يراها إلا فريق دكان. لا يُبلَّغ التاجر.")}
+          {t("Internal note: only Bastah staff see it. The merchant is not told.", "ملاحظة داخلية: لا يراها إلا فريق بسطة. لا يُبلَّغ التاجر.")}
         </p>
       )}
       {!!pics.length && (
@@ -696,7 +696,7 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
           maxLength={5000}
           aria-label={note ? t("Internal note", "ملاحظة داخلية") : t("Reply to merchant", "الرد على التاجر")}
           placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t("Write a reply and press Send…", "اكتب رداً واضغط إرسال…")}
-          className={`min-h-[38px] min-w-0 flex-1 resize-none border px-3.5 py-[8px] text-[14px] leading-[1.45] outline-none transition-[border-color,box-shadow,border-radius] placeholder:text-dk-muted focus:border-brand focus:shadow-[0_0_0_3px_rgba(230,119,38,.2)] ${
+          className={`min-h-[38px] min-w-0 flex-1 resize-none border px-3.5 py-[8px] text-[14px] leading-[1.45] outline-none transition-[border-color,box-shadow,border-radius] placeholder:text-dk-muted focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--brand)/.2)] ${
             tall ? "rounded-[18px]" : "rounded-full"
           } ${note ? "border-amber-400 bg-[#fff6c9] text-[#5c4a00]" : "border-dk-line bg-white"}`}
         />

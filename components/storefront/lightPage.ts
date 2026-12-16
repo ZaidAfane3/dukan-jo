@@ -1,5 +1,5 @@
 /* Stores are always light (owner, 15 Dec 2026: "There shouldn't be any dark mode for stores, delete that option completely").
-   Like Dukkan's own dashboard, a store page has no dark version: its page background is a light color and its text a dark one.
+   Like Bastah's own dashboard, a store page has no dark version: its page background is a light color and its text a dark one.
    The designer only takes such colors (ColorPicker `accept`), the saved design is checked with the same rule wherever it is
    read or kept (safeDesign.ts, the server's save in app/api/store), and a design saved before this rule (or by hand) is drawn
    with the light background and dark text of the starter design (StorefrontTheme).

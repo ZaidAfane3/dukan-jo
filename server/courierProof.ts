@@ -1,16 +1,16 @@
-/* A merchant's own courier (his delivery choice "own") is offered to his customers only once Dukkan's team approved a
+/* A merchant's own courier (his delivery choice "own") is offered to his customers only once Bastah's team approved a
    courier proof he sent for it (documents, kind courier_proof, status approved; one he removed does not count). Until
    then the checkout offers no home delivery with it (server/publicStore.ts sends no delivery choice) and the server
-   refuses such an order (server/storeOrders.ts: "no-delivery"); pickup and Dukkan Ship are not affected. The Delivery
+   refuses such an order (server/storeOrders.ts: "no-delivery"); pickup and Bastah Ship are not affected. The Delivery
    page says so (components/Delivery.tsx). Owner decision 2026-11-22, testing T-5.
    An approval is for the courier it was given for: Diwan keeps that courier's phone with it (documents.approved_phone,
    app/api/diwan/documents/[id]), and a different courier (another phone number) needs a new proof (owner decision
    2026-11-23). The phone decides, not the name, so fixing a typo in the name keeps the approval. An approval from before
    (no phone kept) counts for whichever courier he has, so no store lost its delivery with this change; the first save
    of his setup ties it to the courier saved then (pinLegacyApprovals), or, when he had no own courier saved then
-   (Dukkan Ship or pickup), to none at all (NO_COURIER): an old approval only counts for the courier he had at the time
+   (Bastah Ship or pickup), to none at all (NO_COURIER): an old approval only counts for the courier he had at the time
    (owner default 2026-11-23). Only approvals from before have no phone kept: one given now for a proof that came with no
-   courier phone (sent with the phone box empty by a store with no own courier saved, on Dukkan Ship say) is marked
+   courier phone (sent with the phone box empty by a store with no own courier saved, on Bastah Ship say) is marked
    NEXT_COURIER and goes to the own courier he saves next (pinNextApprovals), never to none. */
 
 import { cleanSetup } from "@/components/safeAccount";
@@ -39,7 +39,7 @@ export const NEXT_COURIER = "next";
    phones the others were approved for */
 export type CourierApprovals = { any: boolean; phones: Set<string> };
 
-/** The courier proofs of this account that Dukkan's team approved and that are still kept */
+/** The courier proofs of this account that Bastah's team approved and that are still kept */
 export async function courierApprovals(q: Query, accountId: string | number): Promise<CourierApprovals> {
   const { rows } = await q.query(
     `SELECT approved_phone FROM documents WHERE account_id = $1 AND kind = 'courier_proof' AND status = 'approved' AND removed_at IS NULL AND NOT draft`,
@@ -59,7 +59,7 @@ export async function courierApprovals(q: Query, accountId: string | number): Pr
 /** Whether those approvals cover the courier with this phone */
 export const approvedFor = (a: CourierApprovals, phone: string | null | undefined): boolean => a.any || a.phones.has(courierPhoneKey(phone));
 
-/** Whether Dukkan's team approved a courier proof of this account, still kept, for the courier with this phone (his
+/** Whether Bastah's team approved a courier proof of this account, still kept, for the courier with this phone (his
     saved setup's shipping phone) */
 export async function courierApproved(q: Query, accountId: string | number, phone: string | null | undefined): Promise<boolean> {
   return approvedFor(await courierApprovals(q, accountId), phone);
@@ -78,7 +78,7 @@ export function ownCourierPhone(setupJson: string | null | undefined): string | 
 
 /** Ties the approvals from before approvals kept their courier to the courier his setup has now (`phone`, from the
     setup as saved before a change), so changing to another courier later needs a new proof. With no own courier saved
-    (Dukkan Ship, pickup, no setup yet: `phone` null, as ownCourierPhone gives) they are tied to no courier
+    (Bastah Ship, pickup, no setup yet: `phone` null, as ownCourierPhone gives) they are tied to no courier
     (NO_COURIER), so a later own courier needs a new proof too rather than the old approval following any courier he
     picks. An own courier saved without a usable phone leaves them as they are (nothing to tie them to, and tying them
     to none would stop a store delivering with it). Called inside a setup save, under the account's save lock. */
@@ -170,7 +170,7 @@ export async function handOverProofs(q: Query, accountId: string | number, phone
 
 /** His courier proofs still kept, as sellWhy (components/sellWhy.ts) reads them: each one's check, and for an approved
     one the courier it was approved for (null for one that counts for any, as courierApprovals reads it). A proof still
-    held back for its Undo countdown counts as waiting: it goes to Dukkan's team when the countdown ends. */
+    held back for its Undo countdown counts as waiting: it goes to Bastah's team when the countdown ends. */
 export async function proofChecks(q: Query, accountId: string | number): Promise<{ status: string; approvedPhone: string | null }[]> {
   const { rows } = await q.query(
     `SELECT status, approved_phone FROM documents WHERE account_id = $1 AND kind = 'courier_proof' AND removed_at IS NULL`,

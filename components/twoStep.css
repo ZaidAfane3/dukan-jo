@@ -1,0 +1,85 @@
+/* The 2-step sign-in page shown after signing in (components/TwoStepPrompt.tsx): the form and the Dark panel with a phone
+   receiving a code.
+   Owner's final art, 16 Dec 2026: everything from here to the "wiring" block below is copied byte for byte from the
+   owner's spec (Bastah-two-step-prompt.md / -demo.html). Its hex colours are the owner's art (allowed here, like
+   emails and print pages); do not "fix" them to tokens, change numbers or rewrite the keyframes. */
+.tv { container: tv / inline-size; font-family: "Readex Pro", system-ui, sans-serif; color: #1F0433; display: flex; align-items: stretch; gap: 44px; }
+.tv-form { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.tv-title { margin: 0; font-size: 32px; line-height: 45px; font-weight: 700; }
+.tv-lead { margin: 10px 0 0; font-size: 15px; line-height: 28px; color: #6A5C78; }
+.tv-field { margin: 26px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; }
+.tv-field legend { padding: 0; margin-bottom: 10px; font-size: 14px; line-height: 22px; font-weight: 600; }
+.tv-choice { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 18px; border-radius: 18px; background: #FFFFFF; border: 1.5px solid #E8E4EB; cursor: pointer; }
+.tv-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tv-choice svg { flex: none; width: 22px; height: 22px; fill: none; stroke: #6A5C78; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tv-name { flex: 1; min-width: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.tv-radio { flex: none; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #E8E4EB; background: #FFFFFF; }
+.tv-choice.is-on { border: 2px solid #6D33D6; padding: 0 17.5px; }
+.tv-choice.is-on svg { stroke: #6D33D6; }
+.tv-choice.is-on .tv-name { font-weight: 700; }
+.tv-choice.is-on .tv-radio { border: 7px solid #6D33D6; }
+.tv-choice:focus-within { outline: 3px solid #AE72FF; outline-offset: 3px; }
+.tv-btn { margin-top: 18px; min-height: 56px; border: 0; border-radius: 18px; background: #AE72FF; color: #1F0433; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.tv-btn:focus-visible, .tv-skip:focus-visible { outline: 3px solid #6D33D6; outline-offset: 3px; }
+.tv-later { margin-top: 14px; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 13px; line-height: 20px; color: #6A5C78; }
+.tv-skip { padding: 0; border: 0; background: none; font: inherit; font-size: 15px; line-height: 24px; font-weight: 600; color: #6D33D6; cursor: pointer; }
+
+.tv-panel { flex: 0 1 400px; min-width: 0; box-sizing: border-box; border-radius: 28px; background: #1F0433; padding: 36px 32px 28px; display: flex; flex-direction: column; overflow: hidden; }
+/* the picture: a fixed drawing, 300 by 216, that scales with its box */
+.tv-scene { container: tvscene / inline-size; align-self: center; width: 100%; max-width: 300px; direction: ltr; }
+.tv-scene-in { --u: calc(100cqw / 300); position: relative; aspect-ratio: 300 / 216; overflow: hidden; }
+.tv-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tv-code { position: absolute; left: 28%; top: 43.1%; display: flex; gap: calc(3 * var(--u)); font-size: calc(30 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 700; color: #1F0433; }
+.tv-code .tv-gap { margin-left: calc(10 * var(--u)); }
+.tv-ch-whatsapp { opacity: 0; }
+.tv.is-whatsapp .tv-ch-whatsapp { opacity: 1; }
+.tv.is-whatsapp .tv-ch-email { opacity: 0; }
+.tv-how { border-top: 1px solid rgba(255, 255, 255, 0.16); padding-top: 22px; color: #FFFFFF; }
+.tv-how h2 { margin: 0 0 6px; font-size: 16px; line-height: 26px; font-weight: 700; }
+.tv-how ol { list-style: none; margin: 0; padding: 0; }
+.tv-how li { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; font-size: 16px; line-height: 26px; color: #E8E4EB; }
+.tv-how li + li { border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.tv-num { flex: none; width: 18px; font-size: 22px; line-height: 26px; font-weight: 700; color: #AE72FF; }
+@container tv (max-width: 760px) {
+  .tv-form, .tv-panel { flex: 1 1 100%; }
+  .tv-title { font-size: 26px; line-height: 38px; }
+}
+.tv { flex-wrap: wrap; }
+
+/* the entrance, and the code arriving again when the choice changes */
+.tv-bubble, .tv-lock, .tv-me { transform-box: fill-box; }
+.tv-bubble { transform-origin: 0% 100%; }
+.tv-lock, .tv-me { transform-origin: 50% 50%; }
+.tv.is-waiting .tv-phone, .tv.is-waiting .tv-bubble, .tv.is-waiting .tv-me, .tv.is-waiting .tv-lock, .tv.is-waiting .tv-code span, .tv.is-waiting .tv-how { opacity: 0; }
+.tv.is-playing .tv-phone { animation: tv-rise 0.5s both; }
+.tv.is-playing .tv-me { animation: tv-pop 0.35s 0.4s both; }
+.tv.is-playing .tv-bubble { animation: tv-bubble 0.4s 0.55s both; }
+.tv.is-playing .tv-code span { animation: tv-digit 0.25s both; animation-delay: calc(var(--tv-k) * 0.09s + 0.9s); }
+.tv.is-playing .tv-lock { animation: tv-pop 0.45s 1.6s both; }
+.tv.is-playing .tv-how { animation: tv-fade 0.5s 0.5s both; }
+.tv.is-swapping .tv-bubble { animation: tv-bubble 0.4s both; }
+.tv.is-swapping .tv-code span { animation: tv-digit 0.25s both; animation-delay: calc(var(--tv-k) * 0.09s + 0.3s); }
+@keyframes tv-rise { from { opacity: 0; transform: translateY(30px); } }
+@keyframes tv-bubble { from { opacity: 0; transform: scale(0.7); } 70% { transform: scale(1.04); } }
+@keyframes tv-pop { from { opacity: 0; transform: scale(0.2); } 65% { opacity: 1; transform: scale(1.15); } }
+@keyframes tv-digit { from { opacity: 0; transform: translateY(40%); } }
+@keyframes tv-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .tv, .tv * { animation: none !important; }
+}
+
+/* ---- wiring (not the owner's art) ----
+   The fonts: the app loads Readex Pro through next/font (app/layout.tsx), so its family name is not "Readex Pro". */
+.tv { font-family: var(--font-sans), system-ui, sans-serif; }
+/* "Turn on" is a link to the settings page (as before), drawn as the spec's button */
+.tv-btn { display: flex; align-items: center; justify-content: center; padding: 0 20px; text-align: center; text-decoration: none; }
+.tv-btn:hover { background: rgb(var(--lavender-hover)); }
+.tv-skip:hover { text-decoration: underline; text-underline-offset: 4px; }
+/* WhatsApp's own logo in its own green (owner, 16 Dec 2026: a third-party logo, so its hex is allowed here) */
+.tv-choice svg.tv-wa, .tv-choice.is-on svg.tv-wa { fill: #25D366; stroke: none; }
+/* the hidden radios do not take the app's radio transitions (globals.css): the card shows the choice */
+.tv .tv-choice input[type="radio"], .tv .tv-choice input[type="radio"]::before { transition: none; }
+/* reduced motion: the page's own fade in and out does not play either */
+@media (prefers-reduced-motion: reduce) {
+  [data-two-step-prompt].two-step-in, [data-two-step-prompt].two-step-out { animation: none; }
+}

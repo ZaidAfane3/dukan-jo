@@ -12,22 +12,24 @@ import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { FILTER_KEYS, kindWords, productsCopy, type FilterKey } from "./productsContent";
 import { SizesEditor, sortSizes } from "./SizesEditor";
+import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } from "./ColoursEditor";
 import { usePrefs } from "./Prefs";
 import { readPhoto } from "./designer/image";
 import { demoActive } from "./demoSandbox";
 import { nextProductId } from "./productIds";
+import { checkProductStep } from "./setup";
 import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
 import { onServer } from "./merchantApi";
-import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanCategory, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type SendBy } from "./records";
+import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
 import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
-import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
+import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
@@ -37,6 +39,8 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
+import { amountText, CategoryPicker, IC, Ico, Lbl, XIcon } from "./productFields";
+import { EmptyState } from "./dash/EmptyState";
 
 type Draft = {
   kind: ProductKind;
@@ -44,6 +48,10 @@ type Draft = {
   sizes: { name: string; quantity: string }[];
   /* clothing and shoes: a picture of the size chart ("" none) */
   sizeChart: string;
+  /* «ألوان المنتج»: the product has colours (ColoursEditor.tsx), each its own pictures (colourPics) and stock */
+  colourOn: boolean;
+  colourPics: boolean;
+  colours: ColourDraft[];
   name: string;
   price: string;
   sale: string;
@@ -64,6 +72,8 @@ type Draft = {
   restockPct: string;
   lowBy: SendBy;
   restockBy: SendBy;
+  /* the product's notifications on (the section's switch) */
+  alertsOn: boolean;
 };
 
 const KEY = "seen-products";
@@ -74,6 +84,9 @@ const blank: Draft = {
   kind: "standard",
   sizes: [],
   sizeChart: "",
+  colourOn: false,
+  colourPics: false,
+  colours: [],
   name: "",
   price: "",
   sale: "",
@@ -96,16 +109,15 @@ const blank: Draft = {
   restockPct: "100",
   lowBy: "whatsapp",
   restockBy: "email",
+  alertsOn: true,
 };
 
-/* An amount typed in a field: null when empty, NaN when it is not an amount Dukkan accepts (more than a million too) */
+/* An amount typed in a field: null when empty, NaN when it is not an amount Bastah accepts (more than a million too) */
 const num = (v: string) => (v.trim() === "" ? null : money(v) ?? NaN);
 /* An amount of money as he types it: one dot, at most three decimals (fils), no extra zeros in front ("007" becomes "7") */
 const digits = (v: string) => typedMoney(v);
 /* A whole number as he types it: digits only, no extra zeros in front, and never above `max` */
 const whole = (v: string, max?: number) => typedCount(v, max);
-/* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
-const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
 
 /** The stock to save for a product he edited: what he changed in the editor (each size on its own), added to the stock
     the product has now. Pieces sold (or given back) since the editor was opened, on the store or in another tab, stay
@@ -127,6 +139,26 @@ function stockSince(typed: { quantity: number; sizes: { name: string; quantity: 
   }
   if (opened.unlimited || now.unlimited || (opened.sizes ?? []).length || (now.sizes ?? []).length) return typed;
   return { ...typed, quantity: keep(now.quantity + typed.quantity - opened.quantity) };
+}
+
+/** The same for a product in colours: each colour's stock (of each size) he changed in the editor, added to what that
+    colour has now, so pieces sold meanwhile stay sold; a new colour (or size) gets what he typed. Then the product's
+    totals (each size's and its quantity) are all its colours together. */
+function coloursSince(typed: NonNullable<Product["colours"]>, sizes: { name: string; quantity: number }[], opened: Product | null, now: Product | undefined) {
+  const keep = (n: number) => Math.max(0, Math.min(MAX_COUNT, n));
+  const colours = typed.map((c) => {
+    const a = opened?.colours?.find((x) => x.id === c.id);
+    const b = now?.colours?.find((x) => x.id === c.id);
+    if (!a || !b) return c;
+    if (c.sizes) {
+      const cells = Object.fromEntries(Object.entries(c.sizes).map(([k, v]) => [k, a.sizes && b.sizes && k in a.sizes && k in b.sizes ? keep(b.sizes[k] + v - a.sizes[k]) : v]));
+      return { ...c, sizes: cells };
+    }
+    return a.quantity !== undefined && b.quantity !== undefined ? { ...c, quantity: keep(b.quantity + (c.quantity ?? 0) - a.quantity) } : c;
+  });
+  const sizesOut = sizes.map((z) => ({ ...z, quantity: colours.reduce((n, c) => n + (c.sizes?.[z.name] ?? 0), 0) }));
+  const quantity = sizes.length ? sizesOut.reduce((n, z) => n + z.quantity, 0) : colours.reduce((n, c) => n + (c.quantity ?? 0), 0);
+  return { colours, sizes: sizesOut, quantity };
 }
 
 /* What is saved is checked again when it is read: storage can hold old, broken or hand-changed products */
@@ -152,31 +184,12 @@ const matches: Record<FilterKey, (p: Product) => boolean> = {
   shipping: (p) => p.shipping,
   nearSoldOut: (p) => !p.unlimited && p.quantity > 0 && p.quantity <= p.lowAt,
   noDescription: (p) => !p.description.trim(),
+  instagram: (p) => !!p.instagram,
 };
 
-/* ---------- icons: the mock-up's Keyline icons, two-tone (the icon rule: espresso line, one cream-orange shape) ---------- */
-function Ico({ d, tint, size = 20 }: { d: string; tint?: string; size?: number }) {
-  return (
-    <svg className="pp-i2" viewBox="0 0 24 24" width={size} height={size} fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
-      {tint && <path className="tn" d={tint} />}
-      <path d={d} />
-    </svg>
-  );
-}
-const FUNNEL = "M3.2903 4.7025C2.6666 4.0707 3.1142 3 4.002 3L19.998 3C20.8858 3 21.3334 4.0707 20.7097 4.7025L14.2883 11.2079C14.1036 11.3951 14 11.6474 14 11.9104L14 18.4997C14 18.8146 13.8516 19.1112 13.5996 19.3L11.5996 20.7985C10.9403 21.2925 10 20.822 10 19.9982L10 11.9104C10 11.6474 9.8964 11.3951 9.7117 11.2079L3.2903 4.7025C2.6666 4.0707 3.1142 3 4.002 3Z";
-const BOX_TINT = "M12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 15.9263C22 16.6786 21.5779 17.3672 20.9075 17.7086L12.9075 21.7822C12.3373 22.0726 11.6627 22.0726 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178Z";
-const IC = {
-  box: { d: `M2.3084 7.0066L12 12M12 12L21.6916 7.0066M12 12L12 22M7 4.3017L17 9.4239${BOX_TINT}`, tint: BOX_TINT },
-  search: { d: "M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10ZM15 15L21 21", tint: "M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10Z" },
-  funnel: { d: FUNNEL, tint: FUNNEL },
-  star: { d: "M11.5349 2.3165C11.6102 2.1255 11.7947 2 12 2C12.2053 2 12.3898 2.1255 12.4651 2.3165L14.8592 8.3875C14.9289 8.5643 15.0929 8.6863 15.2822 8.7023L21.5421 9.2315C21.801 9.2534 22 9.4699 22 9.7298C22 9.8712 21.9401 10.006 21.8352 10.1008L17.0274 14.4444C16.9225 14.5392 16.8626 14.674 16.8626 14.8154C16.8626 14.8525 16.8667 14.8895 16.8749 14.9257L18.3368 21.3897C18.345 21.4259 18.3491 21.4629 18.3491 21.5C18.3491 21.7761 18.1253 22 17.8491 22C17.7531 22 17.6591 21.9723 17.5784 21.9203L12.2708 18.5012C12.19 18.4492 12.096 18.4215 12 18.4215C11.904 18.4215 11.81 18.4492 11.7292 18.5012L6.4216 21.9203C6.3409 21.9723 6.2469 22 6.1509 22C5.8747 22 5.6509 21.7761 5.6509 21.5C5.6509 21.4629 5.655 21.4259 5.6632 21.3897L7.1251 14.9257C7.1333 14.8895 7.1374 14.8525 7.1374 14.8154C7.1374 14.674 7.0775 14.5392 6.9726 14.4444L2.1648 10.1008C2.0599 10.006 2 9.8712 2 9.7298C2 9.4699 2.199 9.2534 2.4579 9.2315L8.7178 8.7023C8.9071 8.6863 9.0711 8.5643 9.1408 8.3875L11.5349 2.3165Z" },
-  trash: { d: "M10 2H14M4 7H20M6 7H18V19C18 20.6569 16.6569 22 15 22H9C7.34315 22 6 20.6569 6 19V7ZM10 11L10 18M14 11L14 18", tint: "M6 7H18V19C18 20.6569 16.6569 22 15 22H9C7.34315 22 6 20.6569 6 19V7Z" },
-  up: { d: "M12 14V3M8 7L12 3L16 7M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18", tint: "M4 18H20V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19Z" },
-};
 const Chev = () => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9L12 15L18 9" /></svg>;
 /* owner, 9 Dec: the round Refresh keeps its old icon */
 const RefreshIcon = () => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>;
-const XIcon = () => <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 7L17 17M17 7L7 17" /></svg>;
 const CropIcon = () => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></svg>;
 const BackIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6L15 12L9 18" /></svg>;
 /* the featured star inside the tinted tag: one colour */
@@ -225,131 +238,7 @@ function Seg({ value, onChange, words, label }: { value: SendBy; onChange: (v: S
   );
 }
 
-/** A field's label, with the orange * when it must be filled */
-function Lbl({ id, children, required = false, opt }: { id?: string; children: React.ReactNode; required?: boolean; opt?: string }) {
-  const inner = (
-    <>
-      {children}
-      {required && <> <b className="pp-req">*</b></>}
-      {opt && <> <span className="pp-opt">{opt}</span></>}
-    </>
-  );
-  return id ? <label htmlFor={id} className="pp-lb">{inner}</label> : <span className="pp-lb">{inner}</span>;
-}
 
-/* His own categories (بنطلون، جينز، تيشرت…): he makes them once and picks one or more for each product. Kept in this browser
-   with the categories his products already have. */
-const CATS = "seen-categories";
-
-function loadCategories(products: Product[]): string[] {
-  let saved: string[] = [];
-  try {
-    const raw = JSON.parse(localStorage.getItem(CATS) ?? "[]");
-    if (Array.isArray(raw)) saved = raw.map(cleanCategory).filter(Boolean);
-  } catch {
-    /* none saved yet */
-  }
-  const used = products.filter((x) => !x.deletedAt).flatMap((x) => x.categories);
-  return Array.from(new Set([...saved, ...used]));
-}
-
-/** The categories of a product: his categories as chips to pick (as many as he wants; a picked one is tinted with ✓), a
-    box to make a new one, and × only on the ones no product uses and that are not picked here, so a category in use can't
-    be deleted. None picked: the store shows the product under «أخرى». */
-function CategoryPicker({ value, onChange, onTyped, products, words }: { value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string } }) {
-  const [list, setList] = useState<string[]>([]);
-  const [typed, setTyped] = useState("");
-  useEffect(() => setList(loadCategories(products)), [products]);
-  const input = useRef<HTMLInputElement>(null);
-  const keep = (next: string[]) => {
-    setList(next);
-    try {
-      localStorage.setItem(CATS, JSON.stringify(next));
-    } catch {
-      /* storage unavailable */
-    }
-  };
-  const add = () => {
-    const v = cleanLine(typed, NEW_CATEGORY_MAX);
-    /* nothing typed: the box gets the keyboard, as in the mock-up */
-    if (!v) return input.current?.focus();
-    if (!list.includes(v)) keep([...list, v]);
-    /* a new category is picked for this product, with the ones already picked */
-    if (!value.includes(v) && value.length < PRODUCT_MAX.categories) onChange([...value, v]);
-    setTyped("");
-    onTyped("");
-    input.current?.focus();
-  };
-  const used = (c: string) => products.some((x) => !x.deletedAt && x.categories.includes(c));
-  /* a category no product uses goes at once, with an Undo that puts it back where it was (if it isn't back already) */
-  const drop = (c: string) => {
-    const at = list.indexOf(c);
-    keep(list.filter((x) => x !== c));
-    offerUndo({
-      scope: "products",
-      label: (l) => productsCopy[l].undoCat(c),
-      undo: () => {
-        let saved: string[] = [];
-        try {
-          const raw = JSON.parse(localStorage.getItem(CATS) ?? "[]");
-          if (Array.isArray(raw)) saved = raw.map(cleanCategory).filter(Boolean);
-        } catch {
-          /* none saved */
-        }
-        if (saved.includes(c)) return false;
-        const back = [...saved.slice(0, at), c, ...saved.slice(at)];
-        try {
-          localStorage.setItem(CATS, JSON.stringify(back));
-        } catch {
-          return false;
-        }
-        setList((cur) => (cur.includes(c) ? cur : [...cur.slice(0, at), c, ...cur.slice(at)]));
-        return true;
-      },
-    });
-  };
-  const toggle = (c: string) => onChange(value.includes(c) ? value.filter((x) => x !== c) : value.length < PRODUCT_MAX.categories ? [...value, c] : value);
-  return (
-    <div>
-      {list.length === 0 ? (
-        <p className="pp-off">{words.catNone}</p>
-      ) : (
-        <div role="group" className="pp-cats">
-          {list.map((c) => {
-            const on = value.includes(c);
-            return (
-              <span key={c} data-cat={c} className={`pp-cat ${on ? "on" : ""}`}>
-                <button type="button" aria-pressed={on} onClick={() => toggle(c)}>{on ? "✓ " : ""}{c}</button>
-                {!used(c) && !on && (
-                  <button type="button" className="pp-catx" onClick={() => drop(c)} aria-label={`${words.catRemove}: ${c}`} title={words.catRemove}><XIcon /></button>
-                )}
-              </span>
-            );
-          })}
-        </div>
-      )}
-      <div className="pp-catnew">
-        <input
-          ref={input}
-          id="p-category"
-          value={typed}
-          onChange={(e) => { setTyped(e.target.value); onTyped(e.target.value); }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            }
-          }}
-          placeholder={words.catNewPh}
-          maxLength={NEW_CATEGORY_MAX}
-          dir="auto"
-          className="pp-field"
-        />
-        <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm">{words.catAdd}</button>
-      </div>
-    </div>
-  );
-}
 
 type Ask = { msg: string; yes: string; danger: boolean; then: () => void };
 
@@ -358,6 +247,10 @@ export function Products() {
   const p = productsCopy[lang];
   /* Diwan's switch for the editor's Alerts section (platform setting product_alerts) */
   const alertsOn = usePublicSettings().product_alerts.on;
+  /* Diwan's switch for product colours (platform setting product_colours): off, the form hides them and a save keeps
+     the colours the product already has (the server does the same: server/productColours.ts) */
+  const coloursFeature = usePublicSettings().product_colours?.on !== false;
+  const cw = colourWords[lang];
 
   const [items, setItems] = useState<Product[]>([]);
   const [ready, setReady] = useState(false);
@@ -367,8 +260,11 @@ export function Products() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(0);
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  /* the product open now, for an undo that runs later (its put, below) */
+  const editingNow = useRef<number | "new" | null>(null);
+  editingNow.current = editing;
   const [draft, setDraft] = useState<Draft>(blank);
-  const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
   /* the product just saved: its row flashes and comes into view */
   const [flash, setFlash] = useState<number | null>(null);
@@ -402,8 +298,17 @@ export function Products() {
           const was = itemsNow.current;
           itemsNow.current = list;
           setItems(list);
-          /* the editor does not stay open on a product the undo changed or took away */
-          setEditing((e) => (typeof e === "number" && JSON.stringify(was.find((x) => x.id === e)) !== JSON.stringify(list.find((x) => x.id === e)) ? null : e));
+          /* the editor does not stay open on a product the undo changed or took away; one whose only change is shown/hidden
+             (a bulk «إظهار»/«إخفاء» undone) stays open with his unsaved changes, taking the state back as setShown does */
+          const e = editingNow.current;
+          const a = typeof e === "number" ? was.find((x) => x.id === e) : undefined;
+          const b = typeof e === "number" ? list.find((x) => x.id === e) : undefined;
+          if (a && b && JSON.stringify({ ...a, hidden: b.hidden }) === JSON.stringify(b)) {
+            if (!!a.hidden !== !!b.hidden) {
+              if (dirtyNow.current) takeHidden(!!b.hidden);
+              else openEdit(b);
+            }
+          } else setEditing((cur) => (typeof cur === "number" && JSON.stringify(was.find((x) => x.id === cur)) !== JSON.stringify(list.find((x) => x.id === cur)) ? null : cur));
         },
       }),
     });
@@ -414,12 +319,17 @@ export function Products() {
   const [photos, setPhotos] = useState<string[]>([]);
   /* what went wrong with the last photos picked: a file refused ("bad"), or more than fit ("max") */
   const [photoBad, setPhotoBad] = useState<false | "bad" | "max">(false);
-  /* photos still on their way: shown blurred with the orange scan line moving over them until they arrive */
+  /* photos still on their way: shown blurred with the Lavender scan line moving over them until they arrive */
   const [pending, setPending] = useState<{ key: number; url: string }[]>([]);
   const pendingKey = useRef(0);
   const uploading = pending.length;
   /* the size chart still uploading (SizesEditor): Save waits for it, as for the photos */
   const [chartBusy, setChartBusy] = useState(false);
+  /* colour pictures still uploading (ColoursEditor): Save waits for them too */
+  const [colourBusy, setColourBusy] = useState(0);
+  /* which opening of the editor this is: each opening gets its own colours editor, so a colour picture still uploading
+     for the product before is dropped, never added to this one */
+  const [opening, setOpening] = useState(0);
   /* Save shows the product reaching the server (StatefulButton.tsx); once the server kept it the editor shows "Saved" a
      moment and closes, back to the list (owner, 15 Dec); a save that failed stays open with its "Try again" */
   const saving = useSaveState();
@@ -493,6 +403,8 @@ export function Products() {
     if (!ready || items === loadedList.current) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(items));
+      /* his first product of his own finishes the setup's product step, wherever he added it (setup.ts) */
+      checkProductStep();
     } catch {
       /* storage unavailable */
     }
@@ -529,11 +441,16 @@ export function Products() {
   }, [ask]);
 
   const openEdit = (x: Product) => {
+    /* number sizes biggest first, as the editor lists them (a product saved before that rule opens in that order) */
+    const sizesD = sortSizes((x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })));
     const d: Draft = {
       kind: x.kind ?? "standard",
-      /* number sizes biggest first, as the editor lists them (a product saved before that rule opens in that order) */
-      sizes: sortSizes((x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) }))),
+      sizes: sizesD,
       sizeChart: x.sizeChart ?? "",
+      /* its colours, each with its stock per size in the editor's size order */
+      colourOn: !!x.colours?.length,
+      colourPics: x.colourPics === true,
+      colours: (x.colours ?? []).map((c) => ({ id: c.id, ar: c.ar, en: c.en, hex: c.hex, qty: c.quantity !== undefined ? String(c.quantity) : "", cells: sizesD.map((z) => String(c.sizes?.[z.name] ?? 0)), images: c.images ?? [] })),
       name: x.name,
       price: amountText(x.price),
       sale: amountText(x.sale),
@@ -551,6 +468,7 @@ export function Products() {
       lowAt: String(x.lowAt),
       lowBy: x.lowBy ?? "both",
       restockBy: x.restockBy ?? "both",
+      alertsOn: !x.alertsOff,
       restockMin: String(x.restockMin),
       restockPct: String(x.restockPct),
     };
@@ -559,6 +477,8 @@ export function Products() {
     /* photos still on their way belong to the product they were picked for, never to this one */
     photoRound.current++;
     setPending([]);
+    setOpening((n) => n + 1);
+    setColourBusy(0);
     setDraft(d);
     setErrors({});
     setPhotos(x.images ?? []);
@@ -576,6 +496,8 @@ export function Products() {
     opened.current = null;
     photoRound.current++;
     setPending([]);
+    setOpening((n) => n + 1);
+    setColourBusy(0);
     setDraft(blank);
     setErrors({});
     setPhotos([]);
@@ -655,7 +577,7 @@ export function Products() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
-  /* A signed-in store sends each photo to Dukkan's server (shrunk in the browser first, components/media.ts) and keeps its
+  /* A signed-in store sends each photo to Bastah's server (shrunk in the browser first, components/media.ts) and keeps its
      address. Signed out or in the tour, or when it can't be sent right now, it is shrunk to a small picture kept in this
      browser (so a few of them fit in its storage); the next save sends it. */
   const onePhoto = async (f: File): Promise<string | null> => {
@@ -708,8 +630,32 @@ export function Products() {
     /* The name, the price, a photo and (unless it is unlimited) the quantity must be filled (the same rules the server
        will use). The category is optional: without one the store shows the product under "Other". */
     const sized = kindHasSizes(draft.kind);
-    const sizes = sortSizes(draft.sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name));
-    const bad = productProblems({ name: draft.name, price, sale, images: shownPhotos, quantity, unlimited: draft.unlimited, kind: draft.kind, sizes });
+    /* colours (Diwan's switch on, a kind that ships, «ألوان المنتج» on): each one's stock, per size (by the size's name)
+       or its own quantity; the product's stock is then all of them together */
+    const coloursOn = coloursFeature && kindShips(draft.kind) && draft.colourOn;
+    /* Diwan's switch off and the product has colours: its stock is still its colours' (locked in the form, the server
+       makes the totals from them), so the counts below come from the colours it has */
+    const held = !coloursFeature && draft.colourOn && draft.colours.length > 0;
+    const byColour = coloursOn || held;
+    const cnt = (v: string | undefined) => Math.max(0, Math.min(MAX_COUNT, Math.floor(Number(v) || 0)));
+    const namedSizes = draft.sizes.map((z, i) => ({ name: sizeName(z.name), i })).filter((x) => x.name);
+    const colours: ProductColour[] = byColour
+      ? draft.colours.map((c) => ({
+          id: c.id,
+          ar: colourWord(c.ar),
+          en: colourWord(c.en),
+          hex: colourHex(c.hex) || "#888888",
+          ...(draft.colourPics && c.images.length ? { images: c.images } : {}),
+          ...(sized ? { sizes: Object.fromEntries(namedSizes.map((x) => [x.name, cnt(c.cells[x.i])])) } : { quantity: cnt(c.qty) }),
+        }))
+      : [];
+    const sizes = sortSizes(
+      draft.sizes
+        .map((z) => ({ name: sizeName(z.name), quantity: byColour ? colours.reduce((n, c) => n + (c.sizes?.[sizeName(z.name)] ?? 0), 0) : Math.max(0, Math.floor(Number(z.quantity) || 0)) }))
+        .filter((z) => z.name),
+    );
+    const colourSum = colours.reduce((n, c) => n + (c.quantity ?? 0), 0);
+    const bad = productProblems({ name: draft.name, price, sale, images: shownPhotos, quantity: byColour && !sized ? colourSum : quantity, unlimited: draft.unlimited, kind: draft.kind, sizes });
     if (bad.includes("name")) next.name = p.errName;
     /* a photo still on its way would be left out: Save says to wait for it (the mock-up's message) */
     if (uploading > 0) next.images = p.imagesUploading;
@@ -722,9 +668,15 @@ export function Products() {
     else if (sized && chartBusy) next.sizes = p.imagesUploading;
     /* (a number above 999 never gets here: the stock box turns it unlimited as he types) */
     if (bad.includes("quantity")) next.quantity = p.errQuantity;
+    /* colours on: at least one, each named (in either language), and their pictures arrived */
+    if (coloursOn) {
+      if (!draft.colours.length) next.colours = cw.errNone;
+      else if (colours.some((c) => !c.ar.trim() && !c.en.trim())) next.colours = cw.errName;
+      else if (colourBusy > 0) next.colours = cw.errBusy;
+    }
     setErrors(next);
     /* the first field with a mistake comes into view with the cursor in it */
-    const first = (["name", "images", "price", "sale", "sizes", "quantity"] as const).find((k) => next[k]);
+    const first = (["name", "images", "price", "sale", "sizes", "colours", "quantity"] as const).find((k) => next[k]);
     if (first) {
       const el = document.getElementById(first === "quantity" ? "p-qty" : `p-${first}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -751,14 +703,18 @@ export function Products() {
       description: cleanLines(draft.description, PRODUCT_MAX.description),
       notes: cleanLine(draft.notes, PRODUCT_MAX.notes),
       badge: cleanLine(draft.badge, PRODUCT_MAX.badge),
-      quantity: sized ? sizes.reduce((n, z) => n + z.quantity, 0) : Math.max(0, Math.floor(Number(draft.quantity) || 0)),
+      quantity: sized ? sizes.reduce((n, z) => n + z.quantity, 0) : byColour && !draft.unlimited ? colourSum : Math.max(0, Math.floor(Number(draft.quantity) || 0)),
       unlimited: sized ? false : draft.unlimited,
+      /* its colours; with Diwan's switch off, the ones it already has stay as they are */
+      colours: coloursFeature ? colours : opened.current?.colours,
+      colourPics: coloursFeature ? coloursOn && draft.colourPics : opened.current?.colourPics,
       hidden: draft.hidden,
       featured: draft.featured,
       shipping: kindShips(draft.kind) && draft.shipping,
       lowAt: Math.max(0, Math.floor(Number(draft.lowAt) || 0)),
       lowBy: draft.lowBy,
       restockBy: draft.restockBy,
+      alertsOff: draft.alertsOn ? undefined : true,
       restockMin: Math.max(0, Math.floor(Number(draft.restockMin) || 0)),
       /* everyone who asked is told (the share was taken out of the form; kept in the record for the backend) */
       restockPct: 100,
@@ -778,7 +734,9 @@ export function Products() {
     } else {
       /* the stock he typed, as a change from what the editor opened with: what sold meanwhile is not put back */
       const now = list.find((x) => x.id === editing);
-      if (!base.unlimited) Object.assign(base, stockSince({ quantity: base.quantity, sizes: base.sizes }, opened.current, now));
+      /* a product in colours: each colour (and size) on its own, then the totals from them */
+      if (!base.unlimited && byColour) Object.assign(base, coloursSince(base.colours ?? [], base.sizes, opened.current, now));
+      else if (!base.unlimited) Object.assign(base, stockSince({ quantity: base.quantity, sizes: base.sizes }, opened.current, now));
       /* if the product was removed meanwhile (in another tab), his edits bring it back instead of being lost */
       change(
         now ? list.map((x) => (x.id === editing ? { ...x, ...base } : x)) : [{ id: editing as number, created: Date.now(), ...base }, ...list],
@@ -793,6 +751,16 @@ export function Products() {
        puts those sold pieces back. */
     const after: Draft = !saved || saved.unlimited
       ? draft
+      : byColour && saved.colours?.length
+        ? {
+            ...draft,
+            colours: draft.colours.map((c) => {
+              const hit = saved.colours?.find((x) => x.id === c.id);
+              if (!hit) return c;
+              return { ...c, qty: hit.quantity !== undefined ? String(hit.quantity) : c.qty, cells: hit.sizes ? draft.sizes.map((z, i) => (sizeName(z.name) ? String(hit.sizes?.[sizeName(z.name)] ?? 0) : c.cells[i] ?? "")) : c.cells };
+            }),
+            ...(sized ? { sizes: draft.sizes.map((z) => { const h = (saved.sizes ?? []).find((x) => x.name.toLowerCase() === sizeName(z.name).toLowerCase()); return h ? { ...z, quantity: String(h.quantity) } : z; }) } : { quantity: String(saved.quantity) }),
+          }
       : sized
         ? {
             ...draft,
@@ -827,6 +795,37 @@ export function Products() {
     }
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
+  };
+
+  /* his unsaved changes stay, and the editor takes the new shown/hidden state too (as already saved), so his Save
+     doesn't put the old one back */
+  function takeHidden(hidden: boolean) {
+    setDraft((d) => ({ ...d, hidden }));
+    setClean((c) => {
+      try {
+        const s = JSON.parse(c) as [Draft, string[], { x: number; y: number }];
+        return JSON.stringify([{ ...s[0], hidden }, s[1], s[2]]);
+      } catch {
+        return c;
+      }
+    });
+  }
+
+  /* «إظهار»: the picked hidden products go on the store at once (with an Undo, like every change here); one without a
+     price stays hidden (a product on show needs a price) */
+  /* «إظهار» / «إخفاء»: the picked products shown on the store, or hidden from it, at once */
+  const setShown = (ids: number[], show: boolean) => {
+    const list = itemsNow.current;
+    const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt && !!x.hidden === show && !(show && x.price === null)));
+    if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, hidden: !show } : x)), (l) => (show ? productsCopy[l].undoShown(hit.length) : productsCopy[l].undoHidden(hit.length)));
+    setPicked((cur) => cur.filter((id) => !ids.includes(id)));
+    /* the open one shows its new state (as restore does), unless he has unsaved changes there */
+    if (typeof editing === "number" && hit.includes(editing)) {
+      if (!dirty) {
+        const back = itemsNow.current.find((x) => x.id === editing);
+        if (back) openEdit(back);
+      } else takeHidden(!show);
+    }
   };
 
   const restore = (ids: number[]) => {
@@ -864,6 +863,9 @@ export function Products() {
   const allPicked = shown.length > 0 && shown.every((x) => picked.includes(x.id));
   const togglePick = (id: number) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const anyProducts = items.some((x) => !x.deletedAt);
+  /* no product at all, not even a deleted one: the app's one empty state, and no search, filter, sort or «تحديد الكل»
+     above it (nothing to look through; owner, 16 Dec 2026). They come back with the first product. */
+  const noProducts = ready && items.length === 0;
   const openRow = (x: Product) => {
     if (x.id === editing) {
       /* the open product on a narrow screen: its editor shows again */
@@ -885,7 +887,19 @@ export function Products() {
     );
 
   const sizedNow = kindHasSizes(draft.kind);
-  const sizeTotal = draft.sizes.reduce((n, z) => n + Math.max(0, Math.floor(Number(z.quantity) || 0)), 0);
+  /* colours on in the editor: the sizes' stock and the product's come from the colours */
+  const coloursNow = coloursFeature && kindShips(draft.kind) && draft.colourOn;
+  /* Diwan's switch off and the product has colours: the colours are hidden but still hold its stock, so the stock fields
+     show their totals and can't be typed in (the server keeps the totals from its colours: server/productColours.ts) */
+  const coloursHeld = !coloursFeature && draft.colourOn && draft.colours.length > 0;
+  const heldNote = lang === "ar" ? "كمية هذا المنتج محفوظة لكل لون. ألوان المنتجات متوقفة الآن، لذلك لا تتغير الكمية من هنا." : "This product's stock is kept colour by colour. Product colours are paused for now, so its stock can't be changed here.";
+  /* its colours keep their stock by each size's name and by its kind: a renamed or removed size, a new one or another
+     kind would leave pieces out of the totals (server/productColours.ts keeps the stored colours), so those are held too */
+  const heldSizesNote = lang === "ar" ? "مقاسات هذا المنتج وكمياتها محفوظة لكل لون. ألوان المنتجات متوقفة الآن، لذلك لا تتغير المقاسات ولا الكمية من هنا." : "This product's sizes and their stock are kept colour by colour. Product colours are paused for now, so its sizes and stock can't be changed here.";
+  const heldKindNote = lang === "ar" ? "لهذا المنتج ألوان. ألوان المنتجات متوقفة الآن، لذلك لا يتغير نوعه من هنا." : "This product has colours. Product colours are paused for now, so its kind can't be changed here.";
+  const colourCells = (coloursNow || coloursHeld) && sizedNow ? draft.sizes.map((_, i) => draft.colours.reduce((n, c) => n + Math.max(0, Math.floor(Number(c.cells[i]) || 0)), 0)) : undefined;
+  const sizeTotal = colourCells ? colourCells.reduce((n, q) => n + q, 0) : draft.sizes.reduce((n, z) => n + Math.max(0, Math.floor(Number(z.quantity) || 0)), 0);
+  const colourSumNow = draft.colours.reduce((n, c) => n + colourTotal(c, sizedNow, draft.sizes.length), 0);
   const deletedItem = isDeleted ? items.find((x) => x.id === editing) : undefined;
   const cost = num(draft.cost);
   const sellAt = num(draft.sale) ?? num(draft.price);
@@ -918,21 +932,26 @@ export function Products() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
-            <InstagramImport lang={lang} onImported={read} />
-            <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
+            <InstagramImport lang={lang} onImported={read} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
+            {/* with no product at all, «+ منتج جديد» is in the empty card instead (as Discounts) */}
+            {!(noProducts && editing === null) && <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>}
           </div>
         </div>
 
         {/* the list at the start (on the right in Arabic), the editor beside it; under 1100 px one of them, with a way back */}
+        {noProducts && editing === null ? (
+          <EmptyState icon={<Ico {...IC.box} size={48} />} title={p.empty} hint={p.emptyHint} action={{ label: <>+ {p.newProduct}</>, onClick: () => leave(openNew) }} />
+        ) : (
         <div className={`pp-grid ${editing !== null ? "mode-ed" : ""}`}>
           <section className="pp-card pp-list">
+            {!noProducts && (
             <div className="pp-lh">
               <label className="pp-search">
                 <Ico {...IC.search} />
                 <input value={query} onChange={(e) => { setQuery(e.target.value); setPicked([]); }} placeholder={p.searchPh} aria-label={p.searchPh} autoComplete="off" className="pp-field" />
               </label>
               <div className="pp-row2">
-                {/* the 12 filters in one list that opens under the button, each with its count */}
+                {/* the filters in one list that opens under the button, each with its count */}
                 <div ref={filterBox} className={`pp-fw ${filterOpen ? "open" : ""}`}>
                   <button type="button" className="pp-fbtn" aria-haspopup="listbox" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
                     <Ico {...IC.funnel} />
@@ -963,7 +982,9 @@ export function Products() {
                 </select>
               </div>
             </div>
+            )}
 
+            {!noProducts && (
             <div className="pp-tool">
               {/* PARITY: use GlassCheck */}
               <label className="pp-all">
@@ -981,12 +1002,28 @@ export function Products() {
                     <button type="button" onClick={() => askForever(picked)} className="pp-mini bad">{p.deleteForever} ({picked.length})</button>
                   </>
                 ) : (
-                  <button type="button" onClick={() => askTrash(picked)} className="pp-mini bad">
-                    <Ico {...IC.trash} />
-                    {p.deleteSelected} ({picked.length})
-                  </button>
+                  <>
+                    {/* the picked ones that are hidden, shown in one press; the ones on show, hidden in one press */}
+                    {(() => {
+                      const hid = picked.filter((id) => items.some((x) => x.id === id && x.hidden && !x.deletedAt && x.price !== null));
+                      const unpriced = picked.filter((id) => items.some((x) => x.id === id && x.hidden && !x.deletedAt && x.price === null)).length;
+                      const vis = picked.filter((id) => items.some((x) => x.id === id && !x.hidden && !x.deletedAt));
+                      return (
+                        <>
+                          {hid.length > 0 && <button type="button" onClick={() => setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
+                          {vis.length > 0 && <button type="button" onClick={() => setShown(vis, false)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
+                          {unpriced > 0 && <span className="text-xs text-muted">{p.noPriceStaysHidden(unpriced)}</span>}
+                        </>
+                      );
+                    })()}
+                    <button type="button" onClick={() => askTrash(picked)} className="pp-mini bad">
+                      <Ico {...IC.trash} />
+                      {p.deleteSelected} ({picked.length})
+                    </button>
+                  </>
                 ))}
             </div>
+            )}
 
             {/* still loading: rows of placeholders, not "No products yet" for a moment */}
             {!ready ? (
@@ -995,14 +1032,11 @@ export function Products() {
               <ul className="pp-rows">
                 {shown.length === 0 ? (
                   <li className="pp-none">
-                    <span className="pp-arch"><Ico {...IC.box} size={48} /></span>
                     {/* no product at all (nothing searched, all products): how to start; anything else: nothing matches */}
-                    <b>{!anyProducts && filter === "all" && !query.trim() ? p.empty : p.noMatch}</b>
-                    {!anyProducts && filter === "all" && !query.trim() && (
-                      <>
-                        <p>{p.emptyHint}</p>
-                        <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink pp-btn--sm">+ {p.newProduct}</button>
-                      </>
+                    {!anyProducts && filter === "all" && !query.trim() ? (
+                      <EmptyState compact icon={<Ico {...IC.box} size={32} />} title={p.empty} hint={p.emptyHint} action={{ label: <>+ {p.newProduct}</>, onClick: () => leave(openNew) }} />
+                    ) : (
+                      <EmptyState compact live icon={<Ico {...IC.box} size={32} />} title={p.noMatch} />
                     )}
                   </li>
                 ) : (
@@ -1024,6 +1058,13 @@ export function Products() {
                             {x.categories.join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
                             {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? <b className="pp-out">{p.soldOut}</b> : <><span dir="ltr">{x.quantity.toLocaleString("en")}</span> {p.piece}</>}
                           </span>
+                          {/* its colours: a small swatch of each (the merchant's own colours), six at most then +N */}
+                          {coloursFeature && !!x.colours?.length && (
+                            <span className="mt-0.5 flex items-center gap-1" aria-label={x.colours.map((c) => (lang === "ar" ? c.ar || c.en : c.en || c.ar)).join(lang === "ar" ? "، " : ", ")}>
+                              {x.colours.slice(0, 6).map((c) => <span key={c.id} aria-hidden title={lang === "ar" ? c.ar || c.en : c.en || c.ar} className="h-3 w-3 rounded-full border border-control" style={{ background: c.hex }} />)}
+                              {x.colours.length > 6 && <span dir="ltr" aria-hidden className="text-[11px] text-dk-muted">+{x.colours.length - 6}</span>}
+                            </span>
+                          )}
                           <span className="pp-rp">{priceLine(x.price, x.sale)}</span>
                         </span>
                       </button>
@@ -1037,11 +1078,7 @@ export function Products() {
           {/* Editor: on a wide screen it stays in view and scrolls by itself, not the whole page */}
           <section ref={editorBox} className="pp-ed">
             {editing === null ? (
-              <div className="pp-card pp-empty">
-                <span className="pp-arch"><Ico {...IC.box} size={48} /></span>
-                <p>{p.pickOne}</p>
-                <button type="button" onClick={openNew} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
-              </div>
+              <EmptyState icon={<Ico {...IC.box} size={48} />} hint={p.pickOne} action={{ label: <>+ {p.newProduct}</>, onClick: openNew }} />
             ) : deletedItem ? (
               /* a deleted product: its own card, to restore it or delete it for good (not the form) */
               <>
@@ -1086,7 +1123,11 @@ export function Products() {
                           type="button"
                           role="radio"
                           aria-checked={draft.kind === k}
+                          /* colours paused: the kind stays as it is (heldKindNote) */
+                          disabled={coloursHeld && draft.kind !== k}
+                          className={coloursHeld && draft.kind !== k ? "cursor-not-allowed opacity-50" : undefined}
                           onClick={() => {
+                            if (coloursHeld) return;
                             setDraft((d) => ({ ...d, kind: k, shipping: !kindShips(k) ? false : !kindShips(d.kind) ? true : d.shipping, sizes: kindHasSizes(k) && kindHasSizes(d.kind) && k !== d.kind ? [] : d.sizes }));
                             setErrors((x) => ({ ...x, sizes: kindHasSizes(k) ? x.sizes : undefined, quantity: kindHasSizes(k) ? undefined : x.quantity }));
                           }}
@@ -1097,6 +1138,7 @@ export function Products() {
                         </button>
                       ))}
                     </div>
+                    {coloursHeld && <p className="pp-off">{heldKindNote}</p>}
                   </section>
 
                   <section className="pp-card pp-sec">
@@ -1237,11 +1279,39 @@ export function Products() {
                   <section id="p-sizes-card" className="pp-card pp-sec scroll-mt-24">
                     <h3>{kw.sizes}</h3>
                     {sizedNow ? (
-                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" onChange={(sizes) => { set("sizes", sizes); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
+                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
                     ) : (
                       <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
                     )}
                   </section>
+
+                  {/* «ألوان المنتج»: colours inside this one product, each with its swatch, its own pictures if he wants
+                      and its own stock (per size for clothing and shoes). Diwan can switch colours off (platform setting
+                      product_colours); a code or a service has none */}
+                  {coloursFeature && kindShips(draft.kind) && (
+                    <section id="p-colours-card" className="pp-card pp-sec scroll-mt-24">
+                      <h3>{cw.title}</h3>
+                      <SwitchRow label={cw.on} hint={cw.onHint} on={draft.colourOn} onChange={(v) => { set("colourOn", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }} />
+                      {draft.colourOn && (
+                        <>
+                          <SwitchRow label={cw.pics} hint={cw.picsHint} on={draft.colourPics} onChange={(v) => set("colourPics", v)} />
+                          <ColoursEditor
+                            key={opening}
+                            lang={lang}
+                            colours={draft.colours}
+                            onChange={(v) => { set("colours", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }}
+                            sizes={draft.sizes}
+                            sized={sizedNow}
+                            unlimited={!sizedNow && draft.unlimited}
+                            pics={draft.colourPics}
+                            error={errors.colours}
+                            addPhoto={async (f) => (f.size <= imageRules.productPhoto.max ? onePhoto(f) : null)}
+                            onBusy={setColourBusy}
+                          />
+                        </>
+                      )}
+                    </section>
+                  )}
 
                   <section className="pp-card pp-sec">
                     <h3>{p.visibility}</h3>
@@ -1258,12 +1328,26 @@ export function Products() {
                         <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} <span dir="ltr">{sizeTotal}</span> {p.piecesWord}</b>
                         <span className="mt-0.5 block">
                           {kw.stockBySize.before}
-                          <button type="button" onClick={() => { document.getElementById("p-sizes-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("p-sizes")?.focus({ preventScroll: true }); }} className="font-semibold text-primary underline underline-offset-2 hover:text-deep">{kw.stockBySize.link}</button>
+                          <button type="button" onClick={() => { document.getElementById("p-sizes-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("p-sizes")?.focus({ preventScroll: true }); }} className="font-semibold text-primary underline underline-offset-2 hover:text-royal">{kw.stockBySize.link}</button>
                           {kw.stockBySize.after}
                         </span>
                       </div>
+                    ) : coloursHeld ? (
+                      /* colours paused by Diwan: the stock its colours hold (or no limit), shown and not changed here */
+                      <div className="pp-off">
+                        <b className="block text-[13.5px] font-semibold text-fg">{draft.unlimited ? p.unlimitedShort : <>{kw.stockTotal} <span dir="ltr">{colourSumNow}</span> {p.piecesWord}</>}</b>
+                        <span className="mt-0.5 block">{heldNote}</span>
+                      </div>
+                    ) : coloursNow && !draft.unlimited ? (
+                      /* colours: the total of the colours, set colour by colour, or unlimited stock instead */
+                      <div className="pp-off">
+                        <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} <span dir="ltr">{colourSumNow}</span> {p.piecesWord}</b>
+                        <span className="mt-0.5 block">{cw.stockNote}</span>
+                        <button type="button" onClick={() => set("unlimited", true)} className="mt-1 font-semibold text-primary underline underline-offset-2 hover:text-royal">{cw.unlimitedOff}</button>
+                      </div>
                     ) : (
                       <div className="mt-3">
+                        {coloursNow && <p className="pp-hint mb-2">{cw.unlimitedNote}</p>}
                         <StockChoice
                           lang={lang}
                           unlimited={draft.unlimited}
@@ -1287,6 +1371,9 @@ export function Products() {
                   {alertsOn && (
                     <section className="pp-card pp-sec">
                       <h3>{p.alerts}</h3>
+                      {/* he may not want notifications for this product at all (owner, 16 Dec 2026) */}
+                      <SwitchRow label={p.alertsSwitch} hint={p.alertsSwitchHint} on={draft.alertsOn} onChange={(v) => set("alertsOn", v)} />
+                      {draft.alertsOn && (
                       <div className="pp-2">
                         <div>
                           <div className="pp-f">
@@ -1312,10 +1399,11 @@ export function Products() {
                           <Seg value={draft.restockBy} onChange={(v) => set("restockBy", v)} words={p} label={p.sendByCustomers} />
                         </div>
                       </div>
+                      )}
                     </section>
                   )}
 
-                  {/* the floating footer: always says what * means; the orange dot on Save while there are unsaved changes */}
+                  {/* the floating footer: always says what * means; the Lavender dot on Save while there are unsaved changes */}
                   <div className={`pp-foot ${dirty ? "dirty" : ""}`}>
                     <span className="pp-reqn">{p.requiredNote}</span>
                     <span className="pp-sp" />
@@ -1333,6 +1421,7 @@ export function Products() {
             )}
           </section>
         </div>
+        )}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}

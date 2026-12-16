@@ -34,7 +34,7 @@ const almarai = Almarai({ subsets: ["arabic"], weight: ["300", "400", "700"], va
 /* A clean, modern Kufi Arabic for fashion stores (with its English letters, so English stores can use it too).
    Almarai writes Arabic only: the English font pickers leave it out (fontChoices in storefront/config.ts). */
 const kufi = Noto_Kufi_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "400", "500", "600", "800"], variable: "--font-kufi", preload: false });
-/* Dukkan's own landing page (components/home.css): its body text, and the English headline's slanted word. Their own
+/* Bastah's own landing page (components/home.css): its body text, and the English headline's slanted word. Their own
    copies, so the store fonts above keep exactly the weights they had. Loaded only where the landing page uses them. */
 const lpBody = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "600"], variable: "--font-lp-body", preload: false });
 const lpCalli = Amiri({ subsets: ["latin"], weight: ["700"], style: ["italic"], variable: "--font-lp-calli", preload: false });
@@ -46,17 +46,17 @@ export const metadata: Metadata = {
   /* every canonical address and every other address in a page's metadata is made on the site's address
      (components/siteAddress.ts SITE_HOST, or NEXT_PUBLIC_SITE_HOST): moving to the final domain changes them all */
   metadataBase: new URL(`https://${SITE_HOST}`),
-  title: "دكان | أطلق متجرك الإلكتروني في دقائق",
-  description: "دكان منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
-  /* what a shared link shows (components/shareMeta.ts): Dukkan's card, unless a page sets its own */
+  title: "بسطة | أطلق متجرك الإلكتروني في دقائق",
+  description: "بسطة منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
+  /* what a shared link shows (components/shareMeta.ts): Bastah's card, unless a page sets its own */
   ...shareMeta({
-    title: "دكان | أطلق متجرك الإلكتروني في دقائق",
-    description: "دكان منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
+    title: "بسطة | أطلق متجرك الإلكتروني في دقائق",
+    description: "بسطة منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
     url: "/",
   }),
 };
 
-/* Applies the saved language before first paint to avoid a flash. Every page is light (Dukkan has no dark mode, and
+/* Applies the saved language before first paint to avoid a flash. Every page is light (Bastah has no dark mode, and
    doesn't follow the system's); the page is sent in Arabic, so only a saved English choice hides it until it has switched.
    PrefsProvider shows it again once English is on the page, however long the scripts take to arrive. A fixed timer
    could run out first on a slow connection and show the Arabic text. Only if the scripts can't run at all (one fails
@@ -73,7 +73,7 @@ export default function RootLayout({
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: initScript }} />
-        {/* one reload, then Dukkan's error page, when the page's own code or styles fail to arrive on a full load */}
+        {/* one reload, then Bastah's error page, when the page's own code or styles fail to arrive on a full load */}
         <script dangerouslySetInnerHTML={{ __html: loadFailScript }} />
       </head>
       <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable}`}>

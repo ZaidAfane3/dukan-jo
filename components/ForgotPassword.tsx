@@ -13,7 +13,7 @@ import { secondsText } from "./EmailCodeStep";
 /* A forgotten password, on the sign-in page (SignupForm.tsx): the merchant types the email or mobile of his account, gets
    a 6-digit code there, types it, then picks a new password (app/api/auth/reset/...). When it is done the sign-in form
    signs him in with the new password (and asks for his 2-step code when it is on). Support stays one tap away at the
-   bottom, for when no code comes (Dukkan has no email/SMS provider yet in production: server/sendCode.ts). */
+   bottom, for when no code comes (Bastah has no email/SMS provider yet in production: server/sendCode.ts). */
 
 type Step = "contact" | "code" | "password";
 
@@ -44,7 +44,7 @@ const words = {
     codeSpent: "We couldn't confirm your last try, and this code can't be used again. Ask for a new code.",
     tooManyTries: "Too many wrong tries for this code. Ask for a new one.",
     slowDown: "Too many requests. Wait a few minutes and try again.",
-    noSender: "Resetting by code isn't available yet. Contact Dukkan support.",
+    noSender: "Resetting by code isn't available yet. Contact Bastah support.",
     passwordTitle: "Choose a new password",
     passwordIntro: "Changing your password signs you out on all your devices.",
     newPassword: "New password",
@@ -57,7 +57,7 @@ const words = {
     tokenExpired: "This took too long. Ask for a new code.",
     /* the answer to the last try was lost on the way, so it may have worked */
     maybeSet: "We couldn't confirm your last try, and your new password may already be saved. Go back to log in and try it; if it doesn't work, ask for a new code.",
-    noAnswer: "No answer from Dukkan. Check your connection and try again: the code you typed is kept.",
+    noAnswer: "No answer from Bastah. Check your connection and try again: the code you typed is kept.",
     back: "Back to log in",
     fallback: "Can't get a code? Contact support",
     call: "Call",
@@ -88,7 +88,7 @@ const words = {
     codeSpent: "لم نتمكن من تأكيد محاولتك الأخيرة، ولا يمكن استخدام هذا الرمز مرة أخرى. اطلب رمزًا جديدًا.",
     tooManyTries: "محاولات خاطئة كثيرة لهذا الرمز. اطلب رمزًا جديدًا.",
     slowDown: "طلبات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
-    noSender: "إعادة التعيين برمز غير متاحة بعد. تواصل مع دعم دكان.",
+    noSender: "إعادة التعيين برمز غير متاحة بعد. تواصل مع دعم بسطة.",
     passwordTitle: "اختر كلمة مرور جديدة",
     passwordIntro: "تغيير كلمة المرور يسجّل خروجك من جميع أجهزتك.",
     newPassword: "كلمة المرور الجديدة",
@@ -100,7 +100,7 @@ const words = {
     saving: "جارٍ الحفظ…",
     tokenExpired: "استغرق الأمر وقتًا طويلًا. اطلب رمزًا جديدًا.",
     maybeSet: "لم نتمكن من تأكيد محاولتك الأخيرة، وقد تكون كلمة المرور الجديدة محفوظة بالفعل. عد إلى تسجيل الدخول وجرّبها، وإن لم تنجح فاطلب رمزًا جديدًا.",
-    noAnswer: "لا يوجد رد من دكان. تحقق من اتصالك وحاول مجددًا: الرمز الذي كتبته محفوظ.",
+    noAnswer: "لا يوجد رد من بسطة. تحقق من اتصالك وحاول مجددًا: الرمز الذي كتبته محفوظ.",
     back: "العودة إلى تسجيل الدخول",
     fallback: "لم يصلك الرمز؟ تواصل مع الدعم",
     call: "اتصال",
@@ -110,10 +110,10 @@ const words = {
 
 /* the same look as the sign-in form's fields and button (SignupForm.tsx) */
 const inputClass =
-  "h-12 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "h-12 w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
 const primaryBtn =
-  "h-12 w-full rounded-xl bg-ink text-sm font-semibold text-white transition enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-not-allowed disabled:bg-primary/20 disabled:text-muted";
+  "h-12 w-full rounded-xl bg-ink text-sm font-semibold text-onink transition enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-not-allowed disabled:bg-primary/20 disabled:text-muted";
 const linkBtn = "text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline";
 
 /* the sign-in form's eye icons, for showing the password */
@@ -483,7 +483,7 @@ export function ForgotPassword({
         {w.back}
       </button>
 
-      {/* For when no code comes (or none can be sent yet): Dukkan support, reached the way staff set in Diwan > Platform
+      {/* For when no code comes (or none can be sent yet): Bastah support, reached the way staff set in Diwan > Platform
           settings; each way left empty is left out */}
       <div className={`mt-6 rounded-xl px-4 py-3 text-sm ${noSender ? "bg-primary/10" : "bg-soft"}`}>
         {noSender ? (
@@ -498,8 +498,9 @@ export function ForgotPassword({
                 {w.call} <span dir="ltr">{support.phone}</span>
               </a>
             )}
+            {/* WhatsApp's own green #25D366 (a third-party colour, owner 16 Dec 2026) with Dark words: 8.5:1, where white would be 2:1 */}
             {support.whatsapp && (
-              <a href={support.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700">
+              <a href={support.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-xl bg-[#25D366] px-4 text-sm font-semibold text-fg transition hover:brightness-95">
                 {w.whatsapp}
               </a>
             )}

@@ -5,7 +5,7 @@ import { audit, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/* Dukkan's campaigns to merchants (server/merchantCampaigns.ts), for Diwan > Marketing > Campaigns to merchants.
+/* Bastah's campaigns to merchants (server/merchantCampaigns.ts), for Diwan > Marketing > Campaigns to merchants.
    Counts only, never who got one. "announce" is the marketing permission (announcements, pop-ups, pages).
      GET  ?view=now             drafts and campaigns sending: { campaigns, today, emailOn }
      GET  ?view=past&page=<n>   sent, failed and stopped ones, 25 a page: { rows, page, pages, today, emailOn }

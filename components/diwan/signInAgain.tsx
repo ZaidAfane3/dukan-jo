@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePrefs } from "../Prefs";
+import { StackToast, ToastHost } from "../dash/Toast";
 import { safeNext } from "./safeNext";
 
 /* When a staff session ends (12 hours, or 60 minutes with nothing done) the next request answers 401 and the page goes
@@ -163,13 +164,17 @@ export function DraftsBack({ page }: { page: string }) {
     const h = window.setTimeout(() => setShown(false), 8000);
     return () => window.clearTimeout(h);
   }, [shown]);
-  if (!shown) return null;
+  /* in the shared toast stack (components/dash/Toast.tsx), which this draws on the page too */
+  if (!shown) return <ToastHost />;
   return (
-    <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-xl px-4 py-2.5 text-sm dk-snack">
-      {lang === "ar" ? "انتهت جلستك فسجّلت الدخول مجددًا؛ أعدنا النص الذي كتبته ولم يُرسل بعد." : "Your session had ended, so you signed in again; the text you typed and had not sent yet is back."}
-      <button type="button" onClick={() => setShown(false)} className="ms-3 font-semibold text-primary underline underline-offset-2">
-        {lang === "ar" ? "حسنًا" : "OK"}
-      </button>
-    </div>
+    <StackToast
+      tone="info"
+      title={lang === "ar" ? "انتهت جلستك فسجّلت الدخول مجددًا؛ أعدنا النص الذي كتبته ولم يُرسل بعد." : "Your session had ended, so you signed in again; the text you typed and had not sent yet is back."}
+      action={
+        <button type="button" onClick={() => setShown(false)} className="tst-act">
+          {lang === "ar" ? "حسنًا" : "OK"}
+        </button>
+      }
+    />
   );
 }

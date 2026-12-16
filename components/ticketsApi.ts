@@ -51,7 +51,7 @@ async function call<T>(path: string, method: "GET" | "POST" | "PATCH" = "GET", b
 }
 
 export const fetchTickets = () => call<{ tickets: ServerTicket[] }>("/api/tickets");
-/* `seen`: opening it marked a reply of Dukkan as read just now (the bell asks for its list again) */
+/* `seen`: opening it marked a reply of Bastah as read just now (the bell asks for its list again) */
 export const fetchThread = (n: number) => call<{ ticket: Thread; seen?: boolean }>(`/api/tickets/${n}`);
 /* The same ticket sent twice (a double click, a retry after a lost answer) carries the same key, made from what it says,
    so the server keeps one (server/onceKey.ts) */
@@ -71,7 +71,7 @@ function hashKey(text: string): string {
    rarely is: the caller keeps a draft for that) */
 export const createTicket = (t: { subject: string; category: number; message: string; pictures: string[]; kind?: "support" | "bug" | "idea"; where?: string }, opts: { leaving?: boolean } = {}) =>
   call<{ number: number }>("/api/tickets", "POST", { ...t, requestKey: ticketKey(t) }, { keepalive: opts.leaving });
-/* opts.leaving: as for createTicket; a reply sent as the tab closes (its Undo time cut short) must still reach Dukkan */
+/* opts.leaving: as for createTicket; a reply sent as the tab closes (its Undo time cut short) must still reach Bastah */
 /* opts.attempt: made once for the reply being written (kept with its draft, new after it went), so the same reply sent
    again (a retry after a lost answer, or its draft brought back after a reload that still sent it) is kept once by the
    server (server/onceKey.ts), while the same words sent again later ("ok", "thanks") are a new message */

@@ -1,6 +1,6 @@
 import { DashSkeleton } from "@/components/DashSkeleton";
 
-/* Shown while the campaigns open: the dashboard frame, the page head with its button and the grid of campaign cards. */
+/* Shown while the campaigns page opens: the dashboard's frame with this page's own shape (components/DashSkeleton.tsx). */
 export default function Loading() {
   return <DashSkeleton variant="campaigns" />;
 }

@@ -3,7 +3,7 @@ import { FREE_THEME_IDS } from "@/components/platformDefaults";
 import { THEME_ID } from "@/components/themeListing";
 import { THEME_PRICES } from "@/components/themePrices";
 
-/* Which themes a store really has. The purchases Dukkan recorded (theme_purchases, written by app/api/themes/purchase) are
+/* Which themes a store really has. The purchases Bastah recorded (theme_purchases, written by app/api/themes/purchase) are
    the only proof: what a browser saves about itself (the "owned" list in its seen-themes) is checked against them here,
    because anything a browser sends can be made up.
 
@@ -73,7 +73,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /** The theme a saved seen-themes value (its text, or read already) says the store uses: the theme in use, or for one of
     his copies of a theme (a customized copy, or "Make a copy") the theme it was made from, so a copy or edit of a theme
-    counts as using that theme. "" for Dukkan's default (nothing chosen) or a design of his own with no theme under it.
+    counts as using that theme. "" for Bastah's default (nothing chosen) or a design of his own with no theme under it.
     The same reading as server/shops.ts themeOf (Diwan's "theme in use"). */
 export function themeInUse(value: unknown): string {
   let s = value;

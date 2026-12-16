@@ -7,7 +7,7 @@ import { useSite } from "./useSiteContent";
 
 /* The top of the landing page: the headline with its calligraphic word, the two buttons and the registered-company line,
    and beside them the dashboard in a browser window with a store on a phone in front and two small cards (a CliQ payment,
-   Dukkan Ship). Its words come one after another and the pictures rise in after them (home.css .is-home heroIn). */
+   Bastah Ship). Its words come one after another and the pictures rise in after them (home.css .is-home heroIn). */
 export function Hero() {
   const { s } = useSite();
   const h = s.hero;

@@ -1,4 +1,4 @@
-/* The words, links and pictures of Dukkan's own landing page (the page at "/"), its nav and its footer. Since 2026-11-16
+/* The words, links and pictures of Bastah's own landing page (the page at "/"), its nav and its footer. Since 2026-11-16
    this file is the only source of the website's copy: to change the website, edit SITE_DEFAULTS below and ship the code.
    Diwan no longer has a Website page, and the old platform_settings row 'site_content' it saved is gone (server/schema.ts),
    so nothing in the database can change what the public site says.
@@ -13,10 +13,10 @@ export type Bi = { en: string; ar: string };
 /** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#".
     `soon`: a part that does not exist yet (pricing): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
 export type SiteLink = { label: Bi; href: string; soon?: boolean };
-/** A heading with one word in the orange calligraphic hand: before, the word, after (partGap puts the spaces) */
+/** A heading with one word in the purple calligraphic hand: before, the word, after (partGap puts the spaces) */
 export type Headline = { before: Bi; highlight: Bi; after: Bi };
 
-/** A link's address that stands for Dukkan support's email as staff set it in Diwan (Platform settings > Support
+/** A link's address that stands for Bastah support's email as staff set it in Diwan (Platform settings > Support
     contact): the page puts in the address there is now (platformPublic.ts supportLinks), so a change in Diwan reaches
     these links too, and with no email set the link is left out like any link with no address */
 export const SUPPORT_EMAIL = "support:email";
@@ -31,7 +31,7 @@ export type IndustryIcon = (typeof INDUSTRY_ICONS)[number];
 /** The features grid's tiles; each kind has its own picture or live card (Sections.tsx Features) */
 export const FEATURE_KINDS = ["launch", "design", "payments", "shipping", "marketing", "reports", "invoices"] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
-/** Dukkan's commercial registration number: written once here, used by the hero's note and the footer and legal line */
+/** Bastah's commercial registration number: written once here, used by the hero's note and the footer and legal line */
 export const REGISTRATION_NUMBER = "016703";
 
 export const SOCIAL_KINDS = ["tiktok", "x", "youtube", "instagram", "facebook", "linkedin"] as const;
@@ -48,7 +48,7 @@ export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
 /** A link in a header menu: its words, a short line under them and its icon */
 export type MenuLink = SiteLink & { desc: Bi; icon: MenuIcon };
 export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
-/** `wide`: two columns of the grid; `tone`: the dark or the orange tile; `more`: the "More on ..." line of a small tile;
+/** `wide`: two columns of the grid; `tone`: the dark or the Lavender tile; `more`: the "More on ..." line of a small tile;
     `alt`: what its picture shows */
 export type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
 /** One of the three rows under the features (buying, delivery, the dashboard) */
@@ -119,7 +119,7 @@ export type SiteContent = {
     made: Bi;
   };
   social: { kind: SocialKind; href: string }[];
-  /* where Dukkan is. Its phone, WhatsApp and email are not here: staff set them in Diwan > Platform settings (the
+  /* where Bastah is. Its phone, WhatsApp and email are not here: staff set them in Diwan > Platform settings (the
      setting support_contact, components/platformPublic.ts), so the website and the suspended-store page show one live copy */
   contact: { place: Bi; whatsapp: Bi };
   legal: {
@@ -150,13 +150,12 @@ const none = bi("", "");
 /* the links several parts share (header menus, phone menu, footer) */
 const SOLUTIONS = [
   menu("Payments", "المدفوعات", "/solutions/payments", bi("Cards, wallets, CliQ and cash on delivery.", "بطاقات ومحافظ إلكترونية وكليك والدفع عند الاستلام."), "card"),
-  menu("Shipping", "الشحن", "/solutions/shipping", bi("Dukkan Ship at a flat price per order, or your own courier.", "شحن دكان بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها."), "truck"),
+  menu("Shipping", "الشحن", "/solutions/shipping", bi("Bastah Ship at a flat price per order, or your own courier.", "شحن بسطة بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها."), "truck"),
   menu("Store design", "تصميم المتجر", "/solutions/store-design", bi("Click any element and edit it live.", "اضغط على أي عنصر وعدّله مباشرة."), "brush"),
   menu("Marketing", "التسويق", "/solutions/marketing", bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة."), "megaphone"),
 ];
 const RESOURCES = [
-  menu("FAQ", "الأسئلة الشائعة", "/faq", bi("Straight answers about Dukkan.", "إجابات مباشرة عن دكان."), "help"),
-  menu("Guides", "الأدلة", "/guides", bi("Practical steps for selling online in Jordan.", "خطوات عملية للبيع أونلاين في الأردن."), "book"),
+  menu("FAQ", "الأسئلة الشائعة", "/faq", bi("Straight answers about Bastah.", "إجابات مباشرة عن بسطة."), "help"),
   menu("About", "من نحن", "/about", bi("A registered Jordanian company in Amman.", "شركة أردنية مسجّلة في عمّان."), "building"),
   menu("Contact", "تواصل معنا", "/contact", bi("Write to us at any time.", "راسلنا في أي وقت."), "mail"),
 ];
@@ -173,7 +172,7 @@ const PRICING: SiteLink = { ...link("Pricing", "الأسعار", "#faq"), soon: 
 export const SITE_DEFAULTS: SiteContent = {
   nav: {
     label: bi("Main", "القائمة الرئيسية"),
-    home: bi("Dukkan home", "دكان، الصفحة الرئيسية"),
+    home: bi("Bastah home", "بسطة، الصفحة الرئيسية"),
     skip: bi("Skip to content", "تخطَّ إلى المحتوى"),
     solutions: bi("Solutions", "الحلول"),
     solutionLinks: SOLUTIONS,
@@ -200,11 +199,11 @@ export const SITE_DEFAULTS: SiteContent = {
     cta2: DEMO,
     note: bi(`Registered Jordanian company · Registration ${REGISTRATION_NUMBER}`, `شركة أردنية مسجّلة · السجل التجاري ${REGISTRATION_NUMBER}`),
     emblem: bi("Emblem of Jordan", "شعار المملكة الأردنية الهاشمية"),
-    address: "dukkan.store/dashboard",
-    dashboardAlt: bi("Dukkan dashboard: sales, visits and orders summary", "لوحة تحكم دكان: ملخص المبيعات والزيارات والطلبات"),
-    phoneAlt: bi("A demo fashion store on Dukkan, on a phone", "متجر أزياء تجريبي على دكان كما يظهر على الجوال"),
+    address: "bastah.store/dashboard",
+    dashboardAlt: bi("Bastah dashboard: sales, visits and orders summary", "لوحة تحكم بسطة: ملخص المبيعات والزيارات والطلبات"),
+    phoneAlt: bi("A demo fashion store on Bastah, on a phone", "متجر أزياء تجريبي على بسطة كما يظهر على الجوال"),
     paid: { title: bi("Paid with CliQ", "تم الدفع عبر كليك"), sub: bi("Order #1025 · 23 JOD", "طلب #1025 · 23 د.أ") },
-    ship: { title: bi("Dukkan Ship", "شحن دكان"), sub: bi("Or your own courier", "أو شركة التوصيل الخاصة بك") },
+    ship: { title: bi("Bastah Ship", "شحن بسطة"), sub: bi("Or your own courier", "أو شركة التوصيل الخاصة بك") },
   },
   payments: {
     title: bi("Payment methods", "طرق الدفع"),
@@ -220,19 +219,19 @@ export const SITE_DEFAULTS: SiteContent = {
     eyebrow: bi("One platform", "منصة واحدة"),
     title: head(bi("Everything you need to sell online, in", "كل ما تحتاجه لتبيع أونلاين، في"), bi("one place", "مكانٍ واحد"), bi(".", ".")),
     sub: bi(
-      "Dukkan supports every step of your journey, from your first product to the customer’s doorstep.",
-      "يدعمك دكان في كل خطوة من رحلتك، من أول منتج حتى باب بيت العميل.",
+      "Bastah supports every step of your journey, from your first product to the customer’s doorstep.",
+      "تدعمك بسطة في كل خطوة من رحلتك، من أول منتج حتى باب بيت العميل.",
     ),
     items: [
       {
         kind: "launch",
         title: bi("Launch", "الانطلاق"),
         body: bi("Guided setup that gets you live fast, with orders, products and reports in one dashboard.", "إعداد موجَّه يجعل متجرك جاهزًا بسرعة، والطلبات والمنتجات والتقارير في لوحة واحدة."),
-        href: "/guides/start-online-store-jordan",
+        href: "/signup", /* was the Guides page, deleted (owner, 16 Dec 2026) */
         wide: true,
         tone: "",
         more: none,
-        alt: bi("The orders page in Dukkan", "صفحة إدارة الطلبات في دكان"),
+        alt: bi("The orders page in Bastah", "صفحة إدارة الطلبات في بسطة"),
       },
       {
         kind: "design",
@@ -242,7 +241,7 @@ export const SITE_DEFAULTS: SiteContent = {
         wide: true,
         tone: "dark",
         more: none,
-        alt: bi("The Dukkan store designer with the Dukkan Founders theme", "مصمّم المتجر في دكان بثيم مؤسسو دكان"),
+        alt: bi("The Bastah store designer with the Bastah Founders theme", "مصمّم المتجر في بسطة بثيم مؤسسو بسطة"),
       },
       {
         kind: "payments",
@@ -257,7 +256,7 @@ export const SITE_DEFAULTS: SiteContent = {
       {
         kind: "shipping",
         title: bi("Shipping", "الشحن"),
-        body: bi("Dukkan Ship: our own delivery at a flat price per order. Or add the courier you already use.", "شحن دكان: توصيلنا الخاص بسعر ثابت لكل طلب. أو أضف شركة التوصيل التي تعمل معها."),
+        body: bi("Bastah Ship: our own delivery at a flat price per order. Or add the courier you already use.", "شحن بسطة: توصيلنا الخاص بسعر ثابت لكل طلب. أو أضف شركة التوصيل التي تعمل معها."),
         href: "/solutions/shipping",
         wide: false,
         tone: "",
@@ -282,7 +281,7 @@ export const SITE_DEFAULTS: SiteContent = {
         wide: true,
         tone: "",
         more: none,
-        alt: bi("The store performance page in Dukkan", "صفحة أداء المتجر في دكان"),
+        alt: bi("The store performance page in Bastah", "صفحة أداء المتجر في بسطة"),
       },
       {
         kind: "invoices",
@@ -309,13 +308,13 @@ export const SITE_DEFAULTS: SiteContent = {
         bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وابل باي وكليك والدفع عند الاستلام."),
       ],
       link: link("Explore payments", "تعرّف على المدفوعات", "#payments"),
-      phoneAlt: bi("Buying from your store on Dukkan, step by step", "شراء من متجرك على دكان خطوة بخطوة"),
+      phoneAlt: bi("Buying from your store on Bastah, step by step", "شراء من متجرك على بسطة خطوة بخطوة"),
     },
     ship: {
       eyebrow: bi("Delivery", "التوصيل"),
       title: head(bi("Track every order, step by step, to the doorstep.", "تتبّع كل طلب خطوة بخطوة حتى باب البيت."), none, none),
       points: [
-        bi("Dukkan Ship: our own delivery at a flat price per order.", "شحن دكان: توصيلنا الخاص بسعر ثابت لكل طلب."),
+        bi("Bastah Ship: our own delivery at a flat price per order.", "شحن بسطة: توصيلنا الخاص بسعر ثابت لكل طلب."),
         bi("Already have a courier? Add them and keep working together.", "لديك شركة توصيل؟ أضفها وواصل العمل معها."),
         bi("Track every order from pickup to the doorstep.", "تتبّع كل طلب من الاستلام حتى باب البيت."),
       ],
@@ -330,11 +329,11 @@ export const SITE_DEFAULTS: SiteContent = {
         bi("Explore a ready demo store before you start.", "جرّب متجرًا تجريبيًا جاهزًا قبل أن تبدأ."),
       ],
       link: link("Open the demo dashboard", "افتح لوحة التحكم التجريبية", "/demo"),
-      alt: bi("Product management in Dukkan", "إدارة المنتجات في دكان"),
+      alt: bi("Product management in Bastah", "إدارة المنتجات في بسطة"),
     },
     track: {
       title: bi("Your order is on its way", "طلبك في الطريق"),
-      courier: bi("Dukkan Ship", "شحن دكان"),
+      courier: bi("Bastah Ship", "شحن بسطة"),
       order: bi("Order #1042", "طلب #1042"),
       arrives: bi("Arrives today", "يصل اليوم"),
       steps: [bi("Confirmed", "تم التأكيد"), bi("Preparing", "قيد التجهيز"), bi("Shipped", "تم الشحن"), bi("Delivered", "تم التسليم")],
@@ -348,9 +347,9 @@ export const SITE_DEFAULTS: SiteContent = {
       "اختر ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر: غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك الحالية فيه تلقائيًا.",
     ),
     items: [
-      { name: bi("Dukkan Founders", "مؤسسو دكان"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Dukkan Founders theme on Dukkan", "ثيم مؤسسو دكان على دكان") },
-      { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"), width: 2360, height: 1622, alt: bi("The Lamma theme on Dukkan", "ثيم لَمّة على دكان") },
-      { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card.jpg", "/landing/themes/atelier-card.jpg"), width: 1440, height: 900, alt: bi("The Misk theme on Dukkan", "ثيم مِسك على دكان") },
+      { name: bi("Bastah Founders", "مؤسسو بسطة"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Bastah Founders theme on Bastah", "ثيم مؤسسو بسطة على بسطة") },
+      { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"), width: 2360, height: 1622, alt: bi("The Lamma theme on Bastah", "ثيم لَمّة على بسطة") },
+      { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card.jpg", "/landing/themes/atelier-card.jpg"), width: 1440, height: 900, alt: bi("The Misk theme on Bastah", "ثيم مِسك على بسطة") },
     ],
   },
   industries: {
@@ -374,10 +373,10 @@ export const SITE_DEFAULTS: SiteContent = {
     title: bi("Straight answers before you start.", "إجابات مباشرة قبل أن تبدأ."),
     items: [
       {
-        q: bi("What is Dukkan?", "ما هو دكان؟"),
+        q: bi("What is Bastah?", "ما هي بسطة؟"),
         a: bi(
-          "Dukkan is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
-          "دكان منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
+          "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
+          "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
         ),
       },
       {
@@ -388,7 +387,7 @@ export const SITE_DEFAULTS: SiteContent = {
         ),
       },
       {
-        q: bi("How much does it cost to create a store on Dukkan?", "كم تكلفة إنشاء متجر على دكان؟"),
+        q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
         a: bi(
           "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid.",
           "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة.",
@@ -408,16 +407,16 @@ export const SITE_DEFAULTS: SiteContent = {
       {
         q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
         a: bi(
-          "Dukkan Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
-          "شحن دكان هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
+          "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+          "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
         ),
-        pending: bi("To confirm with Dukkan", "بانتظار التأكيد من دكان"),
+        pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
       },
     ],
     all: link("All questions", "كل الأسئلة", "/faq"),
   },
   finalCta: {
-    title: head(bi("Own a", "امتلك متجرًا"), bi("professional", "احترافيًا"), bi("store on Dukkan", "مع دكان")),
+    title: head(bi("Own a", "امتلك متجرًا"), bi("professional", "احترافيًا"), bi("store on Bastah", "مع بسطة")),
     body: bi("Build your store in minutes, or explore a ready demo store before you start.", "أنشئ متجرك في دقائق، أو جرّب متجرًا تجريبيًا جاهزًا قبل أن تبدأ."),
     cta1: CREATE,
     cta2: DEMO,
@@ -434,7 +433,7 @@ export const SITE_DEFAULTS: SiteContent = {
     ],
     industriesTitle: bi("Industries", "القطاعات"),
     industriesAt: 1,
-    rights: bi("© 2026 Dukkan. All rights reserved.", "© 2026 جميع الحقوق محفوظة لدكان"),
+    rights: bi("© 2026 Bastah. All rights reserved.", "© 2026 جميع الحقوق محفوظة لبسطة"),
     made: bi("Made in Jordan", "صُنع في الأردن"),
   },
   social: [
@@ -452,8 +451,8 @@ export const SITE_DEFAULTS: SiteContent = {
     tag: bi("Reliability", "موثوقية"),
     title: head(bi("A registered company you can", "شركة"), bi("check", "مسجّلة"), bi(".", "يمكنك التحقق منها.")),
     sub: bi(
-      "Dukkan is a registered Jordanian company. Our commercial registration is public, and you can look it up yourself.",
-      "دكان شركة أردنية مسجّلة. سجلنا التجاري معلن، ويمكنك التحقق منه بنفسك.",
+      "Bastah is a registered Jordanian company. Our commercial registration is public, and you can look it up yourself.",
+      "بسطة شركة أردنية مسجّلة. سجلنا التجاري معلن، ويمكنك التحقق منه بنفسك.",
     ),
     check: bi("Check the registration", "تحقق من السجل"),
     howTo: bi("Search the number on the ministry register to check it.", "ابحث عن الرقم في سجل الوزارة للتحقق."),
@@ -465,17 +464,17 @@ export const SITE_DEFAULTS: SiteContent = {
     ],
   },
   seo: {
-    title: bi("Dukkan | Launch your online store in minutes", "دكان | أطلق متجرك الإلكتروني في دقائق"),
+    title: bi("Bastah | Launch your online store in minutes", "بسطة | أطلق متجرك الإلكتروني في دقائق"),
     description: bi(
-      "Dukkan is the all-in-one e-commerce platform: store builder, payments, shipping, marketing and more.",
-      "دكان منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
+      "Bastah is the all-in-one e-commerce platform: store builder, payments, shipping, marketing and more.",
+      "بسطة منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
     ),
   },
 };
 
 /* ---------------- links and pictures ---------------- */
 
-/** Whether a link leaves Dukkan's site, so it opens in a new tab */
+/** Whether a link leaves Bastah's site, so it opens in a new tab */
 export const isOutside = (href: string) => /^https?:\/\//i.test(href);
 
 /** The attributes of a link: one that leaves the site opens in a new tab, without giving that site a hold on this page */

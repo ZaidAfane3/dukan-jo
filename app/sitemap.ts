@@ -3,8 +3,8 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { db } from "@/server/db";
 import { enPath, SITE_PAGES } from "@/components/site/sitePages";
 
-/* /sitemap.xml, named in /robots.txt (app/robots.ts): Dukkan's own public pages (the landing page, the website's pages in components/site/sitePages.ts, sign-up, the privacy policy, the terms and the example store address) and every store a visitor can actually shop in
-   (published, not paused by its merchant, not suspended by Dukkan), read from the database on each request so a store
+/* /sitemap.xml, named in /robots.txt (app/robots.ts): Bastah's own public pages (the landing page, the website's pages in components/site/sitePages.ts, sign-up, the privacy policy, the terms and the example store address) and every store a visitor can actually shop in
+   (published, not paused by its merchant, not suspended by Bastah), read from the database on each request so a store
    that opens, changes its link or closes shows here at once. A store's own products and pages are not listed yet: they
    live at ?p= and ?page= addresses inside the store (a later step, with readable product addresses). At most 50,000
    addresses, the most one sitemap file may hold. If the database can't be read, the landing page alone is given rather
@@ -15,7 +15,7 @@ const MAX = 50_000;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = `https://${SITE_HOST}`;
-  /* Dukkan's own public pages. A new public page at the top of the site (one robots.txt leaves open) is added here. */
+  /* Bastah's own public pages. A new public page at the top of the site (one robots.txt leaves open) is added here. */
   const home: MetadataRoute.Sitemap = [
     { url: `${base}/`, changeFrequency: "weekly", priority: 1, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },
     { url: `${base}/en`, changeFrequency: "weekly", priority: 0.9, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { answer, guarded, readJsonOr, unreadable } from "@/server/auth";
 import { db } from "@/server/db";
 import { cleanToken, forgetPosts, IgError, saveLink, tokenAccount } from "@/server/instagram";
+import { loginReady } from "@/server/instagramLogin";
 import { igCall } from "./guard";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +10,10 @@ export const dynamic = "force-dynamic";
 /* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026; components/InstagramImport.tsx, server/instagram.ts):
    his connection to Instagram.
 
-   GET: { on, maxPosts, connected, username? }: whether Diwan has the import on, the most posts it reads, and the
-   Instagram account his token reads ("@username"). The token itself never comes back.
+   GET: { on, maxPosts, connected, username?, login }: whether Diwan has the import on, the most posts it reads, the
+   Instagram account his token reads ("@username"), and whether "Connect with Instagram" can be offered (login: the
+   server has its Meta settings, server/instagramLogin.ts; the page opens /api/instagram/connect, else only the pasted
+   token). The token itself never comes back.
    PUT { token }: checks the token with Instagram (GET /me) and keeps it, sealed, in place of any he had. Refused:
    400 "invalid" (not a token's shape), 400 "token" (Instagram does not take it: wrong, expired, or not a business or
    creator account's), 429 "limit" (Instagram asks to wait) or "slow-down", 502 "down" (Instagram could not be reached).
@@ -20,10 +23,10 @@ export const dynamic = "force-dynamic";
 export const GET = guarded(async (req: NextRequest) => {
   const g = await igCall(req, null, true);
   if (!("a" in g)) return g;
-  if (!g.set.on) return answer({ result: "ok", on: false, maxPosts: g.set.maxPosts, connected: false });
+  if (!g.set.on) return answer({ result: "ok", on: false, maxPosts: g.set.maxPosts, connected: false, login: false });
   const { rows } = await (await db()).query(`SELECT username FROM instagram_links WHERE account_id = $1`, [g.a.id]);
   const username = rows[0]?.username as string | undefined;
-  return answer({ result: "ok", on: true, maxPosts: g.set.maxPosts, connected: !!username, ...(username ? { username } : {}) });
+  return answer({ result: "ok", on: true, maxPosts: g.set.maxPosts, connected: !!username, ...(username ? { username } : {}), login: loginReady() });
 });
 
 export const PUT = guarded(async (req: NextRequest) => {

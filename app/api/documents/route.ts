@@ -9,7 +9,7 @@ import { savedMobile } from "@/components/phone";
 
 export const dynamic = "force-dynamic";
 
-/* The papers a merchant sends Dukkan's staff to check: today, proof for their own delivery partner (the setup's shipping
+/* The papers a merchant sends Bastah's staff to check: today, proof for their own delivery partner (the setup's shipping
    step and the Delivery page). Each file arrives on its own and lands in Diwan's Documents queue as "waiting". Only the
    signed-in account's own rows are ever read or changed. Refused changes: 423 "suspended" (see
    server/documents.ts documentsRoute), 409 "too-many" or "too-big" (a limit is reached), 400 "invalid" (the file is

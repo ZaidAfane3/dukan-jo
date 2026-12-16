@@ -7,10 +7,10 @@ import type { CommissionSettings } from "@/components/diwan/platformSettings";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { Select, StoreNo, todayJo } from "@/components/diwan/shopBits";
 import { useSaveState } from "@/components/StatefulButton";
-import { area, Badge, Btn, card, field, Loaded, SaveBtn, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, card, Empty, field, Loaded, SaveBtn, send, useApi, useFmt, useT, type ApiState, type Tone } from "@/components/diwan/ui";
 
-/* One store's part of Dukkan's commission on its Diwan page (app/diwan/(console)/shops/[id]): its Dukkan Card, what it
-   owes Dukkan (all time), its own commission values (empty: Diwan's default, Settings; the Dukkan Card thresholds are
+/* One store's part of Bastah's commission on its Diwan page (app/diwan/(console)/shops/[id]): its Bastah Card, what it
+   owes Bastah (all time), its own commission values (empty: Diwan's default, Settings; the Bastah Card thresholds are
    the same for every store, owner 14 Dec 2026, so they are set only in Settings and not here), the payment notices its
    merchant sent from his Wallet, each confirmed (a payment toward the commission is marked received) or not (with a
    reason he reads), and his objections to the commission, answered order by order. Every change asks for the staff
@@ -45,7 +45,7 @@ type Data = {
   objections: Objection[];
   notices: Notice[];
 };
-/* a merchant's objection to the commission (his Wallet's «اعترض على العمولة»), with each disputed order: Dukkan's count
+/* a merchant's objection to the commission (his Wallet's «اعترض على العمولة»), with each disputed order: Bastah's count
    (its products after discount × its own rate = the commission) beside what he says, and the decision once answered */
 type ObjectionRow = {
   n: number;
@@ -75,10 +75,10 @@ type Objection = {
 };
 
 const CARD_NAMES: Record<(typeof LEVELS)[number], [string, string]> = {
-  orange: ["Orange", "البرتقالية"],
+  orange: ["Purple", "البنفسجية"],
   silver: ["Silver", "الفضية"],
   gold: ["Gold", "الذهبية"],
-  black: ["Black", "السوداء"],
+  black: ["Royal", "الملكية"],
 };
 
 export function ShopCommission({ id, onChange }: { id: string; onChange?: () => void }) {
@@ -106,7 +106,7 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
   return (
     <section aria-labelledby="shop-commission" className="mt-10">
       <h2 id="shop-commission" className="mb-4 scroll-mt-24 text-xl font-extrabold tracking-tight">
-        {t("Commission and Dukkan Card", "العمولة وبطاقة دكان")}
+        {t("Commission and Bastah Card", "العمولة وبطاقة بسطة")}
       </h2>
       <Loaded s={s}>
         {(d) => {
@@ -120,7 +120,7 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
                   {d.card.kept && <Badge tone="blue">{t("CliQ kept for this store", "كليك محفوظ لهذا المتجر")}</Badge>}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                  <dt className="text-muted">{t("Dukkan Card", "بطاقة دكان")}</dt>
+                  <dt className="text-muted">{t("Bastah Card", "بطاقة بسطة")}</dt>
                   <dd className="font-semibold">{t(`${CARD_NAMES[level][0]} card`, `البطاقة ${CARD_NAMES[level][1]}`)}</dd>
                   <dt className="text-muted">{t("Delivered orders", "الطلبات المُسلَّمة")}</dt>
                   <dd className="tabular-nums">{f.num(d.card.delivered)}</dd>
@@ -192,7 +192,7 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
                   )}
                 </p>
                 {d.notices.length === 0 ? (
-                  <p className="text-sm text-muted">{t("No notices yet.", "لا إشعارات بعد.")}</p>
+                  <Empty title={t("No notices yet.", "لا إشعارات بعد.")} compact />
                 ) : (
                   <ul className="divide-y divide-fg/10">
                     {d.notices.map((n) => (
@@ -419,10 +419,14 @@ function AnswerForm({ id, notice, action, close, saved }: { id: string; notice: 
 
 /** The commission payment notices still waiting, across stores, at the top of Diwan's Payments page: each opens its
     store's page, where it is confirmed or not. Nothing shows while none waits. */
-export function WaitingCommissionNotices() {
+export type WaitingNotices = { notices: { id: string; shopId: string; shop: string; number: number | null; amount: string; at: string }[] };
+/** `s`: the notices when the page loads them itself (Payments waits for them before drawing its list, so the list does
+    not move down when they arrive) */
+export function WaitingCommissionNotices({ s: given }: { s?: ApiState<WaitingNotices> } = {}) {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ notices: { id: string; shopId: string; shop: string; number: number | null; amount: string; at: string }[] }>("/api/diwan/commission-notices");
+  const own = useApi<WaitingNotices>(given ? null : "/api/diwan/commission-notices");
+  const s = given ?? own;
   const list = s.data?.notices ?? [];
   if (!list.length) return null;
   return (
@@ -449,7 +453,7 @@ export function WaitingCommissionNotices() {
 
 /* ---------------- objections to the commission ----------------
    As the mock-up's Diwan part of the objection (redesign/wip/payments.js W.objQueue, W.objStore): the open ones in a
-   table on Payments; on the store's page each case with, per order, Dukkan's count beside what the merchant says and
+   table on Payments; on the store's page each case with, per order, Bastah's count beside what the merchant says and
    the three decisions; «أرسل الرد» with a note (required when an order is kept) and the staff member's password. */
 
 const REASONS: Record<ObjectionReason, [string, string]> = {
@@ -466,8 +470,8 @@ const DECISION_WORDS: Record<ObjectionDecision, [string, string]> = {
 };
 /* the mock-up's own colours for these blocks: its beige surface, its hairline, the merchant's side outlined in rose,
    the outcome pills green (waived, corrected) and red (kept) */
-const SOFT = "bg-[#f6f2ec]";
-const LINE = "border-[#ebe4da]";
+const SOFT = "bg-dk-soft";
+const LINE = "border-dk-line";
 
 /** «اعتراض #N» */
 const caseTitle = (t: ReturnType<typeof useT>, n: number) => (
@@ -484,7 +488,7 @@ function Objections({ id, list, reload }: { id: string; list: Objection[]; reloa
     <div id="shop-objections" className={`${card} space-y-3 scroll-mt-24 lg:col-span-2`}>
       <h3 className="text-sm font-bold">{t("Commission objections", "اعتراضات على العمولة")}</h3>
       {list.length === 0 ? (
-        <p className="text-sm text-muted">{t("No objections.", "لا اعتراضات.")}</p>
+        <Empty title={t("No objections.", "لا اعتراضات.")} compact />
       ) : (
         <div className="space-y-4">
           {list.map((o) => (
@@ -503,7 +507,7 @@ function Outcome({ r }: { r: ObjectionRow }) {
   if (!r.decision) return null;
   const kept = r.decision === "keep";
   return (
-    <span className={`whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[12.5px] font-semibold leading-6 ${kept ? "bg-[#f6dcd7] text-[#b93a2b]" : "bg-[#dcebdf] text-[#1f7a4d]"}`}>
+    <span className={`whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[12.5px] font-semibold leading-6 ${kept ? "bg-[#f6dcd7] text-[#b93a2b]" : "bg-success-tint text-success"}`}>
       {r.decision === "waive" ? t("Commission waived", "أُلغيت العمولة") : r.decision === "correct" ? `${t("Corrected to ", "صُحّح المبلغ إلى ")}${f.jod(r.corrected)}` : t("Kept as it is", "تبقى كما هي")}
     </span>
   );
@@ -523,12 +527,12 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
   const button = useSaveState();
   const kept = o.lines.some((r) => picks[r.n]?.decision === "keep");
   const amountOk = (v: string) => /^\d{1,7}(\.\d{1,3})?$/.test(v.trim());
-  /* the orders whose corrected amount is above Dukkan's own count on them */
+  /* the orders whose corrected amount is above Bastah's own count on them */
   const tooHighWords = (ns: number[]) => {
     const list = ns.map((n) => `#${n}`).join(t(", ", "، "));
     return t(
-      `The corrected amount can't be more than Dukkan's count on the order${ns.length === 1 ? "" : "s"} (${list}). Write a lower amount, or keep it as it is.`,
-      `لا يمكن أن يزيد المبلغ المصحّح على حساب دكان للطلب (${list}). اكتب مبلغًا أقل، أو أبقِه كما هو.`,
+      `The corrected amount can't be more than Bastah's count on the order${ns.length === 1 ? "" : "s"} (${list}). Write a lower amount, or keep it as it is.`,
+      `لا يمكن أن يزيد المبلغ المصحّح على حساب بسطة للطلب (${list}). اكتب مبلغًا أقل، أو أبقِه كما هو.`,
     );
   };
   /* «أرسل الرد»: every order decided, a corrected amount where one is corrected, a note when one is kept, the password;
@@ -582,7 +586,7 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <div className={`grid content-start gap-1 rounded-xl border ${LINE} bg-card px-3 py-2.5 text-[13px]`}>
-                <small className="text-[11.5px] text-muted">{t("Dukkan's count", "حساب دكان")}</small>
+                <small className="text-[11.5px] text-muted">{t("Bastah's count", "حساب بسطة")}</small>
                 <span className="font-mono text-[12.5px]" dir="ltr">
                   {Number(r.base).toFixed(2)} × {rateText(r.bp)}% = <b>{Number(r.fee).toFixed(2)}</b>
                 </span>
@@ -616,8 +620,8 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
                         setPicks((x) => ({ ...x, [r.n]: { ...x[r.n], decision: k } }));
                         setError("");
                       }}
-                      className={`rounded-full border px-3.5 py-1.5 text-[13.5px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e67726] ${
-                        p.decision === k ? "border-[#1b120c] bg-[#1b120c] text-white" : `${LINE} bg-card text-[#34251a] hover:border-[#e67726]`
+                      className={`rounded-full border px-3.5 py-1.5 text-[13.5px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        p.decision === k ? "border-dk-ink bg-dk-ink text-white" : `${LINE} bg-card text-dk-ink-2 hover:border-brand`
                       }`}
                     >
                       {t(DECISION_WORDS[k][0], DECISION_WORDS[k][1])}
@@ -648,7 +652,7 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
         );
       })}
       {o.note && (
-        <p dir="auto" className={`m-0 whitespace-pre-wrap break-words border-s-[3px] ${LINE} px-3 py-2.5 text-[13px] leading-relaxed text-[#34251a]`}>
+        <p dir="auto" className={`m-0 whitespace-pre-wrap break-words border-s-[3px] ${LINE} px-3 py-2.5 text-[13px] leading-relaxed text-dk-ink-2`}>
           {o.note}
         </p>
       )}
@@ -657,9 +661,9 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
           href={`/api/diwan/commission-objections/${o.id}/file`}
           target="_blank"
           rel="noopener noreferrer"
-          className={`flex w-fit items-center gap-2.5 rounded-[10px] border ${LINE} bg-card px-3 py-2 text-sm hover:border-[#e67726]`}
+          className={`flex w-fit items-center gap-2.5 rounded-[10px] border ${LINE} bg-card px-3 py-2 text-sm hover:border-brand`}
         >
-          <span className="grid h-8 w-10 place-items-center rounded-md bg-[#f6f2ec] text-[10px] font-bold text-muted">{o.file.mime === "application/pdf" ? "PDF" : "IMG"}</span>
+          <span className="grid h-8 w-10 place-items-center rounded-md bg-dk-soft text-[10px] font-bold text-muted">{o.file.mime === "application/pdf" ? "PDF" : "IMG"}</span>
           <span className="grid">
             <bdi className="font-medium">{o.file.name || t("Proof", "إثبات")}</bdi>
             <small className="text-xs text-muted">{t("The merchant's proof", "إثبات التاجر")}</small>
@@ -668,7 +672,7 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
       )}
       {!open ? (
         o.answer && (
-          <p dir="auto" className="m-0 whitespace-pre-wrap break-words border-s-[3px] border-[#1f7a4d] px-3 py-2.5 text-[13px] leading-relaxed text-[#34251a]">
+          <p dir="auto" className="m-0 whitespace-pre-wrap break-words border-s-[3px] border-success px-3 py-2.5 text-[13px] leading-relaxed text-dk-ink-2">
             {o.answer}
           </p>
         )
@@ -704,7 +708,7 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
         {!open && (
           <li className={`flex items-baseline gap-3 border-b ${LINE} py-2`}>
             <span className="w-24 shrink-0 text-xs text-muted">{f.ago(o.reviewedAt)}</span>
-            <i aria-hidden className="h-2 w-2 shrink-0 rotate-45 self-center bg-[#1f7a4d]" />
+            <i aria-hidden className="h-2 w-2 shrink-0 rotate-45 self-center bg-success" />
             <span>
               {o.reviewer ? t(`${o.reviewer} sent the answer to objection `, `أرسل ${o.reviewer} الرد على الاعتراض `) : t("The answer was sent to objection ", "أُرسل الرد على الاعتراض ")}
               <bdi dir="ltr">#{o.n}</bdi>
@@ -713,7 +717,7 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
         )}
         <li className="flex items-baseline gap-3 py-2">
           <span className="w-24 shrink-0 text-xs text-muted">{f.ago(o.at)}</span>
-          <i aria-hidden className="h-2 w-2 shrink-0 rotate-45 self-center bg-[#e67726]" />
+          <i aria-hidden className="h-2 w-2 shrink-0 rotate-45 self-center bg-brand" />
           <span>
             {t("The merchant raised objection ", "رفع التاجر الاعتراض ")}
             <bdi dir="ltr">#{o.n}</bdi>
@@ -727,14 +731,17 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
 /** The merchants' objections to the commission still open, across stores, at the top of Diwan's Payments page, as the
     mock-up's table (store, case, its orders, the amount, how long ago); a row opens its store's page, where it is
     answered. Nothing shows while none is open. */
-export function OpenCommissionObjections() {
+export type OpenObjections = { objections: { n: number; shopId: string; shop: string; number: number | null; orders: number; numbers?: number[]; amount: string; at: string }[] };
+/** `s`: as WaitingCommissionNotices */
+export function OpenCommissionObjections({ s: given }: { s?: ApiState<OpenObjections> } = {}) {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ objections: { n: number; shopId: string; shop: string; number: number | null; orders: number; numbers?: number[]; amount: string; at: string }[] }>("/api/diwan/commission-objections");
+  const own = useApi<OpenObjections>(given ? null : "/api/diwan/commission-objections");
+  const s = given ?? own;
   const list = s.data?.objections ?? [];
   if (!list.length) return null;
   const openCase = (shopId: string) => (window.location.href = `/diwan/shops/${shopId}#shop-objections`);
-  const th = "border-b border-[#ebe4da] px-2.5 py-2 text-start text-[12.5px] font-medium text-muted";
+  const th = "border-b border-dk-line px-2.5 py-2 text-start text-[12.5px] font-medium text-muted";
   return (
     <section aria-labelledby="open-objections" className={`${card} mb-6 max-w-[860px] px-6 py-5`}>
       <h2 id="open-objections" className="mb-2.5 text-[17px] font-bold">
@@ -759,7 +766,7 @@ export function OpenCommissionObjections() {
                 aria-label={`${o.shop} · ${t("Objection #", "اعتراض #")}${o.n}`}
                 onClick={() => openCase(o.shopId)}
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openCase(o.shopId))}
-                className="cursor-pointer border-b border-[#ebe4da] last:border-b-0 hover:bg-[#f6f2ec] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e67726]"
+                className="cursor-pointer border-b border-dk-line last:border-b-0 hover:bg-dk-soft focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               >
                 <td className="px-2.5 py-3">
                   <b>{o.shop || (o.number ? t(`Store ${o.number}`, `المتجر ${o.number}`) : t("(no store name yet)", "(لا اسم للمتجر بعد)"))}</b>

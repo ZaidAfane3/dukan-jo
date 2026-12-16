@@ -14,11 +14,11 @@ export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number];
 export type NotifyChoice = Record<NotifyChannel, boolean>;
 export type NotifyPrefs = Record<NotifyEvent, NotifyChoice>;
 
-/** The events Dukkan really emails today (server/notify.ts), each only while its email switch is on:
+/** The events Bastah really emails today (server/notify.ts), each only while its email switch is on:
     - newOrder    a customer placed an order on the store's page (server/storeOrders.ts placeStoreOrder);
     - lowStock    an order took a product's stock down to its "warn me at" number (the product's lowAt) or below;
     - outOfStock  an order took its last piece.
-    Customers can't rate a store, a product or a shipping company on Dukkan yet, and "Ask about this product" on the
+    Customers can't rate a store, a product or a shipping company on Bastah yet, and "Ask about this product" on the
     store opens a WhatsApp chat with the merchant, so nothing of storeRating, productRating, shippingRating or
     customerQuestion ever reaches the server: those rows say "Coming soon". WhatsApp is not built, for any event: every
     WhatsApp switch says "Coming soon". The saved values of those switches are kept as they are, for when they come. */

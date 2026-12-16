@@ -5,7 +5,7 @@ Written on 2026-10-27, when the work was paused on purpose. Nothing below is pus
 ## The goal
 
 1. Six generic store features. Every theme can use them, and each is editable in the store designer.
-2. A free second default theme «مَدى» (a clean fashion-chain look), next to «دكان (الأساسي)» in «ثيماتي» and the theme store.
+2. A free second default theme «مَدى» (a clean fashion-chain look), next to «بسطة (الأساسي)» in «ثيماتي» and the theme store.
 3. A tester pass over everything at the end.
 
 - **Target design:** `demos/mada/reference-mockup.png` (the owner's mockup).
@@ -46,9 +46,9 @@ Built on 2026-10-28. `npx tsc --noEmit -p .` passes. Tested headless only.
   - `card-shoes.jpg` is now the white sneakers, so it no longer repeats `cat-shoes`.
   - Products 1–4 are «الأكثر رواجاً» and 5–8 are «وصل حديثاً». Products 9–11 are spares (11 is the only kids item).
 - **My themes:**
-  - «دكان (الأساسي)» and «مَدى» are always first and have no delete button.
-  - «قيد الاستخدام» goes to Mada when it is active, and to Dukkan when nothing (or something unknown) is active.
-  - Tested: use Mada, then go back to Dukkan.
+  - «بسطة (الأساسي)» and «مَدى» are always first and have no delete button.
+  - «قيد الاستخدام» goes to Mada when it is active, and to Bastah when nothing (or something unknown) is active.
+  - Tested: use Mada, then go back to Bastah.
   - The cards are drawn only after the browser's state is read. This fixed a hydration error in the preview.
 - **Theme store:** Mada is the first card, tagged «مجاني». Instead of a Buy button it shows «مجاني: موجود في ثيماتي» with a link to My themes. The live preview uses the theme's own name (`demo.name`).
 - **Links:**

@@ -2,14 +2,14 @@ import { countTry, forgetTries, limitReached } from "./auth";
 import { emailKey } from "./crypto";
 import { type Email, htmlOf, textOf } from "./emailLayout";
 
-/* Dukkan's emails, sent through Resend (https://resend.com). Two settings in the server's environment turn it on:
+/* Bastah's emails, sent through Resend (https://resend.com). Two settings in the server's environment turn it on:
    - RESEND_API_KEY: an API key from Resend (Sending access is enough);
-   - EMAIL_FROM: who the email is from, on a domain verified in Resend, e.g. "Dukkan <no-reply@mail.afaneh.dev>".
+   - EMAIL_FROM: who the email is from, on a domain verified in Resend, e.g. "Bastah <no-reply@mail.afaneh.dev>".
    Without both, nothing is sent: emailOn() is false and each feature says so (password reset answers "no-sender" in
    production, the console shows the code in development).
 
    Every email has one look, drawn by server/emailLayout.ts (htmlOf, and textOf for the plain-text copy mail apps
-   without HTML show): Dukkan's logo on top, a white card with pieces of the «D» in two corners, the heading, a code
+   without HTML show): Bastah's logo on top, a white card with pieces of the B mark in two corners, the heading, a code
    shown large when there is one, the text, a small details box, one button and a help line, then who sent it and why. The owner's preview of every email is made from the
    same code: node scripts/email-samples.mjs. A store's campaign while Diwan counts opens (server/campaigns.ts) also
    carries one invisible 1×1 picture (`pixel`).
@@ -43,8 +43,11 @@ const payloadOf = (e: Email, from: string) => ({
   ...(e.headers && Object.keys(e.headers).length ? { headers: e.headers } : {}),
 });
 
-/** Sends one email. Throws when it is off or Resend refuses it (the caller logs it, never with the text). */
-export async function sendEmail(e: Email): Promise<void> {
+/** Sends one email. Throws when it is off or Resend refuses it (the caller logs it, never with the text); the error
+    names Resend's status in brackets, e.g. "(429)". `o.key`: Resend's Idempotency-Key (kept by Resend for 24 hours),
+    so the same email sent again after a lost answer is not delivered twice; Resend then answers 409 when that key was
+    used for an email with other content, or is still being answered (server/storeCarts.ts automatic reminders). */
+export async function sendEmail(e: Email, o: { key?: string } = {}): Promise<void> {
   const key = process.env.RESEND_API_KEY?.trim();
   const from = process.env.EMAIL_FROM?.trim();
   if (!key || !from) throw new Error("email is off (RESEND_API_KEY / EMAIL_FROM not set)");
@@ -52,7 +55,7 @@ export async function sendEmail(e: Email): Promise<void> {
   if (!payload.to.length) return;
   const r = await fetch(RESEND_URL, {
     method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(o.key ? { "Idempotency-Key": o.key.slice(0, 256) } : {}) },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -98,7 +101,7 @@ export async function sendEmailBatch(list: Email[], key: string): Promise<number
      domain).
    Only codes really sent count (noteCodeMail), so asking again while refused never uses the allowance up. Password reset
    codes are not counted here: they keep their own limits (passwordReset.ts). */
-export type CodeKind = "signup" | "login" | "change" | "twostep" | "change-old" | "close" | "staff-login" | "staff-change" | "staff-change-old";
+export type CodeKind = "signup" | "login" | "change" | "twostep" | "change-old" | "close" | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login";
 export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; hour: number; day: number }> = {
   /* every sign-in with 2-step on sends one */
   login: { visitorHour: 8, hour: 20, day: 60 },
@@ -106,13 +109,17 @@ export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; hour: number; 
   change: { visitorHour: 5, hour: 8, day: 20 },
   twostep: { visitorHour: 5, hour: 8, day: 20 },
   "change-old": { visitorHour: 5, hour: 8, day: 20 },
-  /* asking Dukkan to close the account (app/api/account/close) */
+  /* asking Bastah to close the account (app/api/account/close) */
   close: { visitorHour: 5, hour: 8, day: 20 },
   /* Diwan staff (server/staffSignin.ts): every staff sign-in sends one; a new email in Diwan as "change" */
   "staff-login": { visitorHour: 8, hour: 20, day: 60 },
   "staff-change": { visitorHour: 5, hour: 8, day: 20 },
   /* a staff member's new email, approved first from the current address (as "change-old") */
   "staff-change-old": { visitorHour: 5, hour: 8, day: 20 },
+  /* a shopper signing in to his account on the stores (server/shoppers.ts), by WhatsApp to his mobile. Counted per mobile
+     AND connection, all three (server/emailVerify.ts shopperCaps): codes asked for from other connections never use up
+     the shopper's own. What one mobile gets from everyone is held by each connection's own caps and the shoppers' share of the WhatsApp day (server/whatsapp.ts). */
+  "shopper-login": { visitorHour: 8, hour: 8, day: 20 },
 };
 
 const mailKeys = (to: string, kind: CodeKind, visitor: string) => {

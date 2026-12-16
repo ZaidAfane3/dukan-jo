@@ -1,13 +1,15 @@
-# On launch: what to do when Dukkan moves to its real domain
+# On launch: what to do when Bastah moves to its real domain
 
-Dukkan is not launched yet: the demo runs at dukkan-demo.afaneh.dev, which is not the final address. Everything below is
+Bastah is not launched yet: the demo runs at dukkan-demo.afaneh.dev, which is not the final address. Everything below is
 ready in the code but waits for launch, or needs someone with access to the server, Cloudflare or the domain.
 Keep this list up to date: add an item whenever something is left "for launch".
 
 ## 1. Domain and server (whoever runs the server / Cloudflare)
 
-- [ ] **Settle the name and the final domain**, keeping in mind the clash with dukkanjo.com (QA report, launch checklist).
-- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Dukkan's emails (Resend) aren't marked
+- [x] **Settle the name**: Bastah («بسطة») (owner, 16 Dec 2026), which also ends the clash with dukkanjo.com.
+- [ ] **Buy and set up bastah.store**: the site and its texts already say bastah.store and hello@bastah.store
+      (owner, 16 Dec 2026). The dukkan.store notes below are from before the rename.
+- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Bastah's emails (Resend) aren't marked
       as spam and the support address really receives mail.
 - [ ] **Move n8n off the main domain** (it answers on dukkan.store today, see below).
 
@@ -31,7 +33,7 @@ Keep this list up to date: add an item whenever something is left "for launch".
 
 - [ ] **2-step codes by WhatsApp** (owner, 15 Dec 2026; server/whatsapp.ts). Until all three are set, WhatsApp is not
       offered and codes go by email:
-      - Meta Business verification of Dukkan's business, a WhatsApp Business account and a phone number on the WhatsApp
+      - Meta Business verification of Bastah's business, a WhatsApp Business account and a phone number on the WhatsApp
         Cloud API (a number not used in the normal WhatsApp app).
       - Create an **Authentication** template with a **copy-code** button, in two languages: Arabic (`ar`) and English
         (`en`, not en_US), with "Add security recommendation" on and "code expires in 10 minutes" (codes work 10
@@ -41,6 +43,28 @@ Keep this list up to date: add an item whenever something is left "for launch".
         name).
       - Then turn on Diwan > Settings > "2-step codes by WhatsApp", and set "WhatsApp messages a day" (500 is a sample).
       - Add a payment method in Meta's WhatsApp Manager: authentication messages are charged per message.
+
+## The production `.env` in one list (owner, 16 Dec 2026)
+
+Values are never written in this file, in chat or in git: the owner or Zaid types them on the server only.
+
+- [ ] **Already there, keep as they are:** `DATABASE_URL`, `DUKKAN_DATA_KEY`, `DIWAN_SETUP_KEY`, `RESEND_API_KEY`,
+      `EMAIL_FROM`. Never rename or change `DUKKAN_DATA_KEY` for the Bastah name: it unlocks the customer details already
+      saved, and a new name or value locks them for good.
+      `EMAIL_FROM` keeps its address, but check its name part says Bastah (`Bastah <no-reply@…>`): the example in
+      docker-compose.yml still says Dukkan, and the name is what every inbox shows as the sender (the code has no fallback).
+- [ ] **Connect with Instagram:** `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` (the read-only configuration
+      that asks for `instagram_basic` only). Details in "Instagram import" below.
+- [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (for example `bastah.store`) once the domain opens the site.
+- [ ] **Own domains:** `CUSTOM_DOMAIN_TARGET`, the address merchants point their www (or sub-name) CNAME at;
+      `CUSTOM_DOMAIN_IP`, Bastah's public IPv4 address that a merchant's root domain's A record names (one, or several
+      comma-separated); optional `CUSTOM_DOMAIN_IPV6` for an AAAA record. Details in "Custom domains".
+- [ ] **WhatsApp codes:** `WHATSAPP_TOKEN` (permanent system-user token with whatsapp_business_messaging),
+      `WHATSAPP_PHONE_ID` (the number's Phone number ID, not the number itself), `WHATSAPP_CODE_TEMPLATE` (the approved
+      Authentication template's name, in `ar` and `en`). All three, or WhatsApp stays off and codes go by email. Then
+      turn on Diwan > Settings > "2-step codes by WhatsApp". Full steps under section 1, "2-step codes by WhatsApp".
+- [ ] **Never on the real server:** `DIWAN_DEV_LOGIN` (a shortcut for testing on a PC only).
+- [ ] Restart the app after changing the `.env`: it is read only at start.
 
 ## 2. Files with the demo address written in them
 
@@ -58,7 +82,7 @@ Keep this list up to date: add an item whenever something is left "for launch".
 
 - [ ] Analytics: choose a tool (privacy-friendly, no cookie banner needed if possible) and add it at launch.
 - [ ] Free link and listing work (QA report section 07: directories, listings, profiles), then re-test what AI assistants
-      answer about Dukkan about a month after launch.
+      answer about Bastah about a month after launch.
 
 ## 4. Content that waits for the owner
 
@@ -66,6 +90,99 @@ Keep this list up to date: add an item whenever something is left "for launch".
       with real merchants (name, store, link) or remove the section before launch.
 - [ ] Demo store name: the demo store is called متجر عطور (perfume store) but its theme shows clothing.
 - [ ] Privacy policy and terms (/privacy, /terms) are a starting version: have them checked by a lawyer before launch.
+
+## Sign in with Google (owner, 16 Dec 2026)
+
+- [ ] The «المتابعة باستخدام Google» button on sign-in/sign-up is shown but only says "coming soon" (components/SignupForm.tsx).
+      Build Google sign-in (Google Cloud OAuth client, keys on the server from whoever runs it), with a Diwan on/off switch.
+
+## Instagram import (owner, 16 Dec 2026)
+
+- [ ] **What merchants see on Meta's permission screen** is the Meta app's own name and icon, never the owner's
+      Facebook or Instagram profile. Before launch, in developers.facebook.com > the app > App settings > Basic: set
+      Display name to «Bastah» / Bastah (today "Bastah Acc"), upload the Bastah app icon (1024×1024,
+      `public/icon-512.png` scaled up or the brand kit's icon), and fill Privacy Policy URL, Terms of Service URL, User
+      data deletion (the site's privacy page / a deletion instructions page) and Category. Rename the business portfolio
+      from "Bastah Test" to the company's legal name too: business verification shows it.
+
+- [ ] Replace "paste an access token" with a "Connect with Instagram" button (Meta app with Instagram login, the server's
+      app keys from whoever runs the server). It must ask the merchant for `instagram_basic` ONLY (profile and posts):
+      never messages, comments, publishing or ads, so Bastah can never read a merchant's chats. A pasted token can carry
+      more than that (Meta's template asks for messages too), another reason to drop pasting.
+- [ ] "Connect with Instagram" is built (16 Dec 2026: `app/api/instagram/connect` and `/callback`,
+      `server/instagramLogin.ts`, Unified login / Facebook Login for Business). For the live server (Zaid):
+      - set the server's environment variables `META_APP_ID`, `META_APP_SECRET` (secret: never in git or a log) and
+        `META_LOGIN_CONFIG_ID` (the configuration with `instagram_basic` only); `META_REDIRECT_BASE=https://<real domain>`
+        only if the server can't be reached at `https://<NEXT_PUBLIC_SITE_HOST>` (without it the live server uses
+        `https://<SITE_HOST>`). Missing any of the first three: the button is hidden and only the pasted token works.
+      - register `https://<real domain>/api/instagram/callback` (exactly that, https) in the Meta app's redirect URLs
+        (Facebook Login for Business > Settings > Valid OAuth Redirect URIs, and the Instagram API setup's "Redirect URL"),
+        and remove the `http://localhost:3001/...` test address there before launch.
+- [ ] Meta business verification of Bastah's business portfolio, then App Review for `instagram_basic` (advanced access),
+      so merchants who are not testers of the app can connect.
+- [ ] Remove the guest Instagram import (`app/api/instagram/guest`, `igGuestCall` in `app/api/instagram/guard.ts`,
+      `guestImport` in `server/instagram.ts`, the guest parts of `components/InstagramImport.tsx`) together with
+      "Continue without an account".
+
+## Custom domains: «اربط نطاقك الخاص» (owner, 15-16 Dec 2026)
+
+Built in the app: the Store link page's card (components/CustomDomainCard.tsx), its route (app/api/shop/domain), the DNS
+check (server/customDomains.ts, DNS only, never HTTP), the table store_domains (server/schema.ts) and Diwan's switch
+(Settings > "Connect your own domain", `custom_domains`). The main case is his root domain (owner, 16 Dec 2026): he
+types example.com (www.example.com is kept as example.com) and adds at his registrar
+
+| Type | Name | Value |
+|---|---|---|
+| A | @ | `CUSTOM_DOMAIN_IP` |
+| AAAA | @ | `CUSTOM_DOMAIN_IPV6` (only when it is set) |
+| CNAME | www | `CUSTOM_DOMAIN_TARGET` |
+
+"@" passes when its CNAME names the target or every A/AAAA address it has is `CUSTOM_DOMAIN_IP`/`CUSTOM_DOMAIN_IPV6`
+or one of the target's own addresses (a flattened CNAME/ALIAS at the root, e.g. Cloudflare); a leftover parking-page
+address fails it. www passes the same way. "@" right = verified (first verified store wins; one row per store keeps
+the root, www is worked out from it, so example.com and www.example.com can never be two stores'); "@" and www right
+= "found". A sub-name (shop.example.com) still works on its own with `CNAME shop → <target>`. Both example.com and
+www.example.com open the store: **the root is served and www.example.com is sent to it with a 301**
+(`storeForHost()` gives the host to serve). Nothing serves a store at its domain yet. For whoever runs the server
+(Zaid):
+
+- [ ] **Pick the target and set `CUSTOM_DOMAIN_TARGET`** in the production environment (e.g. `stores.bastah.store`, a
+      hostname in Bastah's Cloudflare zone, proxied, pointing at the app). Without it the app shows the placeholder
+      `stores.bastah.store`, which does not exist yet. Changing it later means every connected merchant must change his
+      record, so pick it once.
+- [ ] **Set `CUSTOM_DOMAIN_IP`** (and `CUSTOM_DOMAIN_IPV6` if the server has a public IPv6 address): the fixed public
+      address merchants' root domains point at with an A (AAAA) record; it must reach the same app/proxy as the target.
+      Without it the card shows the placeholder `192.0.2.1` (an address kept for documentation, never a server's), and
+      no root domain can pass the check. It must be a static address that stays: changing it means every merchant with
+      a root domain must change his A record. Cloudflare for SaaS gives apex (A record) custom hostnames only on
+      Enterprise; without it, this address is the server's own (or a load balancer's) IP and certificates are issued
+      on it directly (next item).
+- [ ] **Certificates and routing for merchants' hostnames**: Cloudflare for SaaS (SSL for SaaS) custom hostnames on that
+      zone, fallback origin = the app, or an equivalent (Caddy on-demand TLS, etc.). For each domain in status "found"
+      (`domainsToCertify()` in server/customDomains.ts; its `hosts` are every name that needs a certificate: a root
+      domain **and its www name**, or a sub-name), create the custom hostname(s); when all of them are active,
+      call `setDomainActive(domain, true)` (the merchant then sees «يعمل» / "Working"). When a row is removed or leaves
+      "found"/"active" (merchant removed it, changed it, or a re-check found the record gone), delete the custom hostname
+      and call `setDomainActive(domain, false)` if it was active. A small cron job or a Cloudflare webhook can do both.
+- [ ] **Serve the store on its domain in middleware.ts**: at the top of `middleware()`, when the Host header is not the
+      site's own (SITE_HOST, components/siteAddress.ts) nor localhost, ask a small internal route (like
+      app/api/store-exists, since middleware can't reach the database) that calls `storeForHost(host)` from
+      server/customDomains.ts. It gives `{ slug, host }` only for an active, verified domain of a store that is not
+      suspended; when `host` differs from the visitor's Host (he opened www.example.com), answer 301 to
+      `https://<host><same path>`. Then rewrite `/` to `/<slug>` (and `/?p=<id>` to `/<slug>?p=<id>`), and answer 404 for anything else
+      that is not the store's own page, the store's APIs and `/_next`, `/media` files. Dashboard, Diwan and sign-in pages
+      must never open on a merchant's domain (cookies are per host, so sessions don't carry over, which is right).
+      Also: canonical tags and share links on that host should use the custom domain (app/[slug]/page.tsx metadata).
+- [ ] **TLS for root + www (needs Zaid's server/proxy):** a root domain's visitors reach `CUSTOM_DOMAIN_IP` directly,
+      not the Cloudflare target, so the server or its proxy must issue a certificate for both example.com and
+      www.example.com itself (e.g. Caddy on-demand TLS / Traefik with Let's Encrypt HTTP-01, allowed only for hosts
+      `storeForHost()` or `domainsToCertify()` knows, so nobody can make it request certificates for random names), or
+      Cloudflare for SaaS Enterprise apex proxying. Nothing in Dockerfile, docker-compose, .github or deploy files was
+      changed for this.
+- [ ] **Decide: ownership proof.** Today a domain is the store's once its record (a root's A record, a sub-name's CNAME) points at Bastah's shared address and it is
+      checked first. Someone could type another merchant's domain between that merchant adding the record and checking
+      it. A per-store TXT record (`_bastah.<domain>` = a token) or Cloudflare's own hostname validation would close that.
+- [ ] Later: buy a domain inside Bastah through Name.com (reseller account; owner, 15 Dec 2026).
 
 ## 5. Later improvements (not needed for launch)
 

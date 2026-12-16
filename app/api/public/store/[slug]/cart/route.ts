@@ -1,17 +1,19 @@
 import type { NextRequest } from "next/server";
-import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable, visitorIp } from "@/server/auth";
 import { cartFromLink, saveStoreCart, type CartSaveResult } from "@/server/storeCarts";
 
 export const dynamic = "force-dynamic";
 
 /* A visitor's basket on a store's public page, kept on the server so the merchant can remind him of it
    (server/storeCarts.ts), without a session:
-     POST /api/public/store/<link name>/cart { key, lines, email?, phone?, name?, city?, lang }   keeps (or, empty, deletes) it
+     POST /api/public/store/<link name>/cart { key, lines, email?, phone?, name?, city?, lang, link? }   keeps (or, empty, deletes) it
+       (link: the reminder's link the basket came back with, the proof to take that reminded cart over, or with an
+       emptied basket to end it)
      POST /api/public/store/<link name>/cart { restore: "<id>-<signature>" }              the lines of a reminder's link
    The cart sends it a few seconds after each change, only once a valid email or mobile is typed at checkout. Every
    price is worked out again from the store's own products.
 
-   Limits: Dukkan's own pages only (the same origin check as the other public routes), a small body, a ceiling per
+   Limits: Bastah's own pages only (the same origin check as the other public routes), a small body, a ceiling per
    visitor, and per store from every visitor together (only saves that went through count, as store orders).
    Answers: 200 "ok" (with `lines` for a link), 400 "invalid", 404 "none", 409 "closed", 403 "forbidden",
    413 "too-big", 429 "slow-down". */
@@ -38,7 +40,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (!back) return answer({ result: "slow-down" }, 429);
     let r: CartSaveResult | null = null;
     try {
-      r = await saveStoreCart(p.slug, body);
+      /* new carts per connection and store a day: a shopper starts a handful at most (a few devices, a basket emptied and
+         filled again); more is someone filling the store's reminder day with made-up addresses */
+      const shop = String(p.slug ?? "").toLowerCase().slice(0, 64);
+      r = await saveStoreCart(p.slug, body, { newCart: () => reserveTry(`store-cart-new:${shop}@visitor:${visitorIp(req)}`, 10, 24 * 60) });
       return answer(r.body, r.status);
     } finally {
       if (r?.status !== 200) back();

@@ -152,6 +152,17 @@ export type SectionType = SectionConfig["type"];
    hidden: the items of the group he left out (a category's name, a page's id, a header link's place). */
 export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[] };
 
+/* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026): a header link that opens a panel under the header instead of
+   leading somewhere. "categories": every category of the store, by itself (with the first product's picture and the
+   number of products when he wants them); "links": the links he picked (categories, pages, parts of the page, web).
+   Diwan's mega_menu switch off: the store shows it as a plain link (categoryLinks.ts withoutMegaMenu). */
+export type NavMenuLink = { id: string; label: Bi; link: string };
+export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts?: boolean; links?: NavMenuLink[] };
+/** One link of the header: its words, where it leads, its own color, and its dropdown when it is one */
+export type NavLink = Bi & { to?: string; color?: string; menu?: NavMenu };
+/** The most links one dropdown holds */
+export const NAV_MENU_LINKS_MAX = 12;
+
 /* A footer link of the merchant's own ("Contact us"): its words, where it leads (see linkProps), and whether it shows */
 export type FooterTab = { id: string; label: Bi; link: string; visible: boolean };
 
@@ -242,11 +253,15 @@ export type StorefrontConfig = {
      A link can have a color of its own ("" or none: the header's usual color) */
   /* searchLook (the header with the sidebar button): the search as a full bar, or an icon beside the basket that opens it.
      None chosen: an icon when the store name is in the middle, a bar otherwise. */
-  nav: { style: "button" | "links" | "pill"; links: (Bi & { to?: string; color?: string })[]; activeColor?: string; cartColor?: string; place?: "below" | "start"; cartLook?: "icon" | "text"; searchLook?: "bar" | "icon"; /* the full search bar: its width, and whether it sits in the middle of the header or beside the basket */ searchSize?: "small" | "medium" | "large"; searchPlace?: "middle" | "cart"; /* the header with the sidebar button: the basket shows the total beside its icon (default yes) */ cartTotal?: boolean; /* the links header: the saved (favourites) button beside the basket (default yes) */ showSaved?: boolean };
+  /* A link can be a dropdown (`menu`, owner 16 Dec 2026: components/storefront/MegaMenu.tsx): then `to` is where its
+     "View all" leads (none: the products). A link's `to` (and any other link of the design) can name a category of the
+     store: "cat:<name>" (see categoryLinks.ts). */
+  nav: { style: "button" | "links" | "pill"; links: NavLink[]; activeColor?: string; cartColor?: string; place?: "below" | "start"; cartLook?: "icon" | "text"; searchLook?: "bar" | "icon"; /* the full search bar: its width, and whether it sits in the middle of the header or beside the basket */ searchSize?: "small" | "medium" | "large"; searchPlace?: "middle" | "cart"; /* the header with the sidebar button: the basket shows the total beside its icon (default yes) */ cartTotal?: boolean; /* the links header: the saved (favourites) button beside the basket (default yes) */ showSaved?: boolean };
   /* A faint pattern behind the page and a big word behind the picture tiles, both in the accent color */
   texture: { pattern: PatternKey; watermark: Bi; /* where the pattern shows (default: under the cover), how strong it is, and whether it fades toward the bottom (default: yes) */ area?: "all" | "below" | "top"; strength?: "light" | "medium" | "strong"; fade?: boolean };
   /* showLanguage: a button in the header that lets visitors switch the store between Arabic and English. Off by default:
-     when he turns it on he must write his titles and texts in the other language too. */
+     when he turns it on he must write his titles and texts in the other language too. While Diwan's store_english switch
+     is on it is the store's «اللغة الإنجليزية» / "English" (components/storeEnglish.ts): off, the store is Arabic only. */
   header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean };
   /* favicon: the small icon in the browser tab, a small data URL kept in this browser */
   /* nameFont, nameColor: the store name in a font and a color of its own (header and footer). tagline: a small line under the name,
@@ -326,7 +341,7 @@ export type StorefrontConfig = {
 const none: Bi = { en: "", ar: "" };
 
 export const defaultConfig: StorefrontConfig = {
-  theme: { primary: "", background: "#fafaf8", text: "#1b120c", titleColor: "", radius: "xl", font: "readex", headingFont: "", accent: "", titleStyle: "bold", spacing: "normal" },
+  theme: { primary: "", background: "#f5f4f6", text: "#1f0433", titleColor: "", radius: "xl", font: "readex", headingFont: "", accent: "", titleStyle: "bold", spacing: "normal" },
   nav: { style: "button", links: [] },
   drawer: { items: [{ kind: "categories", visible: true }, { kind: "pages", visible: true }, { kind: "links", visible: false }, { kind: "custom", visible: true }], custom: [] },
   texture: { pattern: "none", watermark: { en: "", ar: "" } },
@@ -371,7 +386,8 @@ export const defaultConfig: StorefrontConfig = {
   pageBackground: { kind: "none", media: "", name: "", size: 0, veil: 60 },
   announcement: {
     show: false,
-    messages: [{ text: { en: "", ar: "" }, link: "", color: "#e67726", textColor: "" }],
+    /* Dark bar, white words (textColor "" reads white on it) */
+    messages: [{ text: { en: "", ar: "" }, link: "", color: "#1f0433", textColor: "" }],
     motion: "fade",
     seconds: 4,
   },
@@ -466,13 +482,14 @@ export const displayFamily: Record<DisplayFont, string> = {
   amiri: "var(--font-elegant-ar), serif",
 };
 
-/* A new words ribbon: a dark strip of short words about the store; starts with words that fit any kind of store */
+/* A new words ribbon: a dark strip of short words about the store; starts with words that fit any kind of store, in Bastah's
+   Dark with Lavender tint words (it was near-black with gold) */
 export function newRibbon(id: string): SectionConfig {
   return {
     id,
     type: "ribbon",
     visible: true,
-    settings: { items: [{ en: "New arrivals", ar: "وصل حديثًا" }, { en: "Best sellers", ar: "الأكثر مبيعًا" }, { en: "Fast delivery", ar: "توصيل سريع" }, { en: "Easy returns", ar: "إرجاع سهل" }], background: "#16120f", color: "#c9a46a" },
+    settings: { items: [{ en: "New arrivals", ar: "وصل حديثًا" }, { en: "Best sellers", ar: "الأكثر مبيعًا" }, { en: "Fast delivery", ar: "توصيل سريع" }, { en: "Easy returns", ar: "إرجاع سهل" }], background: "#1f0433", color: "#dcc6ff" },
   };
 }
 

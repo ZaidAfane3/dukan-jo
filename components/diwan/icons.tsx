@@ -9,7 +9,7 @@ const P = {
   shops: "M4 9l1.5-5h13L20 9M4 9h16M4 9c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s1-.3 1-.3M5 12v8h14v-8M10 20v-5h4v5",
   payments: "M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M7 15h3",
   funnel: "M4 5h16l-6 7.5V19l-4 1.5v-8z",
-  /* a delivery truck, for Dukkan Ship */
+  /* a delivery truck, for Bastah Ship */
   ship: "M2 6h11v10H2zM13 9h4l4 4v3h-8zM6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   tickets: "M4 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1a2 2 0 0 1 0-4 2 2 0 0 1 0-4V7a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1zM14 6v12",
   feedback: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.4.3.5.7.5 1.1v.5h6V15c0-.4.2-.8.5-1.1A6 6 0 0 0 12 3z",
@@ -104,12 +104,14 @@ export function ArchWindow({ className = "" }: { className?: string }) {
   );
 }
 
-/** An empty arch, for "nothing here yet" */
+/** An empty arch (Diwan's doorway), for "nothing here yet": two-tone like every icon (owner's icon rule), a Dark line
+    over the doorway filled Lavender tint, no tile. Diwan's empty state (ui.tsx Empty) draws it by default. */
 export function ArchOutline({ className = "h-12 w-10" }: { className?: string }) {
   return (
     <svg viewBox="0 0 40 48" className={className} aria-hidden>
-      <path d="M6 47V24C6 13 14 5 20 1.5 26 5 34 13 34 24v23" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M1 47h38" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M6 47V24C6 13 14 5 20 1.5 26 5 34 13 34 24v23Z" fill="var(--icon-tint)" stroke="none" />
+      <path d="M6 47V24C6 13 14 5 20 1.5 26 5 34 13 34 24v23" fill="none" stroke="var(--icon-line)" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M1 47h38" stroke="var(--icon-line)" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }

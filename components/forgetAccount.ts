@@ -10,11 +10,11 @@ import { restore, storedKeys, storedValue, unstore } from "./demoSandbox";
    - the "dukkan-<name>:<email>" keys kept beside it: the changes not sent yet (serverSync.ts outbox), the versions the
      next save names (bases) and the store orders the copy goes on from (revs), the support ticket drafts
      (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the account
-     (TwoStepPrompt.tsx), that "How did you hear about Dukkan?" is settled for it (HeardAbout.tsx);
+     (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx);
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
-     how it heard about Dukkan ("dukkan-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
+     how it heard about Bastah ("dukkan-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
      of the account below (its profile, the store being synced, the 2-step ask, the bell and ticket lists of this tab).
-   The language, the theme and the other device preferences are nobody's, and stay. So do Dukkan's own copies (the
+   The language, the theme and the other device preferences are nobody's, and stay. So do Bastah's own copies (the
    theme catalog, the platform settings, the starter design) and the tab lease's id (the lease cookies themselves go
    with the account, oneTab.ts releaseTab). */
 

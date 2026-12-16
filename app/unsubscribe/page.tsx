@@ -5,7 +5,7 @@ import { unsubInfo } from "@/server/campaigns";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "دكان | إلغاء الاشتراك",
+  title: "بسطة | إلغاء الاشتراك",
   description: "Stop a store's emails.",
   /* a page for one reader of one email, never for search engines */
   robots: { index: false, follow: false },

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
    uses it any more, taken down from Diwan, or hidden while its store is suspended. So a browser keeps it for 30 days
    and a shared cache (Cloudflare) for one day, then asks again with its tag (a 304, no bytes read). It is only ever
    sent as the picture or video type read from its bytes when it was kept, never sniffed as anything else, and
-   sandboxed, so even a strange file can't run anything as a Dukkan page. A video can be asked for in parts (Range),
+   sandboxed, so even a strange file can't run anything as a Bastah page. A video can be asked for in parts (Range),
    which browsers need to start playing and to jump ahead. The bytes are streamed from the database a piece at a time
    (server/media.ts streamMedia), never held whole in memory.
    ?w=320, 640 or 1280 asks for a still picture made smaller, for a phone (server/mediaSizes.ts): a WebP drawn once and

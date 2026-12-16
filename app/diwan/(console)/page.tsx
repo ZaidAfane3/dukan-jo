@@ -7,7 +7,7 @@ import { dateLocale } from "@/components/content";
 import { TextLink } from "@/components/dash/Button";
 import { FunnelBars, StoresTable, type Funnel, type NewStore } from "@/components/diwan/overviewBits";
 import { STATUS as TICKET_STATUS, type TStatus } from "@/components/diwan/ticketWords";
-import { Accent, Badge, card, Figures, Loaded, PageHead, Seg, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
+import { Accent, Empty, Badge, card, Figures, Loaded, PageHead, Seg, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
 import { HomeSkeleton } from "@/components/diwan/skeletons";
 import { usePrefs } from "@/components/Prefs";
 
@@ -71,11 +71,11 @@ export default function OverviewPage() {
                   key={q.href}
                   href={q.href}
                   className={`flex flex-col gap-1.5 rounded-[18px] border p-4 text-start transition-[transform,box-shadow] duration-300 [transition-timing-function:var(--dk-ease)] hover:-translate-y-0.5 hover:shadow-[var(--dk-shadow)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transform-none ${
-                    q.hot ? "border-dk-ink bg-dk-ink text-[#f8f5ef]" : "border-dk-line bg-white"
+                    q.hot ? "border-dk-ink bg-dk-ink text-white" : "border-dk-line bg-white"
                   }`}
                 >
                   <span className={`font-display text-[30px] font-bold leading-none tabular-nums ${q.hot ? "text-brand" : ""}`}>{f.num(q.n)}</span>
-                  <span className={`text-[12px] ${q.hot ? "text-[#b5a595]" : "text-dk-muted"}`}>{q.label}</span>
+                  <span className={`text-[12px] ${q.hot ? "text-[rgb(var(--muted-on-dark))]" : "text-dk-muted"}`}>{q.label}</span>
                 </Link>
               ))}
             </div>
@@ -107,14 +107,14 @@ export default function OverviewPage() {
               </section>
 
               {/* sales across all stores (html:1318): the dark patterned card, the total and one bar a day (a month for All) */}
-              <section className="diwan-pattern min-w-0 rounded-[18px] border border-dk-ink bg-dk-ink p-5 text-[#f8f5ef] xl:col-span-6">
+              <section className="diwan-pattern min-w-0 rounded-[18px] border border-dk-ink bg-dk-ink p-5 text-white xl:col-span-6">
                 <div className="mb-3.5 flex items-center justify-between gap-2.5">
                   <h2 className="text-[16px] font-semibold">{t("Sales across all stores", "مبيعات كل المتاجر")}</h2>
-                  <span className="text-[12px] text-[#b5a595]">{periodWord}</span>
+                  <span className="text-[12px] text-[rgb(var(--muted-on-dark))]">{periodWord}</span>
                 </div>
                 <b dir="ltr" className="font-display text-[40px] font-semibold text-white [unicode-bidi:isolate]">
                   {Number(d.sales.total).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
-                  <small className="text-[14px] text-[#b5a595]">{t("JOD", "د.أ")}</small>
+                  <small className="text-[14px] text-[rgb(var(--muted-on-dark))]">{t("JOD", "د.أ")}</small>
                 </b>
                 <SalesBars bars={d.sales.bars} unit={d.sales.unit} />
               </section>
@@ -148,7 +148,7 @@ export default function OverviewPage() {
                     </tbody>
                   </table>
                 ) : (
-                  <p className="py-6 text-center text-[13px] text-dk-muted">{t("No tickets yet.", "لا تذاكر بعد.")}</p>
+                  <Empty title={t("No tickets yet.", "لا تذاكر بعد.")} compact />
                 )}
               </section>
             </div>
@@ -172,7 +172,7 @@ export default function OverviewPage() {
   );
 }
 
-/* the sales bars (html:154-160, 1318): one a day (a month for All), the last one orange; they grow up one after another */
+/* the sales bars (html:154-160, 1318): one a day (a month for All), the last one Lavender; they grow up one after another */
 function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day" | "month" }) {
   const t = useT();
   const f = useFmt();
@@ -187,7 +187,7 @@ function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day
           <span
             key={b.at}
             title={`${day}: ${f.jod(v)}`}
-            className={`diwan-grow flex-1 rounded-[6px_6px_2px_2px] transition-colors hover:bg-brand-deep ${i === bars.length - 1 ? "bg-brand" : "bg-[#f2c9a6]"}`}
+            className={`diwan-grow flex-1 rounded-[6px_6px_2px_2px] transition-colors hover:bg-deep ${i === bars.length - 1 ? "bg-brand" : "bg-lavender-tint"}`}
             style={{ height: `${top ? Math.max(4, (v / top) * 100) : 4}%`, animationDelay: `${i * 0.025}s` }}
           />
         );

@@ -1,18 +1,18 @@
-/* The gooey dropdown (components/dash/Select.tsx, GooeyMenu): a beige pill that drops a liquid panel, the two joined by
-   an SVG "metaball" filter, rows sliding in one after another, an orange dot on the chosen row. Mock-up wip/gooey.js,
+/* The gooey dropdown (components/dash/Select.tsx, GooeyMenu): a Silver pill that drops a liquid panel, the two joined by
+   an SVG "metaball" filter, rows sliding in one after another, a Lavender dot on the chosen row. Mock-up wip/gooey.js,
    based on easyui Gooey Menu (MIT, Copyright (c) 2026 Suraj Maurya, licenses/gooey-menu-LICENSE.txt). The spring curves
    come in from the component as CSS variables (--gx-drop, --gx-snap, --gx-row, --gx-chev), since they are worked out from
    the original's spring numbers. Light only. */
 :root {
-  --gx-bg: #f1ebe3;
-  --gx-fg: #1b120c;
-  --gx-row-fg: #4a3b30;
-  /* the row under the mouse or the arrow keys: the shared light espresso brown (globals.css --dk-hover; owner, 15 Dec) */
+  --gx-bg: rgb(var(--silver));
+  --gx-fg: rgb(var(--dark));
+  --gx-row-fg: rgb(var(--royal));
+  /* the row under the mouse or the arrow keys: the shared light purple (globals.css --dk-hover; owner, 15 Dec) */
   --gx-act: rgb(var(--dk-hover));
-  --gx-act-fg: #1b120c;
-  --gx-mute: #8a7a6c;
-  --gx-chev-c: #6e5f52;
-  --gx-shadow: drop-shadow(0 10px 24px rgba(27, 18, 12, .14)) drop-shadow(0 2px 6px rgba(27, 18, 12, .08));
+  --gx-act-fg: rgb(var(--dark));
+  --gx-mute: rgb(var(--muted-text));
+  --gx-chev-c: rgb(var(--muted-text));
+  --gx-shadow: drop-shadow(0 10px 24px rgb(var(--dark) / .14)) drop-shadow(0 2px 6px rgb(var(--dark) / .08));
 }
 
 /* the pill that stands in for a <select> (gooey.js:41-45) */
@@ -23,7 +23,7 @@
 .dk-gx-trig svg, .dk-gx-head svg { width: 17px; height: 17px; flex: none; stroke: var(--gx-chev-c); transition: rotate var(--gx-chev, .3s ease); }
 /* while open, the liquid layer draws the pill's face on top: the real one steps aside */
 .dk-gx-trig[aria-expanded="true"].dk-gx-hide { visibility: hidden; }
-.dk-gx-trig:focus-visible, .dk-gx-head:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-gx-trig:focus-visible, .dk-gx-head:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 .dk-gx-trig:disabled { opacity: .45; cursor: default; }
 .dk-gx-trig.is-bad { box-shadow: 0 0 0 2px rgb(var(--dk-bad)); }
 
@@ -54,7 +54,7 @@
 .dk-gx-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .dk-gx-row.is-act { background: var(--gx-act); color: var(--gx-act-fg); }
 .dk-gx-row[aria-disabled="true"] { opacity: .4 !important; cursor: default; }
-/* the chosen row's orange dot */
+/* the chosen row's Lavender dot */
 .dk-gx-row > i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--brand)); flex: none; }
 
 @media (prefers-reduced-motion: reduce) {

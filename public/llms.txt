@@ -1,8 +1,8 @@
-# Dukkan (دكان)
+# Bastah (بسطة)
 
-> Dukkan is an online store builder for merchants in Jordan. A merchant creates a store in Arabic (with an English version of its texts), adds products, takes orders and arranges delivery, all from one dashboard, without coding.
+> Bastah is an online store builder for merchants in Jordan. A merchant creates a store in Arabic (with an English version of its texts), adds products, takes orders and arranges delivery, all from one dashboard, without coding.
 
-> دكان منصة لإنشاء المتاجر الإلكترونية للتجّار في الأردن. ينشئ التاجر متجره بالعربية (مع نسخة إنجليزية من نصوصه)، ويضيف منتجاته، ويستقبل الطلبات، وينظّم التوصيل، كل ذلك من لوحة تحكم واحدة ودون برمجة.
+> بسطة منصة لإنشاء المتاجر الإلكترونية للتجّار في الأردن. ينشئ التاجر متجره بالعربية (مع نسخة إنجليزية من نصوصه)، ويضيف منتجاته، ويستقبل الطلبات، وينظّم التوصيل، كل ذلك من لوحة تحكم واحدة ودون برمجة.
 
 ## Who it is for
 
@@ -15,15 +15,16 @@
 - Store designer: ready themes; click any part of the store to change its words, pictures, colours and order of sections.
 - Store address: each store lives at dukkan-demo.afaneh.dev/<store-link>, with a link name the merchant chooses.
 - Products: pictures, prices, sale prices, sizes for clothing and shoes, stock, categories.
-- Orders: every order in the dashboard; customers order without creating an account.
+- Orders: every order in the dashboard; customers order without signing up.
+- Customer accounts: one account across every Bastah store, made automatically by a customer's first order with his mobile number. He signs in with his mobile and a 6-digit code to see his orders in every Bastah store, the ones awaiting payment, his details, and whether stores may send him promotional messages.
 - Payment methods the merchant chooses, such as cash on delivery and CliQ.
-- Delivery: Dukkan Ship (Dukkan's own delivery), the merchant's own courier (turned on after Dukkan approves a proof of the arrangement), or pickup.
-- Marketing: discount coupons, free delivery offers, abandoned-cart reminders.
+- Delivery: Bastah Ship (Bastah's own delivery), the merchant's own courier (turned on after Bastah approves a proof of the arrangement), or pickup.
+- Marketing: discount coupons, free delivery offers, automatic abandoned-cart reminders by email (the merchant picks when they go and what they include).
 - Reports on sales, products and customers.
 - Arabic and English: the dashboard in both languages; the store in Arabic with an optional language button for English.
-- Support tickets from the dashboard, answered by Dukkan's team in Amman.
+- Support tickets from the dashboard, answered by Bastah's team in Amman.
 
-## لمن دكان
+## لمن بسطة
 
 - للتجّار والمشاريع الصغيرة في الأردن الذين يريدون متجرًا إلكترونيًا خاصًا بهم: أزياء وعطور ومجوهرات وعناية وتجميل وإلكترونيات ومستلزمات منزلية ومنتجات رقمية وغيرها.
 - لمن يبدأ لأول مرة: ست خطوات موجَّهة تنقل المتجر الجديد من التسجيل إلى الإطلاق.
@@ -34,26 +35,26 @@
 - مصمم المتجر: ثيمات جاهزة، واضغط على أي جزء من المتجر لتغيير نصوصه وصوره وألوانه وترتيب أقسامه.
 - عنوان المتجر: كل متجر على العنوان dukkan-demo.afaneh.dev/<رابط-المتجر> باسم رابط يختاره التاجر.
 - المنتجات: صور وأسعار وأسعار تخفيض ومقاسات للملابس والأحذية ومخزون وتصنيفات.
-- الطلبات: كل طلب في لوحة التحكم، ويطلب العملاء دون إنشاء حساب.
+- الطلبات: كل طلب في لوحة التحكم، ويطلب العملاء دون تسجيل.
+- حسابات العملاء: حساب واحد عبر كل متاجر بسطة، يُنشأ تلقائيًا مع أول طلب للعميل برقم جواله. يدخل برقم جواله ورمز من 6 أرقام ليرى طلباته في كل متاجر بسطة، والطلبات بانتظار الدفع، وبياناته، وهل تُرسل له المتاجر رسائل ترويجية.
 - طرق دفع يختارها التاجر، مثل الدفع عند الاستلام وكليك.
-- التوصيل: شحن دكان (توصيل دكان الخاص)، أو شركة توصيل التاجر (تُفعَّل بعد موافقة دكان على إثبات الاتفاق)، أو الاستلام من المتجر.
-- التسويق: كوبونات خصم، وعروض توصيل مجاني، وتذكير بالسلات المتروكة.
+- التوصيل: شحن بسطة (توصيل بسطة الخاص)، أو شركة توصيل التاجر (تُفعَّل بعد موافقة بسطة على إثبات الاتفاق)، أو الاستلام من المتجر.
+- التسويق: كوبونات خصم، وعروض توصيل مجاني، وتذكيرات تلقائية بالبريد للسلات المتروكة (يختار التاجر موعدها ومحتواها).
 - تقارير عن المبيعات والمنتجات والعملاء.
 - العربية والإنجليزية: لوحة التحكم باللغتين، والمتجر بالعربية مع زر لغة اختياري للإنجليزية.
-- تذاكر دعم من لوحة التحكم، يرد عليها فريق دكان في عمّان.
+- تذاكر دعم من لوحة التحكم، يرد عليها فريق بسطة في عمّان.
 
 ## Key links / روابط مهمة
 
-- [Home / الرئيسية](https://dukkan-demo.afaneh.dev/): what Dukkan offers.
+- [Home / الرئيسية](https://dukkan-demo.afaneh.dev/): what Bastah offers.
 - [Create a store / أنشئ متجرك](https://dukkan-demo.afaneh.dev/signup): sign up or log in.
 - [Questions and answers / الأسئلة الشائعة](https://dukkan-demo.afaneh.dev/faq): common questions from merchants.
-- [Payments / المدفوعات](https://dukkan-demo.afaneh.dev/solutions/payments): the ways customers pay a Dukkan store.
-- [Shipping / الشحن](https://dukkan-demo.afaneh.dev/solutions/shipping): Dukkan Ship, the merchant's own courier, or pickup.
+- [Payments / المدفوعات](https://dukkan-demo.afaneh.dev/solutions/payments): the ways customers pay a Bastah store.
+- [Shipping / الشحن](https://dukkan-demo.afaneh.dev/solutions/shipping): Bastah Ship, the merchant's own courier, or pickup.
 - [Store design / تصميم المتجر](https://dukkan-demo.afaneh.dev/solutions/store-design): the store designer.
 - [Marketing / التسويق](https://dukkan-demo.afaneh.dev/solutions/marketing): coupons, free delivery offers, abandoned carts, email campaigns.
 - [Themes / الثيمات](https://dukkan-demo.afaneh.dev/solutions/themes): the ready-made store themes.
-- [Industries / القطاعات](https://dukkan-demo.afaneh.dev/industries): Dukkan for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
-- [Guides / الأدلة](https://dukkan-demo.afaneh.dev/guides): practical guides, such as starting an online store in Jordan and taking CliQ and cash on delivery.
+- [Industries / القطاعات](https://dukkan-demo.afaneh.dev/industries): Bastah for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
 - [About / من نحن](https://dukkan-demo.afaneh.dev/about) and [Contact / تواصل معنا](https://dukkan-demo.afaneh.dev/contact).
 - Every page above has an English version under /en (for example https://dukkan-demo.afaneh.dev/en/solutions/payments).
 - [Sitemap](https://dukkan-demo.afaneh.dev/sitemap.xml): the website's pages and every live store.

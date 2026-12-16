@@ -1,5 +1,5 @@
 /* The store designer at work on the store design page (components/site/solutionsBLive.tsx DesignerDemo): where each
-   captured frame sits. Every picture is a capture of Dukkan's real designer with the Dukkan Founders theme on, in
+   captured frame sits. Every picture is a capture of Bastah's real designer with the Bastah Founders theme on, in
    public/landing/pages/solutions-b/designer (store/: the store page and the four edits typed into it; panel/: the side
    panel's states and the field being typed) and /landing/themes/mada-designer/designer-<lang>.jpg (the designer around
    it). Sizes are in the captures' own pixels: the store page 1440 x 2600, the designer 1440 x 900. */
@@ -99,7 +99,7 @@ export const DESIGNER_DEMO: Record<"ar" | "en", DesignerDemoData> = {
       W: 1440,
       H: 900,
       store: { x: 20.5, y: 63.75, w: 1034, h: 3870.90625 },
-      toolbar: { x: 786.9375, y: 843.75, w: 273.0625, h: 41.25 },
+      toolbar: { x: 797.953125, y: 843.75, w: 262.046875, h: 41.25 },
     },
     p: {
       panel: { x: 1076, y: 45, w: 319, h: 714.875 },
@@ -265,7 +265,7 @@ export const DESIGNER_DEMO: Record<"ar" | "en", DesignerDemoData> = {
       W: 1440,
       H: 900,
       store: { x: 385.5, y: 63.75, w: 1034, h: 3837.078125 },
-      toolbar: { x: 380.0, y: 843.75, w: 273.0625, h: 41.25 },
+      toolbar: { x: 380.0, y: 843.75, w: 263.96875, h: 41.25 },
     },
     p: {
       panel: { x: 45, y: 45, w: 319, h: 704 },

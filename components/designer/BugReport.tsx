@@ -3,7 +3,7 @@
 /* "Bug or idea?" in the theme designer: a small button in the corner opens a side tab where the merchant first says whether
    something is not working or he has an idea, then writes it and adds pictures: snaps of the screen (as many as he wants, up to
    the ticket's limit) or pictures he uploads. It is sent as a support ticket (components/Support.tsx keeps them), in "Store
-   design", with its kind (bug or idea) and where he was in the designer. Signed in (not in the tour) it goes to Dukkan
+   design", with its kind (bug or idea) and where he was in the designer. Signed in (not in the tour) it goes to Bastah
    (POST /api/tickets, with "where" kept apart from the text) and the number shown is the real ticket number; in the tour
    or signed out it is kept in this browser as before.
    The snap uses the browser's own screen capture (getDisplayMedia): the browser asks once each time, and the tab is hidden
@@ -18,7 +18,7 @@ import { ACCOUNT_LIMITS, cleanTickets, TICKET_MIN, TICKET_PICTURES, type Ticket 
 import { createTicket, sendable } from "../ticketsApi";
 import { pickPicture } from "./image";
 
-/* what a picture may be: signed in, only what Dukkan's server takes (JPEG, PNG, WebP; a moving GIF stays a GIF, which it
+/* what a picture may be: signed in, only what Bastah's server takes (JPEG, PNG, WebP; a moving GIF stays a GIF, which it
    refuses), so the picker never offers a file that would be dropped later */
 const picRule = (server: boolean) => (server ? { ...imageRules.photo, kinds: ["png", "jpeg", "webp"] as FileKind[] } : imageRules.photo);
 import { dropDraft, HeldSendBar, heldWords, keepDraft, takeDraft, useHeldSend } from "../heldSend";
@@ -327,7 +327,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
         <div className={`fixed inset-0 z-[70] flex justify-end ${hidden ? "invisible" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
           <aside role="dialog" aria-modal="true" aria-label={w.title} className="dash flex h-full w-full max-w-[24rem] animate-[fadeIn_0.2s_ease] flex-col border-s border-fg/10 bg-card text-fg shadow-2xl">
             <div className="flex items-center gap-3 border-b border-fg/10 px-5 py-4">
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${kind === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/15 text-amber-700"}`}>{kind === "bug" ? bugIcon : ideaIcon}</span>
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${kind === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-lavender-wash text-primary"}`}>{kind === "bug" ? bugIcon : ideaIcon}</span>
               <h2 className="flex-1 text-base font-extrabold">{w.title}</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label={w.close} title={w.close} className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-soft hover:text-fg">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -336,7 +336,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
 
             {sentId ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-                <span className="grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-600">
+                <span className="grid h-14 w-14 place-items-center rounded-full bg-success-tint text-success">
                   <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
                 </span>
                 <p className="text-sm font-semibold">{w.sent[kind]} <span dir="ltr" className="font-extrabold">{sentId}</span></p>
@@ -360,7 +360,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                             onClick={() => { setKind(k); setError(false); textRef.current?.focus(); }}
                             className={`flex items-start gap-2.5 rounded-xl border p-3 text-start transition ${on ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-fg/15 hover:bg-soft"}`}
                           >
-                            <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${k === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/15 text-amber-700"}`}>{k === "bug" ? bugIcon : ideaIcon}</span>
+                            <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${k === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-lavender-wash text-primary"}`}>{k === "bug" ? bugIcon : ideaIcon}</span>
                             <span className="min-w-0">
                               <span className="block text-sm font-bold">{w.kinds[k]}</span>
                               <span className="block text-[11px] leading-snug text-muted">{w.kindHints[k]}</span>
@@ -373,7 +373,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                   <p className="text-xs leading-relaxed text-muted">{w.intro[kind]}</p>
                   <div>
                     <label htmlFor="bug-what" className="mb-2 block text-sm font-semibold">{w.what[kind]}<span className="ms-1 text-rose-600">*</span></label>
-                    <textarea id="bug-what" ref={textRef} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); }} placeholder={w.whatPh[kind]} rows={5} maxLength={1000} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-fg/15"}`} />
+                    <textarea id="bug-what" ref={textRef} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); }} placeholder={w.whatPh[kind]} rows={5} maxLength={1000} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-control"}`} />
                     {error && <p className="mt-1.5 text-xs text-rose-600">{w.tooShort[kind]}</p>}
                   </div>
                   <div>
@@ -384,7 +384,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                     </p>
                     <p className="mb-3 text-xs text-muted">{w.picsHint[kind]}</p>
                     <div className="grid grid-cols-2 gap-2">
-                      <button type="button" onClick={() => void snap()} disabled={room <= 0 || hidden} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40">
+                      <button type="button" onClick={() => void snap()} disabled={room <= 0 || hidden} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-40">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
                         {hidden ? w.snapping : w.snap}
                       </button>

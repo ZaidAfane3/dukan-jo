@@ -30,7 +30,7 @@ import { usePrefs } from "./Prefs";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10 sm:p-7";
 const field =
-  "h-12 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "h-12 w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const primary = "h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep disabled:cursor-not-allowed disabled:opacity-50";
 const ghost = "h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft";
 const link = "text-sm font-semibold text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline";
@@ -38,7 +38,7 @@ const link = "text-sm font-semibold text-primary underline-offset-4 hover:underl
 const words = {
   en: {
     title: "2-step sign-in",
-    offHint: "Optional, and strongly suggested. After your password, Dukkan also asks for a 6-digit code it sends you, so a stolen password alone can't open your store.",
+    offHint: "Optional, and strongly suggested. After your password, Bastah also asks for a 6-digit code it sends you, so a stolen password alone can't open your store.",
     onHint: "On. Every sign-in asks for your password and a code we email you.",
     onHintPhone: "On. Every sign-in asks for your password and a code we send to your phone on WhatsApp.",
     on: "On",
@@ -72,8 +72,8 @@ const words = {
     nowOff: "2-step sign-in is off.",
     turnOff: "Turn off",
     offTitle: "Turn off 2-step sign-in",
-    wrongCode: "That code isn't right. Use the code in the newest email from Dukkan.",
-    wrongCodePhone: "That code isn't right. Use the code in the newest WhatsApp message from Dukkan.",
+    wrongCode: "That code isn't right. Use the code in the newest email from Bastah.",
+    wrongCodePhone: "That code isn't right. Use the code in the newest WhatsApp message from Bastah.",
     expired: "This code has expired. Send a new code.",
     tooMany: "Too many wrong tries for this code. Send a new code.",
     locked: "Too many wrong tries. For your safety, wait an hour and try again.",
@@ -81,11 +81,11 @@ const words = {
     slow: "Too many tries. Wait a few minutes and try again.",
     sendFailed: "We couldn't send the email just now. Try again in a moment.",
     sendFailedPhone: "We couldn't send the WhatsApp message just now. Try again in a moment.",
-    unavailable: "Dukkan can't send email right now. Try again later.",
+    unavailable: "Bastah can't send email right now. Try again later.",
     unavailablePhone: "Codes by WhatsApp aren't available right now. Choose email, or try again later.",
-    server: "We couldn't reach Dukkan right now. Try again.",
-    lost: "Can't reach your email? Use one of your recovery codes instead of the emailed code, or contact Dukkan support.",
-    lostPhone: "Can't reach your phone? Use one of your recovery codes instead of the code we send you on WhatsApp, or contact Dukkan support.",
+    server: "We couldn't reach Bastah right now. Try again.",
+    lost: "Can't reach your email? Use one of your recovery codes instead of the emailed code, or contact Bastah support.",
+    lostPhone: "Can't reach your phone? Use one of your recovery codes instead of the code we send you on WhatsApp, or contact Bastah support.",
     useRecovery: "Use a recovery code instead",
     useEmail: "Use the code from the email",
     usePhone: "Use the code from the WhatsApp message",
@@ -103,7 +103,7 @@ const words = {
   },
   ar: {
     title: "التحقق بخطوتين",
-    offHint: "اختياري، وننصح به بشدة. بعد كلمة المرور يطلب دكان أيضًا رمزًا من 6 أرقام يرسله إليك، فلا تكفي كلمة مرور مسروقة وحدها لفتح متجرك.",
+    offHint: "اختياري، وننصح به بشدة. بعد كلمة المرور تطلب بسطة أيضًا رمزًا من 6 أرقام ترسله إليك، فلا تكفي كلمة مرور مسروقة وحدها لفتح متجرك.",
     onHint: "مفعّل. يطلب كل تسجيل دخول كلمة المرور ورمزًا نرسله إلى بريدك.",
     onHintPhone: "مفعّل. يطلب كل تسجيل دخول كلمة المرور ورمزًا نرسله إلى جوالك عبر واتساب.",
     on: "مفعّل",
@@ -138,8 +138,8 @@ const words = {
     nowOff: "تم إيقاف التحقق بخطوتين.",
     turnOff: "إيقاف",
     offTitle: "إيقاف التحقق بخطوتين",
-    wrongCode: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة من دكان.",
-    wrongCodePhone: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة واتساب من دكان.",
+    wrongCode: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة من بسطة.",
+    wrongCodePhone: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة واتساب من بسطة.",
     expired: "انتهت صلاحية هذا الرمز. أرسل رمزًا جديدًا.",
     tooMany: "محاولات خاطئة كثيرة لهذا الرمز. أرسل رمزًا جديدًا.",
     locked: "محاولات خاطئة كثيرة. حفاظًا على أمانك، انتظر ساعة ثم حاول مرة أخرى.",
@@ -147,11 +147,11 @@ const words = {
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     sendFailed: "لم نتمكّن من إرسال الرسالة الآن. حاول مرة أخرى بعد قليل.",
     sendFailedPhone: "لم نتمكّن من إرسال رسالة واتساب الآن. حاول مرة أخرى بعد قليل.",
-    unavailable: "لا يستطيع دكان إرسال البريد الآن. حاول لاحقًا.",
+    unavailable: "لا تستطيع بسطة إرسال البريد الآن. حاول لاحقًا.",
     unavailablePhone: "إرسال الرمز عبر واتساب غير متاح الآن. اختر البريد الإلكتروني، أو حاول لاحقًا.",
-    server: "تعذّر الاتصال بدكان الآن. حاول مرة أخرى.",
-    lost: "لا يمكنك الوصول إلى بريدك؟ استخدم أحد رموز الاسترداد بدل الرمز المرسَل، أو تواصل مع دعم دكان.",
-    lostPhone: "لا يمكنك الوصول إلى جوالك؟ استخدم أحد رموز الاسترداد بدل الرمز الذي نرسله إليه عبر واتساب، أو تواصل مع دعم دكان.",
+    server: "تعذّر الاتصال ببسطة الآن. حاول مرة أخرى.",
+    lost: "لا يمكنك الوصول إلى بريدك؟ استخدم أحد رموز الاسترداد بدل الرمز المرسَل، أو تواصل مع دعم بسطة.",
+    lostPhone: "لا يمكنك الوصول إلى جوالك؟ استخدم أحد رموز الاسترداد بدل الرمز الذي نرسله إليه عبر واتساب، أو تواصل مع دعم بسطة.",
     useRecovery: "استخدم رمز استرداد بدلًا منه",
     useEmail: "استخدم الرمز من الرسالة",
     usePhone: "استخدم الرمز من رسالة واتساب",
@@ -495,7 +495,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     <section id="two-step" className={`${card} scroll-mt-24`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold">{w.title}</h2>
-        <span className={`rounded-full px-3 py-1 text-xs font-bold ${state === "on" ? "bg-emerald-500/15 text-emerald-700" : "bg-fg/10"}`}>
+        <span className={`rounded-full px-3 py-1 text-xs font-bold ${state === "on" ? "bg-success-tint text-success" : "bg-fg/10"}`}>
           {state === "on" ? w.on : w.off}
         </span>
       </div>
@@ -537,7 +537,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
           }}
         >
           <p className="text-sm">{w.phoneIntro}</p>
-          <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${error ? "border-rose-600" : "border-fg/15"}`}>
+          <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${error ? "border-rose-600" : "border-control"}`}>
             <span className="flex h-full items-center gap-2 border-e border-fg/15 bg-soft px-3 font-semibold">
               <FlagJO />+962
             </span>

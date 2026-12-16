@@ -5,7 +5,7 @@
    free to use in personal and commercial projects, including products that are sold; not open source, and not to be
    redistributed or sold as a component library, UI kit or template. Keep this note.
 
-   Changes for Dukkan: Arabic and English words, Dukkan's colours instead of chatcn's theme, the frame-loop helpers inlined
+   Changes for Bastah: Arabic and English words, Bastah's colours instead of chatcn's theme, the frame-loop helpers inlined
    (no chatcn-micro), pictures drawn on white (logos with see-through parts), "contain" for logos and charts, a "Change"
    button and drops on a finished picture, and a picture that already arrived (a saved one) shown at once with no scan.
 
@@ -296,7 +296,7 @@ function buildLevel(base: ImageData, { cell, mode }: Level, pal: RGB[]) {
   return out;
 }
 
-/* A colour from one of Dukkan's colour variables ("20 20 20"), as the canvas draws it */
+/* A colour from one of Bastah's colour variables ("20 20 20"), as the canvas draws it */
 function rgbOf(color: string): RGB {
   const c = document.createElement("canvas");
   c.width = c.height = 1;
@@ -638,11 +638,11 @@ export function DitherUpload({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const s = st.current;
-      /* Dukkan's own colours, read again now and then so a change of colours lands */
+      /* Bastah's own colours, read again now and then so a change of colours lands */
       if (now - colorsAt > 1000) {
         colorsAt = now;
         const cs = getComputedStyle(zone);
-        colors = { ink: varColor(cs, "--primary", "orange"), dot: varColor(cs, "--muted", "gray"), track: varColor(cs, "--soft", "gainsboro") };
+        colors = { ink: varColor(cs, "--primary", "rgb(109 51 214)"), dot: varColor(cs, "--muted", "gray"), track: varColor(cs, "--soft", "gainsboro") };
       }
       const { W, H } = box;
       if (!W || !H) return false;
@@ -859,7 +859,7 @@ export function DitherUpload({
             aria-hidden={busy || undefined}
             className={`pointer-events-none absolute inset-0 flex items-center gap-3 px-4 text-start transition-[opacity,filter,transform] duration-300 ${EASE} ${busy ? "scale-[0.96] opacity-0 blur-[4px] duration-200" : ""}`}
           >
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm">{upArrow(20)}</span>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-onink shadow-sm">{upArrow(20)}</span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold text-primary">{over ? w.dropNow : label ?? w.drop}</span>
               {refused ? <span className="block truncate text-xs text-rose-600">{refused}</span> : hint ? <span className="block truncate text-xs text-muted">{hint}</span> : null}
@@ -870,7 +870,7 @@ export function DitherUpload({
             aria-hidden={busy || undefined}
             className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center transition-[opacity,filter,transform] duration-300 ${EASE} ${busy ? "scale-[0.96] opacity-0 blur-[4px] duration-200" : ""}`}
           >
-            <span className="mb-3.5 grid h-12 w-12 place-items-center rounded-xl bg-primary text-white shadow-sm">{upArrow(22)}</span>
+            <span className="mb-3.5 grid h-12 w-12 place-items-center rounded-xl bg-ink text-onink shadow-sm">{upArrow(22)}</span>
             <span className="rounded-md bg-soft/80 px-1.5 text-[15px] font-semibold tracking-tight text-fg">{over ? w.dropNow : label ?? w.drop}</span>
             <span className={`mt-1.5 rounded-md bg-soft/80 px-1.5 text-[13px] ${refused ? "text-rose-600" : "text-muted"}`}>{refused || hintText}</span>
           </div>

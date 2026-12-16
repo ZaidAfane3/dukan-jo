@@ -1,6 +1,6 @@
 import { DashSkeleton } from "@/components/DashSkeleton";
 
-/* Shown while this page opens: same frame, content shaped like the page. */
+/* Shown while the support page opens: the dashboard's frame with this page's own shape (components/DashSkeleton.tsx). */
 export default function Loading() {
-  return <DashSkeleton variant="table" tabs={1} />;
+  return <DashSkeleton variant="support" />;
 }

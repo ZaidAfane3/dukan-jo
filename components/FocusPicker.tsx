@@ -30,7 +30,7 @@ export function FocusPicker({
   /* Called when he tries to change it while it is switched off (the platform tour) */
   onBlocked?: () => void;
   labels: { tall: string; square: string; wide: string; center: string; zoom?: string };
-  /* the product form's look (the mock-up): an orange point that glides, the picture and the three shapes side by side
+  /* the product form's look (the mock-up): a purple point that glides, the picture and the three shapes side by side
      (tall 3:4), no zoom slider, and "Back to the center" left to the form's own header row */
   plain?: boolean;
 }) {
@@ -47,7 +47,7 @@ export function FocusPicker({
       <div className={plain ? "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 max-sm:grid-cols-1" : "grid items-start gap-4"}>
         {/* as big as the picture itself (so a spot on it is a spot on the picture), and never taller than about half the screen */}
         <div
-          className={`relative touch-pan-y justify-self-start overflow-hidden ${plain ? "max-w-[250px] rounded-2xl bg-[#f6f2ec] leading-[0] max-sm:max-w-none" : "w-fit max-w-full rounded-lg ring-1 ring-fg/15 sm:max-w-xs"} ${disabled ? "cursor-not-allowed" : "cursor-crosshair"}`}
+          className={`relative touch-pan-y justify-self-start overflow-hidden ${plain ? "max-w-[250px] rounded-2xl bg-dk-soft leading-[0] max-sm:max-w-none" : "w-fit max-w-full rounded-lg ring-1 ring-fg/15 sm:max-w-xs"} ${disabled ? "cursor-not-allowed" : "cursor-crosshair"}`}
           onPointerDown={(e) => {
             if (disabled) return onBlocked?.();
             if (e.pointerType === "touch") {
@@ -72,7 +72,7 @@ export function FocusPicker({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={image} alt="" draggable={false} className={plain ? "block h-auto w-full select-none" : "block h-auto max-h-[min(55vh,26rem)] w-auto max-w-full select-none"} />
           {plain ? (
-            <span aria-hidden className="pointer-events-none absolute -mt-[11px] h-[22px] w-[22px] rounded-full border-[2.5px] border-white bg-[#e67726] shadow-[0_0_0_4px_#e6772640,0_4px_12px_rgba(0,0,0,.25)] transition-[left,top] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] [margin-left:-11px]" style={{ left: `${value.x}%`, top: `${value.y}%` }} />
+            <span aria-hidden className="pointer-events-none absolute -mt-[11px] h-[22px] w-[22px] rounded-full border-[2.5px] border-white bg-brand shadow-[0_0_0_4px_rgb(var(--lavender)/.25),0_4px_12px_rgba(0,0,0,.25)] transition-[left,top] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] [margin-left:-11px]" style={{ left: `${value.x}%`, top: `${value.y}%` }} />
           ) : (
           <span aria-hidden className="pointer-events-none absolute h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-black/10 shadow-[0_0_0_2px_rgba(0,0,0,0.45)]" style={{ left: `${value.x}%`, top: `${value.y}%` }} />
           )}
@@ -80,11 +80,11 @@ export function FocusPicker({
         <div className={plain ? "flex items-end gap-2.5" : "flex gap-3"}>
           {([[labels.tall, plain ? "3 / 4" : "4 / 5"], [labels.square, "1 / 1"], [labels.wide, "4 / 3"]] as const).map(([name, ratio], i) => (
             <div key={name} className={plain ? `grid justify-items-center gap-[5px] ${i === 2 ? "w-20" : "w-[62px]"}` : "w-16 text-center"}>
-              <span className={plain ? "block w-full overflow-hidden rounded-[10px] border border-[#ebe4da] bg-[#f6f2ec]" : "block overflow-hidden rounded-md ring-1 ring-fg/15"} style={{ aspectRatio: ratio }}>
+              <span className={plain ? "block w-full overflow-hidden rounded-[10px] border border-dk-line bg-dk-soft" : "block overflow-hidden rounded-md ring-1 ring-fg/15"} style={{ aspectRatio: ratio }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={image} alt="" className={`h-full w-full object-cover ${plain ? "transition-[object-position] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)]" : ""}`} style={focusStyle(value)} />
               </span>
-              <span className={plain ? "text-[11px] text-[#6e5f52]" : "mt-1 block text-[11px] font-semibold text-muted"}>{name}</span>
+              <span className={plain ? "text-[11px] text-dk-muted" : "mt-1 block text-[11px] font-semibold text-muted"}>{name}</span>
             </div>
           ))}
         </div>

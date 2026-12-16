@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-/* The language someone uses Dukkan in. The page keeps it in the browser (localStorage "seen-lang") and in a cookie of the
+/* The language someone uses Bastah in. The page keeps it in the browser (localStorage "seen-lang") and in a cookie of the
    same name (components/Prefs.tsx). It is saved on their account (accounts.lang, staff.lang) at every sign-in (the cookie,
    server/auth.ts noteLogin, server/staff.ts) and again each time they switch language while signed in (app/api/prefs/lang),
    so the emails sent while they are away (notices, staff changes) always go out in the language they use now. */

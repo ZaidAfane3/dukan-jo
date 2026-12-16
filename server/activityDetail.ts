@@ -2,7 +2,7 @@
    here, on the server, and only a short list of safe facts goes to the page (Diwan's activity page and a store's page):
    which field changed and its old and new value for plain values (a status, a priority, a role, a price), the names of
    the staff members a ticket was given to (the log keeps their ids), a title, an amount. Nothing else from the details is
-   sent: never a password, a code, a setting's value (only which parts of it changed, and a short plain one like Dukkan Ship's
+   sent: never a password, a code, a setting's value (only which parts of it changed, and a short plain one like Bastah Ship's
    price, which every store shows anyway) or a note's text (the line's reason is already shown on its own).
    A reviewed document is named by its kind and number ("Proof of delivery #002"), never by its file's name. */
 
@@ -23,7 +23,7 @@ export type Detail = {
   status?: string; document?: DocumentFacts;
   /* a staff sign-in: with the emailed code, or the password alone on a remembered browser */
   via?: "email" | "remembered";
-  /* a Dukkan Ship mark: the store's order number (its delivery state is the "shipState" change); an objection to the
+  /* a Bastah Ship mark: the store's order number (its delivery state is the "shipState" change); an objection to the
      commission: its case number */
   order?: string;
 };
@@ -154,7 +154,7 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
       /* a theme whose name did not change is named by its id (its key, as "lamma") */
       return { ...diff(before, after), title: nameOf(after?.name) ?? nameOf(before?.name) ?? (action.startsWith("theme.") ? targetId ?? undefined : undefined) };
     case "settings.change": {
-      /* which parts of the setting changed, by name; only short plain values (Dukkan Ship's price) with both sides. A
+      /* which parts of the setting changed, by name; only short plain values (Bastah Ship's price) with both sides. A
          first save compares with the starting value. */
       const start = targetId && targetId in SETTING_DEFAULTS ? obj(SETTING_DEFAULTS[targetId as SettingKey]) : null;
       const d = diff(before ?? start, after);
@@ -270,7 +270,7 @@ export async function describeActivity(pool: Pool, rows: any[]): Promise<Activit
 }
 
 /** SQL for the log lines about one store (its account id as `param`): the store itself, its tickets, the reports about
-    it, its documents, Dukkan Ship's marks on its orders and its campaigns staff stopped (the campaign id as written,
+    it, its documents, Bastah Ship's marks on its orders and its campaigns staff stopped (the campaign id as written,
     compared as a number: the stop route writes the id from the address as it came). Their details can't be searched (they are sealed), so this
     goes by what each line is about. */
 export const aboutShopSql = (alias: string, param: string) => `(

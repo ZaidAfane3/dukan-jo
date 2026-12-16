@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, defaultConfig, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -17,7 +17,8 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, PICTURE_ACCEPT,
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { countDiscounted, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { categoryOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
 import { DitherPicture } from "../DitherUpload";
@@ -29,8 +30,9 @@ import { Blocked, ColorPicker, Field, input, SecondsPicker, Toggle } from "./con
 /* the reason a setting is greyed out (see Blocked), in his language */
 const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
 import { DeleteAsk } from "./DeleteAsk";
+import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
-import { LinkPicker, LinkTargets, PictureMover, useStorePages } from "./PageLink";
+import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages } from "./PageLink";
 import { emptyForCustomers, sellsOf } from "../storefront/sections";
 import { usePublicSettings } from "../platformPublic";
 import { load as loadInfoPages } from "../InfoPages";
@@ -92,12 +94,12 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
   en: {
     title: "Cart design",
     hint: "How the cart and checkout look when a customer opens them. It uses your colors and fonts.",
-    kinds: { drawer: ["Side panel", "Soft cards, two steps"], editorial: ["Dukkan Founders", "Sharp, small capitals"], luxe: ["Misk", "Full page, summary beside items"], pop: ["Lamma", "Bold lines, hard shadow"] },
+    kinds: { drawer: ["Side panel", "Soft cards, two steps"], editorial: ["Bastah Founders", "Sharp, small capitals"], luxe: ["Misk", "Full page, summary beside items"], pop: ["Lamma", "Bold lines, hard shadow"] },
   },
   ar: {
     title: "تصميم السلة",
     hint: "شكل السلة وإتمام الطلب عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
-    kinds: { drawer: ["لوحة جانبية", "بطاقات ناعمة وخطوتان"], editorial: ["مؤسسو دكان", "حادة وبأحرف صغيرة"], luxe: ["مِسك", "صفحة كاملة، الملخص بجانب المنتجات"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
+    kinds: { drawer: ["لوحة جانبية", "بطاقات ناعمة وخطوتان"], editorial: ["مؤسسو بسطة", "حادة وبأحرف صغيرة"], luxe: ["مِسك", "صفحة كاملة، الملخص بجانب المنتجات"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
   },
 };
 
@@ -106,12 +108,12 @@ const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Re
   en: {
     title: "Product page design",
     hint: "How a product's own page looks when a customer opens it. It uses your colors and fonts.",
-    kinds: { classic: ["Classic", "Soft panels, clean and modern"], editorial: ["Dukkan Founders", "Tall photo, small capitals"], luxe: ["Misk", "Framed photo, centered, airy"], pop: ["Lamma", "Bold lines, hard shadow"] },
+    kinds: { classic: ["Classic", "Soft panels, clean and modern"], editorial: ["Bastah Founders", "Tall photo, small capitals"], luxe: ["Misk", "Framed photo, centered, airy"], pop: ["Lamma", "Bold lines, hard shadow"] },
   },
   ar: {
     title: "تصميم صفحة المنتج",
     hint: "شكل صفحة المنتج عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
-    kinds: { classic: ["كلاسيكي", "لوحات ناعمة، نظيف وعصري"], editorial: ["مؤسسو دكان", "صورة طويلة وخطوط رفيعة"], luxe: ["مِسك", "صورة بإطار، في المنتصف، واسع"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
+    kinds: { classic: ["كلاسيكي", "لوحات ناعمة، نظيف وعصري"], editorial: ["مؤسسو بسطة", "صورة طويلة وخطوط رفيعة"], luxe: ["مِسك", "صورة بإطار، في المنتصف، واسع"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
   },
 };
 
@@ -285,6 +287,7 @@ const popT = {
     colContent: "Edit what this column shows",
     colRename: "Rename this column",
     linkPickTarget: "Choose where this link goes",
+    linkOutside: "The sidebar only opens places inside the store, so this link won't show there. Choose a page of the store, a part of the page or a category.",
     pagesFrom: "Store pages: {p} · Your own links: {o}",
     pagesHint: "To show an info page here (like your return policy), open it in Info pages in your dashboard and turn on \"Show the page link in the store footer\".",
     licensesEmpty: "Nothing shows yet. Add a license number, logo or name under Store licenses.",
@@ -560,6 +563,7 @@ const popT = {
     colContent: "تعديل ما يعرضه هذا العمود",
     colRename: "تغيير اسم هذا العمود",
     linkPickTarget: "اختر إلى أين يذهب هذا الرابط",
+    linkOutside: "القائمة الجانبية تفتح أماكن داخل المتجر فقط، لذلك لن يظهر هذا الرابط فيها. اختر صفحة من المتجر أو جزءًا من الصفحة أو تصنيفًا.",
     pagesFrom: "صفحات المتجر: {p} · روابطك الخاصة: {o}",
     pagesHint: "لإظهار صفحة تعريفية هنا (مثل سياسة الاسترجاع)، افتحها من «الصفحات التعريفية» في لوحة التحكم وفعّل «عرض رابط الصفحة في تذييل الموقع».",
     licensesEmpty: "لا يظهر شيء بعد. أضف رقم الرخصة أو شعارها أو اسمها من «رُخَص المتجر».",
@@ -696,15 +700,15 @@ function missingTexts(cfg: StorefrontConfig, from: Lang): number {
 const lockedBy = (themeId: string | undefined): ThemeInfo | null => (themeId && !ownsLook(themeId) ? findTheme(themeId) : null);
 
 /* The fields that are there because of a theme he bought (its layout's own words, pictures and colors): every Part, color and
-   choice inside gets the theme's yellow mark */
+   choice inside gets the theme's mark */
 const FromTheme = createContext<string | undefined>(undefined);
-/** A gold * beside an option or a field that comes with a theme he bought from the theme store (free themes have none):
-    the same gold as the Theme store button at the top of the designer */
+/** A * beside an option or a field that comes with a theme he bought from the theme store (free themes have none): Purple
+    on light, Dark on a chosen (Lavender) choice. It was the gold of the old Theme store button. */
 function ThemeMark({ lang, theme, on = false }: { lang?: Lang; theme?: string; on?: boolean }) {
   const t = theme && loadThemeState().owned.some((o) => o.id === theme) ? findTheme(theme) : null;
   if (!t) return null;
   const tip = lang ? popT[lang].fromTheme.replace("{t}", t.name[lang]) : undefined;
-  return <span title={tip} aria-label={tip} className={`ms-1 inline-block shrink-0 text-sm font-extrabold leading-none ${on ? "text-[#ffe680]" : "text-[#e6a817]"}`}>*</span>;
+  return <span title={tip} aria-label={tip} className={`ms-1 inline-block shrink-0 text-sm font-extrabold leading-none ${on ? "text-onink" : "text-primary"}`}>*</span>;
 }
 
 /* the theme the page uses (or is built over), from the designer: a theme's own options are offered only while it is used */
@@ -720,7 +724,7 @@ function Seg<T extends string>({ value, options: all, onChange, cols = 2, lang }
     <div>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(cols, Math.max(1, options.length))}, minmax(0, 1fr))` }}>
         {options.map((o) => (
-          <button key={o.key} type="button" onClick={() => onChange(o.key)} aria-pressed={value === o.key} className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${value === o.key ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+          <button key={o.key} type="button" onClick={() => onChange(o.key)} aria-pressed={value === o.key} className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${value === o.key ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
             {o.label}
             <ThemeMark lang={lang} theme={o.theme} on={value === o.key} />
           </button>
@@ -735,14 +739,14 @@ function FillPicker({ lang, value, fallback, onChange, label, list }: { lang: La
   const w = popT[lang];
   const bad = dc[lang].identity.hexBad;
   const grad = isGradient(value);
-  const [a, b] = grad ? [fillColors(value)[0] ?? fallback, fillColors(value)[1] ?? "#fbd9bf"] : [value || fallback, ""];
-  /* switching to a gradient starts it fading into the pale orange tint #fbd9bf (it was mint) */
+  const [a, b] = grad ? [fillColors(value)[0] ?? fallback, fillColors(value)[1] ?? "#dcc6ff"] : [value || fallback, ""];
+  /* switching to a gradient starts it fading into the Lavender tint #dcc6ff (it was the pale orange #fbd9bf, before that mint) */
   /* a moving gradient stays moving when its colors change */
   const flow = isFlowing(value);
   const make = (x: string, y: string) => (flow ? flowingOf(x, y) : gradientOf(x, y));
   return (
     <div className="space-y-3">
-      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#fbd9bf") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
+      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#dcc6ff") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
       {grad ? (
         <>
           {/* how the gradient looks */}
@@ -761,11 +765,11 @@ function FillPicker({ lang, value, fallback, onChange, label, list }: { lang: La
 }
 
 /** The color the texts of the store have now (the theme's text color): shown in a color box that has not been changed yet */
-export const TextColorNow = createContext("#1c1a17");
+export const TextColorNow = createContext("#1f0433");
 /* the store color, for the colors that follow it until he picks one (a perk box's border) */
-export const StoreColorNow = createContext("#e67726");
+export const StoreColorNow = createContext("#ae72ff");
 /** The page's background and the store color the cover falls back to, so a color box can say when its color vanishes there */
-export const PageLookNow = createContext({ bg: "#ffffff", primary: "#e67726", text: "#1c1a17", title: "#1c1a17", accent: "#e67726" });
+export const PageLookNow = createContext({ bg: "#ffffff", primary: "#ae72ff", text: "#1f0433", title: "#1f0433", accent: "#ae72ff" });
 
 /** The color of one text: a swatch that opens the color picker and shows the color it has now.
     `auto` is the color the preview draws when nothing is chosen (white on a banner); without it, the store's text color.
@@ -785,7 +789,7 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
         {/* a chosen color can go back to the automatic one */}
         {value && onReset && <button type="button" onClick={onReset} className="me-1 text-xs font-semibold text-primary hover:underline">{w.colorReset}</button>}
         <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition hover:bg-soft">
-          <input type="color" value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#1c1a17"} onChange={(e) => onChange(e.target.value)} aria-label={label} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
+          <input type="color" value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#1f0433"} onChange={(e) => onChange(e.target.value)} aria-label={label} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
           <span className="min-w-[4.5rem] text-xs font-bold uppercase tabular-nums">{shown}</span>
           {/* nothing chosen yet: the color comes by itself */}
           {!value && <span className="text-[10px] font-semibold text-muted">{w.colorAuto}</span>}
@@ -816,7 +820,7 @@ function CoverSize({ lang, box, tall, full, onChange }: { lang: Lang; box?: Cove
       <div className="mb-1.5 flex items-center justify-between gap-2 text-sm font-semibold">
         <span>{label}</span>
         <span dir="ltr" className="flex items-center gap-1 text-xs text-muted">
-          <input type="number" min={range[0]} max={range[1]} value={value} disabled={off} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= range[0]) set(v); }} aria-label={label} className="h-8 w-20 rounded-lg border border-fg/15 bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
+          <input type="number" min={range[0]} max={range[1]} value={value} disabled={off} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= range[0]) set(v); }} aria-label={label} className="h-8 w-20 rounded-lg border border-control bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
           px
         </span>
       </div>
@@ -829,7 +833,7 @@ function CoverSize({ lang, box, tall, full, onChange }: { lang: Lang; box?: Cove
       {row(pp.sizeW, w, COVER.w, setW, full)}
       <div className="flex items-center gap-2">
         <span className="h-px flex-1 bg-fg/10" />
-        <button type="button" onClick={() => onChange({ ...box, unlinked: linked })} aria-pressed={linked} title={linked ? pp.sizeLinked : pp.sizeUnlinked} aria-label={linked ? pp.sizeLinked : pp.sizeUnlinked} className={`grid h-8 w-8 place-items-center rounded-full border transition ${linked ? "border-primary bg-primary text-white" : "border-fg/15 text-muted hover:text-fg"}`}>
+        <button type="button" onClick={() => onChange({ ...box, unlinked: linked })} aria-pressed={linked} title={linked ? pp.sizeLinked : pp.sizeUnlinked} aria-label={linked ? pp.sizeLinked : pp.sizeUnlinked} className={`grid h-8 w-8 place-items-center rounded-full border transition ${linked ? "border-ink bg-ink text-onink" : "border-fg/15 text-muted hover:text-fg"}`}>
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             {linked ? <><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.5-1.5" /></> : <><path d="M15 7h2a5 5 0 0 1 0 10h-2M9 17H7A5 5 0 0 1 7 7h2" /></>}
           </svg>
@@ -927,7 +931,7 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
       </div>
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
         <button type="button" className={btn} disabled={value <= min} onPointerDown={hold(-1)} onPointerLeave={stop} onClick={key(-1)} onContextMenu={(e) => e.preventDefault()} aria-label={lx.sizeSmaller} title={lx.sizeSmaller}>−</button>
-        <label className="flex h-9 items-center rounded-lg border border-fg/15 px-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+        <label className="flex h-9 items-center rounded-lg border border-control px-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
           <input
             type="number"
             inputMode="numeric"
@@ -975,7 +979,7 @@ function StyleBar({ lang, value, onChange, boldNow }: { lang: Lang; value?: Text
   const w = popT[lang];
   const v = value ?? {};
   const bold = v.bold ?? boldNow;
-  const btn = (on: boolean) => `grid h-9 w-9 place-items-center rounded-lg border text-sm transition ${on ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`;
+  const btn = (on: boolean) => `grid h-9 w-9 place-items-center rounded-lg border text-sm transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`;
   const lines = (a: "left" | "center" | "right") => (
     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
       <path d={a === "left" ? "M4 6h16M4 10h10M4 14h16M4 18h10" : a === "center" ? "M4 6h16M7 10h10M4 14h16M7 18h10" : "M4 6h16M10 10h10M4 14h16M10 18h10"} />
@@ -1272,7 +1276,7 @@ function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact
   const look = onPick ? `flex w-full items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 text-start ${tone}` : `flex ${compact ? "h-10" : "h-11"} w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed ${tone}`;
   const inside = onPick ? (
     <>
-      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-white shadow-sm ${done ? "bg-fg/30" : "bg-primary"}`}>{upIcon}</span>
+      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full shadow-sm ${done ? "bg-fg/30 text-white" : "bg-ink text-onink"}`}>{upIcon}</span>
       <span className="text-sm font-bold">{label}</span>
     </>
   ) : (
@@ -1298,7 +1302,7 @@ function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact
   );
 }
 
-/** One thing of a list. Its frame is thicker than the boxes inside it (teal while open), and it folds: closed, it shows its
+/** One thing of a list. Its frame is thicker than the boxes inside it (purple while open), and it folds: closed, it shows its
     own name (what he wrote as its title, or "New …" while empty) and a small picture of it. Inside, each field has its name
     above it and an example in it (see Field), and the remove button comes last. */
 function ItemCard({ lang, name, empty, icon, force, extra, end, note, onRemove, removeLabel, children }: { lang: Lang; /* under the name row, outside the fold: seen while the card is closed too (what a link is missing) */ note?: React.ReactNode; /* what he wrote as its title (or link text, message...) */ name?: string; /* shown while that is empty: "New perk" */ empty: string; icon?: React.ReactNode; /* opened from outside (just added) */ force?: boolean; /* beside the name, outside the fold (a drag handle, a show/hide switch) */ extra?: React.ReactNode; /* at the other end of the name row, outside the fold (an on/off switch) */ end?: React.ReactNode; onRemove?: () => void; removeLabel?: string; children: React.ReactNode }) {
@@ -1479,7 +1483,8 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
       <SubShell lang={lang} title={t.rows[sub]} spot={subSpot[sub]} tag={sub !== "searchCart"} onBack={() => { setSub(null); setFootAsk(null); }}>
         <PartFocus.Provider value={{ field: focus?.id === "footer" ? focus.field : undefined, n: focus?.n ?? 0 }}>
         {sub === "nameLogo" && <NameLogoForm lang={lang} cfg={cfg} setCfg={setCfg} draft={draft} update={update} />}
-        {sub === "sidebarSettings" && <SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} />}
+        {/* the parts of the page a sidebar link can lead to (as the header's links): without them its picker offers none and a link to one is marked as leading outside */}
+        {sub === "sidebarSettings" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "navigation" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "searchCart" && <SearchCartForm lang={lang} cfg={cfg} setCfg={setCfg} />}
         {sub === "announcement" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
@@ -1568,7 +1573,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
             <p className="mt-1">{lang === "ar" ? "لا يرى عملاؤك فيها إلا رأس الصفحة وتذييلها. أضف أول عنصر لتبدأ، مثل الغلاف الرئيسي أو شبكة المنتجات." : "Your customers see only the header and the footer. Add your first block to start, like a main cover or a product grid."}</p>
           </div>
         )}
-        <button type="button" onClick={() => setPicker(true)} className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition ${cfg.sections.length === 0 ? "bg-primary text-white shadow-sm hover:brightness-110" : "border border-dashed border-primary/60 text-primary hover:bg-primary/5"}`}>
+        <button type="button" onClick={() => setPicker(true)} className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition ${cfg.sections.length === 0 ? "bg-ink text-onink shadow-sm hover:bg-deep" : "border border-dashed border-primary/60 text-primary hover:bg-primary/5"}`}>
           {ic.plus}
           {cfg.sections.length === 0 ? (lang === "ar" ? "أضف أول عنصر" : "Add your first block") : t.actions.add}
         </button>
@@ -1622,26 +1627,26 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
 const searchable = (s: string) =>
   s.toLowerCase().replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
 
-/** A small sketch of how each block looks, in the site's colors: currentColor is the teal, the faint parts follow the text color */
+/** A small sketch of how each block looks, in the site's colors: currentColor is the brand colour, the faint parts follow the text color */
 function BlockSketch({ type }: { type: SectionType }) {
   const soft = "fill-fg/10";
   const mid = "fill-fg/25";
-  const teal = "fill-current";
+  const accent = "fill-current";
   const shapes: Record<SectionType, React.ReactNode> = {
-    hero: <><rect x="4" y="4" width="72" height="40" rx="5" className="fill-current opacity-20" /><rect x="10" y="12" width="30" height="5" rx="2" className={teal} /><rect x="10" y="21" width="24" height="3" rx="1.5" className={mid} /><rect x="10" y="31" width="14" height="6" rx="3" className={teal} /><rect x="50" y="10" width="20" height="28" rx="3" className={mid} /></>,
-    perks: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="22" height="20" rx="3" className={soft} /><circle cx={x + 6} cy="24" r="3.5" className={teal} /><rect x={x + 11} y="21" width="8" height="2.5" rx="1" className={mid} /><rect x={x + 11} y="26" width="6" height="2" rx="1" className={soft} /></g>)}</>,
-    featured: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><path d={`M${x + 16} 11l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z`} className={teal} /><rect x={x} y="33" width="14" height="3" rx="1.5" className={soft} /><rect x={x} y="38" width="9" height="3" rx="1.5" className={teal} /></g>)}</>,
-    discounts: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><rect x={x + 2} y="10" width="9" height="5" rx="2" className="fill-rose-500" /><rect x={x} y="33" width="9" height="3" rx="1.5" className={teal} /><rect x={x + 11} y="33" width="7" height="3" rx="1.5" className={soft} /></g>)}</>,
+    hero: <><rect x="4" y="4" width="72" height="40" rx="5" className="fill-current opacity-20" /><rect x="10" y="12" width="30" height="5" rx="2" className={accent} /><rect x="10" y="21" width="24" height="3" rx="1.5" className={mid} /><rect x="10" y="31" width="14" height="6" rx="3" className={accent} /><rect x="50" y="10" width="20" height="28" rx="3" className={mid} /></>,
+    perks: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="22" height="20" rx="3" className={soft} /><circle cx={x + 6} cy="24" r="3.5" className={accent} /><rect x={x + 11} y="21" width="8" height="2.5" rx="1" className={mid} /><rect x={x + 11} y="26" width="6" height="2" rx="1" className={soft} /></g>)}</>,
+    featured: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><path d={`M${x + 16} 11l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z`} className={accent} /><rect x={x} y="33" width="14" height="3" rx="1.5" className={soft} /><rect x={x} y="38" width="9" height="3" rx="1.5" className={accent} /></g>)}</>,
+    discounts: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><rect x={x + 2} y="10" width="9" height="5" rx="2" className="fill-rose-500" /><rect x={x} y="33" width="9" height="3" rx="1.5" className={accent} /><rect x={x + 11} y="33" width="7" height="3" rx="1.5" className={soft} /></g>)}</>,
     products: <>{[4, 23, 42, 61].flatMap((x) => [6, 27].map((y) => <rect key={`${x}-${y}`} x={x} y={y} width="15" height="16" rx="2.5" className={y === 6 ? mid : soft} />))}</>,
-    text: <><rect x="20" y="8" width="40" height="5" rx="2" className={teal} /><rect x="12" y="19" width="56" height="3" rx="1.5" className={mid} /><rect x="12" y="25" width="56" height="3" rx="1.5" className={mid} /><rect x="18" y="31" width="44" height="3" rx="1.5" className={mid} /><rect x="26" y="37" width="28" height="3" rx="1.5" className={soft} /></>,
-    reviews: <>{[4, 42].map((x) => <g key={x}><rect x={x} y="8" width="34" height="32" rx="4" className={soft} /><path d={`M${x + 5} 15h4v4l-2 3h-2l1.5-3H${x + 5}z`} className={teal} /><rect x={x + 5} y="25" width="24" height="2.5" rx="1" className={mid} /><rect x={x + 5} y="30" width="18" height="2.5" rx="1" className={mid} /></g>)}</>,
-    collection: <><rect x="4" y="6" width="22" height="4" rx="2" className={teal} />{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="20" height="20" rx="3" className={mid} /><circle cx={x + 17} cy="17" r="2" className={teal} /><rect x={x} y="37" width="13" height="3" rx="1.5" className={soft} /></g>)}</>,
-    slides: <><rect x="12" y="6" width="56" height="30" rx="4" className={mid} /><rect x="4" y="12" width="6" height="18" rx="2" className={soft} /><rect x="70" y="12" width="6" height="18" rx="2" className={soft} /><circle cx="34" cy="42" r="2" className={teal} /><circle cx="40" cy="42" r="2" className={soft} /><circle cx="46" cy="42" r="2" className={soft} /></>,
-    tiles: <>{[4, 23, 42, 61].map((x) => <g key={x}><rect x={x} y="8" width="15" height="24" rx="3" className={mid} /><rect x={x + 2} y="26" width="11" height="4" rx="2" className={teal} /></g>)}</>,
-    banners: <><rect x="4" y="8" width="35" height="32" rx="4" className={mid} /><rect x="41" y="8" width="35" height="32" rx="4" className="fill-current opacity-25" /><rect x="8" y="26" width="18" height="3" rx="1.5" className={teal} /><rect x="8" y="32" width="11" height="4" rx="2" className={teal} /><rect x="45" y="26" width="18" height="3" rx="1.5" className={teal} /><rect x="45" y="32" width="11" height="4" rx="2" className={teal} /></>,
-    ribbon: <><rect x="0" y="16" width="80" height="16" className="fill-fg/80" />{[6, 30, 54].map((x) => <rect key={x} x={x} y="22" width="16" height="4" rx="2" className="fill-amber-300" />)}{[25, 49].map((x) => <circle key={x} cx={x} cy="24" r="1.5" className="fill-amber-300 opacity-70" />)}</>,
+    text: <><rect x="20" y="8" width="40" height="5" rx="2" className={accent} /><rect x="12" y="19" width="56" height="3" rx="1.5" className={mid} /><rect x="12" y="25" width="56" height="3" rx="1.5" className={mid} /><rect x="18" y="31" width="44" height="3" rx="1.5" className={mid} /><rect x="26" y="37" width="28" height="3" rx="1.5" className={soft} /></>,
+    reviews: <>{[4, 42].map((x) => <g key={x}><rect x={x} y="8" width="34" height="32" rx="4" className={soft} /><path d={`M${x + 5} 15h4v4l-2 3h-2l1.5-3H${x + 5}z`} className={accent} /><rect x={x + 5} y="25" width="24" height="2.5" rx="1" className={mid} /><rect x={x + 5} y="30" width="18" height="2.5" rx="1" className={mid} /></g>)}</>,
+    collection: <><rect x="4" y="6" width="22" height="4" rx="2" className={accent} />{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="20" height="20" rx="3" className={mid} /><circle cx={x + 17} cy="17" r="2" className={accent} /><rect x={x} y="37" width="13" height="3" rx="1.5" className={soft} /></g>)}</>,
+    slides: <><rect x="12" y="6" width="56" height="30" rx="4" className={mid} /><rect x="4" y="12" width="6" height="18" rx="2" className={soft} /><rect x="70" y="12" width="6" height="18" rx="2" className={soft} /><circle cx="34" cy="42" r="2" className={accent} /><circle cx="40" cy="42" r="2" className={soft} /><circle cx="46" cy="42" r="2" className={soft} /></>,
+    tiles: <>{[4, 23, 42, 61].map((x) => <g key={x}><rect x={x} y="8" width="15" height="24" rx="3" className={mid} /><rect x={x + 2} y="26" width="11" height="4" rx="2" className={accent} /></g>)}</>,
+    banners: <><rect x="4" y="8" width="35" height="32" rx="4" className={mid} /><rect x="41" y="8" width="35" height="32" rx="4" className="fill-current opacity-25" /><rect x="8" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="8" y="32" width="11" height="4" rx="2" className={accent} /><rect x="45" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="45" y="32" width="11" height="4" rx="2" className={accent} /></>,
+    ribbon: <><rect x="0" y="16" width="80" height="16" className="fill-fg/80" />{[6, 30, 54].map((x) => <rect key={x} x={x} y="22" width="16" height="4" rx="2" className="fill-lavender" />)}{[25, 49].map((x) => <circle key={x} cx={x} cy="24" r="1.5" className="fill-lavender opacity-70" />)}</>,
     chips: <>{[[4, 14, "fill-pink-300"], [26, 18, "fill-violet-300"], [48, 12, "fill-amber-300"], [16, 16, "fill-emerald-300"], [38, 20, "fill-sky-300"]].map(([x, w, c], i) => <rect key={i} x={x as number} y={i < 3 ? 12 : 27} width={(w as number) + 6} height="10" rx="5" className={c as string} />)}</>,
-    newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={teal} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={teal} /></>,
+    newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={accent} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={accent} /></>,
   };
   return <svg viewBox="0 0 80 48" className="h-full w-full rtl:-scale-x-100" aria-hidden>{shapes[type]}</svg>;
 }
@@ -1771,10 +1776,10 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       if (split) {
         /* the panel's words: the page's text color where it reads on the panel, else the page text's rule (surfaceInk) */
         const text = legibleOn(pageText, splitPanel);
-        return key === "button" ? (splitLight ? onColor(page.primary) : "#34251a") : key === "eyebrow" && splitLight ? legibleOn(page.accent, splitPanel, text) : text;
+        return key === "button" ? (splitLight ? onColor(page.primary) : "#3c1c54") : key === "eyebrow" && splitLight ? legibleOn(page.accent, splitPanel, text) : text;
       }
-      /* the white cover button's own words: the lighter espresso the store gives them (sections.tsx, Hero) */
-      return key === "button" ? "#34251a" : onBanner;
+      /* the white cover button's own words: the Royal purple the store gives them (sections.tsx, Hero) */
+      return key === "button" ? "#3c1c54" : onBanner;
     };
     /* what each text sits on (as the store draws it), so a chosen color that vanishes there is warned about: the page in the pop
        and orbit layouts, the text panel in the split one, every colored picture of the cover (a photo has its own dark fade) */
@@ -1942,7 +1947,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         <Part lang={lang} label={t.form.count}>
           <div className="flex gap-2">
             {[2, 3, 4, 6, 8].map((n) => (
-              <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, count: n } } as SectionConfig)} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+              <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, count: n } } as SectionConfig)} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
                 {n}
               </button>
             ))}
@@ -1958,7 +1963,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         <Part lang={lang} label={t.form.columns}>
           <div className="flex gap-2">
             {([2, 3, 4] as const).map((n) => (
-              <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, columns: n } })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+              <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, columns: n } })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
                 {n}
               </button>
             ))}
@@ -1998,7 +2003,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               lang={lang}
               name={r.name}
               empty={itemWords[lang].newReview}
-              icon={<span aria-hidden className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-amber-400/15 px-1.5 text-xs font-bold text-amber-600">★{r.stars}</span>}
+              icon={<span aria-hidden className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-lavender-wash px-1.5 text-xs font-bold text-primary">★{r.stars}</span>}
               onRemove={() => onChange({ ...s, settings: { ...s.settings, items: items.filter((_, j) => j !== i) } })}
               removeLabel={t.form.removeReview}
             >
@@ -2152,7 +2157,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               />
             </Field>
             <Field label={popT[lang].perksBg}>
-              <FillPicker lang={lang} value={s.settings.cardBg ?? ""} fallback="#ffffff" onChange={(cardBg) => onChange({ ...s, settings: { ...s.settings, cardBg: cardBg || undefined } })} label={popT[lang].perksBg} list={["#ffffff", "#f6f3ee", "#fbd9bf", "#1b120c", storeColor]} />
+              <FillPicker lang={lang} value={s.settings.cardBg ?? ""} fallback="#ffffff" onChange={(cardBg) => onChange({ ...s, settings: { ...s.settings, cardBg: cardBg || undefined } })} label={popT[lang].perksBg} list={["#ffffff", "#f5f4f6", "#dcc6ff", "#1f0433", storeColor]} />
             </Field>
             <Field label={popT[lang].perksBorder}>
               <Seg value={s.settings.border ?? "thin"} cols={3} onChange={(border) => onChange({ ...s, settings: { ...s.settings, border } })} options={[{ key: "none", label: popT[lang].borderNone }, { key: "thin", label: popT[lang].borderThin }, { key: "thick", label: popT[lang].borderThick }]} />
@@ -2224,7 +2229,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     fetch(url)
       .then((r) => r.blob())
       .then(async (blob) => ((await putMedia(id, blob)) ? blob.size : 0));
-  /* A signed-in store keeps its background on Dukkan's server, so its visitors (and other devices) see it: the file kept
+  /* A signed-in store keeps its background on Bastah's server, so its visitors (and other devices) see it: the file kept
      in this browser (while it was cut) is sent, and the design names it by its address from then on. The copy here
      stays, so Undo can still show it. Signed out or in the tour, it stays in this browser only, as before. If it can't
      be sent now, the next save of the design sends it (components/media.ts picturesOutOf). */
@@ -2453,12 +2458,19 @@ function SampleSwitch({ lang }: { lang: Lang }) {
 /* What the discount color paints, drawn small under its colors: a discount badge, a price after a discount (with the old price
    beside it, which keeps the text color) and the number on the basket. No color of his own: the store color, and the price
    stays in the text color, like the store does. */
+/* Merchant colour choices, owner 16 Dec 2026: fresh sets with none of the old Dukkan orange, espresso browns or
+   mint/teal, Bastah's Lavender in each. The discount colours fill a badge with white or Dark words (onColor): reds and
+   pinks first, then Cobalt, Dark and Lavender. The title colours are words on the light page, so each has 3:1 or more
+   on white (Lavender, the brand, about 3:1): Lavender, Royal, Forest, Cobalt, Crimson, Raspberry, Plum, Dark. */
+const SALE_SWATCHES = ["#e11d48", "#c62839", "#b0265e", "#2f54c8", "#1f0433", "#ae72ff"];
+const TITLE_SWATCHES = ["#ae72ff", "#3c1c54", "#2e7d32", "#2f54c8", "#c62839", "#b0265e", "#7a2e8e", "#1f0433"];
+
 function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: string; store: string; text?: string }) {
-  const fill = color || store || "#e67726";
-  const ink = legibleOn(text || "#1c1a17", "#ffffff");
+  const fill = color || store || "#ae72ff";
+  const ink = legibleOn(text || "#1f0433", "#ffffff");
   const ar = lang === "ar";
   return (
-    <div aria-hidden className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-3 py-2.5 text-[#1c1a17]">
+    <div aria-hidden className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-3 py-2.5 text-fg">
       <span className="text-[11px] font-semibold text-muted">{popT[lang].saleSample}</span>
       <span className="flex items-center gap-3">
         <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold" style={{ background: fill, color: onColor(fill) }} dir="ltr">-20%</span>
@@ -2466,7 +2478,7 @@ function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: stri
           <span className="text-sm font-extrabold" style={{ color: color ? inkOn(color, "#ffffff", ink) : ink }}>{ar ? "١٥ د.أ" : "15 JOD"}</span>
           <s className="text-[13px] font-medium" style={{ color: dimOn(ink, "#ffffff", 70), textDecorationThickness: 1.5 }}>{ar ? "١٩ د.أ" : "19 JOD"}</s>
         </span>
-        <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line text-[#1c1a17]">
+        <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line text-fg">
           {storeIcons.bag}
           <span className="absolute -end-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-extrabold" style={{ background: fill, color: onColor(fill) }}>{ar ? "٢" : "2"}</span>
         </span>
@@ -2513,7 +2525,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
         </Part>
       </Blocked>
       <Part lang={lang} label={popT[lang].saleColor} hint={popT[lang].saleColorHint}>
-        <ColorPicker value={th.saleColor || (th.primary || draft.identity.color)} onChange={(saleColor) => set({ saleColor })} label={popT[lang].saleColor} bad={dc[lang].identity.hexBad} list={["#d9534f", "#e11d48", "#c0392b", "#e08a1e", "#161616", "#e67726"]} />
+        <ColorPicker value={th.saleColor || (th.primary || draft.identity.color)} onChange={(saleColor) => set({ saleColor })} label={popT[lang].saleColor} bad={dc[lang].identity.hexBad} list={SALE_SWATCHES} />
         <DiscountSample lang={lang} color={th.saleColor} store={th.primary || draft.identity.color} text={th.text} />
         {th.saleColor && (
           <button type="button" onClick={() => set({ saleColor: "" })} className="mt-3 text-sm font-semibold text-primary hover:underline">
@@ -2522,11 +2534,11 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
         )}
       </Part>
       <ColorChip lang={lang} label={popT[lang].priceColor} value={draft.config.cards.priceColor || undefined} on={[cardGround(draft.config.cards, draft.config.theme.background), draft.config.theme.background]} onChange={(priceColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor: "" } } }))} />
-      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`) : why(lang, `غير متاح لأن «${popT[lang].cardAdd}» ليس «${popT[lang].addPlus}».`, `Not available because “${popT[lang].cardAdd}” isn't “${popT[lang].addPlus}”.`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#1b120c" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
+      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`) : why(lang, `غير متاح لأن «${popT[lang].cardAdd}» ليس «${popT[lang].addPlus}».`, `Not available because “${popT[lang].cardAdd}” isn't “${popT[lang].addPlus}”.`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#1f0433" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
       <Part lang={lang} label={t.cardImage}>
         <div className="grid grid-cols-3 gap-2">
           {(["portrait", "square", "wide"] as const).map((r) => (
-            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, image: r } } }))} aria-pressed={draft.config.cards.image === r} className={`flex flex-col items-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold transition ${draft.config.cards.image === r ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, image: r } } }))} aria-pressed={draft.config.cards.image === r} className={`flex flex-col items-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold transition ${draft.config.cards.image === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               <span className="border-2 border-current" style={{ width: r === "wide" ? 40 : r === "square" ? 30 : 26, height: r === "wide" ? 30 : r === "square" ? 30 : 34, borderRadius: 6 }} />
               {t.imageKinds[r]}
             </button>
@@ -2537,7 +2549,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       <Part lang={lang} label={t.cardStyle}>
         <div className="grid grid-cols-2 gap-2">
           {(["shadow", "outline", "flat", "pop"] as const).map((r) => (
-            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, style: r } } }))} aria-pressed={draft.config.cards.style === r} className={`rounded-xl border px-3 py-3 text-xs font-semibold transition ${draft.config.cards.style === r ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, style: r } } }))} aria-pressed={draft.config.cards.style === r} className={`rounded-xl border px-3 py-3 text-xs font-semibold transition ${draft.config.cards.style === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {r === "pop" ? popT[lang].stylePop : t.styleKinds[r]}
             </button>
           ))}
@@ -2565,7 +2577,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       </Blocked>
       <div>
       <Part lang={lang} label={t.titles}>
-        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={["#e67726", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#e08a1e", "#7a3ea1", "#161616"]} />
+        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={TITLE_SWATCHES} />
         {th.titleColor && (
           <button type="button" onClick={() => set({ titleColor: "" })} className="mt-3 text-sm font-semibold text-primary hover:underline">
             {t.sameAsText}
@@ -2591,12 +2603,12 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       {/* The page background: a color, or a picture / GIF / video he attaches (the color still shows through its veil) */}
       <div data-attn="background" className={attn === "background" ? "attention" : ""}>
       <Part lang={lang} force={attn === "background"} label={popT[lang].pageBgTitle}>
-        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca", "#d3d6dc"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
+        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f5f4f6", "#f3ecff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
       </Part>
       </div>
       <div data-attn="text" className={attn === "text" ? "attention" : ""}>
       <Part lang={lang} force={attn === "text"} label={t.text}>
-        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1b120c", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} accept={isDarkPageText} refuse={t.textTooLight} />
+        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1f0433", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} accept={isDarkPageText} refuse={t.textTooLight} />
       </Part>
       {/* outside the boxes, so it shows while he changes the background too */}
       <Bad show={!readsOn(th.text, th.background)} text={popT[lang].lowContrastText} />
@@ -2612,7 +2624,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       <Part lang={lang} label={cartT[lang].title} hint={cartT[lang].hint} force={!!cart?.on} onOpen={() => cart?.show(true)} onClose={() => cart?.show(false)}>
         <div className="grid grid-cols-2 gap-2">
           {cartStyles.map((r) => (
-            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cart: { style: r } } }))} aria-pressed={(draft.config.cart?.style ?? "drawer") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.cart?.style ?? "drawer") === r ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cart: { style: r } } }))} aria-pressed={(draft.config.cart?.style ?? "drawer") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.cart?.style ?? "drawer") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {cartT[lang].kinds[r][0]}
               <span className="text-[11px] font-normal text-muted">{cartT[lang].kinds[r][1]}</span>
             </button>
@@ -2624,7 +2636,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       <Part lang={lang} force={attn === "productPage"} label={productPageT[lang].title} hint={productPageT[lang].hint} onOpen={() => product?.(true)} onClose={() => product?.(false)}>
         <div className="grid grid-cols-2 gap-2">
           {productPageStyles.map((r) => (
-            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {productPageT[lang].kinds[r][0]}
               <span className="text-[11px] font-normal text-muted">{productPageT[lang].kinds[r][1]}</span>
             </button>
@@ -2638,7 +2650,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       <Part lang={lang} label={t.corners}>
         <div className="grid grid-cols-3 gap-2">
           {(["none", "md", "xl"] as const).map((r) => (
-            <button key={r} type="button" onClick={() => set({ radius: r })} aria-pressed={th.radius === r} className={`flex flex-col items-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold transition ${th.radius === r ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={r} type="button" onClick={() => set({ radius: r })} aria-pressed={th.radius === r} className={`flex flex-col items-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold transition ${th.radius === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               <span className="h-8 w-12 border-2 border-current" style={{ borderRadius: r === "none" ? 0 : r === "md" ? 8 : 16 }} />
               {t.corner[r]}
             </button>
@@ -2653,7 +2665,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
               const on = draft.config.texture.pattern === k;
               const name = { none: lx.patNone, stars: lx.patStars, dots: lx.patDots, lines: lx.patLines, diamonds: lx.patDiamonds, waves: lx.patWaves }[k];
               return (
-                <button key={k} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, texture: { ...d.config.texture, pattern: k } } }))} aria-pressed={on} className={`rounded-xl border p-2 text-center transition ${on ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+                <button key={k} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, texture: { ...d.config.texture, pattern: k } } }))} aria-pressed={on} className={`rounded-xl border p-2 text-center transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
                   <span aria-hidden className="relative mb-1.5 block h-10 overflow-hidden rounded-lg bg-card ring-1 ring-fg/10">
                     {k !== "none" && <span className="absolute inset-0 opacity-70" style={{ background: "rgb(var(--fg))", WebkitMaskImage: `url("${patterns[k].url}")`, maskImage: `url("${patterns[k].url}")`, WebkitMaskSize: `${patterns[k].w}px ${patterns[k].h}px`, maskSize: `${patterns[k].w}px ${patterns[k].h}px` }} />}
                   </span>
@@ -2792,7 +2804,7 @@ function IconChoice({ lang, value, image, onPick, onImage }: { lang: Lang; value
               type="button"
               onClick={() => onPick(k)}
               aria-pressed={on}
-              className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-[11px] font-semibold transition ${on ? "border-primary bg-primary text-white shadow-sm" : "border-fg/15 text-fg hover:border-primary/60 hover:bg-primary/5"}`}
+              className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-[11px] font-semibold transition ${on ? "border-ink bg-ink text-onink shadow-sm" : "border-fg/15 text-fg hover:border-primary/60 hover:bg-primary/5"}`}
             >
               {storeIcons[k]}
               {t.icons[k]}
@@ -2816,7 +2828,7 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
   const pick = (on: boolean) => `${tile} ${on ? "border-primary bg-primary/10 ring-2 ring-primary/40" : "border-fg/15 hover:bg-soft"}`;
   /* the marks in the store's color, with white or dark on them (whichever reads), as the store shows them: white on a
      light color would barely show */
-  const color = HEXISH.test(draft.identity.color) ? draft.identity.color : "#e67726";
+  const color = HEXISH.test(draft.identity.color) ? draft.identity.color : "#ae72ff";
   return (
     <div className="space-y-3" style={{ ["--sf-primary" as string]: color, ["--sf-on" as string]: onColor(color) }}>
       {/* with his own picture as the logo, the ready-made marks are hidden (removing the picture brings them back) */}
@@ -2908,7 +2920,7 @@ function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChan
                 <li key={p.id}>
                   <label className={`flex items-center gap-3 px-3 py-2.5 text-sm transition ${full ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-fg/[0.04]"}`}>
                     <input type="checkbox" checked={order >= 0} disabled={full} onChange={() => toggle(p.id)} className="peer sr-only" />
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-fg/25 bg-card text-xs font-bold text-transparent transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">{order >= 0 ? order + 1 : ""}</span>
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-control bg-card text-xs font-bold text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">{order >= 0 ? order + 1 : ""}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{p.name}</span>
                       {p.category && <span className="block truncate text-xs text-muted">{p.category}</span>}
@@ -3029,7 +3041,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
               <span
                 aria-hidden
                 className="h-7 w-11 shrink-0 rounded-md ring-1 ring-black/10"
-                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #fbd9bf))` }}
+                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #dcc6ff))` }}
               />
             }
             force={crop?.i === i}
@@ -3154,9 +3166,10 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   );
 }
 
-const draftColor = "#e67726";
-/* espresso second, so "Add color" after the orange slide gives an espresso one (it was the old dark teal) */
-const bgSwatches = ["#e67726", "#1b120c", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+const draftColor = "#ae72ff";
+/* Dark second, so "Add color" after the Lavender slide gives a Dark one (before: orange then espresso, and the old dark teal before that).
+   Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
+const bgSwatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#2e7d32", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
 /* a new color slide takes the first color of the list that no other slide has yet (an empty color is the store color) */
 const nextColor = (list: HeroBg[]) => {
   const used = list.filter((b) => b.kind === "color").map((b) => (b.color || draftColor).toLowerCase());
@@ -3204,7 +3217,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
                   const on = chosen.some((x) => same(x, c));
                   const gone = !(cats ?? []).some((x) => same(x, c));
                   return (
-                    <button key={c} type="button" aria-pressed={on} onClick={() => tick(c)} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${on ? "border-primary bg-primary text-white" : "border-fg/15 hover:bg-soft"} ${gone ? "line-through opacity-70" : ""}`}>
+                    <button key={c} type="button" aria-pressed={on} onClick={() => tick(c)} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${on ? "border-ink bg-ink text-onink" : "border-fg/15 hover:bg-soft"} ${gone ? "line-through opacity-70" : ""}`}>
                       <bdi>{c}</bdi>
                     </button>
                   );
@@ -3321,7 +3334,7 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
                   <li key={p.id} className="flex items-center gap-1 pe-2">
                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 text-sm transition hover:bg-fg/[0.04]">
                       <input type="checkbox" checked={order >= 0} onChange={() => toggle(p.id)} className="peer sr-only" />
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-fg/25 bg-card text-xs font-bold text-transparent transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-control bg-card text-xs font-bold text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">
                         {order >= 0 ? order + 1 : ""}
                       </span>
                       <span className="min-w-0 flex-1">
@@ -3363,7 +3376,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       <Part lang={lang} label={popT[lang].viewAllLeads}>
         <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} />
       </Part>
-      <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f2eee6", color: "#1b120c" } : { background: "", color: "" })} label={popT[lang].bandOn} />
+      <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f5f4f6", color: "#1f0433" } : { background: "", color: "" })} label={popT[lang].bandOn} />
       <Blocked when={!s.settings.background} why={why(lang, `غير متاح لأن «${popT[lang].bandOn}» مُطفأ.`, `Not available because “${popT[lang].bandOn}” is off.`)}>
         <div className="space-y-2">
           <FillPicker lang={lang} label={popT[lang].bandBg} value={s.settings.background ?? ""} fallback="#f2eee6" onChange={(background) => set({ background })} />
@@ -3373,7 +3386,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       <Part lang={lang} label={t.collectionLimit}>
         <div className="flex gap-2">
           {[2, 3, 4, 6, 8, 12].map((n) => (
-            <button key={n} type="button" onClick={() => set({ count: n })} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={n} type="button" onClick={() => set({ count: n })} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {n}
             </button>
           ))}
@@ -3382,7 +3395,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       <Part lang={lang} label={t.columns}>
         <div className="flex gap-2">
           {([2, 3, 4] as const).map((n) => (
-            <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {n}
             </button>
           ))}
@@ -3570,7 +3583,49 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
           <ColorPicker value={draft.identity.color} onChange={(color) => setStore({ color })} label={t.identity.hex} bad={t.identity.hexBad} />
         </Part>
       </div>
+      <StoreEnglishSwitch lang={lang} cfg={cfg} setCfg={setCfg} />
     </>
+  );
+}
+
+/* The words of the store's English switch (components/storeEnglish.ts) */
+const englishT = {
+  ar: {
+    title: "اللغة الإنجليزية",
+    on: "متجرك بالعربية والإنجليزية: يظهر زر اللغة في رأس الصفحة، والنصوص الإنجليزية تكتبها أنت.",
+    off: "متجرك بالعربية فقط، دون زر لتغيير اللغة.",
+    header: "يظهر زر اللغة في رأس الصفحة عند تفعيل «اللغة الإنجليزية» في «هوية المتجر».",
+  },
+  en: {
+    title: "English",
+    on: "Your store is in Arabic and English: a language button shows in the header, and you write the English texts.",
+    off: "Your store is in Arabic only, with no button to change the language.",
+    header: "The language button shows in the header when “English” is on in “Store identity”.",
+  },
+} as const;
+
+/** «اللغة الإنجليزية» / "English": a store is Arabic only until he turns it on (Diwan's store_english switch; off there, it
+    is not shown and the header's own language button switch is, as before). Kept as header.showLanguage, so the language
+    button follows it. Turning it on tells him, for 4 seconds he can't skip, that he writes the English himself. */
+function StoreEnglishSwitch({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+  const feature = usePublicSettings().store_english.on;
+  const [notice, setNotice] = useState(false);
+  if (!feature) return null;
+  const on = cfg.header.showLanguage === true;
+  const w = englishT[lang];
+  return (
+    <div data-attn="english">
+      <Toggle
+        on={on}
+        onChange={(showLanguage) => {
+          setCfg((c) => ({ ...c, header: { ...c.header, showLanguage } }));
+          if (showLanguage) setNotice(true);
+        }}
+        label={w.title}
+      />
+      <p className="mt-1 text-[11px] leading-relaxed text-muted">{on ? w.on : w.off}</p>
+      {notice && <EnglishNotice lang={lang} onClose={() => setNotice(false)} />}
+    </div>
   );
 }
 
@@ -3592,7 +3647,7 @@ function FontGrid({ lang, value, onChange, first, firstFamily, text }: { lang: L
       {choices.map(({ key: k, name, arOnly }) => {
         const on = (value ?? "") === k;
         return (
-          <button key={k || "same"} type="button" onClick={() => onChange(k || undefined)} aria-pressed={on} className={`rounded-xl border px-3 py-2.5 text-start transition ${on ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+          <button key={k || "same"} type="button" onClick={() => onChange(k || undefined)} aria-pressed={on} className={`rounded-xl border px-3 py-2.5 text-start transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
             <span className="block text-base font-bold leading-snug [overflow-wrap:anywhere]" style={{ fontFamily: k === "" && firstFamily ? firstFamily : heroTitleFamily(k) }}>{t.options.fontSample}</span>
             <span className="mt-1 block text-[11px] font-semibold text-muted">{name}</span>
             {/* picked before (in Arabic): English text falls back to the usual font, so say it */}
@@ -3678,6 +3733,7 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const bar = (nav.searchLook ?? (nav.style === "button" && !centered ? "bar" : "icon")) === "bar";
   const words = cfg.texts.search[lang] ?? "";
   const heading = "text-xs font-bold uppercase tracking-wide text-muted";
+  const englishFeature = usePublicSettings().store_english.on;
   return (
     <div className="space-y-5">
       <div className="space-y-3">
@@ -3723,14 +3779,19 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
           <Toggle on={nav.showSaved !== false} onChange={(showSaved) => setNav({ showSaved })} label={w.saved} />
         </Blocked>}
       </div>
-      {/* the visitors' language button (header.showLanguage), in every header look; off unless he turns it on */}
+      {/* the visitors' language button (header.showLanguage), in every header look; off unless he turns it on. With Diwan's
+          store_english switch on it is the store's English switch, in Store identity (StoreEnglishSwitch): only said here */}
       <div className="space-y-3 border-t border-fg/10 pt-4">
         <h3 className={heading}>{w.language}</h3>
+        {englishFeature ? (
+          <p className="text-[11px] leading-relaxed text-muted">{englishT[lang].header}</p>
+        ) : (
         <div>
           <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: { ...c.header, showLanguage } }))} label={w.langBtn} />
           <p className="mt-1 text-[11px] leading-relaxed text-muted">{cfg.header.showLanguage ? w.langOn : w.langOff}</p>
           {cfg.header.showLanguage && <p className="mt-1 text-[11px] leading-relaxed text-muted">{w.langWrite}</p>}
         </div>
+        )}
       </div>
     </div>
   );
@@ -3748,6 +3809,80 @@ const navMissing = {
    header leaves it out too, though the preview still draws the part's dashed place */
 const navEmptyPart = { en: "Hidden from customers: this section is empty.", ar: "مخفي عن العملاء: هذا القسم فارغ." };
 
+/* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026; storefront/MegaMenu.tsx): a header link can open a panel of all the
+   store's categories, or of links he picks. Shown while Diwan's mega_menu switch is on. */
+const megaWords = {
+  en: {
+    type: "Link type", link: "Link", menu: "Dropdown menu", shows: "What it shows", all: "All categories", picked: "Links I pick",
+    pictures: "Category pictures (the first product's picture)", counts: "Number of products", viewAll: "“View all” leads to",
+    viewAllHint: "Nowhere chosen: all the products.", noCats: "Your products have no categories yet. Give your products categories and they show here by themselves.",
+    catsHint: (n: number) => (n === 1 ? "1 category shows, by itself: new ones are added as you add them to products." : `${n} categories show, by themselves: new ones are added as you add them to products.`),
+    childName: "Link name", childTo: "Where it goes", add: "+ Add a link", remove: "Remove this link", empty: "Hidden from customers: the dropdown has nothing in it yet.",
+    gone: "Its category is no longer in the store (renamed or removed): the link shows all the products. Choose another category.",
+  },
+  ar: {
+    type: "نوع الرابط", link: "رابط", menu: "قائمة منسدلة", shows: "ماذا تعرض", all: "كل التصنيفات", picked: "روابط أختارها",
+    pictures: "صور التصنيفات (صورة أول منتج)", counts: "عدد المنتجات", viewAll: "زر «عرض الكل» يؤدي إلى",
+    viewAllHint: "إن لم تختر وجهة: كل المنتجات.", noCats: "لا توجد تصنيفات لمنتجاتك بعد. أضف تصنيفات لمنتجاتك وستظهر هنا تلقائيًا.",
+    catsHint: (n: number) => (n === 1 ? "يظهر تصنيف واحد تلقائيًا، وتُضاف التصنيفات الجديدة حين تضيفها إلى المنتجات." : `تظهر ${n} تصنيفات تلقائيًا، وتُضاف التصنيفات الجديدة حين تضيفها إلى المنتجات.`),
+    childName: "اسم الرابط", childTo: "وجهته", add: "+ إضافة رابط", remove: "حذف هذا الرابط", empty: "مخفي عن العملاء: لا شيء في القائمة المنسدلة بعد.",
+    gone: "لم يعد تصنيفه في المتجر (تغيّر اسمه أو حُذف)، لذلك يعرض الرابط كل المنتجات. اختر تصنيفًا آخر.",
+  },
+};
+
+/** A header link's dropdown: a plain link or a dropdown, and what the dropdown shows */
+function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; onChange: (menu: NavMenu | undefined) => void }) {
+  const w = megaWords[lang];
+  const cats = useStoreCategories(lang);
+  const m = link.menu;
+  const kids = m?.links ?? [];
+  const setKids = (links: NavMenuLink[]) => m && onChange({ ...m, links });
+  return (
+    <div className="space-y-3">
+      <Field label={w.type}>
+        <Seg value={m ? "menu" : "link"} onChange={(v) => onChange(v === "menu" ? { kind: "categories", pictures: true } : undefined)} options={[{ key: "link", label: w.link }, { key: "menu", label: w.menu }]} />
+      </Field>
+      {m && (
+        <>
+          <Field label={w.shows}>
+            <div className="space-y-2.5">
+              <Seg value={m.kind} onChange={(kind) => onChange({ ...m, kind })} options={[{ key: "categories", label: w.all }, { key: "links", label: w.picked }]} />
+              {m.kind === "categories" ? (
+                <>
+                  <p className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed ${cats.length ? "bg-soft text-muted" : "bg-amber-50 text-amber-800"}`}>{cats.length ? w.catsHint(cats.length) : w.noCats}</p>
+                  <Toggle on={m.pictures !== false} onChange={(pictures) => onChange({ ...m, pictures })} label={w.pictures} />
+                  <Toggle on={!!m.counts} onChange={(counts) => onChange({ ...m, counts })} label={w.counts} />
+                </>
+              ) : (
+                <div className="space-y-2.5">
+                  {kids.map((k, j) => (
+                    <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
+                      <div className="flex items-center gap-2">
+                        <input value={k.label[lang] ?? ""} onChange={(e) => setKids(kids.map((x, n) => (n === j ? { ...x, label: { ...x.label, [lang]: e.target.value } } : x)))} placeholder={w.childName} aria-label={w.childName} maxLength={40} className={`${input} h-10 flex-1`} />
+                        <button type="button" onClick={() => setKids(kids.filter((_, n) => n !== j))} aria-label={w.remove} title={w.remove} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-50 hover:text-rose-600">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                        </button>
+                      </div>
+                      <LinkPicker lang={lang} value={k.link} onChange={(to) => setKids(kids.map((x, n) => (n === j ? { ...x, link: to } : x)))} label={w.childTo} />
+                    </div>
+                  ))}
+                  {kids.length < NAV_MENU_LINKS_MAX && (
+                    <button type="button" onClick={() => setKids([...kids, { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, label: { en: "", ar: "" }, link: "" }])} className="text-sm font-semibold text-primary hover:underline">{w.add}</button>
+                  )}
+                </div>
+              )}
+            </div>
+          </Field>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Whether a dropdown has something to show customers (the store's rule: StorefrontTheme navOwn) */
+const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang) =>
+  m.kind === "categories" ? cats.length > 0 : (m.links ?? []).some((x) => (x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim()) && x.link.trim());
+
 function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const lx = dc[lang].luxe;
   /* what the preview's parts hold, to tell a link to a part customers see empty (the same check as the store's header) */
@@ -3756,6 +3891,9 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
   const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells));
+  /* dropdowns and links to categories (Diwan's mega_menu switch) */
+  const megaOn = usePublicSettings().mega_menu.on;
+  const navCats = useStoreCategories(lang);
   /* the header link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<number | null>(null);
   /* a link just added opens by itself, the others stay closed under their names */
@@ -3786,8 +3924,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         <Seg value={cfg.nav.style} onChange={(style) => setCfg((c) => ({ ...c, nav: { ...c.nav, style } }))} cols={3} options={[{ key: "button", label: lx.navButton }, { key: "links", label: lx.navLinks }, { key: "pill", label: popT[lang].navPill }]} />
       </Part>
       {/* a style that would show nothing says why, instead of seeming to do nothing (outside the fold, so it shows while closed) */}
-      {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navSidebarOff}</p>}
-      {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navNoLinks}</p>}
+      {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navSidebarOff}</p>}
+      {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navNoLinks}</p>}
       <Blocked when={cfg.nav.style !== "links" || cfg.identity.align !== "center"} why={cfg.nav.style !== "links" ? why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${lx.navLinks}».`, `Not available because “${lx.navStyle}” isn't “${lx.navLinks}”.`) : why(lang, `غير متاح لأن «${popT[lang].namePlace}» ليس «${popT[lang].placeCenter}».`, `Not available because “${popT[lang].namePlace}” isn't “${popT[lang].placeCenter}”.`)}>
         <Part lang={lang} label={popT[lang].navPlace}>
           <Seg value={cfg.nav.place ?? "below"} onChange={(place) => setCfg((c) => ({ ...c, nav: { ...c.nav, place } }))} options={[{ key: "below", label: popT[lang].navBelow }, { key: "start", label: popT[lang].navStart }]} />
@@ -3796,8 +3934,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${popT[lang].navPill}».`, `Not available because “${lx.navStyle}” isn't “${popT[lang].navPill}”.`)}>
         <div className="space-y-3">
           <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} auto="#ff8fb1" onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
-          {/* the round basket button's color; "Automatic" is Dukkan's orange (the store draws it in StorefrontTheme's pillCart) */}
-          <ColorChip lang={lang} label={popT[lang].navCart} value={cfg.nav.cartColor} auto="#e67726" onChange={(cartColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor: undefined } }))} />
+          {/* the round basket button's color; "Automatic" is Bastah's brand colour (the store draws it in StorefrontTheme's pillCart) */}
+          <ColorChip lang={lang} label={popT[lang].navCart} value={cfg.nav.cartColor} auto="#ae72ff" onChange={(cartColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor: undefined } }))} />
         </div>
       </Blocked>
       <div className="space-y-3.5">
@@ -3814,7 +3952,24 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 force={added === i || aim?.i === i}
                 note={(() => {
                   /* customers only see a link with a name and somewhere to go: the card says so, open or closed */
-                  const noName = !(l.en.trim() || l.ar.trim()), noTo = !l.to?.trim();
+                  const noName = !(l.en.trim() || l.ar.trim()), noTo = !l.menu && !l.to?.trim();
+                  /* a link to a category the store no longer has (renamed or removed): it shows all the products */
+                  const gone = categoryOfLink(l.to);
+                  if (!noName && !l.menu && gone !== null && !matchCategory(gone, navCats))
+                    return (
+                      <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
+                        <span aria-hidden>⚠</span>
+                        {megaWords[lang].gone}
+                      </button>
+                    );
+                  /* a dropdown with nothing in it yet (no categories, or no finished link) */
+                  if (!noName && l.menu && !dropdownFilled(l.menu, navCats, lang))
+                    return (
+                      <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800">
+                        <span aria-hidden>⚠</span>
+                        {megaWords[lang].empty}
+                      </p>
+                    );
                   /* everything set, but it leads to a part customers see empty: nothing to fix on the link itself */
                   if (!noName && !noTo && l.to && emptyPart(l.to.trim()))
                     return (
@@ -3840,9 +3995,11 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   <CharCount value={l[lang] ?? ""} max={20} />
                   <RudeNote lang={lang} text={l[lang]} />
                 </Field>
-                <Part lang={lang} label={lx.navTarget} force={added === i || (aim?.i === i && aim.to)}>
+                {/* a dropdown instead of a plain link (while Diwan's switch is on) */}
+                {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
+                <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? megaWords[lang].viewAllHint : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
-                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={lx.navTarget} />
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
                   </div>
                 </Part>
                 {/* a link can stand out in a color of its own, like a red "Sale" */}
@@ -3871,14 +4028,14 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   const msgColors = (m: Msg, put: (patch: Partial<Msg>) => void) => (
     <>
       <Field label={t.color}>
-        <FillPicker lang={lang} value={m.color} fallback="#e67726" onChange={(color) => put({ color })} label={t.color} />
+        <FillPicker lang={lang} value={m.color} fallback="#ae72ff" onChange={(color) => put({ color })} label={t.color} />
       </Field>
       <div>
         <div className="mb-2 flex items-center justify-between">
           <p className="text-sm font-semibold text-fg/80">{t.textColor}</p>
           {m.textColor && <button type="button" onClick={() => put({ textColor: "" })} className="text-xs font-semibold text-primary hover:underline">{t.auto}</button>}
         </div>
-        <ColorPicker value={m.textColor || onColor(m.color)} onChange={(textColor) => put({ textColor })} label={t.textColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#1b120c", "#ffd166", "#fbd9bf", "#ffb4b4"]} />
+        <ColorPicker value={m.textColor || onColor(m.color)} onChange={(textColor) => put({ textColor })} label={t.textColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#1f0433", "#ffd166", "#dcc6ff", "#ffb4b4"]} />
         <Bad show={!!m.textColor && !readsOn(m.textColor, m.color)} text={popT[lang].lowContrast} />
       </div>
     </>
@@ -4180,13 +4337,13 @@ function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: St
         <Part lang={lang} label={t.luxe.footerBg} preview={colorPreview(f.background)} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.bg }} />}>
           <div className="space-y-3">
             <Seg value={f.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : bgHex })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
-            {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#16120f", "#1c1a17", "#2b2118", "#e67726", "#f4f1ea", "#ffffff"]} /> : autoRow(auto.bg)}
+            {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#f5f4f6", "#16120f", "#ffffff"]} /> : autoRow(auto.bg)}
           </div>
         </Part>
         <Part lang={lang} label={t.luxe.footerText} preview={colorPreview(f.text)} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
           <div className="space-y-3">
             <Seg value={f.text ? "own" : "auto"} onChange={(k) => set({ text: k === "auto" ? "" : hexOr(drawn.text, autoText) })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
-            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#e9e1d3", "#ffffff", "#c9a46a", "#1c1a17", "#34251a"]} /> : autoRow(autoText)}
+            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#ffffff", "#dcc6ff", "#1f0433", "#e9e1d3", "#c9a46a"]} /> : autoRow(autoText)}
           </div>
           <Bad show={!!f.text && drawn.autoText} text={pp.lowContrast} />
         </Part>
@@ -4222,7 +4379,7 @@ function ServiceForm({ lang, draft, update, go }: { lang: Lang; draft: Draft; up
       <p className="text-xs text-muted">{t.sub.service.hint}</p>
       {!hasStoreContact(draft.identity.phone, f.whatsapp) && <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700">{pp.contactNeeded}</p>}
       <Part lang={lang} label={t.footerFields.servicePhone} hint={t.footerFields.servicePhoneHint} field="phone" preview={draft.identity.phone ? `+962 ${draft.identity.phone}` : ""}>
-        <span dir="ltr" className="flex h-11 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+        <span dir="ltr" className="flex h-11 items-center overflow-hidden rounded-xl border border-control bg-card text-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
           <span className="flex h-full items-center border-e border-fg/15 bg-soft/60 px-3 font-semibold">+962</span>
           <input
             data-field="phone"
@@ -4281,7 +4438,7 @@ function CertificateForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefron
       <Part lang={lang} label={t.kind} preview={c.kind === "other" ? c.label || t.other : t[c.kind]}>
         <div className="grid grid-cols-3 gap-2">
           {(["commercial", "license", "other"] as const).map((k) => (
-            <button key={k} type="button" onClick={() => set({ kind: k })} aria-pressed={c.kind === k} className={`rounded-xl border px-2 py-2.5 text-xs font-semibold transition ${c.kind === k ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={k} type="button" onClick={() => set({ kind: k })} aria-pressed={c.kind === k} className={`rounded-xl border px-2 py-2.5 text-xs font-semibold transition ${c.kind === k ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {t[k]}
             </button>
           ))}
@@ -4455,7 +4612,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
       <Part lang={lang} label={t.shapeLabel}>
         <div className="grid grid-cols-2 gap-2">
           {(["wide", "standard"] as const).map((r) => (
-            <button key={r} type="button" onClick={() => set({ ratio: r })} aria-pressed={s.settings.ratio === r} className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${s.settings.ratio === r ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={r} type="button" onClick={() => set({ ratio: r })} aria-pressed={s.settings.ratio === r} className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${s.settings.ratio === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {r === "wide" ? t.shapeWide : t.shapeStandard}
             </button>
           ))}
@@ -4536,7 +4693,7 @@ function OnOff({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =>
   return (
     <label className="relative flex cursor-pointer items-center" title={label}>
       <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} aria-label={label} className="peer sr-only" />
-      <span aria-hidden dir="ltr" className="relative h-5 w-9 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[18px]">
+      <span aria-hidden dir="ltr" className="relative h-5 w-9 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[18px]">
         <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all" />
       </span>
     </label>
@@ -4683,7 +4840,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
         <div className="flex gap-2">
           {/* 6 and 8 suit small circles; on a phone the row keeps 2 to 4 */}
           {([3, 4, 5, 6, 8] as const).map((n) => (
-            <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-primary bg-primary text-white [&_.text-muted]:!text-white/80" : "border-fg/15 hover:bg-soft"}`}>
+            <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
               {n}
             </button>
           ))}
@@ -4829,7 +4986,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
                 <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `غير متاح لأن «${lx.bannerPanel}» هو «${lx.panelNone}».`, `Not available because “${lx.bannerPanel}” is “${lx.panelNone}”.`)}>
                   <div className="space-y-3">
                     <Part lang={lang} label={lx.bannerPanelColor}>
-                      <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#fff5f8", "#ffffff", "#f4efe6", "#12100d", "#16120f", "#e67726", "#b03a5b"]} />
+                      <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f3ecff", "#fff5f8", "#f4efe6", "#1f0433", "#12100d", "#ae72ff", "#b03a5b"]} />
                       {x.panelColor && (
                         <button type="button" onClick={() => edit(i, { panelColor: "" })} className="mt-2 text-sm font-semibold text-primary hover:underline">{lx.bannerPanelAuto}</button>
                       )}
@@ -4889,10 +5046,10 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
       </ol>
       <AddLimited count={items.length} max={12} label={lx.ribbonAdd} words={limitWords[lang].words} onAdd={() => set({ items: [...items, { en: "", ar: "" }] })} />
       <Part lang={lang} label={lx.ribbonBg}>
-        <FillPicker lang={lang} value={s.settings.background} fallback="#16120f" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#16120f", "#1c1a17", "#2b2118", "#e67726", "#ffffff"]} />
+        <FillPicker lang={lang} value={s.settings.background} fallback="#1f0433" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#16120f", "#ffffff"]} />
       </Part>
       <Part lang={lang} label={lx.ribbonText}>
-        <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#c9a46a", "#d9b776", "#e9e1d3", "#ffffff", "#1c1a17"]} />
+        <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#dcc6ff", "#ae72ff", "#ffffff", "#c9a46a", "#1f0433"]} />
       </Part>
     </>
   );
@@ -5033,10 +5190,10 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       {text(st.placeholder, (placeholder) => set({ placeholder }), pp.nPlaceholder)}
       {text(st.thanks, (thanks) => set({ thanks }), pp.nThanks)}
       <Part lang={lang} label={pp.nBg}>
-        <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#e67726", "#1c1a17", "#ffffff"]} />
+        <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
-        <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#e67726", "#c9b6ff", "#ffffff"]} />
+        <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />
       </Part>
       <Part lang={lang} label={pp.nAfter}>
         <Seg value={st.after ?? "message"} onChange={(after) => set({ after })} options={[{ key: "message", label: pp.nAfterMsg }, { key: "link", label: pp.nAfterLink }, { key: "popup", label: pp.nAfterPop }]} cols={1} />
@@ -5052,10 +5209,10 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
             {text(pop.text, (t) => setPop({ text: t }), pp.popText, true, "popup", <SubFontField lang={lang} value={pop.textFont} onChange={(textFont) => setPop({ textFont })} />)}
             {text(pop.button, (button) => setPop({ button }), pp.popButton, false, "popup")}
             <Part lang={lang} label={pp.popBg} field="popup">
-              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#fff6ea", "#fbd9bf", "#ffe36e", "#2b1b47"]} />
+              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#fff6ea", "#dcc6ff", "#ffe36e", "#2b1b47"]} />
             </Part>
             <Part lang={lang} label={pp.popAccent} field="popup">
-              <ColorPicker value={pop.accent} onChange={(accent) => setPop({ accent })} label={pp.popAccent} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#e67726", "#c9b6ff", "#ffffff"]} />
+              <ColorPicker value={pop.accent} onChange={(accent) => setPop({ accent })} label={pp.popAccent} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />
             </Part>
             <Part lang={lang} label={pp.popPic} field="popup">
               <PhotoPicker lang={lang} value={pop.image ?? ""} onChange={(image) => setPop({ image, imagePos: undefined })} max={1000} />
@@ -5066,7 +5223,7 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       })()}
       <SubscribersBox lang={lang} />
       <Part lang={lang} label={pp.nButtonColor}>
-        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#e67726", "#c9b6ff", "#ffffff"]} />
+        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#ae72ff", "#c9b6ff", "#ffffff"]} />
       </Part>
     </>
   );
@@ -5087,7 +5244,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   const names = { categories: pp.dCategories, pages: pp.dPages, links: pp.dLinks, custom: pp.dCustom };
   const storePages = useStorePages(lang);
   const [cats, setCats] = useState<string[]>([]);
-  useEffect(() => setCats(storeCategories(readProducts(), lang)), [lang]);
+  useEffect(() => setCats(storeCategories(readProducts(true), lang)), [lang]);
   /* what each group would list in the store, with the key the store uses for it */
   const groupRows = (kind: (typeof items)[number]["kind"]): { key: string; title: string; on?: boolean }[] => {
     if (kind === "categories") return cats.map((c) => ({ key: c, title: c }));
@@ -5230,16 +5387,27 @@ function UpDown({ lang, i, n, move }: { lang: Lang; i: number; n: number; move: 
    destination picker and the same checks, and a link made in one can be copied into another. */
 
 type OwnLink = Tabs[number];
-type LinkProblem = "target" | "web" | "page" | null;
+type LinkProblem = "target" | "web" | "page" | "outside" | null;
+
+/** A link that stays inside the store: a page of it, a part of the page, or a category (the only kinds the sidebar opens) */
+const insideLink = (raw: string, sections: string[]) => {
+  const l = (raw ?? "").trim();
+  return /^page:\d+$/.test(l) || sections.includes(l) || categoryOfLink(l) !== null;
+};
 
 /** What is wrong with where a link leads, by the rules the store follows when it draws it (see resolveLink in the storefront).
-    `pages`: the published pages of the store (null while they are still being read). `sections`: the parts it can scroll to. */
-export function ownLinkProblem(raw: string, pages: number[] | null, sections: string[]): LinkProblem {
+    `pages`: the published pages of the store (null while they are still being read). `sections`: the parts it can scroll to.
+    `web` false: a list that leads only inside the store (the sidebar): any other link (a web address, an email or a phone
+    from an older or imported design) is "outside", since the store does not show it there (StorefrontTheme). */
+export function ownLinkProblem(raw: string, pages: number[] | null, sections: string[], web = true): LinkProblem {
   const l = (raw ?? "").trim();
   if (!l) return "target";
   const pg = /^page:(\d+)$/.exec(l);
   if (pg) return pages && !pages.includes(Number(pg[1])) ? "page" : null;
   if (sections.includes(l)) return null;
+  /* a category he picked (one the store no longer has is marked by the picker itself) */
+  if (categoryOfLink(l) !== null) return null;
+  if (!web) return "outside";
   if (/^(javascript|data|vbscript|file):/i.test(l)) return "web";
   if (/^(mailto|tel|sms|whatsapp):\S+$/i.test(l)) return null;
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(l)) return null;
@@ -5282,14 +5450,15 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   useEffect(() => setPages(loadInfoPages().filter((p) => p.published).map((p) => p.id)), [links]);
   const edit = (id: string, patch: Partial<OwnLink>) => update((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const move = (from: number, to: number) => update((all) => reorder(all, from, to));
-  const copyable = others.map((g) => ({ ...g, links: g.links.filter((x) => !tabs.some((y) => y.link.trim() === x.link.trim() && (y.label[lang] ?? "").trim() === (x.label[lang] ?? "").trim())) })).filter((g) => g.links.length);
+  /* a list that leads only inside the store (the sidebar) is offered only links that stay inside it */
+  const copyable = others.map((g) => ({ ...g, links: g.links.filter((x) => (web || insideLink(x.link, sections)) && !tabs.some((y) => y.link.trim() === x.link.trim() && (y.label[lang] ?? "").trim() === (x.label[lang] ?? "").trim())) })).filter((g) => g.links.length);
   return (
     <div className="space-y-2">
       <p className="text-sm font-semibold">{title}</p>
       <p className="text-xs leading-relaxed text-muted">{hint}</p>
       <ItemList>
       {tabs.map((x, i) => {
-        const problem = ownLinkProblem(x.link, pages, sections);
+        const problem = ownLinkProblem(x.link, pages, sections, web);
         const noWords = !(x.label?.[lang] ?? "").trim() && !(x.label?.[other] ?? "").trim();
         return (
           <div
@@ -5337,11 +5506,12 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
               {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
+              {problem === "outside" && <p role="alert" className="text-xs font-semibold text-rose-600">{pp.linkOutside}</p>}
               {tabs.length > 1 && <MoveRow lang={lang} first={i === 0} last={i === tabs.length - 1} onMove={(d) => move(i, i + d)} />}
               {asking === x.id && <LinkAsk lang={lang} onYes={() => { update((all) => all.filter((y) => y.id !== x.id)); setAsking(null); }} onNo={() => setAsking(null)} />}
             </ItemCard>
             {/* a problem shows under the card while it is folded (open, it shows by its field) */}
-            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : ol.pageGone}</p>}
+            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : problem === "outside" ? pp.linkOutside : ol.pageGone}</p>}
           </div>
         );
       })}
@@ -5524,7 +5694,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
   );
 }
 
-/* Where the emails left in the newsletter block are: the merchant's list on Dukkan's server (Marketing > Customer
+/* Where the emails left in the newsletter block are: the merchant's list on Bastah's server (Marketing > Customer
    emails), opened in a new tab so the designer stays as it is */
 function SubscribersBox({ lang }: { lang: Lang }) {
   const pp = popT[lang];

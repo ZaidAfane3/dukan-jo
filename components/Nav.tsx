@@ -2,25 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { brandName } from "./content";
 import { onServer } from "./merchantApi";
 import { usePrefs } from "./Prefs";
 import { linkAttrs, withSupport, type MenuIcon, type SiteView } from "./siteContent";
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 import { twinPath } from "./site/sitePages";
-import { DukkanLogoMark, DukkanMark } from "./DukkanMark";
+import { BastahLogo } from "./BastahLogo";
 
-/** Dukkan's logo as the dashboard, the sign-up page and the suspended-store notice show it (the landing page's header
-    and footer draw their own, SiteLogo below) */
+/** Bastah's logo as the sign-in and sign-up pages and the suspended-store notice show it, at the top of a light page: the
+    full logo (components/BastahLogo.tsx, on light; on dark with `light`), a link home. The link is named "Bastah" and the
+    drawing hidden, so it is read once. 56px tall: the logo spec's height for roomy pages (sign-in, splash, emails). */
 export function Logo({ light = false }: { light?: boolean }) {
-  const lang = useSiteLang();
   return (
-    <a href="/" data-nav-item className={`flex items-center gap-2 text-xl font-extrabold tracking-tight ${light ? "text-white" : "text-fg"}`}>
-      <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary text-white">
-        <DukkanMark />
-      </span>
-      {brandName(lang)}
+    <a href="/" data-nav-item aria-label="Bastah" className="flex items-center">
+      <BastahLogo tone={light ? "on-dark" : "on-light"} height={56} hidden />
     </a>
   );
 }
@@ -140,15 +136,14 @@ function useLangLink() {
   return { href, onClick, hrefLang: other, lang: other };
 }
 
-/** The website's logo: the orange «D» on its own (no square) and the name. The touch (components/home.css, .lp .logo):
-    the cut corner settles in and the name slides out from the mark on load; on hover the corner lifts, the «D» grows a
-    little and an orange sheen crosses the name. */
-export function SiteLogo({ navItem = false, label }: { navItem?: boolean; label?: string }) {
+/** The website's logo: the full logo (components/BastahLogo.tsx), on light in the header and on dark in the night footer
+    (`dark`). A link home named by `label` (or "Bastah"); the drawing is hidden so it is read once. No hover effect or
+    animation on the logo (brand kit). */
+export function SiteLogo({ navItem = false, label, dark = false }: { navItem?: boolean; label?: string; dark?: boolean }) {
   const lang = useSiteLang();
   return (
-    <a className="logo" href={lang === "en" ? "/en" : "/"} aria-label={label} {...(navItem ? { "data-nav-item": "" } : {})}>
-      <DukkanLogoMark className="logo__mark" />
-      <span className="logo__name">{brandName(lang)}</span>
+    <a className="logo" href={lang === "en" ? "/en" : "/"} aria-label={label || "Bastah"} {...(navItem ? { "data-nav-item": "" } : {})}>
+      <BastahLogo tone={dark ? "on-dark" : "on-light"} height={46} className="logo__art" hidden />
     </a>
   );
 }

@@ -15,6 +15,10 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      /* Dukkan's purple palette (16 Dec 2026): the values live in app/globals.css :root. Two kinds of brand colour:
+         `ink` is the Lavender FILL (bg-ink text-onink: Dark words on it, hover:bg-deep), `primary` is the purple for
+         TEXT, links, selected borders and focus rings on light (text-primary, border-primary, ring-primary).
+         Lavender and Emerald are never text on a light surface. */
       colors: {
         fg: channel("fg"),
         ink: channel("ink"),
@@ -34,10 +38,28 @@ const config: Config = {
         "brand-mist": channel("brand-mist"),
         "brand-ink": channel("brand-ink"),
         "brand-dark": channel("brand-dark"),
-        /* the merchant dashboard's espresso set (app/globals.css, redesign mock-up 13 Dec 2026) */
+        /* the palette's own names and its supporting shades (globals.css). Neutral is bg-page and Dark is fg; Emerald is
+           success-fill, so Tailwind's own neutral-* and emerald-* scales stay as they are */
+        lavender: channel("lavender"),
+        "lavender-hover": channel("lavender-hover"),
+        "lavender-tint": channel("lavender-tint"),
+        "lavender-wash": channel("lavender-wash"),
+        "lavender-wash-2": channel("lavender-wash-2"),
+        royal: channel("royal"),
+        silver: channel("silver"),
+        /* the spec's "Line": dividers on the Neutral page and the secondary button's border */
+        divider: channel("divider"),
+        /* borders of inputs, checkboxes, radios and switches (3.69:1 on white) */
+        control: channel("control"),
+        /* green: success (Success text, text and icons on light), success-tint (Emerald tint, behind it),
+           success-fill (Emerald, with Dark words on it) */
+        success: channel("success"),
+        "success-tint": channel("emerald-tint"),
+        "success-fill": channel("emerald"),
+        /* the merchant dashboard's set (app/globals.css, redesign mock-up 13 Dec 2026; purple values 16 Dec 2026) */
         "dk-ink": channel("dk-ink"),
         "dk-ink-2": channel("dk-ink-2"),
-        /* the main dark buttons (globals.css --dk-btn-ink): bg-btn-ink, and hover:bg-btn-ink-hover */
+        /* the main dark buttons (globals.css --dk-btn-ink, Dark; Royal on hover): bg-btn-ink text-white, and hover:bg-btn-ink-hover */
         "btn-ink": channel("dk-btn-ink"),
         "btn-ink-hover": channel("dk-btn-ink-hover"),
         "dk-muted": channel("dk-muted"),
@@ -54,6 +76,8 @@ const config: Config = {
         "dk-bad-tint": channel("dk-bad-tint"),
         "dk-warn": channel("dk-warn"),
         "dk-warn-tint": channel("dk-warn-tint"),
+        "dk-info": channel("dk-info"),
+        "dk-info-tint": channel("dk-info-tint"),
         "sf-text": mix("sf-text"),
         "sf-primary": mix("sf-primary"),
       },

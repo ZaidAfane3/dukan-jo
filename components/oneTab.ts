@@ -4,13 +4,13 @@ import { isSitePage, isStoreAddress } from "./safe";
 import { flushSaves, gateSaves } from "./serverSync";
 import { SUSPENDED_PATH } from "./suspended";
 
-/* One Dukkan tab at a time per account, in each browser (like WhatsApp Web). Two tabs editing the same store would each
+/* One Bastah tab at a time per account, in each browser (like WhatsApp Web). Two tabs editing the same store would each
    save their own copy, and the later save would undo the other's changes without a word.
 
    The active tab holds a lease in a cookie ("dukkan-tab-<a short hash of the email>": its id and when it last renewed
    it; the email itself is never in a cookie, which goes with every request), renewed every 2 seconds. A cookie, not localStorage: writing localStorage would wake every other tab's storage listeners every 2
    seconds (some read the whole product list again), and a cookie can still be read at once by a tab opening. A lease not renewed for 5 seconds (the tab closed or crashed) is free, and so is one its tab let go of while
-   leaving the page ("left"): a new tab then takes it without asking. Otherwise the new tab shows "Dukkan is open in
+   leaving the page ("left"): a new tab then takes it without asking. Otherwise the new tab shows "Bastah is open in
    another tab" (OtherTabScreen.tsx), loads nothing, saves nothing (serverSync.ts gate), and waits for "Use here".
 
    "Use here": the new tab asks the active one (BroadcastChannel, or a localStorage message where that is missing). The
@@ -78,7 +78,7 @@ export function subscribeTab(fn: () => void): () => void {
 
 /* what a page keeps before the tab hands over (the designer's unsaved work as its draft) */
 const handOverHooks = new Set<() => void>();
-/** Runs `fn` when this tab hands the account's Dukkan over to another tab, before its saves are sent */
+/** Runs `fn` when this tab hands the account's Bastah over to another tab, before its saves are sent */
 export function onHandOver(fn: () => void): () => void {
   handOverHooks.add(fn);
   return () => void handOverHooks.delete(fn);
@@ -158,7 +158,7 @@ function merchantPage(): boolean {
   return !isSitePage(p) && p !== SUSPENDED_PATH && !p.startsWith("/signup") && !p.startsWith("/demo");
 }
 
-/** Works out (again, after moving to another page) whether this tab may use the account's Dukkan */
+/** Works out (again, after moving to another page) whether this tab may use the account's Bastah */
 export function decideTab() {
   if (typeof window === "undefined") return;
   decided = true;
@@ -306,7 +306,7 @@ async function handOver(to: string) {
 
 /** Gives this tab's place to a tab it is opening itself (the store designer, which opens in a new tab: components/
     openDesigner.ts). The same as a hand-over that tab asked for, without the asking: what waits is sent (at most 3
-    seconds; the outbox keeps the rest), this tab turns into "Dukkan is open in another tab" (its "Use here" brings it
+    seconds; the outbox keeps the rest), this tab turns into "Bastah is open in another tab" (its "Use here" brings it
     back), and the lease is marked let go, so the new tab takes it at once instead of showing that screen itself. The two
     tabs never save at the same time, which is the whole point of the one-tab rule. Nothing happens when this tab doesn't
     hold the lease (the tour, a page outside the rule). */

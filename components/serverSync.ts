@@ -101,6 +101,23 @@ export async function pullOnlineKeys(): Promise<void> {
    saves its older list over it. */
 const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage", { key: k }));
 
+/* The keys an open page can take from the server while it stays open: the products and coupons (every page showing
+   them reads them again on showAgain, as after pullOnlineKeys) and the two numbers read only when one is given (the
+   highest product id, components/productIds.ts; the last order number, components/orderNumbers.ts). An Instagram
+   import changes only these on the server (server/instagram.ts: the products and the highest product id). */
+const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, "seen-product-last-id", ORDER_NUMBER_KEY]);
+
+/** Takes the server's copy of the keys in `changed` (null: the server has none) into this browser while the page stays
+    open, nothing sent back, and the pages showing them read them again: only when each of them is one an open page takes
+    live (LIVE_KEYS). False otherwise: the page has to load again to show the rest (accounts.ts syncOnOpen). A key the
+    page changed meanwhile (no longer `was`) keeps that change, which goes with its own save, as in pullOnlineKeys. */
+export function takeLive(changed: Record<string, string | null>, was: Record<string, string | null | undefined>): boolean {
+  const keys = Object.keys(changed);
+  if (!keys.every((k) => LIVE_KEYS.has(k))) return false;
+  for (const k of keys) if (restoreAccountValue(k, changed[k], was[k] ?? null) && ONLINE_KEYS.includes(k)) showAgain(k);
+  return true;
+}
+
 /* Another tab of this browser changed them (its event names the key as stored, with the account in front): the pages
    here read them again too */
 let relaying = false;
@@ -302,7 +319,7 @@ export function lostSession() {
   if (onLost) onLost();
   else void bounceIfSuspended();
 }
-/* Whether this tab may save the account's data: only its one active Dukkan tab may (oneTab.ts). Another one sends
+/* Whether this tab may save the account's data: only its one active Bastah tab may (oneTab.ts). Another one sends
    nothing and keeps nothing waiting. */
 let gate: () => boolean = () => true;
 export const gateSaves = (fn: () => boolean) => {
@@ -424,7 +441,7 @@ export const lastNotReady = () => notReadyReason;
     change itself before saving anything (the designer, My themes). SaveNotice.tsx says so, with a way to buy it. */
 export const THEME_NOT_BOUGHT = "dukkan-theme-not-bought";
 
-/* his themes with none in use (Dukkan's default), for a refused save of them when the server had none yet */
+/* his themes with none in use (Bastah's default), for a refused save of them when the server had none yet */
 function themesWithoutActive(v: string): string | null {
   try {
     const s = JSON.parse(v) as unknown;
@@ -970,7 +987,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
     takeBackRefused(r.refused, sent, true);
     return "stop";
   }
-  /* signed out (here, in another tab, or because Dukkan suspended the store): the tab stops saving and leaves; the
+  /* signed out (here, in another tab, or because Bastah suspended the store): the tab stops saving and leaves; the
      change is not dropped, it stays in the outbox for the same account's next sign-in */
   if (r.status === 401) {
     lostSession();
@@ -983,7 +1000,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
     lostSession();
     return "retry";
   }
-  /* refused by Dukkan (a request not from its own pages, a taken store link, a suspended store) or for its size or form: sending it again
+  /* refused by Bastah (a request not from its own pages, a taken store link, a suspended store) or for its size or form: sending it again
      would not help, so the page says it was not kept (SaveNotice.tsx) */
   if (r.status === 403 || r.status === 409 || r.status === 423 || r.status === 400 || r.status === 413) {
     refused(r.status === 413 ? "too-big" : r.status === 400 ? "invalid" : r.result);

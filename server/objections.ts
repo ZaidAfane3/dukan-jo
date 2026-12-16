@@ -8,7 +8,7 @@ import { heldOf, ledger, ordersOf, paidOf, storeCommission, type Q } from "./com
 import { db } from "./db";
 import { readSettings } from "./settings";
 
-/* A merchant's objection to Dukkan's commission («اعترض على العمولة» on his Wallet; the spec: docs/commission-objection-spec.md).
+/* A merchant's objection to Bastah's commission («اعترض على العمولة» on his Wallet; the spec: docs/commission-objection-spec.md).
    Before he objects, his Wallet prints everything the commission was counted from (the audit tape: each delivered order's
    math) and his numbers; then he flags the orders he disputes, with a reason each, and raises it. Diwan answers it per
    order: waive, correct the amount, or keep it. The ledger (server/commission.ts) sets the disputed orders aside while it
@@ -108,7 +108,7 @@ export async function caseOf(accountId: string | number, c?: Q): Promise<Objecti
     count: lines.length,
     answer: r.status === "open" ? "" : String(r.answer ?? ""),
     note: String(r.note ?? ""),
-    /* the proof's name only (the file itself is for Dukkan's team) */
+    /* the proof's name only (the file itself is for Bastah's team) */
     file: String(r.file_name ?? ""),
     lines,
   };

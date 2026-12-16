@@ -51,7 +51,7 @@ type Note = "" | "applied" | "appliedDraft" | "failed" | "saved" | "full" | "lim
 type Kind = "default" | "bought" | "copy" | "saved" | "dup";
 
 /* What can be done with each kind of theme:
-   - Dukkan's two free designs (the default one and «مؤسسو دكان»): always first, use them or customize them (never deleted);
+   - Bastah's two free designs (the default one and «مؤسسو بسطة»): always first, use them or customize them (never deleted);
    - a bought theme: use it, customize it (never deleted);
    - a customized copy of a bought theme: use it, customize it, reset it to the original (never deleted);
    - a design he saved from his own store: use it, customize it, delete it;
@@ -65,7 +65,7 @@ export function MyThemes() {
   const reduced = useReducedMotion() ?? false;
   /* the themes he bought keep their names and looks from the theme store's list (a theme made in Diwan comes from it) */
   useCatalog();
-  /* the free designs are the default themes Dukkan's staff pick in Diwan */
+  /* the free designs are the default themes Bastah's staff pick in Diwan */
   usePublicSettings();
   const [state, setState] = useState<ThemeState | null>(null);
   const [asking, setAsking] = useState<{ id: string; kind: "use" | "reset" | "delete" } | null>(null);
@@ -145,13 +145,13 @@ export function MyThemes() {
   };
 
   /* The store designer opens in a new tab, so My themes stays where he was (the mock-up's TA.openDesigner); this tab
-     steps aside first so the new one is not met by "Dukkan is open in another tab" (openDesigner.ts). A browser that
+     steps aside first so the new one is not met by "Bastah is open in another tab" (openDesigner.ts). A browser that
      blocks the new tab gets the designer in this one instead. */
   /* PARITY: use <Toast> (build-shared-2026-12-13): the mock-up also shows «فُتح مصمّم المتجر في تبويب جديد» here */
   const openDesigner = () => {
     if (!openDesignerTab()) router.push(DESIGNER_PATH);
   };
-  /* marks a theme card for a moment (an orange glow) and brings it into view */
+  /* marks a theme card for a moment (a Lavender glow) and brings it into view */
   const glow = (id: string) => {
     setFresh(id);
     window.setTimeout(() => document.getElementById(`theme-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
@@ -286,7 +286,7 @@ export function MyThemes() {
         )}
 
         {note && (
-          <motion.div key={note} {...(reduced ? {} : fadeUp())} role="status" className={`mb-[18px] flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-semibold leading-normal ${good ? "bg-[#e3f2ea] text-[#1f7a4d]" : "bg-[#fbe6e4] text-[#c0362c]"}`}>
+          <motion.div key={note} {...(reduced ? {} : fadeUp())} role="status" className={`mb-[18px] flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-semibold leading-normal ${good ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}>
             <span>{noteText[note]}</span>
             {/* the designer opens in a new tab, so My themes stays on screen */}
             {(note === "applied" || note === "appliedDraft") && (
@@ -314,7 +314,7 @@ export function MyThemes() {
                 const n = g === "all" ? all.length : count(g);
                 return (
                   /* changing the filter closes any open use, reset or delete question */
-                  <button key={g} type="button" role="tab" aria-selected={show === g} onClick={() => { setShow(g); setAsking(null); }} className={`inline-flex h-9 items-center rounded-full border px-4 text-[13px] font-semibold transition duration-300 ${show === g ? "border-ink bg-ink text-onink" : `${line} bg-card text-[#34251a] hover:bg-soft`}`}>
+                  <button key={g} type="button" role="tab" aria-selected={show === g} onClick={() => { setShow(g); setAsking(null); }} className={`inline-flex h-9 items-center rounded-full border px-4 text-[13px] font-semibold transition duration-300 ${show === g ? "border-ink bg-ink text-onink" : `${line} bg-card text-dk-ink-2 hover:bg-soft`}`}>
                     {w.filters[g]}<span className="ms-[7px] text-[11px] opacity-65">{n}</span>
                   </button>
                 );
@@ -327,9 +327,9 @@ export function MyThemes() {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] items-stretch gap-[18px]">
           {/* until the themes are read: cards shaped like the ones to come, not an empty grid */}
           {!state && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[22rem] w-full rounded-[28px]" />)}
-          {state && !shown.length && <p className="col-span-full rounded-[28px] border border-dashed border-[#ebe4da] px-5 py-[38px] text-center text-muted">{w.filters[show]} · 0</p>}
+          {state && !shown.length && <p className="col-span-full rounded-[28px] border border-dashed border-dk-line px-5 py-[38px] text-center text-muted">{w.filters[show]} · 0</p>}
           {shown.map(({ at, theme: t, kind }, i) => {
-            /* Dukkan's default design is the one in use until he picks another theme (or when the one he picked is gone) */
+            /* Bastah's default design is the one in use until he picks another theme (or when the one he picked is gone) */
             const active = state?.active === t.id || (t.id === DEFAULT_THEME_ID && !all.some((x) => x.theme.id === state?.active));
             const ask = asking?.id === t.id ? asking.kind : null;
             const base = t.from ? findTheme(t.from) : null;
@@ -342,18 +342,20 @@ export function MyThemes() {
                 key={t.id}
                 id={`theme-${t.id}`}
                 /* the cards fade up one after another when the page opens, 0.05s apart; a new copy or saved design pulses
-                   with an orange glow */
+                   with a Lavender (brand) glow */
                 initial={reduced ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: isFresh ? 0 : Math.min(i, 6) * 0.05, ease: EASE }}
-                className={`relative flex scroll-mt-[90px] flex-col rounded-[28px] border bg-card p-3 transition-[border-color,box-shadow] duration-[400ms] hover:shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)] ${isFresh ? "border-brand" : active ? "border-[color-mix(in_srgb,rgb(var(--brand))_60%,#ebe4da)] shadow-[0_0_0_1px_rgba(230,119,38,.35)]" : line}`}
+                className={`relative flex scroll-mt-[90px] flex-col rounded-[28px] border bg-card p-3 transition-[border-color,box-shadow] duration-[400ms] hover:shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)] ${isFresh ? "border-brand" : active ? "border-[color-mix(in_srgb,rgb(var(--brand))_60%,rgb(var(--dk-line)))] shadow-[0_0_0_1px_rgb(var(--brand)/.35)]" : line}`}
               >
                 {isFresh && !reduced && (
                   <motion.span
                     aria-hidden
                     className="pointer-events-none absolute inset-0 rounded-[inherit]"
-                    initial={{ boxShadow: "0 0 0 0 rgba(230,119,38,.45)" }}
-                    animate={{ boxShadow: "0 0 0 16px rgba(230,119,38,0)" }}
+                    /* Lavender (globals.css --lavender) written out: framer-motion can only fade a shadow whose colour it
+                       can read, not a var() */
+                    initial={{ boxShadow: "0 0 0 0 rgba(174,114,255,.45)" }}
+                    animate={{ boxShadow: "0 0 0 16px rgba(174,114,255,0)" }}
                     transition={{ duration: 2.4, delay: 0.4, ease: "easeOut" }}
                   />
                 )}
@@ -386,7 +388,7 @@ export function MyThemes() {
                       </p>
 
                       {ask ? (
-                        <motion.div {...(reduced ? {} : fadeUp(0, 0.4))} role="alertdialog" className={`mt-4 rounded-[18px] p-4 text-[13px] leading-[1.65] ${ask === "use" ? "bg-[#fdebdc]" : "bg-[#fbe6e4]"}`}>
+                        <motion.div {...(reduced ? {} : fadeUp(0, 0.4))} role="alertdialog" className={`mt-4 rounded-[18px] p-4 text-[13px] leading-[1.65] ${ask === "use" ? "bg-dk-tint" : "bg-[#fbe6e4]"}`}>
                           <p>{ask === "use" ? w.applyAsk : ask === "reset" ? w.resetAsk : active ? w.deleteActiveAsk(defaultName) : kind === "dup" ? w.deleteCopyAsk : w.deleteAsk}</p>
                           {ask === "use" && (
                             <>
@@ -407,7 +409,7 @@ export function MyThemes() {
                               onClick={() => {
                                 if (ask === "use") use(t);
                                 else if (ask === "reset") done(undoable(() => resetCopy(t.id, lang), "reset", (l) => t.name[l]) === "ok" ? "reset" : "failed");
-                                /* the one in use: the store switches to Dukkan's default design for real (themes.ts deleteSavedTheme) */
+                                /* the one in use: the store switches to Bastah's default design for real (themes.ts deleteSavedTheme) */
                                 else if (undoable(() => deleteSavedTheme(t.id, lang), "deleted", (l) => t.name[l]) !== "ok") done("failed");
                                 else done(active ? "switched" : "");
                               }}

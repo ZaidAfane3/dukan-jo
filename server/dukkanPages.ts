@@ -3,7 +3,7 @@ import { PAGE_LIMITS, PAGE_SLUG } from "@/components/dukkanPageRules";
 import type { Audience } from "./announce";
 import { cleanAudience } from "./audience";
 
-/* Dukkan's pages for merchants (table dukkan_pages; the rules are in components/dukkanPages.tsx) */
+/* Bastah's pages for merchants (table dukkan_pages; the rules are in components/dukkanPages.tsx) */
 
 export type PageInput = {
   slug: string;

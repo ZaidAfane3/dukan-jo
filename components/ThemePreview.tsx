@@ -47,7 +47,7 @@ export function ThemePreview({
   const { lang } = usePrefs();
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(380);
-  /* The address of the merchant's own store: his store link (every store lives at Dukkan's address) */
+  /* The address of the merchant's own store: his store link (every store lives at Bastah's address) */
   const [address, setAddress] = useState("");
   useEffect(() => {
     setAddress(storeAddress(sample ? theme.id : loadSetup()?.slug || "your-store"));
@@ -185,7 +185,7 @@ export function ThemePreview({
     if (theme.shot) return null;
     /* A design the merchant saved is shown on his own store (his logo and his products) */
     if (theme.look && !sample) return composeDesign(loadConfig(), theme.look);
-    /* Dukkan's default design is shown on his own store too, so he sees what going back to it looks like */
+    /* Bastah's default design is shown on his own store too, so he sees what going back to it looks like */
     if (theme.id === DEFAULT_THEME_ID && !sample) return composeDesign(loadConfig(), lookOf(theme.build(lang, { samples: false })));
     const c = theme.build(lang, { samples: true });
     c.identity.logo = { kind: "image", sample: "star", image: "/demo/perfume/logo.png" };
@@ -198,11 +198,11 @@ export function ThemePreview({
   /* The frame around the window takes the theme's own colors (its background, with a touch of its accent), so each theme feels like itself */
   const backdrop = config
     ? (() => {
-        const bg = config.theme.background || "#f7f2ea";
-        const tint = config.theme.accent || config.theme.primary || config.theme.text || "#c9b48e";
+        const bg = config.theme.background || "rgb(var(--neutral))";
+        const tint = config.theme.accent || config.theme.primary || config.theme.text || "rgb(var(--lavender-tint))";
         return `linear-gradient(135deg, color-mix(in srgb, ${tint} 28%, ${bg}), ${bg} 55%, color-mix(in srgb, ${tint} 40%, ${bg}))`;
       })()
-    : "linear-gradient(135deg, #efe6d6, #f7f2ea 55%, #e6d9c2)";
+    : "linear-gradient(135deg, rgb(var(--silver)), rgb(var(--neutral)) 55%, rgb(var(--divider)))";
 
   /* The still picture's slide on hover goes 38% of the way down the page (the mock-up moves its screenshot from the top
      to 38%), so it needs the page's height against the box's: measured, and again when either changes size */
@@ -249,7 +249,7 @@ export function ThemePreview({
       <div
         ref={box}
         {...open}
-        className={`group/pic relative isolate overflow-hidden rounded-[18px] bg-[#f6f2ec] outline-none [contain:inline-size] focus-visible:shadow-[0_0_0_3px_rgba(230,119,38,.45)] ${onOpen ? "cursor-zoom-in" : ""} ${className}`}
+        className={`group/pic relative isolate overflow-hidden rounded-[18px] bg-dk-soft outline-none [contain:inline-size] focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.45)] ${onOpen ? "cursor-zoom-in" : ""} ${className}`}
         style={{ height }}
       >
         <div
@@ -260,9 +260,9 @@ export function ThemePreview({
           {drawn}
         </div>
         {/* a hair-thin line inside the corners, so a white page still has an edge */}
-        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgba(27,18,12,.07)]" />
+        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(var(--dark)/.07)]" />
         {onOpen && label && (
-          <span aria-hidden className="pointer-events-none absolute bottom-3 start-3 z-[2] inline-flex translate-y-1.5 items-center gap-1.5 rounded-full bg-[rgba(27,18,12,.78)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur-[6px] transition duration-300 group-hover/pic:translate-y-0 group-hover/pic:opacity-100 group-focus-visible/pic:translate-y-0 group-focus-visible/pic:opacity-100">
+          <span aria-hidden className="pointer-events-none absolute bottom-3 start-3 z-[2] inline-flex translate-y-1.5 items-center gap-1.5 rounded-full bg-dk-ink/[.78] px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur-[6px] transition duration-300 group-hover/pic:translate-y-0 group-hover/pic:opacity-100 group-focus-visible/pic:translate-y-0 group-focus-visible/pic:opacity-100">
             <Glyph name="eye" size={16} />
             {label}
           </span>
@@ -273,10 +273,10 @@ export function ThemePreview({
 
   return (
     <div className="rounded-2xl p-3 sm:p-5" style={{ background: backdrop }} onClickCapture={onClickCapture}>
-      <div className="overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-25px_rgba(28,26,23,0.55)] ring-1 ring-black/10">
+      <div className="overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-25px_rgb(var(--dark)/0.55)] ring-1 ring-black/10">
         {/* The browser's bar with the store's address */}
-        <div dir="ltr" className="flex items-center border-b border-black/10 bg-[#f6f2ea] px-3 py-2">
-          <span className="mx-auto flex h-6 w-4/5 min-w-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-white px-2 text-[11px] text-[#7a6f62] ring-1 ring-black/5">
+        <div dir="ltr" className="flex items-center border-b border-black/10 bg-dk-soft px-3 py-2">
+          <span className="mx-auto flex h-6 w-4/5 min-w-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-white px-2 text-[11px] text-dk-muted ring-1 ring-black/5">
             <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
             {/* a long address ends in "…" instead of being cut on both sides (with the lock) in a narrow card */}
             <span className="min-w-0 truncate">{address}</span>

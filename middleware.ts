@@ -116,7 +116,7 @@ function unreadable(pathname: string): boolean {
 
 /* The page for such an address: no React page can be given for it (Next can't read the address to route it), so it is
    a small page of its own, drawn like the site's "page not found" (components/StoreNotice.tsx MissingPage) with the same
-   colours, always light (Dukkan has no dark mode), in Arabic then English (the visitor's language isn't known here). Nothing
+   colours (Bastah's purple tokens of app/globals.css written out, as this page can't read CSS variables), always light (Bastah has no dark mode), in Arabic then English (the visitor's language isn't known here). Nothing
    from the address is written into it. */
 const BAD_LINK_PAGE = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -124,9 +124,9 @@ const BAD_LINK_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>رابط غير صالح · دكان — Link not valid · Dukkan</title>
+<title>رابط غير صالح · بسطة — Link not valid · Bastah</title>
 <style>
-  :root { color-scheme: light; --page: #f8f5ef; --fg: #141414; --muted: #606064; --primary: #b85c17; --on-primary: #fff; --line: rgba(20, 20, 20, 0.12); }
+  :root { color-scheme: light; --page: #f5f4f6; --fg: #1f0433; --muted: #6a5c78; --primary: #6d33d6; --fill: #ae72ff; --fill-hover: #9f5ff5; --on-fill: #1f0433; --line: #d9d2df; }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 64px 20px; background: var(--page); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
   main { width: 100%; max-width: 36rem; }
@@ -135,8 +135,8 @@ const BAD_LINK_PAGE = `<!doctype html>
   section + section { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--line); }
   h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.01em; opacity: 0.85; }
   p { margin: 16px 0 0; line-height: 1.6; color: var(--muted); }
-  a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 24px; padding: 0 24px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 14px; font-weight: 700; text-decoration: none; }
-  a:hover { opacity: 0.9; }
+  a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 24px; padding: 0 24px; border-radius: 999px; background: var(--fill); color: var(--on-fill); font-size: 14px; font-weight: 700; text-decoration: none; }
+  a:hover { background: var(--fill-hover); }
   a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 </style>
 </head>
@@ -146,12 +146,12 @@ const BAD_LINK_PAGE = `<!doctype html>
   <section>
     <h1>هذا الرابط غير صالح</h1>
     <p>فيه رموز لا يمكن قراءتها. تحقّق من الرابط، أو ابدأ من الصفحة الرئيسية.</p>
-    <a href="/">الصفحة الرئيسية لدكان</a>
+    <a href="/">الصفحة الرئيسية لبسطة</a>
   </section>
   <section lang="en" dir="ltr">
     <h1>This link is not valid</h1>
     <p>It has characters that can't be read. Check the link, or start from the home page.</p>
-    <a href="/">Dukkan's home page</a>
+    <a href="/">Bastah's home page</a>
   </section>
 </main>
 </body>
@@ -270,6 +270,6 @@ export const config = {
     "/((?!(?:api|_next|media)/)[^/]+)",
     "/(api|media)/(.*%.*)",
     "/diwan/:path+",
-    "/(dashboard|delivery|design|from-dukkan|marketing|onboarding|orders|pages|preview|products|reports|settings|store|store-link|support|themes)/:path+",
+    "/(dashboard|delivery|design|from-bastah|from-dukkan|marketing|onboarding|orders|pages|preview|products|reports|settings|store|store-link|support|themes)/:path+",
   ],
 };

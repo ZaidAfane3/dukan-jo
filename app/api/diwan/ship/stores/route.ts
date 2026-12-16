@@ -8,12 +8,12 @@ export const dynamic = "force-dynamic";
 
 const PAGE = 50;
 
-/* The stores that deliver with Dukkan Ship (shops SHIP_SQL: chosen, or by default), newest first, 50 at a time, with the shop list's
+/* The stores that deliver with Bastah Ship (shops SHIP_SQL: the ones that chose it), newest first, 50 at a time, with the shop list's
    own search (store name or link; an owner's email or mobile only when typed in full). Each row: the store's name, its
-   owner's name, link, pickup city, status, how many orders it has and how many of them Dukkan Ship delivers (ship_orders; like the orders count, a card or CliQ test order
+   owner's name, link, pickup city, status, how many orders it has and how many of them Bastah Ship delivers (ship_orders; like the orders count, a card or CliQ test order
    from the merchant's preview is left out, so it is never more than the orders). Never an email, a phone or an address. The shops
-   row has no date for when Dukkan Ship was chosen, so none is given. `served`: false when its pickup city is no longer on
-   Dukkan Ship's list (taken off in Diwan since it was saved), so the page marks it instead of listing it as usual. */
+   row has no date for when Bastah Ship was chosen, so none is given. `served`: false when its pickup city is no longer on
+   Bastah Ship's list (taken off in Diwan since it was saved), so the page marks it instead of listing it as usual. */
 export const GET = staffRoute("shops.read", async (req) => {
   await prepareShops();
   const p = req.nextUrl.searchParams;

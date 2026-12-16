@@ -5,7 +5,7 @@ import { notify } from "./notify";
 import { audit } from "./staff";
 
 /* A store took as many orders as it can in an hour (app/api/public/store/[slug]/orders: STORE_ORDERS_HOUR), so the
-   next customers are answered "store-busy" and asked to try again shortly. The merchant and Dukkan's team are told
+   next customers are answered "store-busy" and asked to try again shortly. The merchant and Bastah's team are told
    (owner decision, 4 Dec): one "storeBusy" notice in the merchant's bell, never an email, and one line in Diwan's
    activity log about the store ("store_order.over_cap"), which its page in Diwan shows in the store's history.
 
@@ -42,6 +42,6 @@ async function tell(req: NextRequest, name: string) {
   const shop = String(rows[0].account_id);
   /* the number goes with the notice, so the bell keeps saying what the limit was when it was reached */
   await notify(shop, "storeBusy", { max: STORE_ORDERS_HOUR });
-  /* written by Dukkan itself (no staff member), like the store-report line of the same kind (app/api/store-reports) */
+  /* written by Bastah itself (no staff member), like the store-report line of the same kind (app/api/store-reports) */
   await audit(req, null, "store_order.over_cap", { type: "shop", id: shop });
 }

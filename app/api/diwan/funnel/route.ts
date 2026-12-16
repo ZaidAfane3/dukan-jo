@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /* How far the shops that signed up in a period got: signed up, finished setup (6 of 6), added a product, published (opened to
    customers at least once), got a first order. period: 7, 30 or 90 (days) or all. Each step counts the shops that reached it, whatever the
    order they did things in.
-   heard: how the same shops' merchants heard about Dukkan (the «كيف سمعت عن دكان؟» pop-up, components/HeardAbout.tsx):
+   heard: how the same shops' merchants heard about Bastah (the «كيف سمعت عن بسطة؟» pop-up, components/HeardAbout.tsx):
    a count per answer, each with its words from Diwan's heard_about setting (null for a choice since removed: shown by
    its id), how many skipped it and how many have not answered yet. Accounts made before the question are left out. */
 export const GET = staffRoute("shops.read", async (req) => {
@@ -33,7 +33,8 @@ export const GET = staffRoute("shops.read", async (req) => {
   const pool = await db();
   const [heardRows, set] = await Promise.all([
     pool.query(
-      `SELECT COALESCE(a.heard_about, 'waiting') AS choice, count(*)::int AS n
+      /* not answered yet: choice NULL, never a word that could also be a choice's id (Diwan may name one "waiting") */
+      `SELECT a.heard_about AS choice, count(*)::int AS n
          FROM shops s JOIN accounts a ON a.id = s.account_id
         WHERE ($1::int IS NULL OR s.created_at > now() - make_interval(days => $1::int))
           AND (a.heard_about IS NOT NULL OR a.heard_about_at IS NULL)
@@ -42,8 +43,8 @@ export const GET = staffRoute("shops.read", async (req) => {
     ),
     readSetting("heard_about"),
   ]);
-  const count = (id: string) => Number(heardRows.rows.find((r) => r.choice === id)?.n ?? 0);
-  const picked = heardRows.rows.filter((r) => r.choice !== "skip" && r.choice !== "waiting");
+  const count = (id: string | null) => Number(heardRows.rows.find((r) => r.choice === id)?.n ?? 0);
+  const picked = heardRows.rows.filter((r) => r.choice !== null && r.choice !== "skip");
   /* Diwan's order first (with the ones nobody picked), then "other", then choices since removed */
   const listed = [...set.choices.map((c) => c.id), "other"];
   const choices = [
@@ -51,6 +52,6 @@ export const GET = staffRoute("shops.read", async (req) => {
     ...(set.other || count("other") ? [{ id: "other", label: null, n: count("other") }] : []),
     ...picked.filter((r) => !listed.includes(r.choice)).map((r) => ({ id: String(r.choice), label: null, n: Number(r.n) })),
   ];
-  const heard = { on: set.on, choices, skipped: count("skip"), waiting: count("waiting") };
+  const heard = { on: set.on, choices, skipped: count("skip"), waiting: count(null) };
   return answer({ result: "ok", period: days ? String(days) : "all", ...rows[0], heard });
 });

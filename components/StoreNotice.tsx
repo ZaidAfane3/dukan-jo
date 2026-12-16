@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { brandName } from "./content";
 import { MaintenanceArt } from "./MaintenanceArt";
+import { OwnerBar } from "./MaintenancePage";
 import { usePrefs } from "./Prefs";
 import { isStoreAddress } from "./safe";
 import { usePageTitle } from "./pageTitle";
 import { STORE_PREFIX } from "./siteAddress";
 
-/* The short pages shown instead of a store: suspended by Dukkan, not open yet, no store at this address, or no page at
+/* The short pages shown instead of a store: suspended by Bastah, not open yet, no store at this address, or no page at
    all (app/not-found.tsx). */
 
 const notices = {
@@ -24,21 +25,25 @@ const notices = {
   },
 };
 
-/* A short, polite page in place of a store that can't be shown: suspended by Dukkan, or not open yet */
-export function Notice({ kind, name, lang }: { kind: keyof typeof notices; name?: string; lang: "en" | "ar" }) {
+/* A short, polite page in place of a store that can't be shown: suspended by Bastah, or not open yet.
+   `ownerAction`: the merchant looks at his own store not opened yet (app/store/StorePreview.tsx): the same page his
+   visitors get, with the owner's bar on top (MaintenancePage.tsx OwnerBar) and this (his "Open your store now") under it */
+export function Notice({ kind, name, lang, ownerAction }: { kind: keyof typeof notices; name?: string; lang: "en" | "ar"; ownerAction?: ReactNode }) {
   const w = notices[kind][lang];
-  /* the tab says what happened in the visitor's language ("This store is unavailable · Dukkan"), like the missing and
+  /* the tab says what happened in the visitor's language ("This store is unavailable · Bastah"), like the missing and
      moved pages; a store not open yet keeps its own name there */
   usePageTitle(name?.trim() || `${w.title} · ${brandName(lang)}`);
   return (
-    <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-[#f6f5f2] text-brand-ink">
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-brand-ink">
+      {ownerAction && <OwnerBar lang={lang} />}
       <main className="grid flex-1 place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
           {name?.trim() && <p className="text-lg font-extrabold"><bdi>{name}</bdi></p>}
-          {/* a store not open yet is "under maintenance": the same big drawing, in Dukkan's orange */}
+          {/* a store not open yet is "under maintenance": the same big drawing (its own safety colours, MaintenanceArt.tsx) */}
           {kind === "soon" && <MaintenanceArt className="mt-6" />}
           <h1 className="mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl">{w.title}</h1>
           <p className="mx-auto mt-3 max-w-sm leading-relaxed text-brand-ink/70">{w.body}</p>
+          {ownerAction}
         </div>
       </main>
       <footer className="pb-8 text-center text-xs text-brand-ink/60">
@@ -57,14 +62,14 @@ const missing = {
     en: { title: "This page doesn't exist!", lines: ["Sorry, there is nothing at this address.", "Check the link, or go back to the home page."] },
     ar: { title: "الصفحة غير موجودة!", lines: ["عذرًا، لا يوجد شيء على هذا العنوان.", "تأكد من الرابط، أو عد إلى الصفحة الرئيسية."] },
   },
-  home: { en: "Go to Dukkan's home page", ar: "العودة إلى صفحة دكان الرئيسية" },
+  home: { en: "Go to Bastah's home page", ar: "العودة إلى صفحة بسطة الرئيسية" },
   register: { en: "Register your store now", ar: "سجل متجرك الآن" },
   /* a missing page inside a store that exists: back to that store */
   storeHome: { en: "Back to the store", ar: "العودة إلى المتجر" },
   storeHomeNamed: { en: "Back to {name}", ar: "العودة إلى {name}" },
 };
 
-/* Dukkan's store mark, looking sad: the shop's roof line and a frown, drawn in the brand colour */
+/* Bastah's store mark, looking sad: the shop's roof line and a frown, drawn in the brand colour */
 function SadMark() {
   return (
     <svg viewBox="0 0 96 96" aria-hidden className="h-20 w-20 shrink-0 text-primary sm:h-24 sm:w-24" fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
@@ -78,7 +83,7 @@ function SadMark() {
 /** An address that leads nowhere: a big 404 and a sad store, then one part (where a store would be) says there is no
     store there, a longer one that the page doesn't exist. In the visitor's language. No store at the address: only a
     clickable line «سجل متجرك الآن» / "Register your store now" (to sign-up), no buttons. Any other missing page: one
-    button to Dukkan's main page.
+    button to Bastah's main page.
     The words depend on the address, which is read in the browser once the page is there: the not-found page is drawn
     ahead of time (app/not-found.tsx, for every address at once), so an address read while drawing would be another one
     than in the browser, and the page then failed to take over its own HTML (React error 418). `kind`: known ahead
@@ -109,7 +114,7 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
     return () => { live = false; };
   }, [storeSlug]);
   const back = store && store.slug === storeSlug ? store : null;
-  /* the tab says what happened, in the visitor's language ("Store not found · Dukkan"), not only the site's name */
+  /* the tab says what happened, in the visitor's language ("Store not found · Bastah"), not only the site's name */
   usePageTitle(`${w.title.replace(/!$/, "")} · ${brandName(lang)}`);
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
@@ -124,7 +129,7 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             {/* inside a store that exists: back to its home page first */}
             {back && (
-              <a href={`/${back.slug}`} className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90">
+              <a href={`/${back.slug}`} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
                 {back.name ? <>{missing.storeHomeNamed[lang].split("{name}")[0]}<bdi>{back.name}</bdi>{missing.storeHomeNamed[lang].split("{name}")[1]}</> : missing.storeHome[lang]}
               </a>
             )}
@@ -132,8 +137,8 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
               /* no store at this address: one clickable line to start a store, not a button */
               <a href="/signup" className="text-base font-bold text-primary underline underline-offset-4 transition hover:opacity-80">{missing.register[lang]}</a>
             ) : (
-              /* the home page the words speak of: Dukkan's own */
-              <a href="/" className={back ? "inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30" : "inline-flex min-h-[44px] items-center rounded-full bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90"}>
+              /* the home page the words speak of: Bastah's own */
+              <a href="/" className={back ? "inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30" : "inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep"}>
                 {missing.home[lang]}
               </a>
             )}
@@ -145,8 +150,8 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
 }
 
 const moved = {
-  en: { title: "This store has moved", line: "It has a new address now. Update your saved link or QR code.", go: "Go to the store", goNamed: "Go to {name}", home: "Go to Dukkan's home page" },
-  ar: { title: "انتقل هذا المتجر", line: "أصبح له عنوان جديد. حدّث الرابط أو رمز QR المحفوظ لديك.", go: "الذهاب إلى المتجر", goNamed: "الذهاب إلى {name}", home: "العودة إلى صفحة دكان الرئيسية" },
+  en: { title: "This store has moved", line: "It has a new address now. Update your saved link or QR code.", go: "Go to the store", goNamed: "Go to {name}", home: "Go to Bastah's home page" },
+  ar: { title: "انتقل هذا المتجر", line: "أصبح له عنوان جديد. حدّث الرابط أو رمز QR المحفوظ لديك.", go: "الذهاب إلى المتجر", goNamed: "الذهاب إلى {name}", home: "العودة إلى صفحة بسطة الرئيسية" },
 };
 
 /** An old store link a store gave up less than two days ago (server/slugHolds.ts): says the store moved, with its new
@@ -166,7 +171,7 @@ export function MovedPage({ to, name }: { to: string; name: string }) {
             <a href={`/${to}`} className="hover:text-primary hover:underline">{`${STORE_PREFIX}${to}`}</a>
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <a href={`/${to}`} className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90">
+            <a href={`/${to}`} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
               {name ? <>{goNamed[0]}<bdi>{name}</bdi>{goNamed[1]}</> : w.go}
             </a>
             <a href="/" className="inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30">{w.home}</a>

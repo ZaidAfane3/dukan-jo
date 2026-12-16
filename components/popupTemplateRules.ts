@@ -16,7 +16,7 @@ export type BiList = { en: string[]; ar: string[] };
 export type SlotValue = string | Bi | BiList;
 export type SlotValues = Record<string, SlotValue>;
 
-/** text: one line · longText: lines · image: a picture (picture data, /... on Dukkan, or https) · link: where a button goes
+/** text: one line · longText: lines · image: a picture (picture data, /... on Bastah, or https) · link: where a button goes
     (/... or https) · theme: a theme of the theme catalog, by id · list: a few short lines (each one line) */
 export type SlotKind = "text" | "longText" | "image" | "link" | "theme" | "list";
 export type SlotDef = {

@@ -18,15 +18,16 @@ import { CopyButton } from "./CopyButton";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
+import { cliqForSell, cliqOffered, gateCliq, useWalletCard } from "./walletCard";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
-import { loadSetup, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct, type SavedSetup } from "./setup";
+import { loadSetup, PRODUCT_STEP, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct, type SavedSetup } from "./setup";
 import { SAVE_REFUSED, sendNow } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
 import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, savedMobile, shownMobile, typedPhone } from "./phone";
-import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, latinName, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
+import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
 import { ACCOUNT_LIMITS, reservedSlugError, savedPhone } from "./safeAccount";
 import { pickPicture, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
@@ -36,11 +37,11 @@ import { merchantCall, onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { liveMissing, SellNeeds, sellWords, ShipDefaultNote, storeLiveNow, useSellReady } from "./ReadyToSell";
+import { useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
 import { dropUndos, offerUndo } from "./undo";
 import { PRODUCT_MAX, typedMoney } from "./records";
-import { kindWords } from "./productsContent";
+import { kindWords, productsCopy } from "./productsContent";
 import { KIND_ICONS } from "./kindIcons";
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
@@ -54,8 +55,11 @@ import { merchantMoney } from "./moneyText";
 
 const TOTAL_TASKS = 6;
 const MAX_DESCRIPTION = 200;
-/* espresso and light orange in place of the old dark teal and mint (owner, 14 Dec) */
-const SWATCHES = ["#e67726", "#1b120c", "#0b6b4a", "#8b2f35", "#e0a94e", "#f0964f", "#5b8dd6", "#e06070"];
+/* Merchant colour choices, owner 16 Dec 2026: a fresh set with none of the old Dukkan orange, espresso browns or
+   mint/teal. Bastah's Lavender first, then Dark, Cobalt, Raspberry, Sunflower, Emerald, Sky and Forest. Each one reads
+   with white or Dark words (onColor in components/storefront/parts.tsx): the dark ones carry white (4.5:1 or more), the
+   light ones Dark. A store colour is saved as a hex code, so these stay hex. */
+const SWATCHES = ["#ae72ff", "#1f0433", "#2f54c8", "#b0265e", "#f5c842", "#9eec98", "#7cc4f5", "#2e7d32"];
 
 type LogoFile = { url: string; name: string; size: string };
 
@@ -74,7 +78,7 @@ type Store = {
      cities his courier delivers to (English names, see safeOrder ownCities) */
   shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; proofs: ProofFile[]; city: string; address: string; fee?: number; cities?: string[] } | null;
   pickup: boolean;
-  /* the ways to pay he takes, asked in the shipping step (undefined: an older store that never chose, every way Dukkan
+  /* the ways to pay he takes, asked in the shipping step (undefined: an older store that never chose, every way Bastah
      has on; a new store starts with none) */
   pays?: Payment[];
 };
@@ -84,7 +88,7 @@ const EMPTY_STORE: Store = {
   description: "",
   logo: null,
   logoData: "",
-  color: "#e67726",
+  color: "#ae72ff", /* a new store's colour: the brand's Lavender (saved as hex) */
   phone: "",
   whatsapp: null,
   slug: "",
@@ -97,7 +101,7 @@ const EMPTY_STORE: Store = {
 type StepProps = { store: Store; onSave: (patch: Partial<Store>) => void };
 
 const inputClass =
-  "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /* ====================================================================
    Helpers
@@ -114,7 +118,7 @@ function textOn(hex: string): string {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#1b120c" : "#ffffff";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "rgb(var(--dark))" : "#ffffff";
 }
 
 /** The most colorful tone in an image (ignores near-white and transparent pixels). */
@@ -152,20 +156,6 @@ function colorFromImage(url: string): Promise<string | null> {
 
 function formatSize(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-/** "Olive & Co" -> "olive-co". A long name is shortened at the end of a whole word (never "olive-and-compan"); only a
-    single word longer than the limit is cut. */
-function slugify(value: string): string {
-  /* an Arabic name is spelled in Latin letters first, so it gets a suggestion too */
-  const full = latinName(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  if (full.length <= 30) return full;
-  const cut = full.slice(0, 31);
-  const lastBreak = cut.lastIndexOf("-");
-  return (lastBreak >= 3 ? cut.slice(0, lastBreak) : full.slice(0, 30)).replace(/-+$/, "");
 }
 
 /* ====================================================================
@@ -213,7 +203,7 @@ function focusFirst(ids: string[]) {
 /** The tick on a chosen card, an empty ring on the others. */
 function ChoiceMark({ on }: { on: boolean }) {
   return (
-    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${on ? "border-primary bg-primary text-white" : "border-fg/20 text-transparent"}`} aria-hidden>
+    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${on ? "border-ink bg-ink text-onink" : "border-control text-transparent"}`} aria-hidden>
       <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="m5 12 5 5 9-10" />
       </svg>
@@ -246,7 +236,7 @@ function SaveButton({ disabled = false, onClick, children }: { disabled?: boolea
 
 function PhoneField({ id, value, onChange, onBlur, placeholder, label, invalid = false }: { id?: string; value: string; onChange: (v: string) => void; onBlur?: () => void; placeholder: string; label: string; invalid?: boolean }) {
   return (
-    <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${invalid ? badWithin : ""}`}>
+    <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-control bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${invalid ? badWithin : ""}`}>
       <span className="flex h-full items-center gap-2 border-e border-fg/15 bg-soft/60 px-3 font-semibold">
         <FlagJO />+962
       </span>
@@ -278,7 +268,7 @@ const icon = {
   "aria-hidden": true,
 };
 
-/* Dukkan's own simple line icons, one per task */
+/* Bastah's own simple line icons, one per task */
 const taskIcons = [
   <svg key="0" {...icon}><circle cx="12" cy="12" r="9" /><path d="m12 7 1.6 3.4 3.7.5-2.7 2.5.7 3.7L12 15.3 8.7 17.1l.7-3.7L6.7 10.9l3.7-.5L12 7Z" /></svg>,
   <svg key="1" {...icon}><path d="M5 5h4l1.5 4-2 1.2a11 11 0 0 0 5.3 5.3l1.2-2 4 1.5v4a2 2 0 0 1-2 2A15 15 0 0 1 3 7a2 2 0 0 1 2-2Z" /></svg>,
@@ -292,7 +282,7 @@ const taskIcons = [
 
 /* Two-tone task icons (CLAUDE.md, Icons): a dark outline at 1.5 and one pale closed shape under it, nothing behind. The
    two colours come from --icon-line and --icon-tint, set once on the page (Onboarding, TWO_TONE) for light and dark. */
-const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF]";
+const TWO_TONE = "[--icon-line:rgb(var(--dark))] [--icon-tint:rgb(var(--lavender-tint))]";
 
 function TwoTone({ icon: { line, tint, dots } }: { icon: TwoToneIcon }) {
   return (
@@ -310,12 +300,12 @@ const peopleIcon: TwoToneIcon = {
   line: "M8 13H10C13.3137 13 16 15.6863 16 19V20C16 20.5523 15.5523 21 15 21H3C2.44772 21 2 20.5523 2 20V19C2 15.6863 4.68629 13 8 13ZM9 3C10.6569 3 12 4.34315 12 6C12 7.65685 10.6569 9 9 9C7.34315 9 6 7.65685 6 6C6 4.34315 7.34315 3 9 3ZM16 3C17.6569 3 19 4.34315 19 6C19 7.65685 17.6569 9 16 9M18.3333 13.4713C20.554 14.409 22 16.589 22 19V20C22 20.5523 21.5523 21 21 21",
 };
 
-/** A task's check: an empty outlined circle, filled brand orange with a white tick once the task is done. */
+/** A task's check: an empty outlined circle, filled Lavender with a Dark tick once the task is done. */
 function TaskCheck({ done }: { done: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 ${done ? "text-brand" : "text-fg/25"}`}>
-      <circle cx="12" cy="12" r="10" stroke="currentColor" className={`transition duration-300 ${done ? "fill-brand" : "fill-transparent"}`} />
-      <path d="M8 12.2L10.7 15L16 9.3" className={`transition duration-300 ${done ? "stroke-white" : "stroke-current"}`} />
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 ${done ? "text-ink" : "text-fg/25"}`}>
+      <circle cx="12" cy="12" r="10" stroke="currentColor" className={`transition duration-300 ${done ? "fill-ink" : "fill-transparent"}`} />
+      <path d="M8 12.2L10.7 15L16 9.3" className={`transition duration-300 ${done ? "stroke-onink" : "stroke-current"}`} />
     </svg>
   );
 }
@@ -330,8 +320,8 @@ function PreviewPanel({ hint, children }: { hint: string; children: React.ReactN
   );
 }
 
-/* an espresso shadow at the old teal shadow's strength (a teal one showed as a blue-grey haze under the orange card) */
-const card3d = "rounded-2xl bg-card shadow-[0_28px_55px_-25px_rgba(27,18,12,0.5)]";
+/* a Dark shadow at the old shadow's strength (a coloured one showed as a haze under the brand card) */
+const card3d = "rounded-2xl bg-card shadow-[0_28px_55px_-25px_rgb(var(--dark)/0.5)]";
 
 /* ====================================================================
    Step 1: Store identity
@@ -506,10 +496,10 @@ function IdentityStep({ store, onSave }: StepProps) {
               spellCheck={false}
               aria-label={c.hexLabel}
               aria-invalid={hexInvalid}
-              placeholder="#e67726"
+              placeholder="#ae72ff"
               className={`${inputClass} h-11 pe-14 text-sm font-semibold uppercase ${hexInvalid ? "!border-rose-500 !ring-rose-500/25" : ""}`}
             />
-            <label className="absolute end-3 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer overflow-hidden rounded-full border border-fg/20 shadow-sm transition hover:scale-110" title={c.pickColor}>
+            <label className="absolute end-3 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer overflow-hidden rounded-full border border-control shadow-sm transition hover:scale-110" title={c.pickColor}>
               <span className="absolute inset-0 transition-colors duration-300" style={{ backgroundColor: color }} />
               <input type="color" value={color} onChange={(e) => apply(e.target.value)} aria-label={c.pickColor} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
             </label>
@@ -529,7 +519,7 @@ function IdentityStep({ store, onSave }: StepProps) {
             const kept = logoPending ? (() => { const url = logoLive ?? logoPending.url; return { url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }; })() : logo;
             if (logoPending) { setLogo(kept); setLogoPending(null); setLogoLive(null); }
             savedUrl.current = kept?.url ?? null;
-            /* a signed-in store keeps the logo on Dukkan's server and saves its address (components/media.ts): the
+            /* a signed-in store keeps the logo on Bastah's server and saves its address (components/media.ts): the
                button turns while it goes */
             saving?.start();
             let logoData = "";
@@ -600,7 +590,7 @@ function IdentityStep({ store, onSave }: StepProps) {
 /* the width the store is drawn at for the footer preview, then scaled down into the preview's frame */
 const FOOTER_WIDTH = 600;
 
-/** His store's footer as customers will see it: the storefront itself (StorefrontTheme, his saved design or Dukkan's
+/** His store's footer as customers will see it: the storefront itself (StorefrontTheme, his saved design or Bastah's
     default), only its bottom shown, scaled to the frame. The WhatsApp and call numbers are the ones typed in this step. */
 function FooterPreview({ name, description, color, whatsapp, phone }: { name: string; description: string; color: string; whatsapp: string; phone: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -730,7 +720,7 @@ function ServiceStep({ store, onSave }: StepProps) {
     <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
       <div className="space-y-6 lg:order-2">
         {/* One of the two is needed; WhatsApp is the one filled in by default */}
-        {noneShown && <p className={`!mt-4 rounded-xl px-3 py-2 text-sm ${noneError ? "bg-rose-500/10 font-semibold text-rose-600" : "bg-primary/10 text-deep"}`} role={noneError ? "alert" : undefined}>{sv.oneNeeded}</p>}
+        {noneShown && <p className={`!mt-4 rounded-xl px-3 py-2 text-sm ${noneError ? "bg-rose-500/10 font-semibold text-rose-600" : "bg-primary/10 text-primary"}`} role={noneError ? "alert" : undefined}>{sv.oneNeeded}</p>}
 
         {/* WhatsApp */}
         <div>
@@ -741,7 +731,7 @@ function ServiceStep({ store, onSave }: StepProps) {
               <input type="checkbox" checked={useAccount} onChange={(e) => setUseAccount(e.target.checked)} className={box} />
               <span>
                 {sv.useSame} <span dir="ltr" className="font-bold">(+962 {account})</span>
-                <span className="ms-2 inline-block rounded-full bg-primary/15 px-2.5 py-0.5 align-middle text-[11px] font-bold text-deep">{sv.registered}</span>
+                <span className="ms-2 inline-block rounded-full bg-primary/15 px-2.5 py-0.5 align-middle text-[11px] font-bold text-primary">{sv.registered}</span>
               </span>
             </label>
           )}
@@ -806,9 +796,9 @@ function LinkStep({ store, onSave }: StepProps) {
   const [slug, setSlug] = useState(store.slug);
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
-  /* the link Dukkan said belongs to another store (asked on Save, like the Store link page) */
+  /* the link Bastah said belongs to another store (asked on Save, like the Store link page) */
   const [taken, setTaken] = useState("");
-  /* the link Dukkan said can't be newly chosen (a reserved name): shown with the reserved-name message below */
+  /* the link Bastah said can't be newly chosen (a reserved name): shown with the reserved-name message below */
   const [reserved, setReserved] = useState("");
   /* that link was another store's until recently, kept for it 2 days (server/slugHolds.ts): said so */
   const [held, setHeld] = useState(false);
@@ -816,8 +806,7 @@ function LinkStep({ store, onSave }: StepProps) {
   const valid = (slug !== "" && slug === store.slug && isSlug(slug)) || isNewSlug(slug);
   /* Wrong after he leaves the field, or still empty after he pressed Save */
   const showError = (!valid && ((touched && slug !== "") || tried)) || (taken !== "" && taken === slug) || (reserved !== "" && reserved === slug);
-  const suggestion = slugify(store.name);
-  const canSuggest = isNewSlug(suggestion) && suggestion !== slug;
+  /* no link is suggested to him (no «استخدم …» from the store name, no example links): he types his own (owner, 16 Dec 2026) */
 
   const clean = typedSlug;
   /* he typed something a link can't hold (Arabic letters, symbols): say so instead of dropping it silently */
@@ -829,7 +818,7 @@ function LinkStep({ store, onSave }: StepProps) {
         <RequiredNote text={c.requiredNote} show={tried && showError} />
         <div className="!mt-4">
           <Label title={c.link.label} hint={c.link.hint} required htmlFor="ob-link" />
-          <div dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:ring-2 ${showError ? "border-rose-500 focus-within:ring-rose-500/25" : "border-fg/15 focus-within:border-primary focus-within:ring-primary/25"}`}>
+          <div dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:ring-2 ${showError ? "border-rose-500 focus-within:ring-rose-500/25" : "border-control focus-within:border-primary focus-within:ring-primary/25"}`}>
             <span className="flex h-full items-center border-e border-fg/15 bg-soft/60 px-3 font-semibold">{c.link.prefix}</span>
             <input
               id="ob-link"
@@ -863,14 +852,7 @@ function LinkStep({ store, onSave }: StepProps) {
             </FieldError>
           ) : dropped ? (
             <p role="status" className="mt-2 text-xs text-amber-700">{slugDroppedText[lang]}</p>
-          ) : (
-            <p dir="ltr" className="mt-2 text-xs text-muted">{c.link.examples}</p>
-          )}
-          {canSuggest && (
-            <button type="button" onClick={() => { setSlug(suggestion); setDropped(false); }} className="mt-3 rounded-full border border-primary/40 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white">
-              {c.link.suggest} <span dir="ltr">{c.link.prefix}{suggestion}</span>
-            </button>
-          )}
+          ) : null}
         </div>
         <SaveButton
           onClick={async () => {
@@ -879,7 +861,7 @@ function LinkStep({ store, onSave }: StepProps) {
               focusFirst(["ob-link"]);
               return;
             }
-            /* a store link belongs to one store: a signed-in account asks Dukkan first (the save is refused anyway if taken) */
+            /* a store link belongs to one store: a signed-in account asks Bastah first (the save is refused anyway if taken) */
             if (onServer() && slug !== store.slug) {
               saving?.start();
               const r = await merchantCall(`/api/shop/slug?slug=${encodeURIComponent(slug)}`, "GET");
@@ -1017,7 +999,15 @@ function ProductStep({ store, onSave }: StepProps) {
      clothing and shoes are sold in sizes, each with its own stock */
   const physical = kindShips(kind);
   const sized = kindHasSizes(kind);
+  /* the product has colours (added on the Products page): its stock is kept colour by colour, so its kind, sizes and stock
+     are shown and not changed here (syncSetupProduct never writes them either); the same notes as Products.tsx's */
+  const held = !!saved && "colours" in saved && saved.colours === true;
+  const toProducts = <a href="/products" className="font-semibold text-primary hover:underline">{lang === "ar" ? "صفحة المنتجات" : "the Products page"}</a>;
+  const heldKindNote = lang === "ar" ? "لهذا المنتج ألوان، لذلك لا يتغير نوعه من هنا. يمكنك تغييره من " : "This product has colours, so its kind can't be changed here. You can change it on ";
+  const heldSizesNote = lang === "ar" ? "مقاسات هذا المنتج وكمياتها محفوظة لكل لون، لذلك لا تتغير المقاسات ولا الكمية من هنا." : "This product's sizes and their stock are kept colour by colour, so its sizes and stock can't be changed here.";
+  const heldNote = lang === "ar" ? "كمية هذا المنتج محفوظة لكل لون، لذلك لا تتغير الكمية من هنا. يمكنك تغييرها من " : "This product's stock is kept colour by colour, so its stock can't be changed here. You can change it on ";
   const chooseKind = (k: ProductKind) => {
+    if (held) return;
     setNeedsShipping((v) => (!kindShips(k) ? false : !kindShips(kind) ? true : v));
     /* clothing sizes are not shoe sizes: switching between the two starts the sizes again (as in the product form) */
     if (sized && kindHasSizes(k) && k !== kind) setSizes([]);
@@ -1100,11 +1090,13 @@ function ProductStep({ store, onSave }: StepProps) {
             type="button"
             onClick={() => chooseKind(k)}
             aria-pressed={kind === k}
-            className={`flex items-center gap-4 rounded-2xl border-2 bg-card p-4 text-start transition ${kind === k ? "border-primary shadow-md" : "border-fg/10 hover:-translate-y-0.5 hover:border-primary/50"}`}
+            /* a product in colours: its kind stays as it is (heldKindNote) */
+            disabled={held && kind !== k}
+            className={`flex items-center gap-4 rounded-2xl border-2 bg-card p-4 text-start transition ${kind === k ? "border-primary shadow-md" : held ? "cursor-not-allowed border-fg/10 opacity-50" : "border-fg/10 hover:-translate-y-0.5 hover:border-primary/50"}`}
           >
             {/* The chosen kind: thick border and a tick; its icon is two-tone with nothing behind it (the icon rule), its
-                pale shape turning orange */}
-            <span className={`grid shrink-0 place-items-center transition ${kind === k ? "[--icon-tint:#E67726]" : ""}`}><TwoTone icon={KIND_ICONS[k]} /></span>
+                pale shape turning Lavender */}
+            <span className={`grid shrink-0 place-items-center transition ${kind === k ? "[--icon-tint:rgb(var(--lavender))]" : ""}`}><TwoTone icon={KIND_ICONS[k]} /></span>
             <span className="min-w-0 flex-1">
               <span className="block font-bold">{kw.names[k]}</span>
               <span className="mt-0.5 block text-sm text-muted">{kw.about[k]}</span>
@@ -1113,6 +1105,7 @@ function ProductStep({ store, onSave }: StepProps) {
           </button>
         ))}
       </div>
+      {held && <p className="mt-3 text-sm text-muted">{heldKindNote}{toProducts}.</p>}
 
       <h3 className="mb-1 mt-10 font-bold">{p.dataTitle}</h3>
       {Object.values(errors).some(Boolean) && <div className="mb-4"><RequiredNote text={c.requiredNote} show /></div>}
@@ -1216,9 +1209,14 @@ function ProductStep({ store, onSave }: StepProps) {
               sizes={sizes}
               error={errors.sizes}
               inputClass={inputClass}
-              onChange={(v) => { setSizes(v); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }}
+              /* a product in colours: each size's stock is its colours' together, shown and not typed here */
+              lockedQty={held ? sizes.map((z) => Math.max(0, Math.floor(Number(z.quantity) || 0))) : undefined}
+              lockedNote={held ? heldSizesNote : undefined}
+              lockedSizes={held}
+              onChange={(v) => { if (held) return; setSizes(v); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }}
             />
             <p className="mt-3 text-xs text-muted">
+              {held && (lang === "ar" ? "يمكنك تغيير المقاسات والكميات من صفحة المنتجات. " : "You can change the sizes and stock on the Products page. ")}
               {lang === "ar" ? "يمكنك إضافة جدول المقاسات بعد الإعداد من " : "You can add a size chart after setup in "}
               <a href="/products" className="font-semibold text-primary hover:underline">{lang === "ar" ? "صفحة المنتجات" : "Products"}</a>.
             </p>
@@ -1226,6 +1224,13 @@ function ProductStep({ store, onSave }: StepProps) {
           ) : (
           <div>
             <Label title={p.quantityLabel} />
+            {held ? (
+              /* a product in colours: the stock its colours hold (or no limit), shown and not changed here */
+              <div className="rounded-xl border border-fg/10 bg-soft px-4 py-3 text-sm">
+                <b className="block font-semibold">{unlimited ? productsCopy[lang].unlimitedShort : <>{kw.stockTotal} <span dir="ltr">{quantity || "0"}</span> {productsCopy[lang].piecesWord}</>}</b>
+                <span className="mt-0.5 block text-muted">{heldNote}{toProducts}.</span>
+              </div>
+            ) : (
             <StockChoice
               lang={lang}
               unlimited={unlimited}
@@ -1238,6 +1243,7 @@ function ProductStep({ store, onSave }: StepProps) {
               required
               neutral={!physical}
             />
+            )}
           </div>
           )}
 
@@ -1311,7 +1317,7 @@ const feeWords = {
 function ShippingStep({ store, onSave }: StepProps) {
   const { lang } = usePrefs();
   const c = content[lang].onboarding;
-  /* Dukkan Ship's price, the line under it, pickup cities and points are the ones Dukkan's staff set in Diwan */
+  /* Bastah Ship's price, the line under it, pickup cities and points are the ones Bastah's staff set in Diwan */
   const platform = usePublicSettings();
   const s = { ...c.shipping, ...shipWords(platform, lang) };
   /* the server's settings are in: only then is a city missing from the list really gone */
@@ -1321,11 +1327,17 @@ function ShippingStep({ store, onSave }: StepProps) {
   const [mode, setMode] = useState<"own" | "seen" | null>(saved?.mode ?? null);
   /* customers picking up from his store is a choice on Delivery options only (owner, 15 Dec): kept as saved here */
   const pickup = store.pickup;
-  /* the ways to pay he takes: at least one Dukkan has on, so customers can place orders (safeOrder orderPays) */
+  /* the ways to pay he takes: at least one Bastah has on, so customers can place orders (safeOrder orderPays) */
   const [pays, setPays] = useState<Payment[]>(store.pays ?? storePays(platform));
-  const paysMissing = () => storePays(platform).length > 0 && orderPays(storePays(platform), pays).length === 0;
+  /* CliQ counts only once his Dukkan Card opens it, as on the server (walletCard.ts): CliQ alone while it is locked is
+     no way to pay */
+  const card = useWalletCard();
+  const paysMissing = () => {
+    const dukkanOn = gateCliq(storePays(platform), cliqForSell(card));
+    return dukkanOn.length > 0 && orderPays(dukkanOn, pays).length === 0;
+  };
 
-  /* Dukkan Ship: only needs a pickup place */
+  /* Bastah Ship: only needs a pickup place */
   const [city, setCity] = useState(inLang(saved?.city ?? "", { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
   const [address, setAddress] = useState(saved?.address ?? "");
   /* the page language can arrive after the step is drawn: the city follows it */
@@ -1339,7 +1351,7 @@ function ShippingStep({ store, onSave }: StepProps) {
   /* what customers pay for delivery: the same field, limit and saved value as the Delivery page (0 is free) */
   const [fee, setFee] = useState(own?.fee !== undefined ? String(own.fee) : "");
   const [cities, setCities] = useState<string[]>(own ? ownCities(own.cities).en : KNOWN_CITIES.en);
-  /* the proofs go to Dukkan's server as soon as they are picked (components/partnerProofs.tsx) */
+  /* the proofs go to Bastah's server as soon as they are picked (components/partnerProofs.tsx) */
   const { proofs, error, busy, ready: proofsReady, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string; proof?: string }>({});
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1378,7 +1390,7 @@ function ShippingStep({ store, onSave }: StepProps) {
               <span className="block text-lg font-bold">{s.modes[1].title}</span>
               <span className="mt-1 block text-sm text-muted">{s.modes[1].desc}</span>
             </span>
-            <span className="rounded-full bg-primary/15 px-3 py-1 text-sm font-bold text-deep">
+            <span className="rounded-full bg-primary/15 px-3 py-1 text-sm font-bold text-primary">
               <span dir="auto">{s.price}{!s.free && ` ${s.perOrder}`}</span>
             </span>
           </button>
@@ -1400,14 +1412,14 @@ function ShippingStep({ store, onSave }: StepProps) {
             role="radio"
             aria-checked={on}
             onClick={() => { setMode(m); setErrors({}); }}
-            className={`flex items-center gap-3.5 rounded-2xl border p-4 text-start transition ${on ? "border-brand bg-primary/5" : "border-fg/15 hover:-translate-y-0.5 hover:border-brand hover:shadow-md"}`}
+            className={`flex items-center gap-3.5 rounded-2xl border p-4 text-start transition ${on ? "border-primary bg-primary/5" : "border-fg/15 hover:-translate-y-0.5 hover:border-primary hover:shadow-md"}`}
           >
             <TwoTone icon={m === "own" ? peopleIcon : rowIcons[4]} />
             <span className="min-w-0 flex-1">
               <span className="block font-bold">{s.modes[i].title}</span>
               <span className="mt-0.5 block text-xs text-muted">
                 {s.modes[i].desc}
-                {m === "seen" && <> <b dir="auto" className="font-bold text-deep">{s.price}{!s.free && ` ${s.perOrder}`}</b></>}
+                {m === "seen" && <> <b dir="auto" className="font-bold text-primary">{s.price}{!s.free && ` ${s.perOrder}`}</b></>}
               </span>
             </span>
             <span aria-hidden="true" className={`h-5 w-5 shrink-0 rounded-full transition-all ${on ? "border-[6px] border-brand bg-white" : "border-[1.5px] border-fg/25"}`} />
@@ -1417,12 +1429,12 @@ function ShippingStep({ store, onSave }: StepProps) {
     </div>
   );
 
-  /* ---------- Dukkan Ship ---------- */
+  /* ---------- Bastah Ship ---------- */
   if (mode === "seen") {
     const saveSeen = () => {
-      /* A courier collects from the address, so Dukkan Ship needs both */
+      /* A courier collects from the address, so Bastah Ship needs both */
       const next: typeof errors = {};
-      /* a city Dukkan Ship no longer serves is never saved again: he chooses one it serves */
+      /* a city Bastah Ship no longer serves is never saved again: he chooses one it serves */
       if (city === "" || !shipServes(platform, city)) next.city = s.errCity;
       if (!isPickupAddress(address)) next.address = s.errAddress;
       if (paysMissing()) next.pays = payWords[lang].none;
@@ -1431,9 +1443,11 @@ function ShippingStep({ store, onSave }: StepProps) {
         focusFirst([next.pays && "ob-ship-pays", next.city && "ob-ship-city", next.address && "ob-ship-address"].filter(Boolean) as string[]);
         return;
       }
-      /* the Dukkan Ship speeds he already offers (Delivery page) stay as they are: this step doesn't ask about them */
+      /* the Bastah Ship speeds he already offers (Delivery page) stay as they are: this step doesn't ask about them */
       const speeds = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.speeds : undefined;
-      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(speeds?.length ? { speeds } : {}) } });
+      /* and so does his note for Bastah Ship's courier (Delivery page «ملاحظات لمندوب التوصيل») */
+      const courierNote = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.courierNote : undefined;
+      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(speeds?.length ? { speeds } : {}), ...(courierNote ? { courierNote } : {}) } });
     };
     return (
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
@@ -1451,7 +1465,7 @@ function ShippingStep({ store, onSave }: StepProps) {
           </div>
 
           <div>
-            {/* his saved pickup city was taken off Dukkan Ship's list in Diwan: kept as saved until he chooses another */}
+            {/* his saved pickup city was taken off Bastah Ship's list in Diwan: kept as saved until he chooses another */}
             {checked && !shipServes(platform, city) && <div className="mb-3"><CityGone text={s.cityGone} city={city} id="ob-ship-city-gone" /></div>}
             <Label title={s.cityLabel} required htmlFor="ob-ship-city" />
             <select
@@ -1464,7 +1478,7 @@ function ShippingStep({ store, onSave }: StepProps) {
               className={`${inputClass} h-12 ${errors.city ? bad : ""}`}
             >
               <option value="">{s.cityPh}</option>
-              {/* only the cities Dukkan Ship serves now */}
+              {/* only the cities Bastah Ship serves now */}
               {s.cities.map((name, i) => (
                 <option key={i} value={name}>{name}</option>
               ))}
@@ -1503,7 +1517,7 @@ function ShippingStep({ store, onSave }: StepProps) {
                 <ul className="mt-5 space-y-3">
                   {s.features.map((f) => (
                     <li key={f} className="flex items-center gap-3 text-sm font-medium">
-                      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary text-[10px] text-white">✓</span>
+                      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink text-[10px] text-onink">✓</span>
                       {f}
                     </li>
                   ))}
@@ -1536,7 +1550,7 @@ function ShippingStep({ store, onSave }: StepProps) {
     else if (amount === "") next.fee = feeWords[lang].bad.replace("{max}", String(ACCOUNT_LIMITS.shipFee));
     if (!savedCities(cities).length) next.cities = lang === "ar" ? "اختر مدينة واحدة على الأقل توصّل إليها." : "Choose at least one city you deliver to.";
     if (paysMissing()) next.pays = payWords[lang].none;
-    /* his own courier needs at least one proof sent for it (owner decision 2026-12-04; Dukkan Ship needs none): a file
+    /* his own courier needs at least one proof sent for it (owner decision 2026-12-04; Bastah Ship needs none): a file
        still on its way, or the server's list not read yet, is waited for rather than counted or refused */
     if (busy || !proofsReady) next.proof = s.errProofWait;
     else if (!hasUsableProof(proofs, phone)) next.proof = s.errProof;
@@ -1548,8 +1562,8 @@ function ShippingStep({ store, onSave }: StepProps) {
     }
     keepProofs();
     syncProofPartner(cleanLine(name, ACCOUNT_LIMITS.shipName), kind);
-    /* the Dukkan Ship pickup city and address saved before stay with it (only used while Dukkan Ship is chosen), so
-       switching back to Dukkan Ship finds them filled */
+    /* the Bastah Ship pickup city and address saved before stay with it (only used while Bastah Ship is chosen), so
+       switching back to Bastah Ship finds them filled */
     onSave({ pickup, pays, shipping: { mode: "own", kind, name: cleanLine(name, ACCOUNT_LIMITS.shipName), phone: savedMobile(phone), proofs, city: saved?.city ?? "", address: saved?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities) } });
   };
 
@@ -1625,10 +1639,10 @@ function ShippingStep({ store, onSave }: StepProps) {
 
         <div>
           <Label title={s.proofLabel} hint={s.proofHint} required htmlFor="ob-ship-proof" />
-          {/* what counts as proof, by example: the papers Dukkan's team approve (owner decision 2026-12-04) */}
+          {/* what counts as proof, by example: the papers Bastah's team approve (owner decision 2026-12-04) */}
           <p className="-mt-2 mb-3 text-sm text-muted">{s.proofExample}</p>
           {/* the step can't be finished without a proof sent (owner decision 2026-12-04), but his own shipping is offered to
-              customers only once Dukkan's team approved one for this courier (server/courierProof.ts, by its phone as typed
+              customers only once Bastah's team approved one for this courier (server/courierProof.ts, by its phone as typed
               here): said here as on the Delivery page, so he doesn't go live thinking customers can order delivery (BUILD-024) */}
           {proofsSent && proofsReady && !proofs.some((f) => approvedForPhone(f, phone)) && (
             <p role="status" className="mb-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{s.deliveryWaits}</p>
@@ -1668,7 +1682,7 @@ function ShippingStep({ store, onSave }: StepProps) {
                   {initialOf(name) || taskIcons[4]}
                 </span>
                 <div className="min-w-0">
-                  <span className="inline-block rounded-full bg-soft px-3 py-0.5 text-[11px] font-bold text-deep">{s.kinds[kind]}</span>
+                  <span className="inline-block rounded-full bg-soft px-3 py-0.5 text-[11px] font-bold text-primary">{s.kinds[kind]}</span>
                   <p className="mt-1 truncate text-lg font-bold">{shownName}</p>
                   <p dir="ltr" className="truncate text-start text-sm text-muted">{phone.trim() ? `+962 ${phone.trim()}` : "+962 7X XXX XXXX"}</p>
                 </div>
@@ -1676,7 +1690,7 @@ function ShippingStep({ store, onSave }: StepProps) {
 
               <div className="mt-5 rounded-xl bg-soft p-3" style={{ transform: "translateZ(30px)" }}>
                 <p className={`flex items-center gap-2 text-sm font-semibold ${proofs.length ? "" : "text-muted"}`}>
-                  <span className={`grid h-5 w-5 place-items-center rounded-full text-[10px] ${proofs.length ? "bg-primary text-white" : "border border-fg/25"}`}>{proofs.length ? "✓" : ""}</span>
+                  <span className={`grid h-5 w-5 place-items-center rounded-full text-[10px] ${proofs.length ? "bg-ink text-onink" : "border border-control"}`}>{proofs.length ? "✓" : ""}</span>
                   {proofs.length ? s.proofAttached : s.noProof}
                   {proofs.length > 0 && <span dir="ltr" className="ms-auto text-xs text-muted">{proofs.length}</span>}
                 </p>
@@ -1720,12 +1734,14 @@ const liveWords = {
 };
 
 /** Every task is done and the store's design is saved, so customers can see it: its address, open it, copy or share the
-    link, and how customers can pay (the ways Dukkan's staff turned on in Diwan; merchants do not choose them) */
-/* `chosen`: the ways to pay he turned on (undefined: an older store, every way Dukkan has on); the moment lists the ones customers can use */
+    link, and how customers can pay (the ways Bastah's staff turned on in Diwan; merchants do not choose them) */
+/* `chosen`: the ways to pay he turned on (undefined: an older store, every way Bastah has on); the moment lists the ones customers can use */
 function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen?: Payment[] }) {
   const { lang } = usePrefs();
   const t = liveWords[lang];
-  const pays = orderPays(storePays(usePublicSettings()), chosen);
+  /* CliQ only once his Dukkan Card opens it (walletCard.ts cliqOffered), as the server gates it */
+  const card = useWalletCard();
+  const pays = orderPays(storePays(usePublicSettings()), chosen).filter((p) => p !== "cliq" || cliqOffered(card));
   const sell = useSellReady({ proof: true });
   /* signed in, the store is at its own address; otherwise it opens as customers would see it (as the profile menu does) */
   const [href, setHref] = useState("/store");
@@ -1746,23 +1762,14 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
     };
   }, []);
   const url = storeUrl(slug);
-  const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white";
-  /* not ready to sell (safeOrder readyToSell): no "your store is live" yet, but what is missing, each a link to fix it.
-     A store already live stays live: the list then says customers can't complete an order, unless it delivers with
-     Dukkan Ship by default (ReadyToSell shipsByDefault): that is said instead, asking him to choose */
-  if (sell.read && !sell.ok) {
-    const live = storeLiveNow();
-    const missing = liveMissing(sell.missing, live && sell.shipDefault);
-    return (
-      <div className="mt-8 space-y-3">
-        {missing.length > 0 && <SellNeeds lang={lang} missing={missing} why={sell.why} title={live ? sellWords[lang].liveNotReady : undefined} />}
-        {live && sell.shipDefault && <ShipDefaultNote lang={lang} />}
-      </div>
-    );
-  }
+  const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-ink hover:text-onink";
+  /* not ready to sell (safeOrder readyToSell): no "your store is live" yet. (No standing «متجرك غير جاهز للبيع بعد»
+     list here: deleted, owner 16 Dec 2026; nothing delivers by default either: he chooses on Delivery options, owner
+     16 Dec 2026. Opening the store says what is missing.) */
+  if (sell.read && !sell.ok) return null;
   return (
     <section className="mt-8 rounded-3xl border border-primary/40 bg-primary/5 p-6 text-center sm:p-8" aria-labelledby="ob-live-title">
-      <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary text-white" aria-hidden>
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ink text-onink" aria-hidden>
         <svg {...icon} className="h-7 w-7" strokeWidth={2.4}><path d="m5 12 5 5 9-10" /></svg>
       </span>
       <h2 id="ob-live-title" className="mt-4 text-2xl font-extrabold">{closed ? t.readyTitle : t.title}</h2>
@@ -1791,13 +1798,18 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
    Page: task list that opens each step
    ==================================================================== */
 
-/* What the Delivery page saved that the setup's shipping step doesn't ask about (the Dukkan Ship speeds he offers, his
-   own courier's options, the speeds his free delivery covers): kept as saved while the way he delivers stays the same, so finishing a setup step
-   never drops them */
+/* What the Delivery page saved that the setup's shipping step doesn't ask about (the Bastah Ship speeds he offers, his
+   own courier's options, the speeds his free delivery covers, his note for Bastah Ship's courier): kept as saved while
+   the way he delivers stays the same, so opening this page or finishing a setup step never drops them */
 function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<SavedSetup["shipping"]>> {
   const was = loadSetup()?.shipping;
   if (!was || was.mode !== mode) return {};
-  return { ...(was.speeds?.length ? { speeds: was.speeds } : {}), ...(was.options?.length ? { options: was.options } : {}), ...(was.free ? { free: was.free } : {}) };
+  return {
+    ...(was.speeds?.length ? { speeds: was.speeds } : {}),
+    ...(was.options?.length ? { options: was.options } : {}),
+    ...(was.free ? { free: was.free } : {}),
+    ...(mode === "seen" && was.courierNote ? { courierNote: was.courierNote } : {}),
+  };
 }
 
 export function Onboarding() {
@@ -1843,7 +1855,7 @@ export function Onboarding() {
           logo: s.logo ? { url: s.logo, name: "logo", size: "" } : null,
           /* the courier proofs are not in the saved setup: the ones he picked stay */
           shipping: s.shipping ? { ...s.shipping, mode: s.shipping.mode ?? "own", city: s.shipping.city ?? "", address: s.shipping.address ?? "", proofs: prev.shipping?.proofs ?? [] } : null,
-          /* none saved: an older store, every way Dukkan has on */
+          /* none saved: an older store, every way Bastah has on */
           pays: s.pays,
         }));
         setDone(s.done);
@@ -1901,6 +1913,23 @@ export function Onboarding() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restored, store, done]);
+
+  /* The product step is done once he has a product of his own, wherever he added it (setup.ts loadSetup): one added on
+     the Products page or imported from Instagram (in another tab, or marked while this page was open) ticks it here too.
+     Only that step is taken from the saved setup, so nothing he is filling in is overwritten. */
+  useEffect(() => {
+    const i = PRODUCT_STEP - 1;
+    const tick = () => {
+      if (loadSetup()?.done[i] !== true) return;
+      setDone((d) => (d[i] === true ? d : d.map((v, n) => (n === i ? true : v))));
+    };
+    window.addEventListener("seen-setup", tick);
+    window.addEventListener("storage", tick);
+    return () => {
+      window.removeEventListener("seen-setup", tick);
+      window.removeEventListener("storage", tick);
+    };
+  }, []);
 
   /* His own courier saved with no proof sent for it (a store from before the proof was asked, or one whose proof was
      undone or not accepted since): the shipping step shows as not finished, saying what it needs. His saved Done stays
@@ -2000,7 +2029,7 @@ export function Onboarding() {
                   {/* closed: points to the line's end (‹ in Arabic, › in English); open: points down */}
                   <span
                     aria-hidden="true"
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition duration-300 ${isOpen ? "rotate-0 text-brand" : "-rotate-90 text-muted rtl:rotate-90"}`}
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition duration-300 ${isOpen ? "rotate-0 text-primary" : "-rotate-90 text-muted rtl:rotate-90"}`}
                   >
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M6 9L12 15L18 9" />

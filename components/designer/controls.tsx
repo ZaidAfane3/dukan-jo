@@ -6,7 +6,7 @@ import { normalizeHex } from "../safe";
 /* Form controls used by the designer's panels. */
 
 export const input =
-  "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
@@ -54,7 +54,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
       <span
         aria-hidden
         dir="ltr"
-        className="relative h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]"
+        className="relative h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]"
       >
         <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" />
       </span>
@@ -95,8 +95,9 @@ export function afterPress(fn: () => void) {
   if (!down) id = window.setTimeout(done, WAIT);
 }
 
-/* espresso and light orange in place of the old dark and light teal (owner, 14 Dec) */
-const swatches = ["#e67726", "#1b120c", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+/* Bastah's Lavender, Dark and Lavender tint first (they were orange, espresso and light orange; before that teal, owner 14 Dec).
+   Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
+const swatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#2e7d32", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
 export const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A row of color circles plus a hex field. `onChange` only gets valid colors. `accept`: which colors this box takes (the page
@@ -141,7 +142,7 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
         ))}
       </div>
       <label className="mt-3 flex items-center gap-3">
-        <span dir="ltr" className={`flex h-11 flex-1 items-center gap-3 rounded-xl border bg-card px-3 text-sm ${ok && !undone ? "border-fg/15" : "border-rose-500"}`}>
+        <span dir="ltr" className={`flex h-11 flex-1 items-center gap-3 rounded-xl border bg-card px-3 text-sm ${ok && !undone ? "border-control" : "border-rose-500"}`}>
           <input
             type="color"
             value={good ?? normalizeHex(value) ?? "#000000"}

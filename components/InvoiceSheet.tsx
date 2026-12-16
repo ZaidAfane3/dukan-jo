@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { dateLocale, type Lang } from "./content";
 import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
 import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
-import { KNOWN_CITIES, inLang } from "./safeOrder";
+import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
 import { loadSetup } from "./setup";
 import { LogoMark, resolveLogo } from "./storefront/parts";
@@ -57,6 +57,8 @@ export type SheetData = {
   discountNames?: string[];
   total: number;
   note?: string;
+  /* the customer's note for the courier, typed at checkout (a delivered order only): on the slip for whoever delivers it */
+  deliveryNote?: string;
   policy?: string;
   phone?: string;
   storeAddress?: string;
@@ -131,7 +133,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   const items = (o.items ?? []).map((it) => {
     const p = it.id ? list.find((x) => x.id === it.id) : undefined;
     const desc = p?.description ? p.description.split(/\n+/)[0].slice(0, 120) : "";
-    return { name: it.name, qty: it.qty, price: it.price, image: it.image, desc: [it.size ? `${w.size}: ${it.size}` : "", desc].filter(Boolean).join(" · ") };
+    return { name: it.name, qty: it.qty, price: it.price, image: it.image, desc: [it.size ? `${w.size}: ${it.size}` : "", it.colour ? `${w.colour}: ${colourName(it.colour, L)}` : "", desc].filter(Boolean).join(" · ") };
   });
   const delivery = pickup ? 0 : o.delivery ?? 0;
   /* what its discounts took off (a typed code's or an automatic one's: records.ts discountOf), and their names */
@@ -154,6 +156,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
     total: o.total,
     note: o.note || undefined,
+    deliveryNote: (!pickup && o.deliveryNote) || undefined,
     policy: returnPolicy(L) || undefined,
     phone: facts.phone || undefined,
     storeAddress: facts.address || undefined,
@@ -162,7 +165,9 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
 
 /* ---------------- the sheet ---------------- */
 
-const DASH = "border-0 border-t-[1.5px] border-dashed border-[#c9c6be]";
+/* the sheet prints from this same page (window.print, app/globals.css "invoice-printing"), so its greys are the palette's
+   tokens: Line for the dashed rules, Silver for the light ones and the head row, Neutral for the totals, Muted for labels */
+const DASH = "border-0 border-t-[1.5px] border-dashed border-divider";
 
 /** The store as the invoice shows it: its name, its logo (already resolved, storefront/parts.tsx resolveLogo), its colour
     and its address for the QR code */
@@ -181,7 +186,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   useEffect(() => {
     if (given) return;
     const setup = loadSetup();
-    setMine({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#e67726", url: setup?.slug ? storeUrl(setup.slug) : "" });
+    setMine({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#ae72ff" /* a store with no colour yet: the brand's Lavender, as the store colour's hex */, url: setup?.slug ? storeUrl(setup.slug) : "" });
   }, [given]);
   const store = given ?? mine;
   const watermark = marks && s.watermarkOn ? s.watermarkImage : "";
@@ -195,13 +200,13 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const qr = s.qr && store?.url ? qrMatrix(store.url) : null;
   const thanks = s.thanksText.trim() || w.thanks;
   const h = "mb-[3px] underline decoration-1 underline-offset-[3px]";
-  const grey = "mb-[3px] font-semibold text-[#9a978f]";
+  const grey = "mb-[3px] font-semibold text-dk-muted";
 
   return (
     <div
       dir={rtl ? "rtl" : "ltr"}
       lang={L}
-      className={`a4-sheet store-preview relative mx-auto aspect-[210/297] w-full max-w-[600px] overflow-clip rounded-[6px] bg-white px-[36px] pb-[30px] pt-[34px] text-[12px] leading-[1.65] text-[#111] shadow-[0_1px_2px_rgba(27,18,12,.08),0_24px_50px_-20px_rgba(27,18,12,.35)] [print-color-adjust:exact] max-[620px]:px-4 max-[620px]:py-[22px] max-[620px]:text-[10.5px] ${className}`}
+      className={`a4-sheet store-preview relative mx-auto aspect-[210/297] w-full max-w-[600px] overflow-clip rounded-[6px] bg-white px-[36px] pb-[30px] pt-[34px] text-[12px] leading-[1.65] text-[#111] shadow-[0_1px_2px_rgb(var(--dark)/.08),0_24px_50px_-20px_rgb(var(--dark)/.35)] [print-color-adjust:exact] max-[620px]:px-4 max-[620px]:py-[22px] max-[620px]:text-[10.5px] ${className}`}
     >
       {watermark && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -216,7 +221,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                   <LogoMark logo={store.logo} name={shop} className="h-full w-full rounded-full" />
                 </span>
               ) : (
-                <span className="mx-auto grid place-items-center rounded-full border border-[#e8dfd3] bg-[#f8f5ef] font-bold text-[#1b120c]" style={{ width: logo, height: logo, fontSize: Math.round(logo * 0.42) }}>
+                <span className="mx-auto grid place-items-center rounded-full border border-dk-line bg-dk-cream font-bold text-fg" style={{ width: logo, height: logo, fontSize: Math.round(logo * 0.42) }}>
                   {initialOf(shop)}
                 </span>
               ))}
@@ -245,7 +250,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             {s.address && data.storeAddress && <p style={sub}>{w.storeAddress}: {data.storeAddress}</p>}
           </div>
         </div>
-        <hr className={`my-[14px] border-0 border-t-[1.5px] border-dashed border-[#e2dfd8]`} />
+        <hr className={`my-[14px] border-0 border-t-[1.5px] border-dashed border-silver`} />
 
         <div className="grid grid-cols-2 gap-4 max-[620px]:gap-2.5" style={sub}>
           <div>
@@ -261,21 +266,21 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 rounded-lg bg-[#f1efea] px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={main}>
+        <div className="mt-4 grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 rounded-lg bg-silver/70 px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={main}>
           <span>{w.product}</span>
           <span className="text-center">{w.qty}</span>
           <span className="text-center">{w.price}</span>
           <span className="text-end">{w.sum}</span>
         </div>
         {data.items.map((it, i) => (
-          <div key={i} className="grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 border-b border-dashed border-[#e2dfd8] px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={sub}>
+          <div key={i} className="grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 border-b border-dashed border-silver px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={sub}>
             <div className="flex min-w-0 items-start gap-[9px]">
               {s.image &&
                 (it.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={it.image} alt="" className="h-[34px] w-[34px] shrink-0 rounded-[7px] object-cover" />
                 ) : (
-                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[7px] bg-[#1b120c] text-[13px] font-bold text-white">{initialOf(it.name)}</span>
+                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[7px] bg-fg text-[13px] font-bold text-white">{initialOf(it.name)}</span>
                 ))}
               <div className="min-w-0">
                 <p style={main}>{it.name}</p>
@@ -289,8 +294,8 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         ))}
 
         {s.summary && (
-          <div className="mt-[10px] border-y border-[#dcd9d2] [&>p+p]:border-t [&>p+p]:border-[#ecebe6]">
-            <p className="flex justify-between bg-[#f7f6f2] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
+          <div className="mt-[10px] border-y border-divider [&>p+p]:border-t [&>p+p]:border-silver">
+            <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
             <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span><span dir="ltr">+ {money(data.delivery)}</span></p>
             {/* the order's discount, a typed code's or an automatic one's, with their names (an order only; the total is
                 already after it), so the lines add up to the total */}
@@ -305,8 +310,8 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                 <span dir="ltr">− {money(data.discount)}</span>
               </p>
             )}
-            {s.zeroTax && <p className="flex justify-between bg-[#f7f6f2] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
-            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-[#c9c6be] px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
+            {s.zeroTax && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
+            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
           </div>
         )}
 
@@ -321,10 +326,20 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             ) : (
               <div />
             )}
-            {s.notes && data.note && (
-              <div>
-                <p className={h} style={main}>{w.notes}</p>
-                <p className="whitespace-pre-line">{data.note}</p>
+            {s.notes && (data.note || data.deliveryNote) && (
+              <div className="grid gap-2">
+                {data.note && (
+                  <div>
+                    <p className={h} style={main}>{w.notes}</p>
+                    <p className="whitespace-pre-line">{data.note}</p>
+                  </div>
+                )}
+                {data.deliveryNote && (
+                  <div>
+                    <p className={h} style={main}>{w.deliveryNotes}</p>
+                    <p className="whitespace-pre-line">{data.deliveryNote}</p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -366,9 +381,9 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
 
 const printIcon = (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {/* the icon rule: an espresso line and one cream-orange shape */}
-    <path d="M5 9h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z" fill="#FBD9BF" stroke="none" />
-    <g stroke="#1B120C">
+    {/* the icon rule: a Dark line and one Lavender tint shape */}
+    <path d="M5 9h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z" fill="var(--icon-tint)" stroke="none" />
+    <g stroke="var(--icon-line)">
       <path d="M7 9V3.5h10V9" />
       <path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
       <path d="M7 14h10v6.5H7Z" />
@@ -423,14 +438,14 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   const label = `${c.orderInvoice}${order.id}`;
   return createPortal(
     <div
-      className="invoice-print dash fixed inset-0 z-[120] grid place-items-center bg-[rgba(27,18,12,.55)] p-5 backdrop-blur-[6px] animate-[fadeIn_.3s_ease_both]"
+      className="invoice-print dash fixed inset-0 z-[120] grid place-items-center bg-[rgb(var(--dark)/.55)] p-5 backdrop-blur-[6px] animate-[fadeIn_.3s_ease_both]"
       role="dialog"
       aria-modal="true"
       aria-label={label}
       dir={lang === "ar" ? "rtl" : "ltr"}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="invoice-print-box grid max-h-[calc(100vh-40px)] w-[min(680px,100%)] grid-rows-[auto_1fr] overflow-hidden rounded-[28px] bg-card shadow-[0_2px_4px_rgba(27,18,12,.06),0_40px_80px_-24px_rgba(27,18,12,.28)]">
+      <div className="invoice-print-box grid max-h-[calc(100vh-40px)] w-[min(680px,100%)] grid-rows-[auto_1fr] overflow-hidden rounded-[28px] bg-card shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]">
         <header className="invoice-print-chrome flex items-center gap-2.5 border-b border-fg/10 px-5 py-4">
           <b className="flex-1 text-base font-bold">{c.orderInvoice}<span dir="ltr">{order.id}</span></b>
           <button ref={printBtn} type="button" onClick={print} aria-label={c.print} title={c.print} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

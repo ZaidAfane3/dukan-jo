@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { dateLocale } from "../content";
 import { usePrefs } from "../Prefs";
-import { DkIcon } from "../dash/Icon";
+import { DkIcon, type DkIconName } from "../dash/Icon";
+import { EmptyState } from "../dash/EmptyState";
 import { dkBtn } from "../dash/Button";
 import { ArchOutline, type IconName } from "./icons";
 import { navItemFor } from "./nav";
@@ -131,7 +132,7 @@ export function refusedWords(t: (en: string, ar: string) => string, r: { status:
   if (r.status === 401) return t("You were signed out. Sign in again and try once more.", "انتهت جلستك. سجّل الدخول مجددًا وحاول مرة أخرى.");
   if (r.status !== 403) return null;
   if (r.data?.result === "not-allowed") return t("This account can't do this.", "لا يستطيع هذا الحساب القيام بذلك.");
-  return t("This page is out of date or was opened from another address. Reload it from Dukkan's own address and try again.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان دكان نفسه وحاول مجددًا.");
+  return t("This page is out of date or was opened from another address. Reload it from Bastah's own address and try again.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان بسطة نفسها وحاول مجددًا.");
 }
 
 /* ---------------- formatting ---------------- */
@@ -142,7 +143,7 @@ export type ArForms = { one: string; two: string; few: string; many: string };
 
 export function useFmt() {
   const { lang } = usePrefs();
-  /* the same dates as the rest of Dukkan: يناير … ديسمبر, Western digits (components/content.ts) */
+  /* the same dates as the rest of Bastah: يناير … ديسمبر, Western digits (components/content.ts) */
   const loc = dateLocale(lang);
   return {
     date: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"),
@@ -193,26 +194,26 @@ export function useFmt() {
 
 /* ---------------- pieces ---------------- */
 
-/* a card (the mock-up's .card, html:118): white, a thin warm line, 18px corners. Written in Tailwind classes (not the
+/* a card (the mock-up's .card, html:118): white, a thin Silver line, 18px corners. Written in Tailwind classes (not the
    shared .dk-card) so a page can still change its padding (`${card} p-0`). `cardHov`: it lifts 3px with the soft
-   espresso shadow under the pointer (.card.hov, html:119), for cards in a grid. */
+   Dark shadow under the pointer (.card.hov, html:119), for cards in a grid. */
 export const card = "rounded-[18px] border border-dk-line bg-white p-5";
 export const cardHov = "transition-[box-shadow,transform] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] motion-reduce:transform-none";
 export const field =
-  "h-10 w-full rounded-xl border border-fg/15 bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "h-10 w-full rounded-xl border border-control bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 export const area =
-  "w-full rounded-xl border border-fg/15 bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full rounded-xl border border-control bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /** The one warm colour: saffron, only for what needs someone (open tickets, new reports). Calm things have no colour. */
 export const ATTENTION = "text-amber-700";
 
 /** The one accent word of a page's headline (the mock-up's acc(), html:1131): Ruq'ah in Arabic, Amiri italic in
-    English, in brand orange (app/globals.css .dk-accent) */
+    English, in brand purple (app/globals.css .dk-accent) */
 export function Accent({ children }: { children: React.ReactNode }) {
   return <span className="dk-accent">{children}</span>;
 }
 
-/** A page's header (the mock-up's head(), html:1132): the pale-orange pill with the page's own menu icon and its name,
+/** A page's header (the mock-up's head(), html:1132): the Lavender-wash pill with the page's own menu icon and its name,
     then the big headline with one accent word (`headline`, built with Accent; the plain `title` when there is none), an
     optional short line, and the page's buttons at the end. `eyebrow` replaces the pill's words (Overview: the date).
     `icon` is kept for older callers; the pill takes the menu's icon. */
@@ -276,8 +277,8 @@ export function ListBar({ tabs, filters, className = "mb-4", bottom = false }: {
   );
 }
 
-/** A filter chip (the mock-up's .chip, html:133-136): a white pill with a thin line, its border turning orange under the
-    pointer; the chosen one espresso with white words. */
+/** A filter chip (the mock-up's .chip, html:133-136): a white pill with a thin line, its border turning Lavender under the
+    pointer; the chosen one Dark with white words. */
 // PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) around every chip row once build-shared-2026-12-13 has it
 export const chip = (on: boolean) =>
   `inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-[5px] text-[12.5px] transition-[background-color,border-color,color] duration-[250ms] [transition-timing-function:var(--dk-ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
@@ -298,7 +299,7 @@ export function Seg<V extends string>({ value, options, onChange, label }: { val
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-[background-color,color,box-shadow] duration-[250ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-            value === o.value ? "bg-white text-dk-ink shadow-[0_1px_2px_rgba(27,18,12,.1)]" : "text-dk-muted hover:text-dk-ink"
+            value === o.value ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : "text-dk-muted hover:text-dk-ink"
           }`}
         >
           {o.label}
@@ -340,16 +341,21 @@ export function Figures({ items }: { items: Figure[] }) {
 }
 
 /** Nothing to show yet: an empty arch (Diwan's doorway) and a line, instead of an empty box */
-/** A log as a timeline in one card (the mock-up's logs, html:1339, css html:412-413): each line the clock time, an orange
+/** A log as a timeline in one card (the mock-up's logs, html:1339, css html:412-413): each line the clock time, a Lavender
     diamond and «<who> · <what>». The mock-up shows only the time, so the day is a small heading each time it changes
     («اليوم», «أمس», then the date); the full date and time is in each time's tooltip. Used by the Staff log, the Merchant
     log and a store's history. */
-export function Timeline({ rows, empty, className = "max-w-[820px]" }: { rows: { id: string; at: string; who?: React.ReactNode; what: React.ReactNode; more?: React.ReactNode }[]; empty?: string; className?: string }) {
+export function Timeline({ rows, empty, className = "max-w-[820px]", compact = false }: { rows: { id: string; at: string; who?: React.ReactNode; what: React.ReactNode; more?: React.ReactNode }[]; empty?: string; className?: string; compact?: boolean }) {
   const f = useFmt();
   let lastDay = "";
+  if (rows.length === 0 && empty)
+    return (
+      <div className={className}>
+        <Empty title={empty} compact={compact} />
+      </div>
+    );
   return (
     <div className={`${card} py-2 ${className}`}>
-      {rows.length === 0 && empty && <p className="py-6 text-center text-sm text-dk-muted">{empty}</p>}
       {rows.map((r) => {
         const day = f.day(r.at);
         const head = day !== lastDay;
@@ -378,25 +384,29 @@ export function Timeline({ rows, empty, className = "max-w-[820px]" }: { rows: {
   );
 }
 
-export function Empty({ title, sub, action }: { icon?: IconName; title: string; sub?: string; action?: React.ReactNode }) {
+/** Nothing to show: the app's one empty state (components/dash/EmptyState.tsx, drawn as the merchant's Discounts page):
+    the big Silver card with Diwan's two-tone arch (or `icon`), the line, and the page's own action under it.
+    `compact`: the same card, smaller, inside a detail page's part or a narrow column. */
+export function Empty({ icon, title, sub, action, compact = false }: { icon?: DkIconName; title: string; sub?: string | false; action?: React.ReactNode; compact?: boolean }) {
   return (
-    <div className="flex flex-col items-center px-4 py-12 text-center">
-      <ArchOutline className="h-12 w-10 text-fg/25" />
-      <p className="mt-4 text-[15px] font-semibold">{title}</p>
-      {sub && <p className="mt-1 max-w-sm text-sm text-muted">{sub}</p>}
-      {action && <div className="mt-5">{action}</div>}
-    </div>
+    <EmptyState
+      icon={icon ?? <ArchOutline />}
+      title={title}
+      hint={sub || undefined}
+      action={action ? <>{action}</> : undefined}
+      compact={compact}
+    />
   );
 }
 
-/* a status is a coloured pill (the mock-up's .pill, html:136-142): pale orange for new, pale yellow for waiting, pale
+/* a status is a coloured pill (the mock-up's .pill, html:136-142): Lavender wash for new, pale yellow for waiting, pale
    green for live / done, pale red for bad, pale blue for ideas, grey for drafts and the closed */
 const tones = {
   grey: "bg-dk-soft text-dk-muted",
   green: "bg-dk-good-tint text-dk-good",
   red: "bg-dk-bad-tint text-dk-bad",
   amber: "bg-dk-warn-tint text-dk-warn",
-  blue: "bg-[#e4eefa] text-[#1d5fa8]",
+  blue: "bg-dk-info-tint text-dk-info",
   primary: "bg-dk-tint text-dk-brand-ink",
 };
 export type Tone = keyof typeof tones;
@@ -424,7 +434,10 @@ export function SaveBtn({ kind = "primary", className = "", ...p }: StatefulButt
 /** dense: narrower cell padding (use tdDense in its rows), for a table with many columns that must fit its card */
 /** fit: no smallest width, for a small table in a narrow column (a few rows on the overview): its cells truncate
     instead, so it never scrolls sideways */
-export function DataTable({ head, children, empty, dense = false, fit = false }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false; dense?: boolean; fit?: boolean }) {
+/** empty: the line shown, in the app's one empty state in place of the table (no header row over nothing), when the
+    list has no rows; pass it only then (false otherwise). compactEmpty: the small form, for a table inside a detail page. */
+export function DataTable({ head, children, empty, dense = false, fit = false, compactEmpty = false }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false; dense?: boolean; fit?: boolean; compactEmpty?: boolean }) {
+  if (empty) return <Empty title={empty} compact={compactEmpty} />;
   return (
     <div className={`${card} overflow-x-auto p-0`}>
       <table className={`w-full text-sm ${fit ? "" : "min-w-[640px]"}`}>
@@ -439,7 +452,6 @@ export function DataTable({ head, children, empty, dense = false, fit = false }:
         </thead>
         <tbody className="divide-y divide-dk-line [&>tr]:transition-colors [&>tr:hover]:bg-dk-soft">{children}</tbody>
       </table>
-      {empty && <Empty title={empty} />}
     </div>
   );
 }
@@ -463,25 +475,23 @@ export function LoadProblem({ error, reload, missing }: { error: string; reload?
   if (error === "not-allowed") return <p className={`${card} text-sm text-muted`}>{t("You can't open this page.", "لا يمكنك فتح هذه الصفحة.")}</p>;
   if (NOT_FOUND.has(error) || (missing && BAD_ADDRESS.has(error)))
     return (
-      <div className={card}>
-        <Empty
+      <Empty
           title={missing?.title ?? t("This wasn't found. It may have been deleted.", "لم يُعثر على هذا. ربما حُذف.")}
           sub={missing && t("Check the link, or find it again from the list.", "تحقّق من الرابط، أو ابحث عنه مجددًا في القائمة.")}
           action={missing && (
-            <Link href={missing.back.href} className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold ring-1 ring-fg/15 transition-colors hover:bg-fg/[0.04]">
+            <Link href={missing.back.href} className={dkBtn("ghost")}>
               {missing.back.label}
             </Link>
           )}
-        />
-      </div>
+      />
     );
   const words =
     error === "offline"
-      ? t("Dukkan couldn't be reached. Check your connection and try again.", "تعذّر الوصول إلى دكان. تحقّق من اتصالك وحاول مجددًا.")
+      ? t("Bastah couldn't be reached. Check your connection and try again.", "تعذّر الوصول إلى بسطة. تحقّق من اتصالك وحاول مجددًا.")
       : error === "slow-down"
         ? t("Too many requests in a short time. Wait a minute and try again.", "طلبات كثيرة في وقت قصير. انتظر دقيقة وحاول مجددًا.")
         : error === "forbidden"
-          ? t("This page is out of date or was opened from another address. Reload it from Dukkan's own address.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان دكان نفسه.")
+          ? t("This page is out of date or was opened from another address. Reload it from Bastah's own address.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان بسطة نفسها.")
           : t("This couldn't be loaded. Try again in a moment.", "تعذّر تحميل هذا. حاول مجددًا بعد قليل.");
   return (
     <p role="alert" className={`${card} text-sm text-red-600`}>
@@ -526,66 +536,148 @@ export function Busy({ children, className = "" }: { children: React.ReactNode; 
   );
 }
 
-/** The place of a page's heading (PageHead): its group, its title, the line under it, and a button's place (`actions`) */
-export function SkelHead({ actions = false }: { actions?: boolean }) {
+/** The place of one line of words: exactly as tall as the line the words will make (the same size and line height,
+    `text`; `accent`: the line holds an Accent word, whose own font makes it taller), with a grey bar (`bar`) in it */
+export function SkelLine({ text, bar, accent = false, className = "" }: { text: string; bar: string; accent?: boolean; className?: string }) {
+  return (
+    <div aria-hidden className={`relative ${text} ${className}`}>
+      {accent && <span className="dk-accent invisible">{"\u200b"}</span>}
+      {/* an invisible letter of the page's language: Arabic letters come from a font with a taller line than the Latin
+          one, so the line is as tall as the Arabic words will make it */}
+      <span className="invisible">
+        {"\u200b"}
+        <span className="ltr:hidden">{"\u0627"}</span>
+      </span>
+      <Bone className={`absolute start-0 top-1/2 -translate-y-1/2 ${bar}`} />
+    </div>
+  );
+}
+
+/** A button's place in a page's heading: the size of a .dk-btn (40px, round), `w` its width */
+export const SkelBtn = ({ w = "w-28" }: { w?: string }) => <Bone className={`h-10 ${w}`} />;
+
+/** The place of a page's heading (PageHead), the same size as the real one in both languages: its pill, its title (with
+    its Accent word, `accent`), the line under it (`sub`), and the heading's buttons at the end (`actions`: true for one
+    button, or the buttons' own skeleton) */
+export function SkelHead({ actions = false, sub = true, accent = true }: { actions?: boolean | React.ReactNode; sub?: boolean; accent?: boolean }) {
   return (
     <>
-      <Bone className="h-[27px] w-28" />
-      <div className="mb-[22px] mt-2.5 flex flex-wrap items-end justify-between gap-4">
+      <Bone className="h-[29px] w-28" />
+      <div className="dk-phead">
         <div className="min-w-0 flex-1">
-          <Bone className="h-9 w-72 max-w-full" />
-          <Bone className="mt-3 h-3.5 w-80 max-w-full" />
+          <SkelLine text="font-display text-[32px] font-bold leading-[1.2] rtl:leading-[1.35]" bar="h-8 w-72 max-w-full" accent={accent} />
+          {sub && <SkelLine text="mt-1.5 text-[14px] leading-[1.55]" bar="h-3.5 w-80 max-w-full" />}
         </div>
-        {actions && <Bone className="h-[38px] w-32" />}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions === true ? <SkelBtn /> : actions}</div>}
       </div>
     </>
   );
 }
 
-/** A whole page while its route loads (a route's loading.tsx): the heading's place, the row of tabs and filters when the
-    page has them (tabs at the start, filters at the end, as ListBar lays them out), then the page's own skeleton, the
-    same one its Loaded shows */
-export function SkelPage({ children, filters = false, tabs = false, actions = false, head = true }: { children?: React.ReactNode; filters?: boolean; tabs?: boolean; actions?: boolean; head?: boolean }) {
+/** A list's top row while it loads, as FilterBar / ListBar lay it out: its tabs at the start (`tabs`: each one's width;
+    `chips`: the small 31px chips, else the 32px tabs), and at the end the search box (`search`: its width) and the
+    "Filters" button (`filters`), or other things of the page's own (`end`). `className` is the row's own margin. */
+export function SkelBar({ tabs, chips = true, search, filters = true, end, className = "mb-5" }: { tabs?: number[]; chips?: boolean; search?: string; filters?: boolean; end?: React.ReactNode; className?: string }) {
+  return (
+    <ListBar
+      className={className}
+      tabs={tabs?.length ? <div className="flex flex-wrap gap-2">{tabs.map((w, i) => <Bone key={i} className={chips ? "h-[31px]" : "h-8"} style={{ width: w }} />)}</div> : undefined}
+      filters={
+        search || filters || end ? (
+          <>
+            {search && <Bone className={`h-10 !rounded-xl ${search}`} />}
+            {filters && <Bone className="h-10 w-[120px] !rounded-xl" />}
+            {end}
+          </>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/** A whole page while its route loads (a route's loading.tsx): the heading's place (SkelHead: `actions`, `sub`, `accent`),
+    then what the page draws above its data (`bar`: its tabs and filters, SkelBar, or its own lines), then the page's own
+    skeleton, the same one its Loaded shows */
+export function SkelPage({ children, bar, actions = false, sub = true, accent = true, head = true }: { children?: React.ReactNode; bar?: React.ReactNode; actions?: boolean | React.ReactNode; sub?: boolean; accent?: boolean; head?: boolean }) {
   return (
     <Busy>
-      {head && <SkelHead actions={actions} />}
-      {(filters || tabs) && (
-        <ListBar
-          className="mb-6"
-          tabs={tabs && [0, 1, 2, 3].map((i) => <Bone key={i} className="h-8 w-20" />)}
-          filters={filters && (
-            <>
-              <Bone className="h-10 w-72 max-w-full !rounded-xl" />
-              <Bone className="h-10 w-28 !rounded-xl" />
-            </>
-          )}
-        />
-      )}
+      {head && <SkelHead actions={actions} sub={sub} accent={accent} />}
+      {bar}
       {children ?? <SkelBlock />}
     </Busy>
   );
 }
 
-/** A conversation (a ticket, a bug report): the heading, messages from both sides and the reply box, and the side panel */
+/** A conversation (a bug report or an idea, TicketChat's own page): the way back, the number's pill beside the title and
+    its labels, then the conversation's box (the messages on the soft ground, the reply bar at its foot) beside the side
+    cards (the store, the status lists) */
 export function SkelChat() {
   return (
     <>
-      <SkelHead />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className={`${card} space-y-5`}>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className={`flex ${i % 2 ? "justify-end" : ""}`}>
-              <div aria-hidden className={`h-16 rounded-2xl bg-fg/10 ${i % 2 ? "w-1/2" : "w-2/3"}`} />
-            </div>
-          ))}
-          <div aria-hidden className="h-24 w-full rounded-xl bg-fg/10" />
+      <SkelLine text="text-sm" bar="h-3.5 w-28" />
+      <div className="mb-5 mt-2 flex flex-wrap items-start gap-3">
+        <Bone className="mt-0.5 h-10 w-40 !rounded-xl" />
+        <div className="min-w-0 flex-1">
+          <SkelLine text="text-2xl font-bold" bar="h-6 w-96 max-w-full" />
+          <div className="mt-2 flex gap-2">
+            {[40, 110, 56, 80].map((w) => (
+              <Bone key={w} className="h-[21px]" style={{ width: w }} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className={`${card} flex h-[calc(100dvh-14rem)] min-h-[32rem] flex-col overflow-hidden !p-0`}>
+          <SkelThread />
+          <SkelReplyBar />
         </div>
         <aside className="space-y-4">
-          <SkelBlock lines={3} />
-          <SkelBlock lines={2} />
+          <div className={`${card} space-y-3`}>
+            <Bone className="h-3 w-14" />
+            <Bone className="h-5 w-40" />
+            <Bone className="h-3 w-48" />
+            <Bone className="h-3 w-32" />
+            <Bone className="!mt-4 h-9 w-28 !rounded-full" />
+          </div>
+          <div className={`${card} space-y-5`}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-2">
+                <Bone className="h-3 w-20" />
+                <div aria-hidden className="h-10 w-full rounded-xl bg-fg/10" />
+              </div>
+            ))}
+          </div>
         </aside>
       </div>
     </>
+  );
+}
+
+/** A conversation's messages while they load: the soft ground with a few messages from both sides (TicketChat's thread) */
+export function SkelThread({ className = "flex-1" }: { className?: string }) {
+  return (
+    <div aria-hidden className={`flex min-h-0 flex-col gap-4 overflow-hidden bg-dk-soft px-4 py-5 sm:px-5 ${className}`}>
+      <Bone className="mx-auto my-2 h-3 w-24" />
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={`flex ${i % 2 ? "justify-end" : ""}`}>
+          <div className={`h-16 rounded-2xl bg-fg/10 ${i % 2 ? "w-2/5" : "w-3/5"}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The reply bar at a conversation's foot (TicketChat's Composer, one line): its three small buttons (note, ready
+    answers, picture), the writing box and Send */
+export function SkelReplyBar() {
+  return (
+    <div aria-hidden className="flex shrink-0 items-end gap-2 border-t border-dk-line bg-white p-3">
+      {[0, 1, 2].map((i) => (
+        <Bone key={i} className="h-9 w-9 shrink-0" />
+      ))}
+      <div className="h-[38px] min-w-0 flex-1 rounded-full bg-fg/[0.07]" />
+      <Bone className="h-[38px] w-[72px] shrink-0" />
+    </div>
   );
 }
 
@@ -882,7 +974,7 @@ export function SavedNote({ note }: { note: SavedNoteState | null }) {
   return (
     <p
       role="status"
-      className={`pointer-events-none absolute bottom-full start-0 mb-2 flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-emerald-700 transition-opacity duration-500 motion-reduce:transition-none ${note && note.step < 2 ? "opacity-100" : "opacity-0"}`}
+      className={`pointer-events-none absolute bottom-full start-0 mb-2 flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-success transition-opacity duration-500 motion-reduce:transition-none ${note && note.step < 2 ? "opacity-100" : "opacity-0"}`}
     >
       {note && (
         <>

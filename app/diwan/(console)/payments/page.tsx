@@ -3,12 +3,12 @@
 import { useRef, useState } from "react";
 import { shaped, typedText, useListScroll, useListState } from "@/components/diwan/useListState";
 import { METHODS, MethodBadge, methodText, PayLogo, Select, ShopAndOwner, ShopOnly, todayJo, useUrlParam } from "@/components/diwan/shopBits";
-import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { PaymentsSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
-import { OpenCommissionObjections, WaitingCommissionNotices } from "@/components/diwan/ShopCommission";
+import { OpenCommissionObjections, WaitingCommissionNotices, type OpenObjections, type WaitingNotices } from "@/components/diwan/ShopCommission";
 import { FilterBar } from "@/components/diwan/Filters";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
@@ -35,13 +35,13 @@ type Pay = {
   theme_id: string | null;
   /* the theme store's name for it (catalog_themes); empty for a code theme whose name Diwan never changed */
   theme_name: Bi | null;
-  /* a marked payment's: "commission" when it pays Dukkan's commission (only those lower what the store owes on its
+  /* a marked payment's: "commission" when it pays Bastah's commission (only those lower what the store owes on its
      Wallet), else empty */
   purpose: string | null;
 };
 /* a card with a little less room inside (a second padding class would lose to the card's own p-5) */
 const tile = card.replace("p-5", "p-4");
-/* the method the list is narrowed to: its card outlined in orange */
+/* the method the list is narrowed to: its card outlined in purple */
 const tileOn = tile.replace("ring-1 ring-fg/[0.08]", "ring-2 ring-primary");
 
 type Use = { count: number; total: string; stores: number };
@@ -57,7 +57,7 @@ type Data = {
 };
 
 /* The page's tabs, kept in the address (?tab=) so a tab can be linked: everything, the payments staff marked as received
-   (a store's page, "Mark as paid"), and the themes merchants bought in the theme store. Dukkan has no plans, so these
+   (a store's page, "Mark as paid"), and the themes merchants bought in the theme store. Bastah has no plans, so these
    two are everything stores could pay it today; while the theme checkout takes no money (THEME_CHECKOUT_CHARGES) a theme
    bought is shown as chosen and not charged, and is not in the totals. */
 const TABS = ["", "store", "themes"] as const;
@@ -71,7 +71,7 @@ const themeLabel = (t: (en: string, ar: string) => string, r: Pay) => {
   return (name && t(name.en, name.ar)) || r.theme_id || "";
 };
 
-/* Payments stores made to Dukkan: the themes merchants bought in the theme store (only those with a price) and the
+/* Payments stores made to Bastah: the themes merchants bought in the theme store (only those with a price) and the
    payments staff marked received (a store's page, "Mark as paid"), together, newest first. At the top, how stores pay:
    for each method the payments, the JOD and how many stores used it, over the kind, dates and search chosen; a method's
    card also filters the list to it. A marked payment stands on its own; theme purchases come from the theme store, and
@@ -98,13 +98,20 @@ export default function PaymentsPage() {
   const setQ = (x: string) => setList({ q: x });
   const params = new URLSearchParams({ ...(kind ? { kind } : {}), ...(shop ? { shop } : {}), ...(method ? { method } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
   const s = useMore<Data>(`/api/diwan/payments?${params}`, (d, n) => (n < d.pages ? `page=${n + 1}` : null));
+  /* the commission payments waiting for confirmation and the open objections, shown above the list when there are any */
+  const waiting = useApi<WaitingNotices>("/api/diwan/commission-notices");
+  const objections = useApi<OpenObjections>("/api/diwan/commission-objections");
+  const firstLoad = (x: { data: unknown; error: string | null; loading: boolean }) => x.loading && !x.data && !x.error;
   useListScroll(s);
   const pickMethod = (m: string) => setMethod(m);
+  /* no payment and no theme at all (kinds counts both, for the same store), not "none match": the tabs, search and
+     filters hide until there is one (owner, 16 Dec 2026: nothing to filter, only the empty state) */
+  const nothingAtAll = !!s.data && s.data.kinds.payment + s.data.kinds.theme === 0 && !method && !from && !to && !q.trim();
   const whatFor = (r: Pay) =>
     r.kind === "theme"
       ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`)
       : r.purpose === "commission"
-        ? t("Payment: Dukkan's commission", "دفعة: عمولة دكان")
+        ? t("Payment: Bastah's commission", "دفعة: عمولة بسطة")
         : t("Payment: not the commission", "دفعة: ليست للعمولة");
   /* a theme bought while its checkout takes no money: its listed price, and that nothing was charged */
   const notCharged = (r: Pay) => r.kind === "theme" && !THEME_CHECKOUT_CHARGES;
@@ -161,7 +168,7 @@ export default function PaymentsPage() {
     }
   };
   const saveCsv = (rows: Pay[]) =>
-    downloadCsv(`dukkan-payments-${todayJo()}.csv`, [
+    downloadCsv(`bastah-payments-${todayJo()}.csv`, [
       ["kind", "id", "store id", "store number", "store", "owner", "email", "paid on", "amount JOD", "listed price JOD (not charged)", "method", "what for", "theme", "reference", "marked by", "note"],
       ...rows.map((r) => [
         r.kind !== "theme" ? "marked payment" : notCharged(r) ? "theme chosen (not charged)" : "theme purchase",
@@ -187,7 +194,7 @@ export default function PaymentsPage() {
     <>
       <PageHead
         title={t("Payments", "المدفوعات")}
-        sub={t("What stores paid Dukkan, and how they paid it.", "ما دفعته المتاجر لدكان، وكيف دفعته.")}
+        sub={t("What stores paid Bastah, and how they paid it.", "ما دفعته المتاجر لبسطة، وكيف دفعته.")}
         actions={
           <Btn kind="ghost" onClick={exportCsv} disabled={exporting || !s.data?.count} aria-busy={exporting}>
             {exporting ? t("Preparing…", "جارٍ التجهيز…") : t("Export CSV", "تصدير CSV")}
@@ -198,6 +205,7 @@ export default function PaymentsPage() {
       {/* the tabs (everything, the payments staff marked, the themes bought) at the start of the row, the search and the
           filters at its end, on one line (FilterBar, as on Diwan's other lists); the method is one of the filters, and the
           "How stores paid" cards below pick it too */}
+      {!nothingAtAll && (
       <FilterBar
         tabs={
           <div role="tablist" aria-label={t("Kind of payment", "نوع الدفعة")} className="flex flex-wrap gap-2">
@@ -208,7 +216,7 @@ export default function PaymentsPage() {
                 role="tab"
                 aria-selected={tab === x}
                 onClick={() => setTab(x)}
-                className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${tab === x ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+                className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${tab === x ? "bg-ink text-onink" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
               >
                 {x === "" ? t("All", "الكل") : x === "store" ? t("Store payments", "دفعات المتاجر") : THEME_CHECKOUT_CHARGES ? t("Theme purchases", "شراء الثيمات") : t("Themes chosen (not charged)", "الثيمات المختارة (دون تحصيل)")}
               </button>
@@ -250,13 +258,15 @@ export default function PaymentsPage() {
           </label>
         </div>
       </FilterBar>
+      )}
 
-      <WaitingCommissionNotices />
-      <OpenCommissionObjections />
+      <WaitingCommissionNotices s={waiting} />
+      <OpenCommissionObjections s={objections} />
 
       <ShopOnly id={shop} name={s.data?.shopName} number={s.data?.shopNumber} onClear={() => setShop("")} />
 
-      <Loaded s={s} skeleton={<PaymentsSkeleton />}>
+      {/* the list waits for the two boxes above it the first time, so it doesn't move down when they arrive */}
+      <Loaded s={firstLoad(waiting) || firstLoad(objections) ? { ...s, data: null, error: null } : s} skeleton={<PaymentsSkeleton />}>
         {(d) => (
           <div className="space-y-6">
             {tab === "themes" && !THEME_CHECKOUT_CHARGES ? (

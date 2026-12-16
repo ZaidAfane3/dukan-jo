@@ -2,10 +2,10 @@
 
 import { useEffect } from "react";
 
-/* Dukkan's own note under a field the browser finds wrong (an email without "@", a required field left empty, a text
+/* Bastah's own note under a field the browser finds wrong (an email without "@", a required field left empty, a text
    too short...), instead of the browser's grey bubble ("Please include an '@' in the email address"). One place for every
    form on every page (website, dashboard, Diwan, stores): the browser still decides what is wrong and still stops the
-   form, only its words and look are Dukkan's, in the page's language and theme. Only the first wrong field of a form
+   form, only its words and look are Bastah's, in the page's language and theme. Only the first wrong field of a form
    gets the note; it goes away when the field is changed, the page scrolls, or after a few seconds. The note floats over
    the page (fixed, in <body>), so it never moves the form or touches the parts React draws. */
 

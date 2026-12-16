@@ -1,0 +1,140 @@
+/* The toast stack (components/dash/Toast.tsx), rebuilt from Bencho's "Toast stack" block (MIT,
+   licenses/bencho-toast-stack-LICENSE.txt). The movement (where each card sits, its size, the springs) is set in
+   Toast.tsx; this is the look: a white card with a Silver ring, Dark words, a two-tone icon, and the ones tucked behind
+   drawn plain with their words faded out. */
+
+.tst-stack {
+  position: fixed;
+  z-index: 150;
+  inset-inline: 16px;
+  bottom: calc(16px + var(--tst-lift, 0px));
+  pointer-events: none;
+}
+@media (min-width: 640px) {
+  .tst-stack { inset-inline: auto; inset-inline-end: 22px; width: 380px; bottom: calc(22px + var(--tst-lift, 0px)); }
+  .tst-stack[data-side="start"] { inset-inline-end: auto; inset-inline-start: 22px; }
+}
+/* on a wide screen the start corner is past the dashboard's side menu */
+@media (min-width: 1024px) {
+  .tst-stack[data-side="start"] { inset-inline-start: calc(var(--side-w) + 1.5rem); }
+}
+
+.tst-area { position: relative; }
+.tst-area:not(:empty) { pointer-events: auto; }
+
+.tst-card {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  /* scaled from the top edge, so a smaller card behind still peeks out above the front one by the same strip */
+  transform-origin: 50% 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgb(var(--card));
+  color: rgb(var(--dk-ink));
+  box-shadow: 0 0 0 1px rgb(var(--dk-line)), var(--dk-shadow);
+  transition: background-color .22s, box-shadow .22s;
+}
+/* tucked behind: a plain card a touch darker than white, with only its ring */
+.tst-card[data-behind] {
+  background: color-mix(in srgb, rgb(var(--dark)) 5%, rgb(var(--card)));
+  box-shadow: 0 0 0 1px rgb(var(--dk-line));
+}
+
+.tst-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 12px;
+  padding-inline: 16px 10px;
+  transition: opacity .22s;
+}
+.tst-card[data-behind] .tst-body { opacity: 0; }
+
+.tst-ic { flex: none; display: grid; place-items: center; align-self: flex-start; margin-top: 1px; }
+/* two-tone: a tinted shape under a line, in the tone's own colours (success green, error red, warning amber, Bastah's
+   Lavender tint with a Dark line for news) */
+.tst-ic .tst-tint { fill: var(--icon-tint); stroke: none; }
+.tst-ic .tst-line { stroke: var(--icon-line); }
+.tst-card[data-tone="good"] .tst-tint { fill: rgb(var(--dk-good-tint)); }
+.tst-card[data-tone="good"] .tst-line { stroke: rgb(var(--dk-good)); }
+.tst-card[data-tone="bad"] .tst-tint { fill: rgb(var(--dk-bad-tint)); }
+.tst-card[data-tone="bad"] .tst-line { stroke: rgb(var(--dk-bad)); }
+.tst-card[data-tone="warn"] .tst-tint { fill: rgb(var(--dk-warn-tint)); }
+.tst-card[data-tone="warn"] .tst-line { stroke: rgb(var(--dk-warn)); }
+
+/* the new-order pop-up: Bastah's B in a pale Lavender square (owner, 8 Dec) that bounces and rings once it is in */
+.tst-ic--order {
+  position: relative;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgb(var(--brand) / .14);
+  color: rgb(var(--primary));
+  animation: dk-bounce .9s .55s var(--dk-spring) both;
+}
+.tst-ic--order::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid rgb(var(--brand));
+  opacity: 0;
+  animation: dk-ring2 1.3s .7s ease-out 2;
+}
+
+.tst-text { flex: 1; min-width: 0; }
+.tst-title { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.tst-sub { margin-top: 1px; font-size: 12.5px; line-height: 1.4; color: rgb(var(--dk-muted)); }
+.tst-title a { font-weight: 700; color: rgb(var(--primary)); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+
+/* a pill button after the words (Undo, OK…) */
+.tst-act {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  background: rgb(var(--dk-tint));
+  color: rgb(var(--primary));
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+  transition: background-color .16s, scale .16s var(--dk-ease);
+}
+.tst-act:hover { background: rgb(var(--lavender-wash-2)); }
+.tst-act:active { scale: .96; }
+
+.tst-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: rgb(var(--dk-muted));
+  outline: none;
+  transition: background-color .16s, color .16s;
+}
+.tst-x:hover { background: rgb(var(--dk-ink) / .06); color: rgb(var(--dk-ink)); }
+.tst-act:focus-visible, .tst-x:focus-visible { box-shadow: 0 0 0 2px rgb(var(--primary)); }
+
+/* the time left, along the bottom edge (the new-order pop-up): runs out towards the start side */
+.tst-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgb(var(--brand));
+  transform-origin: left;
+  transform: scaleX(calc(1 - var(--tp, 0)));
+}
+.tst-stack[data-rtl] .tst-bar { transform-origin: right; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tst-card, .tst-body, .tst-act, .tst-x { transition: none; }
+  .tst-ic--order, .tst-ic--order::after { animation: none; }
+}

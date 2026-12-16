@@ -6,17 +6,18 @@
    (redesign/work-in-progress-dashboard-diwan.html V.orders / V.archive / orderDrawer / ord-confirm-js,
    wip/manual-order.js), rebuilt on the page's own data and words (ordersContent.ts boardCopy). Its look is orders.css. */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber } from "./phone";
 import { latin } from "./digits";
-import { KNOWN_CITIES, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
+import { KNOWN_CITIES, colourName, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
 import type { Order, OrderItem, Product } from "./records";
 import type { StoreOrderRow } from "./useStoreOrders";
 import { merchantMoney } from "./moneyText";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
+import { ToastHost, toast as showToast } from "./dash/Toast";
 
 export type Row = StoreOrderRow;
 type Copy = (typeof ordersCopy)[Lang];
@@ -91,7 +92,7 @@ export const canMove = (from: StatusKey, to: StatusKey) => {
   return a >= 0 && b >= 0 && Math.abs(a - b) === 1;
 };
 
-/* ---------------- icons: two-tone (espresso line, one cream-orange shape: the icon rule) ---------------- */
+/* ---------------- icons: two-tone (Dark line, one Lavender-tint shape: the icon rule) ---------------- */
 
 export function TwoTone({ d, tint, size = 22, className = "" }: { d: string[]; tint?: string; size?: number; className?: string }) {
   return (
@@ -304,33 +305,20 @@ export function ConfirmMove({ ask, lang, onClose }: { ask: ConfirmAsk; lang: Lan
   );
 }
 
-/* ---------------- the corner toasts (PARITY: use the shared <Toast> from the build-shared branch) ---------------- */
+/* ---------------- the corner toasts: the shared toast stack (components/dash/Toast.tsx) ---------------- */
 
 export type Toast = { id: number; title: string; sub?: string; warn?: boolean };
+const NO_TOASTS: Toast[] = [];
+/** [the list (always empty now: the shared stack holds them), show]: a ✓ toast, or a red ! one with `warn`, for 4.2s */
 export function useToasts(): [Toast[], (title: string, sub?: string, warn?: boolean) => void] {
-  const [list, setList] = useState<Toast[]>([]);
-  const seq = useRef(0);
-  const show = (title: string, sub?: string, warn?: boolean) => {
-    const id = ++seq.current;
-    setList((l) => [...l.slice(-2), { id, title, sub, warn }]);
-    window.setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 4200);
-  };
-  return [list, show];
+  const show = useCallback((title: string, sub?: string, warn?: boolean) => {
+    showToast({ title, sub: sub || undefined, tone: warn ? "bad" : "good", duration: 4200 });
+  }, []);
+  return [NO_TOASTS, show];
 }
-export function Toasts({ list }: { list: Toast[] }) {
-  return (
-    <div className="ob ob-toasts" role="status" aria-live="polite">
-      {list.map((x) => (
-        <div key={x.id} className={`ob-toast${x.warn ? " warn" : ""}`}>
-          <span className="ic" aria-hidden>{x.warn ? "!" : "✓"}</span>
-          <div>
-            <b>{x.title}</b>
-            {x.sub && <small>{x.sub}</small>}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+/** Where the page's toasts were drawn: the shared stack draws them now (this only makes sure it is on the page) */
+export function Toasts(_: { list: Toast[] }) {
+  return <ToastHost />;
 }
 
 /* ---------------- the side panel (an order, the manual order) ---------------- */
@@ -360,7 +348,7 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
   );
 }
 
-/** One money line of the order summary (a fee the page adds: Dukkan's commission on the objection page) */
+/** One money line of the order summary (a fee the page adds: Bastah's commission on the objection page) */
 export const SumRow = ({ label, children }: { label: React.ReactNode; children: React.ReactNode }) => (
   <div className="ob-row">
     <span>{label}</span>
@@ -373,10 +361,10 @@ export const SumRow = ({ label, children }: { label: React.ReactNode; children: 
     discount (a code's or an automatic one's, with their names), the delivery fee, any fees, the total, then how it is paid and whether it is paid. Then the delivery, the
     page's extras, the journey through the five stages, and the footer's invoice and one-step move. No money line lives
     anywhere else in the panel. `fees`: fee lines in the total the page adds (SumRow), before the total. `below`: money
-    that is not in the total (Dukkan's commission on the objection page), as its own block under a divider at the end
+    that is not in the total (Bastah's commission on the objection page), as its own block under a divider at the end
     of the summary, so the lines above still add up to the total. `payAction`: what the page
     does with the payment («تم استلام الدفع»), under its status. `extras`: what the page keeps that the mock-up has no
-    place for (reaching the customer, the Dukkan Ship state, the customer's note, cancelling, deleting). */
+    place for (reaching the customer, the Bastah Ship state, the customer's note, cancelling, deleting). */
 export function OrderPanel({
   row,
   lang,
@@ -465,6 +453,13 @@ export function OrderPanel({
             <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-11 w-11 shrink-0 rounded-[10px]" />
             <span dir="auto" className="min-w-0 flex-1">
               {it.name} <span dir="ltr">× {it.qty}</span>
+              {/* the colour chosen: its swatch (the merchant's own colour) and its name */}
+              {it.colour && (
+                <span className="flex items-center gap-1.5 text-xs text-[var(--o-muted)]">
+                  <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full border border-control" style={{ background: it.colour.hex }} />
+                  {o.colour}: <bdi>{colourName(it.colour, lang)}</bdi>
+                </span>
+              )}
               {it.size && <span className="block text-xs text-[var(--o-muted)]">{o.size}: <bdi>{it.size}</bdi></span>}
             </span>
             <Money n={it.price * it.qty} lang={lang} />
@@ -590,7 +585,7 @@ type Way = "dukkan" | "own" | "pickup";
 export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy">;
 
 /** «طلب يدوي»: an order that came by phone or a message. The customer (name, mobile), the products from his own list
-    (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Dukkan Ship / his own courier /
+    (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Bastah Ship / his own courier /
     pickup, with the city, the fee and the address), the way to pay (CliQ or cash on delivery; Apple Pay and card are
     «قريبًا!»), a note, and the totals as he types. */
 export function ManualOrderPanel({
@@ -606,7 +601,7 @@ export function ManualOrderPanel({
   products: Product[];
   /* the cities each way delivers to (his checkout's own lists) */
   cities: Record<"dukkan" | "own", { en: readonly string[]; ar: readonly string[] }>;
-  /* each way's fee to start from (Dukkan Ship's price from Diwan, his courier's fee when he set one) */
+  /* each way's fee to start from (Bastah Ship's price from Diwan, his courier's fee when he set one) */
   fees: Record<"dukkan" | "own", number | null>;
   way: Way;
   onClose: () => void;

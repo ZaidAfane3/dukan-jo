@@ -1,11 +1,12 @@
 import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
+import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
 import { addMessage, inTransaction, merchantRoute, merchantStatus, ticketNumber } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/** One of my tickets with its conversation (never the staff's internal notes). Opening it marks Dukkan's replies as seen. */
+/** One of my tickets with its conversation (never the staff's internal notes). Opening it marks Bastah's replies as seen. */
 export const GET = merchantRoute(async (_req, me, ctx) => {
   const number = ticketNumber(ctx.params.number);
   if (!number) return answer({ result: "none" }, 404);
@@ -27,7 +28,7 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
       [t.id],
     ),
   ]);
-  /* Dukkan's replies to this ticket, and its "solved" or "closed" notices, are now seen. `seen` tells the page when this
+  /* Bastah's replies to this ticket, and its "solved" or "closed" notices, are now seen. `seen` tells the page when this
      marked one: the bell may have asked for its list a moment before (the same change wakes both), and asks again
      (components/notifications.ts) */
   const read = await pool.query(
@@ -51,7 +52,7 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
       updated: new Date(t.updated_at).getTime(),
       messages: msgs.rows.map((m) => ({
         id: String(m.id),
-        /* who wrote it, as the merchant sees it: him, Dukkan, or a note of what happened */
+        /* who wrote it, as the merchant sees it: him, Bastah, or a note of what happened */
         from: m.author === "merchant" ? "me" : m.author === "staff" ? "dukkan" : "system",
         body: m.body,
         at: new Date(m.created_at).getTime(),
@@ -61,7 +62,8 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
   });
 });
 
-/** Closes or reopens one of my tickets: { action: "close" | "reopen" } */
+/** Closes or reopens one of my tickets: { action: "close" | "reopen" }. An old account-closing request reopened while a
+    newer one is open becomes an ordinary ticket (server/closeRequest.ts). */
 export const PATCH = merchantRoute(async (req, me, ctx) => {
   const number = ticketNumber(ctx.params.number);
   const body = await readJson(req, 1000);
@@ -69,7 +71,7 @@ export const PATCH = merchantRoute(async (req, me, ctx) => {
   if (!number || (action !== "close" && action !== "reopen")) return answer({ result: "bad" }, 400);
   const status = await inTransaction(async (c) => {
     const { rows } = await c.query(
-      `UPDATE tickets SET status = $3, updated_at = now() WHERE number = $1 AND account_id = $2 RETURNING id, status`,
+      `UPDATE tickets SET status = $3,${action === "reopen" ? ` ${YIELD_CLOSE_REQUEST},` : ""} updated_at = now() WHERE number = $1 AND account_id = $2 RETURNING id, status`,
       [number, me.id, action === "close" ? "closed" : "open"],
     );
     if (!rows[0]) return null;

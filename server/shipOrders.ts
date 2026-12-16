@@ -6,15 +6,15 @@ import { orderNoticeSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
-import { holdsStockAfter } from "@/components/safeOrder";
+import { holdsStockAfter, lineColour, type LineColour } from "@/components/safeOrder";
 import { cliqOpenFor } from "./commission";
 import { archiveSet, deliveredSet, holdsStockNow, keepCliqAfterUndelivered, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
 import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";
 import type { StockAlert } from "./stockAlerts";
 
-/* Diwan > Dukkan Ship > Orders: the store orders Dukkan Ship takes to the customer (store_orders.ship_by = 'dukkan',
+/* Diwan > Bastah Ship > Orders: the store orders Bastah Ship takes to the customer (store_orders.ship_by = 'dukkan',
    set when the order is placed, server/storeOrders.ts). Unlike the rest of Diwan, these show the customer's name,
-   phone and address and what was bought, because Dukkan's couriers need them to pick the order up at the store and
+   phone and address and what was bought, because Bastah's couriers need them to pick the order up at the store and
    deliver it; only staff with "ship.orders" (owners) can open them. Staff mark each one delivered or not delivered
    (with the reason): the merchant sees it on his order and in his bell, and a delivered order is delivered on his
    Orders page too. Every mark is written to the activity log. */
@@ -26,7 +26,7 @@ export const isShipTab = (v: unknown): v is ShipTab => typeof v === "string" && 
 /* an order the merchant cancelled or refunded is not taken to anyone */
 const STOPPED = `o.status IN ('cancelled', 'refunded')`;
 const TAB_SQL: Record<ShipTab, string> = {
-  /* a big order waiting for the merchant to confirm it (status "review") isn't Dukkan's to deliver yet */
+  /* a big order waiting for the merchant to confirm it (status "review") isn't Bastah's to deliver yet */
   waiting: `o.ship_state = 'waiting' AND o.status <> 'review' AND NOT ${STOPPED}`,
   delivered: `o.ship_state = 'delivered'`,
   failed: `o.ship_state = 'failed'`,
@@ -50,9 +50,11 @@ export type ShipOrder = {
   createdAt: string;
   status: string;
   ship: { state: ShipState; note: string | null; at: string | null; by: string | null };
-  store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string };
-  customer: { name: string; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null };
-  items: { name: string; qty: number; size?: string }[];
+  /* courierNote: the merchant's standing note for the courier at pickup (Delivery options), "" when none */
+  store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string; courierNote: string };
+  /* note: the customer's note to the store; deliveryNote: his note for the courier, typed at checkout */
+  customer: { name: string; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; deliveryNote: string | null };
+  items: { name: string; qty: number; size?: string; /* the colour chosen: its names */ colour?: { ar: string; en: string } }[];
   total: number;
   delivery: number;
   pay: "cliq" | "cash" | "card";
@@ -87,14 +89,15 @@ export async function listShipOrders(tab: ShipTab, q: string, before: string | n
   const where = `WHERE o.ship_by = 'dukkan'${search}${speed !== "all" ? ` AND ${LEVEL_SQL} = $${params.length}` : ""}`;
   /* the batch after: older than the last order (newest first), or, fastest first, after its speed and order ("rank.id") */
   const cursor = before && (fastest ? /^[0-2]\.\d{1,18}$/ : /^\d{1,18}$/).test(before) ? before : null;
-  const listParams = [...params, ...(cursor ? (fastest ? cursor.split(".").map(Number) : [cursor]) : [])];
+  /* the id part stays a string: a bigint id past 2^53 would lose digits as a JS number */
+  const listParams = [...params, ...(cursor ? (fastest ? cursor.split(".").map((v, i) => (i ? v : Number(v))) : [cursor]) : [])];
   const after = !cursor ? "" : fastest ? ` AND (${RANK_SQL} > $${listParams.length - 1} OR (${RANK_SQL} = $${listParams.length - 1} AND o.id < $${listParams.length}))` : ` AND o.id < $${listParams.length}`;
   const [rows, counts] = await Promise.all([
     pool.query(
       `SELECT o.id, o.number, o.created_at, o.status, o.items, o.delivery_fee, o.total, o.payment_method, o.payment_status,
-              o.customer_name, o.customer_phone, o.customer_email, o.city, o.address, o.notes,
+              o.customer_name, o.customer_phone, o.customer_email, o.city, o.address, o.notes, o.delivery_note,
               o.ship_state, o.ship_note, o.ship_at, o.ship_level, ${RANK_SQL} AS rank, st.name AS ship_by_name,
-              s.account_id AS shop_id, s.name AS shop_name, s.slug, s.phone AS shop_phone, s.pickup_city, s.pickup_address
+              s.account_id AS shop_id, s.name AS shop_name, s.slug, s.phone AS shop_phone, s.pickup_city, s.pickup_address, s.courier_note
          ${from} LEFT JOIN staff st ON st.id = o.ship_staff ${where} AND ${TAB_SQL[tab]}${after}
         ORDER BY ${fastest ? `${RANK_SQL}, ` : ""}o.id DESC LIMIT ${PAGE + 1}`,
       listParams,
@@ -122,6 +125,7 @@ function shipRow(r: Record<string, any>): ShipOrder {
     name: String(it.name ?? ""),
     qty: Number(it.qty) || 0,
     ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),
+    ...(lineColour(it.colour) ? { colour: { ar: (lineColour(it.colour) as LineColour).ar, en: (lineColour(it.colour) as LineColour).en } } : {}),
   }));
   return {
     id: String(r.id),
@@ -141,8 +145,9 @@ function shipRow(r: Record<string, any>): ShipOrder {
       phone: String(r.shop_phone ?? ""),
       pickupCity: String(r.pickup_city ?? ""),
       pickupAddress: String(r.pickup_address ?? ""),
+      courierNote: String(r.courier_note ?? ""),
     },
-    customer: { name: String(r.customer_name ?? ""), phone: text(r.customer_phone), email: text(r.customer_email), city: text(r.city), address: text(r.address), note: text(r.notes) },
+    customer: { name: String(r.customer_name ?? ""), phone: text(r.customer_phone), email: text(r.customer_email), city: text(r.city), address: text(r.address), note: text(r.notes), deliveryNote: text(r.delivery_note) },
     items,
     total: Number(r.total),
     delivery: Number(r.delivery_fee),
@@ -154,7 +159,7 @@ function shipRow(r: Record<string, any>): ShipOrder {
 
 export const SHIP_NOTE_MAX = 300;
 
-/** Marks one Dukkan Ship order: "delivered" (the merchant's order becomes delivered too), "failed" (not delivered:
+/** Marks one Bastah Ship order: "delivered" (the merchant's order becomes delivered too), "failed" (not delivered:
     `note` says why, 1 to 300 letters) or "waiting" (undoes a mark: a delivered order goes back to shipping). An order
     the merchant cancelled or refunded is not marked, nor a big order still waiting for him to review it ("review"). The
     merchant's bell hears of a delivered or failed one. */
@@ -183,16 +188,16 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
       await c.query("ROLLBACK");
       return "cancelled";
     }
-    /* a big order the merchant has not reviewed yet isn't Dukkan's to deliver (it is kept off the To deliver tab): a mark
+    /* a big order the merchant has not reviewed yet isn't Bastah's to deliver (it is kept off the To deliver tab): a mark
        from the All tab or a search would mark it paid, take its stock and tell him before he accepted it */
     if (o.status === "review") {
       await c.query("ROLLBACK");
       return "review";
     }
-    /* the merchant's own status follows: delivered when Dukkan delivered it; back to shipping when a delivery Dukkan had
+    /* the merchant's own status follows: delivered when Bastah delivered it; back to shipping when a delivery Bastah had
        marked is undone or changed to "not delivered" (so a cash order no longer reads as paid either: paidSet) */
     const status = state === "delivered" ? "delivered" : o.ship_state === "delivered" && o.status === "delivered" ? "shipping" : o.status;
-    /* a cash order the merchant never confirmed takes its stock once Dukkan delivered it (safeOrder holdsStockAfter; a
+    /* a cash order the merchant never confirmed takes its stock once Bastah delivered it (safeOrder holdsStockAfter; a
        mark never gives stock back). A card or CliQ order whose payment he has not marked received yet takes it too: the
        pieces left with the courier (nothing is marked paid: "Payment received" on his Orders page then takes nothing
        again). It was delivered, so this is never refused: each line takes what there is, never below 0, and a cancel
@@ -222,7 +227,7 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     await c.query("COMMIT");
     if (state === "failed") emailNotice(o.account_id, "shipFailed", { number: o.number, note });
     emailStockNotices(o.account_id, alerts);
-    /* Dukkan delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
+    /* Bastah delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
     if (status === "delivered" && o.status !== "delivered") orderNoticeSoon(o.account_id, id, status);
     /* and his invoice, when the store sends it at delivery or an earlier stage this jump passed (server/invoiceEmails.ts) */
     if (status === "delivered" && o.status !== "delivered") invoiceEmailSoon(o.account_id, id, status);

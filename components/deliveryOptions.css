@@ -1,0 +1,85 @@
+/* Delivery options form («خيارات التوصيل», components/Delivery.tsx): owner's final art, 16 Dec 2026
+   (Downloads/Bastah-delivery-options-prompt.md and its working demo Bastah-delivery-options-demo.html).
+   The rules below are the owner's, byte for byte, with one change: the font, "Readex Pro" in the demo, is the app's
+   own Readex Pro from next/font (app/layout.tsx --font-sans). The hex colours are the owner's art and stay as they are
+   (CLAUDE.md: a hard-coded hex needs a comment; this is it). Everything is under .do, so nothing reaches another page.
+   `.do input` hides the real radios and the checkbox (still focusable, drawn by .do-radio and .do-box): the page keeps
+   every other field (city, address, his courier's details, the note for the courier) outside the .do blocks. */
+
+.do { container: do / inline-size; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; font-family: var(--font-sans), system-ui, sans-serif; color: #1F0433; }
+.do-title { margin: 0; font-size: 26px; line-height: 36px; font-weight: 700; }
+.do-sub { margin: -14px 0 0; font-size: 15px; line-height: 26px; color: #6A5C78; }
+.do-warn { margin: 0; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 16px; background: #FFF1DC; color: #9A4A00; font-size: 15px; line-height: 24px; font-weight: 600; }
+.do-warn svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.do.has-method .do-warn { display: none; }
+.do-methods { margin: 0; padding: 0; border: 0; min-width: 0; }
+.do-methods legend { padding: 0; margin-bottom: 14px; font-size: 17px; line-height: 27px; font-weight: 700; }
+.do-cards { display: flex; align-items: stretch; gap: 14px; }
+.do input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+/* one choice: the picture, then the words */
+.do-card { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border-radius: 22px; background: #FFFFFF; border: 1.5px solid #E8E4EB; overflow: hidden; cursor: pointer; }
+.do-pic { height: 132px; background: #F5F4F6; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; box-sizing: border-box; direction: ltr; transition: background-color 0.25s ease; }
+.do-art { display: block; overflow: visible; }
+.do-van { height: 92px; width: auto; }
+.do-scoot { height: 102px; width: auto; margin-inline-start: 24px; }
+.do-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+.do-row { display: flex; align-items: flex-start; gap: 12px; }
+.do-radio { flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #E8E4EB; background: #FFFFFF; }
+.do-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.do-text strong { font-size: 16px; line-height: 24px; font-weight: 700; }
+.do-text span { font-size: 13px; line-height: 22px; color: #6A5C78; }
+.do-more { border-top: 1px solid #E8E4EB; padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.do-price { font-size: 14px; font-weight: 600; color: #6A5C78; white-space: nowrap; }
+.do-price b { font-size: 34px; line-height: 38px; font-weight: 700; color: #1F0433; margin-inline-end: 4px; }
+.do-note { font-size: 12px; line-height: 20px; color: #6A5C78; }
+.do-feats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.do-feats li { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 22px; font-weight: 600; }
+.do-feats svg { flex: none; width: 16px; height: 16px; fill: none; stroke: #6D33D6; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.do-card.is-on { border: 2px solid #6D33D6; }
+.do-card.is-on .do-pic { background: #EADBFF; }
+.do-card.is-on .do-radio { border: 7.5px solid #6D33D6; }
+.do-card:focus-within, .do-pickup:focus-within { outline: 3px solid #AE72FF; outline-offset: 3px; }
+
+/* pickup from the store */
+.do-pickup { position: relative; display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 20px; border: 1.5px solid #E8E4EB; cursor: pointer; }
+.do-box { flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 8px; border: 2px solid #B9A9CC; background: #FFFFFF; display: flex; align-items: center; justify-content: center; }
+.do-box svg { width: 14px; height: 14px; fill: none; stroke: #FFFFFF; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.do-pickup .do-text { flex: 1; }
+.do-pickup .do-text strong { line-height: 26px; }
+.do-stall { flex: none; width: 64px; height: auto; display: block; }
+.do-pickup.is-on { border: 2px solid #6D33D6; padding: 15.5px 19.5px; }
+.do-pickup.is-on .do-box { background: #6D33D6; border-color: #6D33D6; }
+.do-pickup.is-on .do-box svg { opacity: 1; }
+.do-save { align-self: flex-start; height: 52px; padding: 0 30px; border: 0; border-radius: 18px; background: #AE72FF; color: #1F0433; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.do-save:focus-visible { outline: 3px solid #6D33D6; outline-offset: 3px; }
+@container do (max-width: 520px) {
+  .do-cards { flex-direction: column; }
+  .do-card { flex: none; }
+  .do-stall { display: none; }
+}
+
+/* movement */
+.do-speed { opacity: 0.9; }
+.do-scoot .do-speed { opacity: 0; }
+.do.is-waiting .do-card, .do.is-waiting .do-pickup { opacity: 0; }
+.do.is-playing .do-card { animation: do-in 0.5s both; animation-delay: calc(var(--do-k) * 0.15s); }
+.do.is-playing .do-ride { animation: do-arrive 0.8s both cubic-bezier(0.2, 0.7, 0.3, 1); }
+.do.is-playing .do-card:nth-child(1) .do-ride { animation-delay: 0.25s; }
+.do.is-playing .do-card:nth-child(2) .do-ride { animation-delay: 0.4s; }
+.do.is-playing .do-van .do-speed { animation: do-fade 0.3s 0.95s both; }
+.do.is-playing .do-pickup { animation: do-in 0.5s 0.45s both; }
+.do-card.is-picked .do-ride { animation: do-go 0.7s ease-in-out; }
+.do-card.is-picked .do-van .do-speed { animation: do-flash 0.7s ease-in-out; }
+.do-card.is-picked .do-scoot .do-speed { animation: do-flash-in 0.7s ease-in-out; }
+.do-pickup.is-picked .do-stall { animation: do-bump 0.45s ease-out; transform-origin: 50% 100%; }
+@keyframes do-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes do-fade { from { opacity: 0; } }
+@keyframes do-arrive { from { opacity: 0; transform: translateX(46px); } }
+@keyframes do-go { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(-9px); } 70% { transform: translateX(2px); } }
+@keyframes do-flash { 0%, 100% { opacity: 0.9; } 15% { opacity: 0; } 45% { opacity: 1; } }
+@keyframes do-bump { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.12); } }
+@keyframes do-flash-in { 0%, 100% { opacity: 0; } 45% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .do, .do * { animation: none !important; transition: none !important; }
+}

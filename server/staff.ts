@@ -128,7 +128,7 @@ export const currentStaff = (req: NextRequest) =>
 /* ---------------- routes ---------------- */
 
 /** Wraps a Diwan API route: signed-in staff who passed the 2-step code, with the permission, and (for changes) from
-    Dukkan's own pages. Database errors become a 503 like the other routes. */
+    Bastah's own pages. Database errors become a 503 like the other routes. */
 export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staff, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>

@@ -27,7 +27,7 @@ export type Industry = {
 
 /* What every store gets, whatever it sells */
 const PAY = bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وابل باي وكليك والدفع عند الاستلام.");
-const SHIP = bi("Dukkan Ship at a flat price per order, or your own courier.", "شحن دكان بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها.");
+const SHIP = bi("Bastah Ship at a flat price per order, or your own courier.", "شحن بسطة بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها.");
 const DESIGN = bi("Click any element in your store and edit it live.", "اضغط على أي عنصر في متجرك وعدّله مباشرة.");
 const MARKETING = bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة.");
 const COMMON = [PAY, SHIP, DESIGN, MARKETING];
@@ -76,7 +76,7 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
       widths: [800, 1600],
       width: 2880,
       height: 1800,
-      alt: bi("A perfume store in the Dukkan store designer", "متجر عطور في مصمّم متجر دكان"),
+      alt: bi("A perfume store in the Bastah store designer", "متجر عطور في مصمّم متجر بسطة"),
     },
   },
   jewelry: {
@@ -90,7 +90,7 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
       widths: [800, 1600],
       width: 2360,
       height: 1622,
-      alt: bi("A demo store on Dukkan", "متجر تجريبي على دكان"),
+      alt: bi("A demo store on Bastah", "متجر تجريبي على بسطة"),
     },
   },
   "digital-products": {
@@ -99,7 +99,7 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
     lead: bi("Sell what is downloaded and used right away, from your own store.", "بِع ما يُحمَّل ويُستخدم فورًا من متجرك."),
     listTitle: bi("Everything a digital products store needs.", "كل ما يحتاجه متجر المنتجات الرقمية."),
     points: COMMON,
-    picture: { shot: "dash-dashboard", alt: bi("The Dukkan dashboard", "لوحة تحكم دكان") },
+    picture: { shot: "dash-dashboard", alt: bi("The Bastah dashboard", "لوحة تحكم بسطة") },
   },
   electronics: {
     name: bi("Electronics", "الإلكترونيات"),
@@ -110,7 +110,7 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
     ),
     listTitle: bi("Everything an electronics store needs.", "كل ما يحتاجه متجر الإلكترونيات."),
     points: COMMON,
-    picture: { shot: "dash-orders", alt: bi("Order management in Dukkan", "إدارة الطلبات في دكان") },
+    picture: { shot: "dash-orders", alt: bi("Order management in Bastah", "إدارة الطلبات في بسطة") },
   },
   beauty: {
     name: bi("Beauty", "العناية والتجميل"),
@@ -118,7 +118,7 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
     lead: bi("A store for care and beauty products that makes buying again easy.", "متجر لمنتجات العناية والتجميل يجعل الشراء المتكرر سهلًا."),
     listTitle: bi("Everything a beauty store needs.", "كل ما يحتاجه متجر العناية والتجميل."),
     points: COMMON,
-    picture: products(bi("Product management in Dukkan", "إدارة المنتجات في دكان")),
+    picture: products(bi("Product management in Bastah", "إدارة المنتجات في بسطة")),
   },
   home: {
     name: bi("Home", "مستلزمات المنزل"),
@@ -126,7 +126,7 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
     lead: bi("A store for home goods with room for all your products.", "متجر لمستلزمات المنزل يتّسع لكل منتجاتك."),
     listTitle: bi("Everything a home goods store needs.", "كل ما يحتاجه متجر مستلزمات المنزل."),
     points: COMMON,
-    picture: products(bi("Product management in Dukkan", "إدارة المنتجات في دكان")),
+    picture: products(bi("Product management in Bastah", "إدارة المنتجات في بسطة")),
   },
 };
 

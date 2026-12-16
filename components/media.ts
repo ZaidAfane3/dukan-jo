@@ -1,4 +1,4 @@
-/* A signed-in store's pictures go to Dukkan's server as files (POST /api/media, server/media.ts) and its saved data keeps
+/* A signed-in store's pictures go to Bastah's server as files (POST /api/media, server/media.ts) and its saved data keeps
    only their addresses ("/media/<id>"), so the browser's storage and the store's saved data stay small however many
    photos it has. Signed out, or in the platform tour, nothing is sent: pictures stay picture data in this browser, as
    before.
@@ -33,7 +33,7 @@ export const WEBP_QUALITY = 0.82;
 export type ShrinkPlan = { mode: "keep" } | { mode: "draw"; w: number; h: number; type: "image/webp" | "image/png"; quality?: number };
 
 /** What to do with a picture before it is sent. `redraw`: a file chosen on the device, which is always drawn again (to
-    drop its hidden data such as GPS and EXIF, and turn it the right way up); picture data made by Dukkan's own pages
+    drop its hidden data such as GPS and EXIF, and turn it the right way up); picture data made by Bastah's own pages
     was already drawn, so it is kept when it is already small. Moving pictures and videos are never redrawn (they
     would stop moving). Everything else becomes a WebP at most `side` pixels long, except a small see-through PNG. */
 export function planShrink(p: { kind: FileKind | "svg"; animated: boolean; w: number; h: number; bytes: number; alpha: boolean; redraw: boolean }, side: number): ShrinkPlan {
@@ -127,14 +127,14 @@ async function send(file: Blob, kind: MediaKind): Promise<Uploaded> {
   return { problem: "offline" };
 }
 
-/** Shrinks a picture (see planShrink) and keeps it on Dukkan's server; gives its address. `input`: a file chosen on the
+/** Shrinks a picture (see planShrink) and keeps it on Bastah's server; gives its address. `input`: a file chosen on the
     device, or picture data a page made. A video (page background only) or a moving GIF is sent as it is. Only for a
     signed-in store outside the tour: otherwise { problem: "refused" } and nothing is sent. */
 export async function uploadImage(input: Blob | string, kind: MediaKind, o: { redraw?: boolean } = {}): Promise<Uploaded> {
   if (!onServer()) return { problem: "refused" };
   const blob = typeof input === "string" ? dataUrlBlob(input) : input;
   if (!blob) return { problem: "broken" };
-  /* a file from the device: drawn again; picture data made by Dukkan's pages: already drawn */
+  /* a file from the device: drawn again; picture data made by Bastah's pages: already drawn */
   const redraw = o.redraw ?? typeof input !== "string";
   /* an SVG only from a file he chose: it is drawn into pixels here and never sent as SVG */
   const rule = { ...mediaRule(kind), svg: redraw };

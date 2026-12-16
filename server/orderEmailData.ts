@@ -1,8 +1,9 @@
+import { lineColour, type LineColour } from "@/components/safeOrder";
 import type { ReceiptOrder } from "./emailWords";
 
 /* One store order as its emails show it (server/emailWords.ts orderReceipt): the order's own saved lines, amounts, way
    to pay and city, read from store_orders when the email goes, so the email says exactly what the order holds. Used by
-   the store's order emails to its customer (server/orderNotices.ts) and Dukkan's "new order" email to the merchant
+   the store's order emails to its customer (server/orderNotices.ts) and Bastah's "new order" email to the merchant
    (server/notify.ts). The customer's phone number and street address are not read: neither email shows them. Private
    fields (the name, the email, the city) are sealed in the table and come back opened (server/db.ts). */
 
@@ -23,6 +24,7 @@ function linesOf(v: unknown): ReceiptOrder["items"] {
       qty: Number(it.qty) || 0,
       price: Number(it.price) || 0,
       ...(typeof it.size === "string" && it.size.trim() ? { size: it.size } : {}),
+      ...(lineColour(it.colour) ? { colour: lineColour(it.colour) as LineColour } : {}),
       ...(typeof it.image === "string" && it.image ? { image: it.image } : {}),
     }))
     .filter((it) => it.name && it.qty > 0);

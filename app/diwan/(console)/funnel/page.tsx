@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { Select } from "@/components/diwan/shopBits";
 import { FunnelBars } from "@/components/diwan/overviewBits";
-import { Accent, card, Loaded, PageHead, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { Accent, Empty, card, Loaded, PageHead, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { FunnelSkeleton } from "@/components/diwan/skeletons";
 
-/* how the period's new merchants heard about Dukkan (app/api/diwan/funnel `heard`) */
+/* how the period's new merchants heard about Bastah (app/api/diwan/funnel `heard`) */
 type Heard = { on: boolean; choices: { id: string; label: { en: string; ar: string } | null; n: number }[]; skipped: number; waiting: number };
 type Funnel = { period: string; signed_up: number; setup: number; product: number; published: number; ordered: number; heard: Heard };
 
@@ -51,7 +51,7 @@ export default function FunnelPage() {
       />
       <Loaded s={s} skeleton={<FunnelSkeleton />}>
         {(d) => {
-          if (!d.signed_up) return <p className={`${card} max-w-[760px] text-sm text-muted`}>{t("No stores signed up in this period.", "لم يسجّل أي متجر في هذه الفترة.")}</p>;
+          if (!d.signed_up) return <Empty title={t("No stores signed up in this period.", "لم يسجّل أي متجر في هذه الفترة.")} />;
           /* the same order as the bars: new accounts, added a product, finished setup, published, first order */
           const steps = [
             { n: d.signed_up, label: t("New accounts", "حسابات جديدة") },
@@ -95,7 +95,7 @@ export default function FunnelPage() {
   );
 }
 
-/* «كيف سمعت عن دكان؟» (components/HeardAbout.tsx): of the same new merchants, how many picked each answer, as plain bars
+/* «كيف سمعت عن بسطة؟» (components/HeardAbout.tsx): of the same new merchants, how many picked each answer, as plain bars
    (the share is of those who answered), then how many skipped it and how many have not been asked yet. Accounts made
    before the question are not counted. Its switch and choices: Settings. */
 function HeardCard({ h }: { h: Heard }) {
@@ -104,7 +104,7 @@ function HeardCard({ h }: { h: Heard }) {
   const answered = h.choices.reduce((a, c) => a + c.n, 0);
   return (
     <section className={`${card} !mt-6`}>
-      <h2 className="text-base font-bold">{t("How they heard about Dukkan", "كيف سمعوا عن دكان")}</h2>
+      <h2 className="text-base font-bold">{t("How they heard about Bastah", "كيف سمعوا عن بسطة")}</h2>
       <p className="mt-0.5 text-sm text-muted">
         {h.on
           ? t("What new merchants answered after signing in. One answer each.", "ما أجاب به التجار الجدد بعد تسجيل دخولهم. إجابة واحدة لكل تاجر.")
@@ -124,7 +124,7 @@ function HeardCard({ h }: { h: Heard }) {
                 </span>
               </div>
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-fg/[.06]">
-                <div className="h-full rounded-full bg-primary" style={{ width: `${share * 100}%` }} />
+                <div className="h-full rounded-full bg-brand" style={{ width: `${share * 100}%` }} />
               </div>
             </li>
           );

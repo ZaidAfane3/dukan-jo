@@ -9,13 +9,13 @@ import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
 import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
 
-/* 6-digit codes sent by email, for three things (while Dukkan can send email, server/email.ts emailOn):
+/* 6-digit codes sent by email, for three things (while Bastah can send email, server/email.ts emailOn):
    - "signup": creating an account. Nothing is made until the code is typed (app/api/auth/signup/*): an address nobody
      confirmed never holds an account, so the real owner can always sign up with it.
    - "login":  the second step of signing in, for accounts with 2-step sign-in on (app/api/auth/login sends it, the
      session waits for it, app/api/auth/totp checks it).
    - "twostep": turning 2-step sign-in on or off in Settings (app/api/auth/totp/setup and disable).
-   - "close": asking Dukkan to close the account (app/api/account/close: the request goes only with the code).
+   - "close": asking Bastah to close the account (app/api/account/close: the request goes only with the code).
    - "change": a new email in Settings. The account keeps its old email until the new one's code is typed
      (app/api/account/email), so a mistyped address never becomes the account's.
 
@@ -31,7 +31,7 @@ import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
    person only has to look at the newest email.
 
    Wrong tries ("locked" for the hour, both checking and sending new codes, once REF_TRIES of them are reached):
-   - per ref, across all its codes (whoever typed them);
+   - per ref, across all its codes (whoever typed them), except a shopper's sign-in codes (refLockedFor);
    - per address and visitor (the address the code went to, the visitor's connection), across every ref of one kind of
      code, kept in memory: so starting again (a new sign-in, "Change my details" and a new sign-up) doesn't give new
      tries, while a stranger's wrong guesses never lock the owner out from his own connection. Across visitors the
@@ -47,20 +47,42 @@ import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
    By WhatsApp (added 15 Dec 2026): the 2-step sign-in codes ("login", "twostep") of a merchant who chose his phone
    for them go to that mobile instead (sendCodeWhatsApp, through server/whatsapp.ts), with every rule above: the same table,
    lifetime, tries, locks and caps. The row's email_hash then holds the mobile's fingerprint (crypto.ts phoneKey), so a
-   code works only for the number it went to, and the caps count per mobile as they count per address. */
+   code works only for the number it went to, and the caps count per mobile as they count per address.
+
+   A shopper's sign-in codes ("sh:<mobile fingerprint>", app/api/shopper/code and verify) can be asked for and typed by
+   anyone who knows a mobile, so nothing a stranger does may keep its shopper out (16 Dec 2026):
+   - sending: SEND_PER_REF and the caps per mobile of server/email.ts count per mobile AND connection (shopperCaps), so
+     codes asked for from other connections never use up the shopper's own. The one-a-minute rule (RESEND_SECONDS) is per
+     connection too: only the connection that asked for a code sent less than a minute ago is answered "sent" without a
+     new one. Another connection gets a code of its own (its caps allowing), and it ends only the codes that connection
+     asked for before, never another connection's: so a stranger's requests can neither hand the shopper a code whose
+     tries strangers spent nor end the code the shopper asked for. What one mobile can get from everyone is held by
+     server/whatsapp.ts (30 a day per connection, half of the day's cap for all shoppers);
+   - checking: CODE_TRIES per code and connection (in memory), not per code. Each connection's typed code is checked
+     against the newest live code it asked for itself, else against the ref's newest live code. The connection whose
+     request sent a code (its asker: the shopper, typing on the page that asked) has its tries whatever others typed;
+     every other connection together has SHOPPER_SHARED_TRIES of the code (the row's attempts), so a code takes
+     SHOPPER_CODE_MAX guesses at most (1 in about 67,000) and a stranger can't use up the tries of the code the shopper
+     asked for. A code just used answers "ok" again (a second tab) only to the connection that used it. */
 
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
 export const REF_TRIES = 10;
 export const SEND_PER_REF = { max: 3, minutes: 15 };
 export const SEND_PER_IP = { max: 20, minutes: 60 };
+/** A shopper's code: the tries of all the connections that didn't ask for it, together (see the top of this file) */
+export const SHOPPER_SHARED_TRIES = 10;
+/** A shopper's code: every try on it, its asker's included */
+export const SHOPPER_CODE_MAX = SHOPPER_SHARED_TRIES + CODE_TRIES;
+const isShopperRef = (ref: string) => ref.startsWith("sh:");
 
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
    words come with them (CodeEmailWords), in the member's saved language or both. */
-/* "close": asking Dukkan to close the account (app/api/account/close), so a session someone else got hold of can't. */
+/* "close": asking Bastah to close the account (app/api/account/close), so a session someone else got hold of can't. */
 export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
-export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old";
+/* "shopper-login": a shopper signing in to his account on the stores (server/shoppers.ts), always by phone, with its own words */
+export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
 const isApproval = (purpose: string) => purpose === "change-old" || purpose === "staff-change-old";
 /** An email's own words, for codes whose words aren't in codeWords (parts: both languages, server/emailWords.ts bothLangs) */
@@ -99,6 +121,51 @@ export async function refLocked(ref: string): Promise<boolean> {
   );
   return rows[0].n >= REF_TRIES;
 }
+/* The lock per ref, except for a shopper's sign-in codes ("sh:<mobile fingerprint>", server/shoppers.ts shopperRef):
+   anyone who knows a mobile could type ten wrong codes and keep its shopper out. Guessing his codes stays held back by
+   each code's CODE_TRIES, the caps on codes sent to one mobile and app/api/shopper/verify's caps per mobile and visitor;
+   the lock per address and visitor below still applies. */
+const refLockedFor = (ref: string): Promise<boolean> => (isShopperRef(ref) ? Promise.resolve(false) : refLocked(ref));
+
+/* A shopper's codes, in memory (on globalThis, like the wrong tries below): who asked for each (its row id: the
+   connection whose request sent it), each connection's newest code, who used one, and each connection's tries on it.
+   Kept as long as a code can be typed and a little more; after a restart nobody is a code's asker, so everyone shares
+   SHOPPER_SHARED_TRIES (stricter, never looser). Two maps: the tries (one per code and connection, so strangers from
+   many connections can make many) are kept apart from who asked (one per code really sent), so a flood of tries can
+   never push the shopper's own asker out. */
+type Held = { visitor?: string; id?: string; n: number; until: number };
+const g = globalThis as { __dukkanShopperCodes?: Map<string, Held>; __dukkanShopperTries?: Map<string, Held> };
+const shopperCodes = (g.__dukkanShopperCodes ??= new Map());
+const shopperTries = (g.__dukkanShopperTries ??= new Map());
+const HELD_MS = (CODE_MINUTES + 5) * 60_000;
+function heldOf(key: string, map: Map<string, Held> = shopperCodes): Held {
+  const now = Date.now();
+  if (map.size > 10_000) map.forEach((v, k) => v.until < now && map.delete(k));
+  if (map.size > 50_000) Array.from(map.keys()).slice(0, 5_000).forEach((k) => map.delete(k));
+  let h = map.get(key);
+  if (!h || h.until < now) map.set(key, (h = { n: 0, until: now + HELD_MS }));
+  return h;
+}
+const askerKey = (id: string) => `a:${id}`;
+/* one connection's tries on one code (in shopperTries) */
+const triesOf = (id: string, visitor: string) => heldOf(`t:${id}|${visitor}`, shopperTries);
+/* the connection whose right try used a code (for the "second tab" answer) */
+const usedByKey = (id: string) => `u:${id}`;
+const heldBy = (key: string, visitor: string) => {
+  const a = shopperCodes.get(key);
+  return !!a && a.until > Date.now() && a.visitor === visitor;
+};
+const askedBy = (id: string, visitor: string) => heldBy(askerKey(id), visitor);
+/* the newest code this connection asked for on this ref (its row id), found directly: however many codes strangers
+   asked for since, the shopper's own is never out of sight */
+const mineKey = (ref: string, visitor: string) => `m:${ref}|${visitor}`;
+const mineOf = (ref: string, visitor: string): string | null => {
+  const m = shopperCodes.get(mineKey(ref, visitor));
+  return m && m.until > Date.now() && m.id && askedBy(m.id, visitor) ? m.id : null;
+};
+/* what server/email.ts's caps count a shopper's codes under: his mobile from this connection (see the top of this file) */
+const shopperCaps = (ref: string, id: string, visitor: string) => (isShopperRef(ref) ? `${id}|${visitor}` : id);
+const sendKey = (ref: string, visitor: string) => (isShopperRef(ref) ? `code-send:${ref}|${visitor}` : `code-send:${ref}`);
 
 /* Wrong tries per address and visitor, for one kind of code (see the top of this file). In memory, like the other
    limits (server/auth.ts): an hour from the first wrong try, REF_TRIES of them and that visitor waits. A try is counted
@@ -204,6 +271,20 @@ export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: st
     /* a code sent to this address for this ref less than a minute ago, still good: no new email (it costs, and the
        person already has a code that works). Clicking again and again sends one email. */
     const pool = await db();
+    /* a shopper's code: reused only by the connection that asked for it (see the top of this file). Another connection's
+       recent code is no reason not to send this one its own: strangers may have spent that code's shared tries. */
+    if (isShopperRef(ref)) {
+      const mine = mineOf(ref, visitorIp(req));
+      const { rows: recent } = mine
+        ? await pool.query(
+            `SELECT 1 FROM email_codes WHERE id = $4 AND ref = $1 AND email_hash = $2 AND used_at IS NULL AND expires_at > now()
+                AND created_at > now() - make_interval(secs => $3)`,
+            [ref, destKey(dest), RESEND_SECONDS, mine],
+          )
+        : { rows: [] };
+      if (recent.length) return "sent";
+      return sendNewCode(req, purpose, ref, dest, lang, approves, false, words);
+    }
     const { rows } = await pool.query(
       `SELECT purpose, new_email FROM email_codes WHERE ref = $1 AND email_hash = $2 AND used_at IS NULL AND expires_at > now()
           AND created_at > now() - make_interval(secs => $3) ORDER BY id DESC LIMIT 1`,
@@ -249,8 +330,9 @@ export async function sendRefused(req: NextRequest, purpose: CodePurpose, ref: s
 async function refusedFor(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest): Promise<Exclude<SendResult, "sent" | "failed"> | null> {
   if (!channelOn(dest) && process.env.NODE_ENV !== "development") return "off";
   /* locked for this ref, or for this address from this visitor (wrong codes on an earlier sign-in or sign-up) */
-  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, lockId(ref, destKey(dest)), visitorIp(req)))) return "locked";
-  if (codeMailLimited(capsId(dest), purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
+  if ((await refLockedFor(ref)) || wrongLocked(wrongKey(purpose, lockId(ref, destKey(dest)), visitorIp(req)))) return "locked";
+  const visitor = visitorIp(req);
+  if (codeMailLimited(shopperCaps(ref, capsId(dest), visitor), purpose, visitor) || limitReached(sendKey(ref, visitor), SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
   return null;
 }
 
@@ -262,7 +344,7 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   if (refused) return refused;
   const email = dest.to;
   const key = destKey(dest);
-  const refKey = `code-send:${ref}`;
+  const refKey = sendKey(ref, visitorIp(req));
   const pool = await db();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   /* written first, but ended (used_at) until its email went out: the code before it keeps working meanwhile, and stays
@@ -288,8 +370,9 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   try {
     if (devConsole && dest.by === "phone") console.info(`[whatsapp] (dev, WhatsApp not set up) the ${purpose} code for ${email}: ${code}`);
     else if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
-    else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang);
-    /* a staff member's code points to the owners on the team for help, a merchant's to Dukkan's contact page */
+    /* a shopper's code takes only the shoppers' share of the day's WhatsApp messages (server/whatsapp.ts) */
+    else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang, purpose === "shopper-login" ? { shopper: visitorIp(req) } : undefined);
+    /* a staff member's code points to the owners on the team for help, a merchant's to Bastah's contact page */
     else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to
@@ -305,15 +388,39 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   }
   /* sent: this code is the good one from now on (its 10 minutes start now), and the ones before it end, in one step.
      Unless it was cancelled meanwhile ("Keep my current email" while the email was on its way): then it stays ended. */
-  await pool.query(
-    `UPDATE email_codes
-        SET used_at = CASE WHEN id = $2 AND cancelled_at IS NULL THEN NULL ELSE COALESCE(used_at, now()) END,
-            expires_at = CASE WHEN id = $2 THEN now() + make_interval(mins => $3) ELSE expires_at END
-      WHERE ref = $1 AND (id = $2 OR used_at IS NULL)`,
-    [ref, id, CODE_MINUTES],
-  );
-  noteCodeMail(capsId(dest), purpose, visitorIp(req));
+  if (isShopperRef(ref)) {
+    /* a shopper's code ends only the codes this same connection asked for before: another connection's (the shopper's,
+       when this is a stranger) stay good (see the top of this file). Sends of one ref run one at a time, so nothing
+       changes between this look and the update. */
+    const visitor = visitorIp(req);
+    /* each send of a connection ends its one before, so its newest is the only one of its codes still good */
+    const before = mineOf(ref, visitor);
+    const mineBefore = before && before !== id ? [before] : [];
+    await pool.query(
+      `UPDATE email_codes
+          SET used_at = CASE WHEN id = $2 AND cancelled_at IS NULL THEN NULL ELSE COALESCE(used_at, now()) END,
+              expires_at = CASE WHEN id = $2 THEN now() + make_interval(mins => $3) ELSE expires_at END
+        WHERE ref = $1 AND (id = $2 OR (used_at IS NULL AND id = ANY($4::bigint[])))`,
+      [ref, id, CODE_MINUTES, mineBefore],
+    );
+  } else {
+    await pool.query(
+      `UPDATE email_codes
+          SET used_at = CASE WHEN id = $2 AND cancelled_at IS NULL THEN NULL ELSE COALESCE(used_at, now()) END,
+              expires_at = CASE WHEN id = $2 THEN now() + make_interval(mins => $3) ELSE expires_at END
+        WHERE ref = $1 AND (id = $2 OR used_at IS NULL)`,
+      [ref, id, CODE_MINUTES],
+    );
+  }
+  noteCodeMail(shopperCaps(ref, capsId(dest), visitorIp(req)), purpose, visitorIp(req));
   countTry(refKey, SEND_PER_REF.minutes);
+  /* a shopper's code: the connection that asked for it keeps its own tries on it (see the top of this file) */
+  if (isShopperRef(ref)) {
+    heldOf(askerKey(id)).visitor = visitorIp(req);
+    const m = heldOf(mineKey(ref, visitorIp(req)));
+    m.id = id;
+    m.until = Date.now() + HELD_MS;
+  }
   countIpSend(req);
   return "sent";
 }
@@ -340,44 +447,117 @@ const LIVE = `ref = $1 AND used_at IS NULL AND cancelled_at IS NULL AND expires_
     answers as it did the first time instead of "expired". */
 export async function checkCodeFor(ref: string, code: string): Promise<CheckResult> {
   const pool = await db();
-  if (await refLocked(ref)) return { result: "locked" };
+  if (await refLockedFor(ref)) return { result: "locked" };
   const visitor = await visitorNow();
   /* the good code's kind and address, for the lock per address and visitor (see the top of this file) */
-  const { rows: good } = await pool.query(`SELECT purpose, email_hash FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1`, [ref]);
-  const wk = good[0] ? wrongKey(String(good[0].purpose), lockId(ref, String(good[0].email_hash)), visitor) : null;
+  const isShopper = isShopperRef(ref);
+  const { rows: good } = await pool.query(`SELECT id, purpose, email_hash FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1`, [ref]);
+  /* a shopper's ref can hold several live codes (one per connection that asked): this connection's own newest, else the
+     newest (see the top of this file) */
+  const mine = isShopper ? mineOf(ref, visitor) : null;
+  const own = mine ? (await pool.query(`SELECT id, purpose, email_hash FROM email_codes WHERE ${LIVE} AND id = $2`, [ref, mine])).rows : [];
+  const pick = own[0] ?? good[0];
+  const wk = pick ? wrongKey(String(pick.purpose), lockId(ref, String(pick.email_hash)), visitor) : null;
   if (wk && wrongLocked(wk)) return { result: "locked" };
+  /* a shopper's code: CODE_TRIES for each connection, and the row's attempts hold everyone's tries together, up to
+     SHOPPER_SHARED_TRIES for the connections that didn't ask for it (see the top of this file) */
+  const shopper = isShopper && pick ? { id: String(pick.id), mine: triesOf(String(pick.id), visitor) } : null;
+  if (shopper && shopper.mine.n >= CODE_TRIES) return { result: "too-many" };
   /* one try more, counted before the code is compared, so tries sent at the same moment can't go past the limit (in
      memory right after the look above, with nothing waited for in between); given back below when it wasn't wrong */
   if (wk) countWrong(wk, 1);
-  const giveBack = () => wk && countWrong(wk, -1);
+  if (shopper) shopper.mine.n++;
+  const giveBack = () => {
+    if (wk) countWrong(wk, -1);
+    if (shopper && shopper.mine.n > 0) shopper.mine.n--;
+  };
+  const cap = !shopper ? CODE_TRIES : askedBy(shopper.id, visitor) ? SHOPPER_CODE_MAX : SHOPPER_SHARED_TRIES;
   const { rows } = await pool.query(
-    `UPDATE email_codes SET attempts = attempts + 1
-      WHERE id = (SELECT id FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1) AND attempts < $2
-      RETURNING id, purpose, email_hash, new_email, code_hash, attempts`,
-    [ref, CODE_TRIES],
+    shopper
+      ? `UPDATE email_codes SET attempts = attempts + 1
+          WHERE id = $3 AND ${LIVE} AND attempts < $2
+          RETURNING id, purpose, email_hash, new_email, code_hash, attempts`
+      : `UPDATE email_codes SET attempts = attempts + 1
+          WHERE id = (SELECT id FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1) AND attempts < $2
+          RETURNING id, purpose, email_hash, new_email, code_hash, attempts`,
+    shopper ? [ref, cap, shopper.id] : [ref, CODE_TRIES],
   );
-  const r = rows[0] as { id: string; purpose: string; email_hash: string; new_email: string | null; code_hash: string; attempts: number } | undefined;
+  type Row = { id: string; purpose: string; email_hash: string; new_email: string | null; code_hash: string; attempts: number };
+  const r = rows[0] as Row | undefined;
+  /* the right code: it ends, and this visitor's wrong tries on this address are forgotten, as a right password forgets
+     them. `back`: a try counted on another code for this same typing, given back too. */
+  const signIn = async (row: Row, back?: Held): Promise<CheckResult> => {
+    const used = await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = now() WHERE id = $1 AND used_at IS NULL`, [row.id]);
+    giveBack();
+    if (back && back.n > 0) back.n--;
+    if (used.rowCount !== 1) return { result: "expired" };
+    if (wk) wrongTries.delete(wk);
+    /* a shopper's right code: the other connections' codes of his ref end too (he is in; left live they would only be
+       more codes to guess), and only this connection gets the "second tab" answer */
+    if (isShopper) {
+      heldOf(usedByKey(String(row.id))).visitor = visitor;
+      await pool.query(`UPDATE email_codes SET used_at = now() WHERE ${LIVE}`, [ref]);
+    }
+    return { result: "ok", emailHash: row.email_hash, newEmail: row.new_email ?? null, again: false };
+  };
   if (!r) {
     giveBack();
-    /* just used by the same right code (a second tab): "ok" again, for a few minutes only */
+    /* just used by the same right code (a second tab): "ok" again, for a few minutes only. A shopper's, only to the
+       connection that used it: this look costs no try, so for anyone else it would be free guesses at the code he just
+       signed in with. */
     const { rows: done } = await pool.query(
-      `SELECT purpose, email_hash, new_email, code_hash FROM email_codes WHERE ref = $1 AND confirmed_at > now() - interval '5 minutes' ORDER BY id DESC LIMIT 1`,
+      `SELECT id, purpose, email_hash, new_email, code_hash FROM email_codes WHERE ref = $1 AND confirmed_at > now() - interval '5 minutes' ORDER BY id DESC LIMIT 1`,
       [ref],
     );
-    if (done[0] && sameHex(rowHash(ref, done[0], code), done[0].code_hash))
+    if (done[0] && (!isShopper || heldBy(usedByKey(String(done[0].id)), visitor)) && sameHex(rowHash(ref, done[0], code), done[0].code_hash))
       return { result: "ok", emailHash: done[0].email_hash, newEmail: done[0].new_email ?? null, again: true };
     /* this code's tries are used up, or there is no good code (never sent, ran out, used, or a newer one was sent) */
     const { rows: live } = await pool.query(`SELECT 1 FROM email_codes WHERE ${LIVE} LIMIT 1`, [ref]);
     return { result: live.length ? "too-many" : "expired" };
   }
   if (!sameHex(rowHash(ref, r, code), r.code_hash)) {
+    /* A shopper's connection with a code of its own, and a newer code of his ref still good (asked for on another
+       connection: a code on the laptop, then one on the phone, and he types the newest WhatsApp message on the laptop).
+       That newer code is tried too, with the tries of a connection that didn't ask for it (CODE_TRIES for this
+       connection, the row's shared SHOPPER_SHARED_TRIES, SHOPPER_CODE_MAX in all for its asker), so it is no free guess.
+       Its try is counted before it is compared, like the one above; given back when it wasn't tried or was right. */
+    const newest = good[0];
+    if (shopper && own[0] && newest && String(newest.id) !== shopper.id) {
+      const newId = String(newest.id);
+      const t = triesOf(newId, visitor);
+      if (t.n < CODE_TRIES) {
+        t.n++;
+        const { rows: other } = await pool.query(
+          `UPDATE email_codes SET attempts = attempts + 1
+            WHERE id = $3 AND ${LIVE} AND attempts < $2
+            RETURNING id, purpose, email_hash, new_email, code_hash, attempts`,
+          [ref, askedBy(newId, visitor) ? SHOPPER_CODE_MAX : SHOPPER_SHARED_TRIES, newId],
+        );
+        const o = other[0] as Row | undefined;
+        if (!o) {
+          if (t.n > 0) t.n--;
+        } else if (sameHex(rowHash(ref, o, code), o.code_hash)) {
+          /* right: the try on this connection's own code wasn't a wrong one either */
+          await pool.query(`UPDATE email_codes SET attempts = attempts - 1 WHERE id = $1 AND attempts > 0`, [r.id]);
+          return signIn(o, t);
+        }
+      }
+    }
     /* the code of an earlier email of this ref (a newer one was sent since): not a guess, so the try is given back and
        the answer is "expired", which tells the person to use the newest email. Matching an old code gives nothing away:
        it can't be used any more. */
+    /* A shopper's ref: only codes that can't be typed any more. Another connection's live code is not an earlier email:
+       matching it must cost the try like any wrong code, or this answer would tell a stranger which guess is that
+       connection's code. */
     const { rows: before } = await pool.query(
-      `SELECT purpose, email_hash, new_email, code_hash FROM email_codes
-        WHERE ref = $1 AND id < $2 AND confirmed_at IS NULL AND created_at > now() - interval '1 hour'
-        ORDER BY id DESC LIMIT 10`,
+      isShopper
+        ? `SELECT purpose, email_hash, new_email, code_hash FROM email_codes
+            WHERE ref = $1 AND id <> $2 AND confirmed_at IS NULL AND created_at > now() - interval '1 hour'
+              AND (used_at IS NOT NULL OR cancelled_at IS NOT NULL OR expires_at <= now())
+            ORDER BY id DESC LIMIT 10`
+        : `SELECT purpose, email_hash, new_email, code_hash FROM email_codes
+            WHERE ref = $1 AND id < $2 AND confirmed_at IS NULL AND created_at > now() - interval '1 hour'
+            ORDER BY id DESC LIMIT 10`,
       [ref, r.id],
     );
     if ((before as { purpose: string; email_hash: string; new_email: string | null; code_hash: string }[]).some((b) => sameHex(rowHash(ref, b, code), b.code_hash))) {
@@ -385,15 +565,10 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
       giveBack();
       return { result: "expired" };
     }
-    if ((await refLocked(ref)) || (wk && wrongLocked(wk))) return { result: "locked" };
-    return { result: r.attempts >= CODE_TRIES ? "too-many" : "wrong" };
+    if ((await refLockedFor(ref)) || (wk && wrongLocked(wk))) return { result: "locked" };
+    return { result: (shopper ? shopper.mine.n : r.attempts) >= CODE_TRIES ? "too-many" : "wrong" };
   }
-  const used = await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = now() WHERE id = $1 AND used_at IS NULL`, [r.id]);
-  giveBack();
-  if (used.rowCount !== 1) return { result: "expired" };
-  /* the right code: this visitor's wrong tries on this address are forgotten, as a right password forgets them */
-  if (wk) wrongTries.delete(wk);
-  return { result: "ok", emailHash: r.email_hash, newEmail: r.new_email ?? null, again: false };
+  return signIn(r);
 }
 
 /** Ends every code still good for `ref`. `cancel`: given up (an email change cancelled), so nothing is waiting any more. */

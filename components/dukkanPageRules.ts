@@ -1,4 +1,4 @@
-/* The rules of Dukkan's pages for merchants (no React, so the server can use them): see dukkanPages.tsx */
+/* The rules of Bastah's pages for merchants (no React, so the server can use them): see dukkanPages.tsx */
 
 export const PAGE_STATUSES = ["draft", "live", "hidden"] as const;
 export type PageStatus = (typeof PAGE_STATUSES)[number];

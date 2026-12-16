@@ -8,7 +8,7 @@ import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
 
 /* The theme and app marketplace: outside developers, what they sent in and where each item is on its way to the store
    (sent → checking → approved or rejected → live → removed). There is no developer portal yet, so staff enter the
-   developers and their items here. Dukkan's own theme store is run from /diwan/themes. */
+   developers and their items here. Bastah's own theme store is run from /diwan/themes. */
 
 type DevStatus = "waiting" | "approved" | "blocked";
 type ItemStatus = "sent" | "checking" | "approved" | "rejected" | "live" | "removed";
@@ -52,7 +52,7 @@ export default function MarketplacePage() {
         }
       />
       <p className="mb-6 rounded-xl bg-dk-warn-tint px-3 py-2 text-sm text-dk-warn">
-        {t("There is no developer portal yet: developers send their work to Dukkan directly, and staff enter it here.", "لا توجد بوابة للمطورين بعد: يرسل المطورون أعمالهم إلى دكان مباشرة، ويدخلها الفريق هنا.")}
+        {t("There is no developer portal yet: developers send their work to Bastah directly, and staff enter it here.", "لا توجد بوابة للمطورين بعد: يرسل المطورون أعمالهم إلى بسطة مباشرة، ويدخلها الفريق هنا.")}
       </p>
       <Loaded s={s} skeleton={<MarketplaceSkeleton />}>
         {(d) => (
@@ -112,7 +112,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
       >
         {data.items.map((it) => (
           <tr key={it.id}>
-            <td className={`${td} font-semibold`}>{it.developerName ?? t("Dukkan", "دكان")}</td>
+            <td className={`${td} font-semibold`}>{it.developerName ?? t("Bastah", "بسطة")}</td>
             <td className={td}>
               <p className="font-semibold">{it.kind === "theme" ? t(`“${it.name}” theme`, `ثيم «${it.name}»`) : t(`“${it.name}” app`, `تطبيق «${it.name}»`)} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
               <p className="text-xs text-muted"><code dir="ltr">{it.key}</code></p>
@@ -183,7 +183,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       <div>
         <label htmlFor="it-dev" className={label}>{t("Developer", "المطور")}</label>
         <select id="it-dev" className={field} value={v.developerId} onChange={(e) => setV({ ...v, developerId: e.target.value })}>
-          <option value="">{t("Dukkan", "دكان")}</option>
+          <option value="">{t("Bastah", "بسطة")}</option>
           {devs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
       </div>

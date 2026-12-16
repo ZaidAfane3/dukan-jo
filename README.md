@@ -1,6 +1,6 @@
-<p align="center"><img src="app/icon.svg" width="88" alt="Dukkan logo"></p>
+<p align="center"><img src="app/icon.svg" width="88" alt="Bastah logo"></p>
 
-<h1 align="center">Dukkan</h1>
+<h1 align="center">Bastah</h1>
 
 
 An e-commerce platform prototype for merchants in Jordan: a marketing site for people who want to launch and run an online store. Built with Next.js, Tailwind CSS and Framer Motion.
@@ -82,7 +82,7 @@ Early prototype. Testimonials and dashboard figures are placeholder sample conte
 ## Note about logos
 
 Most of the logos in this project are temporary. They are placeholders for the prototype and are not the final design.
-This includes the Dukkan logo and the payment, shipping, ministry and demo-store logos. Do not treat them as permanent or approved artwork.
+This includes the Bastah logo and the payment, shipping, ministry and demo-store logos. Do not treat them as permanent or approved artwork.
 
 Many of the designs, including the AI-generated logos and pictures, must be changed. Saad does not like them, so they need to be replaced with proper, original artwork before launch.
 
@@ -92,11 +92,11 @@ These are the logos and icons the prototype uses today. Remember that most of th
 
 | Logo | What it is | File |
 | --- | --- | --- |
-| <img src="app/icon.svg" width="48" alt="Dukkan"> | Dukkan mark, also the browser tab icon | `app/icon.svg` |
+| <img src="app/icon.svg" width="48" alt="Bastah"> | Bastah mark, also the browser tab icon | `app/icon.svg` |
 | <img src="public/logos/visa.png" height="28" alt="Visa"> | Visa, payment methods | `public/logos/visa.png` |
 | <img src="public/logos/applepay.png" height="28" alt="Apple Pay"> | Apple Pay, payment methods | `public/logos/applepay.png` |
 | <img src="public/logos/cliq.png" height="40" alt="CliQ"> | CliQ, payment methods | `public/logos/cliq.png` (`cliq-tight.png` is the same logo without the empty space, used in the footer) |
-| <img src="public/logos/paypal.png" height="24" alt="PayPal"> | PayPal, only for old payment records in Diwan (Dukkan no longer takes PayPal, so the main page does not show it) | `public/logos/paypal.png` |
+| <img src="public/logos/paypal.png" height="24" alt="PayPal"> | PayPal, only for old payment records in Diwan (Bastah no longer takes PayPal, so the main page does not show it) | `public/logos/paypal.png` |
 | <img src="public/logos/jo-ministry.png" height="56" alt="Ministry emblem"> | Ministry emblem next to the commercial registration (check that its use is allowed before launch) | `public/logos/jo-ministry.png` |
 | <img src="public/demo/perfume/logo.png" width="48" alt="Demo store logo"> | Logo of the demo perfume store used in the platform tour | `public/demo/perfume/logo.png` |
 

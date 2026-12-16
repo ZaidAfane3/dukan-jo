@@ -7,7 +7,7 @@ import { usePrefs } from "./Prefs";
 import { findTheme, leaveUnboughtTheme } from "./themes";
 
 /* On the merchant's home page (Dashboard.tsx): a store whose theme in use is a paid one it never bought (no purchase
-   recorded on the server: server/themeOwnership.ts) goes back to Dukkan's free default theme, the normal way
+   recorded on the server: server/themeOwnership.ts) goes back to Bastah's free default theme, the normal way
    (themes.ts leaveUnboughtTheme: saved like any change, his design kept in My themes as a draft copy), and this says so,
    once, with a way to buy the theme. Its customers already see the free theme (server/publicStore.ts). */
 

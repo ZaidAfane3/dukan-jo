@@ -5,7 +5,7 @@ import { content } from "./content";
 import { markRead, onNotificationsChange, refreshServerNotifications, serverMode, unreadAnnouncements, type AppNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 
-/** Dukkan's announcements that are shown as a banner, on top of the merchant's home page, in his language. Dismissing
+/** Bastah's announcements that are shown as a banner, on top of the merchant's home page, in his language. Dismissing
     one marks it read (it stays in the bell). Signed in only; never in the tour. */
 export function AnnouncementBanner() {
   const { lang } = usePrefs();
@@ -34,7 +34,7 @@ export function AnnouncementCard({ lang, title, body, onDismiss }: { lang: "en" 
   const w = content[lang].notifications.server;
   return (
     <section role="status" className="flex items-start gap-3 rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/25">
-      <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-white">
+      <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-onink">
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 10v4l12 5V5L4 10ZM8 15l1 5h3l-1-4M19 9v6" /></svg>
       </span>
       <div className="min-w-0 flex-1">

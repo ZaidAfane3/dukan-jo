@@ -1,0 +1,52 @@
+/* The market stall on the home page's launch card (components/LaunchStall.tsx). The owner's final animation styles
+   (16 Dec 2026), kept exactly as given: do not rewrite the keyframes or the selectors. Light only. */
+.bastah-stall { display: block; width: 100%; height: auto; overflow: visible; transform-origin: 50% 100%; }
+.bastah-stall text { font-family: inherit; }
+
+/* Resting states. A part is grey until its step is done. */
+.bastah-stall .live { opacity: 0; }
+.bastah-stall .ghost { opacity: 1; transition: opacity 0.3s ease; }
+.bastah-stall .part.is-done .live { opacity: 1; }
+.bastah-stall .part.is-done .ghost { opacity: 0; }
+.bastah-stall .live, .bastah-stall .base, .bastah-stall .sign, .bastah-stall .ring, .bastah-stall .pole, .bastah-stall .arrow, .bastah-stall .item, .bastah-stall .stripe { transform-box: fill-box; }
+
+/* Entrances. They run only on a part that also has .is-new. */
+/* 1. Store identity: the stall rises into colour, then the name sign pops. */
+.bastah-stall [data-step="1"].is-new .base { transform-origin: 50% 100%; animation: bs-rise 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.bastah-stall [data-step="1"].is-new .sign { transform-origin: 50% 50%; animation: bs-pop 0.45s 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+/* 2. Customer service number: the phone drops in, then rings twice. */
+.bastah-stall [data-step="2"].is-new .live { transform-origin: 50% 100%; animation: bs-drop 0.5s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.bastah-stall [data-step="2"].is-new .ring { transform-origin: 50% 85%; animation: bs-ring 0.7s 0.55s ease-in-out both; }
+/* 3. Store link: the pole grows from the ground, then the arrow swings into place. */
+.bastah-stall [data-step="3"].is-new .pole { transform-origin: 50% 100%; animation: bs-grow 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.bastah-stall [data-step="3"].is-new .arrow { transform-origin: 62% 50%; animation: bs-swing 0.6s 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+/* 4. First product: the products pop onto the counter one after the other. */
+.bastah-stall [data-step="4"].is-new .item { transform-origin: 50% 100%; animation: bs-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.bastah-stall [data-step="4"].is-new .item:nth-child(2) { animation-delay: 0.14s; }
+/* 5. Shipping: the scooter pulls out from behind the stall. */
+.bastah-stall [data-step="5"].is-new .live { animation: bs-drive 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* 6. Store design: the awning stripes unfold one by one. */
+.bastah-stall [data-step="6"].is-new .stripe { transform-origin: 50% 0%; animation: bs-unfold 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.bastah-stall [data-step="6"].is-new .stripe:nth-child(2) { animation-delay: 0.05s; }
+.bastah-stall [data-step="6"].is-new .stripe:nth-child(3) { animation-delay: 0.1s; }
+.bastah-stall [data-step="6"].is-new .stripe:nth-child(4) { animation-delay: 0.15s; }
+.bastah-stall [data-step="6"].is-new .stripe:nth-child(5) { animation-delay: 0.2s; }
+.bastah-stall [data-step="6"].is-new .stripe:nth-child(6) { animation-delay: 0.25s; }
+.bastah-stall [data-step="6"].is-new .stripe:nth-child(7) { animation-delay: 0.3s; }
+/* All six done: one small happy bounce of the whole stall. */
+.bastah-stall.is-complete-new { animation: bs-cheer 0.7s 0.7s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+
+@keyframes bs-rise { from { opacity: 0; transform: translateY(8px) scaleY(0.9); } to { opacity: 1; transform: none; } }
+@keyframes bs-pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+@keyframes bs-drop { from { opacity: 0; transform: translateY(-22px) rotate(-10deg); } to { opacity: 1; transform: none; } }
+@keyframes bs-ring { 0%, 100% { transform: rotate(0deg); } 15% { transform: rotate(-7deg); } 30% { transform: rotate(6deg); } 45% { transform: rotate(-5deg); } 60% { transform: rotate(4deg); } 80% { transform: rotate(-2deg); } }
+@keyframes bs-grow { from { opacity: 0; transform: scaleY(0); } to { opacity: 1; transform: none; } }
+@keyframes bs-swing { from { opacity: 0; transform: rotate(-28deg) scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes bs-drive { 0% { opacity: 0; transform: translateX(46px); } 25% { opacity: 1; } 80% { transform: translateX(-3px); } 100% { opacity: 1; transform: none; } }
+@keyframes bs-unfold { from { opacity: 0; transform: scaleY(0); } to { opacity: 1; transform: none; } }
+@keyframes bs-cheer { 0%, 100% { transform: none; } 30% { transform: scale(1.04, 0.95); } 60% { transform: scale(0.98, 1.03); } }
+
+/* People who ask for less motion get the colour change only. */
+@media (prefers-reduced-motion: reduce) {
+  .bastah-stall, .bastah-stall * { animation: none !important; }
+}

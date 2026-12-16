@@ -1,6 +1,6 @@
 import { DashSkeleton } from "@/components/DashSkeleton";
 
-/* Shown while this page opens. */
+/* Shown while the commission objection opens: the dashboard's frame with this page's own shape (components/DashSkeleton.tsx). */
 export default function Loading() {
-  return <DashSkeleton variant="form" tabs={1} />;
+  return <DashSkeleton variant="objection" />;
 }

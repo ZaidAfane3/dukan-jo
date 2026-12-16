@@ -151,7 +151,7 @@ export function Dialog({
 
   const view = (
     <div
-      className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-[#21180a]/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-fg/45 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => e.target === e.currentTarget && close()}
       onKeyDown={onKeyDown}
     >
@@ -169,7 +169,7 @@ export function Dialog({
           e.stopPropagation();
           if (!busy) onSubmit?.();
         }}
-        className={`my-auto w-full ${wide ? "max-w-lg" : "max-w-md"} animate-[fadeIn_0.18s_ease] rounded-2xl bg-card p-6 text-fg shadow-[0_24px_60px_-20px_rgba(40,25,5,0.45)] outline-none ring-1 ring-fg/10 motion-reduce:animate-none`}
+        className={`my-auto w-full ${wide ? "max-w-lg" : "max-w-md"} animate-[fadeIn_0.18s_ease] rounded-2xl bg-card p-6 text-fg shadow-[0_24px_60px_-20px_rgb(var(--dark)/0.45)] outline-none ring-1 ring-fg/10 motion-reduce:animate-none`}
       >
         <div className="flex items-start gap-3">
           {tone === "danger" && (

@@ -6,7 +6,7 @@ import { boughtThemes, enforcedPaidThemes } from "@/server/themeOwnership";
 export const dynamic = "force-dynamic";
 
 /** For the signed-in merchant's pages: which themes need a purchase now ("paid") and which ones his store bought
-    ("bought"), from the purchases Dukkan recorded. The pages ask it with the same rule the server holds every save and
+    ("bought"), from the purchases Bastah recorded. The pages ask it with the same rule the server holds every save and
     the public store to (server/themeOwnership.ts themeOwner): a paid theme is used only once it is in "bought". The
     dashboard puts a store whose theme in use is paid and not bought back on the free theme (components/themes.ts
     leaveUnboughtTheme). */

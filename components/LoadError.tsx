@@ -82,7 +82,7 @@ export function LoadErrorPage({ error, lang, inside = false }: { error: Error; l
         <p className="mx-auto mt-3 max-w-sm leading-relaxed text-muted">{w.body}</p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           {/* a full reload, not React's reset: a file that failed to arrive is only fetched again by loading the page */}
-          <button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-6 text-sm font-bold text-white shadow-sm transition hover:opacity-90">
+          <button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
             {w.reload}
           </button>
           <button type="button" onClick={back} className="inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30">

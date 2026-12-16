@@ -7,9 +7,13 @@ import { picFill } from "../storefront/parts";
 import { load as loadPages, pageTemplates, savePages } from "../InfoPages";
 import { input } from "./controls";
 import { safeDesignLink } from "../safeDesign";
+import { usePublicSettings } from "../platformPublic";
+import { categoryLink, categoryOfLink } from "../storefront/categoryLinks";
+import { matchCategory, readProducts, storeCategories } from "../storefront/useStoreData";
 
-/* Where a button can lead: a part of this page, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
-   A link is stored as plain text: "" (nowhere), the id of a part of the page, "page:5" (a page of the store) or a web address. */
+/* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
+   A link is stored as plain text: "" (nowhere), the id of a part of the page, "cat:<name>" (a category: storefront/categoryLinks.ts,
+   offered while Diwan's mega_menu switch is on), "page:5" (a page of the store) or a web address. */
 
 /** Opens a page of the store in the designer (given by the designer around its forms) */
 export const OpenPage = createContext<((id: number) => void) | null>(null);
@@ -37,6 +41,9 @@ const words = {
     full: "The browser has no room to save the page",
     open: "Open this page to design it",
     webBad: "This link can't be used, so the store won't keep it. Write a web address (shop.com), an email or a phone number.",
+    cats: "A category of the store",
+    catGone: "no longer in the store",
+    catGoneNote: "This category is no longer in the store (renamed or removed), so the link shows all the products. Pick another category.",
   },
   ar: {
     nowhere: "لا شيء",
@@ -57,6 +64,9 @@ const words = {
     full: "لا توجد مساحة في المتصفح لحفظ الصفحة",
     open: "افتح هذه الصفحة لتصميمها",
     webBad: "لا يمكن استخدام هذا الرابط، لذلك لن يحفظه المتجر. اكتب عنوان موقع (shop.com) أو بريدًا إلكترونيًا أو رقم هاتف.",
+    cats: "تصنيف من المتجر",
+    catGone: "لم يعد في المتجر",
+    catGoneNote: "لم يعد هذا التصنيف في المتجر (تغيّر اسمه أو حُذف)، لذلك يعرض الرابط كل المنتجات. اختر تصنيفًا آخر.",
   },
 };
 
@@ -70,6 +80,19 @@ export function useStorePages(lang: Lang, version = 0) {
   return list;
 }
 
+/** The store's categories, as its visitors see them (read again when the products change in another tab) */
+export function useStoreCategories(lang: Lang) {
+  const [list, setList] = useState<string[]>([]);
+  useEffect(() => {
+    /* the categories the store shows: a category whose products are all hidden isn't one (publicStore lists shown ones) */
+    const read = () => setList(storeCategories(readProducts(true), lang));
+    read();
+    window.addEventListener("storage", read);
+    return () => window.removeEventListener("storage", read);
+  }, [lang]);
+  return list;
+}
+
 /** One button's destination */
 export function LinkPicker({ lang, value, onChange, label, web = true }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean }) {
   const w = words[lang];
@@ -80,8 +103,14 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
   const [making, setMaking] = useState(false);
   const isPage = /^page:\d+$/.test(value);
   const isSection = sections.some((s) => s.id === value);
+  /* a category: offered while Diwan's switch is on; one he picked before stays shown, marked when the store no longer has it */
+  const catsOn = usePublicSettings().mega_menu.on;
+  const cats = useStoreCategories(lang);
+  const catName = categoryOfLink(value);
+  const catNow = catName !== null ? matchCategory(catName, cats) : null;
+  const catGone = catName !== null && !catNow;
   const [webMode, setWebMode] = useState(false);
-  const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : "web";
+  const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : "web";
   const webBad = kind === "web" && !!value.trim() && !safeDesignLink(value);
 
   return (
@@ -92,8 +121,9 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
         onChange={(e) => {
           const v = e.target.value;
           if (v === "__new") return setMaking(true);
+          if (v === "__catgone") return;
           setWebMode(v === "web");
-          if (v === "web") onChange(isPage || isSection ? "" : value);
+          if (v === "web") onChange(isPage || isSection || catName !== null ? "" : value);
           else onChange(v.startsWith("section:") ? v.slice(8) : v);
         }}
         className={`${input} h-10`}
@@ -104,6 +134,14 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
             {sections.map((s) => (
               <option key={s.id} value={`section:${s.id}`}>{s.name}</option>
             ))}
+          </optgroup>
+        )}
+        {((catsOn && cats.length > 0) || catName !== null) && (
+          <optgroup label={w.cats}>
+            {(catsOn || catNow ? cats.filter((c) => catsOn || c === catNow) : []).map((c) => (
+              <option key={c} value={categoryLink(c)}>{c}</option>
+            ))}
+            {catGone && <option value="__catgone">{`${catName} (${w.catGone})`}</option>}
           </optgroup>
         )}
         <optgroup label={w.pages}>
@@ -120,6 +158,8 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
       {kind === "web" && <input dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} placeholder={w.webPh} aria-label={w.web} aria-invalid={webBad} maxLength={160} className={`${input} h-10 text-start`} />}
       {/* an address the store would empty when the design is saved (javascript:, ftp:, a user name and password, …): he is told, not left with a button that leads nowhere */}
       {webBad && <p role="alert" className="text-xs font-semibold text-rose-600">{w.webBad}</p>}
+      {/* a category renamed or removed since he picked it: the store shows all the products instead (StorefrontTheme) */}
+      {catGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.catGoneNote}</p>}
       {making && (
         <NewPageDialog
           lang={lang}
@@ -204,7 +244,7 @@ export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClos
 
         {error && <p role="alert" className="mt-3 text-sm font-semibold text-rose-600">{error}</p>}
         <div className="mt-5 flex gap-2">
-          <button type="button" onClick={create} className="h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-white transition hover:opacity-90">{w.create}</button>
+          <button type="button" onClick={create} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.create}</button>
           <button type="button" onClick={onClose} className="h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>
         </div>
       </div>

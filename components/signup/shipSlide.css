@@ -1,0 +1,71 @@
+/* The sign-up panel's shipping page, "at the door" (components/signup/SignupPanel.tsx Ship): the owner's spec and demo of
+   16 Dec 2026 (Downloads/Bastah-shipping-slide-demo.html), copied exactly. The hex colours are the owner's final art and
+   are kept on purpose (the brand tokens' exception for owner artwork). Nothing moves without .is-playing on .sd-slide. */
+
+/* Text around the picture */
+.sd-kicker { margin: 0; text-align: center; font-size: 13px; line-height: 20px; font-weight: 700; letter-spacing: 0.02em; color: #AE72FF; }
+.sd-title { margin: 6px 0 0; text-align: center; text-wrap: balance; font-size: 27px; line-height: 38px; font-weight: 700; color: #FFFFFF; }
+.sd-title-mark { position: relative; display: inline-block; color: #AE72FF; }
+.sd-title-mark svg { position: absolute; inset-inline: 0; bottom: -7px; width: 100%; height: 9px; display: block; }
+.sd-caption { margin: 20px 0 0; text-align: center; font-size: 14px; line-height: 22px; color: #B9A9CC; }
+
+/* The picture. It is designed at 356 x 204 and scales with its container. --u is one design pixel. */
+.sd-stage { position: relative; width: 100%; max-width: 356px; aspect-ratio: 356 / 204; margin: 24px auto 0; container-type: inline-size; direction: ltr; }
+.sd-stage > * { --u: calc(100cqw / 356); }
+.sd-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.sd-eta { position: absolute; transform: translateX(-50%); direction: rtl; white-space: nowrap; padding: calc(4 * var(--u)) calc(10 * var(--u)); border-radius: calc(10 * var(--u)); background: #9EEC98; color: #1F0433; font-size: calc(12 * var(--u)); line-height: calc(18 * var(--u)); font-weight: 700; }
+
+/* Pivot points for the parts that move */
+.sd-house, .sd-leaf, .sd-person, .sd-arm { transform-box: fill-box; }
+.sd-house { transform-origin: 50% 100%; }
+.sd-leaf { transform-origin: 0% 50%; transform: scaleX(0); }     /* the door stands open: the leaf is folded away */
+.sd-person { transform-origin: 50% 100%; }
+.sd-arm { transform-origin: 50% 50%; }                            /* the invisible rect inside .sd-arm puts this on the shoulder */
+
+/* The order line */
+.sd-order { max-width: 356px; margin: 14px auto 0; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sd-order-name { font-size: 15px; line-height: 22px; font-weight: 700; color: #FFFFFF; }
+.sd-order-meta { font-size: 12px; line-height: 18px; color: #B9A9CC; }
+
+/* The four steps: one thin line with a small tick at each step. No circles. */
+.sd-steps { position: relative; max-width: 356px; margin: 14px auto 0; padding: 0; list-style: none; display: flex; }
+.sd-steps::before, .sd-steps::after { content: ""; position: absolute; top: 5px; inset-inline-start: 0; height: 2px; border-radius: 1px; }
+.sd-steps::before { inset-inline-end: 0; background: #4B3563; }
+.sd-steps::after { width: var(--sd-fill); background: #AE72FF; transform-origin: 100% 50%; }
+[dir="ltr"] .sd-steps::after { transform-origin: 0% 50%; }
+.sd-step { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.sd-tick { width: 3px; height: 12px; border-radius: 1.5px; background: #6B5687; }
+.sd-step-name { font-size: 12px; line-height: 17px; font-weight: 600; color: #B9A9CC; margin-top: 0; }
+.sd-step-time { font-size: 11px; line-height: 15px; color: #B9A9CC; margin-top: -5px; }
+.sd-step.is-done .sd-tick { background: #AE72FF; }
+.sd-step.is-done .sd-step-name { color: #FFFFFF; }
+
+/* The entrance. It runs only while .is-playing is on .sd-slide. Without it, everything is simply in place. */
+.sd-slide.is-playing .sd-house { animation: sd-rise 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.sd-slide.is-playing .sd-scooter { animation: sd-arrive 0.95s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sd-slide.is-playing .sd-eta { animation: sd-pop-tag 0.35s 1.2s cubic-bezier(0.34, 1.5, 0.64, 1) both; }
+.sd-slide.is-playing .sd-leaf { animation: sd-open 0.45s 1.3s cubic-bezier(0.3, 0, 0.2, 1) both; }
+.sd-slide.is-playing .sd-person { animation: sd-step-out 0.4s 1.45s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.sd-slide.is-playing .sd-arm { animation: sd-wave 1.3s 1.85s ease-in-out both; }
+.sd-slide.is-playing .sd-dashes { animation: sd-blink 1.3s 1.85s ease-in-out both; }
+.sd-slide.is-playing .sd-order { animation: sd-fade 0.35s 0.5s ease both; }
+.sd-slide.is-playing .sd-steps::after { animation: sd-draw 0.8s 0.7s cubic-bezier(0.3, 0, 0.2, 1) both; }
+.sd-slide.is-playing .sd-step { animation: sd-fade 0.3s ease both; }
+.sd-slide.is-playing .sd-step:nth-child(1) { animation-delay: 0.7s; }
+.sd-slide.is-playing .sd-step:nth-child(2) { animation-delay: 0.9s; }
+.sd-slide.is-playing .sd-step:nth-child(3) { animation-delay: 1.1s; }
+.sd-slide.is-playing .sd-step:nth-child(4) { animation-delay: 1.3s; }
+
+@keyframes sd-rise { from { opacity: 0; transform: translateY(14px) scaleY(0.9); } to { opacity: 1; transform: none; } }
+@keyframes sd-arrive { from { opacity: 0; transform: translateX(150px); } 25% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes sd-pop-tag { from { opacity: 0; transform: translateX(-50%) scale(0.5); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes sd-open { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes sd-step-out { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: none; } }
+@keyframes sd-wave { 0%, 100% { transform: rotate(0deg); } 15% { transform: rotate(16deg); } 35% { transform: rotate(-8deg); } 55% { transform: rotate(14deg); } 75% { transform: rotate(-6deg); } }
+@keyframes sd-blink { 0% { opacity: 0; } 15%, 35%, 55%, 75% { opacity: 1; } 25%, 45%, 65% { opacity: 0.25; } 100% { opacity: 1; } }
+@keyframes sd-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sd-draw { from { transform: scaleX(0); } to { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-slide.is-playing *, .sd-slide.is-playing .sd-steps::after { animation: none !important; }
+}

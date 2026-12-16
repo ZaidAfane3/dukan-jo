@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
-import { Accent, area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone, chip } from "@/components/diwan/ui";
 import { DocumentsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 
@@ -87,7 +87,9 @@ export default function DocumentsPage() {
 
       <ShopOnly id={shop} name={s.data?.shopName || (s.data?.documents[0] ? s.data.documents[0].shopName || s.data.documents[0].ownerName : null)} onClear={() => setShop("")} />
 
-      {/* the status chips at the start of the row, the filters at its end (FilterBar) */}
+      {/* the status chips at the start of the row, the filters at its end (FilterBar); hidden while there is no document at
+          all (the counts are every status's, whatever the kind), only the empty state then (owner, 16 Dec 2026) */}
+      {!(s.data && Object.values(s.data.counts).every((n) => !n)) && (
       <FilterBar
         count={kind ? 1 : 0}
         onClear={() => setKind("")}
@@ -111,6 +113,7 @@ export default function DocumentsPage() {
           ))}
         </select>
       </FilterBar>
+      )}
 
       {gone && (
         <p role="alert" className="mb-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-500/30">
@@ -121,10 +124,10 @@ export default function DocumentsPage() {
       <Loaded s={s} skeleton={<DocumentsSkeleton />}>
         {(d) =>
           d.documents.length === 0 ? (
-            <div className={`${card} text-center text-sm text-muted`}>
-              <p>{t("No documents here.", "لا توجد مستندات هنا.")}</p>
-              <p className="mt-1 text-xs">{t("Stores send these when they add their own delivery partner.", "ترسلها المتاجر عند إضافة جهة التوصيل الخاصة بها.")}</p>
-            </div>
+            <Empty
+              title={t("No documents here.", "لا توجد مستندات هنا.")}
+              sub={t("Stores send these when they add their own delivery partner.", "ترسلها المتاجر عند إضافة جهة التوصيل الخاصة بها.")}
+            />
           ) : (
             /* one table, as the mock-up (html:1327): «المتجر / المستند / الحالة / عرض →». A click on a row opens the
                document's details and «قبول / رفض» under it; the link named in the address (#doc-<id>) starts open. */

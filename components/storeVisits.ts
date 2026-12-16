@@ -42,7 +42,7 @@ export function useStoreVisits(): { stats: VisitStats | null; on: boolean; loade
   return { stats, on, loaded, reload };
 }
 
-/** Tells Dukkan's server a visitor opened a page of the public store (POST /api/public/store/<slug>/visit). Sent after
+/** Tells Bastah's server a visitor opened a page of the public store (POST /api/public/store/<slug>/visit). Sent after
     the page has loaded, with sendBeacon when the browser has it (it never holds the page up), else a fetch that may
     outlive the page. Nothing comes back and nothing waits for it. */
 export function sendVisit(slug: string, kind: VisitKind, productId?: number | null) {

@@ -9,6 +9,7 @@ import { storeIsLive } from "./storefront/storage";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { onServer } from "./merchantApi";
 import { StoreStatus } from "./StoreStatus";
+import { setupComesFirst, useSellReady } from "./ReadyToSell";
 import { useLogOut } from "./LogOut";
 import { copyToClipboard } from "./CopyButton";
 import { DkIcon } from "./dash/Icon";
@@ -22,7 +23,7 @@ const text = {
     copied: "Link copied",
     soon: "Your storefront is not live yet",
     customer: "Technical support",
-    fromDukkan: "From Dukkan: guides and news",
+    fromDukkan: "From Bastah: guides and news",
     notif: "Customize notifications",
     language: "Language",
     switchTo: "Switch language to Arabic",
@@ -36,7 +37,7 @@ const text = {
     copied: "تم نسخ الرابط",
     soon: "متجرك غير منشور بعد",
     customer: "الدعم الفني",
-    fromDukkan: "من دكان: أدلة وأخبار",
+    fromDukkan: "من بسطة: أدلة وأخبار",
     notif: "تخصيص الإشعارات",
     language: "اللغة",
     switchTo: "التبديل إلى اللغة الإنجليزية",
@@ -45,7 +46,7 @@ const text = {
   },
 };
 
-/* The store's first letter on espresso (mock-up hpr.js:764 AV): 30px round in the chip, a 52px rounded square in the menu */
+/* The store's first letter on Dark (mock-up hpr.js:764 AV): 30px round in the chip, a 52px rounded square in the menu */
 function Avatar({ name, big = false }: { name: string; big?: boolean }) {
   return (
     <span aria-hidden className={`dk-av${big ? " big" : ""}`}>
@@ -57,7 +58,7 @@ function Avatar({ name, big = false }: { name: string; big?: boolean }) {
 /** The account chip in the top bar and its menu (mock-up hpr.js section 3 + gooey.js:243-259): the chip is a beige pill
     with the store's first letter, its name and a chevron; the menu drops out of it as one liquid shape (the shared
     GooeyMenu), its parts sliding in one after another: the store, its address, «زيارة المتجر» and «نسخ رابط المتجر», then
-    the rows (From Dukkan, Technical support, the language) and the red «تسجيل الخروج» row on a soft strip.
+    the rows (From Bastah, Technical support, the language) and the red «تسجيل الخروج» row on a soft strip.
     The live/not-live switch and «تخصيص الإشعارات» are the app's own (kept: the owner's choice). */
 export function ProfileMenu() {
   const { lang, setLang } = usePrefs();
@@ -90,10 +91,14 @@ export function ProfileMenu() {
     return () => window.clearTimeout(id);
   }, [copied]);
 
+  /* published only once the setup is done, or already on Bastah's server (ReadyToSell setupComesFirst, the switch's own
+     rule): before that «زيارة المتجر» stays off, as for a store not published */
+  const sell = useSellReady({ proof: true });
+  const shown = live && sell.read && !setupComesFirst(sell.missing);
   const name = store.name || t.store;
   const link = store.slug ? storeAddress(store.slug) : "";
-  /* his store opens at its address for anyone once it is kept on Dukkan's server (signed in, not the tour) */
-  const atAddress = live && !!store.slug && signedIn;
+  /* his store opens at its address for anyone once it is kept on Bastah's server (signed in, not the tour) */
+  const atAddress = shown && !!store.slug && signedIn;
   const tour = useDemo();
   const router = useRouter();
   const out = useLogOut(lang);
@@ -103,9 +108,9 @@ export function ProfileMenu() {
   const visit = () => {
     close();
     if (atAddress) window.open(storeUrl(store.slug), "_blank", "noopener,noreferrer");
-    else if (live) window.open("/store", "_blank", "noopener");
+    else if (shown) window.open("/store", "_blank", "noopener");
   };
-  const canVisit = atAddress || live;
+  const canVisit = atAddress || shown;
   const go = (href: string) => {
     close();
     router.push(href);
@@ -183,7 +188,7 @@ export function ProfileMenu() {
           </div>
         </div>
 
-        {/* Live or not live (visitors then see Dukkan's own "back soon" page). Not in the tour, whose store is made up. */}
+        {/* Live or not live (visitors then see Bastah's own "back soon" page). Not in the tour, whose store is made up. */}
         <div className="dk-acm-sec">
           <StoreStatus lang={lang} disabled={tour} disabledTitle={demoOffText(lang)} onLink={close} live={live || tour} />
         </div>
@@ -198,12 +203,6 @@ export function ProfileMenu() {
             <button type="button" role="menuitem" className="dk-row" onClick={() => go("/settings/notifications")}>
               <DkIcon name="notifprefs" size={20} />
               {t.notif}
-            </button>
-          )}
-          {!tour && (
-            <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-dukkan")}>
-              <DkIcon name="book" size={20} />
-              {t.fromDukkan}
             </button>
           )}
           <button type="button" role="menuitem" className="dk-row" onClick={() => go("/support")}>
@@ -226,6 +225,13 @@ export function ProfileMenu() {
             </span>
             <em>{lang === "ar" ? "English" : "العربية"}</em>
           </button>
+          {/* «من بسطة» is the last row, just above logging out (owner, 16 Dec 2026) */}
+          {!tour && (
+            <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-bastah")}>
+              <DkIcon name="book" size={20} />
+              {t.fromDukkan}
+            </button>
+          )}
         </div>
 
         {/* the bottom strip: logging out as a full red row (always light: the night-mode switch is gone) */}

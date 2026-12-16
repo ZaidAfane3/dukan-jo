@@ -1,0 +1,63 @@
+/* The Shipping page's «طرق الشحن» card: a signpost with a sign for each way to deliver (components/site/ShipSignpost.tsx).
+   The owner's final art and CSS (16 Dec 2026), copied exactly from his spec / Bastah-shipping-signpost-demo.html: the hex
+   colours are kept on purpose (a fixed drawing, not app tokens). One change of selector only: ".sp-art" is written
+   ".sp-stage .sp-art", because the sign-up panel already has its own .sp-art (app/globals.css) and this file, once
+   loaded, would otherwise restyle that one too. The block at the end undoes the sign-up panel's .sp-art/.sp-van rules
+   inside the signpost. */
+
+/* The picture. It is designed at 560 x 314 and scales with its container. --u is one design pixel. */
+.sp-stage { position: relative; width: 100%; max-width: 560px; aspect-ratio: 560 / 314; margin-inline: auto; container-type: inline-size; direction: ltr; }
+.sp-stage > * { --u: calc(100cqw / 560); }
+.sp-stage .sp-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* The wording on the three signs */
+.sp-label { position: absolute; transform: translateX(-50%); direction: rtl; display: flex; flex-direction: column; align-items: center; white-space: nowrap; color: #1F0433; }
+.sp-name { font-size: calc(15 * var(--u)); line-height: calc(22 * var(--u)); font-weight: 700; }
+.sp-name-small { font-size: calc(14 * var(--u)); line-height: calc(21 * var(--u)); }
+.sp-price { font-size: calc(12 * var(--u)); line-height: calc(18 * var(--u)); font-weight: 500; }
+
+/* How each part moves. These only set the pivot points; nothing moves without .is-playing. */
+.sp-pole, .sp-sign, .sp-person, .sp-arm { transform-box: fill-box; }
+.sp-pole { transform-origin: 50% 100%; }
+.sp-sign-1, .sp-sign-3 { transform-origin: 100% 50%; }   /* these two point left, so they open from the pole side */
+.sp-sign-2 { transform-origin: 0% 50%; }                  /* this one points right */
+.sp-person { transform-origin: 50% 100%; }
+.sp-arm { transform-origin: 50% 50%; }                    /* the invisible rect inside .sp-arm puts this exactly on the shoulder */
+
+/* Before it plays (only when the script has added .is-waiting) */
+.sp-stage.is-waiting .sp-art, .sp-stage.is-waiting .sp-label { opacity: 0; }
+
+/* The entrance. It runs once, while .is-playing is on .sp-stage. */
+.sp-stage.is-playing .sp-ground { animation: sp-fade 0.4s ease both; }
+.sp-stage.is-playing .sp-pole { animation: sp-grow 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.sp-stage.is-playing .sp-sign { animation: sp-open 0.5s cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.sp-stage.is-playing .sp-sign-1 { animation-delay: 0.35s; }
+.sp-stage.is-playing .sp-sign-2 { animation-delay: 0.5s; }
+.sp-stage.is-playing .sp-sign-3 { animation-delay: 0.65s; }
+.sp-stage.is-playing .sp-label { animation: sp-fade 0.3s ease both; }
+.sp-stage.is-playing .sp-label-1 { animation-delay: 0.65s; }
+.sp-stage.is-playing .sp-label-2 { animation-delay: 0.8s; }
+.sp-stage.is-playing .sp-label-3 { animation-delay: 0.95s; }
+.sp-stage.is-playing .sp-scooter { animation: sp-from-right 0.55s 1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sp-stage.is-playing .sp-van { animation: sp-from-left 0.55s 1.15s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sp-stage.is-playing .sp-person { animation: sp-pop 0.45s 1.3s cubic-bezier(0.34, 1.5, 0.64, 1) both; }
+.sp-stage.is-playing .sp-arm { animation: sp-wave 1.3s 1.75s ease-in-out both; }
+.sp-stage.is-playing .sp-dashes { animation: sp-blink 1.3s 1.75s ease-in-out both; }
+
+@keyframes sp-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sp-grow { from { opacity: 0; transform: scaleY(0); } to { opacity: 1; transform: none; } }
+@keyframes sp-open { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: none; } }
+@keyframes sp-from-right { from { opacity: 0; transform: translateX(46px); } to { opacity: 1; transform: none; } }
+@keyframes sp-from-left { from { opacity: 0; transform: translateX(-46px); } to { opacity: 1; transform: none; } }
+@keyframes sp-pop { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
+@keyframes sp-wave { 0%, 100% { transform: rotate(0deg); } 15% { transform: rotate(16deg); } 35% { transform: rotate(-8deg); } 55% { transform: rotate(14deg); } 75% { transform: rotate(-6deg); } }
+@keyframes sp-blink { 0% { opacity: 0; } 15%, 35%, 55%, 75% { opacity: 1; } 25%, 45%, 65% { opacity: 0.25; } 100% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-stage.is-playing * { animation: none !important; }
+  .sp-stage.is-waiting .sp-art, .sp-stage.is-waiting .sp-label { opacity: 1; }
+}
+
+/* Inside the signpost, undo the sign-up panel's own .sp-art and .sp-van rules (app/globals.css), which share these names */
+.sp-stage .sp-art { max-width: none; min-height: 0; margin: 0; flex-direction: initial; justify-content: initial; transform: none; }
+.sp-stage .sp-van { position: static; width: auto; height: auto; margin: 0; border-radius: 0; background: none; box-shadow: none; z-index: auto; transition: none; }

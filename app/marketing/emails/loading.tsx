@@ -1,6 +1,6 @@
 import { DashSkeleton } from "@/components/DashSkeleton";
 
-/* Shown while Customer notifications opens: the dashboard frame, the page head and the four step cards. */
+/* Shown while the customer notifications opens: the dashboard's frame with this page's own shape (components/DashSkeleton.tsx). */
 export default function Loading() {
   return <DashSkeleton variant="notices" />;
 }

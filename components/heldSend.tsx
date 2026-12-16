@@ -1,6 +1,6 @@
 "use client";
 
-/* "Undo send" for what a merchant sends to Dukkan (a new ticket in Support.tsx, a bug report or idea from the designer in
+/* "Undo send" for what a merchant sends to Bastah (a new ticket in Support.tsx, a bug report or idea from the designer in
    designer/BugReport.tsx, a reply on a ticket), like an email's: it is held for a moment before it goes, a bar says it
    is being sent with an Undo, and Undo brings it back as he left it. Leaving the page (or closing what sent it) in those
    seconds sends it at once, so it is never dropped quietly, and closing the tab asks first.
@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { signedInAs } from "./demoSandbox";
 import { leaveUnasked } from "./serverSync";
+import { StackToast } from "./dash/Toast";
 
 /** How long it is held before it goes */
 export const HOLD_MS = 3000;
@@ -103,15 +104,24 @@ export function useHeldSend(deliver: () => Promise<void> | void) {
   return { holding, hold, undo, alive, leaving };
 }
 
-/** The bar at the bottom while it is held: what is being sent, and Undo */
+/** The note while it is held: what is being sent, and Undo (a toast in the shared stack, components/dash/Toast.tsx) */
 export function HeldSendBar({ text, undo, onUndo }: { text: string; undo: string; onUndo: () => void }) {
   return (
-    <div role="status" data-undo-avoid className="fixed inset-x-0 bottom-6 z-[90] mx-auto flex w-fit max-w-[92vw] items-center gap-4 rounded-full border-2 border-primary bg-transparent px-5 py-3 text-sm font-semibold text-primary backdrop-blur-md">
-      <span>{text}</span>
-      <button type="button" onClick={onUndo} className="rounded-full border border-primary px-4 py-1.5 transition hover:bg-primary/10">
-        {undo}
-      </button>
-    </div>
+    <StackToast
+      tone="info"
+      icon={
+        <svg viewBox="0 0 24 24" width={22} height={22} fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100">
+          <path d="M21 3 3 10.5l7 3 3 7.5z" className="tst-tint" />
+          <path d="M21 3 3 10.5l7 3 3 7.5zM10 13.5 21 3" className="tst-line" />
+        </svg>
+      }
+      title={text}
+      action={
+        <button type="button" onClick={onUndo} className="tst-act">
+          {undo}
+        </button>
+      }
+    />
   );
 }
 

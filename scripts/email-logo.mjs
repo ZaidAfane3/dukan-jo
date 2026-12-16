@@ -1,25 +1,27 @@
-/* Dukkan's logo at the top of every email (owner, 2026-12-14: "use the one in the dashboard"): the chamfered «D» on its
-   own, no orange square, in the same soft gradient as the dashboard's sidebar logo (components/DashboardBar.tsx,
-   SideLogo: #f0964f to #e67726), with its small cut corner in brand orange (as .dk-logo-cut in app/globals.css). Run:  node scripts/email-logo.mjs
-   It writes public/brand/dukkan-email-logo.png, drawn at three times its size in the email so it stays sharp on phones.
-   A PNG, not SVG, because Gmail and Outlook don't show SVG. The shape is read from components/DukkanMark.tsx. */
+/* Bastah's logo in the emails (server/emailLayout.ts), as PNGs because Gmail and Outlook don't show SVG. Run:
+     node scripts/email-logo.mjs
+   It writes two pictures into public/brand/ (the "bastah-email-" names; the older "bastah-email-" copies stay in public/brand/ because emails sent before the Bastah name load them):
+   - bastah-email-logo.png: the full logo on light (public/brand/bastah-logo-on-light.svg, the brand file itself with its
+     gradient and clip, not redrawn), 303×168, drawn 101×56 in the email's header on the Neutral page (the logo spec:
+     56px tall or more on roomy pages and emails; the artwork is 1.81 wide to 1 tall);
+   - bastah-email-b.png: the B alone (public/brand/bastah-b.svg) in Purple #6D33D6, the B's colour on light, 42×42, drawn
+     14×14 beside "Powered by Bastah" (too small for the name: under 16px the brand kit uses the B alone).
+   Both at three times their size so they stay sharp on phones; each fits its picture whole (the artwork's proportions are
+   kept, any spare room is transparent). */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const mark = fs.readFileSync(path.join(ROOT, "components", "DukkanMark.tsx"), "utf8");
-const pathOf = (name) => {
-  const m = mark.match(new RegExp(`${name} = "([^"]+)"`));
-  if (!m) throw new Error(`${name} was not found in components/DukkanMark.tsx`);
-  return m[1];
-};
-/* 40×46 grid, drawn 3× (120×138); the email shows it 26px wide */
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="138" viewBox="0 0 40 46">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0964f"/><stop offset="1" stop-color="#e67726"/></linearGradient></defs>
-<path fill="url(#g)" fill-rule="evenodd" d="${pathOf("DUKKAN_MARK_BODY")}"/>
-<path fill="#e67726" d="${pathOf("DUKKAN_MARK_CUT")}"/>
-</svg>`;
-await sharp(Buffer.from(svg)).png().toFile(path.join(ROOT, "public", "brand", "dukkan-email-logo.png"));
-console.log("public/brand/dukkan-email-logo.png");
+const BRAND = path.join(ROOT, "public", "brand");
+
+/* the brand file at a given pixel size: only the outer <svg>'s size is added (its viewBox and paths stay as they are) */
+const sized = (file, w, h) =>
+  fs.readFileSync(path.join(BRAND, file), "utf8").replace("<svg ", `<svg width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" `);
+
+await sharp(Buffer.from(sized("bastah-logo-on-light.svg", 303, 168))).png().toFile(path.join(BRAND, "bastah-email-logo.png"));
+await sharp(Buffer.from(sized("bastah-b.svg", 42, 42).replace('fill="currentColor"', 'fill="#6D33D6"')))
+  .png()
+  .toFile(path.join(BRAND, "bastah-email-b.png"));
+console.log("public/brand/bastah-email-logo.png, public/brand/bastah-email-b.png");

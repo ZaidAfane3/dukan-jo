@@ -3,7 +3,7 @@ import { Client } from "pg";
 import { answer } from "./auth";
 import { db } from "./db";
 
-/* Live ticket conversations (owner 2026-11-24: the support chat between a merchant and Dukkan's team should be instant,
+/* Live ticket conversations (owner 2026-11-24: the support chat between a merchant and Bastah's team should be instant,
    like a real chat). Each change to a ticket (a message, a status) is announced on a Postgres channel once it is saved
    (pg_notify, after the transaction's COMMIT), and every server process keeps ONE connection listening to that channel,
    whatever the number of open pages. That connection hands each announcement to the pages' open streams (Server-Sent
@@ -12,7 +12,7 @@ import { db } from "./db";
    wrote (kind). The account never reaches a browser.
 
    kind: "merchant" the merchant wrote, opened, closed or reopened a ticket
-         "staff"    Dukkan's team wrote to him or solved / closed it (what he sees, and his bell)
+         "staff"    Bastah's team wrote to him or solved / closed it (what he sees, and his bell)
          "note"     a change only staff see (an internal note, priority, assignee, a status he isn't shown) */
 
 export type TicketEventKind = "merchant" | "staff" | "note";

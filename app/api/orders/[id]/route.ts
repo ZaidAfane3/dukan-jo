@@ -5,13 +5,13 @@ import { merchantRoute } from "@/server/tickets";
 export const dynamic = "force-dynamic";
 
 /* The merchant changes the status of one of his store orders: PATCH /api/orders/<id> { status, from }. Only an order of
-   his own shop (any other id answers 404, as one that does not exist); from Dukkan's own pages only (merchantRoute).
+   his own shop (any other id answers 404, as one that does not exist); from Bastah's own pages only (merchantRoute).
    Answers: "ok" (`moved`: the order took its stock or gave it back; with `notBack`: lines whose pieces could not go back
    to the stock, a size renamed or removed since), 409 "changed" (the order no longer has `from`), 409 "no-stock" with
    `short` (confirmed, or brought back out of cancelled or refunded, while a product no longer has enough stock for it:
    nothing changed). */
 export const PATCH = merchantRoute(async (req, me, ctx) => {
-  /* a store Dukkan suspended changes nothing, like its saves (PUT /api/store) */
+  /* a store Bastah suspended changes nothing, like its saves (PUT /api/store) */
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
   const body = await readJson(req, 1_000);
   if (!body) return answer({ result: "invalid" }, 400);

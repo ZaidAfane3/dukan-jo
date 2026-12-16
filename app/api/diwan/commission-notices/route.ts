@@ -4,7 +4,7 @@ import { staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/** The merchants' commission payment notices still waiting for Dukkan to confirm them (their Wallet's "I've paid"),
+/** The merchants' commission payment notices still waiting for Bastah to confirm them (their Wallet's "I've paid"),
     oldest first, for the Payments page. Each is answered on its store's page. */
 export const GET = staffRoute("billing", async () => {
   const { rows } = await (await db()).query(

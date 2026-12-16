@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** The most orders one objection disputes */
+/** The most orders one objection disputes (the page stops picks at the same number: components/WalletObjection.tsx
+    ORDERS_MAX) */
 const ORDERS_MAX = 100;
 
 /* GET: what the objection pop-up shows (server/objections.ts objectionData): the audit tape for the Wallet's period
@@ -38,7 +39,8 @@ export const GET = documentsRoute(async (req, me) => {
    OBJECTION_REASONS; claimed: his amount for "wrong_amount" (required there). note: required, ≤500, sealed. The proof is optional
    (an image or a PDF ≤5 MB, checked and sealed like the pay notice's). agreed: he ticked the four acknowledgments.
    The same key twice (a resend after a lost answer) is the same case. Refused: 403 "off" (Diwan switched objections
-   off), 409 "open" (one is open already), 409 "objected" (an order was objected to before: `orders`), 400 "invalid"
+   off), 409 "open" (one is open already), 409 "objected" (an order was objected to before: `orders`), 400
+   "too-many-orders" (more than ORDERS_MAX picked: `max`, said in the page's words), 400 "invalid"
    (`fields`; with `orders` when picked orders no longer carry commission, refunded or no longer delivered since the
    pop-up loaded: it takes them out of his picks and loads again), 423 "suspended", 429 "too-many-tries",
    503 "storage-full". */
@@ -53,8 +55,10 @@ export const POST = documentsRoute(async (req, me) => {
   const bad: string[] = [];
   /* the orders: distinct numbers, each with a reason (and his amount for a wrong amount) */
   const list = Array.isArray(b.orders) ? b.orders : null;
+  /* too many: its own answer with the limit, so the page can say so (a bare "invalid" reads as a lost connection) */
+  if (list && list.length > ORDERS_MAX) return answer({ result: "too-many-orders", max: ORDERS_MAX }, 400);
   const picked: { n: number; reason: ObjectionReason; claimed: number | null }[] = [];
-  if (!list || !list.length || list.length > ORDERS_MAX) bad.push("orders");
+  if (!list || !list.length) bad.push("orders");
   else
     for (const x of list) {
       const n = x && typeof x === "object" ? Number((x as Record<string, unknown>).n) : NaN;
@@ -99,8 +103,10 @@ export const POST = documentsRoute(async (req, me) => {
     for (const p of picked) {
       const o = byNumber.get(p.n);
       const x = o && owed.get(o.id);
-      if (!o || !x || x.fee <= 0) notOurs.push(p.n);
+      if (!o || !x) notOurs.push(p.n);
+      /* objected to before, before the fee: a waived one owes 0 now, and is "objected", not "invalid" */
       else if (held.has(o.id)) objected.push(p.n);
+      else if (x.fee <= 0) notOurs.push(p.n);
       else rows.push({ id: o.id, n: p.n, fee: x.fee, covered: x.covered, reason: p.reason, claimed: p.claimed });
     }
     if (notOurs.length) return { why: "invalid" as const, orders: notOurs };

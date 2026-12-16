@@ -1,7 +1,6 @@
 import { DashSkeleton } from "@/components/DashSkeleton";
 
-/* Shown while Customize notifications opens: the settings head and tabs, then the table of events and their switches
-   (without this file the account form's shape showed instead) */
+/* Shown while the notification settings opens: the dashboard's frame with this page's own shape (components/DashSkeleton.tsx). */
 export default function Loading() {
-  return <DashSkeleton variant="notifications" tabs={1} />;
+  return <DashSkeleton variant="notifications" />;
 }

@@ -1,5 +1,5 @@
 /* Made by scripts/picture-sizes.mjs: do not edit by hand, run it again after changing a picture in public/demo or
-   public/themes. Each of Dukkan's own pictures with the widths of its WebP copies ("<name>.w<width>.webp" next to it),
+   public/themes. Each of Bastah's own pictures with the widths of its WebP copies ("<name>.w<width>.webp" next to it),
    offered to the browser by components/picture.ts. */
 export const PICTURE_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/demo/lamma/blouse-rose.jpg": [480, 900],

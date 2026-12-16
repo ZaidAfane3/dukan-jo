@@ -12,7 +12,7 @@ import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaByte
    (app/media/[id]/route.ts) with an id nobody can guess. The rules both sides share are in components/mediaRules.ts.
 
    Not encrypted, on purpose. Everything else a merchant saves is sealed (server/crypto.ts), and the papers they send
-   for Dukkan to check (server/documents.ts) stay sealed too, but these files are what every visitor of the storefront
+   for Bastah to check (server/documents.ts) stay sealed too, but these files are what every visitor of the storefront
    is shown: sealing them would protect nothing and cost a decryption on every page view.
 
    Where the bytes live is the job of a backend (MediaBlobs below), picked with MEDIA_BACKEND: "postgres" (the default,
@@ -68,7 +68,7 @@ const postgresBlobs: MediaBlobs = {
      - read: GET the same, with "Range: bytes=start-end" when a range is asked for (or redirect the serving route to a
        public bucket address instead)
      - remove: DELETE each id (or one POST ?delete for many)
-   The media rows stay as they are (backend = 's3', data NULL); the rest of Dukkan does not change.
+   The media rows stay as they are (backend = 's3', data NULL); the rest of Bastah does not change.
    --------------------------------------------------------------------------------------------------------------- */
 const notBuilt = () => new Error("[media] MEDIA_BACKEND=s3 is not built yet (see server/media.ts). Use MEDIA_BACKEND=postgres.");
 const s3Blobs: MediaBlobs = {
@@ -472,9 +472,9 @@ export async function takeDownMedia(pool: Pool, id: string, staffId: string): Pr
 }
 
 /** Asks Cloudflare to forget its copies of these files (POST zones/<zone>/purge_cache), when CLOUDFLARE_ZONE_ID and
-    CLOUDFLARE_API_TOKEN are set (a token allowed only "Zone > Cache Purge" on Dukkan's zone is enough). The address
+    CLOUDFLARE_API_TOKEN are set (a token allowed only "Zone > Cache Purge" on Bastah's zone is enough). The address
     is the site's own (components/siteAddress.ts SITE_HOST) on https. A failure is logged and nothing more: the file is
-    already gone from Dukkan, and Cloudflare's copy ends within a day anyway. */
+    already gone from Bastah, and Cloudflare's copy ends within a day anyway. */
 export async function purgeFromCache(ids: string[]): Promise<void> {
   const zone = process.env.CLOUDFLARE_ZONE_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();

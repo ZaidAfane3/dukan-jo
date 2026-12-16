@@ -5,7 +5,7 @@ import { demoConfig, perfumeStore } from "./storefront/demoStores";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 17;
+export const DEMO_SEED_VERSION = 18;
 
 const DAY = 86_400_000;
 const bi = (lang: Lang, en: string, ar: string) => (lang === "ar" ? ar : en);
@@ -18,20 +18,20 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
   const setup = {
     name: L("Perfume Store", "متجر عطور"),
     description: L("Fine fragrances and body mists, made in small batches.", "عطور راقية ومعطّرات جسم، تُصنع بكميات صغيرة."),
-    color: "#1c1a17",
+    color: perfumeStore.color,
     phone: "70 000 0000",
     slug: "your-store",
     logo: perfumeStore.logo,
     done: [true, true, true, true, true, true],
     pickup: true,
     /* The ways to pay it takes, as a running store chose them: CliQ and cash on delivery. Card is not a way to pay on
-       Dukkan yet, so the pages show it as they do for every store (greyed in the settings, "coming soon" at checkout). */
+       Bastah yet, so the pages show it as they do for every store (greyed in the settings, "coming soon" at checkout). */
     pays: ["cliq", "cash"],
     product: null,
     shipping: {
       mode: "seen",
       kind: 0,
-      name: L("Dukkan Ship", "شحن دكان"),
+      name: L("Bastah Ship", "شحن بسطة"),
       phone: "",
       city: L("Amman", "عمّان"),
       address: L("University Street, building 12", "شارع الجامعة، مبنى 12"),

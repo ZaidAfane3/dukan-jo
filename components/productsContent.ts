@@ -13,6 +13,7 @@ export type FilterKey =
   | "shipping"
   | "nearSoldOut"
   | "noDescription"
+  | "instagram"
   | "deleted";
 
 export const FILTER_KEYS: FilterKey[] = [
@@ -27,6 +28,8 @@ export const FILTER_KEYS: FilterKey[] = [
   "shipping",
   "nearSoldOut",
   "noDescription",
+  /* the products made from his Instagram posts (owner, 16 Dec 2026): always findable, shown or hidden */
+  "instagram",
   "deleted",
 ];
 
@@ -107,6 +110,9 @@ type Copy = {
   piece: string;
   piecesWord: string;
   alerts: string;
+  /* the section's own switch: this product's notifications on or off */
+  alertsSwitch: string;
+  alertsSwitchHint: string;
   lowAt: string;
   sendBy: string;
   sendByCustomers: string;
@@ -165,6 +171,13 @@ type Copy = {
   /* the note at the bottom after a change (UndoToast.tsx), in the mock-up's words */
   undoBin: (n: number) => string;
   undoRestored: (n: number) => string;
+  /* the picked hidden products shown on the store at once (owner, 16 Dec 2026: after an Instagram import) */
+  showSelected: string;
+  /* the picked hidden ones without a price: they stay hidden (a product on show needs a price, as the editor says) */
+  noPriceStaysHidden: (n: number) => string;
+  undoShown: (n: number) => string;
+  hideSelected: string;
+  undoHidden: (n: number) => string;
   undoSaved: (name: string) => string;
   undoForever: (n: number) => string;
   undoCat: (category: string) => string;
@@ -190,6 +203,7 @@ export const productsCopy: Record<Lang, Copy> = {
       shipping: "Products that need shipping",
       nearSoldOut: "Products almost sold out",
       noDescription: "Products without a description",
+      instagram: "From Instagram",
       deleted: "Deleted products",
     },
     currency: "JOD",
@@ -256,6 +270,8 @@ export const productsCopy: Record<Lang, Copy> = {
     piece: "pcs",
     piecesWord: "pieces",
     alerts: "Alerts",
+    alertsSwitch: "Notifications for this product",
+    alertsSwitchHint: "Turn them off if you don't want notifications about this product.",
     lowAt: "Warn me when the quantity reaches",
     sendBy: "How the warning reaches you",
     sendByCustomers: "How customers are told",
@@ -307,6 +323,11 @@ export const productsCopy: Record<Lang, Copy> = {
     unsavedPhoto: "Photos are not saved with the product in this prototype",
     undoBin: (n) => (n === 1 ? "Product deleted" : `${n} products deleted`),
     undoRestored: (n) => (n === 1 ? "Product restored" : `${n} products restored`),
+    showSelected: "Show",
+    noPriceStaysHidden: (n) => (n === 1 ? "1 without a price stays hidden" : `${n} without a price stay hidden`),
+    hideSelected: "Hide",
+    undoHidden: (n) => (n === 1 ? "Product hidden from your store" : `${n} products hidden from your store`),
+    undoShown: (n) => (n === 1 ? "Product shown on your store" : `${n} products shown on your store`),
     /* PARITY: the shared toast shows the name on its own line under «Saved»; until then it follows the title */
     undoSaved: (name) => `Saved · ${name}`,
     undoForever: (n) => `${n} deleted for good`,
@@ -331,6 +352,7 @@ export const productsCopy: Record<Lang, Copy> = {
       shipping: "منتجات تتطلب شحن",
       nearSoldOut: "منتجات قاربت على النفاد",
       noDescription: "منتجات بدون وصف",
+      instagram: "من إنستغرام",
       deleted: "منتجات محذوفة",
     },
     currency: "د.أ",
@@ -397,6 +419,8 @@ export const productsCopy: Record<Lang, Copy> = {
     piece: "قطعة",
     piecesWord: "قطعة",
     alerts: "الإشعارات",
+    alertsSwitch: "إشعارات هذا المنتج",
+    alertsSwitchHint: "أوقفها إن كنت لا تريد إشعارات عن هذا المنتج.",
     lowAt: "نبهني عند وصول كمية المنتج إلى",
     sendBy: "كيف يصلك التنبيه",
     sendByCustomers: "كيف يصل الإشعار للعملاء",
@@ -448,6 +472,11 @@ export const productsCopy: Record<Lang, Copy> = {
     unsavedPhoto: "لا تُحفظ الصور مع المنتج في هذه النسخة التجريبية",
     undoBin: (n) => (n === 1 ? "حُذف المنتج" : `حُذف ${n} من المنتجات`),
     undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `استُعيد ${n} من المنتجات`),
+    showSelected: "إظهار",
+    noPriceStaysHidden: (n) => (n === 1 ? "منتج بلا سعر يبقى مخفيًا" : n === 2 ? "منتجان بلا سعر يبقيان مخفيين" : n <= 10 ? `${n} منتجات بلا سعر تبقى مخفية` : `${n} منتجًا بلا سعر يبقى مخفيًا`),
+    hideSelected: "إخفاء",
+    undoHidden: (n) => (n === 1 ? "أُخفي المنتج من متجرك" : n === 2 ? "أُخفي منتجان من متجرك" : n <= 10 ? `أُخفيت ${n} منتجات من متجرك` : `أُخفي ${n} منتجًا من متجرك`),
+    undoShown: (n) => (n === 1 ? "ظهر المنتج في متجرك" : n === 2 ? "ظهر منتجان في متجرك" : n <= 10 ? `ظهرت ${n} منتجات في متجرك` : `ظهر ${n} منتجًا في متجرك`),
     undoSaved: (name) => `تم الحفظ · ${name}`,
     undoForever: (n) => `حُذف ${n} نهائيًا`,
     undoCat: (c) => `حُذف التصنيف «${c}»`,

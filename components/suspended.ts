@@ -1,4 +1,4 @@
-/* A store Dukkan suspended. The server tells only someone who proved they own the account (the right password at
+/* A store Bastah suspended. The server tells only someone who proved they own the account (the right password at
    sign-in, or a session they signed in with before the suspension) why and since when; the answer is kept for this
    tab so the /suspended page can show it, and that page asks /api/auth/me again when it opens without it. */
 

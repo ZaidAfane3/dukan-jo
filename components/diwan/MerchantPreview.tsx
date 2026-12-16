@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "../Badge";
-import { brandName, content, type Lang } from "../content";
+import { content, type Lang } from "../content";
 import { barIcons, menuEntries, type BellItem, type Section, BellPanel } from "../DashboardBar";
 import { useT } from "./ui";
-import { DukkanMark } from "../DukkanMark";
+import { BastahLogo } from "../BastahLogo";
 
 /* "How merchants see it": a small copy of the merchant dashboard in Diwan's editors (pop-ups, announcements, pages),
    showing where the item will be for real merchants once they sign in. The side menu, the bell's panel, the banner,
-   the pop-up templates and Dukkan's pages are the dashboard's own components; only the page under them is a sketch.
+   the pop-up templates and Bastah's pages are the dashboard's own components; only the page under them is a sketch.
    It is drawn at the dashboard's real size and shrunk to fit, in English or Arabic, on a desktop or a phone. Nothing in
    it can be clicked or focused (inert). */
 
@@ -146,11 +146,9 @@ export function PageSketch({ lang, phone, title }: Look & { title: string }) {
 function SideMenu({ lang, active, className }: { lang: Lang; active: Section; className: string }) {
   return (
     <aside className={`flex flex-col border-e border-fg/10 bg-card ${className}`}>
-      <div className="flex h-16 shrink-0 items-center gap-2 border-b border-fg/10 px-4 text-xl font-extrabold">
-        <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary text-white">
-          <DukkanMark />
-        </span>
-        {brandName(lang)}
+      {/* Bastah's full logo on the white sidebar, as the dashboard shows it (components/BastahLogo.tsx, on light) */}
+      <div className="flex h-16 shrink-0 items-center border-b border-fg/10 px-4">
+        <BastahLogo height={40} />
       </div>
       <nav className="mt-4 flex-1 space-y-1 px-3">
         {menuEntries(lang).map((e) => {
@@ -177,7 +175,7 @@ function SideMenu({ lang, active, className }: { lang: Lang; active: Section; cl
     and what lies over it (a pop-up) */
 export function MockDashboard({ lang, phone, active, tab, bell, drawer = false, overlay, children }: Look & {
   active: Section; tab: string;
-  /** the bell: how many unread, and its open panel's items (null: closed); more: its "From Dukkan" link at the bottom */
+  /** the bell: how many unread, and its open panel's items (null: closed); more: its "From Bastah" link at the bottom */
   bell?: { unread: number; items: BellItem[] | null; more?: boolean };
   /** a phone with its side menu open */
   drawer?: boolean;
@@ -209,7 +207,7 @@ export function MockDashboard({ lang, phone, active, tab, bell, drawer = false, 
             </div>
             {bell?.items && (
               <BellPanel
-                lang={lang} items={bell.items} tab={0} setTab={() => {}} unread={unread} onMarkAll={() => {}} onPick={() => {}} moreHref={bell.more ? "/from-dukkan" : undefined}
+                lang={lang} items={bell.items} tab={0} setTab={() => {}} unread={unread} onMarkAll={() => {}} onPick={() => {}} moreHref={bell.more ? "/from-bastah" : undefined}
                 className={`absolute top-full z-50 mt-2 ${phone ? "inset-x-3" : "end-5 w-[26rem]"}`}
               />
             )}

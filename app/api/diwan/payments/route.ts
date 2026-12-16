@@ -18,7 +18,7 @@ const KINDS = ["payment", "theme"];
 /* the rows that are money received: the marked payments, and a theme bought only once its checkout takes money */
 const MONEY = THEME_CHECKOUT_CHARGES ? "true" : "x.kind = 'payment'";
 
-/* Every payment to Dukkan in one list: the payments staff marked as received (a store's page, "Mark as paid") and the
+/* Every payment to Bastah in one list: the payments staff marked as received (a store's page, "Mark as paid") and the
    themes merchants bought in the theme store. A free theme is no payment, so only purchases with a price are listed.
    While the theme checkout takes no money (THEME_CHECKOUT_CHARGES), a theme bought is listed with its price but is not
    money received: the total and the summary by method count the marked payments only. A purchase's day is its day in Jordan, so it sorts and
@@ -54,7 +54,7 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
                  })`);
   }
   /* both kinds as one set of rows with the same columns; a purchase has no reference, note, staff member or purpose (a
-     marked payment's purpose is "commission" when it pays Dukkan's commission, server/commission.ts) */
+     marked payment's purpose is "commission" when it pays Bastah's commission, server/commission.ts) */
   const joins = `FROM (
         SELECT 'payment' AS kind, pay.id, pay.account_id, pay.amount, pay.method, pay.reference, pay.paid_on, pay.note,
                st.name AS marked_by, pay.created_at, NULL::text AS theme_id, NULL::jsonb AS theme_name, pay.purpose

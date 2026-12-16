@@ -11,7 +11,7 @@ import type { Bi } from "./siteContent";
 import { useSite } from "./useSiteContent";
 import "./home.css";
 
-/* The page at the example store address (app/your-store). "your-store" is the address Dukkan shows in every example
+/* The page at the example store address (app/your-store). "your-store" is the address Bastah shows in every example
    (the landing page, the FAQ, onboarding, the Store link page), and no store may ever take it (components/safe.ts), so
    whoever types it in finds this page instead of "store not found": a big address bar that types out made-up stores,
    a small storefront for each, and a box that checks a name of the visitor's own against the same answer onboarding
@@ -20,7 +20,7 @@ import "./home.css";
 /* Made-up stores, drawn with the demo stores' photos (public/demo). The first is the example address itself. */
 type Example = { slug: string; name: Bi; tag: Bi; accent: string; hero: string; products: { src: string; name: Bi; price: number }[] };
 const EXAMPLES: Example[] = [
-  { slug: "your-store", name: { en: "Your store", ar: "متجرك" }, tag: { en: "", ar: "" }, accent: "#b85c17", hero: "", products: [] },
+  { slug: "your-store", name: { en: "Your store", ar: "متجرك" }, tag: { en: "", ar: "" }, accent: "rgb(var(--primary))", hero: "", products: [] },
   {
     slug: "oud-alsharq",
     name: { en: "Oud Al Sharq", ar: "عود الشرق" },
@@ -73,12 +73,12 @@ const EXAMPLES: Example[] = [
 
 const T = {
   en: {
-    title: "Dukkan | This could be your store",
+    title: "Bastah | This could be your store",
     eyebrow: "The address from all our examples",
     before: "This could be ",
     highlight: "your store",
     after: ".",
-    sub: "We use this address as the example all over Dukkan, so no real store will ever have it. But one just like it can be yours in a few minutes.",
+    sub: "We use this address as the example all over Bastah, so no real store will ever have it. But one just like it can be yours in a few minutes.",
     start: "Create your store for free",
     check: "Check a name",
     examples: "Made-up stores, just for show. Pick one:",
@@ -119,12 +119,12 @@ const T = {
     ],
   },
   ar: {
-    title: "دكان | هنا يمكن أن يكون متجرك",
+    title: "بسطة | هنا يمكن أن يكون متجرك",
     eyebrow: "العنوان الذي تراه في كل أمثلتنا",
     before: "هنا يمكن أن يكون ",
     highlight: "متجرك",
     after: "",
-    sub: "نستخدم هذا العنوان مثالًا في كل مكان على دكان، لذلك لن يحمله متجر حقيقي أبدًا. لكن عنوانًا مثله تمامًا يمكن أن يكون لك خلال دقائق.",
+    sub: "نستخدم هذا العنوان مثالًا في كل مكان على بسطة، لذلك لن يحمله متجر حقيقي أبدًا. لكن عنوانًا مثله تمامًا يمكن أن يكون لك خلال دقائق.",
     start: "أنشئ متجرك مجانًا",
     check: "جرّب اسمًا",
     examples: "متاجر خيالية للعرض فقط. اختر واحدًا:",
@@ -191,7 +191,7 @@ export function YourStorePage() {
               <span className="relative inline-block text-primary">
                 {t.highlight}
                 {/* a hand-drawn underline under the word */}
-                <svg aria-hidden viewBox="0 0 200 12" preserveAspectRatio="none" className="absolute -bottom-1 start-0 h-2.5 w-full text-brand/60 sm:h-3">
+                <svg aria-hidden viewBox="0 0 200 12" preserveAspectRatio="none" className="absolute -bottom-1 start-0 h-2.5 w-full text-primary/60 sm:h-3">
                   <path d="M2 9C40 3 90 2 198 6" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
                 </svg>
               </span>
@@ -410,20 +410,20 @@ function MiniStore({ ex, lang, t }: { ex: Example; lang: Lang; t: Words }) {
 /* The example address's own "store": empty places waiting for the visitor's logo, cover and products, with a stamp
    saying it is only an example */
 function Blank({ t }: { t: Words }) {
-  const dashed = "border-2 border-dashed border-[#e67726]/55";
+  const dashed = "border-2 border-dashed border-brand/55";
   return (
-    <div className="relative bg-white text-[#141414] [background-image:repeating-linear-gradient(135deg,rgba(230,119,38,0.05)_0_12px,transparent_12px_24px)]">
+    <div className="relative bg-white text-[#141414] [background-image:repeating-linear-gradient(135deg,rgb(var(--brand)/0.05)_0_12px,transparent_12px_24px)]">
       <div className="flex items-center justify-between gap-3 border-b border-black/10 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold text-[#b85c17] sm:h-9 sm:w-9 ${dashed}`}>?</span>
-          <span className={`truncate rounded-md px-2 py-0.5 text-sm font-bold text-[#b85c17] sm:text-base ${dashed}`}>{t.nameHere}</span>
+          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold text-primary sm:h-9 sm:w-9 ${dashed}`}>?</span>
+          <span className={`truncate rounded-md px-2 py-0.5 text-sm font-bold text-primary sm:text-base ${dashed}`}>{t.nameHere}</span>
         </div>
         <span className="shrink-0 text-xs font-semibold text-black/40">{t.logo}</span>
       </div>
       <div className="p-3 sm:p-6">
         <div className={`grid h-28 place-items-center rounded-xl px-4 text-center sm:h-48 ${dashed}`}>
           <div>
-            <p className="text-sm font-extrabold text-[#b85c17] sm:text-xl">{t.cover}</p>
+            <p className="text-sm font-extrabold text-primary sm:text-xl">{t.cover}</p>
             <p className="mt-1 text-xs text-black/55 sm:text-sm">{t.coverSub}</p>
           </div>
         </div>
@@ -431,7 +431,7 @@ function Blank({ t }: { t: Words }) {
           {t.product.map((name) => (
             <div key={name} className="min-w-0">
               <div className={`grid aspect-square place-items-center rounded-lg sm:rounded-xl ${dashed}`}>
-                <svg viewBox="0 0 24 24" className="h-6 w-6 text-[#e67726]/70 sm:h-8 sm:w-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+                <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary/70 sm:h-8 sm:w-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
               </div>
               <p className="mt-1.5 truncate text-[11px] font-semibold text-black/60 sm:mt-2 sm:text-sm">{name}</p>
             </div>
@@ -439,7 +439,7 @@ function Blank({ t }: { t: Words }) {
         </div>
       </div>
       {/* a rubber stamp across the corner */}
-      <span aria-hidden className="pointer-events-none absolute end-3 top-14 -rotate-12 rounded-md border-[3px] border-[#b85c17]/70 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-[#b85c17]/80 sm:end-8 sm:top-20 sm:text-base">
+      <span aria-hidden className="pointer-events-none absolute end-3 top-14 -rotate-12 rounded-md border-[3px] border-primary/70 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-primary/80 sm:end-8 sm:top-20 sm:text-base">
         {t.stamp}
       </span>
     </div>
@@ -510,7 +510,7 @@ function Claim({ lang, t }: { lang: Lang; t: Words }) {
         <p className="mx-auto mt-4 max-w-xl text-center leading-relaxed text-muted">{t.claimSub}</p>
         <div className="mt-10 rounded-3xl bg-card p-4 shadow-sm ring-1 ring-fg/10 sm:p-8">
           <label htmlFor="claim-link" className="text-sm font-semibold">{t.label}</label>
-          <div dir="ltr" className="mt-2 flex flex-col overflow-hidden rounded-xl border border-fg/15 bg-page text-base transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 sm:flex-row sm:items-stretch">
+          <div dir="ltr" className="mt-2 flex flex-col overflow-hidden rounded-xl border border-control bg-page text-base transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 sm:flex-row sm:items-stretch">
             <span className="flex items-center border-b border-fg/15 bg-soft/60 px-3 py-2 text-xs font-semibold text-muted sm:border-b-0 sm:border-e sm:py-0 sm:text-base">{STORE_PREFIX}</span>
             <input
               id="claim-link"
@@ -554,8 +554,8 @@ function Answer({ result, slug, t, others, onPick, onAgain }: { result: Result; 
     );
   if (result === "available")
     return (
-      <div className="mt-5 rounded-2xl bg-emerald-500/10 p-4 sm:p-5">
-        <p className="flex items-start gap-2 font-bold text-emerald-700">{icon("m5 12 5 5 9-10", "")}{t.available}</p>
+      <div className="mt-5 rounded-2xl bg-success-tint p-4 sm:p-5">
+        <p className="flex items-start gap-2 font-bold text-success">{icon("m5 12 5 5 9-10", "")}{t.available}</p>
         <p dir="ltr" className="mt-2 text-start text-base font-bold [overflow-wrap:anywhere] sm:text-lg">{STORE_PREFIX}<wbr />{slug}</p>
         <p className="mt-2 text-sm text-muted">{t.availableSub}</p>
         <a href="/signup" className={`${cta} mt-4 inline-block`}>{t.useIt}</a>
@@ -578,7 +578,7 @@ function Answer({ result, slug, t, others, onPick, onAgain }: { result: Result; 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">{t.tryThese}</span>
           {others.map((s) => (
-            <button key={s} type="button" dir="ltr" onClick={() => onPick(s)} className="rounded-full border border-primary/40 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary hover:text-onink">
+            <button key={s} type="button" dir="ltr" onClick={() => onPick(s)} className="rounded-full border border-primary/40 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-ink hover:text-onink">
               {s}
             </button>
           ))}

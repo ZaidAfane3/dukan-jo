@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
 import { MockDashboard, PreviewPanel, PreviewTabs, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { fromDukkanWords, PageArticle, PageListCard } from "@/components/FromDukkan";
-import { Accent, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
 import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/dukkanPages";
@@ -12,7 +12,7 @@ import { latin } from "@/components/digits";
 import { dateLocale } from "@/components/content";
 import { usePrefs } from "@/components/Prefs";
 
-/* Dukkan's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-dukkan. Written here in
+/* Bastah's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-bastah. Written here in
    English and Arabic, for every store, new stores or chosen stores; Draft → Live → Hidden. "In the menu" pins a page at the top
    of their list. Every change is in the activity log.
    The list is the redesign mock-up's table (V.dpages, html:1333): «الصفحة / الحالة / آخر تعديل», with a green «منشورة» or
@@ -96,7 +96,7 @@ export default function PagesPage() {
         headline={
           <>
             {t("Pages ", "صفحات ")}
-            <Accent>{t("from Dukkan", "دكان")}</Accent>
+            <Accent>{t("from Bastah", "بسطة")}</Accent>
           </>
         }
         actions={!form && <Btn onClick={() => setForm(blank())}>{t("New page", "صفحة جديدة")}</Btn>}
@@ -110,10 +110,10 @@ export default function PagesPage() {
               <div className="relative">
                 <SavedNote note={form ? null : js.note} />
                 {js.rows(d.pages).length === 0 && !form ? (
-                  <div className={`${card} text-center`}>
-                    <p className="font-semibold">{t("No pages yet.", "لا توجد صفحات بعد.")}</p>
-                    <p className="mt-1 text-sm text-muted">{t("Write a guide or a piece of news for merchants. It starts as a draft.", "اكتب دليلًا أو خبرًا للتجار. تبدأ الصفحة كمسودة.")}</p>
-                  </div>
+                  <Empty
+                    title={t("No pages yet.", "لا توجد صفحات بعد.")}
+                    sub={t("Write a guide or a piece of news for merchants. It starts as a draft.", "اكتب دليلًا أو خبرًا للتجار. تبدأ الصفحة كمسودة.")}
+                  />
                 ) : (
                   <DataTable head={[t("Page", "الصفحة"), t("Status", "الحالة"), t("Last edited", "آخر تعديل"), t("Opened by", "فتحها"), ""]}>
                     {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.note?.id === r.id ? "dk-flash" : ""} onEdit={() => edit(r, d)} reload={s.reload} />)}
@@ -163,7 +163,7 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
         <td className={`${cell} max-w-[22rem]`}>
           <b dir="auto" className="block break-words font-semibold ltr:text-left rtl:text-right">{t(r.titleEn, r.titleAr)}</b>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dk-muted">
-            <code dir="ltr">/from-dukkan/{r.slug}</code>
+            <code dir="ltr">/from-bastah/{r.slug}</code>
             <span>{audienceOf(r.audience, d.shops)}</span>
             {r.inMenu && <Badge tone="primary">{t("Pinned", "مثبّتة")}</Badge>}
           </div>
@@ -283,7 +283,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   );
   const toLang = (l: "en" | "ar") => () => setLook({ ...look, lang: l });
 
-  /* the preview: the "From Dukkan" link at the bottom of the bell's panel (it is also in the profile menu, no longer in
+  /* the preview: the "From Bastah" link at the bottom of the bell's panel (it is also in the profile menu, no longer in
      the side menu), the page in its list (pinned ones first), and the page opened */
   const L = look.lang;
   const w = fromDukkanWords[L];
@@ -345,7 +345,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
             <div className="min-w-0">
               <label className={label} htmlFor="pslug">{t("Address", "العنوان في الرابط")}</label>
               <div className="flex items-center gap-1" dir="ltr">
-                <span className="shrink-0 whitespace-nowrap text-xs text-muted">/from-dukkan/</span>
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted">/from-bastah/</span>
                 <input id="pslug" className={field} maxLength={61} value={slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase(), slugTouched: true })} />
               </div>
             </div>
@@ -374,7 +374,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
             setLook={setLook}
             tools={<PreviewTabs value={view} onChange={setView} label={t("View", "العرض")} items={[["list", t("In the list", "في القائمة")], ["page", t("Opened", "مفتوحة")]]} />}
             caption={view === "list"
-              ? t("In the list of Dukkan's pages, opened from “From Dukkan” at the bottom of their notifications or in their profile menu.", "في قائمة صفحات دكان، تُفتح من «من دكان» أسفل الإشعارات أو من قائمة الحساب.")
+              ? t("In the list of Bastah's pages, opened from “From Bastah” at the bottom of their notifications or in their profile menu.", "في قائمة صفحات بسطة، تُفتح من «من بسطة» أسفل الإشعارات أو من قائمة الحساب.")
               : t("The page, when they open it from the list.", "الصفحة عندما يفتحونها من القائمة.")}
           >
             <Screens phone={look.phone}>

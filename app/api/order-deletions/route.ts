@@ -7,7 +7,7 @@ import { db } from "@/server/db";
 
 export const dynamic = "force-dynamic";
 
-/* A deleted order, as Dukkan keeps it: the order's number, why it was deleted, who deleted it and when. Never the
+/* A deleted order, as Bastah keeps it: the order's number, why it was deleted, who deleted it and when. Never the
    order itself (docs/forms-and-uploads-notes.md, "Deleting an order (decision C8)"). The reason follows the same rule
    as the delete dialog (deleteReasonOk); who deleted it comes from the session, never from the page. One record per
    order: sending the same deletion again changes nothing. Answers: "ok", "invalid", "none" (signed out). */
@@ -46,7 +46,7 @@ export const GET = guarded(async (req: NextRequest) => {
 
 /** Takes back the record of a deletion the merchant undid (the order is back in his list): DELETE ?orderId=<id>. Only
     the signed-in account's own record, and only one made in the last 5 minutes (the page offers the undo for 30
-    seconds): an older record stays, since it is what Dukkan keeps "in case anything goes wrong". Answers "ok" with how
+    seconds): an older record stays, since it is what Bastah keeps "in case anything goes wrong". Answers "ok" with how
     many went (0 when there was none, or it was too old), "invalid", "none" (signed out). */
 export const DELETE = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);

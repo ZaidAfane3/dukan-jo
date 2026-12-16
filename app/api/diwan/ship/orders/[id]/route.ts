@@ -4,7 +4,7 @@ import { staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/* PATCH /api/diwan/ship/orders/<id> { state: "delivered" | "failed" | "waiting", note? }: staff mark a Dukkan Ship
+/* PATCH /api/diwan/ship/orders/<id> { state: "delivered" | "failed" | "waiting", note? }: staff mark a Bastah Ship
    order delivered, not delivered (note: why) or back to waiting (server/shipOrders.ts markShipOrder). 409 "cancelled":
    the store cancelled or refunded it; 409 "review": a big order the store has not reviewed yet. */
 export const PATCH = staffRoute("ship.orders", async (req, me, ctx) => {

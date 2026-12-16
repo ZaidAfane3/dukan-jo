@@ -10,19 +10,22 @@ import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup, saveSetup, type SavedSetup } from "./setup";
 import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
+import { cardFromWallet } from "./walletCard";
 import { sendNow } from "./serverSync";
 import { storeToday } from "./records";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
-import { DUKKAN_MARK_PATH } from "./DukkanMark";
+import { BastahLogo } from "./BastahLogo";
+import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
 import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
-import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type Lang, type WalletToastMsg } from "./walletBits";
+import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type IconKey, type Lang, type WalletToastMsg } from "./walletBits";
 import Link from "next/link";
 import "./wallet.css";
+import { EmptyState } from "./dash/EmptyState";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
-   redesign/wip/payments.js, its words word for word). Customers pay him directly; Dukkan never holds their money. He owes
-   Dukkan a commission on each delivered order, paid within the hours Diwan set, and his Dukkan Card rises with his
+   redesign/wip/payments.js, its words word for word). Customers pay him directly; Bastah never holds their money. He owes
+   Bastah a commission on each delivered order, paid within the hours Diwan set, and his Bastah Card rises with his
    delivered orders (the Silver card opens CliQ for his customers). Every number comes from the server
    (GET /api/wallet, server/commission.ts); in the tour, or for a guest, the page shows his store with nothing in it.
 
@@ -53,10 +56,10 @@ function words(lang: Lang) {
       })[k],
     level: (i: number) =>
       [
-        { sh: t("برتقالي", "Orange"), adj: t("البرتقالية", "Orange"), card: t("البطاقة البرتقالية", "the Orange card"), Card: t("البطاقة البرتقالية", "The Orange card") },
+        { sh: t("بنفسجي", "Purple"), adj: t("البنفسجية", "Purple"), card: t("البطاقة البنفسجية", "the Purple card"), Card: t("البطاقة البنفسجية", "The Purple card") },
         { sh: t("فضي", "Silver"), adj: t("الفضية", "Silver"), card: t("البطاقة الفضية", "the Silver card"), Card: t("البطاقة الفضية", "The Silver card") },
         { sh: t("ذهبي", "Gold"), adj: t("الذهبية", "Gold"), card: t("البطاقة الذهبية", "the Gold card"), Card: t("البطاقة الذهبية", "The Gold card") },
-        { sh: t("أسود", "Black"), adj: t("السوداء", "Black"), card: t("البطاقة السوداء", "the Black card"), Card: t("البطاقة السوداء", "The Black card") },
+        { sh: t("ملكي", "Royal"), adj: t("الملكية", "Royal"), card: t("البطاقة الملكية", "the Royal card"), Card: t("البطاقة الملكية", "The Royal card") },
       ][i],
     jod: t("د.أ", "JOD"),
     stamp: t("بانتظار التأكيد", "Awaiting confirmation"),
@@ -87,21 +90,18 @@ const BRUSH = `url("data:image/svg+xml,${encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' width='800' height='500' preserveAspectRatio='none'><filter id='b' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.006 1.3' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0 0 0 1.1 -0.05  0 0 0 1.1 -0.05  0 0 0 1.1 -0.05  0 0 0 0 1'/></filter><rect width='100%' height='100%' filter='url(#b)'/></svg>",
 )}")`;
 
-/** The card's shared shapes, once on the page: the «D» mark (DukkanMark.tsx), contactless, the EMV chip */
+/* the box a <use href="#dc-mark"> draws in: the size of the B's own ink (x 9.5 to 61, y -78 to 12 of its box), from 0 0,
+   so the symbol fills it: the card's big faded watermark B in its corner */
+const MARK_VIEW = "0 0 51.5 90";
+
+/** The card's shared shapes, once on the page: Bastah's B (components/bastahLogoArt.ts, framed to its ink for the
+    watermark; filled in the CSS `color` its <svg> sets, wallet.css), contactless, the EMV chip */
 function CardDefs() {
   return (
     <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden focusable="false">
       <defs>
-        <symbol id="dc-mark" viewBox="0 0 40 46">
-          <path fillRule="evenodd" d={DUKKAN_MARK_PATH} />
-        </symbol>
-        <symbol id="dc-cl" viewBox="0 0 24 24">
-          <g fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
-            <path d="M7.2 8.6a5 5 0 0 1 0 6.8" />
-            <path d="M10.6 6.2a9 9 0 0 1 0 11.6" />
-            <path d="M14 3.9a13 13 0 0 1 0 16.2" />
-            <path d="M17.4 1.6a17 17 0 0 1 0 20.8" />
-          </g>
+        <symbol id="dc-mark" viewBox="9.5 -78 51.5 90">
+          <path d={BASTAH_B} fill="currentColor" fillRule="evenodd" />
         </symbol>
         <linearGradient id="dc-chip-gold" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#f6e3a6" />
@@ -172,7 +172,7 @@ function DukkanCard({ level, w, store, mini = false, onOpen, expanded }: { level
                 tabIndex: 0,
                 "aria-haspopup": "dialog" as const,
                 "aria-expanded": !!expanded,
-                "aria-label": `${w.t("بطاقة دكان ", "Dukkan Card, ")}${w.level(level).sh} · ${store?.name ?? ""}. ${w.t("اعرض تقدّم بطاقتك", "Show your card progress")}`,
+                "aria-label": `${w.t("بطاقة بسطة ", "Bastah Card, ")}${w.level(level).sh} · ${store?.name ?? ""}. ${w.t("اعرض تقدّم بطاقتك", "Show your card progress")}`,
                 onClick: (e: React.MouseEvent<HTMLDivElement>) => onOpen(e.currentTarget),
                 onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
                   if (e.key !== "Enter" && e.key !== " ") return;
@@ -180,24 +180,23 @@ function DukkanCard({ level, w, store, mini = false, onOpen, expanded }: { level
                   onOpen(e.currentTarget);
                 },
               }
-            : { role: "img", "aria-label": `${w.t("بطاقة دكان ", "Dukkan Card, ")}${w.level(level).sh} · ${store?.name ?? ""}` })}
+            : { role: "img", "aria-label": `${w.t("بطاقة بسطة ", "Bastah Card, ")}${w.level(level).sh} · ${store?.name ?? ""}` })}
       >
         <div className="dc-shine" />
         <div className="dc-edge" />
-        <svg className="dc-wm" viewBox="0 0 40 46" aria-hidden focusable="false">
+        <svg className="dc-wm" viewBox={MARK_VIEW} aria-hidden focusable="false">
           <use href="#dc-mark" />
         </svg>
         <div className="dc-in">
           <div className="dc-row">
+            {/* Bastah's full logo in one colour, the card's own ink: the brushed-metal cards are no brand surface, so
+                the one-colour file (components/BastahLogo.tsx); never under 40px, the full logo's smallest size */}
             <span className="dc-logo">
-              <svg viewBox="0 0 40 46" aria-hidden>
-                <use href="#dc-mark" />
-              </svg>
-              <span className="dc-word dc-em">{w.t("دكان", "Dukkan")}</span>
+              {/* the small cards (the level ladder) show only the B at the card's own scale: the 40px full logo filled
+                  them (owner, 16 Dec 2026: "why the big Bastah above them") */}
+              {mini ? <BastahLogo variant="mark" tone="one-colour" height="11cqw" hidden /> : <BastahLogo tone="one-colour" height="max(40px, 11cqw)" hidden />}
             </span>
-            <svg className="dc-cl" aria-hidden>
-              <use href="#dc-cl" />
-            </svg>
+            {/* no contactless mark on the card (owner, 16 Dec 2026) */}
           </div>
           <div className="dc-chip">
             <svg viewBox="0 0 50 39" aria-hidden>
@@ -281,7 +280,10 @@ export function Wallet() {
     if (r?.status === 200 && r.data.wallet) {
       setFailed(false);
       setShown(q);
-      setData(r.data.wallet as WalletData);
+      const wd = r.data.wallet as WalletData;
+      setData(wd);
+      /* the other pages' card (CliQ open or not) follows this fresh answer, so reaching Silver opens CliQ everywhere */
+      cardFromWallet(!!wd.level.cliqOpen, thresholdsOf(wd.settings)[CLIQ_LEVEL] - wd.level.delivered);
     } else setFailed(true);
   }, [per, range]);
   useEffect(() => {
@@ -318,6 +320,15 @@ export function Wallet() {
   const when = p.kind === "day" ? t("اليوم", "today") : p.kind === "month" ? t("هذا الشهر", "this month") : p.kind === "date" ? `${t("في ", "on ")}${longDay(p.from)}` : t("في هذه الفترة", "in this period");
 
   const d = data;
+  /* a link to the ways to pay (#wl-methods: the "a way to pay was switched off" notice, the not-ready-to-sell lists):
+     that part is drawn only once the wallet has answered, after the browser looked for it, so the page scrolls to it then
+     (once) */
+  const toMethods = useRef(false);
+  useEffect(() => {
+    if (!d || toMethods.current) return;
+    toMethods.current = true;
+    if (window.location.hash === "#wl-methods") document.getElementById("wl-methods")?.scrollIntoView({ block: "start" });
+  }, [d]);
   const level = d?.level.index ?? 0;
   const settings = d?.settings ?? SETTING_DEFAULTS.commission;
   const steps = thresholdsOf(settings);
@@ -367,7 +378,7 @@ export function Wallet() {
       return say({ title: t("اترك طريقة دفع واحدة على الأقل", "Keep at least one payment method on"), sub: t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay."), bad: true });
     flipping.current = true;
     const cur = loadSetup();
-    const base: SavedSetup = cur ?? { name: "", description: "", color: "#e67726", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
+    const base: SavedSetup = cur ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
     const chosen = base.pays ?? storePays(platform);
     saveSetup({ ...base, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) });
     const was = d.pays;
@@ -695,7 +706,7 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
 
 
 /* ---------- the commission due (all time; it never follows the period) ---------- */
-/* a magnifier over a receipt (the objection button), two-tone: the lens is the one cream-orange shape */
+/* a magnifier over a receipt (the objection button), two-tone: the lens is the one Lavender-tint shape */
 const AuditIcon = () => (
   <TT
     size={18}
@@ -727,7 +738,7 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
       <div className="wl-s1">
         <div className="wl-sst">
           <p className="wl-sl">
-            <span>{t("عمولة دكان المستحقة", "Dukkan commission due")}</span>
+            <span>{t("عمولة بسطة المستحقة", "Bastah commission due")}</span>
             <span className="wl-badge">{t("غير مدفوعة · منذ البداية", "Unpaid · All time")}</span>
           </p>
           <Amount w={w} v={d.due.amount} lang={lang} />
@@ -735,7 +746,7 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
         <i className="wl-svl" aria-hidden />
         <div className="wl-sdl">
           {/* his open objection (its orders' commission is set aside: not in the amount above, and never late until
-              Dukkan answers): the amber pill, above the pay-by line as in the mock-up */}
+              Bastah answers): the amber pill, above the pay-by line as in the mock-up */}
           {isOpen && (
             <p className="o">
               <span className="wl-opill">
@@ -766,7 +777,7 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
           ) : (
             <p className="b">{t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")}</p>
           )}
-          {/* the last notice he sent was not accepted: Dukkan's reason, until he sends a new one */}
+          {/* the last notice he sent was not accepted: Bastah's reason, until he sends a new one */}
           {d.notice?.status === "rejected" && (
             <p className="r" role="status">
               {t("لم نتمكّن من تأكيد دفعتك الأخيرة", "We couldn't confirm your last payment")}
@@ -827,7 +838,7 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
 
 /* ---------- the ways to pay ---------- */
 const CashIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="rgb(var(--dk-good))" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d={IC.cash.d[0]} />
   </svg>
 );
@@ -835,6 +846,7 @@ function Logo({ k, small = false }: { k: MethodKey; small?: boolean }) {
   return <span className={`wl-logo${small ? " sm" : ""}${k === "cash" ? " cash" : ""}`} aria-hidden>{k === "cash" ? <CashIcon /> : <img src={LOGOS[k]} alt="" />}</span>;
 }
 function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang; flip: (k: "cash" | "cliq") => void; fresh: Fresh }) {
+  const platform = usePublicSettings();
   const t = w.t;
   const total = d.period.byPay.cash + d.period.byPay.cliq + d.period.byPay.card;
   const need = d.settings.silver;
@@ -874,8 +886,8 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
                 <p>{m.how}</p>
               </div>
             );
-          /* CliQ before the Silver card: a cream veil with its logo and the orders still to go; the tile keeps its size */
-          /* the level-up replay («شاهد الترقية»): a preview of CliQ opening (its veil fades, its switch turns on, an orange
+          /* CliQ before the Silver card: a pale veil with its logo and the orders still to go; the tile keeps its size */
+          /* the level-up replay («شاهد الترقية»): a preview of CliQ opening (its veil fades, its switch turns on, a Lavender
              ring), never a real change; the tile is locked again afterwards */
           if (k === "cliq" && !d.level.cliqOpen && fresh !== "done")
             return (
@@ -887,6 +899,20 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
                     <i style={{ width: `${Math.round((have / need) * 100)}%` }} />
                   </span>
                 </span>
+                <div className="wl-mt">
+                  <Logo k={k} />
+                  <span className="wl-sw" aria-hidden />
+                </div>
+                <b>{m.name}</b>
+                <p>{m.how}</p>
+              </div>
+            );
+          /* a way Bastah has off for every store (Diwan): no switch, as on the Delivery page's ways to pay; turning it on
+             here would say "on" while checkout never offers it */
+          if (!(k === "cliq" && !d.level.cliqOpen) && !storePays(platform).includes(k))
+            return (
+              <div key={k} data-mk={k} className="wl-m off soon" aria-disabled="true">
+                <span className="wl-soon">{t("غير متاح على بسطة حاليًا", "Not available on Bastah right now")}</span>
                 <div className="wl-mt">
                   <Logo k={k} />
                   <span className="wl-sw" aria-hidden />
@@ -999,7 +1025,7 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
       <div className="wl-sec-head">
         <div>
           <h2 id="wl-pays">{t("الدفعات", "Payments")}</h2>
-          <p>{t("كل دفعة مع طلبها وطريقتها، وعمولة دكان عليها.", "Every payment with its order, its method and Dukkan's commission on it.")}</p>
+          <p>{t("كل دفعة مع طلبها وطريقتها، وعمولة بسطة عليها.", "Every payment with its order, its method and Bastah's commission on it.")}</p>
         </div>
         <div className="wl-tabs" role="tablist" aria-label={t("طريقة الدفع", "Payment method")}>
           {tabs.map(([k, label]) => (
@@ -1017,7 +1043,7 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
               <th>{t("العميل", "Customer")}</th>
               <th>{t("الطريقة", "Method")}</th>
               <th className="end">{t("المبلغ", "Amount")}</th>
-              <th className="end">{t("عمولة دكان", "Dukkan commission")}</th>
+              <th className="end">{t("عمولة بسطة", "Bastah commission")}</th>
               <th>{t("حالة العمولة", "Commission status")}</th>
             </tr>
           </thead>
@@ -1075,7 +1101,7 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
             ) : (
               <tr>
                 <td colSpan={6} className="none">
-                  {tab === "due" ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.") : t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")}
+                  <EmptyState compact icon="coin" hint={tab === "due" ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.") : t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")} />
                 </td>
               </tr>
             )}
@@ -1160,7 +1186,7 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent, replayed }: {
         <div ref={box} className="wl-mbox" role="dialog" aria-modal="true" aria-labelledby={titleId}>
           <div className="wl-mhead">
             <div>
-              <p className="wl-lbl">{modal.kind === "card" ? t("بطاقة دكان", "Dukkan Card") : t("المحفظة", "Wallet")}</p>
+              <p className="wl-lbl">{modal.kind === "card" ? t("بطاقة بسطة", "Bastah Card") : t("المحفظة", "Wallet")}</p>
               <h3 id={titleId}>
                 {modal.kind === "card" ? (
                   <>
@@ -1202,7 +1228,7 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent, replayed }: {
 const RING_R = 58;
 const RING_C = 2 * Math.PI * RING_R;
 /* the level-up replay's stages on the page, after the card pop-up closed: CliQ's veil fading ("opening"), then its tile
-   open and switched on with a short orange ring ("done"); "idle" when no replay is running */
+   open and switched on with a short Lavender ring ("done"); "idle" when no replay is running */
 type Fresh = "idle" | "opening" | "done";
 
 function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang; onReplayed: () => void }) {
@@ -1229,7 +1255,7 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
   const left =
     nx === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : n >= steps[nx] ? `${t("وصلت إلى ", "You reached ")}${w.level(nx).card}` : `${ordersText(steps[nx] - n, lang)}${t(" حتى ", " to ")}${w.level(nx).card}`;
 
-  /* from the Orange card one delivered order before Silver; the ring fills; Orange fades into Silver; «فُتح كليك تلقائيًا»;
+  /* from the Purple card one delivered order before Silver; the ring fills; Purple fades into Silver; «فُتح كليك تلقائيًا»;
      then the pop-up closes and the page shows CliQ opening (Wallet: `fresh`). Reduced motion: straight to Silver. */
   const replay = async () => {
     if (busy) return;
@@ -1310,7 +1336,7 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
             {nx === null ? (
               <>
                 <Icon k="check" size={20} />
-                <span>{t("وصلت إلى أعلى بطاقة في دكان.", "You've reached Dukkan's top card.")}</span>
+                <span>{t("وصلت إلى أعلى بطاقة في بسطة.", "You've reached Bastah's top card.")}</span>
               </>
             ) : nx === CLIQ_LEVEL ? (
               <>
@@ -1330,7 +1356,7 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
           </div>
         </div>
       </div>
-      <ol className="wl-path" aria-label={t("بطاقات دكان الأربع", "The four Dukkan Cards")} style={{ "--f": lv / 3 } as React.CSSProperties}>
+      <ol className="wl-path" aria-label={t("بطاقات بسطة الأربع", "The four Bastah Cards")} style={{ "--f": lv / 3 } as React.CSSProperties}>
         {[0, 1, 2, 3].map((k) => {
           const st = k < lv ? "done" : k === lv ? "cur" : k === lv + 1 ? "nx" : "lock";
           return (
@@ -1394,10 +1420,10 @@ function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
 
     </span>
   );
-  const steps: [keyof typeof IC, string, React.ReactNode][] = [
+  const steps: [IconKey, string, React.ReactNode][] = [
     ["pay", t("العميل يدفع لك", "The customer pays you"), <>{n(ex)} {t("مباشرة إلى حسابك بكليك أو البطاقة أو Apple Pay، أو نقدًا عند التوصيل", "straight to your account by CliQ, card or Apple Pay, or in cash on delivery")}</>],
     ["wait", t("تنتهي فترة الإرجاع", "The return period ends"), t("أو يُسلَّم الطلب إن لم تكن لديك فترة إرجاع. الطلب المسترجع بلا عمولة.", "or the order is delivered, if you have no return period. A returned order owes no commission.")],
-    ["dk", t("تدفع لدكان عمولته", "You pay Dukkan its commission"), <>{n(fee)} {t("خلال ", "within ")}{hoursText(d.settings.payHours, lang)}{t(" من ذلك", " from then")}</>],
+    ["dk", t("تدفع لبسطة عمولتها", "You pay Bastah its commission"), <>{n(fee)} {t("خلال ", "within ")}{hoursText(d.settings.payHours, lang)}{t(" من ذلك", " from then")}</>],
   ];
   const rungs: [keyof typeof IC, string][] = [
     ["now", t("تصبح العمولة متأخرة فورًا، دون إنذار", "It's overdue right away, with no further notice")],
@@ -1409,15 +1435,16 @@ function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
     <>
       <p className="wl-msub">
         {t(
-          "يدفع لك عملاؤك مباشرة، وتدفع أنت لدكان عمولته عن كل طلب. مثلًا، طلب بقيمة 50 دينارًا:",
-          "Your customers pay you directly, and you pay Dukkan its commission on each order. For example, a 50 JOD order:",
+          "يدفع لك عملاؤك مباشرة، وتدفع أنت لبسطة عمولتها عن كل طلب. مثلًا، طلب بقيمة 50 دينارًا:",
+          "Your customers pay you directly, and you pay Bastah its commission on each order. For example, a 50 JOD order:",
         )}
       </p>
       <ol className="wl-jflow">
         {steps.map(([k, b, s], i) => (
           <li key={k}>
             <span className="wl-jic">
-              <Icon k={k} size={36} />
+              {/* «تدفع لبسطة عمولتها»: Bastah's square app icon, not the B alone (owner, 16 Dec 2026) */}
+              {k === "dk" ? <img src="/brand/bastah-app-icon-lavender.svg" alt="" width={36} height={36} className="block rounded-[9px]" /> : <Icon k={k} size={36} />}
             </span>
             <span className="wl-jn">{i + 1}</span>
             <b>{b}</b>
@@ -1446,7 +1473,7 @@ function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
   );
 }
 
-/* ---------- «ادفع العمولة»: Dukkan's printer prints the commission slip; the proof goes with «دفعتُ — أرسل الإشعار» ---------- */
+/* ---------- «ادفع العمولة»: Bastah's printer prints the commission slip; the proof goes with «دفعتُ — أرسل الإشعار» ---------- */
 
 function SlipRow({ w, label, value, ltr = false }: { w: W; label: string; value: string; ltr?: boolean }) {
   const t = w.t;
@@ -1557,7 +1584,7 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
               : why === "too-many-tries"
                 ? t("محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.", "Too many tries. Wait a few minutes and try again.")
                 : why === "storage-full"
-                  ? t("لا تستطيع دكان استقبال ملفات جديدة الآن. حاول لاحقًا.", "Dukkan can't take new files right now. Try again later.")
+                  ? t("لا تستطيع بسطة استقبال ملفات جديدة الآن. حاول لاحقًا.", "Bastah can't take new files right now. Try again later.")
                   : t("لم يُرسل الإشعار. تحقّق من الاتصال وحاول مجددًا.", "The receipt wasn't sent. Check your connection and try again."),
       );
     }
@@ -1573,10 +1600,8 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
         <div className="wl-prn">
           <div className="wl-prn-top">
             <span className="wl-prn-id">
-              <svg viewBox="0 0 40 46" aria-hidden>
-                <use href="#dc-mark" />
-              </svg>
-              {t("عمولة دكان", "Dukkan commission")}
+              <BastahLogo variant="mark" tone="on-dark" height={18} hidden />
+              {t("عمولة بسطة", "Bastah commission")}
             </span>
             <span className="wl-prn-led" aria-hidden />
           </div>
@@ -1587,7 +1612,7 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
         <div className="wl-slipw">
           <div className="wl-slip" ref={slip}>
             <div className="wl-sh">
-              <h3>{t("عمولة دكان المستحقة", "Dukkan commission due")}</h3>
+              <h3>{t("عمولة بسطة المستحقة", "Bastah commission due")}</h3>
               <div className="val">
                 {lang === "ar" ? (
                   <>

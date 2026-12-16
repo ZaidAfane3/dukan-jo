@@ -19,8 +19,9 @@ import { accountHeader, leaveUnasked } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
+import { EmptyState } from "./dash/EmptyState";
 
-/* Marketing > Campaigns: the merchant writes one message and Dukkan sends it to his own store's customers
+/* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
    /api/campaigns/audience). His numbers on top, every campaign in a list (newest first; one that is sending shows its
    progress, read again every few seconds), and one form for a new campaign or a draft: by email (subject, heading,
@@ -95,7 +96,7 @@ const copy = {
     empty: "No campaigns yet. Create one to tell your customers about new products, offers or news.",
     tour: "Sample campaigns: nothing is saved or sent in the tour.",
     status: { draft: "Draft", sending: "Sending", sent: "Sent", failed: "Failed", stopped: "Stopped" } as Record<Status, string>,
-    stoppedDukkan: "Stopped by Dukkan",
+    stoppedDukkan: "Stopped by Bastah",
     stoppedSuspended: "Stopped (store suspended)",
     channel: { email: "Email", mobile: "SMS / WhatsApp" } as Record<CampaignChannel, string>,
     noSubject: "(no subject)",
@@ -136,7 +137,7 @@ const copy = {
       buttonLabel: "Button text",
       buttonLabelPh: "Shop now",
       buttonUrl: "Link",
-      urlHint: (home: string) => `A page of your store on Dukkan, starting with ${home}`,
+      urlHint: (home: string) => `A page of your store on Bastah, starting with ${home}`,
       linkHint: "Written on its own line at the end of the message.",
       useHome: "Use my store's address",
       removeButton: "Remove",
@@ -212,7 +213,7 @@ const copy = {
       link: "Link",
       close: "Close",
       notes: {
-        dukkan: "Dukkan stopped this campaign while it was sending. Customers it hadn't reached didn't get it. Contact support to know why.",
+        dukkan: "Bastah stopped this campaign while it was sending. Customers it hadn't reached didn't get it. Contact support to know why.",
         suspended: "It stopped because your store was suspended.",
         "no-sender": "Email wasn't set up on the server, so it couldn't be sent.",
         "mobile-soon": "Sending by SMS or WhatsApp isn't available yet.",
@@ -252,7 +253,7 @@ const copy = {
     empty: "لا توجد حملات بعد. أنشئ حملة لتخبر عملاءك بالمنتجات الجديدة أو العروض أو الأخبار.",
     tour: "حملات تجريبية: لا يُحفظ أو يُرسل شيء في الجولة.",
     status: { draft: "مسودة", sending: "قيد الإرسال", sent: "أُرسلت", failed: "فشلت", stopped: "أُوقفت" } as Record<Status, string>,
-    stoppedDukkan: "أوقفها دكان",
+    stoppedDukkan: "أوقفتها بسطة",
     stoppedSuspended: "أُوقفت (المتجر موقوف)",
     channel: { email: "بريد إلكتروني", mobile: "رسالة نصية / واتساب" } as Record<CampaignChannel, string>,
     noSubject: "(بلا عنوان)",
@@ -293,7 +294,7 @@ const copy = {
       buttonLabel: "نص الزر",
       buttonLabelPh: "تسوّق الآن",
       buttonUrl: "الرابط",
-      urlHint: (home: string) => `صفحة من متجرك على دكان، تبدأ بـ ${home}`,
+      urlHint: (home: string) => `صفحة من متجرك على بسطة، تبدأ بـ ${home}`,
       linkHint: "يُكتب في سطر مستقل في نهاية الرسالة.",
       useHome: "استخدم عنوان متجري",
       removeButton: "إزالة",
@@ -369,7 +370,7 @@ const copy = {
       link: "الرابط",
       close: "إغلاق",
       notes: {
-        dukkan: "أوقف دكان هذه الحملة أثناء إرسالها. لم تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
+        dukkan: "أوقفت بسطة هذه الحملة أثناء إرسالها. لم تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         suspended: "توقفت لأن متجرك أُوقف.",
         "no-sender": "لم يكن إرسال البريد مفعّلًا على الخادم، فتعذّر إرسالها.",
         "mobile-soon": "الإرسال عبر الرسائل النصية أو واتساب غير متاح بعد.",
@@ -382,7 +383,7 @@ type Copy = (typeof copy)["en"];
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 const field =
-  "h-11 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "h-11 w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
 const label = "mb-2 block text-sm font-semibold";
 const btn = "inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -607,21 +608,23 @@ export function Campaigns() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        {/* The mock-up's head: the chip with the page's icon, the title with its orange words, the line, and the dark
+        {/* The mock-up's head: the chip with the page's icon, the title with its purple words, the line, and the dark
             «+ حملة جديدة» at its end. PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13) */}
         <header className="flex flex-wrap items-end justify-between gap-4 motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+            <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
               {megaphoneIcon}
               {c.eyebrow}
             </span>
-            <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-[#1b120c]">
+            <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-dk-ink">
               {c.head.title}
               <span className={accent(lang)}>{c.head.accent}</span>
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
           </div>
-          {/* PARITY: use the shared espresso pill button once build-shared-2026-12-13 is merged */}
+          {/* PARITY: use the shared dark pill button once build-shared-2026-12-13 is merged. With no campaign at all
+              it is in the empty card instead (as Discounts) */}
+          {!(live !== null && !(live && (loading || failed)) && rows.length === 0) && (
           <button
             type="button"
             onClick={() => setForm({ draft: null })}
@@ -630,9 +633,10 @@ export function Campaigns() {
           >
             + {c.create}
           </button>
+          )}
         </header>
 
-        {live === false && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep">{c.tour}</p>}
+        {live === false && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{c.tour}</p>}
         {live && info && !info.emailOn && <p role="status" className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800">{c.noSender}</p>}
         {openFail && <p role="alert" className="text-sm text-rose-600">{openFail}</p>}
 
@@ -648,13 +652,11 @@ export function Campaigns() {
               <button type="button" onClick={() => void read()} className={`${btn} mt-3 h-10 border border-fg/20 hover:bg-soft`}>{c.retry}</button>
             </div>
           ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center rounded-[18px] border border-dashed border-[#ebe4da] bg-white px-4 py-10 text-center">
-              {megaphoneBig}
-              <p className="mt-3 max-w-md text-sm text-muted">{c.empty}</p>
-            </div>
+            <EmptyState icon={megaphoneBig} hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: () => setForm({ draft: null }), disabled: !info }} />
           ) : (
             <>
-              <ul className="grid gap-[18px] min-[1100px]:grid-cols-3">
+              {/* one row per campaign, no picture (owner, 16 Dec 2026) */}
+              <ul className="overflow-hidden rounded-[18px] border border-dk-line bg-white">
                 {rows.map((x, i) => (
                   <CampaignCard
                     key={x.id}
@@ -821,7 +823,7 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
       </div>
       <p className="mt-2 text-xs text-muted">{p.hint}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={off} className={`${btn} bg-primary text-white hover:bg-deep ${demoOff}`}>
+        <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={off} className={`${btn} bg-ink text-onink hover:bg-deep ${demoOff}`}>
           {p.save}
         </StatefulButton>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
@@ -838,9 +840,9 @@ function statusOf(x: Row, c: Copy): { text: string; tone: string } {
   const bad = "bg-[#fbe6e4] text-[#c0362c]";
   if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedDukkan : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: bad };
   const tone: Record<Status, string> = {
-    draft: "bg-[#f6f2ec] text-[#6e5f52]",
+    draft: "bg-dk-soft text-dk-muted",
     sending: "bg-[#fff4d6] text-[#8a6100]",
-    sent: "bg-[#e3f2ea] text-[#1f7a4d]",
+    sent: "bg-dk-good-tint text-dk-good",
     failed: bad,
     stopped: bad,
   };
@@ -853,11 +855,10 @@ const pctOf = (part: number, whole: number) => {
   return `${p >= 10 ? Math.round(p) : Math.round(p * 10) / 10}%`;
 };
 
-/* One campaign as the mock-up's card: a small picture of an email (orange title bar, two grey lines, a dark button),
-   the name with its status pill, then three numbers: «مستلم» (how many it goes to), «فتح» and «نقر» (the share of
+/* One campaign as a row (owner, 16 Dec 2026: no picture, just rows): the name with its status pill, then three numbers: «مستلم» (how many it goes to), «فتح» and «نقر» (the share of
    those it reached who opened it and who pressed its button; "—" while it is sending or when it carries no counting).
    With Diwan's campaign_tracking off, only the first number shows. Under them, what the app adds (the mock-up's cards
-   have no buttons): Edit / View / Delete, and the progress while it sends. */
+   have no buttons): Edit / View / Delete at the row's end, and the progress while it sends. */
 function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFailed, tour, onOpen, onAsk, onKeep, onDelete }: {
   x: Row; i: number; c: Copy; lang: Lang; tracking: boolean; busy: boolean; asking: boolean; deleting: boolean; delFailed: string; tour: boolean;
   onOpen: () => void; onAsk: () => void; onKeep: () => void; onDelete: () => void;
@@ -877,30 +878,24 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
   return (
     <li
       style={{ animationDelay: `${i * 0.06}s` }}
-      className="flex flex-col rounded-[18px] border border-[#ebe4da] bg-white p-5 transition-[box-shadow,transform] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-[3px] hover:shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)] motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]"
+      className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-dk-line px-5 py-4 transition-colors first:border-t-0 hover:bg-dk-soft/50"
     >
-      <div aria-hidden className="relative mb-3.5 h-[130px] overflow-hidden rounded-xl bg-[#f6f2ec] p-3.5">
-        <div className="h-2.5 w-[60%] rounded-[5px] bg-[#e67726] opacity-80" />
-        <div className="mt-3 h-2 w-[85%] rounded bg-[#ebe4da]" />
-        <div className="mt-2 h-2 w-[70%] rounded bg-[#ebe4da]" />
-        <div className="absolute bottom-3.5 start-3.5 h-[26px] w-[90px] rounded-full bg-[#1b120c]" />
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <b className="min-w-0 truncate font-bold text-[#1b120c]" dir="auto" title={title}>{title}</b>
+      <div className="flex min-w-[220px] flex-1 items-center gap-3">
+        <b className="min-w-0 truncate font-bold text-dk-ink" dir="auto" title={title}>{title}</b>
         <span className={`shrink-0 whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.text}</span>
       </div>
-      <dl className={`mt-3 grid gap-2 text-xs text-muted ${tracking ? "grid-cols-3" : "grid-cols-1"}`}>
+      <dl className={`grid w-auto shrink-0 gap-6 text-xs text-muted ${tracking ? "grid-cols-3" : "grid-cols-1"}`}>
         {nums.map(([v, k]) => (
           <div key={k} className="flex flex-col-reverse">
             <dt>{k}</dt>
-            <dd className="text-base font-bold tabular-nums text-[#1b120c]">{v}</dd>
+            <dd className="text-base font-bold tabular-nums text-dk-ink">{v}</dd>
           </div>
         ))}
       </dl>
-      {x.status === "sending" && <p className="mt-2 text-xs text-muted">{c.progress(x.sent, x.recipients)}</p>}
-      {/* the app's actions, under a line at the foot of the card */}
-      <div className="mt-auto pt-3.5">
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ebe4da] pt-3">
+      {x.status === "sending" && <p className="text-xs text-muted">{c.progress(x.sent, x.recipients)}</p>}
+      {/* the app's actions, at the row's end */}
+      <div className="ms-auto">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {x.channel === "mobile" && <span className="me-auto text-xs text-muted">{c.channel.mobile}</span>}
           {asking ? (
             <>
@@ -929,16 +924,16 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
 
 /* ---------------- the head's pieces ---------------- */
 
-/* the orange script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
+/* the purple script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
    PARITY: use PageHead, which carries this */
 const accent = (lang: Lang) =>
-  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-[#e67726]" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-[#e67726]";
+  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
 
-/* the menu's two-tone megaphone (#1B120C line, its body in #FBD9BF, no tile): small in the chip, big on the empty list */
+/* the menu's two-tone megaphone (--icon-line, its body in --icon-tint, no tile): small in the chip, big on the empty list */
 const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";
 const megaphone = (size: number) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-    <path d={MEGAPHONE_BODY} fill="#FBD9BF" stroke="none" />
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="var(--icon-line)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <path d={MEGAPHONE_BODY} fill="var(--icon-tint)" stroke="none" />
     <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
   </svg>
 );
@@ -1150,7 +1145,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
 
   const footer = step ? (
     <>
-      <button type="button" data-autofocus onClick={() => void onStart()} disabled={busy === "start"} className={`${btn} bg-primary text-white hover:bg-deep`}>
+      <button type="button" data-autofocus onClick={() => void onStart()} disabled={busy === "start"} className={`${btn} bg-ink text-onink hover:bg-deep`}>
         {busy === "start" ? f.starting : f.confirmSend(step.confirm)}
       </button>
       <button type="button" onClick={() => setStep(null)} disabled={busy === "start"} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.back}</button>
@@ -1163,7 +1158,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     </>
   ) : (
     <>
-      <button type="button" onClick={() => void onSend()} disabled={tour || !!busy || s.channel !== "email" || !info.emailOn} title={off} className={`${btn} bg-primary text-white hover:bg-deep ${demoOff}`}>
+      <button type="button" onClick={() => void onSend()} disabled={tour || !!busy || s.channel !== "email" || !info.emailOn} title={off} className={`${btn} bg-ink text-onink hover:bg-deep ${demoOff}`}>
         {busy === "send" ? f.saving : f.send}
       </button>
       <StatefulButton type="button" onClick={() => void onSave()} state={draftSave.state} disabled={tour || (!!busy && busy !== "save")} title={off} className={`${btn} border border-fg/20 hover:bg-soft ${demoOff}`}>
@@ -1208,7 +1203,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
                 >
                   {icons[ch]}
                   {c.channel[ch]}
-                  {ch === "mobile" && !info.mobileOn && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700">{f.soon}</span>}
+                  {ch === "mobile" && !info.mobileOn && <span className="rounded-full bg-dk-tint px-2 py-0.5 text-[11px] font-bold text-dk-brand-ink">{f.soon}</span>}
                 </button>
               ))}
             </div>
@@ -1274,7 +1269,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
                 <div className="space-y-2">
                   {([["all", f.whoAll], ["subscribers", f.whoSubs], ["buyers", f.whoBuyers]] as [CampaignWho, string][]).map(([w, text]) => (
                     <label key={w} className="flex cursor-pointer items-center gap-2.5 text-sm">
-                      <input type="radio" name="cp-who" checked={s.audience.who === w} onChange={() => setAudience({ who: w })} className="h-4 w-4 accent-[rgb(var(--brand))]" />
+                      <input type="radio" name="cp-who" checked={s.audience.who === w} onChange={() => setAudience({ who: w })} className="h-4 w-4 accent-[rgb(var(--primary))]" />
                       {text}
                     </label>
                   ))}
@@ -1300,7 +1295,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
             {ordersFiltered(aud) && <p className="text-xs text-muted">{f.ordersNote}</p>}
           </Fold>
 
-          <div className="flex items-start gap-3 rounded-xl bg-sky-500/10 px-4 py-3 text-sm text-sky-800" aria-live="polite">
+          <div className="flex items-start gap-3 rounded-xl bg-dk-tint px-4 py-3 text-sm text-dk-brand-ink" aria-live="polite">
             <span className="mt-0.5 shrink-0">{icons.people}</span>
             <div>
               <p className="font-semibold">
@@ -1313,7 +1308,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
           {errors.empty && <p role="alert" className="text-sm text-rose-600">{errors.empty}</p>}
           {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max)}</p>}
           {message && (
-            <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-emerald-500/10 text-emerald-700"}`}>
+            <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
               {message.text}
             </p>
           )}

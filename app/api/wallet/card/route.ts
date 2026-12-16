@@ -4,7 +4,7 @@ import { cardOf, storeCommission } from "@/server/commission";
 
 export const dynamic = "force-dynamic";
 
-/* The merchant's Dukkan Card in short, for the pages that offer CliQ (Delivery.tsx PaysPicker): his delivered orders,
+/* The merchant's Bastah Card in short, for the pages that offer CliQ (Delivery.tsx PaysPicker): his delivered orders,
    the card he holds, the delivered orders the Silver card needs and whether CliQ is open to him (server/commission.ts) */
 export const GET = documentsRoute(async (_req, me) => {
   const s = await storeCommission(me.id);

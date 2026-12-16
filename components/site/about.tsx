@@ -5,8 +5,8 @@ import { PageCta, PageHero } from "./parts";
 import { ABOUT_META, ABOUT_WORDS } from "./aboutContent";
 import "./resources.css";
 
-/* The About page (/about): who Dukkan is, the three facts (registered, in Amman, a team to write to), the way to check
-   the registration and Dukkan's email. Words: components/site/aboutContent.ts. */
+/* The About page (/about): who Bastah is, the three facts (registered, in Amman, a team to write to), the way to check
+   the registration and Bastah's email. Words: components/site/aboutContent.ts. */
 
 export function AboutPage() {
   const lang = useSiteLang();

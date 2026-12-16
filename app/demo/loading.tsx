@@ -1,6 +1,6 @@
-import { DashSkeleton } from "@/components/DashSkeleton";
+import { DemoSkeleton } from "./DemoSkeleton";
 
-/* Shown while the platform tour opens. */
+/* Shown while the platform tour opens: the dashboard's frame with the tour bar's room (./DemoSkeleton.tsx). */
 export default function Loading() {
-  return <DashSkeleton variant="home" />;
+  return <DemoSkeleton />;
 }

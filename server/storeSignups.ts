@@ -3,7 +3,7 @@ import { storeHome } from "@/components/campaignRules";
 import { PRODUCT_MAX } from "@/components/records";
 import { cleanLine } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
-import { productId, productSizes, sellableStock, sizeName, sizeOf, visitorEmail } from "@/components/safeOrder";
+import { cleanVariant, colourIdOf, colourName, isUnlimited, productColours, productId, productSizes, sellableStock, sizeName, sizeOf, variantKey, variantOf, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { optedOut } from "./campaigns";
@@ -23,7 +23,7 @@ import { findShop, isOpen } from "./storeOrders";
      addresses only to send;
    - back in stock (backInStockStats): how many wait per product and size, and how many were told so far. Once a product
      can be bought again he presses "Tell them it's back" (notifyBackInStock, POST /api/store-signups/back-in-stock):
-     Dukkan opens the addresses only then, emails each one once, and wipes the address (a press cut short by a restart
+     Bastah opens the addresses only then, emails each one once, and wipes the address (a press cut short by a restart
      is finished by sweepBackInStock, started in instrumentation.ts). He may also clear a product's
      waiting list (clearBackInStock, DELETE the same route) without seeing who was on it.
 
@@ -119,12 +119,19 @@ export async function backInStockSignup(slug: unknown, body: Record<string, unkn
   const id = productId(body.product);
   if (!email || id === null) return { status: 400, body: { result: "invalid" } };
   const size = sizeName(body.size);
+  /* a colour of a product in colours (its id): that colour (of that size) must be the one sold out */
+  const colour = colourIdOf(body.colour);
   const shop = await openShop(slug);
   if (!("id" in shop)) return shop;
   const p = (await savedProducts(shop.id)).find((x) => !x.deletedAt && !x.hidden && productId(x.id) === id);
   if (!p) return { status: 404, body: { result: "none" } };
   const sizes = productSizes(p);
-  if (size) {
+  if (colour) {
+    const c = productColours(p).find((x) => x.id === colour);
+    if (!c || (size && !sizes.some((z) => z.name === size))) return { status: 400, body: { result: "invalid" } };
+    const left = c.sizes ? (size ? c.sizes[size] ?? 0 : c.quantity) : isUnlimited(p) ? 1 : c.quantity;
+    if (left > 0) return { status: 409, body: { result: "in-stock" } };
+  } else if (size) {
     const z = sizes.find((x) => x.name === size);
     if (!z) return { status: 400, body: { result: "invalid" } };
     if (z.quantity > 0) return { status: 409, body: { result: "in-stock" } };
@@ -138,7 +145,7 @@ export async function backInStockSignup(slug: unknown, body: Record<string, unkn
      ON CONFLICT (account_id, email_hash, product_id, size) WHERE kind = 'back_in_stock'
        DO UPDATE SET email = EXCLUDED.email, lang = EXCLUDED.lang, notified_at = NULL, claim_key = NULL, claimed_at = NULL, key_at = NULL, created_at = now()
        WHERE store_signups.notified_at IS NOT NULL`,
-    [shop.id, seal(email), keyOf(shop.id, email), langOf(body.lang), id, plainText(size), plainText(cleanLine(p.name, PRODUCT_MAX.name) || null)],
+    [shop.id, seal(email), keyOf(shop.id, email), langOf(body.lang), id, plainText(variantKey(size, colour)), plainText(cleanLine(p.name, PRODUCT_MAX.name) || null)],
   );
   return { status: 200, body: { result: "ok" } };
 }
@@ -187,8 +194,12 @@ export type BackInStockGroup = {
   productId: number;
   /* its name now, or as it was when the first email was left if it is gone */
   product: string;
-  /* the size asked for, as it was named then ("" for the whole product) */
+  /* the size asked for, as it was named then ("" for the whole product); with a colour "size#colour id" (variantKey),
+     the key the merchant's actions send back */
   size: string;
+  /* a colour asked for: its names and swatch now (the merchant's list shows it beside the size, sizeShown) */
+  colour?: { ar: string; en: string; hex: string };
+  sizeShown?: string;
   /* waiting for a press: not told and in no batch */
   waiting: number;
   sending: number;
@@ -206,10 +217,24 @@ export type BackInStockStats = { waiting: number; sending: number; notified: num
 const GROUPS_MAX = 500;
 
 /* whether this saved product (and size) can be bought on the store now */
-const readyNow = (p: Record<string, unknown> | undefined, size: string) => {
+const readyNow = (p: Record<string, unknown> | undefined, key: string) => {
   if (!p || p.deletedAt || p.hidden) return false;
+  const { size, colour } = variantOf(p, key);
+  if (colour) {
+    const c = productColours(p).find((x) => x.id === colour);
+    if (!c) return false;
+    if (!c.sizes) return isUnlimited(p) || c.quantity > 0;
+    const z = size ? sizeOf(productSizes(p), size) : undefined;
+    return (size ? (z ? c.sizes[z.name] ?? 0 : 0) : c.quantity) > 0;
+  }
   if (!size) return sellableStock(p) > 0;
   return (sizeOf(productSizes(p), size)?.quantity ?? 0) > 0;
+};
+/* the colour a request's key names, as the product has it now */
+const colourOfKey = (p: Record<string, unknown> | undefined, key: string) => {
+  const cid = p ? variantOf(p, key).colour : "";
+  const c = p && cid ? productColours(p).find((x) => x.id === cid) : undefined;
+  return c ? { ar: c.ar, en: c.en, hex: c.hex } : undefined;
 };
 
 /** The back-in-stock numbers of the merchant's own store: in total, and per product and size (most waiting first) */
@@ -244,6 +269,7 @@ export async function backInStockStats(accountId: string): Promise<BackInStockSt
       productId: pid,
       product: (p && !p.deletedAt && cleanLine(p.name, PRODUCT_MAX.name)) || String(r.name ?? ""),
       size,
+      ...(variantOf(p, size).colour ? { sizeShown: variantOf(p, size).size, ...(colourOfKey(p, size) ? { colour: colourOfKey(p, size) } : {}) } : {}),
       waiting,
       sending: Number(r.sending) || 0,
       notified: Number(r.notified) || 0,
@@ -270,7 +296,7 @@ function groupOf(body: Record<string, unknown>): { id: number; size: string } | 
   const id = productId(body.product);
   if (id === null) return null;
   if (body.size !== undefined && body.size !== null && typeof body.size !== "string") return null;
-  return { id, size: sizeName(body.size) };
+  return { id, size: cleanVariant(body.size) };
 }
 
 /** Clears the waiting list of one product (and size) of the merchant's own store: those still waiting are deleted
@@ -347,7 +373,9 @@ function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size:
   return [...rows]
     .sort((a, b) => Number(a.id) - Number(b.id))
     .map((x) => {
-      const w = backInStockEmail(x.lang, { store, product: name, size, url });
+      /* the size and, for a colour, its name in the customer's language */
+      const c = colourOfKey(p, size);
+      const w = backInStockEmail(x.lang, { store, product: name, size: variantOf(p, size).size, colour: c ? colourName(c, x.lang === "en" ? "en" : "ar") : "", url });
       return { to: x.email, lang: x.lang, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: store, contact: storeHome(s.slug), foot: { lang: x.lang, text: w.foot } };
     });
 }
@@ -391,7 +419,7 @@ function verdictOf(status: number, maybe: boolean): "told" | "keep" | "back" {
 
 /** "Tell them it's back": emails those waiting for one product (and size) of the merchant's own store that it can be
     bought again, each in the language they asked in, with a button to its page, under the store's name. Only once it
-    can really be bought (shown, in stock, the store open). Dukkan opens the addresses only here, to send: the merchant
+    can really be bought (shown, in stock, the store open). Bastah opens the addresses only here, to send: the merchant
     never sees them. The waiting are claimed first, in one step (two presses at once can't both send to the same
     person), the oldest first, under a new key for Resend kept on their rows (claim_key; notified_at stays empty). Once
     Resend took them, each is marked told and its address wiped in one statement; when nothing went out they wait again.

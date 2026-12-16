@@ -7,8 +7,8 @@ import { bi } from "./words";
 export const ABOUT_META = {
   title: bi("About", "من نحن"),
   description: bi(
-    "Dukkan is a Jordanian company registered with the Ministry of Industry, Trade and Supply, registration 016703, with our team and office in Amman.",
-    "دكان شركة أردنية مسجّلة لدى وزارة الصناعة والتجارة والتموين برقم سجل تجاري 016703، وفريقنا ومكتبنا في عمّان. نبني تجارة ذكية للأردن وما بعده.",
+    "Bastah is a Jordanian company registered with the Ministry of Industry, Trade and Supply, registration 016703, with our team and office in Amman.",
+    "بسطة شركة أردنية مسجّلة لدى وزارة الصناعة والتجارة والتموين برقم سجل تجاري 016703، وفريقنا ومكتبنا في عمّان. نبني تجارة ذكية للأردن وما بعده.",
   ),
 };
 
@@ -41,8 +41,8 @@ export const ABOUT_WORDS = {
   ],
   registerUrl: "https://ccr.mit.gov.jo/mitq/faces/HomePage",
   check: bi("Check the registration", "تحقق من السجل"),
-  email: "hello@dukkan.store",
+  email: "hello@bastah.store",
   /* the mock-up's line, with its own "to come" note */
   founders: bi("Founder story and photos", "قصة المؤسسين وصورهم"),
-  foundersPending: bi("Content to come from Dukkan", "بانتظار المحتوى من دكان"),
+  foundersPending: bi("Content to come from Bastah", "بانتظار المحتوى من بسطة"),
 };

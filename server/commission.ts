@@ -8,7 +8,7 @@ import { db } from "./db";
 import { readSettings } from "./settings";
 import { giveStoreNumber, storeNumberText } from "./storeNumber";
 
-/* Dukkan's commission and the Dukkan Card, worked out from a store's own orders (the rules: components/commission.ts).
+/* Bastah's commission and the Bastah Card, worked out from a store's own orders (the rules: components/commission.ts).
 
    What counts: the orders customers placed on the store (store_orders). An order the merchant added by hand lives only
    in his own saved data (store_data "seen-orders"), which his browser writes, so it is not counted here: not for his
@@ -18,7 +18,7 @@ import { giveStoreNumber, storeNumberText } from "./storeNumber";
    The commission of an order: its products after its discount (the delivery fee left out), times the rate the store had
    when the order was placed (store_orders.commission_bp; the store's rate now for an order placed before that was kept).
    It is owed once the order is delivered, and due `payHours` after the end of the store's return period for it.
-   TODO(return period): Dukkan keeps no return period per store yet (the return policy is free text), so the hours start
+   TODO(return period): Bastah keeps no return period per store yet (the return policy is free text), so the hours start
    at delivery for every order and the "in return period" state is never reached. When stores get a return period in
    days, start the hours at delivered + that period and show "return" until then.
 
@@ -36,10 +36,10 @@ export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_
 /** When an order was delivered, for its commission: the FIRST time it became delivered (first_delivered_at, never
     changed after: storeOrders deliveredSet), so moving it out of Delivered and back never restarts its time to pay.
     Orders delivered before first_delivered_at was kept have their delivered_at; orders delivered before that was kept
-    (2026-12-12) have neither: Dukkan Ship's mark (ship_at) or the order's last change (updated_at) stands for it. */
+    (2026-12-12) have neither: Bastah Ship's mark (ship_at) or the order's last change (updated_at) stands for it. */
 export const DELIVERED_AT = `COALESCE(o.first_delivered_at, o.delivered_at, o.ship_at, o.updated_at)`;
 
-/** Before Diwan changes a commission rate or hours to pay (Dukkan's default, or one store's own), every order still
+/** Before Diwan changes a commission rate or hours to pay (Bastah's default, or one store's own), every order still
     without its own (placed before orders kept theirs: store_orders.commission_bp / commission_hours NULL) is given the
     values it has now, so the change only ever reaches orders placed after it (owner, 14 Dec 2026: an order keeps the
     rate it was placed at). `accountId`: one store's change; left out: the default's, for every store without its own
@@ -55,7 +55,7 @@ export async function keepOrderTerms(c: Q, def: CommissionSettings, accountId?: 
 }
 
 /** The commission values for one store: its own commission, hours to pay and grace days (set on its Diwan page) where
-    it has them, Diwan's default for the rest. The Dukkan Card thresholds are always Diwan's, the same for every store
+    it has them, Diwan's default for the rest. The Bastah Card thresholds are always Diwan's, the same for every store
     (owner, 14 Dec 2026: "no specific store will get its own specific number"). A store's own thresholds saved before
     that (shop_commission.level_*) stay in the table but are no longer read, so nothing anywhere can still use them. */
 export async function storeCommission(accountId: string | number, q?: Q): Promise<CommissionSettings & { own: Partial<CommissionSettings> }> {
@@ -100,12 +100,12 @@ export async function cliqOpenFor(accountId: string | number, q?: Q): Promise<bo
 /** The ways to pay with CliQ taken out when the store has not opened it yet */
 export const gatePays = <P extends string>(pays: readonly P[], cliqOpen: boolean): P[] => (cliqOpen ? [...pays] : pays.filter((p) => p !== "cliq"));
 
-/** Whether a store whose customers can pay `pays` now (what Dukkan has on and it chose: safeOrder orderPays) has CliQ
+/** Whether a store whose customers can pay `pays` now (what Bastah has on and it chose: safeOrder orderPays) has CliQ
     as its only way to pay: closing CliQ would leave its checkout refusing every order */
 export const onlyCliq = (pays: readonly string[]): boolean => pays.includes("cliq") && pays.every((p) => p === "cliq");
 
 /** Every published store with what decides its CliQ and its ways to pay: its chosen ways (shops.store_pays; undefined:
-    never chose, every way Dukkan has on), its delivered orders (its card's count) and whether CliQ is kept for it.
+    never chose, every way Bastah has on), its delivered orders (its card's count) and whether CliQ is kept for it.
     Read by Diwan's settings save (the ways to pay and the card thresholds). */
 export async function publishedPayState(q?: Q): Promise<{ id: string; chosen: Payment[] | undefined; delivered: number; kept: boolean }[]> {
   const { rows } = await (await pool(q)).query(
@@ -132,7 +132,7 @@ export async function keepCliq(c: Q, accountIds: readonly (string | number)[]): 
     whose only way to pay is CliQ keeps it then (cliq_kept), so its customers can still order (owner, 15 Dec 2026: the
     safest for them). Only for a store CliQ was open to before the change: the caller checks that first (storeOrders
     keepCliqAfterUndelivered), so a store that never reached Silver can't open CliQ for good by moving an order back.
-    `dukkanOn`: the ways to pay Dukkan has on now (storeOrders storePaysFrom). Run after the change, inside its
+    `dukkanOn`: the ways to pay Bastah has on now (storeOrders storePaysFrom). Run after the change, inside its
     transaction. */
 export async function keepCliqIfOnlyWay(c: Q, accountId: string | number, dukkanOn: readonly Payment[]): Promise<void> {
   if ((await cardOf(accountId, c)).cliqOpen) return;
@@ -158,7 +158,7 @@ export type OrderRow = {
 };
 
 /** One delivered order's commission, when it is due, how much of it the confirmed payments cover, and its objection:
-    `open` while disputed in an open one (set aside), `decision` once Dukkan answered */
+    `open` while disputed in an open one (set aside), `decision` once Bastah answered */
 type Owed = { id: string; fee: number; dueAt: number; covered: number; open: boolean; decision: ObjectionDecision | null; was: number | null };
 
 /** A delivered order the merchant objected to (server/objections.ts): open (set aside, with what the payments covered of it
@@ -295,7 +295,7 @@ export async function paidOf(accountId: string | number, c: Q, from?: string, to
 }
 
 /** The most settled rows (nothing left to pay) the Wallet's table gets; every order with commission still open is
-    always listed on top of them, so "See the orders" always adds up to "Dukkan commission due" */
+    always listed on top of them, so "See the orders" always adds up to "Bastah commission due" */
 const ROWS_MAX = 300;
 
 /** Everything the merchant's Wallet shows (GET /api/wallet), for the Jordan days from `from` to `to` (inclusive) */
@@ -362,12 +362,12 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     ...stateOf(o, byId.get(o.id), s, now),
   }));
 
-  /* his ways to pay now: what Dukkan has on and he chose, CliQ only once it is open to him */
+  /* his ways to pay now: what Bastah has on and he chose, CliQ only once it is open to him */
   const setup = cleanSetup(parseJson(setupRow.rows[0]?.value));
   const dukkanOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
   const pays = gatePays(orderPays(dukkanOn as Payment[], setup?.pays), card.cliqOpen) as WalletPay[];
 
-  /* his store number (server/storeNumber.ts), on his Dukkan Card and in his transfer note; never his account id. A shop
+  /* his store number (server/storeNumber.ts), on his Bastah Card and in his transfer note; never his account id. A shop
      row without one yet (made a moment ago) gets it now. */
   const storeNumber = shop.rows[0] ? (shop.rows[0].store_number ?? (await giveStoreNumber(c, accountId))) : null;
   const n = notice.rows[0];
@@ -390,7 +390,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   };
 }
 
-/** The store's latest objection, for the Wallet's strip: while it is open, and for OBJECTION_SHOWN_DAYS after Dukkan
+/** The store's latest objection, for the Wallet's strip: while it is open, and for OBJECTION_SHOWN_DAYS after Bastah
     answered it */
 export async function latestObjection(accountId: string | number, q?: Q): Promise<ObjectionBrief | null> {
   const { rows } = await (await pool(q)).query(

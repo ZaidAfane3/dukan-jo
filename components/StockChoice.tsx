@@ -22,14 +22,12 @@ const words = {
     unlimited: "Unlimited",
     unlimitedHint: "You can always make or order more",
     quantity: "How many pieces do you have?",
-    most: "Up to 999 pieces. More than that becomes unlimited.",
     madeUnlimited: "More than 999 pieces counts as unlimited, so it was set to unlimited.",
     /* a service, a file or a code is not counted in pieces */
     neutral: {
       limitedHint: "It can be ordered a set number of times",
       unlimitedHint: "It can be ordered any number of times",
       quantity: "How many times can it be ordered?",
-      most: "Up to 999. More than that becomes unlimited.",
       madeUnlimited: "More than 999 counts as unlimited, so it was set to unlimited.",
     },
   },
@@ -39,13 +37,11 @@ const words = {
     unlimited: "غير محدودة",
     unlimitedHint: "تستطيع دائمًا صنع المزيد أو طلبه",
     quantity: "كم قطعة لديك؟",
-    most: "حتى 999 قطعة. أكثر من ذلك تصبح الكمية غير محدودة.",
     madeUnlimited: "أكثر من 999 قطعة تُعدّ كمية غير محدودة، لذلك صارت غير محدودة.",
     neutral: {
       limitedHint: "يمكن طلبه عددًا معيّنًا من المرات",
       unlimitedHint: "يمكن طلبه أي عدد من المرات",
       quantity: "كم مرة يمكن طلبه؟",
-      most: "حتى 999. أكثر من ذلك يصبح غير محدود.",
       madeUnlimited: "أكثر من 999 يُعدّ بلا حد، لذلك صار غير محدود.",
     },
   },
@@ -85,7 +81,7 @@ export function StockChoice({
   const w = neutral ? { ...words[lang], ...words[lang].neutral } : words[lang];
   /* the choice turned to Unlimited by itself: the note under the cards says why, until he picks a choice himself */
   const [turned, setTurned] = useState(false);
-  /* the mock-up's choice cards: the picked one tinted orange with an orange edge, no marks */
+  /* the mock-up's choice cards: the picked one tinted Lavender with a purple edge, no marks */
   // PARITY: use Pill (the gliding pill motion between the two choices)
   const choice = (on: boolean, title: string, hint: string) => (
     <button
@@ -96,10 +92,10 @@ export function StockChoice({
         setTurned(false);
         onUnlimited(title === w.unlimited);
       }}
-      className={`grid gap-1 rounded-2xl border px-3.5 py-3 text-start transition-colors duration-300 ${on ? "border-[#e67726] bg-[#fdebdc] shadow-[inset_0_0_0_1px_#e67726]" : "border-[#ebe4da] bg-white hover:border-[#34251a]"}`}
+      className={`grid gap-1 rounded-2xl border px-3.5 py-3 text-start transition-colors duration-300 ${on ? "border-primary bg-dk-tint shadow-[inset_0_0_0_1px_rgb(var(--primary))]" : "border-dk-line bg-white hover:border-dk-ink-2"}`}
     >
-      <b className={`text-[13.5px] font-semibold leading-snug ${on ? "text-[#8f4512]" : ""}`}>{title}</b>
-      <small className="text-[11.5px] leading-relaxed text-[#6e5f52]">{hint}</small>
+      <b className={`text-[13.5px] font-semibold leading-snug ${on ? "text-dk-brand-ink" : ""}`}>{title}</b>
+      <small className="text-[11.5px] leading-relaxed text-dk-muted">{hint}</small>
     </button>
   );
   return (
@@ -112,7 +108,7 @@ export function StockChoice({
         <div className="mt-3.5">
           <label htmlFor={inputId} className="mb-[7px] block text-[13px] font-semibold">
             {w.quantity}
-            {required && <span className="ms-1 text-[#e67726]" aria-hidden>*</span>}
+            {required && <span className="ms-1 text-primary" aria-hidden>*</span>}
           </label>
           {/* the unit inside the box, at its right edge (the number reads left to right) */}
           <span className="relative block" dir="ltr">
@@ -140,14 +136,14 @@ export function StockChoice({
               aria-invalid={!!error}
               className={`${inputClass} h-11 text-start ${unit && !neutral ? "pe-14" : ""}`}
             />
-            {unit && !neutral && <i aria-hidden className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold not-italic text-[#6e5f52]">{unit}</i>}
+            {unit && !neutral && <i aria-hidden className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold not-italic text-dk-muted">{unit}</i>}
           </span>
-          {hint && !neutral && <p className="mt-1 text-[12.5px] leading-relaxed text-[#6e5f52]">{hint}</p>}
-          <p className="mt-1 text-[12.5px] leading-relaxed text-[#6e5f52]">{w.most}</p>
+          {hint && !neutral && <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">{hint}</p>}
+          {/* no «حتى 999 قطعة…» line under the field (owner, 16 Dec 2026): typing more still turns it unlimited, with its note */}
           {error && <p role="alert" className="mt-1.5 text-[12.5px] text-dk-bad">{error}</p>}
         </div>
       )}
-      {/* it tells him his number was changed: in the red of the field errors (--dk-bad), not the brand brown (owner, 15 Dec) */}
+      {/* it tells him his number was changed: in the red of the field errors (--dk-bad), not the brand purple (owner, 15 Dec) */}
       {unlimited && turned && <p role="status" className="mt-2.5 text-[12.5px] leading-relaxed text-dk-bad">{w.madeUnlimited}</p>}
     </div>
   );

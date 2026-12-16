@@ -10,8 +10,8 @@ import { can, type Staff } from "./staff";
      payments:   themes bought with a price, payments another staff member marked as received, and merchants'
                  commission payment notices still waiting to be confirmed, and their objections to the commission still
                  open (both from their Wallet)
-     ship:       orders for Dukkan Ship to deliver (not the ones the merchant still has to confirm, nor cancelled ones),
-                 from when they became Dukkan's to deliver (a big order: when the merchant confirmed it)
+     ship:       orders for Bastah Ship to deliver (not the ones the merchant still has to confirm, nor cancelled ones),
+                 from when they became Bastah's to deliver (a big order: when the merchant confirmed it)
      tickets:    support tickets opened, or that the merchant wrote in again (a ticket counts once however many messages)
      complaints: reports a customer sent about a store
      documents:  papers sent for checking and still waiting (a courier proof from when it reached Diwan)

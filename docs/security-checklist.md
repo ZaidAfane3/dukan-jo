@@ -56,7 +56,7 @@ These help, but they all run in the browser and can be skipped, so the server mu
 
 ## 6. Payments and messages
 
-- Card data never touches Dukkan's servers: use the payment provider's hosted page or fields (CliQ, cards, PayPal).
+- Card data never touches Bastah's servers: use the payment provider's hosted page or fields (CliQ, cards, PayPal).
 - Accept payment updates only through the provider's signed webhooks.
 - WhatsApp and email notifications are sent only from the server, through the official WhatsApp Business API and an email service, with rate limits and an unsubscribe option for customers.
 

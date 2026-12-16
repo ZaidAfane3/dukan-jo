@@ -4,47 +4,47 @@ import { useEffect, useState } from "react";
 import { REASON_WORDS, REPORT_LIMITS, REPORT_REASONS, reportContact, type ReportReason } from "../storeReports";
 import { visibleLength } from "../safe";
 
-/* "Report this store": a small link beside "Made with Dukkan" in every store's footer (StorefrontTheme.tsx), for
-   customers who think a store is a scam or sells fake or banned goods. It opens a short form that goes to Dukkan's
+/* "Report this store": a small link beside "Made with Bastah" in every store's footer (StorefrontTheme.tsx), for
+   customers who think a store is a scam or sells fake or banned goods. It opens a short form that goes to Bastah's
    team (app/api/store-reports → Diwan's Store reports). The store's owner, the designer and the theme previews never
    show it. Its words are its own, in both languages, and it keeps plain colors so it reads the same in every theme. */
 
 const words = {
   en: {
     link: "Report this store",
-    title: "Report this store to Dukkan",
-    intro: "Tell Dukkan's team what is wrong. The store is not told who sent this.",
+    title: "Report this store to Bastah",
+    intro: "Tell Bastah's team what is wrong. The store is not told who sent this.",
     reason: "What is the problem?",
     details: "What happened?",
     detailsPh: "For example: I paid and never got my order, and the store doesn't answer.",
     detailsShort: `Write at least ${REPORT_LIMITS.min} characters.`,
     contact: "Your email or phone (optional)",
-    contactHint: "Only if you want Dukkan to be able to reach you about it.",
+    contactHint: "Only if you want Bastah to be able to reach you about it.",
     contactBad: "Enter an email (name@example.com) or a Jordan mobile number (07X XXX XXXX), or leave it empty.",
     send: "Send report",
     sending: "Sending…",
     cancel: "Cancel",
     close: "Close",
-    thanks: "Thank you. Dukkan's team will look into it.",
+    thanks: "Thank you. Bastah's team will look into it.",
     slow: "You sent several reports already. Try again later.",
     failed: "Couldn't send. Check your connection and try again.",
   },
   ar: {
     link: "الإبلاغ عن المتجر",
-    title: "الإبلاغ عن هذا المتجر لدكان",
-    intro: "أخبر فريق دكان بالمشكلة. لن يعرف المتجر من أرسل البلاغ.",
+    title: "الإبلاغ عن هذا المتجر لبسطة",
+    intro: "أخبر فريق بسطة بالمشكلة. لن يعرف المتجر من أرسل البلاغ.",
     reason: "ما المشكلة؟",
     details: "ماذا حدث؟",
     detailsPh: "مثال: دفعت ولم يصلني طلبي، والمتجر لا يرد.",
     detailsShort: `اكتب ${REPORT_LIMITS.min} أحرف على الأقل.`,
     contact: "بريدك أو رقمك (اختياري)",
-    contactHint: "فقط إن أردت أن يتواصل معك فريق دكان بخصوص البلاغ.",
+    contactHint: "فقط إن أردت أن يتواصل معك فريق بسطة بخصوص البلاغ.",
     contactBad: "اكتب بريدًا إلكترونيًا (name@example.com) أو رقم هاتف أردني (07X XXX XXXX)، أو اتركه فارغًا.",
     send: "إرسال البلاغ",
     sending: "جارٍ الإرسال…",
     cancel: "إلغاء",
     close: "إغلاق",
-    thanks: "شكرًا لك. سيراجع فريق دكان البلاغ.",
+    thanks: "شكرًا لك. سيراجع فريق بسطة البلاغ.",
     slow: "أرسلت عدة بلاغات بالفعل. حاول لاحقًا.",
     failed: "تعذّر الإرسال. تحقق من اتصالك وحاول مجددًا.",
   },

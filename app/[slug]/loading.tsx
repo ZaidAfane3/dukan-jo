@@ -1,7 +1,6 @@
-import { StoreSkeleton } from "@/components/StoreSkeletons";
-
-/* Shown while a store opens at its address (the server reads it fresh on every visit): the store's own skeleton, the same
-   one PublicStore shows while it puts the design together, never the Dukkan site's skeleton of app/loading.tsx */
+/* Shown only for the moment before the store's own rows are read (app/[slug]/page.tsx): nothing is known of the store yet,
+   so nothing is drawn (no made-up store shape that the real one would then replace). As soon as the rows are in, the page
+   sends the store's own loading screen, drawn from its design (StorefrontTheme `skeleton`). */
 export default function Loading() {
-  return <StoreSkeleton />;
+  return <div role="status" aria-label="Loading" className="min-h-screen" />;
 }

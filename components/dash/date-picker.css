@@ -1,27 +1,27 @@
 /* The dashboard's date picker (components/dash/DatePicker.tsx). Look and sizes from the redesign mock-up
    (redesign/wip/date-picker.js, css()), motion adapted from easyui's Date Picker (MIT, Copyright (c) 2026 Suraj Maurya,
-   licenses/easyui-LICENSE.txt). Espresso colours from the dk-* tokens in app/globals.css. Light only. */
+   licenses/easyui-LICENSE.txt). Brand colours from the dk-* tokens in app/globals.css. Light only. */
 
 .dk-dp-pop, .dk-dp-field, .dk-dp-range {
   --dp-sel: rgb(var(--brand));
-  --dp-on-sel: #fff;
+  --dp-on-sel: rgb(var(--dark)); /* Dark words on the Lavender pill (white on Lavender is 3.16:1) */
   --dp-band: rgb(var(--dk-tint));
-  --dp-band-h: #fbd9bd;
+  --dp-band-h: rgb(var(--lavender-tint));
 }
 
 /* ---------- the field (the button that stands where <input type="date"> was) ----------
    :where() keeps it at zero specificity, so the classes a page gives the field (its usual input look) win */
 :where(.dk-dp-field) {
   display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0 14px;
-  border: 1px solid rgb(var(--dk-line)); border-radius: 12px; background: #fff; color: rgb(var(--dk-ink));
+  border: 1px solid rgb(var(--control)); border-radius: 12px; background: #fff; color: rgb(var(--dk-ink));
   font: 400 14px/1.4 var(--font-plex), var(--font-sans), system-ui, sans-serif; text-align: start; cursor: pointer;
   transition: border-color .2s, box-shadow .2s;
 }
 .dk-dp-field { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
-.dk-dp-field:hover:not(:disabled) { border-color: #d9cdbd; }
-.dk-dp-field:focus-visible { outline: none; border-color: var(--dp-sel); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dp-sel) 22%, transparent); }
+.dk-dp-field:hover:not(:disabled) { border-color: rgb(var(--muted-text)); }
+.dk-dp-field:focus-visible { outline: none; border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--primary)) 22%, transparent); }
 /* open (or, in a pair, the field the next pick fills) */
-.dk-dp-field.dk-dp-act { border-color: var(--dp-sel); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dp-sel) 22%, transparent); }
+.dk-dp-field.dk-dp-act { border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--primary)) 22%, transparent); }
 .dk-dp-field:disabled { opacity: .5; cursor: not-allowed; }
 .dk-dp-field > svg { flex: none; color: rgb(var(--dk-muted)); }
 .dk-dp-field > span { overflow: hidden; text-overflow: ellipsis; }
@@ -32,7 +32,7 @@
 /* ---------- the popover ---------- */
 .dk-dp-pop {
   position: fixed; z-index: 400; background: #fff; color: rgb(var(--dk-ink)); border: 1px solid rgb(var(--dk-line));
-  border-radius: 14px; box-shadow: 0 1px 2px rgba(27, 18, 12, .06), 0 14px 40px -12px rgba(27, 18, 12, .28);
+  border-radius: 14px; box-shadow: 0 1px 2px rgb(var(--dark) / .06), 0 14px 40px -12px rgb(var(--dark) / .28);
   font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif; user-select: none; -webkit-user-select: none;
   max-width: calc(100vw - 16px);
 }
@@ -47,7 +47,7 @@
 .dk-dp-nav:active { transform: scale(.95); }
 .dk-dp-nav:disabled { opacity: .3; pointer-events: none; }
 .dk-dp-nav.dk-dp-ghost { visibility: hidden; }
-.dk-dp-nav:focus-visible { outline: 2px solid color-mix(in srgb, var(--dp-sel) 60%, transparent); outline-offset: 1px; }
+.dk-dp-nav:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 1px; }
 /* the chevron points back (previous) or forward (next) in the way the page reads */
 .dk-dp-pop[dir=rtl] .dk-dp-nav svg { transform: scaleX(-1); }
 .dk-dp-nav[data-dp=next] svg { transform: scaleX(-1); }
@@ -63,7 +63,7 @@
 }
 .dk-dp-tbtn:hover { background: rgb(var(--dk-soft)); }
 .dk-dp-tbtn svg { color: rgb(var(--dk-muted)); }
-.dk-dp-tbtn:focus-visible { outline: 2px solid color-mix(in srgb, var(--dp-sel) 60%, transparent); outline-offset: 1px; }
+.dk-dp-tbtn:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 1px; }
 .dk-dp-wk { display: flex; height: 30px; }
 .dk-dp-wk span { width: 36px; display: grid; place-items: center; font-size: 11px; color: rgb(var(--dk-muted)); }
 .dk-dp-gw { position: relative; height: 216px; overflow: hidden; margin: -4px; padding: 4px; }
@@ -90,7 +90,7 @@
 }
 .dk-dp-day:hover { background: rgb(var(--dk-soft)); }
 .dk-dp-band > .dk-dp-day:hover { background: var(--dp-band-h); }
-.dk-dp-day:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-sel) 60%, transparent); }
+.dk-dp-day:focus-visible { box-shadow: 0 0 0 2px rgb(var(--primary)); }
 /* the number dips to .9 while pressed (easyui) */
 .dk-dp-day > b { position: relative; font-weight: inherit; transition: transform .15s; }
 .dk-dp-day:active > b { transform: scale(.9); }
@@ -104,7 +104,7 @@
 .dk-dp-day.dk-dp-sel:hover { background: none; }
 .dk-dp-day.dk-dp-sel::after { display: none; }
 .dk-dp-day.dk-dp-hov { box-shadow: inset 0 0 0 1.5px var(--dp-sel); }
-/* the picked day's orange pill, which glides from the old day to the new one */
+/* the picked day's Lavender pill, which glides from the old day to the new one */
 .dk-dp-pill { position: absolute; inset: 0; border-radius: 9px; background: var(--dp-sel); }
 
 /* years / months (date of birth) */
@@ -114,7 +114,7 @@
   font-variant-numeric: tabular-nums; cursor: pointer; outline: none; transition: background-color .15s;
 }
 .dk-dp-ymb:hover { background: rgb(var(--dk-soft)); }
-.dk-dp-ymb:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-sel) 60%, transparent); }
+.dk-dp-ymb:focus-visible { box-shadow: 0 0 0 2px rgb(var(--primary)); }
 .dk-dp-ymb.dk-dp-cur { box-shadow: inset 0 0 0 1.5px rgb(var(--dk-line)); }
 .dk-dp-ymb.dk-dp-sel { background: var(--dp-sel); color: var(--dp-on-sel); font-weight: 600; }
 .dk-dp-ymb:disabled { opacity: .3; cursor: not-allowed; }
@@ -132,7 +132,7 @@
 }
 .dk-dp-fb:hover { background: rgb(var(--dk-soft)); }
 .dk-dp-fb:disabled { opacity: .4; pointer-events: none; }
-.dk-dp-fb:focus-visible { outline: 2px solid color-mix(in srgb, var(--dp-sel) 60%, transparent); outline-offset: 1px; }
+.dk-dp-fb:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
   .dk-dp-field, .dk-dp-day, .dk-dp-day > b, .dk-dp-cell::before, .dk-dp-nav, .dk-dp-ymb, .dk-dp-sum b { transition: none; }

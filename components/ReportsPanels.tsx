@@ -13,8 +13,10 @@ import { cleanLine } from "./safe";
 import { dateLocale } from "./content";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, printReport, readReports, reportFileName, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
+import { EmptyState } from "./dash/EmptyState";
+import { ToastHost, toast as showToast } from "./dash/Toast";
 
-/* The panels' icons, drawn like every Dukkan icon: a #1B120C outline over one pale #FBD9BF shape (reports.css .rp-tt) */
+/* The panels' icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (reports.css .rp-tt) */
 const FILE_D = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2ZM14 2V5C14 6.65685 15.3431 8 17 8H20M8 13H12M8 17H16";
 const FILE_TINT = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2Z";
 const DL_D = "M12 3V14M8 10L12 14L16 10M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18";
@@ -32,14 +34,12 @@ export function TwoTone({ d, tint, size = 20 }: { d: string; tint?: string; size
 }
 export const FileIcon = ({ size = 20 }: { size?: number }) => <TwoTone d={FILE_D} tint={FILE_TINT} size={size} />;
 
-type Toast = { id: number; title: string; line: string; bad?: boolean };
 export type PanelKind = "manage" | "create" | null;
 
 /** inputs: what a file is made from, now; null while the store's numbers are still loading (a file then would be empty) */
 export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind; setOpen: (v: PanelKind) => void; lang: "ar" | "en"; inputs: () => ReportInputs | null }) {
   const w = reportsCopy[lang].files;
   const [list, setList] = useState<SavedReport[]>([]);
-  const [toasts, setToasts] = useState<Toast[]>([]);
   /* the report whose file is being made (its download button waits) */
   const [making, setMaking] = useState<number | null>(null);
 
@@ -51,10 +51,9 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     return () => window.removeEventListener("storage", onStorage);
   }, [open]);
 
+  /* the toasts they leave, in the shared stack (components/dash/Toast.tsx), for 3.6s */
   const toast = useCallback((title: string, line: string, bad?: boolean) => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-2), { id, title, line, bad }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
+    showToast({ title, sub: <span dir="auto">{line}</span>, tone: bad ? "bad" : "good", duration: 3600 });
   }, []);
 
   /* the report's file from his numbers as they are now: the CSV downloads, the PDF opens the print window. False when
@@ -109,18 +108,8 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
           )}
         </Drawer>
       )}
-      {/* PARITY: use the shared toasts */}
-      <div className="rp-toasts" role="status" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={`rp-toast${t.bad ? " bad" : ""}`}>
-            <span className="ic" aria-hidden>{t.bad ? "!" : "✓"}</span>
-            <div>
-              <b>{t.title}</b>
-              <div dir="auto">{t.line}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* the toasts: the shared stack */}
+      <ToastHost />
     </div>
   );
 }
@@ -201,11 +190,7 @@ function Manage({ list, lang, making, onDownload, onDelete, onCreate }: { list: 
             ))}
           </ul>
         ) : (
-          <div className="rp-rempty">
-            <FileIcon size={48} />
-            <b>{w.empty}</b>
-            <p>{w.emptyHint}</p>
-          </div>
+          <EmptyState compact icon={<FileIcon size={32} />} title={w.empty} hint={w.emptyHint} />
         )}
       </div>
       <footer>

@@ -1,0 +1,192 @@
+/* «استيراد من إنستغرام» (components/InstagramImport.tsx, components/InstagramReview.tsx): its motion and the parts the
+   Products page's own look (components/products.css) does not have. Brand tokens only (app/globals.css); every rule
+   starts with .ig-, and the pop-up is drawn inside the Products page (.pp), so its variables (--ease, --spring, --line…)
+   are there, except the few the dashboard's pop-up (.dash) sets again as colour channels (--muted, --soft, --page,
+   --fg): those are named by their palette token here. The big editor is its own layer (.pp-ov) with the Products
+   page's variables. Everything that moves stops for reduced motion (at the end). */
+
+/* the pop-up's main button: Lavender with Dark words (the brand's primary button; the dashboard's bg-ink class can't be
+   used inside the Products page, which gives --ink a colour of its own) */
+.ig-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; background: rgb(var(--lavender)); color: rgb(var(--dark)); font: 600 14px/1.2 var(--display); white-space: nowrap; cursor: pointer; transition: background 0.25s, transform 0.2s var(--ease), box-shadow 0.25s; }
+.ig-cta:hover:not(:disabled) { background: rgb(var(--lavender-hover)); box-shadow: 0 10px 22px -14px rgb(var(--royal) / 0.8); }
+.ig-cta:disabled { opacity: 0.5; cursor: default; }
+.ig-cta:focus-visible { outline: 2px solid rgb(var(--purple-text)); outline-offset: 2px; }
+.ig-cta.big { height: 52px; padding: 0 26px; font-size: 15px; }
+.ig-cta .pp-i2 { stroke: rgb(var(--dark)); }
+
+@keyframes igPop { 0% { opacity: 0; transform: scale(0.4); } 70% { opacity: 1; transform: scale(1.12); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes igFlow { to { stroke-dashoffset: -16; } }
+@keyframes igBob { 50% { transform: translateY(-3px); } }
+@keyframes igFly { 0% { transform: none; opacity: 1; } 35% { transform: translateY(4px) scale(0.98); opacity: 1; } 100% { transform: translateY(-36px) scale(0.82); opacity: 0; } }
+@keyframes igShine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes igLand { from { opacity: 0; transform: translate(var(--fx, 0), 70px) rotate(0deg) scale(0.7); } to { opacity: 1; transform: translate(0, 0) rotate(var(--r, 0deg)); } }
+@keyframes igSaved { from { opacity: 0; transform: translateY(3px); } }
+@keyframes igShake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
+
+/* ---------- the connect step ---------- */
+.ig-hero { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 18px 12px 20px; border-radius: 22px; background: radial-gradient(420px 160px at 50% 0%, rgb(var(--lavender-wash)), transparent 75%), rgb(var(--neutral)); }
+.ig-hero h3 { margin: 4px 0 0; font: 700 19px/1.35 var(--display); }
+.ig-hero p { margin: 0; max-width: 560px; font-size: 13px; line-height: 1.75; color: rgb(var(--muted-text)); }
+.ig-art { width: min(300px, 80%); height: auto; overflow: visible; }
+.ig-art .ln { stroke: var(--icon-line, rgb(var(--dark))); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ig-art .tn { fill: var(--icon-tint, rgb(var(--lavender-tint))); stroke: none; }
+.ig-art .dash { stroke: rgb(var(--purple-text)); fill: none; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2 6; animation: igFlow 0.9s linear infinite; }
+.ig-art .bob { animation: igBob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.ig-art .bob2 { animation: igBob 3.2s ease-in-out 1.6s infinite; transform-box: fill-box; transform-origin: center; }
+.ig-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; counter-reset: igstep; list-style: none; margin: 0; padding: 0; }
+.ig-steps li { position: relative; display: grid; gap: 4px; align-content: start; padding: 14px 14px 13px; border: 1px solid var(--line); border-radius: 16px; background: var(--white); animation: fadeIn 0.5s var(--ease) both; }
+.ig-steps li::before { counter-increment: igstep; content: counter(igstep); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(var(--lavender)); color: rgb(var(--dark)); font: 700 12.5px/1 var(--display); margin-bottom: 4px; }
+.ig-steps b { font: 600 13.5px/1.35 var(--display); }
+.ig-steps small { font-size: 12px; line-height: 1.6; color: rgb(var(--muted-text)); }
+.ig-help { border-radius: 14px; background: rgb(var(--neutral)); padding: 2px 14px; }
+.ig-help summary { cursor: pointer; padding: 10px 0; font: 600 13px var(--display); color: rgb(var(--purple-text)); list-style: none; display: flex; align-items: center; gap: 8px; }
+.ig-help summary::-webkit-details-marker { display: none; }
+.ig-help summary::after { content: ""; width: 7px; height: 7px; border-inline-end: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-inline-start: auto; transition: transform 0.3s var(--ease); }
+.ig-help[open] summary::after { transform: rotate(225deg); }
+.ig-help p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.75; color: rgb(var(--muted-text)); }
+
+/* the account it is connected to */
+.ig-acct { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; background: rgb(var(--lavender-wash)); padding: 6px 12px 6px 6px; font: 600 13px var(--display); }
+[dir="rtl"] .ig-acct { padding: 6px 6px 6px 12px; }
+.ig-acct > span:first-child { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--white); }
+.ig-acct bdi { color: rgb(var(--purple-text)); }
+
+/* ---------- the draft waiting ---------- */
+.ig-draft { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border-radius: 18px; border: 1px solid rgb(var(--lavender-tint)); background: rgb(var(--lavender-wash)); animation: fadeIn 0.45s var(--ease) both; }
+.ig-draft > div { flex: 1 1 220px; min-width: 0; }
+.ig-draft b { display: block; font: 600 14.5px/1.4 var(--display); }
+.ig-draft small { display: block; font-size: 12.5px; color: rgb(var(--muted-text)); margin-top: 2px; }
+.ig-stack { display: flex; flex: none; }
+.ig-stack > span { width: 40px; height: 40px; border-radius: 12px; overflow: hidden; background: var(--white); box-shadow: 0 0 0 2px rgb(var(--lavender-wash)); }
+.ig-stack > span + span { margin-inline-start: -14px; }
+.ig-stack img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ---------- picking the posts ---------- */
+.ig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
+.ig-post { position: relative; display: flex; height: 100%; flex-direction: column; overflow: hidden; border-radius: 18px; border: 1px solid var(--line); background: var(--white); cursor: pointer; transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease), border-color 0.25s; }
+.ig-post:hover:not(.off) { transform: translateY(-3px); box-shadow: 0 16px 30px -20px rgb(var(--dark) / 0.5); border-color: rgb(var(--lavender) / 0.6); }
+.ig-post.on { border-color: rgb(var(--purple-text)); box-shadow: 0 0 0 2px rgb(var(--lavender) / 0.55); }
+.ig-post.on:hover { box-shadow: 0 0 0 2px rgb(var(--lavender) / 0.55), 0 16px 30px -20px rgb(var(--dark) / 0.5); }
+.ig-post.off { cursor: default; opacity: 0.6; }
+.ig-post:has(input:focus-visible) { outline: 2px solid rgb(var(--purple-text)); outline-offset: 2px; }
+.ig-pic { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: rgb(var(--neutral)); }
+.ig-pic img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.5s var(--ease), filter 0.3s; }
+.ig-post:hover:not(.off) .ig-pic img { transform: scale(1.05); }
+.ig-post:not(.on):not(.off) .ig-pic img { filter: saturate(0.85); }
+/* the round tick: empty while not picked, Lavender with its tick popping in when picked */
+.ig-tick { position: absolute; top: 9px; inset-inline-start: 9px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--card) / 0.85); border: 1.5px solid rgb(var(--control)); backdrop-filter: blur(4px); transition: background 0.2s, border-color 0.2s; }
+.ig-tick svg { opacity: 0; transform: scale(0.4); }
+.ig-post.on .ig-tick { background: rgb(var(--lavender)); border-color: rgb(var(--lavender)); }
+.ig-post.on .ig-tick svg { opacity: 1; transform: none; animation: igPop 0.42s var(--spring) both; }
+.ig-chip { position: absolute; bottom: 8px; inset-inline-start: 8px; border-radius: 999px; background: rgb(var(--dark) / 0.66); color: var(--white); padding: 3px 9px; font: 600 11px/1.4 var(--display); backdrop-filter: blur(4px); }
+.ig-meta { display: grid; gap: 3px; padding: 10px 12px 12px; }
+.ig-meta b { font: 600 13.5px/1.45 var(--display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ig-meta small { font-size: 12px; color: rgb(var(--muted-text)); }
+.ig-sk { display: grid; gap: 8px; }
+
+/* ---------- the review ---------- */
+.ig-rcard { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; text-align: start; overflow: hidden; border-radius: 18px; border: 1px solid var(--line); background: var(--white); transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease), border-color 0.25s, opacity 0.3s; }
+.ig-rcard:hover { transform: translateY(-4px); box-shadow: 0 20px 36px -22px rgb(var(--dark) / 0.55); border-color: rgb(var(--lavender) / 0.7); }
+.ig-rcard:focus-visible { outline: 2px solid rgb(var(--purple-text)); outline-offset: 2px; }
+.ig-rcard .ig-pic::after { content: ""; position: absolute; inset: auto 0 0; height: 46%; background: linear-gradient(to top, rgb(var(--dark) / 0.35), transparent); opacity: 0; transition: opacity 0.3s; }
+.ig-rcard:hover .ig-pic::after { opacity: 1; }
+.ig-edit-hint { position: absolute; bottom: 10px; inset-inline-end: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; background: var(--white); color: rgb(var(--dark)); padding: 5px 11px; font: 600 11.5px var(--display); box-shadow: 0 6px 16px -8px rgb(var(--dark) / 0.5); opacity: 0; transform: translateY(6px); transition: opacity 0.25s, transform 0.3s var(--ease); }
+.ig-rcard:hover .ig-edit-hint, .ig-rcard:focus-visible .ig-edit-hint { opacity: 1; transform: none; }
+@media (hover: none) { .ig-edit-hint { opacity: 1; transform: none; } }
+.ig-rmeta { display: grid; gap: 4px; padding: 11px 13px 13px; }
+.ig-rmeta b { font: 600 14px/1.45 var(--display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ig-rrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: rgb(var(--muted-text)); }
+.ig-money { display: inline-flex; align-items: baseline; gap: 6px; font: 700 14px var(--display); color: rgb(var(--dark)); }
+.ig-money small { font-size: 11px; font-weight: 600; color: rgb(var(--muted-text)); }
+.ig-money s { font-size: 11.5px; font-weight: 500; color: rgb(var(--muted-text)); }
+.ig-noprice { font-size: 12px; font-weight: 600; color: rgb(var(--purple-text)); }
+.ig-edited { position: absolute; top: 9px; inset-inline-start: 9px; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; background: rgb(var(--emerald)); color: rgb(var(--dark)); padding: 3px 9px 3px 7px; font: 600 11px/1.4 var(--display); animation: igPop 0.4s var(--spring) both; }
+.ig-x { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--dark) / 0.62); color: var(--white); backdrop-filter: blur(6px); opacity: 0; transform: scale(0.85); transition: opacity 0.2s, transform 0.3s var(--ease), background 0.2s; }
+.ig-rwrap:hover .ig-x, .ig-x:focus-visible { opacity: 1; transform: none; }
+.ig-x:hover { background: var(--bad); }
+@media (hover: none) { .ig-x { opacity: 1; transform: none; } }
+.ig-rwrap { position: relative; animation: fadeIn 0.45s var(--ease) both; }
+/* while importing: waiting dimmed, the one on its way scanned, a done one ticks and flies up into the products */
+.ig-rwrap.wait .ig-rcard { opacity: 0.55; }
+.ig-rwrap.done { animation: igFly 0.6s var(--ease) both; }
+.ig-rwrap.done .ig-rcard { border-color: rgb(var(--success)); }
+.ig-rwrap.fail .ig-rcard { border-color: var(--bad); animation: igShake 0.45s ease both; }
+.ig-done-tick { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; }
+.ig-done-tick span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: rgb(var(--emerald)); color: rgb(var(--dark)); box-shadow: 0 12px 26px -12px rgb(var(--dark) / 0.6); animation: igPop 0.4s var(--spring) both; }
+.ig-failed { display: block; font-size: 11.5px; font-weight: 600; color: var(--bad); }
+
+/* the progress while importing */
+.ig-prog { display: grid; gap: 8px; padding: 14px 16px; border-radius: 16px; background: rgb(var(--neutral)); }
+.ig-prog p { margin: 0; display: flex; justify-content: space-between; gap: 10px; font: 600 13.5px var(--display); }
+.ig-bar { position: relative; height: 10px; overflow: hidden; border-radius: 999px; background: rgb(var(--silver)); }
+.ig-bar > span { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 999px; background: linear-gradient(90deg, rgb(var(--lavender)) 0%, rgb(var(--lavender-tint)) 50%, rgb(var(--lavender)) 100%); background-size: 200% 100%; animation: igShine 1.6s linear infinite; transition: width 0.6s var(--ease); }
+
+/* "Draft saved" after each change */
+.ig-saved { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: rgb(var(--success)); animation: igSaved 0.35s var(--ease) both; }
+
+/* ---------- the end: the count and the products landing in a pile ---------- */
+.ig-end { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 26px 16px 22px; border-radius: 22px; background: radial-gradient(420px 170px at 50% 0%, rgb(var(--emerald-tint)), transparent 75%), rgb(var(--neutral)); }
+.ig-pile { position: relative; height: 96px; width: 200px; margin-bottom: 6px; }
+.ig-pile > span { position: absolute; top: 8px; left: 50%; margin-left: -40px; width: 80px; height: 80px; border-radius: 18px; overflow: hidden; background: var(--white); border: 3px solid var(--white); box-shadow: 0 14px 26px -14px rgb(var(--dark) / 0.55); animation: igLand 0.7s var(--spring) both; }
+.ig-pile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-pile .ig-ok { position: absolute; top: 0; left: 50%; margin-left: 26px; z-index: 9; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--emerald)); color: rgb(var(--dark)); border: 3px solid var(--white); animation: igPop 0.5s var(--spring) 0.55s both; }
+.ig-big { font: 700 44px/1 var(--display); color: rgb(var(--dark)); font-variant-numeric: tabular-nums; }
+.ig-end h3 { margin: 0; font: 700 17px/1.4 var(--display); }
+.ig-end p { margin: 0; font-size: 13px; line-height: 1.7; color: rgb(var(--muted-text)); max-width: 520px; }
+
+/* ---------- the big editor ---------- */
+.ig-ov { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 14px; background: rgb(var(--dark) / 0.5); backdrop-filter: blur(5px); opacity: 0; transition: opacity 0.25s var(--ease); }
+.ig-ov.on { opacity: 1; }
+.ig-sheet { display: flex; flex-direction: column; width: min(1080px, 100%); max-height: calc(100dvh - 28px); overflow: hidden; border-radius: 28px; background: var(--white); color: rgb(var(--dark)); box-shadow: 0 40px 90px -30px rgb(var(--dark) / 0.6); transform: translateY(18px) scale(0.9); opacity: 0.4; transition: transform 0.45s var(--ease), opacity 0.3s var(--ease); }
+.ig-ov.on .ig-sheet { transform: none; opacity: 1; }
+.ig-shead { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
+.ig-shead > div { flex: 1; min-width: 0; }
+.ig-shead h2 { margin: 6px 0 0; font: 700 20px/1.35 var(--display); overflow-wrap: anywhere; }
+.ig-sbody { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 24px; padding: 22px; }
+.ig-sfoot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 22px; border-top: 1px solid var(--line); background: color-mix(in srgb, rgb(var(--neutral)) 60%, var(--white)); }
+.ig-gal { display: grid; gap: 12px; align-content: start; }
+.ig-main { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 22px; background: rgb(var(--neutral)); border: 1px solid var(--line); }
+.ig-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: igSaved 0.35s var(--ease) both; }
+.ig-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.ig-th { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); background: rgb(var(--neutral)); transition: transform 0.3s var(--ease), box-shadow 0.25s, border-color 0.25s; }
+.ig-th > button.pick { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; cursor: pointer; }
+.ig-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-th.first { border-color: rgb(var(--purple-text)); box-shadow: 0 0 0 2px rgb(var(--lavender) / 0.5); }
+.ig-th:hover { transform: translateY(-2px); }
+.ig-th .pp-main { top: 6px; inset-inline-start: 6px; font-size: 10px; padding: 4px 7px; }
+.ig-th .pp-imx { top: 5px; inset-inline-end: 5px; width: 24px; height: 24px; }
+.ig-mv { position: absolute; bottom: 5px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgb(var(--dark) / 0.62); color: var(--white); backdrop-filter: blur(6px); opacity: 0; transform: scale(0.85); transition: opacity 0.2s, transform 0.3s var(--ease); }
+.ig-mv.prev { inset-inline-start: 5px; }
+.ig-mv.next { inset-inline-end: 5px; }
+/* each arrow points the way its picture moves: toward the start or the end of the row */
+.ig-mv.prev svg { transform: scaleX(-1); }
+[dir="rtl"] .ig-mv.prev svg { transform: none; }
+[dir="rtl"] .ig-mv.next svg { transform: scaleX(-1); }
+.ig-th:hover .ig-mv, .ig-th:focus-within .ig-mv, .ig-th:hover .pp-imx, .ig-th:focus-within .pp-imx { opacity: 1; transform: none; }
+@media (hover: none) { .ig-mv { opacity: 1; transform: none; } }
+.ig-th.unused img { filter: grayscale(1) opacity(0.55); }
+.ig-th .ig-add { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 2px; background: rgb(var(--card) / 0.35); color: rgb(var(--dark)); font: 600 11px var(--display); cursor: pointer; }
+.ig-th .ig-add i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--white); font-style: normal; font-size: 16px; box-shadow: 0 4px 10px -4px rgb(var(--dark) / 0.5); transition: transform 0.3s var(--spring); }
+.ig-th .ig-add:hover i { transform: scale(1.15); }
+.ig-sub { font: 600 12px var(--display); color: rgb(var(--muted-text)); margin: 4px 0 -4px; }
+.ig-fields > .pp-f:first-child { margin-top: 0; }
+.ig-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; animation: igSaved 0.3s var(--ease) both; }
+.ig-ask span { font-size: 13px; font-weight: 600; }
+
+/* the empty picture (an address that no longer shows) */
+.ig-none { position: absolute; inset: 0; display: grid; place-items: center; color: rgb(var(--control)); }
+
+@media (max-width: 760px) {
+  .ig-steps { grid-template-columns: minmax(0, 1fr); }
+  .ig-sbody { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .ig-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ig-art .dash, .ig-art .bob, .ig-art .bob2, .ig-bar > span { animation: none; }
+  .ig-steps li, .ig-draft, .ig-rwrap, .ig-rwrap.done, .ig-rwrap.fail .ig-rcard, .ig-edited, .ig-done-tick span, .ig-pile > span, .ig-pile .ig-ok, .ig-saved, .ig-main img, .ig-ask, .ig-post.on .ig-tick svg { animation: none; }
+  .ig-rwrap.done { opacity: 0; }
+  .ig-post, .ig-pic img, .ig-rcard, .ig-th, .ig-x, .ig-mv, .ig-edit-hint, .ig-sheet, .ig-ov, .ig-bar > span { transition: none; }
+  .ig-post:hover:not(.off), .ig-rcard:hover, .ig-th:hover, .ig-post:hover:not(.off) .ig-pic img { transform: none; }
+  .ig-sheet { transform: none; }
+}

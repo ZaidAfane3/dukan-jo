@@ -1,7 +1,7 @@
 import { db } from "./db";
 import type { Audience } from "./announce";
 
-/* Who something Dukkan's team sends to merchants is for, and when, as Diwan's forms send it: the same rules as
+/* Who something Bastah's team sends to merchants is for, and when, as Diwan's forms send it: the same rules as
    announcements (server/announce.ts cleanAnnouncement), shared by pop-ups and pages. The SQL side (AUDIENCE_HAS) is in announce.ts. */
 
 /** A time from a form: null when empty, undefined when it is not a sensible date */
@@ -13,7 +13,7 @@ export function cleanWhen(v: unknown): Date | null | undefined {
 }
 
 /** Who it is for, as Diwan's pickers send it: every store, the stores that sign up while it is out ("new stores": made at
-    or after its start), or chosen stores (checked to exist). Null when it is none of these: Dukkan has no plans, so
+    or after its start), or chosen stores (checked to exist). Null when it is none of these: Bastah has no plans, so
     "stores on chosen plans" is not an option. Shared by announcements, pop-ups and pages. */
 export async function cleanAudience(v: unknown): Promise<Audience | null> {
   const aud = v && typeof v === "object" ? (v as Record<string, unknown>) : null;

@@ -10,8 +10,8 @@ import { THEME_CATALOG } from "./themeCatalog";
 
 /* Small pieces the shop pages share (Overview, Shops, a shop, Payments). */
 
-/* server/shops.ts STATUS_SQL: Dukkan has no plans and no free trial, so a store is open, ready (its setup left it
-   closed and its merchant has not opened it yet, owner 15 Dec 2026), paused by its merchant, or suspended by Dukkan */
+/* server/shops.ts STATUS_SQL: Bastah has no plans and no free trial, so a store is open, ready (its setup left it
+   closed and its merchant has not opened it yet, owner 15 Dec 2026), paused by its merchant, or suspended by Bastah */
 export type ShopStatus = "open" | "ready" | "paused" | "suspended";
 
 /* short: the word a narrow list column shows (the full one stays in its tooltip) */
@@ -23,17 +23,17 @@ const STATUS: Record<ShopStatus, { en: string; ar: string; short: { en: string; 
 };
 
 /* each state's colours (a soft tint, a stronger edge and text) and its mark: an open shop's awning with a tick, a
-   wrench for a store its merchant paused for maintenance, a lock for a store Dukkan suspended */
+   wrench for a store its merchant paused for maintenance, a lock for a store Bastah suspended */
 export const STATUS_LOOK: Record<ShopStatus, { pill: string; band: string; icon: string }> = {
   open: {
-    pill: "bg-emerald-500/10 text-emerald-800 ring-emerald-500/25",
-    band: "bg-emerald-500/[0.08] ring-emerald-500/25 text-emerald-900",
-    icon: "bg-emerald-500 text-white",
+    pill: "bg-success-tint text-success ring-success/25",
+    band: "bg-success-tint ring-success/25 text-success",
+    icon: "bg-success-fill text-fg",
   },
   ready: {
-    pill: "bg-sky-500/10 text-sky-800 ring-sky-500/25",
-    band: "bg-sky-500/[0.08] ring-sky-500/25 text-sky-950",
-    icon: "bg-sky-600 text-white",
+    pill: "bg-dk-info-tint text-dk-info ring-dk-info/25",
+    band: "bg-dk-info-tint/60 ring-dk-info/25 text-dk-info",
+    icon: "bg-dk-info text-white",
   },
   paused: {
     pill: "bg-amber-500/10 text-amber-800 ring-amber-500/30",
@@ -102,7 +102,7 @@ export const statusText = (t: (en: string, ar: string) => string, status: string
 
 /* The ways staff can mark a payment received (app/api/diwan/shops/[id]/payments accepts only these) */
 export const MARK_METHODS = ["bank", "cliq", "cash", "card"] as const;
-/* Every way a store pays Dukkan, for the Payments page (the theme checkout takes card and CliQ, both among these) */
+/* Every way a store pays Bastah, for the Payments page (the theme checkout takes card and CliQ, both among these) */
 export const METHODS = MARK_METHODS;
 /* A theme bought before the checkout recorded the way to pay has no method, so it reads "Not recorded" */
 export const methodText = (t: (en: string, ar: string) => string, m: string | null) =>
@@ -110,7 +110,7 @@ export const methodText = (t: (en: string, ar: string) => string, m: string | nu
     ? t("Not recorded", "غير مسجّلة")
     : ({ bank: t("Bank transfer", "حوالة بنكية"), cliq: t("CliQ", "كليك"), cash: t("Cash", "نقدًا"), card: t("Card", "بطاقة"), paypal: t("PayPal", "باي بال") })[m] ?? m;
 
-/* Each way to pay shown by its logo, the same everywhere in Diwan: a store's payments to Dukkan (bank, cliq, cash, card, paypal)
+/* Each way to pay shown by its logo, the same everywhere in Diwan: a store's payments to Bastah (bank, cliq, cash, card, paypal)
    and the checkouts' methods in Platform settings (cod, cliq, card, paypal). Cash and bank transfer have no brand, so
    they get a drawn note and a drawn bank. */
 const PAY_LOGO: Record<string, { src: string; h: string } | "cash" | "bank"> = {
@@ -132,11 +132,12 @@ export function PayLogo({ method, className = "h-7 w-11", dim = false }: { metho
         // eslint-disable-next-line @next/next/no-img-element
         <img src={l.src} alt="" className={`${l.h} w-auto max-w-[80%] object-contain`} />
       ) : l === "cash" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-emerald-700" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-success" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
         </svg>
       ) : l === "bank" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-sky-800" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className="h-[62%] w-auto" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 9.5 12 4l9 5.5Z" fill="var(--icon-tint)" stroke="none" />
           <path d="M3 9.5 12 4l9 5.5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18" />
         </svg>
       ) : (
@@ -184,7 +185,7 @@ export function Select({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={`h-10 rounded-xl border border-fg/15 bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 ${className}`}
+      className={`h-10 rounded-xl border border-control bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 ${className}`}
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -207,7 +208,7 @@ export function ShopLink({ id, children, className = "font-semibold text-primary
   );
 }
 
-/** The store number (server/storeNumber.ts, owner 14 Dec 2026): the store's own 5 digits, on the merchant's Dukkan Card
+/** The store number (server/storeNumber.ts, owner 14 Dec 2026): the store's own 5 digits, on the merchant's Bastah Card
     and in his bank or CliQ transfer note, so staff match a payment to its store by it (and can search for it). Labelled,
     left to right; nothing for a store that has none. It is not the store's id (its page's address). */
 export function StoreNo({ n, className = "text-xs text-muted" }: { n: number | string | null | undefined; className?: string }) {
@@ -315,7 +316,7 @@ export function ShopAndOwner({ id, shop, owner, number, className = "", truncate
   );
 }
 
-/** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up html:1312): Dukkan's built-in
+/** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up html:1312): Bastah's built-in
     themes by their own names, a theme made in Diwan by its theme-store name, else its code name */
 export function themeNameOf(t: (en: string, ar: string) => string, id: string | null | undefined, catalogName?: { en?: string; ar?: string } | null): string {
   if (!id) return "—";

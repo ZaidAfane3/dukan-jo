@@ -8,7 +8,7 @@ import { asDataUrl, loadQrPrefs, QR_COLORS, saveFile, saveQrPrefs, storeQrCode, 
 
 /* The store's QR code card on the Store link page (mock-up work-in-progress-dashboard-diwan.html:1295, 1572-1576 and the
    download pill 1681-1731, 1854-1901): the code as it prints (with «امسح للتسوق», the store's name and its address), his
-   logo in the middle or not, black or orange, and Download, which opens PNG / SVG, fills a bar while the file is made,
+   logo in the middle or not, black or purple, and Download, which opens PNG / SVG, fills a bar while the file is made,
    and ends on a tick. The choices are kept with the store (storeQr.ts STORE_QR_KEY). Diwan can switch the whole card off
    (platform setting store_qr): StoreLink.tsx then leaves it out. */
 
@@ -19,7 +19,7 @@ const words = {
     logo: "Your store logo in the middle",
     logoHint: "Taken from your logo in Store setup.",
     color: "Colour",
-    colors: { ink: "Black", brand: "Orange" } as Record<QrColor, string>,
+    colors: { ink: "Black", brand: "Purple" } as Record<QrColor, string>,
     download: "Download",
     format: "File format",
     loading: "Downloading",
@@ -35,7 +35,7 @@ const words = {
     logo: "شعار متجرك في الوسط",
     logoHint: "يُؤخذ من شعارك في «تجهيز المتجر».",
     color: "اللون",
-    colors: { ink: "أسود", brand: "برتقالي" } as Record<QrColor, string>,
+    colors: { ink: "أسود", brand: "بنفسجي" } as Record<QrColor, string>,
     download: "تحميل",
     format: "صيغة الملف",
     loading: "جارٍ التحميل",
@@ -50,10 +50,10 @@ const words = {
 type Dl = "closed" | "open" | "load" | "done";
 type Fmt = "PNG" | "SVG";
 
-/* the two-tone download icon (Keyline, owner's icon rule): the arrow and tray in espresso, the tray filled pale orange */
+/* the two-tone download icon (Keyline, owner's icon rule): the arrow and tray in Dark, the tray filled Lavender tint */
 const downloadIcon = (
-  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#1b120c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M4 18H20V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19Z" fill="#fbd9bf" />
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 18H20V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19Z" fill="var(--icon-tint)" />
     <path d="M12 3V14M8 10L12 14L16 10M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18" />
   </svg>
 );
@@ -182,11 +182,11 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
   );
 
   return (
-    <section className={`rounded-[18px] border border-[#ebe4da] bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_.08s_both] ${className}`}>
+    <section className={`rounded-[18px] border border-dk-line bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_.08s_both] ${className}`}>
       <h2 className="mb-3 text-base font-semibold">{w.title}</h2>
       <div className="grid grid-cols-1 items-start justify-items-center gap-[18px] min-[1100px]:grid-cols-[auto_minmax(0,1fr)] min-[1100px]:justify-items-stretch">
         {/* the code as it prints: always on white, whatever is around it */}
-        <div className="flex w-[190px] flex-col items-center gap-0.5 rounded-[18px] border border-[#ebe4da] bg-white px-3.5 pb-3 pt-3.5 text-center text-[#1b120c] shadow-[0_10px_30px_-18px_rgba(0,0,0,.35)]">
+        <div className="flex w-[190px] flex-col items-center gap-0.5 rounded-[18px] border border-dk-line bg-white px-3.5 pb-3 pt-3.5 text-center text-dk-ink shadow-[0_10px_30px_-18px_rgba(0,0,0,.35)]">
           {/* the tour's code is blurred: its link is made up, so it isn't offered to scan (owner, 14 Dec); the switches and
               Download stay on show, greyed */}
           {code && (
@@ -197,8 +197,8 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
             </svg>
           )}
           <b className="text-[15px] font-bold leading-snug">{w.scan}</b>
-          <span className="text-[13px] font-semibold leading-snug text-[#3a3a36]">{name || w.storeName}</span>
-          <small dir="ltr" className="text-[11px] text-[#77776f]">{STORE_PREFIX}{slug}</small>
+          <span className="text-[13px] font-semibold leading-snug text-dk-ink-2">{name || w.storeName}</span>
+          <small dir="ltr" className="text-[11px] text-dk-muted">{STORE_PREFIX}{slug}</small>
         </div>
 
         <div className="grid w-full min-w-0 gap-3">
@@ -217,7 +217,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
               disabled={tour}
               title={tour ? demoOffText(lang) : undefined}
               onClick={() => change({ ...prefs, logo: !prefs.logo })}
-              className={`relative inline-block h-[22px] w-[38px] flex-none rounded-full transition-colors duration-300 disabled:opacity-50 ${prefs.logo ? "bg-[#1f7a4d]" : "bg-[#ebe4da]"}`}
+              className={`relative inline-block h-[22px] w-[38px] flex-none rounded-full transition-colors duration-300 disabled:opacity-50 ${prefs.logo ? "bg-ink" : "bg-dk-line"}`}
             >
               <span className={`absolute start-[3px] top-[3px] h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)] ${prefs.logo ? "translate-x-4 rtl:-translate-x-4" : ""}`} />
             </button>
@@ -226,7 +226,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
           <div>
             <span id="qr-color" className="mb-1.5 block text-[12.5px] text-muted">{w.color}</span>
             {/* PARITY: use <GlidingPill> (the shared segmented control) */}
-            <div role="radiogroup" aria-labelledby="qr-color" className="inline-flex flex-wrap gap-0.5 rounded-full bg-[#f6f2ec] p-[3px]">
+            <div role="radiogroup" aria-labelledby="qr-color" className="inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
               {(["ink", "brand"] as const).map((k) => (
                 <button
                   key={k}
@@ -235,7 +235,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
                   aria-checked={prefs.color === k}
                   disabled={tour}
                   onClick={() => change({ ...prefs, color: k })}
-                  className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${prefs.color === k ? "bg-white text-[#1b120c] shadow-[0_1px_2px_rgba(27,18,12,.1)]" : "text-muted"}`}
+                  className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${prefs.color === k ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : "text-muted"}`}
                 >
                   {w.colors[k]}
                 </button>
@@ -250,7 +250,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
               onKeyDown={onKey}
               onBlur={(e) => dl === "open" && !box.current?.contains(e.relatedTarget as Node) && setDl("closed")}
               style={{ width: width ?? undefined }}
-              className={`relative inline-block h-[38px] overflow-hidden rounded-[19px] border align-middle transition-[width,background-color,border-color,box-shadow] duration-[450ms] ease-[cubic-bezier(.34,1.56,.64,1)] ${dl === "done" ? "border-brand bg-brand text-white" : dl === "load" ? "border-[#f1c9a8] bg-white text-[#1b120c]" : dl === "open" ? "border-[#d9cdbd] bg-white text-[#1b120c] shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)]" : "border-[#ebe4da] bg-white text-[#1b120c] hover:border-[#d9cdbd]"}`}
+              className={`relative inline-block h-[38px] overflow-hidden rounded-[19px] border align-middle transition-[width,background-color,border-color,box-shadow] duration-[450ms] ease-[cubic-bezier(.34,1.56,.64,1)] ${dl === "done" ? "border-brand bg-brand text-onink" : dl === "load" ? "border-lavender-tint bg-white text-dk-ink" : dl === "open" ? "border-divider bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)]" : "border-dk-line bg-white text-dk-ink hover:border-divider"}`}
             >
               <button
                 ref={mainBtn}
@@ -261,7 +261,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
                 disabled={tour || !code}
                 title={tour ? demoOffText(lang) : undefined}
                 onClick={() => dl === "closed" && setDl("open")}
-                className={`${dl === "closed" ? "relative" : "absolute start-0 top-0"} flex h-9 w-max items-center gap-2 whitespace-nowrap rounded-full px-4 text-[13px] font-semibold transition-[opacity,transform] duration-200 focus-visible:shadow-[inset_0_0_0_2px_rgb(var(--brand))] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${shown(dl === "closed")}`}
+                className={`${dl === "closed" ? "relative" : "absolute start-0 top-0"} flex h-9 w-max items-center gap-2 whitespace-nowrap rounded-full px-4 text-[13px] font-semibold transition-[opacity,transform] duration-200 focus-visible:shadow-[inset_0_0_0_2px_rgb(var(--primary))] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${shown(dl === "closed")}`}
               >
                 {downloadIcon}
                 {w.download}
@@ -269,7 +269,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
               <div ref={menu} id="qr-dl-menu" role="menu" aria-label={w.format} className={`${layer} w-max gap-0.5 p-[3px] ${shown(dl === "open")}`}>
                 {(["PNG", "SVG"] as const).map((f, i) => (
                   <span key={f} className="contents">
-                    {i === 1 && <i aria-hidden="true" className="mx-0.5 h-4 w-px bg-[#ebe4da]" />}
+                    {i === 1 && <i aria-hidden="true" className="mx-0.5 h-4 w-px bg-dk-line" />}
                     <button
                       ref={(el) => {
                         items.current[i] = el;
@@ -285,18 +285,18 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
                   </span>
                 ))}
               </div>
-              {/* the bar: drifting stripes under the words, and the orange fill (with white words) growing over them */}
+              {/* the bar: drifting stripes under the words, and the Lavender fill (with Dark words) growing over them */}
               <span aria-hidden="true" className={`${layer} h-9 w-full overflow-hidden rounded-full ${shown(dl === "load")} ${dl === "load" ? "dlp-on" : ""}`}>
-                <span className="dlp-stripes absolute inset-y-0 -inset-x-4 bg-[repeating-linear-gradient(-45deg,transparent_0_6px,rgba(27,18,12,.07)_6px_8px)]" />
-                <span className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] font-semibold text-[#1b120c]">{loadLabel}</span>
+                <span className="dlp-stripes absolute inset-y-0 -inset-x-4 bg-[repeating-linear-gradient(-45deg,transparent_0_6px,rgb(var(--dark)/.07)_6px_8px)]" />
+                <span className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] font-semibold text-dk-ink">{loadLabel}</span>
                 <span className="absolute inset-0 bg-brand" style={{ clipPath: lang === "ar" ? `inset(0 0 0 ${100 - pct}%)` : `inset(0 ${100 - pct}% 0 0)` }}>
                   <span className="absolute inset-y-0 w-10 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,.3))] rtl:bg-[linear-gradient(270deg,transparent,rgba(255,255,255,.3))]" style={{ insetInlineStart: `calc(${pct}% - 40px)` }} />
-                  <span className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] font-semibold text-white">{loadLabel}</span>
+                  <span className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] font-semibold text-onink">{loadLabel}</span>
                 </span>
               </span>
               <span aria-live="polite" className={`${layer} w-9 justify-center ${shown(dl === "done")}`}>
                 {dl === "done" && (
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="dlp-chk text-white">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="dlp-chk text-onink">
                     <path d="M4.5 12.5l5 5L19.5 7" pathLength="1" />
                   </svg>
                 )}

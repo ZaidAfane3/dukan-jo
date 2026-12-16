@@ -1,4 +1,4 @@
-/* What anyone may see of a store at its address (Dukkan's address followed by its link name, served by app/[slug]).
+/* What anyone may see of a store at its address (Bastah's address followed by its link name, served by app/[slug]).
    server/publicStore.ts reads it from the merchant's saved data and sends only these parts; the storefront in the
    visitor's browser shows them (components/storefront/visitorStore.ts) and never reads or writes the visitor's own
    storage for them. Plain types only, so the server and the browser share them. */
@@ -19,10 +19,10 @@ export type PublicSetup = {
   logo: string;
   pickup: boolean;
   /* only how the store delivers and, with its own courier, its fee per order and the cities it delivers to (left out: all);
-     with Dukkan Ship, the faster speeds it offers (left out: standard only) and the ones its free delivery covers (left
+     with Bastah Ship, the faster speeds it offers (left out: standard only) and the ones its free delivery covers (left
      out: Diwan's default, safeOrder freeKeys); with its own courier, its own delivery options (safeOrder ownSpeeds) */
   shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[] } | null;
-  /* the ways to pay the merchant chose (left out: an older store, every way Dukkan has on) */
+  /* the ways to pay the merchant chose (left out: an older store, every way Bastah has on) */
   pays?: ("cliq" | "cash" | "card")[];
 };
 
@@ -32,7 +32,7 @@ export type PublicStoreOpen = {
   setup: PublicSetup;
   /* the store's own saved design, checked; null when it never saved one (then `template` is used) */
   design: unknown;
-  /* Dukkan's starter design, only sent when the store has no design of its own; null for the original one in the code */
+  /* Bastah's starter design, only sent when the store has no design of its own; null for the original one in the code */
   template: unknown;
   /* the products customers can see (not in the bin, not hidden), with only the parts the storefront shows */
   products: Record<string, unknown>[];
@@ -41,9 +41,12 @@ export type PublicStoreOpen = {
   freeDelivery: { on: boolean; min: number };
   /* the store's automatic discounts running now (the Discounts page), as the cart applies them; codes are never sent */
   discounts?: unknown[];
+  /* the store is in Arabic only (its English is off: components/storeEnglish.ts): no language button, every visitor in
+     Arabic. Left out (an older answer): both languages. */
+  arabicOnly?: boolean;
 };
 
-/** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Dukkan suspended */
+/** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */
 export type PublicStore =
   | PublicStoreOpen
   | { status: "paused"; name: string; logo: string; color: string; message: { en: string; ar: string } }
@@ -55,5 +58,5 @@ export type PublicStore =
     whether it is delivered to an address (safeOrder productShips). */
 export const PUBLIC_PRODUCT_FIELDS = [
   "id", "name", "category", "categories", "price", "sale", "featured", "quantity", "unlimited", "kind", "shipping", "sizes", "sizeChart",
-  "images", "notes", "badge", "description", "brand", "focus",
+  "colours", "colourPics", "images", "notes", "badge", "description", "brand", "focus",
 ] as const;

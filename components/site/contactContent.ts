@@ -8,8 +8,8 @@ import { bi } from "./words";
 export const CONTACT_META = {
   title: bi("Contact", "تواصل معنا"),
   description: bi(
-    "Contact the Dukkan team in Amman. Email hello@dukkan.store at any time, or try the platform now and continue without an account to look around.",
-    "تواصل مع فريق دكان في عمّان. راسلنا على hello@dukkan.store في أي وقت، أو جرّب المنصة الآن واختر المتابعة بدون حساب لتتعرف عليها.",
+    "Contact the Bastah team in Amman. Email hello@bastah.store at any time, or try the platform now and continue without an account to look around.",
+    "تواصل مع فريق بسطة في عمّان. راسلنا على hello@bastah.store في أي وقت، أو جرّب المنصة الآن واختر المتابعة بدون حساب لتتعرف عليها.",
   ),
 };
 
@@ -17,7 +17,7 @@ export const CONTACT_WORDS = {
   eyebrow: CONTACT_META.title,
   headline: { before: bi("We are", "نحن"), highlight: bi("close", "قريبون"), after: bi("to you.", "منك.") },
   lead: bi("A real team in Amman. Write to us at any time.", "فريق حقيقي في عمّان. راسلنا في أي وقت."),
-  email: "hello@dukkan.store",
+  email: "hello@bastah.store",
   place: bi("Amman, Jordan", "عمّان، الأردن"),
   phone: bi("Phone number", "رقم الهاتف"),
   phonePending: bi("To confirm", "بانتظار التأكيد"),
@@ -28,6 +28,6 @@ export const CONTACT_WORDS = {
     message: bi("Your message", "رسالتك"),
     send: bi("Send", "أرسل"),
     note: bi("This is a website preview: this form does not send anything.", "هذه معاينة للموقع: لا يُرسل هذا النموذج أي شيء."),
-    done: bi("Thank you. On the final site your message will reach the Dukkan team.", "شكرًا. في الموقع النهائي ستصل رسالتك إلى فريق دكان."),
+    done: bi("Thank you. On the final site your message will reach the Bastah team.", "شكرًا. في الموقع النهائي ستصل رسالتك إلى فريق بسطة."),
   },
 };

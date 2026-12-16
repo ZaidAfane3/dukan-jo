@@ -15,9 +15,9 @@ import { dukkanCampaignFoot } from "./emailWords";
 import { readSetting } from "./settings";
 import { STORE_ORDERS_SQL } from "./shops";
 
-/* Dukkan's own campaigns to merchants (Diwan > Marketing > Campaigns to merchants; tables merchant_campaigns,
+/* Bastah's own campaigns to merchants (Diwan > Marketing > Campaigns to merchants; tables merchant_campaigns,
    merchant_campaign_recipients and accounts.marketing_off_at in server/schema.ts; the rules of the texts and the
-   audience in components/merchantCampaignRules.ts). Dukkan's team writes an Arabic and an English version, picks who it
+   audience in components/merchantCampaignRules.ts). Bastah's team writes an Arabic and an English version, picks who it
    is for with filters (counted live, never listed), sends a test to themselves, and starts it.
 
    Starting one (startMerchantCampaign) fixes its recipients in one transaction, under one lock for the whole team: it
@@ -35,16 +35,16 @@ import { STORE_ORDERS_SQL } from "./shops";
      request, and emptied once its outcome is known.
    On every start of the server the worker picks up the campaigns still sending (instrumentation.ts).
 
-   Every email: Dukkan's look (server/email.ts), in ONE language only (owner rule 2026-11-24): the merchant's
+   Every email: Bastah's look (server/email.ts), in ONE language only (owner rule 2026-11-24): the merchant's
    (accounts.lang), Arabic while he never chose. Under it a line with a signed link to the page that pauses or stops
-   Dukkan's marketing emails (/unsubscribe/dukkan; also the List-Unsubscribe header, a link only: no one-click POST). The
+   Bastah's marketing emails (/unsubscribe/bastah, formerly /unsubscribe/dukkan; also the List-Unsubscribe header, a link only: no one-click POST). The
    link signs the account and the email's language, so the page opens in that language. Owner decisions 2026-11-24: it
    is never one click. The page asks the merchant to type his account's email; only when it is the address of the
    account the link was made for can he pause them for MARKETING_PAUSE_DAYS (accounts.marketing_paused_until; they come
    again after it by themselves) or stop them (accounts.marketing_off_at), with an optional reason
    (merchant_marketing_reasons; Diwan sees counts per reason only). Opening the link changes nothing. The page's message
-   is Dukkan's team's to change in Diwan (platform_settings 'dukkan_unsub_page'). Merchants who stopped or paused them,
-   and stores Dukkan suspended, are left out when it starts and skipped if that happens while it is sending. Staff can
+   is Bastah's team's to change in Diwan (platform_settings 'dukkan_unsub_page'). Merchants who stopped or paused them,
+   and stores Bastah suspended, are left out when it starts and skipped if that happens while it is sending. Staff can
    stop one that is sending. Staff see counts only, never who got it. */
 
 /* the most drafts kept */
@@ -72,8 +72,9 @@ type Lang = "ar" | "en";
 const unsubSig = (accountId: string, lang: Lang) => blind(`dukkan-marketing-unsub:${accountId}:${lang}`).slice(0, 32);
 const TOKEN = /^(\d{1,18})-(ar|en)-([0-9a-f]{32})$/;
 const tokenOf = (accountId: string, lang: Lang) => `${accountId}-${lang}-${unsubSig(accountId, lang)}`;
-/** The page an email's "Stop these emails" opens (app/unsubscribe/dukkan) */
-const unsubPage = (token: string) => `https://${SITE_HOST}/unsubscribe/dukkan?t=${token}`;
+/** The page an email's "Stop these emails" opens (app/unsubscribe/bastah; app/unsubscribe/dukkan, the old address in emails
+    sent before the Bastah name, sends on to it) */
+const unsubPage = (token: string) => `https://${SITE_HOST}/unsubscribe/bastah?t=${token}`;
 
 /** The account a link names and the language of the email it was in, when its signature is right; else null */
 function readToken(t: unknown): { id: string; lang: Lang } | null {
@@ -90,7 +91,7 @@ export const unsubLinkLang = (t: unknown): Lang | null => readToken(t)?.lang ?? 
 
 export type MarketingState = { state: "on" | "off" | "paused"; until: string | null };
 
-/** What the unsubscribe page shows: whether this merchant's Dukkan marketing emails are on, off, or paused until when
+/** What the unsubscribe page shows: whether this merchant's Bastah marketing emails are on, off, or paused until when
     (null: the link is not a real one, or the account is gone). Never anything that tells who he is. */
 export async function marketingUnsubInfo(t: unknown): Promise<MarketingState | null> {
   const r = readToken(t);
@@ -105,7 +106,7 @@ export async function marketingUnsubInfo(t: unknown): Promise<MarketingState | n
   return rows[0].until ? { state: "paused", until: new Date(rows[0].until).toISOString() } : { state: "on", until: null };
 }
 
-/** The message at the top of the unsubscribe page, as Dukkan's team set it in Diwan (the default for a language left
+/** The message at the top of the unsubscribe page, as Bastah's team set it in Diwan (the default for a language left
     empty) */
 export async function readUnsubText(): Promise<UnsubText> {
   const { rows } = await (await db()).query(`SELECT value FROM platform_settings WHERE key = 'dukkan_unsub_page'`);
@@ -155,7 +156,7 @@ const UNSUB_TRIES = 10;
 
 export type UnsubAction = "pause" | "off" | "on";
 
-/** Pauses Dukkan's marketing emails for MARKETING_PAUSE_DAYS ("pause"), stops them ("off") or turns them on again
+/** Pauses Bastah's marketing emails for MARKETING_PAUSE_DAYS ("pause"), stops them ("off") or turns them on again
     ("on") for the merchant a link names, once the email typed is his account's address, with an optional reason (pause
     and off only; one of UNSUB_REASONS, anything else is kept as none). Answers "ok"; "none" (not a real link, or the
     account is gone); "mismatch" (another address: the answer never says which one is right); "slow-down" (too many tries
@@ -200,9 +201,9 @@ export async function marketingUnsubscribe(t: unknown, typed: unknown, action: U
 const openSig = (campaignId: string, accountId: string) => blind(`dukkan-campaign-open:${campaignId}:${accountId}`).slice(0, 32);
 const OPEN_TOKEN = /^(\d{1,18})-(\d{1,18})-([0-9a-f]{32})$/;
 const openPixel = (campaignId: string, accountId: string) =>
-  `https://${SITE_HOST}/api/public/dukkan-open?t=${campaignId}-${accountId}-${openSig(campaignId, accountId)}`;
+  `https://${SITE_HOST}/api/public/bastah-open?t=${campaignId}-${accountId}-${openSig(campaignId, accountId)}`;
 
-/** Counts one open of a campaign email from its picture's token (app/api/public/dukkan-open). Nothing happens when the
+/** Counts one open of a campaign email from its picture's token (app/api/public/bastah-open, and the old dukkan-open). Nothing happens when the
     token is not a real one, the setting is off, the campaign does not count opens, or it was counted already. */
 export async function recordMerchantOpen(t: unknown): Promise<void> {
   const m = typeof t === "string" ? OPEN_TOKEN.exec(t) : null;
@@ -222,7 +223,7 @@ export async function recordMerchantOpen(t: unknown): Promise<void> {
 /* ---------------- who gets it ---------------- */
 
 /* The merchants an audience reaches, as SQL from accounts `a` (with their shop `s`): never those who stopped or paused
-   Dukkan's marketing emails, nor stores Dukkan suspended. Every value comes from the fixed choices of cleanMerchantAudience,
+   Bastah's marketing emails, nor stores Bastah suspended. Every value comes from the fixed choices of cleanMerchantAudience,
    so nothing typed reaches the SQL. */
 function audienceFrom(a: MerchantAudience): string {
   const w = [`a.marketing_off_at IS NULL`, `NOT COALESCE(a.marketing_paused_until > now(), false)`, `COALESCE(s.status, 'active') <> 'suspended'`];
@@ -239,7 +240,7 @@ function audienceFrom(a: MerchantAudience): string {
   return `FROM accounts a LEFT JOIN shops s ON s.account_id = a.id ${orders ? `LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true` : ""} WHERE ${w.join(" AND ")}`;
 }
 
-/** How many merchants an audience reaches now, and how many stopped or paused Dukkan's marketing emails (never
+/** How many merchants an audience reaches now, and how many stopped or paused Bastah's marketing emails (never
     reached) */
 export async function countMerchants(audience: unknown): Promise<{ count: number; off: number; paused: number }> {
   const a = cleanMerchantAudience(audience);
@@ -370,7 +371,7 @@ export async function saveMerchantDraft(staffId: string, id: string | null, body
   const problems = merchantCampaignProblems(c, false);
   if (problems.length) return { status: 400, body: { result: "invalid", problems } };
   const pool = await db();
-  /* Dukkan's own words, not private: kept as plain text (plainParams), like announcements */
+  /* Bastah's own words, not private: kept as plain text (plainParams), like announcements */
   const values = plainParams([c.subjectEn, c.subjectAr, c.headingEn, c.headingAr, c.bodyEn, c.bodyAr, c.buttonLabelEn, c.buttonLabelAr, c.buttonUrl, JSON.stringify(audience)]);
   if (id !== null) {
     if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
@@ -540,11 +541,10 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
 /* ---------------- the worker ---------------- */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/* the wait before the next request to Resend: at least PACE_MS after this one, then a turn on the clock shared with the
-   stores' campaigns and «ذكّر الكل» (server/resendPace.ts), so the three together stay under Resend's limit */
+/* the wait before the next request to Resend; every request also waits for its own turn on the clock shared with the
+   stores' campaigns and «ذكّر الكل» (server/resendPace.ts, in sendUnderKey), so the three together stay under Resend's limit */
 async function paceNext(): Promise<void> {
   await sleep(PACE_MS - RESEND_PACE_MS);
-  await resendTurn();
 }
 /* one worker per server process, kept across Next's reloads of this file in development */
 const g = globalThis as typeof globalThis & { dukkanMerchantCampaigns?: { running: boolean; again: boolean; retry: ReturnType<typeof setTimeout> | null } };
@@ -717,7 +717,7 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
     c.release();
   }
   if (!rows.length) return (await finishIfDone(pool, id), "idle");
-  /* anyone who stopped or paused Dukkan's marketing emails since it started, or whose store was suspended, is skipped */
+  /* anyone who stopped or paused Bastah's marketing emails since it started, or whose store was suspended, is skipped */
   const skip = rows.filter((r) => r.off || !r.email || !r.email.includes("@")).map((r) => r.account_id);
   await settle(pool, id, skip, "skipped");
   return deliver(pool, s, key, rows.filter((r) => !skip.includes(r.account_id)), false);
@@ -728,12 +728,16 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
 const unclear = (status: number) => status === 0 || status >= 500;
 
 /** Sends one request under its key, and again under the same key (which Resend answers without sending twice) while the
-    answer is unclear, a few times. `maybe`: whether any try under this key, this time or before, may have gone out. */
+    answer is unclear, a few times; every try on its turn of the shared clock (resendTurn), as the stores' campaigns do,
+    the first batch after the worker wakes and each try again included. `maybe`: whether any try under this key, this
+    time or before, may have gone out. */
 async function sendUnderKey(emails: Email[], key: string, maybe: boolean): Promise<{ status: number; maybe: boolean }> {
+  await resendTurn();
   let status = await sendEmailBatch(emails, key);
   maybe ||= unclear(status);
   for (let i = 0; i < 2 && unclear(status); i++) {
     await sleep(5_000 * (i + 1));
+    await resendTurn();
     status = await sendEmailBatch(emails, key);
   }
   return { status, maybe };

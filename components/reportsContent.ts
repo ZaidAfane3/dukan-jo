@@ -13,6 +13,10 @@ const visits = (n: number, ar: boolean) =>
 const lastMonths = (n: number, ar: boolean) =>
   ar ? (n === 1 ? "خلال آخر شهر" : n === 2 ? "خلال آخر شهرين" : n <= 10 ? `خلال آخر ${n} أشهر` : `خلال آخر ${n} شهرًا`) : `in the last ${n} month${n > 1 ? "s" : ""}`;
 
+/* month names for the custom range's text (the date picker's own, components/dash/DatePicker.tsx) */
+const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 function words(ar: boolean) {
   const t = (a: string, e: string) => (ar ? a : e);
   return {
@@ -23,6 +27,30 @@ function words(ar: boolean) {
     /* the page's period: the last 7 days, the last 30 days (chosen first), the last 365 days */
     periods: [t("7 أيام", "7 days"), t("30 يوماً", "30 days"), t("السنة", "Year")],
     periodLabel: t("الفترة", "Period"),
+    /* the fourth choice: a start and an end day he picks (the shared date picker's pair); once picked, the choice shows
+       the range itself (rangeText) */
+    custom: t("فترة مخصصة", "Custom range"),
+    customTitle: t("اختر الفترة", "Choose the range"),
+    customStart: t("بداية الفترة", "Start of the range"),
+    customEnd: t("نهاية الفترة", "End of the range"),
+    customHint: t("ليوم واحد، اختر اليوم نفسه مرتين.", "For one day, pick the same day twice."),
+    /* «1 – 15 ديسمبر 2026», «28 نوفمبر – 15 ديسمبر 2026», «28 ديسمبر 2025 – 3 يناير 2026»; English as the date picker
+       writes dates ("Dec 1 – 15, 2026"); Western digits in both */
+    rangeText: (from: Date, to: Date) => {
+      const M = ar ? AR_MONTHS : EN_MONTHS;
+      const [d1, m1, y1, d2, m2, y2] = [from.getDate(), from.getMonth(), from.getFullYear(), to.getDate(), to.getMonth(), to.getFullYear()];
+      const one = y1 === y2 && m1 === m2 && d1 === d2;
+      if (ar) {
+        if (one) return `${d1} ${M[m1]} ${y1}`;
+        if (y1 === y2 && m1 === m2) return `${d1} – ${d2} ${M[m1]} ${y1}`;
+        if (y1 === y2) return `${d1} ${M[m1]} – ${d2} ${M[m2]} ${y1}`;
+        return `${d1} ${M[m1]} ${y1} – ${d2} ${M[m2]} ${y2}`;
+      }
+      if (one) return `${M[m1]} ${d1}, ${y1}`;
+      if (y1 === y2 && m1 === m2) return `${M[m1]} ${d1} – ${d2}, ${y1}`;
+      if (y1 === y2) return `${M[m1]} ${d1} – ${M[m2]} ${d2}, ${y1}`;
+      return `${M[m1]} ${d1}, ${y1} – ${M[m2]} ${d2}, ${y2}`;
+    },
     manage: t("إدارة التقارير", "Manage reports"),
     create: t("إنشاء تقرير", "Create report"),
     /* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become one button, not open yet */
@@ -123,7 +151,7 @@ function words(ar: boolean) {
         period: t("الفترة", "Period"),
         created: t("تاريخ الإنشاء", "Created"),
         fallbackName: t("تقرير", "Report"),
-        brand: t("دكان", "Dukkan"),
+        brand: t("بسطة", "Bastah"),
         day: t("اليوم", "Day"),
         totalSales: t("إجمالي المبيعات", "Total sales"),
         discounts: t("الخصومات", "Discounts"),

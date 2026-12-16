@@ -1,14 +1,13 @@
 import { MAINTENANCE_MAX } from "@/components/maintenance";
 import { PUBLIC_PRODUCT_FIELDS, type PublicSetup, type PublicStore } from "@/components/publicStore";
-import { cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
+import { cleanColours, cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
 import { readSettings } from "./settings";
 import { publicDiscounts } from "./storeOrders";
 import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
-import { checkoutShipMode } from "@/components/safeOrder";
 import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDesign";
-import { defaultConfig, type PageRef } from "@/components/storefront/config";
+import { defaultConfig, type PageRef, type StorefrontConfig } from "@/components/storefront/config";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
 import { cliqOpenFor } from "./commission";
@@ -16,6 +15,8 @@ import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
 import { pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
+import { storeArabicOnly } from "@/components/storeEnglish";
+import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -25,7 +26,7 @@ import { themeInUse, themeOwner } from "./themeOwnership";
    never do.
 
    - no shop with that link: null (the page answers "not found")
-   - suspended by Dukkan: only "unavailable", nothing about the store
+   - suspended by Bastah: only "unavailable", nothing about the store
    - not published yet (its design was never saved): only its name, for a "not open yet" page
    - paused by the merchant: its name, logo, colour and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
@@ -65,7 +66,12 @@ function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
       const d = cleanLines(v, PRODUCT_MAX.description);
       if (d) out[k] = d;
     } else if (TEXT_MAX[k] !== undefined) out[k] = cleanLine(v, TEXT_MAX[k]);
-    else if (k === "sizes") {
+    else if (k === "colours") {
+      /* each colour's id, names, swatch, stock and (with a picture for each colour) its own pictures, cleaned as the
+         dashboard cleans them; none: left out */
+      const colours = cleanColours(p, safeStoredImage);
+      if (colours.length) out[k] = colours;
+    } else if (k === "sizes") {
       /* each size's name and stock only */
       if (Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 40).map((z) => ({ name: z.name, quantity: z.quantity }));
     } else if (k === "focus") {
@@ -77,8 +83,13 @@ function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
 
 type ShopRow = { account_id: string; name: string; slug: string; color: string; status: string; paused: boolean; published: boolean };
 
-/** The store at this link name, as its visitors may see it, or null when no shop has it */
-export async function publicStore(slug: string): Promise<PublicStore | null> {
+/** A shop's row and its saved data as one trip to the database read them (storeRows), before anything else is asked */
+export type StoreRows = { shop: ShopRow; data: Map<string, string> };
+
+/** The first and only read of a store's own data: the shop at this link name and, beside it, its saved keys (READ_KEYS).
+    null when no shop has the link. publicStore goes on from it; the store's page also draws its loading screen from it
+    (storeLoadingLook) while the rest is asked. */
+export async function storeRows(slug: string): Promise<StoreRows | null> {
   const name = String(slug ?? "").toLowerCase();
   if (!SLUG_RULE.test(name)) return null;
   const pool = await db();
@@ -93,9 +104,47 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
   const first = rows[0] as (ShopRow & { key: string | null; value: string | null }) | undefined;
   if (!first) return null;
   const shop: ShopRow = { account_id: first.account_id, name: first.name, slug: first.slug, color: first.color, status: first.status, paused: first.paused, published: first.published };
-  if (shop.status === "suspended") return { status: "unavailable" };
   const data = new Map<string, string>();
   for (const r of rows as { key: string | null; value: string | null }[]) if (r.key !== null && r.value !== null) data.set(r.key, r.value);
+  return { shop, data };
+}
+
+/* the platform settings the shaping below reads */
+const SHAPE_SETTINGS = ["product_colours", "discount_features", "store_english", "mega_menu", "store_legal_templates", "info_pages"] as const;
+type ShapeSettings = Awaited<ReturnType<typeof readSettings<(typeof SHAPE_SETTINGS)[number]>>>;
+
+/** What the store will look like, for its loading screen only (app/[slug]/page.tsx): shaped by the same code as publicStore
+    from the store's own rows and Bastah's settings, read side by side, without the further questions publicStore asks one
+    after the other (whether it bought its theme, its courier's proof, CliQ, the legal pages kept for it). Never sent as
+    the store: the page draws it with every word and picture held back (StorefrontTheme `skeleton`), and the real store
+    replaces it as soon as publicStore has answered. Nothing is written. */
+export async function storeLoadingLook(rows: StoreRows): Promise<PublicStore> {
+  if (rows.shop.status === "suspended") return { status: "unavailable" };
+  const pool = await db();
+  const s = await readSettings(SHAPE_SETTINGS);
+  const shaped = await shapePublicStore(
+    rows.shop,
+    rows.data,
+    /* a store with no design of its own (or whose theme falls back) is drawn with the starter design, as publicStore does */
+    async () => (await pool.query(`SELECT value FROM platform_settings WHERE key = 'starter_template'`)).rows[0]?.value ?? null,
+    /* the same theme check as the real store: a paid theme the store did not buy is never drawn, not even while loading */
+    () => themeOwner(pool, rows.shop.account_id),
+    undefined,
+    undefined,
+    s,
+  );
+  if (shaped.status === "open" && shaped.pages) shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
+  return shaped;
+}
+
+/** The store at this link name, as its visitors may see it, or null when no shop has it. `read`: its rows, when the page
+    read them already (storeRows), so they are not asked for twice. */
+export async function publicStore(slug: string, read?: StoreRows | null): Promise<PublicStore | null> {
+  const got = read === undefined ? await storeRows(slug) : read;
+  if (!got) return null;
+  const { shop, data } = got;
+  if (shop.status === "suspended") return { status: "unavailable" };
+  const pool = await db();
   /* a live store that never saved its pages gets the legal pages' text as it is today, kept as its own
      (server/legalPages.ts), so a later change in Diwan does not change a live store's terms. If that can't be done now,
      the store is served as before and it is tried again on the next visit. */
@@ -126,7 +175,7 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
 }
 
 /** What a visitor may see of a shop, from its shops row and its saved data (only READ_KEYS are looked at). `starter`
-    gives Dukkan's starter design, asked only when the store has no design of its own. */
+    gives Bastah's starter design, asked only when the store has no design of its own. */
 export async function shapePublicStore(
   shop: ShopRow,
   data: Map<string, string>,
@@ -134,11 +183,14 @@ export async function shapePublicStore(
   owner?: () => Promise<(themeId: string) => boolean>,
   courierOk?: (phone: string) => Promise<boolean>,
   cliqOpen?: () => Promise<boolean>,
+  /* Bastah's settings, when they were read already (storeLoadingLook); otherwise read here */
+  settings?: ShapeSettings,
 ): Promise<PublicStore> {
+  const setting = <K extends (typeof SHAPE_SETTINGS)[number]>(keys: readonly K[]): Promise<Pick<ShapeSettings, K>> => (settings ? Promise.resolve(settings) : readSettings(keys));
   if (shop.status === "suspended") return { status: "unavailable" };
   const setup = cleanSetup(parse(data.get("seen-setup")));
   const storeName = setup?.name || shop.name || "";
-  const color = setup?.color || (/^#[0-9a-f]{6}$/i.test(shop.color) ? shop.color : "#e67726");
+  const color = setup?.color || (/^#[0-9a-f]{6}$/i.test(shop.color) ? shop.color : "#ae72ff");
   const logo = setup?.logo ?? "";
 
   if (!shop.published) return { status: "soon", name: storeName };
@@ -156,7 +208,7 @@ export async function shapePublicStore(
     const lg = isObj(id) && isObj(id.logo) ? id.logo : null;
     const kind = lg && typeof lg.kind === "string" ? lg.kind : "auto";
     const pausedLogo = kind === "image" ? safeStoredImage(safePicture(lg?.image) ?? "") : kind === "letter" || kind === "sample" ? "" : logo;
-    /* always Dukkan's own "under maintenance" words: a message an older version let the merchant write is not shown */
+    /* always Bastah's own "under maintenance" words: a message an older version let the merchant write is not shown */
     return { status: "paused", name: storeName, logo: pausedLogo, color, message: { en: "", ar: "" } };
   }
 
@@ -169,18 +221,18 @@ export async function shapePublicStore(
     slug: shop.slug,
     logo,
     pickup: setup?.pickup === true,
-    /* a live store from before a delivery choice was asked for, with no choice saved, delivers with Dukkan Ship as it did
-       then, pickup on or off (safeOrder checkoutShipMode): the checkout offers what the server will accept for its orders */
-    /* his own courier is offered only once Dukkan's team approved its proof (server/courierProof.ts): until then no
+    /* no delivery choice saved: no home delivery (safeOrder checkoutShipMode null; nothing is chosen for him, owner
+       16 Dec 2026), pickup only when he allows it: the checkout offers what the server will accept for its orders */
+    /* his own courier is offered only once Bastah's team approved its proof (server/courierProof.ts): until then no
        delivery choice is sent, so the checkout offers pickup only (when he allows it), as the server accepts */
     shipping: setup?.shipping?.mode === "own" && courierOk && !(await courierOk(setup.shipping.phone))
       ? null
       : setup?.shipping
       ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}), ...(setup.shipping.speeds ? { speeds: setup.shipping.speeds } : {}), ...(setup.shipping.free ? { free: setup.shipping.free } : {}), ...(setup.shipping.options ? { options: setup.shipping.options } : {}) }
-      : { mode: checkoutShipMode(setup) },
+      : null,
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
-  /* CliQ is offered only once the store holds the Silver Dukkan Card, or kept from before the cards
+  /* CliQ is offered only once the store holds the Silver Bastah Card, or kept from before the cards
      (server/commission.ts): below it his ways to pay are sent without CliQ (none chosen: every way but CliQ), so the
      checkout offers what the server accepts for his orders */
   if (cliqOpen && !(await cliqOpen())) publicSetup.pays = (setup?.pays ?? (["cliq", "cash", "card"] as const)).filter((p) => p !== "cliq");
@@ -191,7 +243,7 @@ export async function shapePublicStore(
   if (design && owner) {
     const owns = await owner();
     /* a paid theme is shown only for a store that bought it (server/themeOwnership.ts): a store whose theme in use (or
-       the theme under his copy in use) is one it did not buy is shown with the free default theme instead (Dukkan's
+       the theme under his copy in use) is one it did not buy is shown with the free default theme instead (Bastah's
        starter design), with everything that is his kept (components/themeLooks.ts withLookOf). Nothing saved changes:
        the merchant's dashboard switches him to the free theme on his next visit (components/themes.ts). */
     const inUse = themeInUse(data.get("seen-themes"));
@@ -203,7 +255,7 @@ export async function shapePublicStore(
        (components/themeLooks.ts): the designer takes them out when it saves, and this holds for a design saved around it */
     design = stripPaidLooks(design, owns);
   }
-  /* a store with no design of its own shows Dukkan's starter design, like the merchant's own preview */
+  /* a store with no design of its own shows Bastah's starter design, like the merchant's own preview */
   let template: unknown = null;
   if (!design) {
     const t = await starter();
@@ -211,7 +263,11 @@ export async function shapePublicStore(
   }
 
   const rawProducts = parse(data.get("seen-products"));
-  const products = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000).map(publicProduct) : [];
+  /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
+  const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
+  const products = Array.isArray(rawProducts)
+    ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000).map((p) => publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined }))
+    : [];
 
   /* only the pages customers can open: published ones, never the sample pages a ready theme brings (9100 to 9299) */
   const pages = rawPages
@@ -220,11 +276,20 @@ export async function shapePublicStore(
 
   /* the discounts (the Discounts page), with the old free delivery offer read as one of them (components/discounts.ts):
      the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
-  const { discount_features } = await readSettings(["discount_features"] as const);
+  const { discount_features, store_english } = await setting(["discount_features", "store_english"] as const);
   const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
   const all = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
   const freeDelivery = freeDeliveryShown(all, discount_features);
   const discounts = publicDiscounts(all, discount_features);
 
-  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery, discounts };
+  /* English off (or no design of his own) while Diwan has the switch on: the store is Arabic only (components/storeEnglish.ts) */
+  const arabicOnly = storeArabicOnly(design, store_english.on);
+
+  /* Diwan's mega menu switch off: header dropdowns and links to categories are sent as plain links (categoryLinks.ts) */
+  if (!(await setting(["mega_menu"] as const)).mega_menu.on) {
+    if (design) design = withoutMegaMenu(design);
+    if (isObj(template)) template = withoutMegaMenu(template as Partial<StorefrontConfig>);
+  }
+
+  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery, discounts, arabicOnly };
 }
