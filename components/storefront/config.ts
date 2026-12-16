@@ -17,8 +17,9 @@ export type MarkKey = "shop" | "bag" | "star" | "heart" | "leaf" | "bolt";
 /* "auto" uses the logo from the store setup, or the first letter when there is none */
 export type LogoConfig = { kind: "auto" | "letter" | "sample" | "image"; sample: MarkKey; image: string };
 
-/* One background of the hero banner: a color ("" means the store color) or a picture kept in this browser */
-export type HeroBg = { kind: "color" | "image"; color: string; image: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
+/* One background of the hero banner: a color ("" means the store color), a picture kept in this browser, or a video
+   (`video`: a YouTube or Vimeo link, played by itself, muted, on a loop: storefront/video.ts) */
+export type HeroBg = { kind: "color" | "image" | "video"; color: string; image: string; video?: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
 
 /* One picture (or GIF) of the animated-pictures element, with an optional link */
 export type Slide = { image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos };

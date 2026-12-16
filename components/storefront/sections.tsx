@@ -9,7 +9,7 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type Bi, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type Bi, type HeroBg, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -2052,9 +2052,11 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   }
 
   const current = bgs[idx];
-  const heroOn = current.kind === "image" && current.image ? "#ffffff" : onColor(current.color || primary);
-  /* what the words sit on now: the picture's color ("" for a picture, which has its own dark fade) */
-  const slideBg = current.kind === "image" && current.image ? "" : current.color || primary;
+  /* a picture or a video that plays has its own dark fade: the words are white on it */
+  const pictured = (b: HeroBg) => (b.kind === "image" && !!b.image) || (b.kind === "video" && !!videoOf(b.video));
+  const heroOn = pictured(current) ? "#ffffff" : onColor(current.color || primary);
+  /* what the words sit on now: the picture's color ("" for a picture or video, which has its own dark fade) */
+  const slideBg = pictured(current) ? "" : current.color || primary;
   /* the words of the picture that shows now, or the cover's main words where it has none */
   /* in the visitor's language first (the picture's own, then the cover's), else the other language's (a cover written only
      in Arabic still shows its words and button in English) */
@@ -2091,14 +2093,32 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           <span
             key={i}
             aria-hidden
-            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${(b.kind === "image" && b.image) || b.color ? "" : "sf-hero-drift"}`}
+            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${pictured(b) || b.color ? "" : "sf-hero-drift"}`}
             style={{
               opacity: i === idx ? 1 : 0,
+              ...(b.kind === "video" ? { containerType: "size" } : {}),
               /* no color and no picture: the store color drifting slowly into Lavender and the pale Lavender tint and
                  back (globals.css sf-hero-drift; still for a visitor who asked for less motion) */
-              background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #ae72ff) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #dcc6ff) 65%, ${slideColor(b.color)})`,
+              background: pictured(b) ? (b.kind === "video" ? "#000" : undefined) : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #ae72ff) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #dcc6ff) 65%, ${slideColor(b.color)})`,
             }}
           >
+            {b.kind === "video" && pictured(b) && (
+              <>
+                {/* the video fills the cover like a picture (cut at the sides or top and bottom), muted, on a loop, and takes
+                    no clicks or keys: it is a background */}
+                <iframe
+                  src={videoEmbed(videoOf(b.video)!, true)}
+                  title=""
+                  tabIndex={-1}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  allow="autoplay; encrypted-media"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-0"
+                  style={{ width: "max(100cqw, 177.78cqh)", height: "max(100cqh, 56.25cqw)" }}
+                />
+                <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />
+              </>
+            )}
             {b.kind === "image" && b.image && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

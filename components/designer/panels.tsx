@@ -106,6 +106,12 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
   },
 };
 
+/* a video behind the main cover's words (HeroBackgrounds) */
+const heroVideoT = {
+  en: { name: "Video", add: "Add a video", link: "Video link (YouTube or Vimeo)", hint: "It plays by itself behind your words, muted and on repeat. Upload it to YouTube or Vimeo, then paste its link.", bad: "This isn't a YouTube or Vimeo video link. Copy the link from the video's page." },
+  ar: { name: "فيديو", add: "إضافة فيديو", link: "رابط الفيديو (يوتيوب أو فيميو)", hint: "يعمل وحده خلف كلامك، بلا صوت وبتكرار. ارفعه على يوتيوب أو فيميو، ثم الصق رابطه.", bad: "هذا ليس رابط فيديو من يوتيوب أو فيميو. انسخ الرابط من صفحة الفيديو." },
+};
+
 /* «فيديو» / "Video": its settings' words */
 const videoT = {
   en: {
@@ -1832,7 +1838,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
        and the button is dark on white; the pop and orbit layouts use the page's text, titles and accent; the split one the
        panel's own text */
     const first = s.settings.backgrounds?.[0];
-    const onBanner = first?.kind === "image" && first.image ? "#ffffff" : onColor(first?.color || page.primary);
+    const onBanner = (first?.kind === "image" && first.image) || (first?.kind === "video" && videoOf(first.video)) ? "#ffffff" : onColor(first?.color || page.primary);
     const splitPanel = s.settings.panelColor || (first?.kind === "color" ? first.color || page.primary : page.primary);
     const splitLight = onColor(splitPanel) !== "#ffffff";
     const autoColor = (key: HeroKey): string => {
@@ -1849,7 +1855,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     /* what each text sits on (as the store draws it), so a chosen color that vanishes there is warned about: the page in the pop
        and orbit layouts, the text panel in the split one, every colored picture of the cover (a photo has its own dark fade) */
     const bgsNow = s.settings.backgrounds?.length ? s.settings.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
-    const slideBgs = bgsNow.filter((b) => !(b.kind === "image" && b.image)).map((b) => b.color || page.primary);
+    const slideBgs = bgsNow.filter((b) => !(b.kind === "image" && b.image) && !(b.kind === "video" && videoOf(b.video))).map((b) => b.color || page.primary);
     const panelBg = s.settings.panelColor || (bgsNow[0].kind === "color" ? bgsNow[0].color || page.primary : page.primary);
     const second = !!s.settings.button2?.[lang]?.trim();
     const sitsOn = (key: HeroKey): string[] =>
@@ -3151,14 +3157,16 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <div key={i} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
-            name={b.title?.[lang]?.trim() || (b.kind === "image" ? t.bgPicture : b.color ? t.bgColor : t.bgStoreColor)}
+            name={b.title?.[lang]?.trim() || (b.kind === "image" ? t.bgPicture : b.kind === "video" ? heroVideoT[lang].name : b.color ? t.bgColor : t.bgStoreColor)}
             empty={t.bgPicture}
             icon={
               <span
                 aria-hidden
                 className="h-7 w-11 shrink-0 rounded-md ring-1 ring-black/10"
-                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #dcc6ff))` }}
-              />
+                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.kind === "video" ? "rgb(31 4 51)" : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #dcc6ff))` }}
+              >
+                {b.kind === "video" && <svg viewBox="0 0 44 28" className="h-full w-full" aria-hidden><path d="M18 9l9 5-9 5z" fill="#fff" /></svg>}
+              </span>
             }
             force={crop?.i === i}
             onRemove={list.length > 1 ? () => set(list.filter((_, j) => j !== i)) : undefined}
@@ -3172,7 +3180,11 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                 </div>
               </Field>
             )}
-            {b.kind === "color" ? (
+            {b.kind === "video" ? (
+              <Field label={heroVideoT[lang].link} error={(b.video ?? "").trim() && !videoOf(b.video) ? heroVideoT[lang].bad : undefined} hint={heroVideoT[lang].hint}>
+                <input value={b.video ?? ""} onChange={(e) => edit(i, { video: e.target.value })} placeholder="https://www.youtube.com/watch?v=…" dir="ltr" inputMode="url" maxLength={300} className={`${input} h-11`} />
+              </Field>
+            ) : b.kind === "color" ? (
               <Field label={t.bgColor}>
                 <div className="space-y-2">
                   <FillPicker lang={lang} value={b.color} fallback={draftColor} onChange={(color) => edit(i, { color })} label={t.bgColor} list={bgSwatches} />
@@ -3245,6 +3257,11 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <button type="button" disabled={list.length >= 6} onClick={() => { set([...list, { kind: "color", color: nextColor(list), image: "" }]); showSlide(id, list.length); }} className="flex items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:border-fg/20 disabled:text-muted disabled:hover:bg-transparent">
             {ic.plus}
             {t.addColor}
+          </button>
+          {/* a YouTube or Vimeo video behind the cover's words */}
+          <button type="button" disabled={list.length >= 6} onClick={() => { set([...list, { kind: "video", color: "", image: "", video: "" }]); showSlide(id, list.length); }} className="flex items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:border-fg/20 disabled:text-muted disabled:hover:bg-transparent">
+            {ic.plus}
+            {heroVideoT[lang].add}
           </button>
           {list.length < 6 && photos < 4 ? (
             <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary/40">

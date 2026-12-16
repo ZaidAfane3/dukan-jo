@@ -204,7 +204,7 @@ const column: Spec = (v, i) => {
 type SettingsOf<T extends SectionType> = Extract<SectionConfig, { type: T }>["settings"];
 type Shapes = { [T in SectionType]: { [K in keyof Required<SettingsOf<T>>]: Spec } };
 
-const heroBg = obj({ kind: oneOf("color", "image"), color, image: pic, pos, title: bi(), subtitle: para, button: bi(), link }, () => ({ kind: "color", color: "", image: "" }));
+const heroBg = obj({ kind: oneOf("color", "image", "video"), color, image: pic, video: text(300), pos, title: bi(), subtitle: para, button: bi(), link }, () => ({ kind: "color", color: "", image: "" }));
 const sizesOf = (...keys: string[]) => obj(Object.fromEntries(keys.map((k) => [k, size])));
 const colorsOf = (...keys: string[]) => obj(Object.fromEntries(keys.map((k) => [k, color])));
 const stylesOf = (...keys: string[]) => obj(Object.fromEntries(keys.map((k) => [k, textStyle])));
