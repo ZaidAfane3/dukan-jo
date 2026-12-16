@@ -358,7 +358,6 @@ const popT = {
     colAdd: "Add a column",
     colTitle: "Column title",
     colRemove: "Remove this column",
-    colDefault: "My column",
     wordsTitle: "Footer words",
     wordsHint: "Leave it empty to use the usual name.",
     wPages: "Title of the links column",
@@ -635,7 +634,6 @@ const popT = {
     colAdd: "إضافة عمود",
     colTitle: "عنوان العمود",
     colRemove: "إزالة هذا العمود",
-    colDefault: "عمودي",
     wordsTitle: "كلمات التذييل",
     wordsHint: "اتركه فارغًا ليظهر الاسم المعتاد.",
     wPages: "عنوان عمود الروابط",
@@ -5327,14 +5325,14 @@ const listB = {
     newTile: "New picture", tileName: "Name on the picture (Optional)", tileNamePh: "For example: Dresses", tilePic: "What shows in the frame",
     newBanner: "New banner", bannerN: "Banner", tileN: "Picture", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
     newChip: "New button", chipPh: "For example: Summer sale",
-    newLink: "New link", linkPh: "For example: Contact us", colPh: "For example: Help",
+    newLink: "New link", linkPh: "For example: Contact us", colPh: "Write the column title (for example: Help)",
     examplePrefix: "For example:",
   },
   ar: {
     newTile: "صورة جديدة", tileName: "الاسم على الصورة (اختياري)", tileNamePh: "مثال: فساتين", tilePic: "ما يظهر في الإطار",
     newBanner: "بنر جديد", bannerN: "بنر", tileN: "صورة", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
     newChip: "زر جديد", chipPh: "مثال: تخفيضات الصيف",
-    newLink: "رابط جديد", linkPh: "مثال: تواصل معنا", colPh: "مثال: المساعدة",
+    newLink: "رابط جديد", linkPh: "مثال: تواصل معنا", colPh: "اكتب عنوان العمود (مثال: المساعدة)",
     examplePrefix: "مثال:",
   },
 };
@@ -6381,7 +6379,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
         words={limitWords[lang].columns}
         onAdd={() => {
           const id = newId("col");
-          setCols((all) => [...all, { id, kind: "custom", visible: true, title: { en: popT.en.colDefault, ar: popT.ar.colDefault }, links: [] }]);
+          setCols((all) => [...all, { id, kind: "custom", visible: true, title: { en: "", ar: "" }, links: [] }]);
           setOpen(id);
         }}
       />
