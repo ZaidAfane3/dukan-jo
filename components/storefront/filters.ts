@@ -101,7 +101,12 @@ export function choicesOf(items: StoreProduct[], lang: Lang, pageCat: string | n
   let lo = Infinity;
   let hi = -Infinity;
   items.forEach((p) => {
-    (p.sizes ?? []).forEach((z) => sizes.has(sizeKey(z.name)) || sizes.set(sizeKey(z.name), { key: sizeKey(z.name), label: z.name }));
+    /* one size written two ways ("m", "M"): shown in capitals, whichever product comes first */
+    (p.sizes ?? []).forEach((z) => {
+      const k = sizeKey(z.name);
+      const had = sizes.get(k);
+      if (!had || (had.label !== z.name && z.name === z.name.toUpperCase())) sizes.set(k, { key: k, label: z.name });
+    });
     (p.colours ?? []).forEach((c) => {
       const k = colourKey(c, lang);
       if (k && !colours.has(k)) colours.set(k, { key: k, label: colourName(c, lang), hex: c.hex });

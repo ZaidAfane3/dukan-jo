@@ -15,7 +15,7 @@ import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink } from "./categoryLinks";
 import { sizeOrder } from "../sizeOrder";
-import { productCount, searchCopy } from "./search";
+import { searchCopy } from "./search";
 import { ShopTools } from "./ShopFilters";
 import { categoryPageOf } from "./filters";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
@@ -3019,7 +3019,8 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
       <Heading title={t.results(q)} ctx={ctx} />
       <div className="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3">
         {/* read out as he types: how many he found, or that nothing matches */}
-        <p role="status" className={items.length ? "text-sm font-semibold text-sf-text/65" : "sr-only"}>{items.length ? productCount(items.length, ctx.lang) : t.none(q)}</p>
+        {/* with results, the count is the filters' line below («2 من 9» while they narrow them) */}
+        {items.length ? <span /> : <p role="status" className="sr-only">{t.none(q)}</p>}
         {items.length > 0 && (
           <button type="button" onClick={onClear} className={`${clearBtn} ring-1 ring-black/[0.12] hover:ring-black/30`}>
             {icons.close}
@@ -3030,7 +3031,7 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
       {items.length ? (
         /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
            row, like every short row of cards */
-        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} count={false} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`}>
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`}>
           {(shown, n) => (
             <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
@@ -3072,7 +3073,9 @@ export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string
       </button>
       {/* the page's own title: the one heading of the first level on it */}
       {/* its size and place as he set them (Category page in the designer), else the theme's; smaller on a phone */}
-      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${cp.titleSize ? "" : ctx.compact ? "text-3xl" : "text-5xl"} ${cp.titleAlign === "center" ? "text-center" : ""}`} style={{ fontFamily: "var(--sf-heading)", ...(cp.titleSize ? { fontSize: scaled(cp.titleSize, ctx.compact) } : {}) }}>
+      {/* a big size never splits a word on a narrow screen: it shrinks to the store's width first (the store is a size
+          container, so 100cqw is its width), and only a word too long even then breaks */}
+      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:break-word] ${cp.titleSize ? "" : ctx.compact ? "text-3xl" : "text-5xl"} ${cp.titleAlign === "center" ? "text-center" : ""}`} style={{ fontFamily: "var(--sf-heading)", ...(cp.titleSize ? { fontSize: `min(${scaled(cp.titleSize, ctx.compact)}px, 12cqw)` } : {}) }}>
         <bdi>{name}</bdi>
       </h1>
       {items.length ? (
