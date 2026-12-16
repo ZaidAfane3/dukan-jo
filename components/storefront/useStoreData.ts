@@ -9,6 +9,7 @@ import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/p
 import type { RichBi, RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
+import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
@@ -207,7 +208,12 @@ export { OTHER_CATEGORY, categoriesOf, inCategory, matchCategory, withOtherCateg
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
-function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
+/* `courierHeld`: his own courier's proof is not approved yet (proofStatus.ts), so the server sends visitors no delivery
+   choice (server/publicStore.ts shipping null): his own preview (the designer, "See what visitors see") goes by the same
+   rule, so it shows no delivery promise the live store hides (the cover's delivery line, the delivery perk and word, the
+   product page's delivery box) */
+function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], courierHeld = false): StoreData {
+  const ownShip = courierHeld ? undefined : loadSetup()?.shipping;
   const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
@@ -261,15 +267,15 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
-      const ship = visitor ? visitor.setup.shipping : loadSetup()?.shipping;
+      const ship = visitor ? visitor.setup.shipping : ownShip;
       return ship?.mode === "own" ? ship.fee ?? "ask" : null;
     })(),
-    ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
-    shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
-    freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
-    ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
+    ownCities: (visitor ? visitor.setup.shipping : ownShip)?.cities,
+    shipSpeeds: (visitor ? visitor.setup.shipping : ownShip)?.speeds,
+    freeSpeeds: (visitor ? visitor.setup.shipping : ownShip)?.free,
+    ownOptions: (visitor ? visitor.setup.shipping : ownShip)?.options,
     /* his own preview goes by the same rule as its checkout: no choice saved, no home delivery (checkoutShipMode) */
-    shipMode: visitor ? visitor.setup.shipping?.mode ?? null : checkoutShipMode(loadSetup()),
+    shipMode: visitor ? visitor.setup.shipping?.mode ?? null : courierHeld ? null : checkoutShipMode(loadSetup()),
     ...(() => {
       const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
       return pays ? { pays } : {};
@@ -291,6 +297,10 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
   /* Diwan's product colours switch: his own preview is built again when it changes (build reads it) */
   const coloursOn = platform.product_colours?.on !== false;
+  /* his own courier waits for Bastah's approval of its proof: his own preview offers no delivery, as the live store
+     (only once the server answered: until then, and in the tour, it is shown as saved) */
+  const proofs = useProofs(!visitor);
+  const courierHeld = !visitor && proofs.read && proofs.state !== "approved" && loadSetup()?.shipping?.mode === "own";
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
      code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
@@ -306,12 +316,12 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
       return;
     }
     built.current = null;
-    setData(build(lang, sample));
+    setData(build(lang, sample, null, undefined, courierHeld));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
-    const onStorage = () => setData(build(lang, sample));
+    const onStorage = () => setData(build(lang, sample, null, undefined, courierHeld));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal, coloursOn]);
+  }, [lang, sample, visitor, legal, coloursOn, courierHeld]);
   return data;
 }
 
