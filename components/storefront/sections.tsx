@@ -13,7 +13,7 @@ import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type ProductRows
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
-import { categoryOfLink } from "./categoryLinks";
+import { categoryOfLink, productOfLink } from "./categoryLinks";
 import { sizeOrder } from "../sizeOrder";
 import { productCount, searchCopy } from "./search";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
@@ -179,6 +179,17 @@ export function linkProps(l: string, ctx: Ctx, labels?: (string | undefined)[]) 
   }
   /* a category the store no longer has (renamed or removed): all the products instead */
   if (categoryOfLink(l) !== null) {
+    const shop = ctx.shop;
+    return { href: shop ? `#${shop}` : "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); if (shop) ctx.showSection?.(shop); } };
+  }
+  /* a product of the store ("product:12"): its own page (a real address where the store has one); one he deleted or
+     hid since: all the products instead, like a category that is gone */
+  const pid = productOfLink(l);
+  if (pid !== null) {
+    if (ctx.data.products.some((p) => p.id === pid)) {
+      const href = ctx.hrefs?.product(pid);
+      return { href: href ?? "#", onClick: (e: React.MouseEvent) => inPlace(e, () => ctx.openProduct?.(pid), !!href) };
+    }
     const shop = ctx.shop;
     return { href: shop ? `#${shop}` : "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); if (shop) ctx.showSection?.(shop); } };
   }

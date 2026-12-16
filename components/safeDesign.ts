@@ -10,7 +10,7 @@
 
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartStyles, defaultConfig, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
-import { NAV_MENU_LINKS_MAX } from "./storefront/config";
+import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
@@ -113,6 +113,8 @@ export function safeDesignLink(v: unknown): string | undefined {
   const t = (cleanWords(v.replace(/[\t\n\r]/g, ""), 500) ?? "").trim();
   if (!t) return "";
   if (/^page:\d{1,12}$/.test(t)) return t;
+  /* a product of the store ("product:12", storefront/categoryLinks.ts) */
+  if (/^product:\d{1,12}$/i.test(t)) return t.toLowerCase();
   /* a category of the store ("cat:Women", storefront/categoryLinks.ts): its name as he wrote it, quotes too ("Women's":
      category names keep them, safe.ts cleanCategory), as the store matches it against its categories. It is only ever
      text React escapes or an address built with URLSearchParams, never raw HTML or CSS; < > (which no category name
@@ -344,17 +346,32 @@ const navMenu: Spec = (v) => {
   if (!isObj(v)) return undefined;
   const kind = oneOf("categories", "links")(v.kind, 0);
   if (!kind) return undefined;
-  const links = list((x, i) => {
+  const sub = (x: unknown, i: number) => {
     if (!isObj(x)) return undefined;
-    const t = obj({ id, label: bi(40), link })(x, i) as Obj;
+    const t = obj({ id, label: bi(NAV_MENU_NAME_MAX), link })(x, i) as Obj;
     return { id: t.id ?? `m${i}`, label: t.label ?? E(), link: t.link ?? "" };
+  };
+  /* a link of the dropdown: its own picture, and the links under it when it is a heading (one level only) */
+  const links = list((x, i) => {
+    const t = sub(x, i);
+    if (!t || !isObj(x)) return undefined;
+    const image = pic(x.image, 0);
+    const kids = list(sub, NAV_MENU_SUB_MAX)(x.links, 0) as unknown[] | undefined;
+    return { ...t, ...(image ? { image } : {}), ...(kids && kids.length ? { links: kids } : {}) };
   }, NAV_MENU_LINKS_MAX)(v.links, 0);
-  return { kind, ...(typeof v.pictures === "boolean" ? { pictures: v.pictures } : {}), ...(typeof v.counts === "boolean" ? { counts: v.counts } : {}), ...(links !== undefined ? { links } : {}) };
+  const hide = (list(text(CATEGORY_LINK_MAX), 200)(v.hide, 0) as string[] | undefined)?.filter((x) => typeof x === "string" && x.trim());
+  const cards = list((x, i) => {
+    if (!isObj(x)) return undefined;
+    const t = obj({ id, image: pic, label: bi(NAV_MENU_NAME_MAX), link })(x, i) as Obj;
+    return t.image ? { id: t.id ?? `c${i}`, image: t.image, label: t.label ?? E(), link: t.link ?? "" } : undefined;
+  }, NAV_MENU_CARDS_MAX)(v.cards, 0);
+  const look = oneOf("panel", "list")(v.look, 0);
+  return { kind, ...(look ? { look } : {}), ...(typeof v.pictures === "boolean" ? { pictures: v.pictures } : {}), ...(typeof v.counts === "boolean" ? { counts: v.counts } : {}), ...(links !== undefined ? { links } : {}), ...(hide && (hide as unknown[]).length ? { hide } : {}), ...(cards && (cards as unknown[]).length ? { cards } : {}) };
 };
 
 type Top = { [K in keyof Required<StorefrontConfig>]: Spec };
 const top: Top = {
-  drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200) }), 8), custom: list(tab, 30) }),
+  drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200), byHim: bool }), 8), custom: list(tab, 30) }),
   theme: obj({
     primary: color, background: pageBg, text: pageText, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
     accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,

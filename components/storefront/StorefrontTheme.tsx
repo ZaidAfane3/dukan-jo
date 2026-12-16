@@ -3,14 +3,14 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { defaultConfig, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import { CategoryPage, emptyForCustomers, footerSignups, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
-import { categoryLink, categoryOfLink, withoutMegaMenu } from "./categoryLinks";
-import { DrawerDropdown, MegaMenu, type MegaItem } from "./MegaMenu";
+import { categoryLink, categoryOfLink, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
+import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
@@ -1099,25 +1099,46 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const hiddenPart = (to: string) => (design ? config.sections.some((s) => s.id === to && emptyForCustomers(s, data, lang, sells)) : emptyParts.includes(to));
   /* A dropdown's links (categoryLinks.ts, MegaMenu.tsx): every category of the store (its first product's picture and how many
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
+  /* a link to a category or a product the store no longer has (renamed, deleted or hidden): the menus leave it out (a
+     button elsewhere leads to all the products instead: linkProps) */
+  const linkGone = (l?: string) => linkGoneIn(l, data, config.sections);
   const catPick = (name: string) => {
     const list = data.products.filter((p) => inCategory(p, name));
     return { pic: list.find((p) => p.image) ?? list[0], count: list.length };
   };
-  const megaOf = (m: NavMenu, to?: string): { items: MegaItem[]; viewAll: MegaItem | null } => {
+  const megaOf = (m: NavMenu, to?: string): { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } => {
+    const words = (b: { en: string; ar: string }) => inLang(b, lang).trim();
+    /* one link he picked: its words and where it goes (one to a category or product the store no longer has is left out:
+       menu test #5; the designer marks it), with the picture of its category or product, or his own */
+    const one = (x: { id: string; label: { en: string; ar: string }; link: string; image?: string }): MegaItem | null => {
+      const title = words(x.label);
+      if (!title || !x.link.trim() || linkGone(x.link)) return null;
+      const named = categoryOfLink(x.link);
+      const cat = named !== null ? matchCategory(named, data.categories) : null;
+      const pid = productOfLink(x.link);
+      const prod = pid !== null ? data.products.find((p) => p.id === pid) : undefined;
+      return { key: x.id, title, link: linkProps(x.link, ctx, [x.label.en, x.label.ar]), ...(cat ? catPick(cat) : prod ? { pic: prod } : {}), ...(x.image ? { image: x.image } : {}) };
+    };
     const items: MegaItem[] =
       m.kind === "categories"
-        ? data.categories.map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
+        ? data.categories.filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name]))).map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
         : (m.links ?? []).flatMap((x) => {
-            const title = inLang(x.label, lang).trim();
-            if (!title || !x.link.trim()) return [];
-            const named = categoryOfLink(x.link);
-            const cat = named !== null ? matchCategory(named, data.categories) : null;
-            return [{ key: x.id, title, link: linkProps(x.link, ctx, [x.label.en, x.label.ar]), ...(cat ? catPick(cat) : {}) }];
+            /* a heading: the links under it (it shows while one of them does), itself a link when it has one */
+            const kids = (x.links ?? []).map(one).filter((k): k is MegaItem => !!k);
+            if (x.links?.length) {
+              const title = words(x.label);
+              if (!title || !kids.length) return [];
+              const self = x.link.trim() && !linkGone(x.link) ? one(x) : null;
+              return [self ? { ...self, children: kids } : { key: x.id, title, link: {}, plain: true, children: kids, ...(x.image ? { image: x.image } : {}) }];
+            }
+            const it = one(x);
+            return it ? [it] : [];
           });
+    const cards: MegaCard[] = (m.cards ?? []).filter((k) => k.image && !linkGone(k.link)).map((k) => ({ key: k.id, title: words(k.label), image: k.image, link: k.link.trim() ? linkProps(k.link, ctx, [k.label.en, k.label.ar]) : {} }));
     const own = to?.trim() || "";
     const where = own || (m.kind === "categories" ? shop : "");
     const viewAll = where ? { key: "all", title: own ? config.texts.viewAll[lang]?.trim() || c.viewAll : lang === "ar" ? "كل المنتجات" : "All products", link: linkProps(where, ctx) } : null;
-    return { items, viewAll };
+    return { items, viewAll, cards };
   };
   /* whether a link of the side menu leads somewhere (see the side menu below) */
   const sideLinkGoes = (raw: string) => {
@@ -1132,7 +1153,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
        shows while it has something in it. */
-    .filter((l) => !!l.name && (l.menu ? megaOf(l.menu, l.to).items.length > 0 : !!l.to && (!!l.cat || !hiddenPart(l.to))));
+    .filter((l) => !!l.name && (l.menu ? ((x) => x.items.length > 0 || x.cards.length > 0)(megaOf(l.menu, l.to)) : !!l.to && !linkGone(l.to) && (!!l.cat || !hiddenPart(l.to))));
   /* in the designer, his navigation settings open with no links yet: the header is drawn as it will be, with one link that
      says where his links will show */
   const navLinks = navOwn.length || !spotted("nav") ? navOwn : [{ at: -1, name: holeWords[lang].links, to: undefined, color: undefined, hole: true, cat: null, menu: undefined }];
@@ -1142,12 +1163,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* A dropdown in the header row, its button drawn like the links beside it (their class and colour) */
   const megaFor = (l: (typeof navLinks)[number], cls: string, style?: React.CSSProperties) => {
     const m = l.menu as NavMenu;
-    const { items, viewAll } = megaOf(m, l.to);
+    const { items, viewAll, cards } = megaOf(m, l.to);
     return (
       <MegaMenu
         key={`m${l.at}`}
         title={l.name ?? ""}
         items={items}
+        cards={cards}
         viewAll={viewAll}
         open={megaAt === l.at}
         onOpen={() => setMegaAt(l.at)}
@@ -1160,6 +1182,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         pictures={m.kind === "categories" ? m.pictures !== false : !!m.pictures}
         counts={m.kind === "categories" && !!m.counts}
         pop={config.theme.titleStyle === "pop"}
+        small={m.look === "list"}
       />
     );
   };
@@ -1170,6 +1193,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   }, [navSpotted]);
   /* A link takes the visitor to its part of the page, smoothly, or to its category's own page */
   const goTo = (e: React.MouseEvent, to?: string, cat?: string | null) => {
+    /* a product ("product:12"): its page (or all the products once it is gone), by the rules of every button (a real
+       address: Ctrl/Cmd+click opens it in a new tab) */
+    if (!cat && to && productOfLink(to) !== null) return linkProps(to, ctx).onClick?.(e);
     if (cat) {
       /* a category's link is a real address: Ctrl/Cmd/Shift+click opens it in a new tab or window, as any link */
       if (routed && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return;
@@ -1185,12 +1211,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (r.kind === "section") return showSection(r.id);
     /* a category the store no longer has (renamed or removed): all the products */
     if (r.kind === "cat") return shop ? showSection(shop) : undefined;
+    if (r.kind === "product") return;
     if (design) return;
     if (r.blank) window.open(r.href, "_blank", "noreferrer");
     else window.location.href = r.href;
   };
   /* a menu link's address and click: its category's address, else its part of the page */
-  const navA = (l: { to?: string; cat?: string | null }) => ({
+  const navA = (l: { to?: string; cat?: string | null }) => (l.to && productOfLink(l.to) !== null && !l.cat ? { href: linkProps(l.to, ctx).href, onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat) } : {
     href: (l.cat && categoryHref(l.cat)) || (l.to ? `#${categoryOfLink(l.to) !== null ? shop : l.to}` : "#"),
     onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat),
   });
@@ -1616,7 +1643,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {menu && (
         /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there) */
@@ -1629,9 +1656,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 {icons.close}
               </button>
             </div>
-            {config.drawer.items.filter((it) => it.visible).map((it) => {
+            {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
-              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; sub?: { items: MegaItem[]; viewAll: MegaItem | null } }[] =
+              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
                   ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
                   : it.kind === "pages"
@@ -1643,7 +1670,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           /* a link that leads nowhere is not shown, like the header's: no destination picked (anywhere), and for
                              customers a page the store no longer has or a part of the page that is not there or shows nothing
                              (the designer still lists those, and its panel marks them) */
-                          .filter((x) => x.visible && inLang(x.label, lang).trim() && sideLinkGoes(x.link))
+                          .filter((x) => x.visible && inLang(x.label, lang).trim() && sideLinkGoes(x.link) && !linkGone(x.link))
                           .map((x) => ({
                             key: x.id,
                             title: inLang(x.label, lang).trim(),
@@ -1669,7 +1696,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                         {(() => {
                           const cls = config.theme.titleStyle === "pop" ? "w-full rounded-full border-2 border-[var(--sf-text)] bg-white px-5 py-2.5 text-start text-base font-bold transition duration-200 hover:-translate-y-0.5 hover:scale-[1.02]" : "w-full rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition duration-200 hover:bg-black/[0.05] hover:ps-4";
                           const style = { ...(config.theme.titleStyle === "pop" ? onWhite : {}), ...(linkColor(r.color, drawerLinkOn) ? { color: r.color } : {}) };
-                          if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
+                          if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} cards={r.sub.cards} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
                           /* a category is a real link (its own address: a new tab opens it); the rest are buttons */
                           return r.href ? (
                             <a href={r.href} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); r.on(); }} className={`block ${cls}`} style={style}>
@@ -1799,10 +1826,25 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   );
 }
 
+/** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
+    of the home page the design no longer has: the menus, the header, the footer and the sidebar leave such a link out
+    (menu test #5, #12; the designer marks it in red) */
+function linkGoneIn(l: string | undefined, data: { categories: string[]; products: { id: number }[] }, sections?: { id: string }[]): boolean {
+  /* a part of the home page this design does not have (another theme was put on since: menu test #12) */
+  if (sections && resolveLink(l ?? "")?.kind === "section") {
+    const id = (l ?? "").trim();
+    return id !== "footer" && !sections.some((s) => s.id === id);
+  }
+  const named = categoryOfLink(l);
+  if (named !== null) return !matchCategory(named, data.categories);
+  const pid = productOfLink(l);
+  return pid !== null && !data.products.some((p) => p.id === pid);
+}
+
 /* Where a link the merchant wrote leads: a page of the store ("page:5", "dead" when that page is gone), a part of the page, or an address.
    mailto:, tel:, sms: and whatsapp: stay as written (in the same tab); a bare email or phone number becomes one; "@name" in a social
    field becomes that network's profile; javascript:/data: and loose words (spaces, no dot) are not links. */
-type Resolved = { kind: "page"; id: number } | { kind: "section"; id: string } | { kind: "cat"; name: string } | { kind: "url"; href: string; blank: boolean } | { kind: "dead" } | null;
+type Resolved = { kind: "page"; id: number } | { kind: "section"; id: string } | { kind: "cat"; name: string } | { kind: "product"; id: number } | { kind: "url"; href: string; blank: boolean } | { kind: "dead" } | null;
 type Network = "instagram" | "facebook" | "x" | "youtube" | "snapchat" | "tiktok";
 const profileOf: Record<Network, string> = { instagram: "https://instagram.com/", facebook: "https://facebook.com/", x: "https://x.com/", youtube: "https://youtube.com/@", snapchat: "https://snapchat.com/add/", tiktok: "https://tiktok.com/@" };
 function resolveLink(raw: string, opts: { pages?: number[]; sections?: string[]; social?: Network } = {}): Resolved {
@@ -1813,6 +1855,9 @@ function resolveLink(raw: string, opts: { pages?: number[]; sections?: string[];
   /* a category of the store ("cat:Women", categoryLinks.ts) */
   const named = categoryOfLink(l);
   if (named !== null) return { kind: "cat", name: named };
+  /* a product of the store ("product:12"): its page, or all the products once it is gone (linkProps in sections.tsx) */
+  const pid = productOfLink(l);
+  if (pid !== null) return { kind: "product", id: pid };
   if (/^(javascript|data|vbscript|file):/i.test(l)) return null;
   if (/^(mailto|tel|sms|whatsapp):/i.test(l)) return { kind: "url", href: l, blank: false };
   /* any other kind of link (javascript:, data:, vbscript:, …) is never one, only "shop.com:8080" (a port) */
@@ -1848,7 +1893,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, reportSlug = "", signup }: { /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
+function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup }: { /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -1886,7 +1931,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   type Item = { key: string; title: string; to: Resolved; cat?: string | null };
   const items = (list: { id: string; label: { en: string; ar: string }; link: string; visible: boolean }[] | undefined): Item[] =>
     (list ?? [])
-      .filter((x) => x.visible && bi(x.label))
+      .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data, config.sections))
       .map((x) => ({ key: x.id, title: bi(x.label), to: resolveLink(x.link, { pages: pageIds, sections: sectionIds }), cat: toCategory?.of([x.label.en, x.label.ar], x.link) }))
       .filter((x) => design || x.to?.kind !== "dead");
   /* The pages column: the pages of the store, then the merchant's own links. Its switch hides all of it. */
@@ -1899,6 +1944,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
       return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); toCategory.open(cat); } };
     }
     if (to.kind === "page") return { href: "#", onClick: (e) => { e.preventDefault(); onPage(to.id); } };
+    if (to.kind === "product") return toProduct ? toProduct(to.id) : null;
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     /* a category the store no longer has (renamed or removed): all the products */
     if (to.kind === "cat") {

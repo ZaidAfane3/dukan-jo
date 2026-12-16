@@ -29,6 +29,9 @@ import { StockChoice } from "./StockChoice";
 import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
+import { matchCategory, storeCategories } from "./storefront/categories";
+import { loadConfig } from "./storefront/storage";
 import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
@@ -240,7 +243,33 @@ function Seg({ value, onChange, words, label }: { value: SendBy; onChange: (v: S
 
 
 
-type Ask = { msg: string; yes: string; danger: boolean; then: () => void };
+/* note: a warning under the question (links of his store design that would stop showing) */
+type Ask = { msg: string; yes: string; danger: boolean; then: () => void; note?: string };
+
+/** What the store design loses when the products become `after` (menu test #5): the links to a category no product
+    shows any more, or to a product that is deleted or hidden, said in one sentence; "" when nothing links there */
+function linksLost(before: Product[], after: Product[], lang: "en" | "ar"): string {
+  const shown = (list: Product[]) => list.filter((x) => !x.deletedAt && !x.hidden);
+  const cats = (list: Product[]) => storeCategories(shown(list).map((x) => { const c = productCategories(x); return { category: c[0] ?? "", categories: c }; }), lang);
+  const now = cats(after);
+  const lostCats = cats(before).filter((c) => !matchCategory(c, now));
+  const ids = new Set(shown(after).map((x) => x.id));
+  const lostIds = shown(before).map((x) => x.id).filter((id) => !ids.has(id));
+  if (!lostCats.length && !lostIds.length) return "";
+  let uses: { names: string[]; count: number };
+  try {
+    uses = designLinksTo(loadConfig(), (l) => {
+      const c = categoryOfLink(l);
+      if (c !== null) return !!matchCategory(c, lostCats);
+      const id = productOfLink(l);
+      return id !== null && lostIds.includes(id);
+    }, lang);
+  } catch {
+    return "";
+  }
+  if (!uses.count) return "";
+  return productsCopy[lang].linksLost(uses.names, uses.count);
+}
 
 export function Products() {
   const { lang } = usePrefs();
@@ -618,8 +647,19 @@ export function Products() {
   };
 
   const kw = kindWords[lang];
+  /* a saved product that leaves a category (or is hidden now) the store design links to: he is told first */
   const save = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "loading") return;
+    if (typeof editing === "number") {
+      const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat.current, NEW_CATEGORY_MAX)] });
+      const after = itemsNow.current.map((x) => (x.id === editing ? { ...x, categories, category: categories[0] ?? "", hidden: draft.hidden } : x));
+      const note = linksLost(itemsNow.current, after, lang);
+      if (note) return setAsk({ msg: p.linksAsk, yes: p.saveAnyway, danger: false, then: () => saveNow(), note });
+    }
+    saveNow();
+  };
+  const saveNow = () => {
     if (saving.state === "loading") return;
     const next: typeof errors = {};
     const price = num(draft.price);
@@ -849,7 +889,9 @@ export function Products() {
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
   };
 
-  const askTrash = (ids: number[]) => setAsk({ msg: ids.length > 1 ? p.bulkAsk(ids.length) : p.deleteAsk, yes: p.deleteYes, danger: true, then: () => trash(ids) });
+  /* the links of his store design that lead to what goes: said under the question */
+  const lostBy = (ids: number[]) => linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, deletedAt: x.deletedAt ?? 1 } : x)), lang);
+  const askTrash = (ids: number[]) => setAsk({ msg: ids.length > 1 ? p.bulkAsk(ids.length) : p.deleteAsk, yes: p.deleteYes, danger: true, then: () => trash(ids), note: lostBy(ids) || undefined });
   const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk, yes: p.foreverYes, danger: true, then: () => remove(ids) });
 
   /* Refresh: the list read again (another tab may have changed it) and the store's online sales brought in */
@@ -1429,6 +1471,7 @@ export function Products() {
         <div className={`pp-ov ${askOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setAsk(null)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" className="pp-askb">
             <p id="pp-ask">{askShown.msg}</p>
+            {askShown.note && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-relaxed text-amber-800">{askShown.note}</p>}
             <div className="pp-acts">
               <button type="button" onClick={() => setAsk(null)} className="pp-btn pp-btn--ghost">{p.cancel}</button>
               <button
