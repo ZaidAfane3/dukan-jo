@@ -5982,6 +5982,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
             }
             end={<OnOff on={drawerShows(it)} onChange={(visible) => set(items.map((x, j) => (j === i ? { ...x, visible, byHim: true } : x)))} label={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)} />}
           >
+              <OrderRow lang={lang} i={i} n={items.length} move={move} />
               <Field label={pp.dName}>
                 <input value={it.title?.[lang] ?? ""} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, title: { ...(x.title ?? { en: "", ar: "" }), [lang]: e.target.value } } : x)))} placeholder={`${listB[lang].examplePrefix} ${drawerHeading(it.kind, lang)}`} maxLength={40} className={`${input} h-10`} />
                 <CharCount value={it.title?.[lang] ?? ""} max={40} />
@@ -6044,6 +6045,21 @@ function Grip({ lang, onDown }: { lang: Lang; onDown: () => void }) {
     <span aria-hidden title={dc[lang].actions.drag} onPointerDown={onDown} className="grid h-7 w-6 shrink-0 cursor-grab touch-none place-items-center text-muted/70 active:cursor-grabbing">
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
     </span>
+  );
+}
+
+/** "Order": move up / move down inside an item's card, as the cover backgrounds and banners have it: the way to reorder
+    without dragging (keyboard, finger) */
+function OrderRow({ lang, i, n, move }: { lang: Lang; i: number; n: number; move: (from: number, to: number) => void }) {
+  const a = dc[lang].actions;
+  if (n < 2) return null;
+  return (
+    <Field label={itemWords[lang].order}>
+      <div className="flex gap-2">
+        <button type="button" className={orderBtn} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={a.up} title={a.up}>{ic.up}{a.up}</button>
+        <button type="button" className={orderBtn} disabled={i === n - 1} onClick={() => move(i, i + 1)} aria-label={a.down} title={a.down}>{ic.down}{a.down}</button>
+      </div>
+    </Field>
   );
 }
 
@@ -6299,6 +6315,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
               onRemove={col.kind === "custom" ? () => setAsking(col.id) : undefined}
               removeLabel={pp.colRemove}
             >
+            <OrderRow lang={lang} i={i} n={cols.length} move={move} />
             {/* links, contact, social and licenses: their words are filled in their own part of the screen (its title is at the top there) */}
             {sub && (
               <button type="button" onClick={() => go(sub)} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-primary/40 bg-primary/5 text-sm font-semibold text-primary transition hover:bg-primary/10">
