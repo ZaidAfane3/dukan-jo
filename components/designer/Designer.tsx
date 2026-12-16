@@ -183,30 +183,71 @@ function initial(): Draft {
   };
 }
 
+/* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
+   keepWork) */
+type KeptIdentity = Draft["identity"] & { base?: Draft["identity"] };
+const IDENTITY_FIELDS = ["name", "description", "color", "phone"] as const;
+
+/* Which Store identity fields the setup can take as they are: only what the designer's own Save accepts (firstProblem):
+   a name of 2 letters or more, a colour that is a colour, a phone that is a Jordan number (or none), and the store still
+   reachable by phone or WhatsApp with the setup's WhatsApp (the setup keeps its own until the real Save) */
+function setupTakes(id: Draft["identity"], s: SavedSetup): Record<(typeof IDENTITY_FIELDS)[number], boolean> {
+  return {
+    name: visibleLength(id.name) >= 2,
+    description: true,
+    color: HEX.test(id.color),
+    phone: okPhone(id.phone) && hasStoreContact(id.phone, s.whatsapp ?? ""),
+  };
+}
+
 /* Keeps his work as the draft. A store not live yet has its name, description, colour and phone in the setup, which the
-   setup page changes too: its draft holds only the design, and what he changed in Store identity here goes to the setup
-   (only what differs from it), so reopening the draft never brings back an older name or colour over one set in the
-   setup since, and the first real Save never writes that older one back. A live store's draft keeps them with the
-   design, unsaved until its Save. */
+   setup page changes too: what he changed in Store identity here goes to the setup (only what differs from it, and only
+   what passes the Save's checks, setupTakes), so the setup never gets a cleared name or half a phone number while its
+   step still counts as done. The draft keeps Store identity with the setup's values it was kept against (`base`): on
+   reopening, a field comes back from the draft only while the setup still has that value, so an older draft never
+   brings back a name or colour over one set in the setup since, and the first real Save never writes that older one
+   back. A live store's draft keeps them with the design, unsaved until its Save. */
 function keepWork(d: Draft): boolean {
   const s = storeIsLive() ? null : loadSetup();
   if (!s) return keepDraft(d);
   const was = setupIdentity(s);
   const id = d.identity;
+  const ok = setupTakes(id, s);
   const next: SavedSetup = {
     ...s,
-    ...(id.name !== was.name ? { name: id.name.trim() } : {}),
-    ...(id.description !== was.description ? { description: id.description.trim() } : {}),
-    ...(id.color !== was.color && HEX.test(id.color) ? { color: id.color } : {}),
-    ...(id.phone !== was.phone ? { phone: savedPhone(id.phone) } : {}),
+    ...(id.name !== was.name && ok.name ? { name: id.name.trim() } : {}),
+    ...(id.description !== was.description && ok.description ? { description: id.description.trim() } : {}),
+    ...(id.color !== was.color && ok.color ? { color: id.color } : {}),
+    ...(id.phone !== was.phone && ok.phone ? { phone: savedPhone(id.phone) } : {}),
   };
   if (next.name !== s.name || next.description !== s.description || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config }));
+    const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity }));
     return true;
   } catch {
     return false;
   }
+}
+
+/* Store identity when the draft of a store not live yet opens: the setup's, except a field the draft kept against the
+   value the setup still has (a name too short or a phone number not finished that the setup could not take, keepWork) */
+function identityFromDraft(kept: KeptIdentity | undefined, setup: Draft["identity"]): Draft["identity"] {
+  const base = kept?.base;
+  if (!kept || !base || typeof base !== "object") return setup;
+  const out = { ...setup };
+  for (const f of IDENTITY_FIELDS) if (typeof kept[f] === "string" && base[f] === setup[f]) out[f] = kept[f];
+  return out;
+}
+
+/* Store identity without what the draft keeps beside it (`base`) */
+const plainIdentity = (k: KeptIdentity): Draft["identity"] => ({ name: k.name, description: k.description, color: k.color, phone: k.phone });
+
+/* "Leave without saving": the draft goes back to the one he last saved. A store not live yet keeps the Store identity its
+   draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none */
+function keepSavedDraft(d: Draft | null) {
+  const left = d && !storeIsLive() && loadSetup() ? loadDraft() : null;
+  return keepDraft(d && left?.identity ? { ...d, identity: left.identity } : d);
 }
 
 export function Designer() {
@@ -558,9 +599,10 @@ export function Designer() {
          in My themes), so it opens as saved, and the first real Save puts it on the store. */
       const left = !ro && !tryTheme ? loadDraft() : null;
       if (left) {
-        /* a store not live yet: its name, colour and contact always come from the setup (see keepWork), never from an
-           older draft */
-        const back = { ...left, identity: (storeIsLive() || !loadSetup() ? left.identity : undefined) ?? d.identity, config: lightPage(withoutUnboughtLooks(left.config)) };
+        /* a store not live yet: its name, colour and contact come from the setup (see keepWork), never from an older
+           draft; only a field the setup could not take comes back, while the setup still has what it was kept against */
+        const own = storeIsLive() || !loadSetup();
+        const back: Draft = { config: lightPage(withoutUnboughtLooks(left.config)), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
@@ -1019,7 +1061,8 @@ export function Designer() {
   /* Save while the store can't open (owner, 16 Dec 2026): the design goes to the designer's draft (the key My themes
      also puts a theme in while the store is not live, themes.ts designGoesToDraft), never on the store. The designer
      opens on it next time, and the first real Save, once the setup is finished, puts it on the store. Nothing in it is
-     checked yet (a name or number still missing is asked for by that Save); a paid theme he has not bought is not kept. */
+     checked yet (a name or number still missing is asked for by that Save, and stays in the draft, not in the setup:
+     keepWork); a paid theme he has not bought is not kept. */
   const saveAsDraft = (): boolean => {
     const held = unbought();
     if (held) {
@@ -1754,7 +1797,7 @@ export function Designer() {
             </button>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button type="button" autoFocus onClick={() => setExiting(false)} className="h-11 whitespace-nowrap rounded-xl border border-fg/15 px-3 text-sm font-semibold transition hover:bg-soft">{t.modal.stay}</button>
-              <button type="button" onClick={() => { /* his saved draft (a store not live yet) stays as he saved it; only the changes since go */ if (!templateMode) keepDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null); setSaved(JSON.stringify(draft)); leave(); }} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{t.modal.leave}</button>
+              <button type="button" onClick={() => { /* his saved draft (a store not live yet) stays as he saved it; only the changes since go */ if (!templateMode) keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null); setSaved(JSON.stringify(draft)); leave(); }} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{t.modal.leave}</button>
             </div>
           </div>
         </div>

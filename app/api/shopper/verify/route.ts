@@ -12,9 +12,10 @@ export const dynamic = "force-dynamic";
    Every wrong answer is the same "wrong", whatever the reason (a wrong code, one that ran out, no code sent, no account,
    the code's tries used up, locked): a stranger trying numbers learns nothing about which mobiles have an account.
    Limits, counted on every try: per visitor 30 an hour; per mobile and visitor 8 in 15 minutes; and server/emailVerify.ts's
-   own (5 tries per code; 10 wrong an hour per mobile and visitor, then locked). Nothing counts a mobile's tries from
-   everyone together: a stranger typing wrong codes for someone's mobile must never keep him out. Guessing stays out of
-   reach: each code takes 5 tries, and app/api/shopper/code sends a mobile 20 codes a day at most.
+   own (10 wrong an hour per mobile and visitor, then locked; each code 5 tries per connection, and 10 for all the
+   connections that didn't ask for it together). Nothing counts a mobile's tries from everyone in a way that reaches the
+   shopper: the connection that asked for the code keeps its 5 tries on it whatever strangers type. Guessing stays out
+   of reach: a code takes 15 guesses at most (1 in about 67,000), and each code also goes to the shopper's WhatsApp.
    Answers: 200 "ok", 400 "invalid", 401 "wrong", 403 "forbidden", 413 "too-big", 429 "slow-down". */
 
 export const POST = guarded(async (req: NextRequest) => {

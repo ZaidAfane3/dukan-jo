@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { cleanColours } from "@/components/records";
-import { withColourTotals } from "@/components/safeOrder";
+import { isUnlimited, productColours, productSizes, withColourTotals } from "@/components/safeOrder";
 import { readSetting } from "./settings";
 
 /* Product colours (owner, 16 Dec 2026; components/safeOrder.ts "colours"). A save of the products ("seen-products") is
@@ -28,6 +28,9 @@ function withCleanColours(p: Obj): Obj {
   if (!colours.length) return rest;
   return withColourTotals({ ...rest, colours, ...(p.colourPics === true ? { colourPics: true } : {}) });
 }
+
+/* whether a product's stock is in its colours (what a sale takes from): it has colours and a limit, or sizes */
+const heldByColours = (p: Obj): boolean => productColours(p).length > 0 && !(isUnlimited(p) && !productSizes(p).length);
 
 /** The products to keep from a save: colours cleaned and the totals made from them, or with Diwan's switch off the
     colours the server already has put back (their stock counts again once the switch is back on). Run inside the save's
@@ -57,6 +60,15 @@ export async function keepProductColours(c: { query: PoolClient["query"] }, acco
       const was = stored.get(p.id);
       const { colours: _c, colourPics: _p, ...rest } = p;
       next = was && Array.isArray(was.colours) ? withColourTotals({ ...rest, colours: was.colours, ...(was.colourPics === true ? { colourPics: true } : {}) }) : rest;
+      /* that stock is the server's, with every online sale (and cancel) up to now already in it, so the product also
+         takes the server's online-sales count: with the page's older count, mergeOnlineSales would take the sales since
+         its copy again (Black 10, White 10, 3 sold: 14 left instead of 17), or give a cancel back twice. Only when the
+         colours really hold the stock, on the server and in what is kept (not a product with no limit and no sizes,
+         whose colours no sale takes from): otherwise the page's own count stays, as for a product without colours. */
+      if (was && heldByColours(was) && heldByColours(next)) {
+        const { soldOnline: _s, ...own } = next;
+        next = was.soldOnline !== undefined ? { ...own, soldOnline: was.soldOnline } : own;
+      }
     }
     if (JSON.stringify(next) !== JSON.stringify(p)) changed = true;
     return next;

@@ -47,13 +47,30 @@ import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
    By WhatsApp (added 15 Dec 2026): the 2-step sign-in codes ("login", "twostep") of a merchant who chose his phone
    for them go to that mobile instead (sendCodeWhatsApp, through server/whatsapp.ts), with every rule above: the same table,
    lifetime, tries, locks and caps. The row's email_hash then holds the mobile's fingerprint (crypto.ts phoneKey), so a
-   code works only for the number it went to, and the caps count per mobile as they count per address. */
+   code works only for the number it went to, and the caps count per mobile as they count per address.
+
+   A shopper's sign-in codes ("sh:<mobile fingerprint>", app/api/shopper/code and verify) can be asked for and typed by
+   anyone who knows a mobile, so nothing a stranger does may keep its shopper out (16 Dec 2026):
+   - sending: SEND_PER_REF and the caps per mobile of server/email.ts count per mobile AND connection (shopperCaps), so
+     codes asked for from other connections never use up the shopper's own; what one mobile can get from everyone is
+     held by the one-a-minute rule (RESEND_SECONDS: a code sent less than a minute ago is not sent again, and that code
+     went to the shopper's own WhatsApp) and server/whatsapp.ts (30 a day per connection, half of the day's cap for all
+     shoppers);
+   - checking: CODE_TRIES per code and connection (in memory), not per code. The connection whose request sent the code
+     (its asker: the shopper, typing on the page that asked) has them whatever others typed; every other connection
+     together has SHOPPER_SHARED_TRIES of the code (the row's attempts), so a code takes SHOPPER_CODE_MAX guesses at
+     most (1 in about 67,000) and a stranger can't use up the tries of the code the shopper asked for. */
 
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
 export const REF_TRIES = 10;
 export const SEND_PER_REF = { max: 3, minutes: 15 };
 export const SEND_PER_IP = { max: 20, minutes: 60 };
+/** A shopper's code: the tries of all the connections that didn't ask for it, together (see the top of this file) */
+export const SHOPPER_SHARED_TRIES = 10;
+/** A shopper's code: every try on it, its asker's included */
+export const SHOPPER_CODE_MAX = SHOPPER_SHARED_TRIES + CODE_TRIES;
+const isShopperRef = (ref: string) => ref.startsWith("sh:");
 
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
@@ -104,7 +121,32 @@ export async function refLocked(ref: string): Promise<boolean> {
    anyone who knows a mobile could type ten wrong codes and keep its shopper out. Guessing his codes stays held back by
    each code's CODE_TRIES, the caps on codes sent to one mobile and app/api/shopper/verify's caps per mobile and visitor;
    the lock per address and visitor below still applies. */
-const refLockedFor = (ref: string): Promise<boolean> => (ref.startsWith("sh:") ? Promise.resolve(false) : refLocked(ref));
+const refLockedFor = (ref: string): Promise<boolean> => (isShopperRef(ref) ? Promise.resolve(false) : refLocked(ref));
+
+/* A shopper's codes, in memory (on globalThis, like the wrong tries below): who asked for each (its row id: the
+   connection whose request sent it) and each connection's tries on it. Kept as long as a code can be typed and a
+   little more; after a restart nobody is a code's asker, so everyone shares SHOPPER_SHARED_TRIES (stricter, never
+   looser). */
+type Held = { visitor?: string; n: number; until: number };
+const shopperCodes = ((globalThis as { __dukkanShopperCodes?: Map<string, Held> }).__dukkanShopperCodes ??= new Map());
+const HELD_MS = (CODE_MINUTES + 5) * 60_000;
+function heldOf(key: string): Held {
+  const now = Date.now();
+  if (shopperCodes.size > 10_000) shopperCodes.forEach((v, k) => v.until < now && shopperCodes.delete(k));
+  if (shopperCodes.size > 50_000) Array.from(shopperCodes.keys()).slice(0, 5_000).forEach((k) => shopperCodes.delete(k));
+  let h = shopperCodes.get(key);
+  if (!h || h.until < now) shopperCodes.set(key, (h = { n: 0, until: now + HELD_MS }));
+  return h;
+}
+const askerKey = (id: string) => `a:${id}`;
+const triesKey = (id: string, visitor: string) => `t:${id}|${visitor}`;
+const askedBy = (id: string, visitor: string) => {
+  const a = shopperCodes.get(askerKey(id));
+  return !!a && a.until > Date.now() && a.visitor === visitor;
+};
+/* what server/email.ts's caps count a shopper's codes under: his mobile from this connection (see the top of this file) */
+const shopperCaps = (ref: string, id: string, visitor: string) => (isShopperRef(ref) ? `${id}|${visitor}` : id);
+const sendKey = (ref: string, visitor: string) => (isShopperRef(ref) ? `code-send:${ref}|${visitor}` : `code-send:${ref}`);
 
 /* Wrong tries per address and visitor, for one kind of code (see the top of this file). In memory, like the other
    limits (server/auth.ts): an hour from the first wrong try, REF_TRIES of them and that visitor waits. A try is counted
@@ -256,7 +298,8 @@ async function refusedFor(req: NextRequest, purpose: CodePurpose, ref: string, d
   if (!channelOn(dest) && process.env.NODE_ENV !== "development") return "off";
   /* locked for this ref, or for this address from this visitor (wrong codes on an earlier sign-in or sign-up) */
   if ((await refLockedFor(ref)) || wrongLocked(wrongKey(purpose, lockId(ref, destKey(dest)), visitorIp(req)))) return "locked";
-  if (codeMailLimited(capsId(dest), purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
+  const visitor = visitorIp(req);
+  if (codeMailLimited(shopperCaps(ref, capsId(dest), visitor), purpose, visitor) || limitReached(sendKey(ref, visitor), SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
   return null;
 }
 
@@ -268,7 +311,7 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   if (refused) return refused;
   const email = dest.to;
   const key = destKey(dest);
-  const refKey = `code-send:${ref}`;
+  const refKey = sendKey(ref, visitorIp(req));
   const pool = await db();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   /* written first, but ended (used_at) until its email went out: the code before it keeps working meanwhile, and stays
@@ -319,8 +362,10 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
       WHERE ref = $1 AND (id = $2 OR used_at IS NULL)`,
     [ref, id, CODE_MINUTES],
   );
-  noteCodeMail(capsId(dest), purpose, visitorIp(req));
+  noteCodeMail(shopperCaps(ref, capsId(dest), visitorIp(req)), purpose, visitorIp(req));
   countTry(refKey, SEND_PER_REF.minutes);
+  /* a shopper's code: the connection that asked for it keeps its own tries on it (see the top of this file) */
+  if (isShopperRef(ref)) heldOf(askerKey(id)).visitor = visitorIp(req);
   countIpSend(req);
   return "sent";
 }
@@ -350,18 +395,27 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
   if (await refLockedFor(ref)) return { result: "locked" };
   const visitor = await visitorNow();
   /* the good code's kind and address, for the lock per address and visitor (see the top of this file) */
-  const { rows: good } = await pool.query(`SELECT purpose, email_hash FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1`, [ref]);
+  const { rows: good } = await pool.query(`SELECT id, purpose, email_hash FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1`, [ref]);
   const wk = good[0] ? wrongKey(String(good[0].purpose), lockId(ref, String(good[0].email_hash)), visitor) : null;
   if (wk && wrongLocked(wk)) return { result: "locked" };
+  /* a shopper's code: CODE_TRIES for each connection, and the row's attempts hold everyone's tries together, up to
+     SHOPPER_SHARED_TRIES for the connections that didn't ask for it (see the top of this file) */
+  const shopper = isShopperRef(ref) && good[0] ? { id: String(good[0].id), mine: heldOf(triesKey(String(good[0].id), visitor)) } : null;
+  if (shopper && shopper.mine.n >= CODE_TRIES) return { result: "too-many" };
   /* one try more, counted before the code is compared, so tries sent at the same moment can't go past the limit (in
      memory right after the look above, with nothing waited for in between); given back below when it wasn't wrong */
   if (wk) countWrong(wk, 1);
-  const giveBack = () => wk && countWrong(wk, -1);
+  if (shopper) shopper.mine.n++;
+  const giveBack = () => {
+    if (wk) countWrong(wk, -1);
+    if (shopper && shopper.mine.n > 0) shopper.mine.n--;
+  };
+  const cap = !shopper ? CODE_TRIES : askedBy(shopper.id, visitor) ? SHOPPER_CODE_MAX : SHOPPER_SHARED_TRIES;
   const { rows } = await pool.query(
     `UPDATE email_codes SET attempts = attempts + 1
-      WHERE id = (SELECT id FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1) AND attempts < $2
+      WHERE id = (SELECT id FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1) AND attempts < $2${shopper ? " AND id = $3" : ""}
       RETURNING id, purpose, email_hash, new_email, code_hash, attempts`,
-    [ref, CODE_TRIES],
+    shopper ? [ref, cap, shopper.id] : [ref, CODE_TRIES],
   );
   const r = rows[0] as { id: string; purpose: string; email_hash: string; new_email: string | null; code_hash: string; attempts: number } | undefined;
   if (!r) {
@@ -393,7 +447,7 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
       return { result: "expired" };
     }
     if ((await refLockedFor(ref)) || (wk && wrongLocked(wk))) return { result: "locked" };
-    return { result: r.attempts >= CODE_TRIES ? "too-many" : "wrong" };
+    return { result: (shopper ? shopper.mine.n : r.attempts) >= CODE_TRIES ? "too-many" : "wrong" };
   }
   const used = await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = now() WHERE id = $1 AND used_at IS NULL`, [r.id]);
   giveBack();

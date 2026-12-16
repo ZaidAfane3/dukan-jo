@@ -48,7 +48,7 @@ const BIN_KEYS = new Set(["seen-products"]);
    would see nothing missing and never take the sale again: a product sold once and restocked by an older page would end
    one too high, a coupon's limit one use short. */
 const COUNTED_FIELDS: Record<string, readonly string[]> = {
-  "seen-products": ["quantity", "sizes", "soldOnline"],
+  "seen-products": ["quantity", "sizes", "colours", "soldOnline"],
   "seen-coupons": ["used", "usedOnline"],
 };
 

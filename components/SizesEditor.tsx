@@ -18,7 +18,7 @@ export { sizeOrder, sortSizes };
 /** The sizes of a piece of clothing or a pair of shoes: one press adds a usual size, each size has its own quantity.
     Without `onChart` the size chart part is left out (setup leaves it for the Products page). `onBusy` hears when the size
     chart starts and finishes uploading, so the form waits for it before saving. */
-export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart = "", onChart, onBusy, error, inputClass, bare = false, lockedQty, lockedNote }: { /* the heading is the section's own (the product form) */ bare?: boolean; /* a product in colours: each size's stock is its colours' together (ColoursEditor.tsx), shown here and typed there */ lockedQty?: number[]; /* what the locked quantities say instead of "from Product colours below" (colours paused by Diwan: Products.tsx) */ lockedNote?: string; id?: string; lang: Lang; kind: ProductKind; sizes: { name: string; quantity: string }[]; onChange: (v: { name: string; quantity: string }[]) => void; chart?: string; onChart?: (v: string) => void; onBusy?: (busy: boolean) => void; error?: string; inputClass: string }) {
+export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart = "", onChart, onBusy, error, inputClass, bare = false, lockedQty, lockedNote, lockedSizes = false }: { /* the heading is the section's own (the product form) */ bare?: boolean; /* a product in colours: each size's stock is its colours' together (ColoursEditor.tsx), shown here and typed there */ lockedQty?: number[]; /* what the locked quantities say instead of "from Product colours below" (colours paused by Diwan: Products.tsx) */ lockedNote?: string; /* colours paused by Diwan: the stored colours keep their stock by each size's name, so the sizes themselves (names, adding, removing) are shown and not changed here either */ lockedSizes?: boolean; id?: string; lang: Lang; kind: ProductKind; sizes: { name: string; quantity: string }[]; onChange: (v: { name: string; quantity: string }[]) => void; chart?: string; onChart?: (v: string) => void; onBusy?: (busy: boolean) => void; error?: string; inputClass: string }) {
   const w = kindWords[lang];
   /* the size chart: a picture he uploads (a file that is not a picture says so) */
   const [chartBad, setChartBad] = useState(false);
@@ -69,6 +69,8 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
         {!bare && <p className="text-sm font-semibold">{w.sizes}</p>}
         <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">{w.sizesHint}</p>
       </div>
+      {/* sizes held (lockedSizes): nothing to add, so no quick sizes */}
+      {!lockedSizes && (
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <span className="me-1 text-xs text-dk-muted">{w.quick}</span>
         {presets.map((n) => {
@@ -88,6 +90,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
           );
         })}
       </div>
+      )}
       {sizes.length > 0 && (
         <div className="mb-1.5 mt-3.5 grid grid-cols-[minmax(0,1fr)_minmax(0,150px)_32px] gap-2 text-[11.5px] text-dk-muted max-sm:grid-cols-[minmax(0,1fr)_minmax(0,110px)_32px]">
           <span>{w.sizeName}</span>
@@ -98,21 +101,21 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
       <div className="grid gap-2">
         {sizes.map((z, i) => (
           <div key={keys.current[i]} data-size-row className="grid animate-[ppin_.3s_cubic-bezier(.22,1,.36,1)] grid-cols-[minmax(0,1fr)_minmax(0,150px)_32px] items-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_minmax(0,110px)_32px]">
-            <input value={z.name} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => sortSizes(sizes) !== sizes && change(sizes, keys.current)} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10`} />
+            <input value={z.name} readOnly={lockedSizes} tabIndex={lockedSizes ? -1 : undefined} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => !lockedSizes && sortSizes(sizes) !== sizes && change(sizes, keys.current)} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10 ${lockedSizes ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
             <span className="relative block">
               <input value={lockedQty ? String(lockedQty[i] ?? 0) : z.quantity} readOnly={!!lockedQty} tabIndex={lockedQty ? -1 : undefined} onChange={(e) => edit(i, { quantity: latin(e.target.value).replace(/[^0-9]/g, "").slice(0, 6) })} inputMode="numeric" dir="ltr" aria-label={`${w.sizeQty} ${z.name}`} className={`${inputClass} h-10 text-start ${lockedQty ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
               {/* a named size with none left: the customer sees it as sold out */}
               {z.name.trim() && !(Number(lockedQty ? lockedQty[i] : z.quantity) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{p.soldOut}</em>}
             </span>
-            <button type="button" onClick={() => change(sizes.filter((_, j) => j !== i), keys.current.filter((_, j) => j !== i))} aria-label={`${w.removeSize} ${z.name}`} title={w.removeSize} className="grid h-8 w-8 place-items-center rounded-full border border-dk-line bg-white text-dk-muted transition hover:border-dk-ink-2 hover:text-dk-ink">
+            {lockedSizes ? <span /> : <button type="button" onClick={() => change(sizes.filter((_, j) => j !== i), keys.current.filter((_, j) => j !== i))} aria-label={`${w.removeSize} ${z.name}`} title={w.removeSize} className="grid h-8 w-8 place-items-center rounded-full border border-dk-line bg-white text-dk-muted transition hover:border-dk-ink-2 hover:text-dk-ink">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 7L17 17M17 7L7 17" /></svg>
-            </button>
+            </button>}
           </div>
         ))}
       </div>
       {(error || twice) && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{error || w.errSizesTwice(twice)}</p>}
       <div className="mt-3 flex items-center justify-between">
-        {sizes.length < SIZE_MAX.count ? (
+        {sizes.length < SIZE_MAX.count && !lockedSizes ? (
           <button type="button" onClick={() => { const order = change([...sizes, { name: "", quantity: "" }], [...keys.current, ++lastKey.current]); focusNew.current = { row: order.indexOf(sizes.length), box: 0 }; }} className="text-[12.5px] font-semibold text-primary hover:underline">{w.addSize}</button>
         ) : <span />}
         <span className="text-[12.5px] text-dk-muted">

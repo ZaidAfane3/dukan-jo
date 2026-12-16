@@ -900,11 +900,17 @@ export function stockNotBack<T extends { id?: unknown; size?: string; colour?: u
    by how much its count is behind and takes that many again from the copy (mergeSoldOnline): his save never puts back
    stock that was sold since, however old the screen he saved from, and a copy that already has them is kept as it is. */
 
+/* how many keys a product's online-sales count keeps: every key a product can have at once (each of its sizes, or none,
+   alone or with each of its colours: 31 x 13 = 403), and as many again for sizes and colours renamed or removed since
+   whose orders can still be cancelled. Only a bound on what a page can send: a key past it would lose its sales on read,
+   and a stale save would put those pieces back on sale. */
+const SOLD_KEYS_MAX = 2 * (SIZE_MAX.count + 1) * (COLOUR_MAX.count + 1);
+
 /** A product's online sales as saved: size (or "") -> a whole count */
 export function soldOnline(v: unknown): Record<string, number> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: Record<string, number> = {};
-  for (const [k, n] of Object.entries(v as Record<string, unknown>).slice(0, 60)) {
+  for (const [k, n] of Object.entries(v as Record<string, unknown>).slice(0, SOLD_KEYS_MAX)) {
     /* a size, a colour ("#id") or both ("M#id"): see soldKeyOf */
     const parts = soldKeyParts(k);
     const key = k === "" ? "" : soldKeyOf(sizeName(parts.size), parts.colour);

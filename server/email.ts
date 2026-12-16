@@ -116,9 +116,10 @@ export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; hour: number; 
   "staff-change": { visitorHour: 5, hour: 8, day: 20 },
   /* a staff member's new email, approved first from the current address (as "change-old") */
   "staff-change-old": { visitorHour: 5, hour: 8, day: 20 },
-  /* a shopper signing in to his account on the stores (server/shoppers.ts), by WhatsApp to his mobile: app/api/shopper/code
-     holds every request to tighter caps of its own first, counted whether the mobile has an account or not */
-  "shopper-login": { visitorHour: 8, hour: 12, day: 40 },
+  /* a shopper signing in to his account on the stores (server/shoppers.ts), by WhatsApp to his mobile. Counted per mobile
+     AND connection, all three (server/emailVerify.ts shopperCaps): codes asked for from other connections never use up
+     the shopper's own. What one mobile gets from everyone is held by the one-a-minute rule and server/whatsapp.ts. */
+  "shopper-login": { visitorHour: 8, hour: 8, day: 20 },
 };
 
 const mailKeys = (to: string, kind: CodeKind, visitor: string) => {

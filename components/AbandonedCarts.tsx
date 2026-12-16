@@ -27,7 +27,7 @@ import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFram
    store's real ones (GET /api/abandoned-carts); the platform tour shows the mock-up's sample carts instead. */
 
 /* A cart customers left on the merchant's live store (server/storeCarts.ts CartRow), or one of the tour's samples */
-type AutoState = "next" | "soon" | "done" | "phone" | "off" | "before" | "recovered";
+type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "recovered";
 type Cart = {
   id: string;
   /* the name the customer typed, or "" */
@@ -102,6 +102,10 @@ const words = {
     /* the status under the amount while some carts have had no reminder yet: whether the automatic ones are going */
     autoOn: "Automatic reminders are on",
     autoOff: "Automatic reminders are off",
+    /* on, but held back as the server's sweep holds them: the store is closed (paused, not opened yet, suspended), or it
+       sent its most reminders for these 24 hours */
+    autoClosed: "Automatic reminders wait: your store is closed",
+    autoFull: "Your store sent its most reminders for today: the rest go later",
     auto: "Automatic reminders",
     road: "A cart's road",
     steps: [
@@ -142,6 +146,8 @@ const words = {
     nextHours: { one: "Reminder in 1 h", two: "Reminder in {n} h", few: "Reminder in {n} h", many: "Reminder in {n} h" },
     nextDays: { one: "Reminder in 1 day", two: "Reminder in {n} days", few: "Reminder in {n} days", many: "Reminder in {n} days" },
     soon: "Its reminder is due: it goes out within its limits",
+    full: "Its reminder is due: it goes once your store's daily limit allows",
+    closed: "Its reminder waits until your store opens again",
     done: "All its reminders were sent",
     phone: "Can't be reminded (mobile only, WhatsApp coming soon)",
     off: "Reminders are off",
@@ -182,6 +188,8 @@ const words = {
     allDone: "كل السلات وصلها تذكير",
     autoOn: "التذكيرات التلقائية تعمل",
     autoOff: "التذكيرات التلقائية متوقفة",
+    autoClosed: "التذكيرات التلقائية تنتظر: متجرك مغلق",
+    autoFull: "أرسل متجرك أقصى عدد من التذكيرات لليوم: البقية تُرسل لاحقًا",
     auto: "التذكيرات التلقائية",
     road: "طريق السلة",
     steps: [
@@ -219,6 +227,8 @@ const words = {
     nextHours: { one: "سيصله تذكير بعد ساعة", two: "سيصله تذكير بعد ساعتين", few: "سيصله تذكير بعد {n} ساعات", many: "سيصله تذكير بعد {n} ساعة" },
     nextDays: { one: "سيصله تذكير بعد يوم", two: "سيصله تذكير بعد يومين", few: "سيصله تذكير بعد {n} أيام", many: "سيصله تذكير بعد {n} يومًا" },
     soon: "حان موعد تذكيره، ويُرسل ضمن الحدود اليومية",
+    full: "حان موعد تذكيره، ويُرسل حين يسمح حد متجرك اليومي",
+    closed: "ينتظر تذكيره حتى يُفتح متجرك من جديد",
     done: "وصلته كل التذكيرات",
     phone: "لا يمكن تذكيره (رقم جوال فقط، واتساب قريبًا)",
     off: "التذكيرات متوقفة",
@@ -478,8 +488,10 @@ export function AbandonedCarts() {
   const [live, setLive] = useState(false);
   const [carts, setCarts] = useState<Cart[] | null>(null);
   const [stats, setStats] = useState<Stats>(NO_STATS);
-  /* whether the store's automatic reminders are going (its switch and Diwan's) */
+  /* whether the store's automatic reminders are on (its switch and Diwan's), and while on, whether they wait: the store
+     is closed, or it sent its most for today */
   const [autoOn, setAutoOn] = useState(false);
+  const [autoHeld, setAutoHeld] = useState<"closed" | "full" | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   /* where the next page of carts starts (null: all are shown), and its loading */
@@ -539,6 +551,7 @@ export function AbandonedCarts() {
       setNext(typeof res.data.next === "string" ? res.data.next : null);
       setStats(statsOf(res.data));
       setAutoOn(res.data.auto?.on === true);
+      setAutoHeld(res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
       shown(rg);
     } else {
       setCarts(null);
@@ -652,7 +665,7 @@ export function AbandonedCarts() {
       return h < 48 ? counted(t.nextHours, h) : counted(t.nextDays, Math.round(h / 24));
     }
     if (s === "next" || s === "soon") return t.soon;
-    if (s === "done" || s === "phone" || s === "off" || s === "before") return t[s];
+    if (s === "full" || s === "closed" || s === "done" || s === "phone" || s === "off" || s === "before") return t[s];
     return "";
   };
 
@@ -683,10 +696,13 @@ export function AbandonedCarts() {
 
   const firstLoad = !tour && (!live || (loading && carts === null));
   const leftLine = top.open ? (top.notReminded ? counted(t.leftSome, top.open, { k: counted(t.leftK, top.notReminded) }) : counted(t.leftAll, top.open)) : "";
-  /* the status under the amount: every cart reminded (as before), else whether the automatic reminders are going. With no
-     cart at all «every cart got a reminder» would be true only in words, so the real state shows then */
-  const allDone = top.count > 0 && top.notReminded === 0;
-  const status = allDone ? t.allDone : on ? t.autoOn : t.autoOff;
+  /* the status under the amount: every open cart reminded (as before), else whether the automatic reminders are going.
+     With no open cart (none at all, or every one came back with an order) «every cart got a reminder» would be true only
+     in words, so the real state shows then. A closed store comes first: its reminders wait, whatever else is true */
+  const allDone = top.open > 0 && top.notReminded === 0;
+  const held = on && !tour ? autoHeld : null;
+  const status = held === "closed" ? t.autoClosed : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
+  const statusOn = held !== "closed" && (allDone || on);
   const filters: Filter[] = ["all", "hot", "not", "sent"];
 
   return (
@@ -728,7 +744,7 @@ export function AbandonedCarts() {
         ) : (
           <>
             {/* the money waiting in carts, and the road a cart takes (the owner's three frames) */}
-            <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={allDone || on} autoLabel={t.auto} replay={replay} />
+            <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />
 
             {/* the tools, then the carts; no cart at all (and the list did come): the app's one empty state on its own,
                 without the search, filters, sort and export above it (nothing to look through; owner, 16 Dec 2026) */}
@@ -777,7 +793,8 @@ export function AbandonedCarts() {
                     const extra = pics.length > 3 ? pics.length - 3 : 0;
                     const name = nameOf(c);
                     const what = autoLine(c);
-                    const going = c.auto?.state === "next" || c.auto?.state === "soon";
+                    /* (due but held by the store's daily limit still goes; a closed store's waits) */
+                    const going = c.auto?.state === "next" || c.auto?.state === "soon" || c.auto?.state === "full";
                     return (
                       <article key={c.id} className="cz-card" style={{ animationDelay: `${Math.min(i * 0.05, 0.4)}s` }}>
                         <header>

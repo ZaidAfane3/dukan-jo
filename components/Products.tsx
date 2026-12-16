@@ -857,6 +857,10 @@ export function Products() {
      show their totals and can't be typed in (the server keeps the totals from its colours: server/productColours.ts) */
   const coloursHeld = !coloursFeature && draft.colourOn && draft.colours.length > 0;
   const heldNote = lang === "ar" ? "كمية هذا المنتج محفوظة لكل لون. ألوان المنتجات متوقفة الآن، لذلك لا تتغير الكمية من هنا." : "This product's stock is kept colour by colour. Product colours are paused for now, so its stock can't be changed here.";
+  /* its colours keep their stock by each size's name and by its kind: a renamed or removed size, a new one or another
+     kind would leave pieces out of the totals (server/productColours.ts keeps the stored colours), so those are held too */
+  const heldSizesNote = lang === "ar" ? "مقاسات هذا المنتج وكمياتها محفوظة لكل لون. ألوان المنتجات متوقفة الآن، لذلك لا تتغير المقاسات ولا الكمية من هنا." : "This product's sizes and their stock are kept colour by colour. Product colours are paused for now, so its sizes and stock can't be changed here.";
+  const heldKindNote = lang === "ar" ? "لهذا المنتج ألوان. ألوان المنتجات متوقفة الآن، لذلك لا يتغير نوعه من هنا." : "This product has colours. Product colours are paused for now, so its kind can't be changed here.";
   const colourCells = (coloursNow || coloursHeld) && sizedNow ? draft.sizes.map((_, i) => draft.colours.reduce((n, c) => n + Math.max(0, Math.floor(Number(c.cells[i]) || 0)), 0)) : undefined;
   const sizeTotal = colourCells ? colourCells.reduce((n, q) => n + q, 0) : draft.sizes.reduce((n, z) => n + Math.max(0, Math.floor(Number(z.quantity) || 0)), 0);
   const colourSumNow = draft.colours.reduce((n, c) => n + colourTotal(c, sizedNow, draft.sizes.length), 0);
@@ -1081,7 +1085,11 @@ export function Products() {
                           type="button"
                           role="radio"
                           aria-checked={draft.kind === k}
+                          /* colours paused: the kind stays as it is (heldKindNote) */
+                          disabled={coloursHeld && draft.kind !== k}
+                          className={coloursHeld && draft.kind !== k ? "cursor-not-allowed opacity-50" : undefined}
                           onClick={() => {
+                            if (coloursHeld) return;
                             setDraft((d) => ({ ...d, kind: k, shipping: !kindShips(k) ? false : !kindShips(d.kind) ? true : d.shipping, sizes: kindHasSizes(k) && kindHasSizes(d.kind) && k !== d.kind ? [] : d.sizes }));
                             setErrors((x) => ({ ...x, sizes: kindHasSizes(k) ? x.sizes : undefined, quantity: kindHasSizes(k) ? undefined : x.quantity }));
                           }}
@@ -1092,6 +1100,7 @@ export function Products() {
                         </button>
                       ))}
                     </div>
+                    {coloursHeld && <p className="pp-off">{heldKindNote}</p>}
                   </section>
 
                   <section className="pp-card pp-sec">
@@ -1232,7 +1241,7 @@ export function Products() {
                   <section id="p-sizes-card" className="pp-card pp-sec scroll-mt-24">
                     <h3>{kw.sizes}</h3>
                     {sizedNow ? (
-                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldNote : undefined} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
+                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
                     ) : (
                       <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
                     )}
