@@ -13,6 +13,20 @@ export type SortKey = (typeof SORT_KEYS)[number];
 /* titleSize: the category's title in px (none: the theme's), titleAlign: where it sits, rows: where a row with fewer
    products than it holds sits (none: in the middle, like every short row of cards; "start": from the start, like a list) */
 export type CategoryPageConfig = { filters?: boolean; sort?: boolean; show?: FilterKey[]; titleSize?: number; titleAlign?: "start" | "center"; rows?: "center" | "start" };
+/* The parts of the category page that are its look (a theme brings them, like its product page design): the title and
+   the short rows. Filters and sorting are the store's own choice: a theme never turns them on or off. */
+export type CategoryLook = Pick<CategoryPageConfig, "titleSize" | "titleAlign" | "rows">;
+export function categoryLook(c: CategoryPageConfig | undefined): CategoryLook | undefined {
+  if (!c) return undefined;
+  return { ...(c.titleSize !== undefined ? { titleSize: c.titleSize } : {}), ...(c.titleAlign ? { titleAlign: c.titleAlign } : {}), ...(c.rows ? { rows: c.rows } : {}) };
+}
+/** The store's category page with a theme's look on it (none: the store's own, as it was). The look replaces his title
+    and rows choices whole, so a theme with the theme's own title size never keeps his old size. */
+export function withCategoryLook(cur: CategoryPageConfig | undefined, look: CategoryLook | undefined): CategoryPageConfig | undefined {
+  if (!look) return cur;
+  const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
+  return { ...own, ...categoryLook(look) };
+}
 /* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
 export const CATEGORY_TITLE = { min: 20, max: 140 };
 
