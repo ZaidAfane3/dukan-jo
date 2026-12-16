@@ -262,7 +262,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     /* a product in sizes needs its size first, and one in colours its colour: an add without it (a card's button) opens
        its page to choose it */
     if ((p.sizes?.length && !size) || (p.colours?.length && !colour)) {
-      if (n > 0) latest.current.openProduct(p.id);
+      if (n > 0) {
+        /* from the cart (its "You may also like"): the cart closes, so the page that opens is in sight */
+        setCartOpen(false);
+        latest.current.openProduct(p.id);
+      }
       return;
     }
     const key = basketKey(p.id, size, p.colours?.length ? colour : undefined);
