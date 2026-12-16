@@ -54,6 +54,10 @@ export const metadata: Metadata = {
     description: "بسطة منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
     url: "/",
   }),
+  /* Bastah's tab icons, named here (not only as app/ files) so a store's page can replace them all with the merchant's
+     own (app/[slug]/page.tsx): the browser then has no Bastah icon to pick instead. /favicon.ico is a plain file
+     (public/), for browsers that can't draw the SVG. */
+  icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon.svg", type: "image/svg+xml" }], apple: [{ url: "/apple-icon.png" }] },
 };
 
 /* Applies the saved language before first paint to avoid a flash. Every page is light (Bastah has no dark mode, and

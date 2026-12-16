@@ -12,6 +12,7 @@ import { productId } from "@/components/safeOrder";
 import { matchCategory, storeCategories, withOtherCategory } from "@/components/storefront/categories";
 import { LANG_COOKIE } from "@/server/lang";
 import { shareMeta } from "@/components/shareMeta";
+import { safeStoredImage } from "@/components/safe";
 
 /* Every store lives at Bastah's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
@@ -125,7 +126,12 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : cat ? `${cat} | ${storeName}` : storeName;
   const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, storeDesc].filter(Boolean).join(" · ") : storeDesc).slice(0, 160);
   const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
+  /* the merchant's own tab icon (Store identity in the designer), from his saved design (else the starter he began
+     from): when he has one it is the only one the page names, so no browser shows Bastah's instead */
+  const tabIcon = (v: unknown) => (v && typeof v === "object" ? (v as { identity?: { favicon?: unknown } }).identity?.favicon : undefined);
+  const ownIcon = safeStoredImage(store.design && typeof store.design === "object" ? tabIcon(store.design) : tabIcon(store.template));
   return {
+    ...(ownIcon ? { icons: { icon: [{ url: ownIcon }], apple: [{ url: ownIcon }] } } : {}),
     /* the tab: a product's or a category's name before the store's (as the page writes it once it runs: StorefrontTheme) */
     title: product && typeof product.name === "string" && product.name ? `${product.name} · ${storeName}` : cat ? `${cat} · ${storeName}` : storeName,
     description: (cat ? description : storeDesc.slice(0, 160)) || undefined,
