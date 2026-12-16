@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { guarded, secureCookies } from "@/server/auth";
 import { dialogUrl, newState, siteBase, STATE_COOKIE, STATE_MINUTES, STATE_PATH, stateCookieValue } from "@/server/instagramLogin";
+import { RETURN_COOKIE, RETURN_MINUTES, RETURN_PATH } from "@/components/instagramConnect";
 import { igCall } from "../guard";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,11 @@ export const dynamic = "force-dynamic";
 const back = (req: NextRequest, why: string) => {
   const u = new URL("/products", siteBase(req));
   u.searchParams.set("instagram", why);
-  return NextResponse.redirect(u, 303);
+  const res = NextResponse.redirect(u, 303);
+  res.headers.set("Cache-Control", "no-store");
+  /* the page shows ?instagram= only when this cookie says the same (components/instagramConnect.ts) */
+  res.cookies.set(RETURN_COOKIE, why, { sameSite: "lax", secure: secureCookies(req), path: RETURN_PATH, maxAge: RETURN_MINUTES * 60 });
+  return res;
 };
 
 export const GET = guarded(async (req: NextRequest) => {

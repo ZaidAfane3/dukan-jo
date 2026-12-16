@@ -6,7 +6,7 @@ import type { FreeDelivery } from "../freeDeliveryStore";
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Lang } from "../content";
-import { suggestFor } from "./Cart";
+import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
 import { displayFamily, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
@@ -53,6 +53,8 @@ export type Ctx = {
   qty: Record<string, number>;
   /* the coupon's discount in the cart: free delivery counts the products after it */
   off?: number;
+  /* why the cart charges delivery although the order may reach the free delivery amount (CartPanel onFreeMiss) */
+  freeMiss?: FreeMiss;
   /* a product in sizes is added with its size, one in colours with its colour (its id); without it its page opens to choose it */
   setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
   /* «اشترِ الآن» / "Buy it now": checks out this product alone (its size, colour and how many), the basket left as it is;
@@ -1126,7 +1128,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   if (fd?.on && ctx.sells.delivers && !p.noShip) {
     perks.push(
       basket >= fd.min
-        ? { icon: icons.truck, t: w.freeHere, bar: 1 }
+        ? ctx.freeMiss ? { icon: icons.truck, t: freeMissText(ctx.freeMiss, ctx.lang) } : { icon: icons.truck, t: w.freeHere, bar: 1 }
         : basket > 0
           ? { icon: icons.truck, t: <>{w.freeLeft} {amount(fd.min - basket)} {w.freeLeftEnd}</>, d: <>{w.freeFrom} {amount(fd.min)}</>, bar: basket / fd.min }
           : { icon: icons.truck, t: <>{w.freeFrom} {amount(fd.min)}</> },
