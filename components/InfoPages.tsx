@@ -307,8 +307,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
   },
   {
     id: "faq",
-    name: { en: "Questions and answers", ar: "الأسئلة الشائعة" },
-    title: { en: "Questions and answers", ar: "الأسئلة الشائعة" },
+    name: { en: "FAQ", ar: "الأسئلة الشائعة" },
+    title: { en: "FAQ", ar: "الأسئلة الشائعة" },
     content: {
       en: "Questions and answers\n\nHow long does delivery take?\nUsually 1 to 3 days after we prepare your order.\n\nCan I exchange an item?\nYes, within 7 days if it is unused.\n\nAdd your own questions and answers here.",
       ar: "الأسئلة الشائعة\n\nكم يستغرق التوصيل؟\nعادةً من يوم إلى 3 أيام بعد تجهيز طلبك.\n\nهل يمكنني استبدال منتج؟\nنعم، خلال 7 أيام إن كان غير مستخدم.\n\nأضف أسئلتك وأجوبتك هنا.",

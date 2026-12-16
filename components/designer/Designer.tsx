@@ -671,6 +671,8 @@ export function Designer() {
   );
   /* the language reminder he dismissed: it stays hidden until a new text is changed in one language only */
   const [ignored, setIgnored] = useState({ en: 0, ar: 0 });
+  /* the "store is in Arabic only" note closed with Ignore: it takes the panel's room, so he can put it away until he comes back */
+  const [arabicOnlySeen, setArabicOnlySeen] = useState(false);
   const changedIn = useMemo(() => (draft && startTexts.current ? oneSided(startTexts.current, samples, draft.config) : { en: 0, ar: 0 }), [draft, samples]);
   /* texts written in both languages again lower what was dismissed, so the next one-sided change shows the reminder */
   useEffect(() => {
@@ -1712,12 +1714,13 @@ export function Designer() {
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
             <div className="shrink-0 border-t border-fg/10 p-3 max-lg:pe-14">
-              {arabicOnly && lang === "en" && !catalogTheme && !templateMode && (
+              {arabicOnly && lang === "en" && !arabicOnlySeen && !catalogTheme && !templateMode && (
                 /* English off: what he writes in English is not on his store; the Arabic is */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   <p>{TRANSLATE_WORDS.en.arabicOnly}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button type="button" onClick={() => setLang("ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS.en.go}</button>
+                    <button type="button" onClick={() => setArabicOnlySeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS.en.ignore}</button>
                   </div>
                 </div>
               )}

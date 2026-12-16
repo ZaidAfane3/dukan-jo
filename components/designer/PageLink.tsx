@@ -23,7 +23,7 @@ export const LinkTargets = createContext<{ id: string; name: string }[]>([]);
 
 const words = {
   en: {
-    nowhere: "Nowhere",
+    nowhere: "None",
     here: "A part of this page",
     pages: "A page of the store",
     web: "A web address",
@@ -36,7 +36,7 @@ const words = {
     create: "Create the page",
     cancel: "Cancel",
     errTitle: "Write the page title",
-    hint: "Write the page title. The page is added to the store and its link to the footer. You write its text after it is made.",
+    hint: "Write the page title. Its link is added to the footer. You can write its text next.",
     demo: "Pages cannot be made in the demo",
     full: "The browser has no room to save the page",
     open: "Open this page to design it",
@@ -59,7 +59,7 @@ const words = {
     create: "إنشاء الصفحة",
     cancel: "إلغاء",
     errTitle: "اكتب عنوان الصفحة",
-    hint: "اكتب عنوان الصفحة. تُضاف الصفحة إلى المتجر ورابطها إلى التذييل، وتكتب نصها بعد إنشائها.",
+    hint: "اكتب عنوان الصفحة. يُضاف رابطها إلى التذييل، ويمكنك كتابة نصها بعد ذلك.",
     demo: "لا يمكن إنشاء صفحات في النسخة التجريبية",
     full: "لا توجد مساحة في المتصفح لحفظ الصفحة",
     open: "افتح هذه الصفحة لتصميمها",
