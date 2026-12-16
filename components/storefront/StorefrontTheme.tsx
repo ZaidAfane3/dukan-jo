@@ -928,14 +928,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
-            <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }}><bdi>{data.name}</bdi></span>
+            <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }}>{data.name}</span>
           ) : (
-            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }}><bdi>{data.name}</bdi></span>
+            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }}>{data.name}</span>
           ))}
           {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
           {tagline && (
-            <span data-spot="identity:tagline" dir="auto" className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} text-sm ${config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}><bdi>{tagline}</bdi></span>
+            <span data-spot="identity:tagline" dir="auto" className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} text-sm ${config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}>{tagline}</span>
           )}
         </span>
       )}
