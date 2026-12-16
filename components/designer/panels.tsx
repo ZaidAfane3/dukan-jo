@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, defaultConfig, drawerShows, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -18,7 +18,7 @@ import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
 import { countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
-import { categoryOfLink } from "../storefront/categoryLinks";
+import { categoryOfLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
 import { DitherPicture } from "../DitherUpload";
@@ -5304,7 +5304,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
               </span>
             }
-            end={<OnOff on={it.visible} onChange={(visible) => set(items.map((x, j) => (j === i ? { ...x, visible } : x)))} label={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)} />}
+            end={<OnOff on={drawerShows(it)} onChange={(visible) => set(items.map((x, j) => (j === i ? { ...x, visible, byHim: true } : x)))} label={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)} />}
           >
               <Field label={pp.dName}>
                 <input value={it.title?.[lang] ?? ""} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, title: { ...(x.title ?? { en: "", ar: "" }), [lang]: e.target.value } } : x)))} placeholder={`${listB[lang].examplePrefix} ${drawerHeading(it.kind, lang)}`} maxLength={40} className={`${input} h-10`} />
@@ -5392,7 +5392,7 @@ type LinkProblem = "target" | "web" | "page" | "outside" | null;
 /** A link that stays inside the store: a page of it, a part of the page, or a category (the only kinds the sidebar opens) */
 const insideLink = (raw: string, sections: string[]) => {
   const l = (raw ?? "").trim();
-  return /^page:\d+$/.test(l) || sections.includes(l) || categoryOfLink(l) !== null;
+  return /^page:\d+$/.test(l) || sections.includes(l) || categoryOfLink(l) !== null || productOfLink(l) !== null;
 };
 
 /** What is wrong with where a link leads, by the rules the store follows when it draws it (see resolveLink in the storefront).
@@ -5407,6 +5407,8 @@ export function ownLinkProblem(raw: string, pages: number[] | null, sections: st
   if (sections.includes(l)) return null;
   /* a category he picked (one the store no longer has is marked by the picker itself) */
   if (categoryOfLink(l) !== null) return null;
+  /* a product he picked (one the store no longer has is marked by the picker itself) */
+  if (productOfLink(l) !== null) return null;
   if (!web) return "outside";
   if (/^(javascript|data|vbscript|file):/i.test(l)) return "web";
   if (/^(mailto|tel|sms|whatsapp):\S+$/i.test(l)) return null;

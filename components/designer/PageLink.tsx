@@ -8,12 +8,12 @@ import { load as loadPages, pageTemplates, savePages } from "../InfoPages";
 import { input } from "./controls";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
-import { categoryLink, categoryOfLink } from "../storefront/categoryLinks";
+import { categoryLink, categoryOfLink, productLink, productOfLink } from "../storefront/categoryLinks";
 import { matchCategory, readProducts, storeCategories } from "../storefront/useStoreData";
 
 /* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
    A link is stored as plain text: "" (nowhere), the id of a part of the page, "cat:<name>" (a category: storefront/categoryLinks.ts,
-   offered while Diwan's mega_menu switch is on), "page:5" (a page of the store) or a web address. */
+   offered while Diwan's mega_menu switch is on), "product:12" (a product of the store), "page:5" (a page of the store) or a web address. */
 
 /** Opens a page of the store in the designer (given by the designer around its forms) */
 export const OpenPage = createContext<((id: number) => void) | null>(null);
@@ -44,6 +44,9 @@ const words = {
     cats: "A category of the store",
     catGone: "no longer in the store",
     catGoneNote: "This category is no longer in the store (renamed or removed), so the link shows all the products. Pick another category.",
+    products: "A product of the store",
+    productGone: "Deleted or hidden product",
+    productGoneNote: "This product is no longer shown in the store (deleted or hidden), so the link shows all the products. Pick another product.",
   },
   ar: {
     nowhere: "لا شيء",
@@ -67,6 +70,9 @@ const words = {
     cats: "تصنيف من المتجر",
     catGone: "لم يعد في المتجر",
     catGoneNote: "لم يعد هذا التصنيف في المتجر (تغيّر اسمه أو حُذف)، لذلك يعرض الرابط كل المنتجات. اختر تصنيفًا آخر.",
+    products: "منتج من المتجر",
+    productGone: "منتج محذوف أو مخفي",
+    productGoneNote: "لم يعد هذا المنتج ظاهرًا في المتجر (حُذف أو أُخفي)، لذلك يعرض الرابط كل المنتجات. اختر منتجًا آخر.",
   },
 };
 
@@ -93,6 +99,19 @@ export function useStoreCategories(lang: Lang) {
   return list;
 }
 
+/** The store's products customers see (not deleted, not hidden), by name: to pick one a link leads to (read again when
+    the products change in another tab) */
+export function useStoreProducts() {
+  const [list, setList] = useState<{ id: number; name: string }[]>([]);
+  useEffect(() => {
+    const read = () => setList(readProducts(true).filter((p) => p.name.trim()).map((p) => ({ id: p.id, name: p.name.trim() })));
+    read();
+    window.addEventListener("storage", read);
+    return () => window.removeEventListener("storage", read);
+  }, []);
+  return list;
+}
+
 /** One button's destination */
 export function LinkPicker({ lang, value, onChange, label, web = true }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean }) {
   const w = words[lang];
@@ -109,8 +128,12 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
   const catName = categoryOfLink(value);
   const catNow = catName !== null ? matchCategory(catName, cats) : null;
   const catGone = catName !== null && !catNow;
+  /* a product: any product customers see; one deleted or hidden since stays shown, marked */
+  const products = useStoreProducts();
+  const productId = productOfLink(value);
+  const productGone = productId !== null && !products.some((p) => p.id === productId);
   const [webMode, setWebMode] = useState(false);
-  const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : "web";
+  const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : "web";
   const webBad = kind === "web" && !!value.trim() && !safeDesignLink(value);
 
   return (
@@ -121,9 +144,9 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
         onChange={(e) => {
           const v = e.target.value;
           if (v === "__new") return setMaking(true);
-          if (v === "__catgone") return;
+          if (v === "__catgone" || v === "__productgone") return;
           setWebMode(v === "web");
-          if (v === "web") onChange(isPage || isSection || catName !== null ? "" : value);
+          if (v === "web") onChange(isPage || isSection || catName !== null || productId !== null ? "" : value);
           else onChange(v.startsWith("section:") ? v.slice(8) : v);
         }}
         className={`${input} h-10`}
@@ -144,6 +167,14 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
             {catGone && <option value="__catgone">{`${catName} (${w.catGone})`}</option>}
           </optgroup>
         )}
+        {(products.length > 0 || productId !== null) && (
+          <optgroup label={w.products}>
+            {products.map((p) => (
+              <option key={p.id} value={productLink(p.id)}>{p.name}</option>
+            ))}
+            {productGone && <option value="__productgone">{w.productGone}</option>}
+          </optgroup>
+        )}
         <optgroup label={w.pages}>
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.id}`}>{p.title}</option>
@@ -160,6 +191,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
       {webBad && <p role="alert" className="text-xs font-semibold text-rose-600">{w.webBad}</p>}
       {/* a category renamed or removed since he picked it: the store shows all the products instead (StorefrontTheme) */}
       {catGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.catGoneNote}</p>}
+      {productGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.productGoneNote}</p>}
       {making && (
         <NewPageDialog
           lang={lang}

@@ -113,6 +113,8 @@ export function safeDesignLink(v: unknown): string | undefined {
   const t = (cleanWords(v.replace(/[\t\n\r]/g, ""), 500) ?? "").trim();
   if (!t) return "";
   if (/^page:\d{1,12}$/.test(t)) return t;
+  /* a product of the store ("product:12", storefront/categoryLinks.ts) */
+  if (/^product:\d{1,12}$/i.test(t)) return t.toLowerCase();
   /* a category of the store ("cat:Women", storefront/categoryLinks.ts): its name as he wrote it, quotes too ("Women's":
      category names keep them, safe.ts cleanCategory), as the store matches it against its categories. It is only ever
      text React escapes or an address built with URLSearchParams, never raw HTML or CSS; < > (which no category name
@@ -353,7 +355,7 @@ const navMenu: Spec = (v) => {
 
 type Top = { [K in keyof Required<StorefrontConfig>]: Spec };
 const top: Top = {
-  drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200) }), 8), custom: list(tab, 30) }),
+  drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200), byHim: bool }), 8), custom: list(tab, 30) }),
   theme: obj({
     primary: color, background: pageBg, text: pageText, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
     accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,

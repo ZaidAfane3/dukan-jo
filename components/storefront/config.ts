@@ -150,7 +150,11 @@ export type SectionType = SectionConfig["type"];
 /* What the store menu (the burger button) shows, in this order: the categories, the pages of the store, the links of the header */
 /* title: his own name for the group, shown as its heading in the sidebar (empty: the usual one).
    hidden: the items of the group he left out (a category's name, a page's id, a header link's place). */
-export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[] };
+/* byHim: he used the group's switch himself. The header's links (with their dropdowns) show on a phone until he turns
+   them off (owner 16 Dec 2026, menu test #3): a design or theme that only carried the old "off" default shows them. */
+export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[]; byHim?: boolean };
+/** Whether the store's sidebar shows a group (the header's links: on unless he turned them off himself) */
+export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && !it.byHim ? true : it.visible);
 
 /* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026): a header link that opens a panel under the header instead of
    leading somewhere. "categories": every category of the store, by itself (with the first product's picture and the
@@ -343,7 +347,7 @@ const none: Bi = { en: "", ar: "" };
 export const defaultConfig: StorefrontConfig = {
   theme: { primary: "", background: "#f5f4f6", text: "#1f0433", titleColor: "", radius: "xl", font: "readex", headingFont: "", accent: "", titleStyle: "bold", spacing: "normal" },
   nav: { style: "button", links: [] },
-  drawer: { items: [{ kind: "categories", visible: true }, { kind: "pages", visible: true }, { kind: "links", visible: false }, { kind: "custom", visible: true }], custom: [] },
+  drawer: { items: [{ kind: "categories", visible: true }, { kind: "pages", visible: true }, { kind: "links", visible: true }, { kind: "custom", visible: true }], custom: [] },
   texture: { pattern: "none", watermark: { en: "", ar: "" } },
   header: { showMenu: true, showSearch: true, showUser: true, showCart: true, showLanguage: false, sticky: true },
   identity: { showLogo: true, align: "start", logo: { kind: "auto", sample: "shop", image: "" }, favicon: "" },

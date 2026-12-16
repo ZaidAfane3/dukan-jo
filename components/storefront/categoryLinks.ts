@@ -29,6 +29,19 @@ export function categoryOfLink(link: string | null | undefined): string | null {
   return name ? name : null;
 }
 
+/* A link to one product of the store (owner 16 Dec 2026, missing-features #1 / menu test #8): kept as "product:<its id>"
+   (any link of the design, like a category). The store opens that product's own page; a product he deleted since (or
+   hid from customers) shows all the products instead, and the designer marks it. Not tied to Diwan's mega_menu switch:
+   a product page is a plain page of every store. */
+export const PRODUCT_LINK = "product:";
+/** The link that leads to a product */
+export const productLink = (id: number) => `${PRODUCT_LINK}${id}`;
+/** The product a link names ("product:12" → 12), or null when it is not a product link */
+export function productOfLink(link: string | null | undefined): number | null {
+  const m = /^product:(\d{1,12})$/i.exec((link ?? "").trim());
+  return m ? Number(m[1]) : null;
+}
+
 /** Whether a header link is a dropdown */
 export const isDropdown = (l: Pick<NavLink, "menu">): boolean => !!l.menu;
 
