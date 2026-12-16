@@ -9,7 +9,7 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -3004,6 +3004,10 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   );
 }
 
+/** The merchant's own words for a small place of the store, in the language shown ("" when he wrote none: the store's own
+    wording is used, never his words in the other language) */
+export const ownWords = (ctx: Ctx, k: TextKey) => ctx.config.texts[k]?.[ctx.lang]?.trim() ?? "";
+
 /* ---------------- Search results: in place of the home page while the customer searches ---------------- */
 
 /** What a search found, at the top of the store in place of its home page: a title with the search, how many products,
@@ -3011,6 +3015,8 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
 export function SearchResults({ query, items, ctx, onClear }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void }) {
   const t = searchCopy[ctx.lang];
   const q = query.trim();
+  /* nothing found: the merchant's own words (the designer's search page), else the store's */
+  const none = ownWords(ctx, "searchNone") || t.none(q);
   const cols = ctx.compact ? 2 : 4;
   const clearBtn = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]";
   return (
@@ -3018,7 +3024,7 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
       <Heading title={t.results(q)} ctx={ctx} />
       <div className="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3">
         {/* read out as he types: how many he found, or that nothing matches */}
-        <p role="status" className={items.length ? "text-sm font-semibold text-sf-text/65" : "sr-only"}>{items.length ? productCount(items.length, ctx.lang) : t.none(q)}</p>
+        <p role="status" className={items.length ? "text-sm font-semibold text-sf-text/65" : "sr-only"}>{items.length ? productCount(items.length, ctx.lang) : none}</p>
         {items.length > 0 && (
           <button type="button" onClick={onClear} className={`${clearBtn} ring-1 ring-black/[0.12] hover:ring-black/30`}>
             {icons.close}
@@ -3038,7 +3044,7 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
             <span className="scale-[1.8]">{icons.search}</span>
           </span>
-          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{t.none(q)}</p>
+          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{none}</p>
           <button type="button" onClick={onClear} className={`${clearBtn} mt-5 bg-[var(--sf-primary)] px-6 text-[var(--sf-on)] shadow-md hover:-translate-y-0.5`}>
             {t.clear}
           </button>
@@ -3056,13 +3062,13 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
       <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
         <span className="rotate-180">{icons.arrow}</span>
-        {ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
+        {ownWords(ctx, "back") || (ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
       </button>
       {/* the page's own title: the one heading of the first level on it */}
       <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${ctx.compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
         <bdi>{name}</bdi>
       </h1>
-      <p className="mb-6 text-sm font-semibold text-sf-text/65">{items.length ? productCount(items.length, ctx.lang) : ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
+      <p className="mb-6 text-sm font-semibold text-sf-text/65">{items.length ? productCount(items.length, ctx.lang) : ownWords(ctx, "catEmpty") || (ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now.")}</p>
       {items.length > 0 && (
         <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
           {items.map((p) => (

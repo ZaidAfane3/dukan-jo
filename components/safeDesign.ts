@@ -384,7 +384,8 @@ const top: Top = {
   }),
   cart: obj({ style: oneOf(...cartStyles) }),
   productPage: obj({ style: oneOf(...productPageStyles) }),
-  texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200) }),
+  texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200), back: bi(80), catEmpty: bi(200), searchNone: bi(200), notFound: bi(120), notFoundText: bi(300), doneTitle: bi(120), doneText: bi(300) }),
+  pageBlocks: obj({ product: sanitizeSections, category: sanitizeSections, search: sanitizeSections }),
   footer: obj({
     showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, tabs: list(tab, 30), columns: list(column, 12),
     /* an older save may have bigger sizes: they come down to FOOTER_SIZES */
