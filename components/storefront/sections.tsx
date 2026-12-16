@@ -3083,9 +3083,19 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
 
 /* ---------------- Notes ribbon: a dark strip of short words ---------------- */
 
+/* The words strip: the words slide across in one line, over and over (stopping while the mouse is over it), the way the add
+   list promises; or they stand still, wrapping onto more lines if needed. Its size is his (big words for a bold band). */
+const RIBBON_SIZE = 18;
 function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["settings"]; ctx: Ctx }) {
-  const other = ctx.lang === "ar" ? "en" : "ar";
   const words = ribbonWords(s.items ?? [], ctx.lang, ctx.sells);
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setStill(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
   if (!words.length) {
     if (!ctx.design) return null;
     return (
@@ -3096,10 +3106,43 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
       </section>
     );
   }
+  const own = s.size ?? RIBBON_SIZE;
+  /* a phone shows big words a little smaller, like the other big titles */
+  const size = ctx.compact ? (own > 24 ? Math.round(own * 0.6) : Math.max(13, own - 3)) : own;
+  const pad = ctx.compact ? "px-4 py-3" : size > 40 ? "px-8 py-7" : "px-8 py-5";
+  const moving = s.motion !== "still" && !still;
+  /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
+  const color = legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
+  const look: React.CSSProperties = { fontFamily: "var(--sf-heading)", fontSize: size, lineHeight: 1.25 };
+  if (moving) {
+    const chars = words.reduce((n, w) => n + w.length + 3, 0);
+    const pace = { slow: 1.6, normal: 1, fast: 0.6 }[s.speed ?? "normal"];
+    /* enough copies to fill a wide screen; each half is the same, so sliding by half starts over without a jump */
+    const reps = Math.max(2, Math.ceil(60 / Math.max(1, chars)));
+    const half = (k: string) => (
+      <div key={k} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
+        {Array.from({ length: reps }, (_, r) => words.map((w, i) => (
+          <span key={`${r}-${i}`} className="flex items-center whitespace-nowrap">
+            <span className="px-[0.75em]"><Say>{w}</Say></span>
+            <span aria-hidden className="opacity-50">✦</span>
+          </span>
+        )))}
+      </div>
+    );
+    return (
+      <section style={{ ...bleed(), background: s.background, color }}>
+        <div dir="ltr" className={`dk-ticker overflow-hidden tracking-[0.06em] ${ctx.compact ? "py-3" : size > 40 ? "py-7" : "py-5"}`} style={look}>
+          <div className={`dk-marquee flex w-max ${ctx.lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(14, chars * reps * 0.45) * pace)}s` } as React.CSSProperties}>
+            {half("a")}
+            {half("b")}
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
-    /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-    <section style={{ ...bleed(), background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
-      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${ctx.compact ? "px-4 py-3 text-[15px]" : "px-8 py-5 text-[18px]"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+    <section style={{ ...bleed(), background: s.background, color }}>
+      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${pad}`} style={look}>
         {words.map((w, i) => (
           <Fragment key={i}>
             {i > 0 && <span aria-hidden className="opacity-50">✦</span>}

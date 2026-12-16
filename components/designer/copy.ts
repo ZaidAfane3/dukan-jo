@@ -20,8 +20,9 @@ export const dc = {
     themeName: "Bastah theme",
     themeStore: "Theme store",
     luxe: {
-      ribbonHint: "A dark strip of short words about your store: your categories, materials or what makes it special. They show one after another with a small star between them.",
+      ribbonHint: "A dark strip of short words about your store: your categories, materials or what makes it special. They slide across in one line, with a small star between them.",
       ribbonWord: "Word", ribbonAdd: "Add a word", ribbonRemove: "Remove this word", ribbonBg: "Strip color", ribbonText: "Text color",
+      ribbonMotion: "How the words show", ribbonMove: "Sliding", ribbonStill: "Standing still", ribbonMoveHint: "The words slide across the strip, over and over. They stop while the mouse is over them.", ribbonStillHint: "The words stand still, in the middle of the strip.", ribbonSpeed: "Sliding speed", ribbonSlow: "Slow", ribbonNormal: "Normal", ribbonFast: "Fast", ribbonSize: "Size of the words",
       heroEyebrow: "Small line above the title", heroPrice: "Description", heroSize: "Small detail beside it", heroButton2: "Second button (Optional)",
       heroPanel: "Text panel color", heroPanelAuto: "Use the first cover color", heroFull: "Full width, edge to edge",
       tilesStyle: "Tile style", tilesClassic: "Tall", tilesEditorial: "Wide, frosted label", tileChip: "Label color", chipLight: "Light", chipDark: "Dark",
@@ -211,8 +212,9 @@ export const dc = {
     themeName: "ثيم بسطة",
     themeStore: "متجر الثيمات",
     luxe: {
-      ribbonHint: "شريط داكن من كلمات قصيرة عن متجرك: أصنافك، أو خاماتك، أو ما يميّزك. تظهر واحدة بعد الأخرى وبينها نجمة صغيرة.",
+      ribbonHint: "شريط داكن من كلمات قصيرة عن متجرك: أصنافك، أو خاماتك، أو ما يميّزك. تنزلق في سطر واحد وبينها نجمة صغيرة.",
       ribbonWord: "كلمة", ribbonAdd: "إضافة كلمة", ribbonRemove: "إزالة هذه الكلمة", ribbonBg: "لون الشريط", ribbonText: "لون النص",
+      ribbonMotion: "طريقة ظهور الكلمات", ribbonMove: "متحركة", ribbonStill: "ثابتة", ribbonMoveHint: "تنزلق الكلمات عبر الشريط مرة بعد مرة، وتتوقف عند مرور الفأرة عليها.", ribbonStillHint: "تبقى الكلمات ثابتة في وسط الشريط.", ribbonSpeed: "سرعة الحركة", ribbonSlow: "بطيئة", ribbonNormal: "عادية", ribbonFast: "سريعة", ribbonSize: "حجم الكلمات",
       heroEyebrow: "سطر صغير فوق العنوان", heroPrice: "الوصف", heroSize: "تفصيل صغير بجانبه", heroButton2: "زر ثانٍ (اختياري)",
       heroPanel: "لون لوحة النص", heroPanelAuto: "استخدم لون أول غلاف", heroFull: "بعرض الصفحة كاملًا",
       tilesStyle: "شكل المعرض", tilesClassic: "طولية", tilesEditorial: "عريضة، بتسمية زجاجية", tileChip: "لون التسمية", chipLight: "فاتح", chipDark: "داكن",
