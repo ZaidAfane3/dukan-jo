@@ -7,7 +7,7 @@ import { defaultConfig, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, her
 import { copy, currency, icons, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaItem } from "./MegaMenu";
@@ -836,7 +836,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The language button (header.showLanguage, off unless he turns it on; with Diwan's store_english switch on it is the
      store's English switch, components/storeEnglish.ts, and a store in Arabic only never shows it): it switches the store between Arabic and
      English for this visitor, and on the public store it is remembered for this store, so he finds it in his language
-     when he comes back. A text he wrote in one language only still shows in the other (the store falls back to it). In
+     when he comes back. A text he wrote in one language only shows in that language only (sections.tsx inLang). In
      the designer it shows where it goes, and a click picks the header as anywhere else. */
   const langStore = routed && visitor ? `dukkan-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
   const switchLang = (e: React.MouseEvent) => {
@@ -874,7 +874,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      header (`word`) writes «حسابي» instead */
   const accountButton = (className: string, style?: React.CSSProperties, word = false) =>
     routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : null;
-  const tagline = config.identity.tagline?.[lang] || config.identity.tagline?.[lang === "ar" ? "en" : "ar"];
+  const tagline = inLang(config.identity.tagline, lang);
   /* the name shows beside the logo unless he switched it off; with no logo the name always shows */
   const nameShown = config.identity.showName !== false || !config.identity.showLogo;
   /* the designer with no store name yet: an empty, dashed place for it (never a made-up name that looks saved) */
@@ -1094,12 +1094,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     return { pic: list.find((p) => p.image) ?? list[0], count: list.length };
   };
   const megaOf = (m: NavMenu, to?: string): { items: MegaItem[]; viewAll: MegaItem | null } => {
-    const other = lang === "ar" ? "en" : "ar";
     const items: MegaItem[] =
       m.kind === "categories"
         ? data.categories.map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
         : (m.links ?? []).flatMap((x) => {
-            const title = x.label[lang]?.trim() || x.label[other]?.trim() || "";
+            const title = inLang(x.label, lang).trim();
             if (!title || !x.link.trim()) return [];
             const named = categoryOfLink(x.link);
             const cat = named !== null ? matchCategory(named, data.categories) : null;
@@ -1111,7 +1110,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     return { items, viewAll };
   };
   const navOwn = config.nav.links
-    .map((l, at) => ({ at, name: l[lang]?.trim() || l[lang === "ar" ? "en" : "ar"]?.trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
+    .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
        shows while it has something in it. */
     .filter((l) => !!l.name && (l.menu ? megaOf(l.menu, l.to).items.length > 0 : !!l.to && (!!l.cat || !hiddenPart(l.to))));
@@ -1620,12 +1619,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                     ? data.links.map((l) => ({ key: l.id, title: l.title, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"
                       ? (config.drawer.custom ?? [])
-                          /* trimmed first, so a label of only spaces counts as empty and the other language is used */
+                          /* a label of only spaces counts as empty: not shown */
                           /* the sidebar leads only inside the store: a web address, an email or a phone (an older or imported design) is not shown (the designer marks it) */
-                          .filter((x) => x.visible && (x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim()) && resolveLink(x.link)?.kind !== "url")
+                          .filter((x) => x.visible && inLang(x.label, lang).trim() && resolveLink(x.link)?.kind !== "url")
                           .map((x) => ({
                             key: x.id,
-                            title: x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim() || "",
+                            title: inLang(x.label, lang).trim(),
                             on: () => {
                               setMenu(false);
                               if (design || !x.link.trim()) return;
@@ -1831,9 +1830,8 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
-  const other = lang === "ar" ? "en" : "ar";
-  /* A text in the page's language, or the other one when it is only written there */
-  const bi = (v?: { en: string; ar: string }) => v?.[lang]?.trim() || v?.[other]?.trim() || "";
+  /* A text in the page's language only: an empty one shows nothing (sections.tsx inLang) */
+  const bi = (v?: { en: string; ar: string }) => inLang(v, lang).trim();
   /* The sizes of the footer's texts, in px */
   const sizeTitle = f.sizes?.title ?? 14;
   const sizeText = f.sizes?.text ?? 14;
