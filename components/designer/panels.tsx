@@ -2876,7 +2876,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
   /* While he crops, the store preview already shows the cut picture; Cancel puts back what was there (or nothing) */
   const canGoBack = before.current !== undefined || !!onRemove;
   const goBack = () => (before.current !== undefined ? onImage(before.current) : onRemove?.());
-  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} scan={fresh} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
+  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} scan={fresh} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); /* the picture was not taken: its warning goes with it */ setProblem(null); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
 
   return (
     <div>
@@ -2891,7 +2891,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
         </button>
       )}
       {current && onRemove && (
-        <button type="button" onClick={onRemove} className="mt-2 text-xs font-semibold text-rose-600 hover:underline">
+        <button type="button" onClick={() => { setProblem(null); onRemove(); }} className="mt-2 text-xs font-semibold text-rose-600 hover:underline">
           {t.removeImage}
         </button>
       )}
