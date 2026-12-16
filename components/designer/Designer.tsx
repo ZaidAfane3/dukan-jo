@@ -372,6 +372,8 @@ export function Designer() {
      product's), the cart and its checkout steps, a category, the search results, the page not found (null: none) */
   const [sysView, setSysView] = useState<StorePage | null>(null);
   const productView = sysView === "product";
+  /* the product whose page the preview shows (null: the newest); only on screen, never saved */
+  const [previewProduct, setPreviewProduct] = useState<number | null>(null);
   const cartView = sysView === "cart" || sysView === "checkout" || sysView === "thanks";
   /* the page whose own blocks are being edited (the search with no results shares the search results' blocks) */
   const blockPage: BlockPage | null = sysView === "product" || sysView === "category" || sysView === "search" ? sysView : sysView === "searchNone" ? "search" : null;
@@ -1723,7 +1725,7 @@ export function Designer() {
               )}
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
               {!pic && openedPage === null && sysView && pagePanel && (
-                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
+                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts()).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
               )}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
@@ -1786,6 +1788,7 @@ export function Designer() {
           products={tryProducts}
           showPage={openedPage}
           showProduct={productView}
+          showProductId={previewProduct}
           showCart={cartView}
           showView={sysView === "category" || sysView === "search" || sysView === "searchNone" || sysView === "notFound" ? sysView : null}
           cartStep={sysView === "checkout" ? "details" : sysView === "thanks" ? "done" : "cart"}
@@ -1868,7 +1871,7 @@ type Acts = Required<Omit<Design, "selected">>;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCart, showView, cartStep, showMenu, openCart, acts }: {
+const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts }: {
   lang: Lang;
   reveal: { id: string; n: number } | null;
   frameOn: string | null;
@@ -1883,6 +1886,7 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   products?: StoreProduct[];
   showPage: number | null;
   showProduct: boolean;
+  showProductId: number | null;
   showCart: boolean;
   showView: DesignView | null;
   cartStep: "cart" | "details" | "done";
@@ -1913,8 +1917,8 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
   const store = useMemo(
-    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
-    [now, sample, products, showPage, showProduct, showCart, showView, cartStep, showMenu, closeCart, openCart, design],
+    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
+    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design],
   );
   return (
     <Canvas lang={lang} reveal={reveal} frameOn={frameOn}>

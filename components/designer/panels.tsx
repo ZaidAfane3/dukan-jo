@@ -2786,7 +2786,7 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
 /** One of the store's other pages, opened from the page menu: what it is, its look (the product page's, the cart's), its
     words in the language being edited (the other language's stay as they are), its blocks where it has some (edited with
     the same list as the home page's), and the way to its colours. Every change waits for Save like the rest. */
-export function StorePagePanel({ lang, page, draft, update, blocks, onOptions }: { lang: Lang; page: StorePage; draft: Draft; update: Update; /* the page's own blocks (product, category and search pages): the list's draft, its update, and what is open in it */ blocks?: { draft: Draft; update: Update; editing: string | null; setEditing: (id: string | null) => void; focus: Focus }; onOptions: () => void }) {
+export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, preview }: { lang: Lang; page: StorePage; draft: Draft; update: Update; /* the product page: which product the preview shows (only on screen) */ preview?: { id: number | null; set: (id: number | null) => void; list: { id: number; name: string }[] }; /* the page's own blocks (product, category and search pages): the list's draft, its update, and what is open in it */ blocks?: { draft: Draft; update: Update; editing: string | null; setEditing: (id: string | null) => void; focus: Focus }; onOptions: () => void }) {
   const w = pageWordT[lang];
   const tx = draft.config.texts;
   const set = (k: TextKey, v: string) => update((d) => ({ ...d, config: { ...d.config, texts: { ...d.config.texts, [k]: { ...(d.config.texts[k] ?? { en: "", ar: "" }), [lang]: v } } } }));
@@ -2803,6 +2803,16 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions }:
         <h2 className="font-bold text-black">{storePageT[lang][page][0]}</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted">{storePageT[lang][page][1]}</p>
       </div>
+      {page === "product" && preview && preview.list.length > 1 && (
+        /* see each style with a product in sizes, on sale or sold out before saving */
+        <Field label={lang === "ar" ? "المنتج المعروض في المعاينة" : "Product shown in the preview"} hint={lang === "ar" ? "للمعاينة فقط، لا يتغير شيء في متجرك." : "Only for this preview: nothing in your store changes."}>
+          <select value={preview.id ?? preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
+            {preview.list.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </Field>
+      )}
       {page === "product" && (
         <Part lang={lang} label={productPageT[lang].title} hint={productPageT[lang].hint}>
           <div className="grid grid-cols-2 gap-2">

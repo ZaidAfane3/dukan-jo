@@ -119,6 +119,8 @@ type Props = {
   showPage?: number | null;
   /* Designer only: show the page of the first product (the "product page" of the page menu) */
   showProduct?: boolean;
+  /* In the designer, with showProduct: the product whose page is shown (none, or one the store no longer has: the newest) */
+  showProductId?: number | null;
   /* In the designer: the store with its cart open, so the cart design can be seen (closing it goes back to the home page) */
   showCart?: boolean;
   /* In the designer: the store with its sidebar open, while its settings are being edited, so every change shows live */
@@ -155,7 +157,7 @@ type Props = {
 /** The store's other pages the designer can show (see showView) */
 export type DesignView = "category" | "search" | "searchNone" | "notFound";
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
@@ -350,7 +352,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     catNow.current = c;
     setOwnCat(c);
   };
-  const productId = design ? (showProduct ? (products ?? data.products)[0]?.id ?? null : null) : ownProduct;
+  const productId = design ? (showProduct ? ((products ?? data.products).some((p) => p.id === showProductId) ? showProductId : (products ?? data.products)[0]?.id ?? null) : null) : ownProduct;
   /* The shopper's account (components/storefront/ShopperAccount.tsx: one account across Bastah stores), shown in place of
      the store's content at ?account=<tab>: the public store only. Anything else that opens (a product, a page, a
      category, the home page) closes it. */
