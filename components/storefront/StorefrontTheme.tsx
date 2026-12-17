@@ -1315,6 +1315,21 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (design || to.kind === "url") return true;
     return to.kind !== "dead" && !(to.kind === "section" && hiddenPart(l));
   };
+  /* A store page shows once in the side menu (owner's decisions #46, #70): «من نحن» as a header link and as one of the
+     store's pages was listed twice. The first group (in his order) that shows it keeps it, like the footer's columns. Done
+     when the menu is drawn, so stores saved before this are right too. A link that opens a category or a dropdown is never
+     taken for its page. */
+  const sidePageOf = (raw: string) => {
+    const to = resolveLink(raw, { pages: data.pages.map((p) => p.id) });
+    return to?.kind === "page" ? to.id : undefined;
+  };
+  const sideListed = new Set<number>();
+  const sideFirstTime = (r: { page?: number; sub?: unknown }) => {
+    if (r.page === undefined || r.sub) return true;
+    if (sideListed.has(r.page)) return false;
+    sideListed.add(r.page);
+    return true;
+  };
   const navOwn = config.nav.links
     .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
@@ -1894,11 +1909,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
             {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
-              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
+              /* page: the store page the row opens (a page shows once in the side menu, see sidePageListed) */
+              const rows: { key: string | number; title: string; on: () => void; color?: string; page?: number; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
                   ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
                   : it.kind === "pages"
-                    ? data.links.map((l) => ({ key: l.id, title: l.title, on: () => { setMenu(false); openPage(l.id); } }))
+                    ? data.links.map((l) => ({ key: l.id, title: l.title, page: l.id, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"
                       ? (config.drawer.custom ?? [])
                           /* a label of only spaces counts as empty: not shown */
@@ -1911,6 +1927,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           .map((x) => ({
                             key: x.id,
                             title: inLang(x.label, lang).trim(),
+                            page: sidePageOf(x.link),
                             ...(!design && resolveLink(x.link)?.kind === "url" ? ((lp) => ({ href: lp.href, out: { target: "target" in lp ? lp.target : undefined, rel: "rel" in lp ? lp.rel : undefined } }))(linkProps(x.link, ctx)) : {}),
                             on: () => {
                               setMenu(false);
@@ -1920,11 +1937,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                               if (lp.onClick) lp.onClick({ preventDefault() {} } as React.MouseEvent<HTMLAnchorElement>);
                             },
                           }))
-                    : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
+                    : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, page: l.menu || l.cat ? undefined : sidePageOf(l.to ?? ""), href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
               /* the items he left out of this group in the designer */
               /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
               const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && isOther(h) && isOther(key)));
-              const shown = rows.filter((r) => !left(String(r.key)));
+              const shown = rows.filter((r) => !left(String(r.key))).filter(sideFirstTime);
               if (!shown.length) return null;
               const heading = it.title?.[lang]?.trim() || drawerHeading(it.kind, lang);
               return (
