@@ -2656,9 +2656,18 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
 const fitTitle = (px: number, share: number, title = "") => `min(${px}px, ${+(share * Math.min(1, Math.sqrt(24 / Math.max(1, title.length)))).toFixed(2)}cqi)`;
 const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "normal", hyphens: "manual" };
 
+/** Whether a promo banner shows anything in this language: a picture, or words (its button only with somewhere to go).
+    One with neither (its words written in the other language only) is left out for customers, and a block with none
+    that shows is empty for them (emptyForCustomers uses this too, so the header drops its link to the block) */
+function bannerShows(b: Settings<"banners">["items"][number], lang: Lang): boolean {
+  const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
+  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || (!!b.link?.trim() && said(b.button));
+}
+
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
-  const list = s.items ?? [];
+  /* the designer keeps every banner, so he can click one to fill it in */
+  const list = (s.items ?? []).filter((b) => ctx.design || bannerShows(b, ctx.lang));
   if (!list.length) {
     if (!ctx.design) return null;
     return (
@@ -4232,7 +4241,7 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "tiles":
       return !(sec.settings.items ?? []).some((x) => x.image && !tileGone(x.link, data));
     case "banners":
-      return !(sec.settings.items ?? []).length;
+      return !(sec.settings.items ?? []).some((b) => bannerShows(b, lang));
     case "reviews":
       return !data.isDemo && !(sec.settings.items ?? []).some((r) => r.text.trim());
     case "text":
