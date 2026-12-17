@@ -1,3 +1,4 @@
+import { latin } from "@/components/digits";
 import { cleanLine, cleanLines } from "@/components/safe";
 import { visitorEmail } from "@/components/safeOrder";
 import { db } from "./db";
@@ -27,8 +28,9 @@ export type ContactResult =
   | { status: 404; body: { result: "none" }; kept: false }
   | { status: 409; body: { result: "closed" }; kept: false };
 
+/* (Arabic digits «٠٧٩…» are read, and kept, as Latin ones, as at checkout: components/phone.ts) */
 const phoneOf = (v: unknown): string => {
-  const t = cleanLine(v, CONTACT_LIMITS.phone);
+  const t = latin(cleanLine(v, CONTACT_LIMITS.phone));
   if (!t) return "";
   const digits = t.match(/\d/g)?.length ?? 0;
   return /^\+?[\d\s\-()]+$/.test(t) && digits >= 7 && digits <= 15 ? t : "!";
