@@ -6229,7 +6229,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
           onRemove={() => set(items.filter((_, j) => j !== i))}
           removeLabel={t.removeBanner}
-          note={hasWords(x.button) && !x.link?.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
+          note={hasWords(x.button) && !x.link?.trim() && !shopNow ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
         >
           <Part lang={lang} label={popT[lang].bannerVariant}>
             <Seg lang={lang} value={x.variant ?? "photo"} onChange={(variant) => edit(i, { variant })} options={[{ key: "photo", label: popT[lang].variantPhoto }, { key: "card", label: popT[lang].variantCard, theme: "lamma" }]} />
@@ -6303,7 +6303,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <CharCount value={x.eyebrow?.[lang] ?? ""} max={40} />
               <RudeNote lang={lang} text={x.eyebrow?.[lang]} />
             </Part>
-            <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() ? hiddenWords[lang] : undefined} more={
+            <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() && !shopNow ? hiddenWords[lang] : undefined} more={
               <>
                 <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
                   <Field label={lx.bannerButtonStyle}>
@@ -6316,7 +6316,8 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <input value={x.button?.[lang] ?? ""} onChange={(e) => bi(i, "button", e.target.value)} placeholder={listB[lang].bannerButtonPh} aria-label={t.bannerButton} maxLength={30} className={`${input} h-10`} />
               <CharCount value={x.button?.[lang] ?? ""} max={30} />
               <RudeNote lang={lang} text={x.button?.[lang]} />
-              <Leads lang={lang} label={t.bannerLink} value={x.link} onChange={(link) => edit(i, { link })} words={x.button} />
+              {/* no link of his: all the products, as the cover's button (decision #39), and the picker says so */}
+              <Leads lang={lang} label={t.bannerLink} value={x.link?.trim() || shopNow} onChange={(link) => edit(i, { link })} words={x.button} />
             </Part>
             <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
               <div className="space-y-3">

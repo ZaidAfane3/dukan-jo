@@ -2661,7 +2661,8 @@ const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "nor
     that shows is empty for them (emptyForCustomers uses this too, so the header drops its link to the block) */
 function bannerShows(b: Settings<"banners">["items"][number], lang: Lang): boolean {
   const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
-  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || (!!b.link?.trim() && said(b.button));
+  /* a button with no link of his leads to all the products (Banners), so its words alone show it */
+  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || said(b.button);
 }
 
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
@@ -2696,11 +2697,15 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const pickText = (v?: { en: string; ar: string }) => inLang(v, ctx.lang);
           const title = pickText(b.title);
           const text = pickText(b.text);
-          /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the banner) */
-          const button = b.link?.trim() ? pickText(b.button) : "";
+          /* a button he gave no link leads to all the products, as the cover's does (decision #39); only a store with no
+             products part has nowhere for it, and leaves it out (the designer says so on the banner) */
+          const link = b.link?.trim() || ctx.shop || "";
+          /* its words pick a category only for a link he chose (linkCategory), never for the products it falls back to */
+          const named = b.link?.trim() ? [b.title?.en, b.title?.ar] : undefined;
+          const button = link ? pickText(b.button) : "";
           const eyebrow = pickText(b.eyebrow);
-          const go = b.link && !ctx.design;
-          const dgo = ctx.design && pageOf(b.link ?? "") !== null ? (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey) ctx.design?.openPage?.(pageOf(b.link)!); } : undefined;
+          const go = link && !ctx.design;
+          const dgo = ctx.design && pageOf(link) !== null ? (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey) ctx.design?.openPage?.(pageOf(link)!); } : undefined;
           const rich = b.panel === "light" || b.panel === "dark";
           const accent = b.accent || "var(--sf-accent)";
           const sizeClass = tall ? (ctx.compact ? "h-[420px]" : "h-[600px]") : ctx.compact ? "aspect-[4/3]" : ratio;
@@ -2753,7 +2758,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                       {text && <p className="mt-2 leading-relaxed" style={{ color: ownC(b.textColor) || ink, fontSize: b.textSize ?? 15, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                       {button &&
                         (go ? (
-                          <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
+                          <a {...linkProps(link, ctx, named)} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
                         ) : (
                           <span className={pill} style={pillStyle} onClick={dgo}><Say>{button}</Say> {arrow}</span>
                         ))}
@@ -2836,7 +2841,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                   {text && <p className="mt-2 leading-relaxed" style={{ fontFamily: small, color: ownC(b.textColor), fontSize: b.textSize ?? (b.textFont && b.textFont !== "default" ? 20 : 15) , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                   {button &&
                     (go ? (
-                      <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={btn} style={btnStyle}>
+                      <a {...linkProps(link, ctx, named)} className={btn} style={btnStyle}>
                         <Say>{button}</Say>
                       </a>
                     ) : (
@@ -2870,7 +2875,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 {text && <p className={`mt-1.5 max-w-[85%] leading-relaxed ${b.textSize ? "" : "text-sm"} ${ownC(b.textColor) ? "" : "opacity-90"} ${middle ? "drop-shadow" : ""}`} style={{ color: ownC(b.textColor), fontSize: b.textSize, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
-                    <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
+                    <a {...linkProps(link, ctx, named)} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
                       <Say>{button}</Say>
                       {icons.arrow}
                     </a>
