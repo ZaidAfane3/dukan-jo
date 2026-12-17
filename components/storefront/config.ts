@@ -279,21 +279,39 @@ export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && 
 export function drawnAt(s: SectionConfig, compact: boolean | undefined, design = false): boolean {
   return s.visible && (design || compact === undefined || !s.showOn || (s.showOn === "phone") === compact);
 }
-/** Where a block of the home page is drawn: in its place ("home"), inside the footer on every page (a sign-up he put there,
-    newsletter.inFooter: sections.tsx footerSignups) or only as the welcome pop-up (newsletter.welcome: welcomeSignup). The
-    ONE answer for everything that draws home blocks, picks the first one, or asks whether a link to one leads anywhere: a
-    footer sign-up is a place a link scrolls to (in the footer), a pop-up is not. */
-export function drawnWhere(s: SectionConfig): "home" | "footer" | "popup" {
-  if (s.type !== "newsletter") return "home";
+/** Where a block is drawn: in its place ("home"), inside the footer on every page (a sign-up he put there,
+    newsletter.inFooter: sections.tsx footerSignups) or only as the welcome pop-up (newsletter.welcome: welcomeSignup). Only
+    a block of the home page (`home`) is ever drawn elsewhere: a sign-up among a page's own blocks (an info page, the
+    product, category or search page) is drawn in its place there, whatever those switches say (the designer does not
+    offer them there). The ONE answer for everything that draws blocks, picks the first one, moves one past another, or
+    asks whether a link to one leads anywhere: a footer sign-up is a place a link scrolls to (in the footer), a pop-up is not. */
+export function drawnWhere(s: SectionConfig, home: boolean): "home" | "footer" | "popup" {
+  if (!home || s.type !== "newsletter") return "home";
   return s.settings.welcome ? "popup" : s.settings.inFooter ? "footer" : "home";
 }
+/** The home page's first block as the store draws it at this size: drawn at this size (drawnAt, never the designer's
+    "every block that is on"), in its place (drawnWhere: not a footer sign-up, not the welcome pop-up) and not left out for
+    showing nothing (`empty`: sections.tsx emptyForCustomers with the store's products). The ONE pick for the see-through
+    header over the cover (coverUnderHeader), the block whose pictures load first and whose cover gets room under that
+    header (StorefrontTheme firstShown), and the designer's order (homeOrder), so the preview starts with the store's block. */
+export function firstDrawn(sections: SectionConfig[], compact: boolean, empty?: (s: SectionConfig) => boolean): SectionConfig | undefined {
+  return sections.find((s) => drawnAt(s, compact) && drawnWhere(s, true) === "home" && !empty?.(s));
+}
+/** The order the home page's blocks are drawn in, `first` (firstDrawn) leading. The store draws nothing of the blocks before
+    it; the designer draws them as marked stand-ins (the welcome pop-up, an empty block, one shown only on the other screen
+    size), so they come right after it: the preview starts with the block the store starts with, and the see-through header
+    sits over the same cover there (round 11: it sat over the pop-up's stand-in). */
+export function homeOrder(sections: SectionConfig[], first: string | undefined): SectionConfig[] {
+  const at = first ? sections.findIndex((s) => s.id === first) : -1;
+  return at > 0 ? [sections[at], ...sections.slice(0, at), ...sections.slice(at + 1)] : sections;
+}
 /** Whether the header can be see-through over the cover (header.overCover, owner's decision #15): the home page's first
-    block drawn at this size (drawnAt) is an edge-to-edge cover in the usual banner look. The pill header keeps its own bar
-    (its name sits on a pill of the text color, which white words would hide). The designer offers the switch when that is
-    so at either size (`compact` left out), and the store uses it only at the size where it is so. */
-export function coverUnderHeader(cfg: StorefrontConfig, compact?: boolean, design = false): boolean {
-  if (compact === undefined) return coverUnderHeader(cfg, false) || coverUnderHeader(cfg, true);
-  const first = cfg.sections.find((s) => drawnAt(s, compact, design) && drawnWhere(s) === "home");
+    block as the store draws it (firstDrawn) is an edge-to-edge cover in the usual banner look. The pill header keeps its
+    own bar (its name sits on a pill of the text color, which white words would hide). The designer offers the switch when
+    that is so at either size (`compact` left out), and the store (and its preview) uses it only at the size where it is so. */
+export function coverUnderHeader(cfg: StorefrontConfig, compact?: boolean, empty?: (s: SectionConfig) => boolean): boolean {
+  if (compact === undefined) return coverUnderHeader(cfg, false, empty) || coverUnderHeader(cfg, true, empty);
+  const first = firstDrawn(cfg.sections, compact, empty);
   return cfg.nav.style !== "pill" && first?.type === "hero" && !!first.settings.fullWidth && (first.settings.layout ?? "banner") === "banner";
 }
 /** The side menu with header links taken out at the places `gone` (before the change). The header links he left out of

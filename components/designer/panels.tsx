@@ -4,7 +4,7 @@ import { createContext, Fragment, useContext, useEffect, useId, useRef, useState
 import { latin } from "../digits";
 import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
-import { coverUnderHeader, cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, type FeaturedSource } from "../storefront/config";
+import { coverUnderHeader, drawnWhere, cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, type FeaturedSource } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { MAX_LICENSES, showsRatings } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
@@ -1288,6 +1288,16 @@ export function HomeShopNow({ cfg, lang, children }: { cfg: StorefrontConfig; la
   const shop = shopTarget(cfg, undefined, false, (x) => emptyForCustomers(x, partData, lang, sells, ""));
   return <ShopNow.Provider value={shop}>{children}</ShopNow.Provider>;
 }
+/** Whether customers see a block as showing nothing, with the preview's products and the store's Shop now target (the
+    store's own check, emptyForCustomers): for the panels that ask what the store draws first (HeaderLookForm) */
+function usePartEmpty(lang: Lang): (s: SectionConfig) => boolean {
+  const previewOf = useContext(PreviewProducts);
+  const stored = useStoreData(lang, previewOf.sample);
+  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
+  const sells = sellsOf(usePublicSettings(), stored);
+  const shop = useContext(ShopNow);
+  return (x) => emptyForCustomers(x, partData, lang, sells, shop);
+}
 
 /* A button (or link) with words and nowhere to go is not shown, to customers or in the preview: what its card and its
    destination say, and the note's look (it opens the place to choose a destination) */
@@ -1795,18 +1805,21 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const shopNow = useContext(ShopNow);
   const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells, shopNow);
   /* a link to a block: customers miss it also when the block is only the welcome pop-up (nothing on the page to scroll to);
-     a sign-up inside the footer is drawn there, so a link to it leads there (the store's own check: sections.tsx partUnseen) */
-  const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: partUnseen(x, partData, lang, sells, shopNow) }));
+     a sign-up inside the footer is drawn there, so a link to it leads there (the store's own check: sections.tsx partUnseen).
+     Only the home page's blocks are drawn elsewhere: a page's own sign-up is in its place there (config.ts drawnWhere) */
+  const home = !onlyElements;
+  const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: partUnseen(x, partData, lang, sells, shopNow, home) }));
   const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
 
-  /* a move goes past the blocks customers don't see next to it, so every press changes the store (moving past a hidden
-     block alone looked like the arrow did nothing); with only hidden ones left on that side it moves one step */
+  /* a move goes past the blocks customers don't see next to it, and past the ones drawn elsewhere (a sign-up inside the
+     footer, the welcome pop-up: config.ts drawnWhere), so every press changes the store (moving past a hidden block or a
+     footer sign-up alone looked like the arrow did nothing); with only such ones left on that side it moves one step */
   const move = (i: number, dir: -1 | 1) => {
     const id = cfg.sections[i]?.id;
     setSections((s) => {
       if (i + dir < 0 || i + dir >= s.length) return s;
       let j = i + dir;
-      while (j >= 0 && j < s.length && unseen(s[j])) j += dir;
+      while (j >= 0 && j < s.length && (unseen(s[j]) || drawnWhere(s[j], home) !== "home")) j += dir;
       if (j < 0 || j >= s.length) j = i + dir;
       const n = [...s];
       const [x] = n.splice(i, 1);
@@ -1835,7 +1848,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   if (editing) {
     const s = cfg.sections.find((x) => x.id === editing);
-    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></LinkTargets.Provider>;
+    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ElementForm lang={lang} section={s} home={home} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></LinkTargets.Provider>;
   }
 
   if (sub) {
@@ -2164,7 +2177,7 @@ const sectionBgT = {
   ar: { title: "خلفية القسم", hint: "لون خلف هذا القسم كله من الحافة إلى الحافة. يتغيّر لون الكلام فيه تلقائيًا ليبقى واضحًا.", none: "بدون (خلفية الصفحة)" },
   en: { title: "Section background", hint: "A color behind this whole block, from edge to edge. The words in it change color by themselves so they stay readable.", none: "None (the page's)" },
 } as const;
-function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDelete }: { lang: Lang; section: SectionConfig; focusField?: string; nonce: number; onBack: () => void; onChange: (s: SectionConfig) => void; onDelete: () => void }) {
+function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange, onDelete }: { lang: Lang; section: SectionConfig; /* a block of the home page (not a page's own) */ home: boolean; focusField?: string; nonce: number; onBack: () => void; onChange: (s: SectionConfig) => void; onDelete: () => void }) {
   const t = dc[lang];
   /* The delete button at the bottom of the form asks once before it deletes */
   const [asking, setAsking] = useState(false);
@@ -2465,7 +2478,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
   } else if (s.type === "chips") {
     body = <ChipsForm lang={lang} s={s} onChange={onChange} />;
   } else if (s.type === "newsletter") {
-    body = <NewsletterForm lang={lang} s={s} onChange={onChange} text={text} />;
+    body = <NewsletterForm lang={lang} s={s} home={home} onChange={onChange} text={text} />;
   } else if (s.type === "faq") {
     /* «صفوف تُفتح وتُغلق» / "Rows that open and close": the rows fold up under their headings, in his language only */
     const fw = faqT[lang];
@@ -5204,6 +5217,11 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const linkUnseen = useLinkUnseen(lang);
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
   const megaOn = usePublicSettings().mega_menu.on;
+  /* a dropdown's "View all" with nowhere of his own (or one customers don't see) leads where the store's does: a dropdown
+     of categories to all the products (the store's Shop now target, HomeShopNow: the same one as StorefrontTheme megaOf),
+     and with no such products part customers see, nowhere: then the dropdown has no "View all" at all */
+  const shopNow = useContext(ShopNow);
+  const viewAllNone = (m: NavMenu) => m.kind === "links" || !shopNow;
   const navCats = useStoreCategories(lang);
   const navList = useCategoryList();
   const navProducts = useStoreProducts();
@@ -5320,9 +5338,9 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 </Field>
                 {/* a dropdown instead of a plain link (while Diwan's switch is on) */}
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
-                <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (l.menu.kind === "links" ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
+                <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (viewAllNone(l.menu) ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
-                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to, lang, textLang) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} {...(megaOn && l.menu ? { labels: [], hiddenSays: l.menu.kind === "links" ? megaWords[lang].viewAllUnseenLinks : megaWords[lang].viewAllUnseen } : { labels: [l.en, l.ar] })} />
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to, lang, textLang) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} {...(megaOn && l.menu ? { labels: [], hiddenSays: viewAllNone(l.menu) ? megaWords[lang].viewAllUnseenLinks : megaWords[lang].viewAllUnseen } : { labels: [l.en, l.ar] })} />
                     {!l.menu && <NameOpensCategory lang={lang} labels={[l.en, l.ar]} link={l.to} onLink={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, k) => (k === i ? { ...x, to } : x)) } }))} />}
                   </div>
                 </Part>
@@ -5741,6 +5759,8 @@ const headerLookT = {
 } as const;
 function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const w = headerLookT[lang];
+  /* the store's first block skips one showing nothing (config.ts firstDrawn) */
+  const partEmpty = usePartEmpty(lang);
   const pp = popT[lang];
   const hd = cfg.header;
   const set = (patch: Partial<StorefrontConfig["header"]>) => setCfg((c) => ({ ...c, header: { ...c.header, ...patch } }));
@@ -5757,7 +5777,7 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       </Part>
       <ColorChip lang={lang} label={w.text} value={hd.text || undefined} auto={autoInk} on={ground} onChange={(text) => set({ text })} onReset={() => set({ text: "" })} />
       {/* offered only when the home page starts with an edge-to-edge cover (owner's decision #15; storefront/config.ts coverUnderHeader) */}
-      {coverUnderHeader(cfg) && (
+      {coverUnderHeader(cfg, undefined, partEmpty) && (
         <div>
           <Toggle on={!!hd.overCover} onChange={(overCover) => set({ overCover })} label={w.over} />
           <p className="mt-1.5 text-xs leading-relaxed text-muted">{w.overHint}</p>
@@ -6763,23 +6783,26 @@ const footSignT = {
   ar: { on: "داخل تذييل الصفحة", hint: "يظهر صندوق الاشتراك أعلى تذييل الصفحة في كل صفحات المتجر، بدل مكانه في الصفحة الرئيسية.", footerColors: "ألوان التذييل", welcome: "نافذة ترحيب عند أول زيارة", welcomeHint: "يظهر صندوق الاشتراك نافذةً منبثقة بعد ثوانٍ من أول زيارة للعميل (مرة واحدة)، بدل مكانه في الصفحة الرئيسية." },
   en: { on: "Inside the footer", hint: "The sign-up box shows at the top of the footer on every page of the store, instead of its place on the home page.", footerColors: "The footer's colors", welcome: "Welcome pop-up on a first visit", welcomeHint: "The sign-up box pops up a few seconds into a customer's first visit (once), instead of its place on the home page." },
 } as const;
-function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
+function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: NewsEl; /* a block of the home page: only there can it sit inside the footer or pop up (config.ts drawnWhere) */ home: boolean; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const pp = popT[lang];
   const set = (patch: Partial<NewsEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
   const st = s.settings;
+  /* inside the footer as the store draws it: a page's own sign-up never is (it is drawn in its place there) */
+  const inFoot = home && !!st.inFooter;
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{pp.nHint}</p>
+      {/* «داخل تذييل الصفحة» and «نافذة ترحيب»: only for a sign-up of the home page (they do nothing on a page's blocks) */}
       {/* «داخل تذييل الصفحة»: the block moves to the top of the footer, in the footer's colors at first */}
-      <div>
+      {home && <div>
         <Toggle on={!!st.inFooter} onChange={(on) => set(on ? { inFooter: true, welcome: false, background: "" } : { inFooter: false, background: st.background || "#2b1b47" })} label={footSignT[lang].on} />
         <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].hint}</p>
-      </div>
+      </div>}
       {/* «نافذة ترحيب»: the block pops up once on a shopper's first visit instead of sitting on the home page */}
-      <div>
+      {home && <div>
         <Toggle on={!!st.welcome} onChange={(on) => set(on ? { welcome: true, inFooter: false, background: st.background || "#2b1b47" } : { welcome: false })} label={footSignT[lang].welcome} />
         <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].welcomeHint}</p>
-      </div>
+      </div>}
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
       {/* the store colours the word only where the title has it as typed: say so when it doesn't (designer notes) */}
       {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent, false, undefined, (st.accentWord?.[lang] ?? "").trim() && !(st.title?.[lang] ?? "").includes((st.accentWord?.[lang] ?? "").trim()) ? (
@@ -6792,8 +6815,8 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       {text(st.thanks, (thanks) => set({ thanks }), pp.nThanks, true)}
       <Part lang={lang} label={pp.nBg}>
         <div className="space-y-3">
-          {st.inFooter && <Seg value={st.background ? "own" : "footer"} onChange={(k) => set({ background: k === "footer" ? "" : "#2b1b47" })} options={[{ key: "footer", label: footSignT[lang].footerColors }, { key: "own", label: pp.pickColor }]} />}
-          {(!st.inFooter || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />}
+          {inFoot && <Seg value={st.background ? "own" : "footer"} onChange={(k) => set({ background: k === "footer" ? "" : "#2b1b47" })} options={[{ key: "footer", label: footSignT[lang].footerColors }, { key: "own", label: pp.pickColor }]} />}
+          {(!inFoot || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />}
         </div>
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>

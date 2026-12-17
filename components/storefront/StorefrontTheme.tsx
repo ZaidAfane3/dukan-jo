@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type SectionConfig, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
@@ -393,7 +393,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     : undefined;
   /* «نافذة ترحيب» / "Welcome pop-up" (a home page sign-up with newsletter.welcome): a few seconds into a shopper's first
      visit to this store in this browser, once; not in the designer (it shows the block in its place, saying so) */
-  const welcomeOn = config.sections.some((x) => drawnAt(x, compact) && drawnWhere(x) === "popup");
+  const welcomeOn = config.sections.some((x) => drawnAt(x, compact) && drawnWhere(x, true) === "popup");
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const welcomeKey = `bastah-welcome:${visitor?.setup.slug ?? "own"}`;
   /* only over the home page, and never over what he is doing (the cart, "Buy it now", the menu): it waits until the
@@ -1190,7 +1190,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      soft shadow; it turns solid once the shopper scrolls (or opens a dropdown, whose panel takes the header's colors). The
      cover gets the header's height as extra room at its top (--sf-over, sections.tsx Hero), so nothing hides under it. The
      designer draws the page from its top, so it shows the see-through look. */
-  const overCover = !!config.header.overCover && coverUnderHeader(config, compact, designing) && !(acct && routed && visitor) && !shownProduct && !shownPage && !notFoundShown && !shownCat && !searchQ;
+  /* the home page's first block as the store draws it (config.ts firstDrawn: at this size, in its place, not empty), in the
+     designer too, which draws its stand-ins (the welcome pop-up, an empty block, one of the other screen size) after it
+     (homeOrder): its pictures load first, the see-through header sits over it and it gets the room under it */
+  const emptyHere = (s: SectionConfig) => emptyForCustomers(s, ctx.data, lang, ctx.sells, ctx.shop ?? "");
+  const firstShown = firstDrawn(config.sections, compact, emptyHere)?.id;
+  const overCover = !!config.header.overCover && coverUnderHeader(config, compact, emptyHere) && !(acct && routed && visitor) && !shownProduct && !shownPage && !notFoundShown && !shownCat && !searchQ;
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     if (!overCover || design) return;
@@ -1510,7 +1515,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        which is drawn with the home page, so "empty" means customers see nothing of it wherever it is (round 10: a footer
        sign-up measured in the home blocks was always "empty", and every link to it was taken away) */
     const foot = root.current?.querySelector('[data-sf="footer"]');
-    const empty = config.sections.filter((s) => !(drawnWhere(s) === "footer" ? foot : home)?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
+    const empty = config.sections.filter((s) => !(drawnWhere(s, true) === "footer" ? foot : home)?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });
 
@@ -1526,7 +1531,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* a part not drawn at this screen size (shown only on the other: drawnAt) is one they do not see either */
   /* (and one drawn only as the welcome pop-up, which has no place on the page to scroll to: sections.tsx partUnseen, the
      designer's link notes ask it too) */
-  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && (!drawnAt(s, compact, designing) || partUnseen(s, data, lang, sells, shop))) || (!design && emptyParts.includes(to));
+  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && (!drawnAt(s, compact, designing) || partUnseen(s, data, lang, sells, shop, true))) || (!design && emptyParts.includes(to));
   /* The header, the side menu (its own links too) and the footer all keep or drop a link to a block by this one rule
      (categoryLinks.ts partLinkShows): gone when customers don't see the block, unless its words name a category (it
      opens that category's page). The designer's notes beside those links ask the same rule (panels.tsx useLinkUnseen). */
@@ -1889,9 +1894,6 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
   /* the see-through header (glassTop), solid while one of its dropdowns is open: the dropdown's panel takes its colors */
   const glass = glassTop && megaAt === null;
-  /* the home page's first section shown: its pictures load first, the later sections' only near the screen */
-  /* (a sign-up inside the footer is not in the home page's run of blocks; the pop-up is only in the designer: config.ts drawnWhere) */
-  const firstShown = config.sections.find((s) => drawnAt(s, compact, designing) && (drawnWhere(s) === "home" || (designing && drawnWhere(s) === "popup")))?.id;
 
   return (
     <StoreToneContext.Provider value={true}>
@@ -2188,7 +2190,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}
             {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sections.tsx) */}
             {/* data-sf-home: the home page's blocks are drawn (the empty-parts measurement reads them only here) */}
-            <div data-sf-home="" style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
+            <div data-sf-home="" style={{ display: searchQ ? "none" : "contents" }}>{homeOrder(config.sections, firstShown).map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
           </>
         )}
       </main>

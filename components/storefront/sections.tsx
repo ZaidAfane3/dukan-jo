@@ -4291,13 +4291,14 @@ const sectionNames = {
   ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات مميزة", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
-/** Whether customers miss a link to this block of the home page, before the store measures what it drew: it is switched off
-    or has nothing in it (emptyForCustomers), or it is drawn only as the welcome pop-up (nothing on the page to scroll to:
-    config.ts drawnWhere). A sign-up inside the footer is drawn there, so a link to it leads there. The store (StorefrontTheme
-    hiddenPart, with the screen size and what it measured) and the designer's link notes (panels.tsx LinkTargets) both ask
-    this, then the one rule for the link itself (categoryLinks.ts partLinkShows). */
-export function partUnseen(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, shop: string): boolean {
-  return drawnWhere(sec) === "popup" || emptyForCustomers(sec, data, lang, sells, shop);
+/** Whether customers miss a link to this block, before the store measures what it drew: it is switched off or has nothing
+    in it (emptyForCustomers), or it is drawn only as the welcome pop-up (nothing on the page to scroll to: config.ts
+    drawnWhere, which only a block of the home page can be: `home`; a page's own sign-up is drawn in its place there). A
+    sign-up inside the footer is drawn there, so a link to it leads there. The store (StorefrontTheme hiddenPart, with the
+    screen size and what it measured) and the designer's link notes (panels.tsx LinkTargets, for the home page's blocks or
+    a page's) both ask this, then the one rule for the link itself (categoryLinks.ts partLinkShows). */
+export function partUnseen(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, shop: string, home: boolean): boolean {
+  return drawnWhere(sec, home) === "popup" || emptyForCustomers(sec, data, lang, sells, shop);
 }
 
 /* the label over a block with nothing in it yet, in the designer only (renderSection) */
@@ -4312,33 +4313,31 @@ const shownHere = (s: SectionConfig, ctx: Ctx) => drawnAt(s, ctx.compact, !!ctx.
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
   if (!shownHere(s, ctx)) return null;
-  /* a sign-up he put inside the footer is drawn there (footerSignups), not in its place, in the designer too (config.ts drawnWhere) */
-  if (home && drawnWhere(s) === "footer") return null;
+  /* where it is drawn (config.ts drawnWhere): a sign-up he put inside the footer is drawn there (footerSignups), not in its
+     place, in the designer too; a welcome pop-up (welcomeSignup) is not drawn in its place on the store, and the designer
+     shows it there, saying so (after the page's first block: config.ts homeOrder). A page's own sign-up is in its place. */
+  const where = drawnWhere(s, home);
+  if (where === "footer" || (where === "popup" && !ctx.design)) return null;
   /* a block with nothing in it yet (emptyForCustomers): the store leaves it out; the designer draws it with a label that
      says so (decision #30) */
   const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells, ctx.shop ?? "");
   if (empty && !ctx.design) return null;
   /* a block shown only on a phone or only on a computer: the designer marks it (decision #64) */
   const showOn = ctx.design && s.showOn ? showOnWords[ctx.lang][s.showOn] : "";
-  if (empty || showOn) {
+  if (empty || showOn || where === "popup") {
     return (
       <div key={s.id}>
-        <div className="mx-4 mt-3 flex flex-wrap gap-1.5">
-          {empty && <p className="w-fit rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{emptyTag[ctx.lang]}</p>}
-          {showOn && <p className="w-fit rounded-full bg-ink px-2.5 py-1 text-[11px] font-bold text-onink">{showOn}</p>}
-        </div>
-        <SectionView s={s} ctx={ctx} first={first} />
-      </div>
-    );
-  }
-  /* a welcome pop-up (welcomeSignup) is not drawn in its place on the store; the designer shows it there, saying so */
-  if (home && drawnWhere(s) === "popup") {
-    if (!ctx.design) return null;
-    return (
-      <div key={s.id}>
-        <p className="mx-4 mt-4 rounded-lg border border-dashed border-sf-text/30 px-3 py-2 text-center text-xs font-semibold opacity-80">
-          {ctx.lang === "ar" ? "يراه العملاء نافذةً منبثقة بعد ثوانٍ من أول زيارة، لا في هذا المكان" : "Customers see this as a pop-up a few seconds into their first visit, not here"}
-        </p>
+        {(empty || showOn) && (
+          <div className="mx-4 mt-3 flex flex-wrap gap-1.5">
+            {empty && <p className="w-fit rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{emptyTag[ctx.lang]}</p>}
+            {showOn && <p className="w-fit rounded-full bg-ink px-2.5 py-1 text-[11px] font-bold text-onink">{showOn}</p>}
+          </div>
+        )}
+        {where === "popup" && (
+          <p className="mx-4 mt-4 rounded-lg border border-dashed border-sf-text/30 px-3 py-2 text-center text-xs font-semibold opacity-80">
+            {ctx.lang === "ar" ? "يراه العملاء نافذةً منبثقة بعد ثوانٍ من أول زيارة، لا في هذا المكان" : "Customers see this as a pop-up a few seconds into their first visit, not here"}
+          </p>
+        )}
         <SectionView s={s} ctx={ctx} first={first} />
       </div>
     );
@@ -4349,7 +4348,7 @@ export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the 
 /** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
     store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
 export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const s = sections.find((x) => shownHere(x, ctx) && drawnWhere(x) === "popup");
+  const s = sections.find((x) => shownHere(x, ctx) && drawnWhere(x, true) === "popup");
   return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
 }
 
@@ -4357,7 +4356,7 @@ export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactN
 const InFooter = createContext(false);
 /** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
 export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const list = sections.filter((s) => shownHere(s, ctx) && drawnWhere(s) === "footer");
+  const list = sections.filter((s) => shownHere(s, ctx) && drawnWhere(s, true) === "footer");
   if (!list.length) return null;
   return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
