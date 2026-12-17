@@ -30,7 +30,7 @@ const STAGGER = 0.025;
 const BLUR = "blur(6px)";
 
 /* how long "Saved" / "Try again" / "Check connection" stay before the button says its own words again */
-export const SAVE_RESULT_MS = 1800;
+export const SAVE_RESULT_MS = 3000;
 /* a form that closes once saved (a dialog) shows "Saved" this long first, so the tick is seen */
 export const SAVED_CLOSE_MS = 900;
 
