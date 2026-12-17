@@ -458,6 +458,7 @@ const popT = {
     autoColorNow: "Automatic: the color the theme picks",
     pickColor: "Choose a color",
     lowContrast: "Hard to read on this background. The store will use automatic text.",
+    lowContrastKept: "Hard to read on part of this gradient. The store keeps your color, so check that it still reads well.",
     lowContrastText: "Your text color is hard to read on this background. The store will use automatic text.",
     lowContrastIn: (places: string) => `Hard to read in these places: ${places}. The store will use automatic text there.`,
     placeHeader: "the page header",
@@ -761,6 +762,7 @@ const popT = {
     autoColorNow: "تلقائي: اللون الذي يختاره الثيم",
     pickColor: "اختيار لون",
     lowContrast: "يصعب قراءته على هذه الخلفية. سيستخدم المتجر لون نص تلقائيًا.",
+    lowContrastKept: "يصعب قراءته على جزء من هذا التدرّج. سيُبقي المتجر لونك، فتأكّد أنه ما زال مقروءًا.",
     lowContrastText: "يصعب قراءة لون النص على هذه الخلفية. سيستخدم المتجر لون نص تلقائيًا.",
     lowContrastIn: (places: string) => `يصعب قراءته في الأماكن التالية: ${places}. سيستخدم المتجر هناك لون نص تلقائيًا.`,
     placeHeader: "رأس الصفحة",
@@ -1001,13 +1003,14 @@ function HexBox({ value, onChange, label }: { value: string; onChange: (v: strin
 /** The color of one text: a swatch that opens the color picker and shows the color it has now.
     `auto` is the color the preview draws when nothing is chosen (white on a banner); without it, the store's text color.
     `on` is what the text sits on (one background, or each of the cover's): a chosen color that vanishes there is warned about,
-    and the store draws the automatic one instead. */
+    and the store draws the automatic one instead; on a gradient the store keeps his color and the note says so (decision #23). */
 function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?: Lang; label: string; value: string | undefined; auto?: string; onChange: (v: string) => void; onReset?: () => void; on?: string | string[] }) {
   const now = useContext(TextColorNow);
   const shown = value || auto || now;
   const w = popT[lang ?? "ar"];
   const fromTheme = useContext(FromTheme);
-  const vanishes = !!value && on !== undefined && !(Array.isArray(on) ? on : [on]).every((bg) => readsOn(value, bg));
+  const fails = value && on !== undefined ? (Array.isArray(on) ? on : [on]).filter((bg) => !readsOn(value, bg)) : [];
+  const vanishes = fails.length > 0;
   /* the swatch opens the same color circles and code box as every other color setting, under the row (designer notes:
      it opened the computer's own color window) */
   const [picking, setPicking] = useState(false);
@@ -1032,7 +1035,7 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
         <ColorPicker value={normalizeHex(shown) ?? "#1f0433"} onChange={onChange} label={label} bad={dc[lang ?? "ar"].identity.hexBad} />
       </div>
     )}
-    <Bad show={vanishes} text={w.lowContrast} />
+    <Bad show={vanishes} text={fails.every((bg) => isGradient(bg)) ? w.lowContrastKept : w.lowContrast} />
     </div>
   );
 }
@@ -6414,6 +6417,8 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
       </Part>
       <Part lang={lang} label={lx.ribbonText}>
         <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#dcc6ff", "#ae72ff", "#ffffff", "#c9a46a", "#1f0433"]} />
+        {/* hard to read on his band: one color gives way to an automatic one, a gradient keeps his (decision #23) */}
+        <Bad show={!!s.settings.color && !!s.settings.background && !readsOn(s.settings.color, s.settings.background)} text={isGradient(s.settings.background) ? popT[lang].lowContrastKept : popT[lang].lowContrast} />
       </Part>
     </>
   );
@@ -6581,6 +6586,8 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
         <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />
+        {/* hard to read on his band: one color gives way to an automatic one, a gradient keeps his (decision #23) */}
+        <Bad show={!!st.accent && !!st.background && !readsOn(st.accent, st.background)} text={isGradient(st.background) ? popT[lang].lowContrastKept : popT[lang].lowContrast} />
       </Part>
       <Part lang={lang} label={pp.nAfter}>
         <Seg value={st.after ?? "message"} onChange={(after) => set({ after })} options={[{ key: "message", label: pp.nAfterMsg }, { key: "link", label: pp.nAfterLink }, { key: "popup", label: pp.nAfterPop }]} cols={1} />

@@ -11,7 +11,7 @@ import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
 import { displayFamily, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
-import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
+import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink, productOfLink } from "./categoryLinks";
@@ -413,6 +413,9 @@ function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore 
 
 /* ---------------- Product card ---------------- */
 
+/* His own color for words on a background of a block (decision #23): on a gradient it is kept as he chose it, whatever its
+   stops (the designer warns when it is hard to read on part of it, ColorChip); on one color only where it reads there */
+const ownKept = (c: string, on: string) => isGradient(on) || readsOn(c, on);
 /* The page text where it reads on `on` (the card or the page), else a soft dark or light */
 const inkFor = (ctx: Pick<Ctx, "config">, on: string) => legibleOn(ctx.config.theme.text || "#1c1a17", on);
 /* The store's title color, and an accent (his accent, or the store color, or `color`), on `on` with the same rule */
@@ -1886,7 +1889,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      one that vanishes there (the same color as the cover, or too close) gives way to the automatic color */
   const colorOn = (key: keyof NonNullable<typeof s.colors>, on: string) => {
     const c = s.colors?.[key];
-    return c && readsOn(c, on) ? c : undefined;
+    return c && ownKept(c, on) ? c : undefined;
   };
   const pageBg = ctx.config.theme.background;
   /* the page's text color as the store draws it (an automatic one where his vanishes on the background) */
@@ -2484,7 +2487,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
   /* A band of its own color across the whole width: its text, titles and buttons take the band's text color */
   if (s.background) {
     /* his words color where it reads on the band, else the page text's rule picks one */
-    const ink = legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
+    const ink = s.color && isGradient(s.background) ? s.color : legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
     return (
       <section className={ctx.compact ? "my-10 px-4 py-12" : "my-16 px-8 py-24"} style={{ ...(ctx.compact ? {} : bleed("2rem")), background: s.background, color: ink, ["--sf-text" as string]: ink, ["--sf-title" as string]: ink, ["--sf-primary" as string]: ink, ["--sf-on" as string]: s.background }}>
         {inner}
@@ -2724,7 +2727,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const words = bannerInk(b, primary, ctx.data.color);
           /* the store's accent as words on a frosted panel: kept where it reads on what the panel really shows, else the page text's rule */
           const accentWords = b.accent || !rich ? accent : accentFor(ctx, surface);
-          const ownC = (c?: string) => (c && readsOn(c, surface) ? c : undefined);
+          const ownC = (c?: string) => (c && ownKept(c, surface) ? c : undefined);
           /* a filled button keeps white words unless they vanish on his button color */
           const onBtn = (c?: string) => (c && !readsOn("#ffffff", c) ? onColor(c) : "#ffffff");
 
@@ -3484,7 +3487,7 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
   const pad = ctx.compact ? "px-4 py-3" : size > 40 ? "px-8 py-7" : "px-8 py-5";
   const moving = s.motion !== "still" && !still;
   /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-  const color = legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
+  const color = s.color && isGradient(s.background) ? s.color : legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
   const look: React.CSSProperties = { fontFamily: "var(--sf-heading)", fontSize: size, lineHeight: 1.25 };
   if (moving) {
     const chars = words.reduce((n, w) => n + w.length + 3, 0);
@@ -3729,7 +3732,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const bare = inFooter && !s.background;
   const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : bare ? "var(--sf-text)" : inkFor(ctx, nlBg);
   /* his accent where it reads on the band (or the page), else the words' color */
-  const accentInk = s.accent ? (bare ? "var(--sf-primary)" : legibleOn(s.accent, nlBg, on)) : undefined;
+  const accentInk = s.accent ? (bare ? "var(--sf-primary)" : ownKept(s.accent, nlBg) ? s.accent : legibleOn(s.accent, nlBg, on)) : undefined;
   /* the text on a button: white on a dark button color, dark otherwise (and when the color is not one we can read) */
   const textOn = (fill?: string) => (fill && /#[0-9a-f]{6}/i.test(fill) && onColor(fill) === "#ffffff" ? "#ffffff" : "#1c1a17");
   return (
