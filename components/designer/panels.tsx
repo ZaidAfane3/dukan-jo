@@ -4350,7 +4350,12 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
   const pageNow = useContext(PageLookNow);
-  const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [cfg.theme.background, textNow]) : [cfg.theme.background];
+  /* the header's own bar and words («ألوان رأس الصفحة»), as the store draws them (StorefrontTheme headGround / headInk): the
+     name sits on that bar, and with no color of his own it takes the header's readable words color */
+  const headGround = hex(cfg.header.background) || cfg.theme.background;
+  const pageInk = legibleOn(cfg.theme.text, cfg.theme.background);
+  const headInk = legibleOn(hex(cfg.header.text) || pageInk, headGround, pageInk);
+  const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [headGround, textNow]) : [headGround];
   const nameLostInFooter = !!id.nameColor && !footerColors(cfg, storeColor).name;
   const nameHardIn = [
     ...(id.nameColor && !nameOn.every((bg) => readsOn(id.nameColor!, bg)) ? [pt.placeHeader] : []),
@@ -4382,7 +4387,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
       <div>
-        <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
+        <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} auto={cfg.nav.style === "pill" ? undefined : headInk} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
         {/* one warning that names every place the color is hard to read (the header, the footer, or both) */}
         <Bad show={nameHardIn.length > 0} text={pt.lowContrastIn(nameHardIn.join(lang === "ar" ? "، " : ", "))} />
       </div>
