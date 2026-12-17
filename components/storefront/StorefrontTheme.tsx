@@ -1188,16 +1188,49 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the header's height, kept as it changes: the cover's room under a see-through header (--sf-over), and --sf-head on the
      store's root, which every part that stays in view while the page scrolls (a product page's details, the filters beside
      the products, the account menu) keeps under, since the header always stays at the top too (h.sticky) */
+  /* (its layout height, like the width above: the designer shows the store zoomed in or out, and a measure of what is
+     drawn on the screen would give the cover too little or too much room, and not change with the zoom) */
   const [headH, setHeadH] = useState(0);
   const headSeen = useRef<ResizeObserver | null>(null);
+  const headNode = useRef<HTMLElement | null>(null);
   const headEl = useCallback((el: HTMLElement | null) => {
     headSeen.current?.disconnect();
     headSeen.current = null;
+    headNode.current = el;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setHeadH(Math.round(el.getBoundingClientRect().height)));
+    const ro = new ResizeObserver(([entry]) => setHeadH(Math.round(entry?.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight)));
     ro.observe(el);
     headSeen.current = ro;
   }, []);
+  /* where the header ends on the screen now (--sf-headend on the store's root): what opens under it over the page (the
+     "Added to cart" box, a dropdown's room) sits there, below a bar above the header at the page's top too, and at the
+     screen's top once the header has scrolled away. Kept as the page scrolls or changes size, on the root itself so the
+     store is not drawn again on every scroll. (The parts that stay in view while scrolling keep --sf-head: the header
+     alone stays at the top.) The designer's zoomed preview keeps --sf-head. */
+  useEffect(() => {
+    const box = root.current;
+    if (design || !box || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const put = () => {
+      frame = 0;
+      const el = headNode.current;
+      box.style.setProperty("--sf-headend", el ? `${Math.max(0, Math.round(el.getBoundingClientRect().bottom))}px` : "0px");
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(put); };
+    put();
+    /* (any scroll: the store may be inside a box of its own that scrolls) */
+    window.addEventListener("scroll", soon, { passive: true, capture: true });
+    window.addEventListener("resize", soon);
+    const ro = new ResizeObserver(soon);
+    ro.observe(box);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", soon, { capture: true });
+      window.removeEventListener("resize", soon);
+      ro.disconnect();
+      box.style.removeProperty("--sf-headend");
+    };
+  }, [design, headH]);
   /* see-through right now (an open dropdown is checked where the header is drawn): his name and small line take the white */
   const glassTop = overCover && (!!design || !scrolled);
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
@@ -2030,7 +2063,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the small "Added to your cart" box (cart.after "box"), in the store's own colours and fonts, at the top on the
            end side, just under the header (which stays in view: the box never hides its cart button); it goes by itself
            after 5 seconds */
-        <div role="status" key={addedBox.at} className="fixed end-3 top-[calc(var(--sf-head,0px)+0.75rem)] z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
+        <div role="status" key={addedBox.at} className="fixed end-3 top-[calc(var(--sf-headend,var(--sf-head,0px))+0.75rem)] z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
           <div className="flex items-center gap-3">
             <ProductImage p={addedBox.p} className="h-14 w-14 shrink-0 overflow-hidden rounded-[min(var(--sf-r),10px)]" sizes="56px" />
             <div className="min-w-0 flex-1">

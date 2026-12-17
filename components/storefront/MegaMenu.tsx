@@ -193,8 +193,8 @@ export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onCl
           /* the header stays at the top of the screen, so a list longer than the room under it scrolls inside itself
              (the page scrolling closes it, so its end could not be reached otherwise) */
           className={small && !compact
-            ? `absolute top-full z-40 mt-1 max-h-[calc(100dvh-var(--sf-head,0px)-1rem)] min-w-[13rem] max-w-[20rem] overflow-y-auto overscroll-contain rounded-[var(--sf-ri)] text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-2 border-[var(--sf-text)]" : "border"}`
-            : `absolute inset-x-0 top-full z-40 text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-y-2 border-[var(--sf-text)]" : "border-y"} overflow-y-auto overscroll-contain ${compact ? "max-h-[70vh]" : "max-h-[calc(100dvh-var(--sf-head,0px)-1rem)]"}`}
+            ? `absolute top-full z-40 mt-1 max-h-[calc(100dvh-var(--sf-headend,var(--sf-head,0px))-1rem)] min-w-[13rem] max-w-[20rem] overflow-y-auto overscroll-contain rounded-[var(--sf-ri)] text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-2 border-[var(--sf-text)]" : "border"}`
+            : `absolute inset-x-0 top-full z-40 text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-y-2 border-[var(--sf-text)]" : "border-y"} overflow-y-auto overscroll-contain ${compact ? "max-h-[70vh]" : "max-h-[calc(100dvh-var(--sf-headend,var(--sf-head,0px))-1rem)]"}`}
           style={{ background: "var(--sf-bg)", color: "var(--sf-text)", ...(small && !compact ? (listAt ?? { visibility: "hidden" as const }) : { paddingInline: pad }), ...(pop ? {} : { borderColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }) }}
         >
           {compact || small ? (
