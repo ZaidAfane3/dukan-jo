@@ -6985,7 +6985,8 @@ const insideLink = (raw: string, sections: string[]) => {
 };
 
 /** What is wrong with where a link leads, by the rules the store follows when it draws it (see resolveLink in the storefront).
-    `pages`: the published pages of the store (null while they are still being read). `sections`: the parts it can scroll to.
+    `pages`: every page of his (null while they are still being read): a hidden one is there too (a page made from the picker
+    starts hidden), and the picker says it is hidden (PageLink hiddenPageNote); only a page he no longer has is "gone". `sections`: the parts it can scroll to.
     `web` false: a list that leads only inside the store (the sidebar): any other link (a web address, an email or a phone
     from an older or imported design) is "outside", since the store does not show it there (StorefrontTheme). */
 export function ownLinkProblem(raw: string, pages: number[] | null, sections: string[], web = true): LinkProblem {
@@ -7034,11 +7035,11 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   const [asking, setAsking] = useState<string | null>(null);
   /* the link just added: it opens so he can fill it */
   const [added, setAdded] = useState<string | null>(null);
-  /* the published pages, read again when a link changes (a page can be made from the picker) */
+  /* his pages, hidden ones too, read again when a link changes (a page can be made from the picker) */
   const [pages, setPages] = useState<number[] | null>(null);
   const sections = useContext(LinkTargets).map((x) => x.id);
   const links = tabs.map((x) => x.link).join("|");
-  useEffect(() => setPages(loadInfoPages().filter((p) => p.published).map((p) => p.id)), [links]);
+  useEffect(() => setPages(loadInfoPages().map((p) => p.id)), [links]);
   const edit = (id: string, patch: Partial<OwnLink>) => update((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const move = (from: number, to: number) => update((all) => reorder(all, from, to));
   /* a list that leads only inside the store (the sidebar) is offered only links that stay inside it */
