@@ -506,7 +506,7 @@ export function AccountView({ tab, lang, prices, compact, onTab, onClose }: { ta
         <SignIn lang={lang} onDone={() => onTab(after)} onClose={onClose} />
       ) : (
         <div className={compact ? "" : "grid grid-cols-[240px_minmax(0,1fr)] items-start gap-8"}>
-          <nav aria-label={w.menu} className={compact ? `-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]` : `${card} sticky top-28 p-2`} style={compact ? undefined : cardRadius}>
+          <nav aria-label={w.menu} className={compact ? `-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]` : `${card} sticky top-[calc(var(--sf-head,0px)+1.5rem)] p-2`} style={compact ? undefined : cardRadius}>
             {!compact && who.name && <p className="truncate px-3 pb-2 pt-2 text-sm font-bold" style={{ fontFamily: "var(--sf-heading)" }}>{hello(w.hello, who.name)}</p>}
             {MENU.map((m) => {
               const on = m.tab === shown;

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { coverUnderHeader, defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
@@ -189,13 +189,20 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const visitor = useVisitorStore();
   /* Kept the same object while nothing in it changes, so the parts of the store that use it do not draw again on every key in the designer */
   const sName = store?.name, sDescription = store?.description, sColor = store?.color, sPhone = store?.phone;
+  /* how wide the store is drawn, and whether it is laid out for a phone: which blocks are drawn (config.ts drawnAt) */
+  const [width, setWidth] = useState(firstWidth ?? 1100);
+  const compact = device === "mobile" || (device === "auto" && width < 720);
+  const designing = !!design;
+  /* where a button with no link leads (a word, so the store data below is not worked out again on every key) */
+  const pageShop = shopTarget(config, compact, designing);
   const data = useMemo(() => {
     const goods = products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo };
     /* a page whose only content is blocks shows only when one of them shows customers something in this language, by the
        parts' own check (emptyForCustomers, with the products drawn here): the same rule as the page list's (pageShows),
        so no link leads to a blank page; the designer still shows him the page, marked */
+    /* a block shown only on the other screen size (drawnAt) shows nothing here either */
     const sells = sellsOf(platform, saved);
-    const shows = (pg: StoreData["pages"][number]) => pageShows(pg, (s) => !emptyForCustomers(s, goods, lang, sells));
+    const shows = (pg: StoreData["pages"][number]) => pageShows(pg, (s) => drawnAt(s, compact, designing) && !emptyForCustomers(s, goods, lang, sells, pageShop));
     const blank = saved.pages.filter((pg) => !shows(pg));
     return {
       ...saved,
@@ -208,15 +215,21 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
       whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
     };
-  }, [saved, products, sName, sDescription, sColor, sPhone, platform, lang]);
+  }, [saved, products, sName, sDescription, sColor, sPhone, platform, lang, pageShop, compact, designing]);
 
   const root = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(firstWidth ?? 1100);
   const [query, setQuery] = useState("");
   /* «اقتراحات أثناء الكتابة» (decision #25, the designer's Search switch, on unless he turned it off): the words whose full
      results show. While he types, up to 5 products drop under the box instead (suggestList), and Enter or "See all
      results" shows them all (showResults). Off: the results follow the box as he types, as before. */
-  const [resultsQ, setResultsQ] = useState("");
+  const [resultsQ, setResultsState] = useState("");
+  /* the same words, read by the handlers: one handler can clear them (endSearch) and then read them (closePage) before the
+     store draws again, when the state would still hold the old words (the address kept ?q= after leaving the results) */
+  const resultsNow = useRef("");
+  const setResultsQ = (q: string) => {
+    resultsNow.current = q;
+    setResultsState(q);
+  };
   /* the search box the list drops under (the one with the cursor), the option chosen with the arrow keys (-1: none), and
      whether he closed the list (Escape, a pick) until he types again */
   const [suggestIn, setSuggestIn] = useState<string | null>(null);
@@ -293,7 +306,6 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const centered = config.identity.align === "center";
   /* the logo and name at the other side (the left in Arabic, the right in English): the header's rows are drawn mirrored */
   const nameEnd = config.identity.align === "end";
-  const compact = device === "mobile" || (device === "auto" && width < 720);
   const primary = config.theme.primary || data.color;
 
   const setQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
@@ -367,7 +379,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     : undefined;
   /* «نافذة ترحيب» / "Welcome pop-up" (a home page sign-up with newsletter.welcome): a few seconds into a shopper's first
      visit to this store in this browser, once; not in the designer (it shows the block in its place, saying so) */
-  const welcomeOn = config.sections.some((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
+  const welcomeOn = config.sections.some((x) => drawnAt(x, compact) && x.type === "newsletter" && x.settings.welcome);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const welcomeKey = `bastah-welcome:${visitor?.setup.slug ?? "own"}`;
   /* only over the home page, and never over what he is doing (the cart, "Buy it now", the menu): it waits until the
@@ -514,7 +526,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        which relinkPages does not reach) never puts ?page=N in the address over the home page, nor counts a page visit:
        like relinkPages, it leads to the products instead (nowhere when the store shows none) */
     if (!data.pages.some((p) => p.id === id)) {
-      const shop = shopTarget(config);
+      const shop = shopTarget(config, compact, designing);
       if (shop) showSection(shop);
       return;
     }
@@ -543,7 +555,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       const cat = productId !== null ? catNow.current : null;
       if (cat) return moveTo({ product: null, page: null, cat });
       putCat(null);
-      moveTo({ product: null, page: null, q: suggestOn ? resultsQ : queryNow.current });
+      moveTo({ product: null, page: null, q: suggestOn ? resultsNow.current : queryNow.current });
     }
   };
   /* A category of the store: its own address, its products only. Not in the designer (its preview shows the home page). */
@@ -855,7 +867,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (suggestOn) {
       setSuggestShut(false);
       setSuggestAt(-1);
-      if (!now && resultsQ) {
+      if (!now && resultsNow.current) {
         setResultsQ("");
         if (design || awayNow()) return;
         searchPush.current = false;
@@ -892,7 +904,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const endSearch = (address: boolean) => {
     clearTimeout(searchTimers.current.leave);
     /* (with suggestions, the words whose results show, never words only typed) */
-    markQuery(address ? "" : (suggestOn ? resultsQ : queryNow.current).trim(), true);
+    markQuery(address ? "" : (suggestOn ? resultsNow.current : queryNow.current).trim(), true);
     queryNow.current = "";
     homeY.current = null;
     setQuery("");
@@ -910,8 +922,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       setResultsQ(q);
       return leaveToResults();
     }
-    if (q === resultsQ.trim()) return root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
-    if (!resultsQ.trim()) {
+    if (q === resultsNow.current.trim()) return root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+    if (!resultsNow.current.trim()) {
       homeY.current = window.scrollY;
       searchPush.current = true;
     }
@@ -1022,7 +1034,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   }, []);
   const look = useMemo(() => ({ theme: config.theme, texts: config.texts, cards: config.cards }), [config.theme, config.texts, config.cards]);
   const goods = useMemo(() => ({ products: data.products, categories: data.categories, catList: data.catList, color: data.color, isDemo: data.isDemo }), [data.products, data.categories, data.catList, data.color, data.isDemo]);
-  const shop = shopTarget(config);
+  const shop = shopTarget(config, compact, designing);
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
   const sellsNow = sellsOf(platform, data);
@@ -1155,7 +1167,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      soft shadow; it turns solid once the shopper scrolls (or opens a dropdown, whose panel takes the header's colors). The
      cover gets the header's height as extra room at its top (--sf-over, sections.tsx Hero), so nothing hides under it. The
      designer draws the page from its top, so it shows the see-through look. */
-  const overCover = !!config.header.overCover && coverUnderHeader(config) && !(acct && routed && visitor) && !shownProduct && !shownPage && !notFoundShown && !shownCat && !searchQ;
+  const overCover = !!config.header.overCover && coverUnderHeader(config, compact, designing) && !(acct && routed && visitor) && !shownProduct && !shownPage && !notFoundShown && !shownCat && !searchQ;
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     if (!overCover || design) return;
@@ -1164,15 +1176,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, [overCover, design]);
-  const headEl = useRef<HTMLElement>(null);
+  /* the header's height, kept as it changes: the cover's room under a see-through header (--sf-over), and --sf-head on the
+     store's root, which every part that stays in view while the page scrolls (a product page's details, the filters beside
+     the products, the account menu) keeps under, since the header always stays at the top too (h.sticky) */
   const [headH, setHeadH] = useState(0);
-  useEffect(() => {
-    const el = headEl.current;
-    if (!overCover || !el) return;
+  const headSeen = useRef<ResizeObserver | null>(null);
+  const headEl = useCallback((el: HTMLElement | null) => {
+    headSeen.current?.disconnect();
+    headSeen.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => setHeadH(Math.round(el.getBoundingClientRect().height)));
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [overCover]);
+    headSeen.current = ro;
+  }, []);
   /* see-through right now (an open dropdown is checked where the header is drawn): his name and small line take the white */
   const glassTop = overCover && (!!design || !scrolled);
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
@@ -1444,7 +1460,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* every navigation style has links: in the header row (links, pill) or in a bar under it (sidebar button) */
   /* The live store asks the same question from its first drawing too, before the home page has been measured: a link to an
      empty part never shows for a moment and then goes (the bar jumping) */
-  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && emptyForCustomers(s, data, lang, sells)) || (!design && emptyParts.includes(to));
+  /* a part not drawn at this screen size (shown only on the other: drawnAt) is one they do not see either */
+  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && (!drawnAt(s, compact, designing) || emptyForCustomers(s, data, lang, sells, shop))) || (!design && emptyParts.includes(to));
   /* A dropdown's links (categoryLinks.ts, MegaMenu.tsx): every category of the store (its first product's picture and how many
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
   /* a link to a category or a product the store no longer has (renamed, deleted or hidden): the menus leave it out (a
@@ -1792,14 +1809,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the see-through header (glassTop), solid while one of its dropdowns is open: the dropdown's panel takes its colors */
   const glass = glassTop && megaAt === null;
   /* the home page's first section shown: its pictures load first, the later sections' only near the screen */
-  const firstShown = config.sections.find((s) => s.visible)?.id;
+  const firstShown = config.sections.find((s) => drawnAt(s, compact, designing))?.id;
 
   return (
     <StoreToneContext.Provider value={true}>
     {/* a very long word with no spaces breaks onto the next line instead of running out of its column (designer notes) */}
     {/* overflow-clip, not overflow-hidden: it cuts what spills out the same way, but is no scroll box of its own, so the
         header, the page background picture and Back to top can stay in view while the page scrolls (decision #22) */}
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={vars} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
+    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={{ ...vars, "--sf-head": `${headH}px` } as React.CSSProperties} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
       {/* the public store's tab says what is open: the product or the page, then the store (the home page: the store) */}
       {routed && visitor && settled && <StoreTabTitle title={[shownProduct?.name ?? (pageId !== null ? shownPage?.title : shownCat ?? ""), data.name].map((x) => x?.trim()).filter(Boolean).join(" · ") || data.name} />}
       {/* The page background: behind the banners, products and everything else. The picture is the size of the screen and
@@ -2488,7 +2505,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     /* a category the store no longer has (renamed or removed): all the products */
     if (to.kind === "cat") {
-      const sh = shopTarget(config);
+      const sh = shopTarget(config, compact, !!design);
       return { href: sh ? `#${sh}` : "#", onClick: (e) => { e.preventDefault(); if (sh) onSection(sh); } };
     }
     return to.blank ? { href: to.href, target: "_blank", rel: "noreferrer" } : { href: to.href };

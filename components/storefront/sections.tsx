@@ -10,7 +10,7 @@ import type { Lang } from "../content";
 import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, drawnAt, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -1517,7 +1517,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             <Gallery key={galleryKey} p={shownP} ctx={ctx} look={look} />
           )}
 
-          <div className={`min-w-0 ${ctx.compact ? "" : "md:sticky md:top-6"} ${s.info}`}>
+          <div className={`min-w-0 ${ctx.compact ? "" : "md:sticky md:top-[calc(var(--sf-head,0px)+1.5rem)]"} ${s.info}`}>
             {eyebrow}
             <h1 className={`${s.title} text-[var(--sf-title)] [overflow-wrap:anywhere]`} style={{ fontFamily: "var(--sf-heading)", fontSize: titleSize }}>
               <Say>{p.name}</Say>
@@ -2667,17 +2667,19 @@ const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "nor
 
 /** Whether a promo banner shows anything in this language: a picture, or words (its button only with somewhere to go).
     One with neither (its words written in the other language only) is left out for customers, and a block with none
-    that shows is empty for them (emptyForCustomers uses this too, so the header drops its link to the block) */
-function bannerShows(b: Settings<"banners">["items"][number], lang: Lang): boolean {
+    that shows is empty for them (emptyForCustomers uses this too, so the header drops its link to the block).
+    `shop`: where a button with no link of his leads (ctx.shop: the products part drawn now, shopTarget), "" for none. */
+function bannerShows(b: Settings<"banners">["items"][number], lang: Lang, shop: string): boolean {
   const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
-  /* a button with no link of his leads to all the products (Banners), so its words alone show it */
-  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || said(b.button);
+  /* a button with no link of his leads to all the products (Banners), so its words show it only when there are some to
+     lead to: with none, Banners leaves the button out, and words on a button that is not drawn show nothing */
+  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || (said(b.button) && !!(b.link?.trim() || shop));
 }
 
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
   /* the designer keeps every banner, so he can click one to fill it in */
-  const list = (s.items ?? []).filter((b) => ctx.design || bannerShows(b, ctx.lang));
+  const list = (s.items ?? []).filter((b) => ctx.design || bannerShows(b, ctx.lang, ctx.shop ?? ""));
   if (!list.length) {
     if (!ctx.design) return null;
     return (
@@ -4003,7 +4005,7 @@ export const CONTACT_MESSAGE_MAX = 1500;
 const contactWords = {
   en: {
     title: "Contact us", text: "", button: "Send", thanks: "We got your email! We'll be in touch soon.",
-    name: "Your name", email: "Email", phone: "Phone (optional)", phoneOr: "Phone", message: "Your message",
+    name: "Your name", email: "Email", phone: "Phone (optional)", message: "Your message",
     needName: "Write your name.", needEmail: "Write your email, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
     badPhone: "Enter a valid phone number.", needMessage: "Write your message.", sending: "Sending…",
     error: "Your message couldn't be sent. Check your connection and try again.", slow: "Too many messages. Wait a few minutes and try again.",
@@ -4012,7 +4014,7 @@ const contactWords = {
   },
   ar: {
     title: "تواصل معنا", text: "", button: "إرسال", thanks: "وصلنا ايميلك بنتواصل معك قريبا!",
-    name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", phoneOr: "الهاتف", message: "رسالتك",
+    name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", message: "رسالتك",
     needName: "اكتب اسمك.", needEmail: "اكتب بريدك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
     badPhone: "اكتب رقم هاتف صحيحًا.", needMessage: "اكتب رسالتك.", sending: "جارٍ الإرسال…",
     error: "تعذّر إرسال رسالتك. تأكّد من اتصالك وحاول مرة أخرى.", slow: "رسائل كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
@@ -4129,7 +4131,7 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
               </div>
               {askPhone && (
                 <div>
-                  <label className={label} htmlFor={`${id}-phone`}>{w.phoneOr}</label>
+                  <label className={label} htmlFor={`${id}-phone`}>{w.phone}</label>
                   <input id={`${id}-phone`} type="tel" dir="ltr" value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={ANY_PHONE_MAX * 2} autoComplete="tel" aria-invalid={!!errs.phone || !!errs.way} className={`${field} h-12 rtl:text-right`} />
                   {err(errs.phone)}
                 </div>
@@ -4261,7 +4263,7 @@ function discountItems(s: Settings<"discounts">, data: PartData, all = false): S
     checks before drawing itself; the header leaves out a link to such a part (in the designer's preview too, which
     cannot tell it from what it draws) and the designer's link list says why. `sells`: what the store offers (sellsOf: a
     perk about paying shows only with a way to pay on, one about delivery only when it delivers). */
-export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells): boolean {
+export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, /* where a button with no link leads (shopTarget, ctx.shop): "" for nowhere */ shop: string): boolean {
   if (!sec.visible) return true;
   const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
   switch (sec.type) {
@@ -4280,7 +4282,7 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "tiles":
       return !(sec.settings.items ?? []).some((x) => x.image && !tileGone(x.link, data));
     case "banners":
-      return !(sec.settings.items ?? []).some((b) => bannerShows(b, lang));
+      return !(sec.settings.items ?? []).some((b) => bannerShows(b, lang, shop));
     case "reviews":
       /* real ratings: empty when the store has none to show (his own preview does not know them here: not empty) */
       if (showsRatings(sec.settings)) return !data.isDemo && data.ratings !== undefined && data.ratings.length === 0;
@@ -4311,17 +4313,17 @@ const sectionNames = {
 const emptyTag = { en: "Empty – not shown in your store", ar: "فارغ – لا يظهر في متجرك" };
 /** «يظهر على» / "Show on": the marker of a block shown on one screen size only (the designer's preview and its block list) */
 export const showOnWords = { en: { phone: "Phone only", computer: "Computer only" }, ar: { phone: "على الجوال فقط", computer: "على الكمبيوتر فقط" } };
-/** Whether a block is drawn at this screen size: one he set to show only on a phone (or only on a computer) is left out on
-    the other, as the store lays itself out (ctx.compact); the designer draws every block, marked */
-const shownHere = (s: SectionConfig, ctx: Ctx) => !!ctx.design || !s.showOn || (s.showOn === "phone") === ctx.compact;
+/** Whether a block is drawn here: on, and at this screen size (config.ts drawnAt, the one rule every reader of blocks
+    uses: the store as it lays itself out, ctx.compact; the designer draws every block that is on, marked) */
+const shownHere = (s: SectionConfig, ctx: Ctx) => drawnAt(s, ctx.compact, !!ctx.design);
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
-  if (!s.visible || !shownHere(s, ctx)) return null;
+  if (!shownHere(s, ctx)) return null;
   /* a block with nothing in it yet (emptyForCustomers): the store leaves it out; the designer draws it with a label that
      says so (decision #30) */
-  const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells);
+  const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells, ctx.shop ?? "");
   if (empty && !ctx.design) return null;
   /* a block shown only on a phone or only on a computer: the designer marks it (decision #64) */
   const showOn = ctx.design && s.showOn ? showOnWords[ctx.lang][s.showOn] : "";
@@ -4355,7 +4357,7 @@ export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the 
 /** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
     store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
 export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const s = sections.find((x) => x.visible && x.type === "newsletter" && x.settings.welcome && shownHere(x, ctx));
+  const s = sections.find((x) => shownHere(x, ctx) && x.type === "newsletter" && x.settings.welcome);
   return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
 }
 
@@ -4363,7 +4365,7 @@ export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactN
 const InFooter = createContext(false);
 /** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
 export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome && shownHere(s, ctx));
+  const list = sections.filter((s) => shownHere(s, ctx) && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome);
   if (!list.length) return null;
   return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }

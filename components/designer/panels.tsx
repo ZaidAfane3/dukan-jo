@@ -1792,7 +1792,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const stored = useStoreData(lang, previewOf.sample);
   const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
-  const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells);
+  const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells, shopTarget(cfg));
   const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
   const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
 
@@ -5182,7 +5182,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const stored = useStoreData(lang, previewOf.sample);
   const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
-  const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells));
+  const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells, shopTarget(cfg)));
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
   const megaOn = usePublicSettings().mega_menu.on;
   const navCats = useStoreCategories(lang);
