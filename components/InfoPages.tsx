@@ -568,8 +568,9 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[lang] || tpl.title[other], published: true, footer: true, auto: false });
     window.scrollTo({ top: 0 });
   };
+  /* a new page starts hidden: customers see it once he chooses «ظاهرة» / "Visible" (owner, 17 Dec 2026, decision #16) */
   const openNew = (pol: boolean) => {
-    setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: true, footer: true, auto: false });
+    setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: false, footer: true, auto: false });
     window.scrollTo({ top: 0 });
   };
 

@@ -41,7 +41,8 @@ const words = {
     create: "Create the page",
     cancel: "Cancel",
     errTitle: "Write the page title",
-    hint: "Write the page title. Its link is added to the footer. You can write its text next.",
+    hint: "Write the page title. The page starts hidden: write its text next, then turn on “Published” and its link shows in the footer.",
+    hiddenPageNote: "Customers don't see this page yet (it is hidden), so this leads nowhere for them. Open the page and turn on “Published”.",
     demo: "Pages cannot be made in the demo",
     full: "The browser has no room to save the page",
     open: "Open this page to design it",
@@ -72,7 +73,8 @@ const words = {
     create: "إنشاء الصفحة",
     cancel: "إلغاء",
     errTitle: "اكتب عنوان الصفحة",
-    hint: "اكتب عنوان الصفحة. يُضاف رابطها إلى التذييل، ويمكنك كتابة نصها بعد ذلك.",
+    hint: "اكتب عنوان الصفحة. تبدأ الصفحة مخفية: اكتب نصها بعد ذلك، ثم فعّل «منشورة» ليظهر رابطها في التذييل.",
+    hiddenPageNote: "لا يرى العملاء هذه الصفحة بعد (مخفية)، لذلك لا يؤدي هذا الرابط إلى أي مكان عندهم. افتح الصفحة وفعّل «منشورة».",
     demo: "لا يمكن إنشاء صفحات في النسخة التجريبية",
     full: "لا توجد مساحة في المتصفح لحفظ الصفحة",
     open: "افتح هذه الصفحة لتصميمها",
@@ -157,6 +159,8 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
   const pages = useStorePages(lang, version);
   const [making, setMaking] = useState(false);
   const isPage = /^page:\d+$/.test(value);
+  /* a page of his that is hidden (a new page starts hidden): still shown as where the link goes, marked */
+  const hiddenPage = isPage && !pages.some((p) => `page:${p.id}` === value) ? loadPages().find((p) => `page:${p.id}` === value && !p.published) : undefined;
   const isSection = sections.some((s) => s.id === value);
   /* a category: offered while Diwan's switch is on; one he picked before stays shown, marked when the store no longer has it */
   const catsOn = usePublicSettings().mega_menu.on;
@@ -234,6 +238,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.id}`}>{p.title}</option>
           ))}
+          {hiddenPage && <option value={value}>{`${hiddenPage.title[lang] || hiddenPage.title[lang === "ar" ? "en" : "ar"]} (${w.hiddenPart})`}</option>}
           <option value="__new">{w.newPage}</option>
         </optgroup>
         {(web || kind === "web") && (
@@ -253,6 +258,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
       {productGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.productGoneNote}</p>}
       {partGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.partGoneNote}</p>}
       {isSection && sections.find((s) => s.id === value)?.hidden && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenNote}</p>}
+      {hiddenPage && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenPageNote}</p>}
       {making && (
         <NewPageDialog
           lang={lang}
@@ -291,10 +297,11 @@ export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClos
     const id = newPageId(list, loadSavedPages());
     /* Untouched, the ready page keeps both of its languages; written by him, the text is in the language he wrote it in */
     const same = title === tpl.title[lang];
+    /* it starts hidden: customers see it once he turns on «منشورة» / "Published" on the page (owner, 17 Dec 2026, decision #16) */
     const page = {
       id,
       type: 0 as const,
-      published: true,
+      published: false,
       footer: true,
       title: same ? tpl.title : ({ [lang]: title.trim(), [other]: "" } as { en: string; ar: string }),
       content: tpl.content,
