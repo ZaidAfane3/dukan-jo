@@ -65,7 +65,9 @@ type LogoFile = { url: string; name: string; size: string };
 
 type Store = {
   name: string;
+  /* the description in Arabic and in English (setup.ts SavedSetup): the box shows and writes the dashboard's language */
   description: string;
+  descriptionEn: string;
   logo: LogoFile | null;
   logoData: string;
   color: string;
@@ -86,6 +88,7 @@ type Store = {
 const EMPTY_STORE: Store = {
   name: "",
   description: "",
+  descriptionEn: "",
   logo: null,
   logoData: "",
   color: "#ae72ff", /* a new store's colour: the brand's Lavender (saved as hex) */
@@ -333,7 +336,10 @@ function IdentityStep({ store, onSave }: StepProps) {
   const saving = useContext(StepSave);
 
   const [name, setName] = useState(store.name);
-  const [description, setDescription] = useState(store.description);
+  /* each language its own text: writing the English one never replaces the Arabic one */
+  const [descriptions, setDescriptions] = useState({ ar: store.description, en: store.descriptionEn });
+  const description = descriptions[lang];
+  const setDescription = (text: string) => setDescriptions((d) => ({ ...d, [lang]: text }));
   const [logo, setLogo] = useState<LogoFile | null>(store.logo);
   /* a chosen logo waiting to be cropped, and why the last file was refused */
   const [logoPending, setLogoPending] = useState<{ url: string; name: string } | null>(null);
@@ -529,7 +535,7 @@ function IdentityStep({ store, onSave }: StepProps) {
               saving?.finish(false);
               return;
             }
-            onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(description, ACCOUNT_LIMITS.description), logo: kept, logoData, color });
+            onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(descriptions.ar, ACCOUNT_LIMITS.description), descriptionEn: cleanLines(descriptions.en, ACCOUNT_LIMITS.description), logo: kept, logoData, color });
           }}
         >
           {c.save}
@@ -776,7 +782,7 @@ function ServiceStep({ store, onSave }: StepProps) {
                 <i className="h-2.5 w-2.5 rounded-full bg-amber-300" />
                 <i className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
               </div>
-              <FooterPreview name={store.name} description={store.description} color={store.color} whatsapp={waOk ? waNumber : ""} phone={isJordanMobile(callNumber) ? callNumber : ""} />
+              <FooterPreview name={store.name} description={lang === "en" ? store.descriptionEn : store.description} color={store.color} whatsapp={waOk ? waNumber : ""} phone={isJordanMobile(callNumber) ? callNumber : ""} />
             </div>
           </div>
         </PreviewPanel>
@@ -1845,6 +1851,7 @@ export function Onboarding() {
           ...prev,
           name: s.name,
           description: s.description,
+          descriptionEn: s.descriptionEn ?? "",
           color: s.color,
           phone: s.phone,
           whatsapp: s.whatsapp ?? null,
@@ -1885,12 +1892,10 @@ export function Onboarding() {
 
   useEffect(() => {
     if (!restored) return;
-    /* the English description is written in the designer only (Store identity): kept as it is */
-    const descriptionEn = loadSetup()?.descriptionEn;
     saveSetup({
       name: store.name,
       description: store.description,
-      ...(descriptionEn ? { descriptionEn } : {}),
+      ...(store.descriptionEn ? { descriptionEn: store.descriptionEn } : {}),
       color: store.color,
       phone: store.phone,
       ...(store.whatsapp !== null ? { whatsapp: store.whatsapp } : {}),
