@@ -305,15 +305,16 @@ export function newPageId(...lists: { id: number }[][]): number {
   return Math.max(most, 3, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000)) + 1;
 }
 
-/* Ready pages a merchant can start a new page from. The text is a starting point he can edit. */
+/* Ready pages a merchant can start a new page from. The text is a starting point he can edit. It never repeats the page's
+   name: the page shows its title above it, and a renamed page kept the old name in its first line (designer notes) */
 export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] = [
   {
     id: "about",
     name: { en: "About us", ar: "من نحن" },
     title: { en: "About us", ar: "من نحن" },
     content: {
-      en: "About us\n\nWe are a small team that loves what we sell. Every piece in our store is picked with care, and we are always happy to hear from you.\n\nTell your story here: who you are, when you started, and what makes your store different.",
-      ar: "من نحن\n\nنحن فريق صغير يحب ما يبيعه. كل قطعة في متجرنا مختارة بعناية، ويسعدنا دائمًا أن نسمع منك.\n\nاحكِ قصتك هنا: من أنتم، ومتى بدأتم، وما الذي يميّز متجركم.",
+      en: "We are a small team that loves what we sell. Every piece in our store is picked with care, and we are always happy to hear from you.\n\nTell your story here: who you are, when you started, and what makes your store different.",
+      ar: "نحن فريق صغير يحب ما يبيعه. كل قطعة في متجرنا مختارة بعناية، ويسعدنا دائمًا أن نسمع منك.\n\nاحكِ قصتك هنا: من أنتم، ومتى بدأتم، وما الذي يميّز متجركم.",
     },
   },
   {
@@ -321,8 +322,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     name: { en: "Shipping information", ar: "معلومات الشحن" },
     title: { en: "Shipping information", ar: "معلومات الشحن" },
     content: {
-      en: "Shipping information\n\nWe deliver to Irbid, Amman and Salt. Orders are prepared within 1 to 2 working days, and delivery usually takes 1 to 3 days after that.\n\nYou will get a message when your order is on its way. Write your delivery prices and any free-delivery offer here.",
-      ar: "معلومات الشحن\n\nنوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم إلى يومين عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
+      en: "We deliver to Irbid, Amman and Salt. Orders are prepared within 1 to 2 working days, and delivery usually takes 1 to 3 days after that.\n\nYou will get a message when your order is on its way. Write your delivery prices and any free-delivery offer here.",
+      ar: "نوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم إلى يومين عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
     },
   },
   {
@@ -330,8 +331,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     name: { en: "Size guide", ar: "دليل المقاسات" },
     title: { en: "Size guide", ar: "دليل المقاسات" },
     content: {
-      en: "Size guide\n\nChoose your size by your chest and waist measurements. If you are between two sizes, we suggest the bigger one for a relaxed fit.\n\nAdd your size table here.",
-      ar: "دليل المقاسات\n\nاختر مقاسك حسب قياس الصدر والخصر. وإن كنت بين مقاسين ننصحك بالأكبر لقصّة مريحة.\n\nأضف جدول المقاسات هنا.",
+      en: "Choose your size by your chest and waist measurements. If you are between two sizes, we suggest the bigger one for a relaxed fit.\n\nAdd your size table here.",
+      ar: "اختر مقاسك حسب قياس الصدر والخصر. وإن كنت بين مقاسين ننصحك بالأكبر لقصّة مريحة.\n\nأضف جدول المقاسات هنا.",
     },
   },
   {
@@ -339,8 +340,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     name: { en: "Contact us", ar: "تواصل معنا" },
     title: { en: "Contact us", ar: "تواصل معنا" },
     content: {
-      en: "Contact us\n\nQuestions about an order or a product? Message us and we will reply as soon as we can.\n\nAdd your phone number, WhatsApp, email and working hours here.",
-      ar: "تواصل معنا\n\nعندك سؤال عن طلب أو منتج؟ راسلنا وسنرد عليك بأسرع وقت.\n\nأضف هنا رقم هاتفك وواتساب وبريدك الإلكتروني وأوقات العمل.",
+      en: "Questions about an order or a product? Message us and we will reply as soon as we can.\n\nAdd your phone number, WhatsApp, email and working hours here.",
+      ar: "عندك سؤال عن طلب أو منتج؟ راسلنا وسنرد عليك بأسرع وقت.\n\nأضف هنا رقم هاتفك وواتساب وبريدك الإلكتروني وأوقات العمل.",
     },
   },
   {
@@ -348,8 +349,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     name: { en: "FAQ", ar: "الأسئلة الشائعة" },
     title: { en: "FAQ", ar: "الأسئلة الشائعة" },
     content: {
-      en: "Questions and answers\n\nHow long does delivery take?\nUsually 1 to 3 days after we prepare your order.\n\nCan I exchange an item?\nYes, within 7 days if it is unused.\n\nAdd your own questions and answers here.",
-      ar: "الأسئلة الشائعة\n\nكم يستغرق التوصيل؟\nعادةً من يوم إلى 3 أيام بعد تجهيز طلبك.\n\nهل يمكنني استبدال منتج؟\nنعم، خلال 7 أيام إن كان غير مستخدم.\n\nأضف أسئلتك وأجوبتك هنا.",
+      en: "How long does delivery take?\nUsually 1 to 3 days after we prepare your order.\n\nCan I exchange an item?\nYes, within 7 days if it is unused.\n\nAdd your own questions and answers here.",
+      ar: "كم يستغرق التوصيل؟\nعادةً من يوم إلى 3 أيام بعد تجهيز طلبك.\n\nهل يمكنني استبدال منتج؟\nنعم، خلال 7 أيام إن كان غير مستخدم.\n\nأضف أسئلتك وأجوبتك هنا.",
     },
   },
   {
