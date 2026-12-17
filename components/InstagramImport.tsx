@@ -52,6 +52,7 @@ import { CONNECT_PATH, connectCopy, connectReturn, type ConnectReturn } from "./
 import type { Lang } from "./content";
 import { checkProductStep } from "./setup";
 import { EmptyState } from "./dash/EmptyState";
+import { InstagramHowTo } from "./InstagramHowTo";
 
 /* the posts sent in one import call: small enough that a call ends well within a minute, pictures and all */
 const IMPORT_BATCH = 5;
@@ -91,10 +92,11 @@ const copy = {
     notReady: "ربط إنستغرام غير متاح الآن. حاول لاحقًا.",
     tokenLabel: "رمز الوصول (Access token)",
     tokenPh: "الصق الرمز هنا",
-    /* «ماعرفت كيف؟»: the how-to video (switching to a business account and linking), then a way to ask us (owner, 16 Dec 2026) */
-    howOpen: "ماعرفت كيف؟",
+    /* «لا تعرف كيف؟»: the how-to video (switching to a business account and linking), then a way to ask us (owner, 16 Dec
+       2026); in the dashboard's plain Arabic, not dialect */
+    howOpen: "لا تعرف كيف؟",
     howTitle: "كيف تحوّل حسابك إلى حساب تجاري",
-    howContact: "تواصل معنا لو لسا ماعرفت",
+    howContact: "تواصل معنا إن احتجت مساعدة",
     helpTitle: "كيف أحصل على الرمز؟",
     help: "يعمل مع حساب إنستغرام تجاري أو حساب صانع محتوى. للحصول على الرمز: افتح developers.facebook.com وأنشئ تطبيقًا بحالة الاستخدام «Manage messaging & content on Instagram»، ثم في إعداد الـAPI أضف حساب إنستغرام واضغط «Generate token». انسخ الرمز والصقه هنا.",
     connect: "ربط الحساب",
@@ -180,7 +182,7 @@ const copy = {
     tokenPh: "Paste the token here",
     howOpen: "Not sure how?",
     howTitle: "How to switch to a business account",
-    howContact: "Contact us if you're still stuck",
+    howContact: "Contact us if you need help",
     helpTitle: "How do I get the token?",
     help: "Works with an Instagram business or creator account. To get the token: open developers.facebook.com and create an app with the use case \"Manage messaging & content on Instagram\", then in its API setup add your Instagram account and press \"Generate token\". Copy the token and paste it here.",
     connect: "Connect",
@@ -577,7 +579,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     setNeedConnect(false);
     setView("pick");
   };
-  /* «ماعرفت كيف؟»: the how-to video over the import window */
+  /* «لا تعرف كيف؟»: the how-to video over the import window */
   const [howShown, setHowShown] = useState(false);
   const [howOn, setHowOn] = useState(false);
   useEffect(() => {
@@ -983,9 +985,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         <div className={`pp-ov ${howOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setHowShown(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className="pp-askb !max-w-[440px]">
             <p id="ig-how-t">{t.howTitle}</p>
-            {/* the owner's recorded how-to (Downloads/Dukkan-QA/instagram-switch-video), as a looping picture in this language */}
-            {/* eslint-disable-next-line @next/next/no-img-element -- a fixed animated how-to from public/help */}
-            <img src={`/help/instagram-business-${lang}.webp`} alt="" className="mx-auto mt-3 block max-h-[62vh] w-auto rounded-2xl" />
+            {/* the owner's recorded how-to in this language, step by step with pause, play, previous and next */}
+            <InstagramHowTo lang={lang} />
             <div className="pp-acts">
               <button type="button" onClick={() => setHowShown(false)} className="pp-btn pp-btn--ghost">{t.close}</button>
               <a href="/support" className="pp-btn pp-btn--ink">{t.howContact}</a>
