@@ -99,7 +99,9 @@ describe("a store's public contact form", () => {
     const r = await result(await send({ body: JSON.stringify({ name: "   ", email: "<script>@x", phone: "call me", message: "​" }), ip: "31.0.0.6" }));
     expect(r).toEqual({ status: 400, body: { result: "invalid", fields: ["name", "email", "phone", "message"] } });
     const t = await result(await send({ body: JSON.stringify({ name: 5, email: ["a@b.co"], message: {} }), ip: "31.0.0.7" }));
-    expect(t).toEqual({ status: 400, body: { result: "invalid", fields: ["name", "way", "message"] } });
+    /* a non-text email is refused by the form check (server/forms.ts) as a bad "email" before the old "way" check runs;
+       the store page never sends one, and it reads both words as the email box */
+    expect(t).toEqual({ status: 400, body: { result: "invalid", fields: ["name", "email", "message"] } });
     expect(asked.some((s) => s.includes("INSERT"))).toBe(false);
   });
 
