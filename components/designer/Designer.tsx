@@ -1399,11 +1399,26 @@ export function Designer() {
   };
   /* Saved: the pages are the saved ones now, so every page list in the Undo and Redo steps counts from them. A step taken
      back then saves what the canvas shows: a page deleted before the Save comes back (with the links Undo brings back),
-     and a page edit taken back is taken back. Only once the Save went through: a Save that stopped half way leaves his
-     pages counted from where they were. */
-  const pagesSavedNow = () => {
+     and a page edit taken back is taken back. A step with no pages of its own meant "the pages as saved before this Save"
+     (`before`): it gets that list, or Undo to it would show (and the next Save keep) the pages as saved now. Only once the
+     Save went through: a Save that stopped half way leaves his pages counted from where they were. */
+  const pagesSavedNow = (before: InfoPage[]) => {
     const now = loadSavedPages();
-    for (const d of [...hist.current.past, ...hist.current.future]) if (d.pages) pagesFrom.set(d.pages, now);
+    const same = JSON.stringify(before) === JSON.stringify(now);
+    if (!same) pagesFrom.set(before, now);
+    const step = (d: Draft): Draft => {
+      if (d.pages) {
+        pagesFrom.set(d.pages, now);
+        return d;
+      }
+      if (same) return d;
+      const n: Draft = { ...d, pages: before };
+      /* the step keeps the theme that was tried in it (see triedIn) */
+      if (triedIn.current.has(d)) triedIn.current.set(n, triedIn.current.get(d) ?? null);
+      return n;
+    };
+    hist.current.past = hist.current.past.map(step);
+    hist.current.future = hist.current.future.map(step);
   };
   const saveAsDraft = (): boolean => {
     const held = unbought();
@@ -1413,6 +1428,8 @@ export function Designer() {
     }
     const config = withoutUnboughtLooks(draft.config);
     /* his pages are saved as they are (the store is not open to customers yet, so nobody sees them before it is) */
+    /* the pages as saved before this Save (for the Undo steps that have none of their own: pagesSavedNow) */
+    const before = loadSavedPages();
     if (draft.pages && !keepPages(pagesNow(draft.pages))) return false;
     const kept = withoutPages(config === draft.config ? draft : { ...draft, config });
     if (!keepWork(kept)) {
@@ -1421,7 +1438,7 @@ export function Designer() {
       return false;
     }
     draftBase.current = true;
-    if (draft.pages) pagesSavedNow();
+    if (draft.pages) pagesSavedNow(before);
     /* a theme being tried is the one his draft is made with now, as "Use this theme" in My themes makes it */
     if (trying && markThemeInUse(trying.id)) {
       setActiveTheme(trying.name[lang]);
@@ -1460,6 +1477,8 @@ export function Designer() {
     }
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
     const kept = withoutPages(templateMode ? draft : { ...draft, config: withoutUnboughtLooks(draft.config) });
+    /* the pages as saved before this Save (for the Undo steps that have none of their own: pagesSavedNow) */
+    const before = loadSavedPages();
     if (draft.pages && !keepPages(pagesNow(draft.pages))) return false;
     /* the first save of his store: it finishes the setup, and the store stays closed until he opens it (owner, 15 Dec 2026) */
     const firstSave = !templateMode && !storeIsLive();
@@ -1485,7 +1504,7 @@ export function Designer() {
           setTemplateErr(true);
         });
       }
-      if (draft.pages) pagesSavedNow();
+      if (draft.pages) pagesSavedNow(before);
       if (kept !== draft) setDraft(kept);
       setSaved(JSON.stringify(kept));
       setFlash("saved");
@@ -1533,7 +1552,7 @@ export function Designer() {
     /* the draft (his Save as draft too) is on the store now */
     keepDraft(null);
     draftBase.current = false;
-    if (draft.pages) pagesSavedNow();
+    if (draft.pages) pagesSavedNow(before);
     setElsewhere(false);
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));
