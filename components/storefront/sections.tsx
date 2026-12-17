@@ -164,9 +164,17 @@ export function linkCategory(labels: (string | undefined)[] | undefined, link: s
   /* a link to a category he picked ("cat:Women", categoryLinks.ts): that category, while the store still has it */
   const named = categoryOfLink(l);
   if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories);
-  if (!labels || !l || ctx.design || !ctx.openCategory || pageOf(l) !== null || outsideLink(l) !== null) return null;
+  if (ctx.design || !ctx.openCategory) return null;
+  return nameOpensCategory(labels, l, ctx.data.categories);
+}
+/** The rule above for a link to a part of the page (or a product) whose words name one of `categories`: that category, which
+    the live store opens instead. The designer says it beside the link, so its setting never says one thing while the store
+    does another (designer notes: tiles set to "Product grid" opened the category page). */
+export function nameOpensCategory(labels: (string | undefined)[] | undefined, link: string | undefined, categories: string[]): string | null {
+  const l = (link ?? "").trim();
+  if (!labels || !l || categoryOfLink(l) !== null || pageOf(l) !== null || outsideLink(l) !== null) return null;
   for (const x of labels) {
-    const c = matchCategory(x, ctx.data.categories);
+    const c = matchCategory(x, categories);
     if (c) return c;
   }
   return null;
@@ -2364,6 +2372,13 @@ const perkLineWith = (sells: Sells) => (p: PerkItem, lang: Lang): string | null 
   if (!STOCK_PAY_LINES.has(shown.trim().toLowerCase())) return shown;
   return sells.pays.length ? payLine(sells.pays, lang) : null;
 };
+/** Why customers don't see this perk in `lang` (perkLineWith): "delivery" when it promises delivery from a store that does
+    not deliver to a door, "pay" when it promises ways to pay and none is on, null when they see it. The designer's perk
+    card says it, since the preview leaves it out like the live store (designer notes: a perk missing on the live store) */
+export function perkHiddenBy(p: PerkItem, lang: Lang, sells: Sells): "delivery" | "pay" | null {
+  if (perkLineWith(sells)(p, lang) !== null) return null;
+  return !sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`)) ? "delivery" : "pay";
+}
 /** The ribbon's words in `lang`: one promising delivery is left out by a store that does not deliver */
 const ribbonWords = (items: Partial<Record<Lang, string>>[], lang: Lang, sells: Sells): string[] => {
   return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => inLang(x, lang)).filter(Boolean);
@@ -2818,7 +2833,9 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 {/* the small line above the title, in every text place (it showed only in the middle before) */}
                 {eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
                 {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 13, title), ...titleWrap, ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
-                {text && <p className={`mt-1.5 max-w-[85%] text-sm leading-relaxed opacity-90 ${middle ? "drop-shadow" : ""}`}><Say>{text}</Say></p>}
+                {/* his text color, size, font and look as the panel sets them (they were left out here: the box said one color, the
+                    banner showed white) */}
+                {text && <p className={`mt-1.5 max-w-[85%] leading-relaxed ${b.textSize ? "" : "text-sm"} ${ownC(b.textColor) ? "" : "opacity-90"} ${middle ? "drop-shadow" : ""}`} style={{ color: ownC(b.textColor), fontSize: b.textSize, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
                     <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
@@ -3114,7 +3131,7 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
         <div className={pic ? "" : box}>
           {(title || empty) && (
             <Pick ctx={ctx} id={id} field="title" block>
-              <h2 className={`font-extrabold tracking-tight text-[var(--sf-title)] ${ctx.compact ? "text-xl" : "text-2xl"}`} style={{ fontSize: s.sizes?.title ? sz("title", 24) : undefined, color: col("title") , ...tx(own("title")) }}><Say>{title}</Say></h2>
+              <h2 className={`font-extrabold tracking-tight text-[var(--sf-title)] ${ctx.compact ? "text-xl" : "text-2xl"}`} style={{ fontSize: s.sizes?.title ? sz("title", 24) : undefined, /* a size he chose keeps lines apart by that size (the class's fixed line height let a big title run over the text under it) */ lineHeight: s.sizes?.title ? 1.2 : undefined, color: col("title") , ...tx(own("title")) }}><Say>{title}</Say></h2>
             </Pick>
           )}
           {(body || empty) && (

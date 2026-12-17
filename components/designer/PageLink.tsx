@@ -10,6 +10,7 @@ import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, productLink, productOfLink } from "../storefront/categoryLinks";
 import { matchCategory, readProducts, storeCategories } from "../storefront/useStoreData";
+import { nameOpensCategory } from "../storefront/sections";
 
 /* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
    A link is stored as plain text: "" (nowhere), the id of a part of the page, "cat:<name>" (a category: storefront/categoryLinks.ts,
@@ -115,6 +116,23 @@ export function useStoreCategories(lang: Lang) {
     return () => window.removeEventListener("storage", read);
   }, [lang]);
   return list;
+}
+
+/** Under a link whose words name one of the store's categories (a tile called "Women" sent to the product grid): the live
+    store opens that category's page instead (sections.tsx nameOpensCategory), so it is said here, with a press that sets
+    the link to the category itself so the setting says what happens */
+export function NameOpensCategory({ lang, labels, link, onLink }: { lang: Lang; labels: (string | undefined)[]; link: string | undefined; onLink: (to: string) => void }) {
+  const cats = useStoreCategories(lang);
+  const cat = nameOpensCategory(labels, link, cats);
+  if (!cat) return null;
+  return (
+    <p className="mt-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
+      {lang === "ar" ? `في متجرك يفتح هذا صفحة فئة «${cat}»، لأن اسمه اسم فئة عندك. ` : `On your store this opens the “${cat}” category page, because its name is one of your categories. `}
+      <button type="button" onClick={() => onLink(categoryLink(cat))} className="font-bold text-primary underline underline-offset-2">
+        {lang === "ar" ? "اجعل الرابط هذه الفئة" : "Link it to this category"}
+      </button>
+    </p>
+  );
 }
 
 /** The store's products customers see (not deleted, not hidden), by name: to pick one a link leads to (read again when
