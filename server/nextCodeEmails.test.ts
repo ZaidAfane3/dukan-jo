@@ -12,6 +12,8 @@ const asked: { key?: string }[] = [];
 /* Resend's answers to the next requests: a status it refuses with ("none": no answer came); empty: it takes them */
 let answers: (number | "none")[] = [];
 let turns = 0;
+/* the slots of the store's daily order-email allowance taken and not given back (server/auth.ts reserveTry, counted) */
+let slots = 0;
 /* Diwan's order emails: the "delivered" email OFF for every store (the code's email goes all the same) */
 const ORDER_NOTICES = { received: true, confirmed: true, shipping: true, delivered: false, refund: true, perDay: 200 };
 
@@ -20,7 +22,17 @@ vi.mock("./settings", () => ({
   readSettings: async () => ({ discount_features: ALL_FEATURES }),
   readSetting: async () => ORDER_NOTICES,
 }));
-vi.mock("./auth", () => ({ reserveTry: () => () => {} }));
+vi.mock("./auth", () => ({
+  reserveTry: (_key: string, max: number) => {
+    if (slots >= max) return null;
+    slots++;
+    let back = false;
+    return () => {
+      if (!back) slots--;
+      back = true;
+    };
+  },
+}));
 vi.mock("./campaigns", () => ({ shopOf: async () => ({ slug: "shop", store: "Shop", status: "active", logo: "" }) }));
 vi.mock("./resendPace", () => ({ resendTurn: async () => void turns++ }));
 vi.mock("./email", () => ({
@@ -130,6 +142,9 @@ beforeEach(() => {
   asked.length = 0;
   answers = [];
   turns = 0;
+  slots = 0;
+  /* a slot a code still holds from an earlier test (its try left with no outcome) is forgotten, as by a restart */
+  (globalThis as { dukkanNextCodeSlots?: Map<string, unknown> }).dukkanNextCodeSlots?.clear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -279,6 +294,69 @@ describe("the next-order code's own email", () => {
     expect(db.codes.map((c) => c.email_state)).toEqual([null, null, null]);
     expect(await sweepNextCodeEmails(q)).toBe(3);
     expect(sends.map((x) => x.key).sort()).toEqual(["next-code:101", "next-code:102", "next-code:103"]);
+  });
+
+  it("takes ONE slot of the store's daily order emails however many tries a Resend outage takes", async () => {
+    delivered();
+    at(60);
+    /* 23 hours of no answer and Resend's own trouble: tried again every RETRY_MINUTES under the same key */
+    let t = 60;
+    for (let i = 0; i < 100; i++) {
+      answers = [i % 2 ? 500 : "none"];
+      await sweepNextCodeEmails(q);
+      t += RETRY_MINUTES;
+      at(t);
+    }
+    expect(asked).toHaveLength(100);
+    expect(slots).toBe(1);
+    /* a "too many for now" in between keeps it (an earlier try may have gone) */
+    answers = [429];
+    await sweepNextCodeEmails(q);
+    expect(slots).toBe(1);
+    at(t + RETRY_MINUTES);
+    answers = [];
+    expect(await sweepNextCodeEmails(q)).toBe(1);
+    expect(slots).toBe(1);
+    expect(new Set(asked.map((a) => a.key))).toEqual(new Set(["next-code:101"]));
+  });
+
+  it("still sends a code whose first try is uncertain when the store's day is full: the retry uses the slot it holds", async () => {
+    delivered();
+    at(60);
+    answers = ["none"];
+    await sweepNextCodeEmails(q);
+    slots = ORDER_NOTICES.perDay - 1;
+    at(60 + RETRY_MINUTES);
+    expect(await sweepNextCodeEmails(q)).toBe(1);
+    expect(slots).toBe(ORDER_NOTICES.perDay - 1);
+  });
+
+  it("gives its slot back when nothing went: too many on the first try, or refused for good after uncertain tries", async () => {
+    delivered({ id: "101", number: 7 });
+    at(60);
+    answers = [429];
+    await sweepNextCodeEmails(q);
+    expect(slots).toBe(0);
+    answers = ["none"];
+    await sweepNextCodeEmails(q);
+    expect(slots).toBe(1);
+    at(60 + RETRY_MINUTES);
+    answers = [422];
+    await sweepNextCodeEmails(q);
+    expect(db.codes[0].email_state).toBe("done");
+    expect(slots).toBe(0);
+  });
+
+  it("keeps the slot of a try that may have gone once it is taken as sent (Resend no longer keeps the key)", async () => {
+    delivered();
+    at(60);
+    answers = ["none"];
+    await sweepNextCodeEmails(q);
+    at(60 + 24 * 60);
+    await sweepNextCodeEmails(q);
+    expect(db.codes[0].email_state).toBe("done");
+    expect(asked).toHaveLength(1);
+    expect(slots).toBe(1);
   });
 
   it("takes its turn on Bastah's bulk clock before every email", async () => {

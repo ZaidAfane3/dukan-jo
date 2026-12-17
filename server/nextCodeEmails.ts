@@ -35,7 +35,9 @@ import { readSetting } from "./settings";
    are tried. Each is claimed (one UPDATE that only one sweep, on one server, can win) and checked again with the one
    rule (usableNextCode, through nextCodeOfOrder): a code whose coupon was switched off, deleted, used up or not allowed
    by Bastah is not sent (looked at again later, while its days last). The store's daily number of order emails (Diwan's
-   order_notices perDay, shared with the step emails) still holds. Each email takes its turn on Bastah's bulk clock
+   order_notices perDay, shared with the step emails and invoices) still holds, and a code's email takes ONE of them
+   however many tries it needs: the slot its first try took is held (`held`) while a try may have gone, so retries under
+   the same key take none, and it is given back only when nothing went. Each email takes its turn on Bastah's bulk clock
    (server/resendPace.ts resendTurn), so sign-in codes always get through; Resend's "too many for now" (429) ends the
    sweep until the next minute. In development without email set up, a line in the server's console says what would
    have been sent. Nothing is logged of the address or the code. */
@@ -64,8 +66,16 @@ const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.s
 
 /* one loop per server process, kept across Next's reloads of this file in development; `tick` is always this file's
    newest sweep */
-const ga = globalThis as typeof globalThis & { dukkanNextCodeMail?: { timer: ReturnType<typeof setTimeout> | null; running: boolean; tick: () => void } };
+const ga = globalThis as typeof globalThis & {
+  dukkanNextCodeMail?: { timer: ReturnType<typeof setTimeout> | null; running: boolean; tick: () => void };
+  dukkanNextCodeSlots?: Map<string, { back: () => void; at: number }>;
+};
 const loop = (ga.dukkanNextCodeMail ??= { timer: null, running: false, tick: () => {} });
+/* the slot of the store's daily order-email allowance (server/auth.ts reserveTry) each code's email holds from its first
+   try until it is sent, refused for good or taken as sent (`<account>:<code>` → the function that gives it back, and
+   when it was taken). Kept in memory like the allowance itself: a restarted server holds none and counts afresh. */
+const held = (ga.dukkanNextCodeSlots ??= new Map());
+const DAY_MS = 24 * 3_600_000;
 loop.tick = () => void runSweep();
 const later = (ms: number) => {
   if (loop.timer) return;
@@ -104,6 +114,8 @@ type Row = { account_id: unknown; code: unknown; order_id: unknown; order_number
 export async function sweepNextCodeEmails(q?: Q): Promise<number> {
   if (!emailOn() && !isDev()) return 0;
   const pool = q ?? (await db());
+  /* a slot taken more than a day ago no longer counts (its window has passed): forgotten */
+  for (const [id, h] of held) if (Date.now() - h.at >= DAY_MS) held.delete(id);
   const today = storeToday();
   const tried = new Set<string>();
   let perDay: number | null = null;
@@ -161,9 +173,19 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
   /* what the claimed row becomes */
   const note = (state: "done" | "sending" | null, at: Date | null, key: Date | null) =>
     pool.query(`UPDATE store_next_codes SET email_state = $3, email_at = $4, email_key_at = $5 WHERE account_id = $1 AND code = $2`, [c.accountId, c.code, state, at, key]);
-  const done = () => note("done", new Date(now), keyAt);
+  const id = `${c.accountId}:${c.code}`;
+  /* nothing of it went, ever: the slot it holds, if any, is given back */
+  const giveBack = () => {
+    held.get(id)?.back();
+    held.delete(id);
+  };
+  /* its slot when it settles without a send now: kept while an earlier try may have gone (held still while it waits for a
+     retry, used for good once it is done), given back when none did */
+  const settle = (ends: boolean) => (!keyAt ? giveBack() : ends ? held.delete(id) : undefined);
+  /* sent, or never to go */
+  const done = () => (settle(true), note("done", new Date(now), keyAt));
   /* turned down for now: it steps aside, and is looked at again later (one that may have gone stays 'sending') */
-  const rest = () => note(keyAt ? "sending" : null, new Date(now + REST_MINUTES * 60_000), keyAt);
+  const rest = () => (settle(false), note(keyAt ? "sending" : null, new Date(now + REST_MINUTES * 60_000), keyAt));
   /* an earlier try may have gone out and Resend no longer keeps its key: taken as sent */
   if (keyAt && now - keyAt.getTime() >= KEY_HOURS * 3_600_000) return (await done(), "skip");
 
@@ -176,10 +198,15 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
   /* the one rule (usableNextCode): its coupon still on and not used up, the code not used or past its days */
   const next = await nextCodeOfOrder(pool, c.accountId, c.number);
   if (!next) return (await rest(), "skip");
-  const back = reserveTry(`order-notice-shop:${c.accountId}`, perDay, 24 * 60);
-  if (!back) {
-    console.warn(`[order notices] store ${c.accountId} reached its ${perDay} order emails for the day`);
-    return (await rest(), "skip");
+  /* one slot of the store's day per code, however many tries: a retry uses the slot its first try took (taken again only
+     when this server restarted meanwhile and so no longer counts it) */
+  if (!held.has(id)) {
+    const back = reserveTry(`order-notice-shop:${c.accountId}`, perDay, 24 * 60);
+    if (!back) {
+      console.warn(`[order notices] store ${c.accountId} reached its ${perDay} order emails for the day`);
+      return (await rest(), "skip");
+    }
+    held.set(id, { back, at: now });
   }
 
   const lang = o.lang === "en" ? "en" : "ar";
@@ -202,7 +229,7 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
   } as const;
   if (!emailOn()) {
     /* development without email: marked done (as if it went), so the once-per-order rule can be tried */
-    back();
+    giveBack();
     console.info(`[dev] next-order code email for order #${o.number} to ${masked(o.email)} in ${lang} (email is off, nothing was sent): ${subject}`);
     await done();
     return "sent";
@@ -213,6 +240,7 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
   try {
     await resendTurn();
     await sendEmail(email, { key: `next-code:${c.orderId}` });
+    held.delete(id);
     await note("done", new Date(now), key);
     return "sent";
   } catch (e) {
@@ -220,24 +248,25 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
     /* server/email.ts sendEmail names Resend's status in its error ("(429)"); none: no answer came */
     const status = Number(/\((\d{3})\)/.exec(why)?.[1] ?? 0);
     /* 409: the key was taken by an earlier try (its answer lost, or still being answered): that email went */
-    if (status === 409) return (await note("done", new Date(now), key), "sent");
-    /* too many for now, or Bastah's own key refused: nothing went; given back (or, if an earlier try may have gone, kept
-       for the same key), and the sweep stops till the next minute */
+    if (status === 409) return (held.delete(id), await note("done", new Date(now), key), "sent");
+    /* too many for now, or Bastah's own key refused: nothing went this time; its slot is given back (or, if an earlier
+       try may have gone, kept for the same key), and the sweep stops till the next minute */
     if (status === 429 || status === 401 || status === 403) {
-      back();
+      if (!keyAt) giveBack();
       console.error(`[next-order codes] email not sent (${status}): the sweep waits a minute`);
       await note(keyAt ? "sending" : null, keyAt ? new Date(now) : null, keyAt);
       return "busy";
     }
     /* any other refusal (an address Resend won't take, 400 / 422): under the same key and the very same request it
-       would answer the same, so it is never tried again */
+       would answer the same, so it is never tried again; no try of it went (Resend answers 409 under a key it took), so
+       its slot is given back */
     if (status >= 400 && status < 500 && status !== 408) {
-      back();
+      giveBack();
       console.error(`[next-order codes] email for order ${c.orderId} refused (${status}): not tried again`);
       return (await done(), "skip");
     }
     /* no answer, or Resend's own trouble: it may have gone; it stays 'sending' and is sent again under the same key
-       RETRY_MINUTES later (the day's allowance stays used) */
+       RETRY_MINUTES later, still holding its one slot of the day (the retries take none) */
     console.error(`[next-order codes] email for order ${c.orderId} may have gone out (${why}): tried again with the same key`);
     return "skip";
   }
