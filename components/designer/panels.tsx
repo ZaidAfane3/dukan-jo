@@ -899,12 +899,25 @@ function ThemeMark({ lang, theme, on = false }: { lang?: Lang; theme?: string; o
 /* the theme the page uses (or is built over), from the designer: a theme's own options are offered only while it is used */
 export const UsingTheme = createContext("");
 
-/** A row of choices. An option with a `theme` is a look of that theme: offered only while the page uses that theme and he owns it. */
-function Seg<T extends string>({ value, options: all, onChange, cols = 2, lang }: { value: T; options: { key: T; label: string; theme?: string }[]; onChange: (v: T) => void; cols?: number; lang?: Lang }) {
-  /* a look of a theme he does not own is never shown (no lock, no note: nothing about a theme he has not bought). One he owns is
-     offered while the page uses that theme, and still shows when his design already uses it. */
+/* a look of a theme he does not own is never shown (no lock, no note: nothing about a theme he has not bought). One he owns is
+   offered while the page uses that theme, and still shows when his design already uses it. */
+const segShown = <T extends string, O extends { key: T; theme?: string }>(all: O[], value: T, using: string) => all.filter((o) => !o.theme || isOwnCopy() || (!lockedBy(o.theme) && (o.theme === using || o.key === value)));
+/* nothing to choose: no choice left, or only the one already chosen (owner, 17 Dec 2026, decision #61: a setting that offers
+   one choice is hidden) */
+const oneChoice = (shown: { key: string }[], value: string) => shown.length === 0 || (shown.length === 1 && shown[0].key === value);
+
+/** What holds a row of choices (its Part, with its name): hidden whole while the row has only one choice to offer (decision #61) */
+function IfChoices<T extends string>({ value, options, children }: { value: T; options: { key: T; theme?: string }[]; children: React.ReactNode }) {
   const using = useContext(UsingTheme);
-  const options = all.filter((o) => !o.theme || isOwnCopy() || (!lockedBy(o.theme) && (o.theme === using || o.key === value)));
+  return oneChoice(segShown(options, value, using), value) ? null : <>{children}</>;
+}
+
+/** A row of choices. An option with a `theme` is a look of that theme: offered only while the page uses that theme and he owns it.
+    With only one choice to offer it is not shown (decision #61). */
+function Seg<T extends string>({ value, options: all, onChange, cols = 2, lang }: { value: T; options: { key: T; label: string; theme?: string }[]; onChange: (v: T) => void; cols?: number; lang?: Lang }) {
+  const using = useContext(UsingTheme);
+  const options = segShown(all, value, using);
+  if (oneChoice(options, value)) return null;
   return (
     <div>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(cols, Math.max(1, options.length))}, minmax(0, 1fr))` }}>
@@ -6212,6 +6225,8 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   /* The "color card" look has no frosted panel, outline button or fixed height: those fields belong to the photo look only */
   const anyPhoto = items.some((x) => x.variant !== "card");
   const bi = (i: number, k: "title" | "text" | "button" | "eyebrow", v: string) => edit(i, { [k]: { ...(items[i][k] ?? { en: "", ar: "" }), [lang]: v } } as Partial<Banner>);
+  /* the photo look, and the color card of the Lamma theme */
+  const variants = [{ key: "photo" as const, label: popT[lang].variantPhoto }, { key: "card" as const, label: popT[lang].variantCard, theme: "lamma" }];
 
   return (
     <>
@@ -6234,9 +6249,11 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           removeLabel={t.removeBanner}
           note={hasWords(x.button) && !x.link?.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
         >
-          <Part lang={lang} label={popT[lang].bannerVariant}>
-            <Seg lang={lang} value={x.variant ?? "photo"} onChange={(variant) => edit(i, { variant })} options={[{ key: "photo", label: popT[lang].variantPhoto }, { key: "card", label: popT[lang].variantCard, theme: "lamma" }]} />
-          </Part>
+          <IfChoices value={x.variant ?? "photo"} options={variants}>
+            <Part lang={lang} label={popT[lang].bannerVariant}>
+              <Seg lang={lang} value={x.variant ?? "photo"} onChange={(variant) => edit(i, { variant })} options={variants} />
+            </Part>
+          </IfChoices>
           {x.variant === "card" && (
             <FromTheme.Provider value="lamma">
               <Part lang={lang} label={popT[lang].cardColor}>
