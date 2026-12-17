@@ -38,7 +38,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
-import { NEEDS_WORDS, NeedsTexts, storeTexts, useTextLang } from "./translations";
+import { inView, NEEDS_WORDS, NeedsTexts, storeTexts, useTextLang } from "./translations";
 import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
@@ -1706,12 +1706,14 @@ const footerBlockOf = (field: string): FootBlock =>
   ["phone", "whatsapp", "telegram", "email", "address"].includes(field) || field === "title-contact" ? "contact" : field.startsWith("social") || field === "title-social" ? "social" : field === "licenses" || field === "licenseNumber" || field === "title-licenses" ? "licenses" : field === "title-pages" ? "links" : "layout";
 
 /** A link with no name yet that is sent to a page of the store (one just made from its list too) takes the page's title,
-    each language its own (a title missing in one language leaves that name empty) */
-function pageNames(link: { en: string; ar: string }, to: string): { en?: string; ar?: string } {
+    each language its own (a title missing in one language leaves that name empty). Written as the panels see the design
+    (`lang`: the designer's, `textLang`: the language the boxes write, translations.ts inView), so on an Arabic-only store in
+    the English designer the Arabic title lands in the store's Arabic */
+function pageNames(link: { en: string; ar: string }, to: string, lang: Lang, textLang: Lang): { en?: string; ar?: string } {
   const m = /^page:(\d+)$/.exec(to);
   if (!m || link.en.trim() || link.ar.trim()) return {};
   const page = loadInfoPages().find((p) => p.id === Number(m[1]));
-  return page ? { en: (page.title.en ?? "").trim().slice(0, 30), ar: (page.title.ar ?? "").trim().slice(0, 30) } : {};
+  return page ? inView({ en: (page.title.en ?? "").trim().slice(0, 30), ar: (page.title.ar ?? "").trim().slice(0, 30) }, lang, textLang) : {};
 }
 
 /** Puts the cursor in a field of the side panel once it can take it (its part may still be sliding open) */
@@ -3511,6 +3513,8 @@ function CategoryPageSettings({ lang, draft, update }: { lang: Lang; draft: Draf
     the same list as the home page's), and the way to its colours. Every change waits for Save like the rest. */
 export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, preview }: { lang: Lang; page: StorePage; draft: Draft; update: Update; /* the product page: which product the preview shows (only on screen) */ preview?: { id: number | null; set: (id: number | null) => void; list: { id: number; name: string }[] }; /* the page's own blocks (product, category and search pages): the list's draft, its update, and what is open in it */ blocks?: { draft: Draft; update: Update; editing: string | null; setEditing: (id: string | null) => void; focus: Focus }; onOptions: () => void }) {
   const w = pageWordT[lang];
+  /* his pages' titles are his own words: shown in the language the boxes write (translations.ts TextLang) */
+  const textLang = useTextLang(lang);
   const tx = draft.config.texts;
   const set = (k: TextKey, v: string) => update((d) => ({ ...d, config: { ...d.config, texts: { ...d.config.texts, [k]: { ...(d.config.texts[k] ?? { en: "", ar: "" }), [lang]: v } } } }));
   /* a block of the page open: its form takes the panel, as on the home page */
@@ -3622,7 +3626,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
                     <select value={draft.config.cart?.termsPage ?? ""} onChange={(e) => setCart({ termsPage: e.target.value ? Number(e.target.value) : undefined })} className={`${input} h-11`}>
                       <option value="">{w.termsNone}</option>
                       {(draft.pages ?? loadInfoPages()).filter((pg) => pg.published).map((pg) => (
-                        <option key={pg.id} value={pg.id}>{pg.title[lang] || pg.title[lang === "ar" ? "en" : "ar"]}</option>
+                        <option key={pg.id} value={pg.id}>{pg.title[textLang] || pg.title[textLang === "ar" ? "en" : "ar"]}</option>
                       ))}
                     </select>
                   </Field>
@@ -5174,6 +5178,8 @@ const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang, list: CategoryIt
 
 function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const lx = dc[lang].luxe;
+  /* the language the boxes write (translations.ts TextLang): a link named after its page takes the title in it */
+  const textLang = useTextLang(lang);
   /* what the preview's parts hold, to tell a link to a part customers see empty (the same check as the store's header) */
   const previewOf = useContext(PreviewProducts);
   const stored = useStoreData(lang, previewOf.sample);
@@ -5298,7 +5304,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
                 <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (l.menu.kind === "links" ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
-                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to, lang, textLang) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
                     {!l.menu && <NameOpensCategory lang={lang} labels={[l.en, l.ar]} link={l.to} onLink={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, k) => (k === i ? { ...x, to } : x)) } }))} />}
                   </div>
                 </Part>

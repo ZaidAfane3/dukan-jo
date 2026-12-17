@@ -233,7 +233,8 @@ export const TRANSLATE_WORDS = {
 /* ---------------- An Arabic-only store in the English designer (owner, 17 Dec 2026, decision #10) ----------------
    "The language the boxes write" (TextLang): the designer's language, except here, where it is Arabic. Every box or window that
    writes or names the store's own words outside the design (a new page's title, the same-name check, a page's title in a link
-   list) reads it from here, so none of them writes the English of a store that has none.
+   list) reads it from here, so none of them writes the English of a store that has none; a panel that writes such words into
+   the design (a header link named after its page) writes them through inView, in the boxes' terms like anything typed.
    His customers read only the Arabic (components/storeEnglish.ts). So the preview shows the store in Arabic, as they see it,
    and the side panel's boxes, under their English names, show and write its Arabic texts. The panels are given the design with
    each text's two languages swapped (the English box holds the Arabic words), and what they change is swapped back before it
@@ -296,18 +297,15 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
   if (realOfSwapped.has(v)) return realOfSwapped.get(v);
   if (swappedOf.get(v) === v) return v;
   if (isBi(v)) {
-    /* its words: are they the boxes' (swapped back) or the store's own (kept)? */
+    /* its words: are they the boxes' (swapped back) or a new block's sample words (kept)? Everything the panels write is
+       in the boxes' terms: what he types, and what a panel writes from the store's own words (a link named after its page)
+       through inView. So a text that was there before always goes back, whatever changed in it; nothing is guessed from
+       how many of its languages changed. */
     const back = (() => {
       /* a copy of a text the boxes showed (a block or a link copied): its languages go back */
       if (shown.has(textKey(v))) return true;
-      if (isBi(was)) {
-        /* both languages changed at once: written from the store's own words (a link named after its page, words put
-           back), not typed in a box; one language changed: typed */
-        const en = (v.en ?? "") !== (was.en ?? "");
-        const ar = (v.ar ?? "") !== (was.ar ?? "");
-        return !(en && ar);
-      }
-      /* a new text: typed in one box (one language written), or a new block's words (both, or none) */
+      if (isBi(was)) return true;
+      /* a new text: typed in one box (one language written), or a new block's sample words (both, or none) */
       return !(v.en ?? "").trim() !== !(v.ar ?? "").trim();
     })();
     const rest = restOf(v);
@@ -341,6 +339,11 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
 export const TextLang = createContext<Lang | null>(null);
 /** The language the boxes write, in a box given the designer's language */
 export const useTextLang = (lang: Lang): Lang => useContext(TextLang) ?? lang;
+/** The store's own words (a page's title, in the store's languages) as the panels see the design: each language in the box
+    that shows it (`lang`: the designer's language, `textLang`: the language the boxes write). Every panel that writes the
+    store's own words into the design writes them through this, and arabicUpdate puts them back like typed words. */
+export const inView = (words: Bi, lang: Lang, textLang: Lang): Bi =>
+  lang === textLang ? { en: words.en, ar: words.ar } : { en: words.ar, ar: words.en };
 
 const swapDescription = (id: Draft["identity"]): Draft["identity"] => ({ ...id, description: id.descriptionEn ?? "", descriptionEn: id.description });
 const views = new WeakMap<Draft, Draft>();

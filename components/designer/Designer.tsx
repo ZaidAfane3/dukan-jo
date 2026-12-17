@@ -495,11 +495,6 @@ export function Designer() {
   const showCartPage = useCallback(() => { setOpenedPage(null); setSysView((v) => (v === "cart" || v === "checkout" || v === "thanks" ? v : "cart")); }, []);
   /* The page asked about in the trash question of the page menu */
   const [delAsk, setDelAsk] = useState<number | null>(null);
-  /* his pages, the ones he turned off too (marked hidden): the one he is editing stays open when he turns it off */
-  const storePages = useMemo(() => {
-    const other = lang === "ar" ? "en" : "ar";
-    return loadPages().map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], hidden: !p.published }));
-  }, [lang, pagesVersion]);
   /* The page open in the designer, with its elements */
   const draftPages = draft?.pages;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -851,6 +846,13 @@ export function Designer() {
   const forPanels = (d: Draft, u: Update): [Draft, Update] => (arabicText ? [arabicView(d), arabicUpdate(u)] : [d, u]);
   /* the language the boxes write: every box and window that writes his words reads it (translations.ts TextLang) */
   const textLang: Lang = arabicText ? "ar" : lang;
+  /* the store's own words the designer shows (his pages' titles, the words of links): in the language the boxes write */
+  const textOther: Lang = textLang === "ar" ? "en" : "ar";
+  /* his pages, the ones he turned off too (marked hidden): the one he is editing stays open when he turns it off */
+  const storePages = useMemo(() => {
+    const other = textLang === "ar" ? "en" : "ar";
+    return loadPages().map((p) => ({ id: p.id, title: p.title[textLang] || p.title[other], hidden: !p.published }));
+  }, [textLang, pagesVersion]);
   /* the texts whose boxes carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none while the boxes write
      the Arabic of an Arabic-only store) */
   const needsHere = useMemo(() => (draft && !arabicText ? needsTexts(draft.config, lang) : new Set<object>()), [draft, lang, arabicText]);
@@ -1226,8 +1228,7 @@ export function Designer() {
   const linksTo = (id: number): string[] => {
     const found: { en: string; ar: string }[] = [];
     dropPageLinks(draft.config, id, found);
-    const other = lang === "ar" ? "en" : "ar";
-    return Array.from(new Set(found.map((b) => (b[lang] || b[other] || "").trim()).filter(Boolean)));
+    return Array.from(new Set(found.map((b) => (b[textLang] || b[textOther] || "").trim()).filter(Boolean)));
   };
 
   /* Clicking a product's picture opens its picture editor */
@@ -2147,7 +2148,7 @@ export function Designer() {
               {!pic && openedPage !== null && pagePanel && (
                 <>
                   {editing === null && <PageEditor lang={lang} textLang={textLang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
-                  <PagesPanel lang={lang} draft={forPanels(viewDraft, viewUpdate)[0]} update={forPanels(viewDraft, viewUpdate)[1]} editing={editing} setEditing={setEditingView} focus={focus} onlyElements emptyNote={pageRec && (pageRec.rich?.[lang] || pageRec.content[lang]?.trim()) ? (lang === "ar" ? { title: "لا توجد عناصر إضافية بعد", text: "يرى عملاؤك عنوان الصفحة ونصها. أضف عنصرًا ليظهر تحت نص الصفحة." } : { title: "No extra blocks yet", text: "Customers see the page's title and text. Add a block to show it under the page text." }) : undefined} />
+                  <PagesPanel lang={lang} draft={forPanels(viewDraft, viewUpdate)[0]} update={forPanels(viewDraft, viewUpdate)[1]} editing={editing} setEditing={setEditingView} focus={focus} onlyElements emptyNote={pageRec && (pageRec.rich?.[textLang] || pageRec.content[textLang]?.trim()) ? (lang === "ar" ? { title: "لا توجد عناصر إضافية بعد", text: "يرى عملاؤك عنوان الصفحة ونصها. أضف عنصرًا ليظهر تحت نص الصفحة." } : { title: "No extra blocks yet", text: "Customers see the page's title and text. Add a block to show it under the page text." }) : undefined} />
                 </>
               )}
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
