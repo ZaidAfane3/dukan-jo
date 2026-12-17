@@ -29,6 +29,7 @@ import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
 import { ConfirmMove, EMAIL_LINK, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
+import { storageEventIs } from "./demoSandbox";
 
 
 /* Kept in this browser so orders are still there when he comes back. */
@@ -343,7 +344,7 @@ export function Orders() {
     read();
     setReady(true);
     /* A new order from the store, or a change in another tab: take that list, so this tab never writes back an old one */
-    const onStorage = (e: StorageEvent) => e.key === KEY && read();
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);

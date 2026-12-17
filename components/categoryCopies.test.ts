@@ -3,31 +3,45 @@
      name back on a product or a discount): categoryChanges.ts + undo.ts dropAllUndos;
    - a page showing his list is told to read it again whenever it may have changed (productFields.tsx watchCategoryList);
    - the categories window open meanwhile goes on from the list as it is now, keeping what he typed
-     (ProductCategories.tsx rebaseCategoryRows). */
+     (ProductCategories.tsx rebaseCategoryRows).
+   Round 12: signed in, the browser keeps each key with the account in front ("acct:<email>:seen-categories"), so another
+   tab's change names it so; every page hears it through demoSandbox.ts storageEventIs. These tests run signed in, with
+   the real account storage (installAccounts) and the keys as the browser really keeps them. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const who = vi.hoisted(() => ({ tour: false, account: "a@x.com" as string | null }));
-vi.mock("./demoSandbox", () => ({ demoActive: () => who.tour, signedInAs: () => who.account }));
+/* nothing is sent to a server here */
+vi.mock("./serverSync", async (orig) => ({ ...(await orig<typeof import("./serverSync")>()), queueSave: () => {}, storageFull: () => {} }));
 
-const kept = new Map<string, string>();
 class FakeStorage {
+  kept = new Map<string, string>();
+  get length() {
+    return this.kept.size;
+  }
+  key(i: number) {
+    return [...this.kept.keys()][i] ?? null;
+  }
   getItem(k: string) {
-    return kept.get(k) ?? null;
+    return this.kept.get(k) ?? null;
   }
   setItem(k: string, v: string) {
-    kept.set(k, String(v));
+    this.kept.set(k, String(v));
   }
   removeItem(k: string) {
-    kept.delete(k);
+    this.kept.delete(k);
   }
   clear() {
-    kept.clear();
+    this.kept.clear();
   }
 }
-/* a stand-in window: only the storage events matter here */
-const win = new EventTarget();
-Object.assign(globalThis, { Storage: FakeStorage, localStorage: new FakeStorage(), window: win });
+const local = new FakeStorage();
+/* a stand-in window: its storage and the storage events */
+const win = Object.assign(new EventTarget(), { localStorage: local, sessionStorage: new FakeStorage() });
+Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, window: win });
+const ME = "a@x.com";
+local.setItem("dukkan-account", ME);
 
+const { installAccounts, signInAs, storageEventKey } = await import("./demoSandbox");
+installAccounts();
 const { announceCategoryRenames } = await import("./categoryChanges");
 const { canUndo, offerUndo } = await import("./undo");
 const { saveCategoryList, watchCategoryList } = await import("./productFields");
@@ -36,10 +50,11 @@ type CategoryItem = import("./storefront/categories").CategoryItem;
 
 const wait = () => new Promise((ok) => setTimeout(ok, 50));
 const stops: (() => void)[] = [];
+/* another tab's change, as the browser tells this tab: the key as kept, with the storage it is in */
+const otherTab = (key: string | null) => Object.assign(new Event("storage"), { key, storageArea: local });
 beforeEach(() => {
-  who.tour = false;
-  who.account = "a@x.com";
-  kept.clear();
+  signInAs(ME);
+  local.clear();
 });
 afterEach(() => {
   while (stops.length) stops.pop()?.();
@@ -83,16 +98,48 @@ describe("a page showing his list hears every change to it", () => {
     const stop = watchCategoryList(() => void heard++);
     saveCategoryList([{ id: "w", ar: "", en: "Women", made: true }]);
     expect(heard).toBe(1);
-    win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-categories" }));
+    /* kept under his account, as the browser really keeps it */
+    expect(local.kept.has(`acct:${ME}:seen-categories`)).toBe(true);
+    /* another tab added a category only (no rename): its event names the key with the account in front */
+    win.dispatchEvent(otherTab(`acct:${ME}:seen-categories`));
     expect(heard).toBe(2);
-    win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-orders" }));
+    win.dispatchEvent(otherTab(`acct:${ME}:seen-orders`));
+    /* another account's list, and the plain key nobody signed in keeps, are not his */
+    win.dispatchEvent(otherTab("acct:b@x.com:seen-categories"));
+    win.dispatchEvent(otherTab("seen-categories"));
     expect(heard).toBe(2);
-    announceCategoryRenames(new Map([["women", "Ladies"]]));
+    /* the storage cleared in another tab */
+    win.dispatchEvent(otherTab(null));
     expect(heard).toBe(3);
+    announceCategoryRenames(new Map([["women", "Ladies"]]));
+    expect(heard).toBe(4);
     stop();
     saveCategoryList([]);
-    win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-categories" }));
-    expect(heard).toBe(3);
+    win.dispatchEvent(otherTab(`acct:${ME}:seen-categories`));
+    expect(heard).toBe(4);
+  });
+});
+
+describe("every page hears another tab's change by the key's own name (storageEventKey)", () => {
+  it("signed in: his account's keys by their names; another account's, the plain ones and cleared: none", () => {
+    expect(storageEventKey(otherTab(`acct:${ME}:seen-products`))).toBe("seen-products");
+    expect(storageEventKey(otherTab(`acct:${ME}:seen-maintenance`))).toBe("seen-maintenance");
+    expect(storageEventKey(otherTab("acct:b@x.com:seen-products"))).toBe(null);
+    expect(storageEventKey(otherTab("seen-products"))).toBe(null);
+    expect(storageEventKey(otherTab(null))).toBe(null);
+    /* the keys every account shares are kept with no account in front */
+    expect(storageEventKey(otherTab("dukkan-account"))).toBe("dukkan-account");
+  });
+
+  it("an event this tab sends itself (serverSync showAgain: no storage named) already uses the pages' names", () => {
+    expect(storageEventKey(Object.assign(new Event("storage"), { key: "seen-products" }))).toBe("seen-products");
+    expect(storageEventKey(new Event("storage"))).toBe(null);
+  });
+
+  it("nobody signed in: the plain keys; an account's keys are not this tab's", () => {
+    signInAs(null);
+    expect(storageEventKey(otherTab("seen-products"))).toBe("seen-products");
+    expect(storageEventKey(otherTab(`acct:${ME}:seen-products`))).toBe(null);
   });
 });
 

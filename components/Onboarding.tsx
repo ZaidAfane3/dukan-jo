@@ -48,6 +48,7 @@ import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type Produ
 import { RudeNote } from "./RudeNote";
 import { usePageTitle } from "./pageTitle";
 import { merchantMoney } from "./moneyText";
+import { storageEventIs } from "./demoSandbox";
 
 /* ====================================================================
    Types and constants
@@ -1758,7 +1759,7 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
   useEffect(() => {
     const read = () => setClosed(storeIsLive() && loadMaintenance().on);
     read();
-    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
     window.addEventListener("storage", onStorage);
     /* opened or closed in this tab (the account menu's switch, StoreStatus.tsx): no "storage" event comes for that */
     window.addEventListener(STORE_STATUS_EVENT, read);
@@ -1881,7 +1882,7 @@ export function Onboarding() {
     read(true);
     setRestored(true);
     const again = () => read(false);
-    const changed = (e: StorageEvent) => e.key === SETUP_KEY && again();
+    const changed = (e: StorageEvent) => storageEventIs(e, SETUP_KEY) && again();
     window.addEventListener(SAVE_REFUSED, again);
     window.addEventListener("storage", changed);
     return () => {

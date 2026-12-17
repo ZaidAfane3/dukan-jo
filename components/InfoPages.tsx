@@ -25,6 +25,7 @@ import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
+import { storageEventIs } from "./demoSandbox";
 
 type Bi = { en: string; ar: string };
 export type InfoPage = {
@@ -530,7 +531,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     /* His save was merged with another device's pages (serverSync.ts mergeStale), or another tab changed them: take that
        list, so this page never writes its older one back over it */
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== pagesScope()) return;
+      if (!storageEventIs(e, pagesScope())) return;
       const list = load();
       loadedList.current = list;
       setPages(list);

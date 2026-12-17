@@ -45,6 +45,7 @@ import { jod, usePublicSettings } from "./platformPublic";
 import { EmptyState } from "./dash/EmptyState";
 import { StackToast } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
+import { storageEventIs } from "./demoSandbox";
 
 const KEY = "seen-coupons";
 /* every key a change on this page writes, for its undo (storageUndo) */
@@ -436,7 +437,7 @@ export function Discounts() {
     /* orders on the public store counted uses on the server since this browser last looked: bring them in */
     void pullOnlineKeys().then(() => setList(loadList()));
     /* another tab changed them, or the server counted uses from his public store: take that list */
-    const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === FD_KEY || e.key === "seen-products") && read();
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY, FD_KEY, "seen-products") && read();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
     // eslint-disable-next-line react-hooks/exhaustive-deps

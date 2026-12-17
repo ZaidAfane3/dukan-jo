@@ -15,6 +15,7 @@ import { reportsCopy } from "./reportsContent";
 import { downloadCsv, printReport, readReports, reportFileName, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 import { EmptyState } from "./dash/EmptyState";
 import { ToastHost, toast as showToast } from "./dash/Toast";
+import { storageEventIs } from "./demoSandbox";
 
 /* The panels' icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (reports.css .rp-tt) */
 const FILE_D = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2ZM14 2V5C14 6.65685 15.3431 8 17 8H20M8 13H12M8 17H16";
@@ -46,7 +47,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   /* the list as kept now: read when a panel opens and when another tab (or the server's copy) changes it */
   useEffect(() => {
     setList(readReports());
-    const onStorage = (e: StorageEvent) => e.key === REPORTS_KEY && setList(readReports());
+    const onStorage = (e: StorageEvent) => storageEventIs(e, REPORTS_KEY) && setList(readReports());
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [open]);

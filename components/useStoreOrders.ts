@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { demoActive } from "./demoSandbox";
+import { demoActive, storageEventIs } from "./demoSandbox";
 import { serverMode } from "./notifications";
 import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
 import type { CountedOrder } from "./storeNumbers";
@@ -125,7 +125,7 @@ export function useStoreOrders(): StoreOrders {
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);
     /* an order or product changed in another tab (a new order from his store preview, a cost price added) */
-    const onStorage = (e: StorageEvent) => (e.key === "seen-orders" || e.key === "seen-products") && setLocal(readLocal());
+    const onStorage = (e: StorageEvent) => storageEventIs(e, "seen-orders", "seen-products") && setLocal(readLocal());
     window.addEventListener("storage", onStorage);
     return () => {
       window.clearInterval(timer);
