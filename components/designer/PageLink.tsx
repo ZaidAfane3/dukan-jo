@@ -9,9 +9,9 @@ import { input } from "./controls";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink } from "../storefront/categoryLinks";
-import { matchCategory, readProducts, storeCategoriesNow } from "../storefront/useStoreData";
+import { matchCategory, readCategoryList, readProducts, storeCategoriesNow } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
-import { designerCategoryName, menuCategories } from "../storefront/categories";
+import { designerCategoryName, menuCategories, type CategoryItem } from "../storefront/categories";
 
 /* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
    A link is stored as plain text: "" (nowhere), the id of a part of the page, "cat:<name>" (a category: storefront/categoryLinks.ts,
@@ -119,6 +119,19 @@ export function useStoreCategories(lang: Lang) {
   return list;
 }
 
+/** His categories list (the Products page), read again when it changes in another tab: a category a link or a block
+    names in the other language is still that category (categories.ts sameCategory) */
+export function useCategoryList() {
+  const [list, setList] = useState<CategoryItem[]>([]);
+  useEffect(() => {
+    const read = () => setList(readCategoryList());
+    read();
+    window.addEventListener("storage", read);
+    return () => window.removeEventListener("storage", read);
+  }, []);
+  return list;
+}
+
 /** Under a link whose words name one of the store's categories (a tile called "Women" sent to the product grid): the live
     store opens that category's page instead (sections.tsx nameOpensCategory), so it is said here, with a press that sets
     the link to the category itself so the setting says what happens */
@@ -162,8 +175,9 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
   /* a category: offered while Diwan's switch is on; one he picked before stays shown, marked when the store no longer has it */
   const catsOn = usePublicSettings().mega_menu.on;
   const cats = useStoreCategories(lang);
+  const catList = useCategoryList();
   const catName = categoryOfLink(value);
-  const catNow = catName !== null ? matchCategory(catName, cats) : null;
+  const catNow = catName !== null ? matchCategory(catName, cats, catList) : null;
   const catGone = catName !== null && !catNow;
   /* a product: any product customers see; one deleted or hidden since stays shown, marked */
   const products = useStoreProducts();

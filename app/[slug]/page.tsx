@@ -10,7 +10,7 @@ import { StoreBootScript } from "./StoreBootScript";
 import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
 import { productCategories } from "@/components/records";
 import { productId } from "@/components/safeOrder";
-import { cleanCategoryList, matchCategory, storeCategories, withOtherCategory } from "@/components/storefront/categories";
+import { cleanCategoryList, matchCategory, storeCategories, withCategoryNames, withOtherCategory } from "@/components/storefront/categories";
 import { LANG_COOKIE } from "@/server/lang";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
@@ -50,9 +50,9 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
     const all = productCategories(p);
     return [{ category: all[0] ?? "", ...(all.length > 1 ? { categories: all } : {}) }];
   });
-  /* his categories list too (its categories show before a product is in them) */
+  /* his categories list too (its categories show before a product is in them, each named in this language) */
   const list = cleanCategoryList(saved);
-  return matchCategory(name, storeCategories(withOtherCategory(shown, lang), lang, list));
+  return matchCategory(name, storeCategories(withOtherCategory(withCategoryNames(shown, list, lang), lang), lang, list), list);
 }
 
 /* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>) or a category

@@ -27,18 +27,28 @@ export const menuCategories = (cats: string[]) => cats.filter((c) => !isOther(c)
 /** Every category a store product is in (one, or several) */
 export const categoriesOf = (p: { category: string; categories?: string[] }): string[] => (p.categories?.length ? p.categories : [p.category]);
 
-/** Whether a product is in a category he named (the "Other" group, in either language, holds the products with none) */
-export const inCategory = (p: { category: string; categories?: string[] }, c: string): boolean => {
+/** Whether two names are one category: the same words (any case), or the Arabic and English names of one category of
+    his list (`list`: a link or a block saved while the designer was in the other language) */
+export function sameCategory(a: string, b: string, list: CategoryItem[] = []): boolean {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return true;
+  const x = list.length ? categoryItemOf(a, list) : null;
+  return !!x && x === categoryItemOf(b, list);
+}
+
+/** Whether a product is in a category he named (the "Other" group, in either language, holds the products with none).
+    `list`: his categories list, so a category named in the other language counts too (sameCategory). */
+export const inCategory = (p: { category: string; categories?: string[] }, c: string, list: CategoryItem[] = []): boolean => {
   const k = c.trim().toLowerCase();
-  return categoriesOf(p).some((x) => (isOther(k) ? isOther(x) : x.trim().toLowerCase() === k));
+  return categoriesOf(p).some((x) => (isOther(k) ? isOther(x) : sameCategory(x, k, list)));
 };
 
-/** The store's own spelling of a category a link or an address names (any case, spaces around it), or null when the
-    store has no such category. "Other" and "أخرى" both name the group of products with none. */
-export function matchCategory(name: string | null | undefined, categories: string[]): string | null {
+/** The store's own spelling of a category a link or an address names (any case, spaces around it, or its name in the
+    other language when `list`, his categories list, has both), or null when the store has no such category. "Other" and
+    "أخرى" both name the group of products with none. */
+export function matchCategory(name: string | null | undefined, categories: string[], list: CategoryItem[] = []): string | null {
   const k = (name ?? "").trim().toLowerCase();
   if (!k) return null;
-  return categories.find((c) => c.trim().toLowerCase() === k) ?? (isOther(k) ? categories.find((c) => isOther(c)) ?? null : null);
+  return categories.find((c) => c.trim().toLowerCase() === k) ?? (isOther(k) ? categories.find((c) => isOther(c)) ?? null : list.length ? categories.find((c) => sameCategory(c, k, list)) ?? null : null);
 }
 
 /** Every product with a category to show: no category (or "Other") becomes the "Other" group of this language. */
@@ -118,3 +128,25 @@ export function categoryItemOf(name: string, list: CategoryItem[]): CategoryItem
 
 /** A category's name in a language: its own name there, else the one name he wrote */
 export const categoryLabel = (c: CategoryItem, lang: Lang) => c[lang] || c[lang === "ar" ? "en" : "ar"];
+
+/** What a category a product names is called in a language: its list name there (owner, 17 Dec 2026, decision #19: a
+    shopper reads the categories in his language, and the one name he wrote only when he wrote just one), else as written */
+export const shownCategory = (name: string, list: CategoryItem[], lang: Lang) => {
+  const c = categoryItemOf(name, list);
+  return c ? categoryLabel(c, lang) : name;
+};
+
+/** The products with their categories named in the store's language (shownCategory). `catsSaved`: the names as saved,
+    kept where they differ, for what has to match the saved names (the cart's discounts by category, as the server works
+    them out). The same list when nothing is named otherwise. */
+export function withCategoryNames<T extends { category: string; categories?: string[] }>(products: T[], list: CategoryItem[], lang: Lang): (T & { catsSaved?: string[] })[] {
+  if (!list.length) return products;
+  return products.map((p) => {
+    const own = categoriesOf(p);
+    const all = Array.from(new Set(own.map((c) => (isOther(c) ? c : shownCategory(c, list, lang)))));
+    if (all.length === own.length && all.every((c, i) => c === own[i])) return p;
+    const { categories: _was, ...rest } = p;
+    void _was;
+    return { ...rest, category: all[0] ?? "", ...(all.length > 1 ? { categories: all } : {}), catsSaved: own } as T & { catsSaved?: string[] };
+  });
+}

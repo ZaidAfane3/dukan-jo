@@ -16,7 +16,7 @@ import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue, WARM_HUE } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
-import { cleanCategoryList, storeCategories, withOtherCategory } from "./categories";
+import { cleanCategoryList, storeCategories, withCategoryNames, withOtherCategory, type CategoryItem } from "./categories";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -33,6 +33,9 @@ export type StoreProduct = {
   category: string;
   /* every category it is in, when it is in more than one (the menu lists it under each, its page names them all) */
   categories?: string[];
+  /* its categories as saved, where the store names them otherwise (his list's name in this language: categories.ts
+     withCategoryNames): what has to match the saved names (the cart's discounts by category) reads these */
+  catsSaved?: string[];
   price: number | null;
   sale: number | null;
   featured: boolean;
@@ -76,6 +79,9 @@ export type StoreData = {
   logo: string;
   products: StoreProduct[];
   categories: string[];
+  /* his categories list (the Products page), so a category a link or a block names in the other language is still found
+     (categories.ts sameCategory); none with sample products */
+  catList?: CategoryItem[];
   links: { id: number; title: string }[];
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
@@ -231,10 +237,11 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct(coloursOn ? p : { ...p, colours: undefined })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
 
   const isDemo = sample;
-  /* a product with no category shows under "Other", in every theme */
-  const products: StoreProduct[] = isDemo ? sampleProducts(lang) : withOtherCategory(saved, lang);
-  /* his categories list (the Products page): its categories show even before a product is in them (none with samples) */
+  /* his categories list (the Products page): its categories show even before a product is in them (none with samples),
+     each named in the language shown (its one name when he wrote only one) */
   const catList = isDemo ? [] : readCategoryList(visitor);
+  /* a product with no category shows under "Other", in every theme */
+  const products: StoreProduct[] = isDemo ? sampleProducts(lang) : withOtherCategory(withCategoryNames(saved, catList, lang), lang);
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
@@ -276,6 +283,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     logo: safeStoredImage(setup?.logo),
     products,
     categories: storeCategories(products, lang, catList),
+    ...(catList.length ? { catList } : {}),
     links: pages,
     pages: shownPages,
     /* the merchant's own pages he turned off, or with nothing in this language (never a visitor's): the designer still
@@ -350,7 +358,10 @@ export function readCategoryList(visitor: PublicStoreOpen | null = null) {
 }
 
 /** The categories the store shows, for the designer's pickers: his list's and his products' (as the store lists them) */
-export const storeCategoriesNow = (lang: Lang) => storeCategories(readProducts(true), lang, readCategoryList());
+export const storeCategoriesNow = (lang: Lang) => {
+  const list = readCategoryList();
+  return storeCategories(withCategoryNames(readProducts(true), list, lang), lang, list);
+};
 
 /** The merchant's real products (not deleted), for pickers in the designer. */
 /** `onStore`: only the ones on show (not hidden), as the store lists them: for its categories */

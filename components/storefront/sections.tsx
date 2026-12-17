@@ -36,7 +36,7 @@ export type Ctx = {
   lang: Lang;
   compact: boolean;
   /* Only what the sections use, so that a change elsewhere (the name, the footer, another section) does not draw every section again */
-  data: Pick<StoreData, "products" | "categories" | "color" | "isDemo">;
+  data: Pick<StoreData, "products" | "categories" | "catList" | "color" | "isDemo">;
   config: Pick<StorefrontConfig, "theme" | "texts" | "cards">;
   /* the products part of the page (see shopTarget): where a hero button he never set leads */
   shop?: string;
@@ -164,7 +164,7 @@ export function linkCategory(labels: (string | undefined)[] | undefined, link: s
   const l = (link ?? "").trim();
   /* a link to a category he picked ("cat:Women", categoryLinks.ts): that category, while the store still has it */
   const named = categoryOfLink(l);
-  if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories);
+  if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories, ctx.data.catList);
   if (ctx.design || !ctx.openCategory) return null;
   return nameOpensCategory(labels, l, ctx.data.categories);
 }
@@ -3259,7 +3259,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   const cats = (cur.categories ?? []).filter((x) => x.trim());
   const chosen =
     cur.source === "picked" ? (cur.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
-    : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x)))
+    : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x, ctx.data.catList)))
     : null;
   const narrowed = cur.source === "picked" || (cur.source === "categories" && cats.length > 0);
   const all = chosen?.length ? chosen : ctx.data.products;
@@ -4186,12 +4186,12 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
 
 /* ---------------- What a part holds ---------------- */
 /* Shared by each part and by emptyForCustomers, so "it shows nothing" is worked out one way only */
-type PartData = Pick<StoreData, "products" | "categories" | "isDemo">;
+type PartData = Pick<StoreData, "products" | "categories" | "catList" | "isDemo">;
 /** Whether a picture tile leads to a category or a product the store no longer has (renamed, deleted or hidden): customers
     don't see such a tile, like the header's links to one */
-function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories">): boolean {
+function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories" | "catList">): boolean {
   const named = categoryOfLink(l);
-  if (named !== null) return !matchCategory(named, data.categories);
+  if (named !== null) return !matchCategory(named, data.categories, data.catList);
   const pid = productOfLink(l);
   return pid !== null && !data.products.some((p) => p.id === pid);
 }

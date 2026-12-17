@@ -893,7 +893,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     code: code || undefined,
     lines: sub.map((l) => {
       const p = products.find((x) => x.id === l.id);
-      return { id: l.id, qty: l.qty, price: l.price, cats: p ? p.categories ?? [p.category] : [] };
+      /* the categories as saved (catsSaved: the store may name them in the other language), as the server matches them */
+      return { id: l.id, qty: l.qty, price: l.price, cats: p ? p.catsSaved ?? p.categories ?? [p.category] : [] };
     }),
     /* free delivery covers the speeds the store chose (standard always: freeCovers); another speed is charged its
        price, as the server does */
@@ -1571,7 +1572,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (!c) return "";
     const t = discountType(c);
     if (t === "bxgy") return "";
-    const mine = t === "prod" ? lines.filter((l) => (c.applies === "cats" ? categoriesOf(l.p).some((x) => c.cats?.includes(x)) : !!c.picks?.includes(l.p.id))) : lines;
+    const mine = t === "prod" ? lines.filter((l) => (c.applies === "cats" ? (l.p.catsSaved ?? categoriesOf(l.p)).some((x) => c.cats?.includes(x)) : !!c.picks?.includes(l.p.id))) : lines;
     const spent = t === "prod" ? toFils(mine.reduce((n, l) => n + l.qty * priceAt(l.p), 0)) : t === "ship" ? afterCoupon : subtotal;
     const pieces = mine.reduce((n, l) => n + l.qty, 0);
     if (c.minOrder > 0 && spent < c.minOrder) return (t === "prod" ? w.minProducts : w.minAmount).replace("{min}", amount(c.minOrder)).replace("{left}", amount(toFils(c.minOrder - spent)));
