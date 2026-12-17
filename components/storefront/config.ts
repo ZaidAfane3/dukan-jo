@@ -415,12 +415,16 @@ function navWithLook(cur: StorefrontConfig["nav"], look: StorefrontConfig["nav"]
   return { ...style, links, ...(typeof cur.suggest === "boolean" ? { suggest: cur.suggest } : {}) };
 }
 
-/* The header with a look's switches (only real ones, true or false) and its own background and text colours (a look with
-   none has the plain header). A look with no header at all (saved by an older version) leaves his. */
+/* The header with a look's switches (only real ones, true or false), its own background and text colours (a look with
+   none has the plain header) and its see-through look over the cover (overCover: the cover comes with the look's
+   sections, so it follows the look like the colours; a look without it has a solid header). A look with no header at all
+   (saved by an older version) leaves his. */
 function headerWithLook(cur: StorefrontConfig["header"], look: DesignLook["header"]): StorefrontConfig["header"] {
   if (!look || typeof look !== "object") return cur;
   const out: Record<string, unknown> = { ...cur };
   for (const [k, v] of Object.entries(look)) if (k in defaultConfig.header && k !== "showLanguage" && typeof v === "boolean") out[k] = v;
+  if (look.overCover === true) out.overCover = true;
+  else delete out.overCover;
   for (const k of ["background", "text"] as const) {
     const v = look[k];
     if (typeof v === "string" && v) out[k] = v;
