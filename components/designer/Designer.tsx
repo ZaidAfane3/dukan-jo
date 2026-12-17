@@ -46,6 +46,7 @@ import { shownMobile } from "../phone";
 import { savedPhone } from "../safeAccount";
 import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
+import { keptInBrowser, tooBigToKeepMoving } from "./image";
 import { onServer } from "../merchantApi";
 import { onHandOver } from "../oneTab";
 import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, sendNow, THEME_NOT_BOUGHT } from "../serverSync";
@@ -777,19 +778,23 @@ export function Designer() {
   /* A signed-in store keeps its pictures on Bastah's server as files (components/media.ts). A picture just put in the design
      is picture data: once he stops for a moment (and is not cutting a picture), it is sent, and the design names it by its
      address from then on, in the undo steps and in the saved copy it is compared with too, so nothing looks changed and the
-     save stays small. Signed out or in the tour, pictures stay as they are. */
+     save stays small. In the tour, pictures stay as they are. One that stays in this browser (signed out, or it could not be
+     sent) is kept as this browser keeps pictures: a big moving one as its first frame (image.ts keptInBrowser), so the
+     design can still be kept. */
   useEffect(() => {
-    if (!draft || readOnly || !onServer()) return;
+    if (!draft || readOnly) return;
     const text = JSON.stringify(draft);
     if (!text.includes("data:image/")) return;
-    const found = picturesIn(text);
+    const server = onServer();
+    const found = picturesIn(text).filter((u) => server || tooBigToKeepMoving(u));
     if (!found.length) return;
     let alive = true;
     const t = setTimeout(async () => {
       if (pictureSavesHeld()) return;
       const map = new Map<string, string>();
       for (const u of found) {
-        const url = await keepPicture(u, "design");
+        const sent = server ? await keepPicture(u, "design") : u;
+        const url = sent === u ? await keptInBrowser(u, { type: "image/webp" }) : sent;
         if (url !== u) map.set(u, url);
       }
       /* changed meanwhile: the next look starts again (the pictures already sent are not sent twice) */
