@@ -559,7 +559,8 @@ export type StorefrontConfig = {
        links: up to BAR_LINKS_MAX links at the start side of the bar (a computer only; a phone has no room). social: the store's
        social accounts (from the footer's) at the other side. The bar shows with only links or accounts too. */
     arrows?: boolean; links?: BarLink[]; social?: boolean };
-  /* What each product card shows */
+  /* What each product card shows. No stars: products have no reviews stored, so a card never shows a rating until
+     product reviews exist (owner, decision #13, 17 Dec 2026); no switch or sample stars either. */
   cards: {
     showName: boolean;
     showCategory: boolean;
