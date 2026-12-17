@@ -4266,7 +4266,9 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       <Blocked when={!s.settings.background} why={why(lang, `يعمل فقط عند تشغيل «${popT[lang].bandOn}».`, `Works only when “${popT[lang].bandOn}” is on.`)}>
         <div className="space-y-2">
           <FillPicker lang={lang} label={popT[lang].bandBg} value={s.settings.background ?? ""} fallback="#f2eee6" onChange={(background) => set({ background })} />
-          <ColorChip lang={lang} label={popT[lang].bandText} value={s.settings.color || undefined} onChange={(color) => set({ color })} />
+          {/* with no color chosen, the box shows the one the band really uses (white on a dark band), and warns when his
+              color doesn't read on the band (the store then uses that automatic one) */}
+          <ColorChip lang={lang} label={popT[lang].bandText} value={s.settings.color || undefined} auto={s.settings.background ? legibleOn(onColor(s.settings.background), s.settings.background, onColor(s.settings.background)) : undefined} on={s.settings.background || undefined} onChange={(color) => set({ color })} onReset={() => set({ color: "" })} />
         </div>
       </Blocked>
       <Part lang={lang} label={t.collectionLimit}>
