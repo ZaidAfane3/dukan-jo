@@ -74,11 +74,14 @@ type Props = {
   keepAs?: string;
   /* the products a row holds, as the store's product grid has them («عدد المنتجات في الصف», gridPerRow); none: 4 and 2 */
   perRow?: { columns: number; phone: number };
+  /* the language the store's prices are in (parts.tsx priceLang: the merchant can set it apart from the page's): the
+     price box's currency word follows it, like the product cards; none: the page's language */
+  priceLanguage?: Lang;
   /* the grid of the products shown (sorted and filtered), with the number of columns it has room for */
   children: (shown: StoreProduct[], cols: number) => React.ReactNode;
 };
 
-export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, keepAs, perRow, children }: Props) {
+export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, keepAs, perRow, priceLanguage, children }: Props) {
   const t = words[lang];
   const set = categoryPageOf(cfg);
   const was = keepAs ? kept.get(keepAs) : undefined;
@@ -140,7 +143,7 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
             <input aria-label={`${t.titles.price} ${t.from}`} inputMode="decimal" value={minText} onChange={(e) => setMinText(e.target.value.slice(0, 9))} placeholder={`${t.from} ${money(Math.floor(ch.price!.lo))}`} className={box} />
             <span aria-hidden className="opacity-50">–</span>
             <input aria-label={`${t.titles.price} ${t.to}`} inputMode="decimal" value={maxText} onChange={(e) => setMaxText(e.target.value.slice(0, 9))} placeholder={`${t.to} ${money(Math.ceil(ch.price!.hi))}`} className={box} />
-            <span className="shrink-0 text-xs font-bold opacity-60">{currency(lang)}</span>
+            <span className="shrink-0 text-xs font-bold opacity-60">{currency(priceLanguage ?? lang)}</span>
           </div>
         </fieldset>
       );

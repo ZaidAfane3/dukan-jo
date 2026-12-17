@@ -3369,7 +3369,7 @@ export function SearchResults({ query, items, ctx, onClear, tools, perRow }: { q
       {items.length ? (
         /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
            row, like every short row of cards */
-        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow}>
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
           {(shown, n) => (
             <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
@@ -3430,7 +3430,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools, perRow }: { name
       </h1>
       {items.length ? (
         /* a new category (or language) starts with nothing picked */
-        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow}>
+        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
           {(shown, cols) => (
             <div {...shopRows(cp.rows, shown.length, cols, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
