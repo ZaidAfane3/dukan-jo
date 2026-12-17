@@ -904,7 +904,7 @@ export function Products() {
     };
     /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
        Product grid or its tab, by its title) and the discounts it leaves without it */
-    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, storeArabicOnly(loadConfig(), englishFeature)), discountsLosing(renames, lang)].filter(Boolean).join(" ");
+    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, storeArabicOnly(loadConfig(), englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
     if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
     else go();
   };
