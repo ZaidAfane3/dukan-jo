@@ -1540,7 +1540,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        menu test #5; the designer marks it), with the picture of its category or product, or his own */
     const one = (x: { id: string; label: { en: string; ar: string }; link: string; image?: string }): MegaItem | null => {
       const title = words(x.label);
-      if (!title || !x.link.trim() || linkGone(x.link)) return null;
+      /* nor one to a block customers don't see whose words name no category (the one rule: partShows) */
+      if (!title || !x.link.trim() || linkGone(x.link) || !partShows(x.link, [x.label.en, x.label.ar])) return null;
       const named = categoryOfLink(x.link);
       const cat = named !== null ? matchCategory(named, data.categories, data.catList) : null;
       const pid = productOfLink(x.link);
@@ -1567,7 +1568,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             const it = one(x);
             return it ? [it] : [];
           });
-    const cards: MegaCard[] = (m.cards ?? []).filter((k) => k.image && !linkGone(k.link)).map((k) => ({ key: k.id, title: words(k.label), image: k.image, link: k.link.trim() ? linkProps(k.link, ctx, [k.label.en, k.label.ar]) : {} }));
+    const cards: MegaCard[] = (m.cards ?? []).filter((k) => k.image && !linkGone(k.link) && partShows(k.link, [k.label.en, k.label.ar])).map((k) => ({ key: k.id, title: words(k.label), image: k.image, link: k.link.trim() ? linkProps(k.link, ctx, [k.label.en, k.label.ar]) : {} }));
     const own = to?.trim() || "";
     const where = own || (m.kind === "categories" ? shop : "");
     const viewAll = where ? { key: "all", title: own ? config.texts.viewAll[lang]?.trim() || c.viewAll : lang === "ar" ? "كل المنتجات" : "All products", link: linkProps(where, ctx) } : null;
@@ -1920,7 +1921,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} spotted={spotted("announcement")} />
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
@@ -2296,7 +2297,7 @@ function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, pr
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 
-function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; linkFor: (link: string) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
+function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
   const a = config.announcement;
   /* only what he wrote in this language: an empty message is skipped (never the other language's words in its place) */
   const written = a.show ? a.messages.map((m) => ({ ...m, label: m.text[lang] ?? "", bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || m.bold) : [];
@@ -2310,7 +2311,8 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   const showOffer = !!offer && !(basketEmpty && kept.some(namesFree));
   const list = showOffer ? [...own, { text: { en: offer, ar: offer }, link: "", color: offerColor, textColor: "", label: offer, bold: "" }] : own;
   /* the links at the side of the bar (his words in this language only) and his social accounts at the other side: a computer only */
-  const sideLinks = a.show ? (a.links ?? []).map((l) => ({ label: inLang(l.text, lang), link: l.link })).filter((l) => l.label) : [];
+  /* for customers, never one to a block they don't see (the one rule of the header, side menu and footer: linkShows) */
+  const sideLinks = a.show ? (a.links ?? []).map((l) => ({ label: inLang(l.text, lang), link: l.link, labels: [l.text.en, l.text.ar] })).filter((l) => l.label && (design || linkShows(l.link, l.labels))) : [];
   const sideSocial = a.show && a.social ? barNetworks.flatMap((key, k) => {
     const to = resolveLink(config.footer.social[key] ?? "", { social: key });
     return to?.kind === "url" ? [{ key, href: to.href, blank: to.blank, icon: icons.social[k] }] : [];
@@ -2342,12 +2344,13 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   const item = (m: (typeof list)[number], key: string, extra = "") => {
     /* his text color, unless it vanishes on the bar's color: then the automatic one */
     const color = inkOn(m);
-    const lead = m.link && m.link.trim() && !design;
+    /* a message whose link goes to a block customers don't see (the one rule: linkShows) shows as plain words */
+    const lead = m.link && m.link.trim() && !design && linkShows(m.link, [m.text.en, m.text.ar]);
     /* <bdi>: his words keep their own direction ("خصم 20%" in an English store, or inside the left-to-right ticker).
        The bold words first, then the message in a lighter weight. */
     const words = m.bold ? <><bdi className="font-extrabold">{m.bold}</bdi>{m.label.trim() && <> <bdi className="font-normal">{m.label}</bdi></>}</> : <bdi>{m.label}</bdi>;
     return lead ? (
-      <a key={key} {...linkFor(m.link)} className={`underline-offset-2 hover:underline ${extra}`} style={{ color }}>{words}</a>
+      <a key={key} {...linkFor(m.link, [m.text.en, m.text.ar])} className={`underline-offset-2 hover:underline ${extra}`} style={{ color }}>{words}</a>
     ) : (
       <span key={key} className={extra} style={{ color }}>{words}</span>
     );
@@ -2364,7 +2367,7 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
             <ul className="hidden min-w-0 flex-1 basis-0 items-center gap-4 text-xs font-medium md:flex">
               {sideLinks.map((l, k) => (
                 <li key={k} className="truncate">
-                  {design || !l.link.trim() ? <span style={{ color: ink }}><bdi>{l.label}</bdi></span> : <a {...linkFor(l.link)} className="underline-offset-2 hover:underline" style={{ color: ink }}><bdi>{l.label}</bdi></a>}
+                  {design || !l.link.trim() ? <span style={{ color: ink }}><bdi>{l.label}</bdi></span> : <a {...linkFor(l.link, l.labels)} className="underline-offset-2 hover:underline" style={{ color: ink }}><bdi>{l.label}</bdi></a>}
                 </li>
               ))}
             </ul>
