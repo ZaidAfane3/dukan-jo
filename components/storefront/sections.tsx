@@ -1442,7 +1442,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
 
   const aboutText = about && (
     <div>
-      <p dir="auto" className={`whitespace-pre-line ltr:text-left rtl:text-right text-[15px] text-sf-text/80 [overflow-wrap:anywhere] ${luxe ? "leading-8" : "leading-relaxed"} ${long && !more ? "line-clamp-6" : ""}`}>{about}</p>
+      <p dir="auto" className={`whitespace-pre-line ${luxe ? "text-center" : "ltr:text-left rtl:text-right"} text-[15px] text-sf-text/80 [overflow-wrap:anywhere] ${luxe ? "leading-8" : "leading-relaxed"} ${long && !more ? "line-clamp-6" : ""}`}>{about}</p>
       {long && (
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-2 text-sm font-bold underline underline-offset-4 hover:opacity-70">
           {more ? w.less2 : w.more2}
@@ -1480,7 +1480,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           <button
             type="button"
             onClick={onBack}
-            className={`inline-flex shrink-0 items-center gap-1.5 font-bold transition hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] ${pop ? "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-3 py-1" : ""}`}
+            className={`inline-flex shrink-0 items-center gap-1.5 font-bold [text-transform:inherit] transition hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] ${pop ? "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-3 py-1" : ""}`}
           >
             <span className="rotate-180">{icons.arrow}</span>
             {w.home}
@@ -3681,7 +3681,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const popText = pick(pp?.text) || pick(s.thanks);
   const popButton = pick(pp?.button) || (l === "ar" ? "تمام" : "Great");
   const title = pick(s.title);
-  const accent = pick(s.accentWord);
+  const accent = pick(s.accentWord).trim();
   /* The accent word is shown in the accent color wherever it appears in the title */
   const at = accent ? title.indexOf(accent) : -1;
   /* its words: white or dark for his band color; with no band color they sit on the page, in the page's text color */

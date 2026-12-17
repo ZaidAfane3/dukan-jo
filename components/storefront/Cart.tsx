@@ -50,6 +50,7 @@ const words = {
     free: "Free",
     /* pickup chosen (or the only way): the delivery line says so, never "Free" */
     pickupLine: "Pickup from the store",
+    wayLater: "Delivery or pickup, chosen at checkout",
     pickupOnly: "Pickup only",
     /* his own courier and no fee set yet: the store tells the customer the fee, the total has none */
     deliveryFee: "Delivery fee",
@@ -214,6 +215,7 @@ const words = {
     delivery: "التوصيل",
     free: "مجاني",
     pickupLine: "استلام من المتجر",
+    wayLater: "توصيل أو استلام، تختاره عند إتمام الطلب",
     pickupOnly: "استلام من المتجر فقط",
     deliveryFee: "رسوم التوصيل",
     feeByStore: "يؤكدها المتجر",
@@ -677,6 +679,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderTo]);
   const [step, setStep] = useState<"cart" | "details" | "done">(contained && showStep ? showStep : "cart");
+  /* a computer-wide screen: the large-window look (Misk) keeps its summary beside the products; narrower, the total and
+     the next step stay at the bottom like the other looks instead of after every product (designer notes: hidden on a phone) */
+  const [wideCart, setWideCart] = useState(true);
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 768px)");
+    const on = () => setWideCart(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
   /* the designer's page menu picks the step shown */
   useEffect(() => {
     if (contained && showStep) setStep(showStep);
@@ -886,6 +898,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      a delivery that is not free by a discount or pickup, with no fee set: the store confirms the fee */
   const feeOpen = feeAsk && !(!ships || freeNow || fulfil === "pickup");
   const total = toFils(subtotal - discount + delivery);
+  /* in the basket, a store that also lets him pick up for free: no delivery fee is added before he chooses at checkout
+     (designer notes: the cart added 3 JOD delivery though he may pick up); the total says it is before delivery */
+  const wayLater = step === "cart" && fulfils.includes("pickup") && fulfils.includes("delivery") && fulfil === "delivery" && delivery > 0 && !feeOpen;
   /* a code as the discounts take it (refused: why) */
   const tryCode = (list: Coupon[], code: string) => priceDiscounts(discountInput(list, code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))));
   /* the mobile or email changed: the server's "not for this customer" was about the one before */
@@ -1390,7 +1405,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           </p>
         )}
         {size && <p className="text-xs font-semibold opacity-70">{lang === "ar" ? "المقاس" : "Size"}: <bdi>{size}</bdi></p>}
-        <p className={s.unit} dir="auto">{itemAmount(priceAt(p))}</p>
+        {/* a product on sale shows its old price crossed out beside the price, as on its card and its page */}
+        <p className={s.unit} dir="auto">
+          {itemAmount(priceAt(p))}
+          {p.sale !== null && p.price !== null && p.price > priceAt(p) && (
+            <s className="ms-2 text-[0.85em] font-normal opacity-60">
+              <span className="sr-only">{lang === "ar" ? "بدلًا من" : "was"} </span>
+              {itemAmount(p.price)}
+            </s>
+          )}
+        </p>
         {/* all it can take of it: + stops, and it says why */}
         {qty >= basketMost(lineStock(p, size, colour)) && <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(lineStock(p, size, colour), lang)}</p>}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-2">
@@ -1432,7 +1456,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       {/* the discount, named: the code and the names of the automatic discounts that took something off */}
       {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(namedOf(dz.applied))}</span><span dir="auto">−{amount(discount)}</span></p>}
       {/* no way to get the order: no delivery line (never a false "Free"); picked up: it says so */}
-      {noDelivery || !ships ? null : fulfil === "pickup" ? (
+      {noDelivery || !ships ? null : wayLater ? (
+        <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span className="text-end">{w.wayLater}</span></p>
+      ) : fulfil === "pickup" ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{canDeliver ? w.pickupLine : w.pickupOnly}</span></p>
       ) : feeOpen ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
@@ -1440,7 +1466,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{fast && <> · <bdi>{speedName(fast, lang)}</bdi></>}</span><span dir="auto">{delivery === 0 ? w.free : <CountUp value={delivery} format={amount} />}</span></p>
       )}
       {shipCodeNote && <p role="status" className="text-xs font-semibold text-amber-700">{shipCodeNote}</p>}
-      <p className={s.totalRow}><span>{feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(total)}</span></p>
+      <p className={s.totalRow}><span>{feeOpen || wayLater ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(wayLater ? toFils(total - delivery) : total)}</span></p>
     </div>
   );
   const cta = (
@@ -1904,6 +1930,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
               <div>{step === "details" ? detailsView : cartView}</div>
               {/* the summary stays beside the products (under them on a phone) */}
+              {(wideCart || step === "details" || !!freeLine || !!couponBox) && (
               <aside className="self-start rounded-[var(--sf-r2,16px)] border border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] bg-sf-text/[0.03] p-5 md:sticky md:top-0">
                 <h3 className="text-lg" style={heading}>{w.summary}</h3>
                 {step === "details" && (
@@ -1919,9 +1946,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                 )}
                 {freeLine && <div className="mt-3">{freeLine}</div>}
                 {couponBox && <div className="mt-3">{couponBox}</div>}
-                <div className="mt-3">{sums}</div>
-                <div className="mt-4">{cta}</div>
+                {wideCart && <div className="mt-3">{sums}</div>}
+                {wideCart && <div className="mt-4">{cta}</div>}
               </aside>
+              )}
             </div>
           ) : step === "details" ? (
             detailsView
@@ -1930,7 +1958,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           )}
           </div>
           {/* the sums and the next step follow the products (no empty gap), and stay in view when the list is long */}
-          {!luxe && step !== "done" && lines.length > 0 && (
+          {(!luxe || !wideCart) && step !== "done" && lines.length > 0 && (
             <div className={`sticky bottom-0 bg-[var(--sf-bg)] ${s.foot}`}>
               {sums}
               {cta}
@@ -2105,7 +2133,8 @@ const skins: Record<CartStyle, Skin> = {
     sTitle: "mb-3 text-[12px] font-bold uppercase tracking-[0.18em]",
     sCard: "min-w-0",
     sImg: "aspect-[3/4] rounded-[var(--sf-ri,0px)]",
-    sName: "mt-2 line-clamp-1 text-[11px] font-semibold uppercase tracking-wide",
+    /* two lines: capitals in a narrow column cut most names after one word on a phone («LEATHER…») */
+    sName: "mt-2 line-clamp-2 text-[11px] font-semibold uppercase tracking-wide",
     sPrice: "text-[12px]",
     sPlus: "",
     sAdd: "mt-1 self-start text-[11px] font-bold uppercase tracking-[0.12em] underline underline-offset-4 hover:opacity-60",
@@ -2167,7 +2196,8 @@ const skins: Record<CartStyle, Skin> = {
     totalRow: "flex justify-between gap-3 border-t border-sf-text/10 pt-3 text-lg font-semibold",
     cta: "flex h-12 w-full items-center justify-center gap-2 rounded-[var(--sf-pill,999px)] text-sm font-semibold tracking-wide transition hover:opacity-90",
     ctaStyle: onPrimary,
-    foot: "",
+    /* only on a phone (the summary sits beside the products on a computer): the total and the next step at the bottom */
+    foot: "space-y-3 border-t border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] px-5 py-4",
     form: "space-y-5",
     formTitle: "text-xl",
     label: "mb-1.5 block text-sm",

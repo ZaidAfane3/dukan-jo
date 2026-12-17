@@ -387,7 +387,7 @@ const popT = {
     nAfterMsg: "Show the thank-you message",
     nAfterLink: "Show it, then go to...",
     nSubs: "Subscribers",
-    nSubsOpen: "See the emails",
+    nSubsOpen: "See subscribers",
     nSubsHint: "The emails visitors leave on your live store are saved for you in Marketing > Customer notifications. Nothing is sent to them automatically.",
     colHidden: "This column is hidden, so customers don't see what you fill in here. Show it with its switch in Footer columns.",
     colHiddenOpen: "Open Footer columns",
@@ -685,7 +685,7 @@ const popT = {
     nAfterMsg: "إظهار رسالة الشكر",
     nAfterLink: "إظهارها ثم الذهاب إلى...",
     nSubs: "المشتركون",
-    nSubsOpen: "عرض الإيميلات",
+    nSubsOpen: "عرض المشتركين",
     nSubsHint: "الإيميلات التي يتركها الزوّار في متجرك المنشور تُحفظ لك في التسويق > إشعارات العملاء. لا يُرسل إليهم شيء تلقائيًا.",
     colHidden: "هذا العمود مخفي، فلا يرى العملاء ما تكتبه هنا. أظهره من مفتاحه في «أعمدة التذييل».",
     colHiddenOpen: "فتح أعمدة التذييل",
@@ -922,9 +922,18 @@ function FillPicker({ lang, value, fallback, onChange, label, list }: { lang: La
   /* a moving gradient stays moving when its colors change */
   const flow = isFlowing(value);
   const make = (x: string, y: string) => (flow ? flowingOf(x, y) : gradientOf(x, y));
+  /* the last gradient he made: back on «تدرّج» / "Gradient" it comes back (its second color, moving or not) instead of the
+     default (designer notes: switching to one color and back forgot it) */
+  const lastGrad = useRef(grad ? value : "");
+  if (grad) lastGrad.current = value;
+  const regrad = () => {
+    const was = lastGrad.current;
+    const to = was ? fillColors(was)[1] ?? "#dcc6ff" : "#dcc6ff";
+    return was && isFlowing(was) ? flowingOf(a, to) : gradientOf(a, to);
+  };
   return (
     <div className="space-y-3">
-      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#dcc6ff") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
+      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? regrad() : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
       {grad ? (
         <>
           {/* how the gradient looks */}
@@ -986,6 +995,9 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
   const w = popT[lang ?? "ar"];
   const fromTheme = useContext(FromTheme);
   const vanishes = !!value && on !== undefined && !(Array.isArray(on) ? on : [on]).every((bg) => readsOn(value, bg));
+  /* the swatch opens the same color circles and code box as every other color setting, under the row (designer notes:
+     it opened the computer's own color window) */
+  const [picking, setPicking] = useState(false);
   return (
     <div>
     <div className="flex items-center justify-between gap-2">
@@ -994,7 +1006,7 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
         {/* a chosen color can go back to the automatic one */}
         {value && onReset && <button type="button" onClick={onReset} className="me-1 text-xs font-semibold text-primary hover:underline">{w.colorReset}</button>}
         <span className="flex items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition focus-within:border-primary hover:bg-soft">
-          <input type="color" value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#1f0433"} onChange={(e) => onChange(e.target.value)} aria-label={label} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
+          <button type="button" onClick={() => setPicking((x) => !x)} aria-expanded={picking} aria-label={label} className="h-6 w-6 shrink-0 cursor-pointer rounded-full ring-1 ring-black/15" style={{ background: /^#[0-9a-f]{3,8}$/i.test(shown) ? shown : "#1f0433" }} />
           {/* the code can be typed too ("#abc", "abc"); a wrong one goes back to the color it has when he leaves the box */}
           <HexBox value={shown} onChange={onChange} label={label} />
           {/* nothing chosen yet: the color comes by itself */}
@@ -1002,6 +1014,11 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
         </span>
       </div>
     </div>
+    {picking && (
+      <div className="mt-2 rounded-xl bg-soft/70 p-2">
+        <ColorPicker value={normalizeHex(shown) ?? "#1f0433"} onChange={onChange} label={label} bad={dc[lang ?? "ar"].identity.hexBad} />
+      </div>
+    )}
     <Bad show={vanishes} text={w.lowContrast} />
     </div>
   );
@@ -1664,6 +1681,15 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const [menuId, setMenuId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  /* the block just moved (arrows or dragging): the preview brings it into view for a moment, outlined (designer notes: after
+     a move the preview stayed put or jumped to another block) */
+  const [moved, setMoved] = useState<{ id: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!moved) return;
+    const tm = setTimeout(() => setMoved((m) => (m === moved ? null : m)), 1800);
+    return () => clearTimeout(tm);
+  }, [moved]);
+  useSpotWhile(moved ? { key: `sec:${moved.id}`, label: "", ring: false } : null);
   const [sub, setSub] = useState<SubKey | null>(null);
   useEffect(() => {
     onSub?.(sub);
@@ -1709,14 +1735,22 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
   const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
 
-  const move = (i: number, dir: -1 | 1) =>
+  /* a move goes past the blocks customers don't see next to it, so every press changes the store (moving past a hidden
+     block alone looked like the arrow did nothing); with only hidden ones left on that side it moves one step */
+  const move = (i: number, dir: -1 | 1) => {
+    const id = cfg.sections[i]?.id;
     setSections((s) => {
-      const j = i + dir;
-      if (j < 0 || j >= s.length) return s;
+      if (i + dir < 0 || i + dir >= s.length) return s;
+      let j = i + dir;
+      while (j >= 0 && j < s.length && unseen(s[j])) j += dir;
+      if (j < 0 || j >= s.length) j = i + dir;
       const n = [...s];
-      [n[i], n[j]] = [n[j], n[i]];
+      const [x] = n.splice(i, 1);
+      n.splice(j, 0, x);
       return n;
     });
+    if (id) setMoved({ id, n: Date.now() });
+  };
 
   const dropOn = (targetId: string) => {
     if (dragId && dragId !== targetId) {
@@ -1729,6 +1763,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         n.splice(to, 0, item);
         return n;
       });
+      setMoved({ id: dragId, n: Date.now() });
     }
     setDragId(null);
     setOverId(null);
@@ -1887,7 +1922,7 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
   text: { en: "A title and a paragraph: about you, a welcome…", ar: "عنوان وفقرة: من أنتم، رسالة ترحيب…", words: "about paragraph story text words content نص فقرة من نحن قصة كلام محتوى" },
   reviews: { en: "What your customers say about you", ar: "ما يقوله عملاؤك عنك", words: "testimonials reviews ratings stars feedback quotes آراء تقييمات نجوم شهادات مراجعات" },
   collection: { en: "A few products you pick by hand", ar: "منتجات قليلة تختارها بنفسك", words: "pinned picked selection collection handpicked مثبتة مختارة مجموعة تشكيلة" },
-  slides: { en: "Pictures that slide one after another", ar: "صور تتحرك واحدة بعد الأخرى", words: "slider slideshow carousel gallery animated rotating سلايدر عرض شرائح شرائح كاروسيل متحركة صور" },
+  slides: { en: "Pictures that slide one after another", ar: "صور تتحرك واحدة بعد الأخرى", words: "slider slideshow carousel gallery animated rotating gif gifs جيف صور متحركة سلايدر عرض شرائح شرائح كاروسيل متحركة صور" },
   tiles: { en: "A row of pictures, each with a name and a link", ar: "صف صور، لكل صورة اسم ورابط", words: "gallery images categories photos grid tiles معرض صور أقسام فئات" },
   banners: { en: "Big promo pictures with a title and a button", ar: "صور ترويجية كبيرة بعنوان وزر", words: "promo banner ad advertisement campaign بنر بانر إعلان ترويج حملة" },
   ribbon: { en: "A dark strip of short words that scroll", ar: "شريط داكن بكلمات قصيرة متحركة", words: "marquee ticker strip band words scrolling شريط كلمات متحرك نوتات" },
@@ -4292,7 +4327,9 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       <Blocked when={!s.settings.background} why={why(lang, `يعمل فقط عند تشغيل «${popT[lang].bandOn}».`, `Works only when “${popT[lang].bandOn}” is on.`)}>
         <div className="space-y-2">
           <FillPicker lang={lang} label={popT[lang].bandBg} value={s.settings.background ?? ""} fallback="#f2eee6" onChange={(background) => set({ background })} />
-          <ColorChip lang={lang} label={popT[lang].bandText} value={s.settings.color || undefined} onChange={(color) => set({ color })} />
+          {/* with no color chosen, the box shows the one the band really uses (white on a dark band), and warns when his
+              color doesn't read on the band (the store then uses that automatic one) */}
+          <ColorChip lang={lang} label={popT[lang].bandText} value={s.settings.color || undefined} auto={s.settings.background ? legibleOn(onColor(s.settings.background), s.settings.background, onColor(s.settings.background)) : undefined} on={s.settings.background || undefined} onChange={(color) => set({ color })} onReset={() => set({ color: "" })} />
         </div>
       </Blocked>
       <Part lang={lang} label={t.collectionLimit}>
@@ -6454,7 +6491,10 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
         <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].welcomeHint}</p>
       </div>
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
-      {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent)}
+      {/* the store colours the word only where the title has it as typed: say so when it doesn't (designer notes) */}
+      {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent, false, undefined, (st.accentWord?.[lang] ?? "").trim() && !(st.title?.[lang] ?? "").includes((st.accentWord?.[lang] ?? "").trim()) ? (
+        <p role="status" className="text-xs font-semibold text-amber-700">{lang === "ar" ? "هذه الكلمة ليست في العنوان، فلا يتلوّن شيء. اكتبها كما هي في العنوان." : "This word isn't in the title, so nothing is coloured. Type it as it is in the title."}</p>
+      ) : undefined)}
       {/* a sentence, not a name: a text box like the other paragraphs (the 60-letter line cut it mid-word: "...special of") */}
       {text(st.text, (t) => set({ text: t }), pp.nText, true, "text", <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />)}
       {text(st.button, (button) => set({ button }), pp.nButton)}
