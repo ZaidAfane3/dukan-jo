@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
@@ -1054,9 +1054,34 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* (on a phone a big logo beside the name is held to 48 px, so the name keeps room to show its start: b2 test #1) */
   const logoPx = config.identity.logoSize ? (compact ? Math.min(Math.round(config.identity.logoSize * 0.75), nameShown ? 48 : 90) : config.identity.logoSize) : 40;
   const nameSizeOwn = config.identity.nameSize ? (compact ? Math.round(config.identity.nameSize * 0.75) : config.identity.nameSize) : undefined;
+  /* «رأس شفاف فوق الغلاف» / "See-through over the cover" (header.overCover, owner's decision #15): on the home page, over an
+     edge-to-edge cover that is its first block (coverUnderHeader), the header has no bar of its own and white words with a
+     soft shadow; it turns solid once the shopper scrolls (or opens a dropdown, whose panel takes the header's colors). The
+     cover gets the header's height as extra room at its top (--sf-over, sections.tsx Hero), so nothing hides under it. The
+     designer draws the page from its top, so it shows the see-through look. */
+  const overCover = !!config.header.overCover && coverUnderHeader(config) && !(acct && routed && visitor) && !shownProduct && !shownPage && !notFoundShown && !shownCat && !searchQ;
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!overCover || design) return;
+    const on = () => setScrolled(window.scrollY > 8);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [overCover, design]);
+  const headEl = useRef<HTMLElement>(null);
+  const [headH, setHeadH] = useState(0);
+  useEffect(() => {
+    const el = headEl.current;
+    if (!overCover || !el) return;
+    const ro = new ResizeObserver(() => setHeadH(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [overCover]);
+  /* see-through right now (an open dropdown is checked where the header is drawn): his name and small line take the white */
+  const glassTop = overCover && (!!design || !scrolled);
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
-  const nameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
-  const taglineColor = (config.identity.taglineColor && readsOn(config.identity.taglineColor, headGround) && config.identity.taglineColor) || (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)");
+  const nameColor = glassTop ? undefined : (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
+  const taglineColor = glassTop ? "inherit" : (config.identity.taglineColor && readsOn(config.identity.taglineColor, headGround) && config.identity.taglineColor) || (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)");
   /* in the pill header the name sits on a pill of the text color: his name color there too, where it reads on that pill */
   const pillNameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, pageText) && config.identity.nameColor) || "var(--sf-bg)";
   /* a link's own color, where it reads on what the link sits on (the page, or a white pill); otherwise the usual color */
@@ -1091,7 +1116,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const brand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} tile />}
       {(nameShown || tagline || taglineHole) && (
         /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
            still the name ends with "…" in its own place (a fixed least width pushed it out under the buttons, cut with no "…") */
@@ -1315,6 +1340,21 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (design || to.kind === "url") return true;
     return to.kind !== "dead" && !(to.kind === "section" && hiddenPart(l));
   };
+  /* A store page shows once in the side menu (owner's decisions #46, #70): «من نحن» as a header link and as one of the
+     store's pages was listed twice. The first group (in his order) that shows it keeps it, like the footer's columns. Done
+     when the menu is drawn, so stores saved before this are right too. A link that opens a category or a dropdown is never
+     taken for its page. */
+  const sidePageOf = (raw: string) => {
+    const to = resolveLink(raw, { pages: data.pages.map((p) => p.id) });
+    return to?.kind === "page" ? to.id : undefined;
+  };
+  const sideListed = new Set<number>();
+  const sideFirstTime = (r: { page?: number; sub?: unknown }) => {
+    if (r.page === undefined || r.sub) return true;
+    if (sideListed.has(r.page)) return false;
+    sideListed.add(r.page);
+    return true;
+  };
   const navOwn = config.nav.links
     .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
@@ -1449,7 +1489,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give tile />}
       {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }} title={data.name}>{data.name}</span>}
     </a>
   );
@@ -1584,24 +1624,33 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
     </div>
   );
+  /* the see-through header (glassTop), solid while one of its dropdowns is open: the dropdown's panel takes its colors */
+  const glass = glassTop && megaAt === null;
   /* the home page's first section shown: its pictures load first, the later sections' only near the screen */
   const firstShown = config.sections.find((s) => s.visible)?.id;
 
   return (
     <StoreToneContext.Provider value={true}>
     {/* a very long word with no spaces breaks onto the next line instead of running out of its column (designer notes) */}
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-hidden text-[var(--sf-text)] [overflow-wrap:break-word]" style={vars} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
+    {/* overflow-clip, not overflow-hidden: it cuts what spills out the same way, but is no scroll box of its own, so the
+        header, the page background picture and Back to top can stay in view while the page scrolls (decision #22) */}
+    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={vars} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
       {/* the public store's tab says what is open: the product or the page, then the store (the home page: the store) */}
       {routed && visitor && settled && <StoreTabTitle title={[shownProduct?.name ?? (pageId !== null ? shownPage?.title : shownCat ?? ""), data.name].map((x) => x?.trim()).filter(Boolean).join(" · ") || data.name} />}
-      {/* The page background: behind the banners, products and everything else */}
+      {/* The page background: behind the banners, products and everything else. The picture is the size of the screen and
+          stays behind the page while it scrolls (owner's decision #22: sized to the whole page's height it was blown up and
+          only a slice of it showed). In the designer, where the whole page is drawn at once, it fills the first screen. */}
       {bgUrl && (
         <div aria-hidden data-sf-backdrop className="pointer-events-none absolute inset-0 -z-10">
-          {bg.kind === "video" ? (
-            <video src={bgUrl} autoPlay={!reduceMotion} muted loop playsInline preload="auto" className="h-full w-full object-cover" style={picFill(bg.pos)} />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={bgUrl} alt="" className="h-full w-full object-cover" style={picFill(bg.pos)} />
-          )}
+          {/* (marked as the backdrop too: the loading look leaves its picture's box alone, globals.css) */}
+          <div data-sf-backdrop className="sticky top-0 h-screen w-full overflow-hidden">
+            {bg.kind === "video" ? (
+              <video src={bgUrl} autoPlay={!reduceMotion} muted loop playsInline preload="auto" className="h-full w-full object-cover" style={picFill(bg.pos)} />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={bgUrl} alt="" className="h-full w-full object-cover" style={picFill(bg.pos)} />
+            )}
+          </div>
           <div className="absolute inset-0" style={{ background: config.theme.background, opacity: bg.veil / 100 }} />
         </div>
       )}
@@ -1621,7 +1670,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
+      {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
+          the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
+      <header ref={headEl} onClick={() => design?.select("header")} className={`group/sel z-20 ${glass ? "border-b border-transparent [&_.bg-white]:[text-shadow:none]" : pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${overCover ? "transition-[background-color,color] duration-300" : ""} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD, ...(overCover ? { marginBottom: -headH } : {}), ...(glass ? ({ background: "transparent", "--sf-text": "#ffffff", "--sf-title": "#ffffff", "--sf-primarytext": "#ffffff", "--sf-accenttext": "#ffffff", color: "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,.45)" } as React.CSSProperties) : {}) }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1795,7 +1846,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         </div>
       )}
       {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
-      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
+      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
         ) : shownProduct ? (
@@ -1894,11 +1945,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
             {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
-              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
+              /* page: the store page the row opens (a page shows once in the side menu, see sidePageListed) */
+              const rows: { key: string | number; title: string; on: () => void; color?: string; page?: number; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
                   ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
                   : it.kind === "pages"
-                    ? data.links.map((l) => ({ key: l.id, title: l.title, on: () => { setMenu(false); openPage(l.id); } }))
+                    ? data.links.map((l) => ({ key: l.id, title: l.title, page: l.id, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"
                       ? (config.drawer.custom ?? [])
                           /* a label of only spaces counts as empty: not shown */
@@ -1911,6 +1963,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           .map((x) => ({
                             key: x.id,
                             title: inLang(x.label, lang).trim(),
+                            page: sidePageOf(x.link),
                             ...(!design && resolveLink(x.link)?.kind === "url" ? ((lp) => ({ href: lp.href, out: { target: "target" in lp ? lp.target : undefined, rel: "rel" in lp ? lp.rel : undefined } }))(linkProps(x.link, ctx)) : {}),
                             on: () => {
                               setMenu(false);
@@ -1920,11 +1973,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                               if (lp.onClick) lp.onClick({ preventDefault() {} } as React.MouseEvent<HTMLAnchorElement>);
                             },
                           }))
-                    : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
+                    : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, page: l.menu || l.cat ? undefined : sidePageOf(l.to ?? ""), href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
               /* the items he left out of this group in the designer */
               /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
               const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && isOther(h) && isOther(key)));
-              const shown = rows.filter((r) => !left(String(r.key)));
+              const shown = rows.filter((r) => !left(String(r.key))).filter(sideFirstTime);
               if (!shown.length) return null;
               const heading = it.title?.[lang]?.trim() || drawerHeading(it.kind, lang);
               return (
@@ -2340,7 +2393,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   const heading = (text: string) => text && <h2 className={`${simple ? "mb-2" : "mb-3"} font-extrabold [overflow-wrap:break-word] [word-break:normal]`} style={{ fontSize: sizeTitle, color: "var(--sf-title)" }}><bdi>{text}</bdi></h2>;
   const brand = f.showLogo && (
     <div onClick={edit("name")} className={`inline-flex min-w-0 max-w-full items-center gap-2.5 font-extrabold ${hot}`} style={{ fontFamily: config.identity.nameFont ? heroTitleFamily(config.identity.nameFont) : "var(--sf-heading)", fontSize: sizeName, color: fc.name || undefined }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} tile />}
       <span className="min-w-0">{namePlace ?? <bdi>{data.name}</bdi>}</span>
     </div>
   );

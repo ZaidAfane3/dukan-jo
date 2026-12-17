@@ -260,6 +260,13 @@ export type SectionType = SectionConfig["type"];
 export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[]; byHim?: boolean };
 /** Whether the store's sidebar shows a group (the header's links: on unless he turned them off himself) */
 export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && !it.byHim ? true : it.visible);
+/** Whether the header can be see-through over the cover (header.overCover, owner's decision #15): the home page's first
+    block is an edge-to-edge cover in the usual banner look. The pill header keeps its own bar (its name sits on a pill of
+    the text color, which white words would hide). The designer offers the switch only then, and the store uses it only then. */
+export function coverUnderHeader(cfg: StorefrontConfig): boolean {
+  const first = cfg.sections.find((s) => s.visible);
+  return cfg.nav.style !== "pill" && first?.type === "hero" && !!first.settings.fullWidth && (first.settings.layout ?? "banner") === "banner";
+}
 /** The side menu with header links taken out at the places `gone` (before the change). The header links he left out of
     the side menu are kept by their place ("0", "1"…), so the ones after a deleted link move up with it: the same links
     stay left out, and the deleted one's place is forgotten. */
@@ -541,7 +548,7 @@ export type StorefrontConfig = {
      is on it is the store's «اللغة الإنجليزية» / "English" (components/storeEnglish.ts): off, the store is Arabic only. */
   /* background, text: the header bar's own color and the color of its words and links («ألوان رأس الصفحة» / "Header colors").
      "" or none: the page's background and text, as before. Words that would not read on the bar get an automatic color. */
-  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean; background?: string; text?: string };
+  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean; background?: string; text?: string; /* «رأس شفاف فوق الغلاف» / "See-through over the cover": on the home page the header sits over an edge-to-edge cover with white words, and turns solid once the shopper scrolls (only where coverUnderHeader) */ overCover?: boolean };
   /* favicon: the small icon in the browser tab, a small data URL kept in this browser */
   /* nameFont, nameColor: the store name in a font and a color of its own (header and footer). tagline: a small line under the name,
      with its own font and color (none: thin and slanted, in the accent color) */
@@ -629,7 +636,9 @@ export type StorefrontConfig = {
     /* The titles of the footer's columns. A title left empty shows the default word. */
     labels?: { pages: Bi; contact: Bi; follow: Bi; licenses: Bi };
     /* In the footer's bottom row: the marks of the ways to pay the store takes now (its checkout's: never one that is only
-       "coming soon"), and a button that switches the store between Arabic and English (a store with English only). Off by default. */
+       "coming soon"), and a button that switches the store between Arabic and English (a store with English only). The marks are
+       on by default (owner's decision #58: a store shows the ways to pay it takes, until he turns them off); the language
+       button is off by default. */
     showPays?: boolean;
     showLanguage?: boolean;
     /* "simple": one row with the name, the links and the copyright line */
@@ -712,6 +721,7 @@ export const defaultConfig: StorefrontConfig = {
     showLinks: true,
     showContact: true,
     showSocial: true,
+    showPays: true,
     style: "full",
     background: "",
     text: "",
