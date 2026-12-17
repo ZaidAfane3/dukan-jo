@@ -90,6 +90,8 @@ const en = {
   minAmt: "Minimum purchase amount (JOD)",
   minQty: "Minimum quantity of items",
   minChosen: "Counts the chosen products only.",
+  /* a fixed amount bigger than the minimum amount: saved anyway, with this warning (owner, decision #52, 17 Dec 2026) */
+  overMin: "The discount is bigger than the minimum purchase, so an order at the minimum could cost nothing.",
   limit: "Maximum discount uses",
   limOn: "Limit how many times this discount can be used in total",
   oneEach: "Limit to one use per customer",
@@ -264,6 +266,7 @@ const ar: Words = {
   minAmt: "حد أدنى لمبلغ الشراء (د.أ)",
   minQty: "حد أدنى لعدد القطع",
   minChosen: "يُحسب على المنتجات المختارة فقط.",
+  overMin: "الخصم أكبر من الحد الأدنى للشراء، فقد يصبح طلب بقيمة الحد الأدنى بلا مقابل.",
   limit: "حد الاستخدام",
   limOn: "حدّد عدد مرات استخدام هذا الخصم إجمالًا",
   oneEach: "مرة واحدة لكل عميل",

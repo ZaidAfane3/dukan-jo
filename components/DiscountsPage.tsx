@@ -1170,6 +1170,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
               <Radio k="min" v="amt" label={w.minAmt}>
                 <div className="max-w-[220px]"><Money k="minAmt" /></div>
                 {d.type === "prod" && <Hint>{w.minChosen}</Hint>}
+                {/* a fixed amount bigger than the minimum: a warning, never a block (owner, decision #52) */}
+                {d.vKind === "fix" && num(d.value) > 0 && num(d.minAmt) > 0 && num(d.value) > num(d.minAmt) && <small role="status" className="mt-1.5 block text-xs text-amber-700">{w.overMin}</small>}
               </Radio>
               {shows("minQty", d.min === "qty") && (
                 <Radio k="min" v="qty" label={w.minQty}>
