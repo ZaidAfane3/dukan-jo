@@ -627,8 +627,10 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
   return relinkPages({
     ...b,
     nav: { ...b.nav, links: mergeNavLinks(cur.nav?.links, b.nav.links) },
-    /* whether he chose "Show the store logo" himself is his, never the theme's (a theme made in Diwan may carry one) */
-    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon, showLogo: keptShowLogo(cur, b.identity.showLogo), showLogoByHim: cur.identity.showLogoByHim || undefined },
+    /* the theme's look of the store name (lookIdentity); the rest is his, as when a look is put on: his logo and its size,
+       tab icon, the name's size, the line under it, and whether he chose "Show the store logo" himself (a theme made in
+       Diwan may carry one) */
+    identity: mergeIdentity(cur, b.identity),
     /* his store's English (the language button: components/storeEnglish.ts) is his, never the theme's */
     header: { ...b.header, showLanguage: cur.header?.showLanguage ?? false },
     announcement: cur.announcement,
