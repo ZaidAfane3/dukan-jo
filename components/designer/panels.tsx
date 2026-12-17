@@ -19,7 +19,7 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { categoryOfLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
@@ -1754,7 +1754,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
      says so, and the link lists mark it (designer notes: empty blocks showed in the designer but not on the live store) */
   const previewOf = useContext(PreviewProducts);
   const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
+  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
   const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells);
   const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
@@ -2941,6 +2941,9 @@ function PageBgChoice({ lang, draft, update, color }: { lang: Lang; draft: Draft
     </div>
   );
 }
+
+/** The categories of the preview's own products (a theme try-out's samples), as the preview finds them (StorefrontTheme) */
+const previewCategories = (products: StoreProduct[]) => Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean)));
 
 /** What the preview's products are, from the designer: with sample products or not, and a theme try-out's own samples
     (none: the store's), so the link list can tell what the preview's parts hold */
@@ -5010,7 +5013,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   /* what the preview's parts hold, to tell a link to a part customers see empty (the same check as the store's header) */
   const previewOf = useContext(PreviewProducts);
   const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
+  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
   const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells));
   /* dropdowns and links to categories (Diwan's mega_menu switch) */

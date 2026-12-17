@@ -2498,15 +2498,9 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
 
 function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
-  /* a tile that leads to a category or a product the store no longer has (renamed, deleted or hidden) is left out for
-     customers, like the header's links to one (the designer still shows it, and its link picker marks it) */
-  const gone = (l?: string) => {
-    const named = categoryOfLink(l);
-    if (named !== null) return !matchCategory(named, ctx.data.categories);
-    const pid = productOfLink(l);
-    return pid !== null && !ctx.data.products.some((p) => p.id === pid);
-  };
-  const list = (s.items ?? []).filter((x) => x.image && (ctx.design || !gone(x.link)));
+  /* a tile that leads to a category or a product the store no longer has is left out for customers (tileGone; the
+     designer still shows it, and its link picker marks it) */
+  const list = (s.items ?? []).filter((x) => x.image && (ctx.design || !tileGone(x.link, ctx.data)));
   const title = inLang(s.title, ctx.lang);
   const editorial = s.style === "editorial";
   if (!list.length) {
@@ -4181,7 +4175,15 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
 
 /* ---------------- What a part holds ---------------- */
 /* Shared by each part and by emptyForCustomers, so "it shows nothing" is worked out one way only */
-type PartData = Pick<StoreData, "products" | "isDemo">;
+type PartData = Pick<StoreData, "products" | "categories" | "isDemo">;
+/** Whether a picture tile leads to a category or a product the store no longer has (renamed, deleted or hidden): customers
+    don't see such a tile, like the header's links to one */
+function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories">): boolean {
+  const named = categoryOfLink(l);
+  if (named !== null) return !matchCategory(named, data.categories);
+  const pid = productOfLink(l);
+  return pid !== null && !data.products.some((p) => p.id === pid);
+}
 type Settings<T extends SectionConfig["type"]> = Extract<SectionConfig, { type: T }>["settings"];
 /** Pinned products: the ones he picked, in his order; while styling with sample products, an empty one shows some samples */
 function collectionItems(s: Settings<"collection">, data: PartData): StoreProduct[] {
@@ -4226,7 +4228,7 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "slides":
       return !(sec.settings.slides ?? []).some((x) => x.image);
     case "tiles":
-      return !(sec.settings.items ?? []).some((x) => x.image);
+      return !(sec.settings.items ?? []).some((x) => x.image && !tileGone(x.link, data));
     case "banners":
       return !(sec.settings.items ?? []).length;
     case "reviews":
@@ -4239,6 +4241,9 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
       return !(sec.settings.items ?? []).some((x) => said(x.label) && !!x.link?.trim());
     case "faq":
       return !(sec.settings.items ?? []).some((r) => said(r.q) && said(r.a));
+    case "video":
+      /* no link yet, or one that is not a video it can play (VideoBlock) */
+      return !videoOf(sec.settings.link);
     default:
       /* the cover, the product grid and the newsletter always show */
       return false;
