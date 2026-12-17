@@ -883,7 +883,7 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
       };
 }
 
-/** The line under the "delivered" email when the order gave the customer a code for his next order
+/** The line under the next-order code's own email (server/nextCodeEmails.ts)
     (server/nextOrderCodes.ts; owner, decision #37, made on delivery: 17 Dec 2026): the code and its last day (`ends`:
     YYYY-MM-DD) */
 export function nextCodeLine(lang: EmailLang, code: string, ends: string): string {
@@ -898,7 +898,7 @@ export function nextLaterLine(lang: EmailLang): string {
   return lang === "ar" ? "سيصلك كود خصم لطلبك القادم عند استلامك هذا الطلب." : "You'll get a discount code for your next order once you receive this order.";
 }
 
-/** The short email that gives a next-order code when the store's "delivered" email is off (server/orderNotices.ts): its
+/** The email that gives a next-order code, within the hour after its order is delivered (server/nextCodeEmails.ts): its
     subject and opening words, with the order notices' fill-in words (nextCodeLine goes under them) */
 export function nextCodeEmail(lang: EmailLang): { subject: string; body: string } {
   return lang === "ar"

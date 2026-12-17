@@ -1508,7 +1508,8 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, step)
   );
   /* store_order_notices_sent: which step's email an order already got (claimed before it is sent, given back when it
-     could not go), so moving an order back and forth never emails the customer twice for one step */
+     could not go), so moving an order back and forth never emails the customer twice for one step; "next-code": the
+     order's next-order code was emailed (server/nextCodeEmails.ts) */
   /* 'received' (owner, 15 Dec 2026: the «وصلنا طلبك» email when the order is placed): a database made before it gets it once */
   DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_order_notices_step_check' AND pg_get_constraintdef(oid) NOT LIKE '%received%') THEN
@@ -1738,6 +1739,8 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, code)
   );
   CREATE INDEX IF NOT EXISTS store_next_codes_order ON store_next_codes (account_id, order_number);
+  /* the codes not used yet, newest first: what the code emails' sweep reads every minute (server/nextCodeEmails.ts) */
+  CREATE INDEX IF NOT EXISTS store_next_codes_unused ON store_next_codes (created_at DESC) WHERE used_order IS NULL;
   /* (made on delivery now, owner 17 Dec 2026 later: whether a code works is read from its order, so the old "off" mark
      of a cancelled order is gone) */
   ALTER TABLE store_next_codes DROP COLUMN IF EXISTS off;

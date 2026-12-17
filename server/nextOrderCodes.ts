@@ -14,16 +14,17 @@ import { readSettings } from "./settings";
    server/storeOrders.ts setStoreOrderStatus; Bastah Ship's mark: server/shipOrders.ts markShipOrder), giveNextCode makes
    its one unique code (PREFIX + 6 letters/digits), kept in store_next_codes for that customer only (his mobile or email
    at the store), working from the delivery day for the coupon's days. It is made once per order: delivered again after
-   a move away gives the same code back, never a second one. The customer gets it in the "delivered" email
-   (server/orderNotices.ts) and on the order in his account (server/shoppers.ts).
+   a move away gives the same code back, never a second one. It works at once; the customer sees it on the order in his
+   account (server/shoppers.ts) and gets it in an email of its own within the hour (server/nextCodeEmails.ts; owner,
+   17 Dec 2026), whether the store's "delivered" email is on or off.
 
    A card or CliQ order gives its code only once its payment is confirmed too (money rule, as before delivery-made codes):
    marked delivered while still unpaid, it gets its code when the merchant confirms the payment (server/storeOrders.ts
-   confirmStoreOrderPayment, which emails it: server/orderNotices.ts nextCodeSoon). Cash is paid at delivery.
+   confirmStoreOrderPayment; emailed within the hour like any other). Cash is paid at delivery.
 
    Whether a code can be used now has ONE answer, usableNextCode, asked everywhere a code is taken or shown: checkout
    (server/storeOrders.ts placeStoreOrder and the cart's coupon box, checkStoreCoupon), his account (server/shoppers.ts)
-   and every email that carries it (nextCodeOfOrder, server/orderNotices.ts). It can when it is not used, not past its
+   and the email that gives it (nextCodeOfOrder, server/nextCodeEmails.ts). It can when it is not used, not past its
    last day, its coupon is still on (kept, switched on, allowed by Bastah: components/discounts.ts nextCouponOn) and not
    used up, and the order it came with is live (liveOrderSql, read from the order each time): an order moved away from
    delivered (cancelled, refunded, or back to out for delivery) stops its unused code, and it works again if the order is
@@ -41,7 +42,7 @@ export type NextCode = { code: string; couponId: string; orderNumber: number; ph
 
 /** Whether the order a code came with (`o`, a store_orders row in the query) is live: delivered, and paid when it is paid
     by card or CliQ (cash is paid at delivery). The one rule for making a code (giveNextCode), taking one at checkout
-    (findNextCode), every email carrying it (nextCodeOfOrder) and his account (server/shoppers.ts), all through usableNextCode: an unpaid order never
+    (findNextCode), the email giving it (nextCodeOfOrder) and his account (server/shoppers.ts), all through usableNextCode: an unpaid order never
     hands out a working discount. The code stops while the order is anything else. */
 export const liveOrderSql = (o: string) => `(${o}.status = 'delivered' AND (${o}.payment_method = 'cash' OR ${o}.payment_status = 'paid'))`;
 
@@ -168,7 +169,7 @@ export async function giveNextCode(q: Q, accountId: string, orderId: string): Pr
   return makeNextCode(q, accountId, coupon, { number: Number(o.number), phoneHash: hash(o.customer_phone_hash), emailHash: hash(o.customer_email_hash) }, list.map((d) => d.code));
 }
 
-/** The code an order came with while it can be used (usableNextCode): what every email carrying it gives, or null */
+/** The code an order came with while it can be used (usableNextCode): what its email gives (server/nextCodeEmails.ts), or null */
 export async function nextCodeOfOrder(q: Q, accountId: string, number: number): Promise<{ code: string; ends: string } | null> {
   const { rows } = await q.query(
     `SELECT ${nextCodeCols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
