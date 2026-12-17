@@ -68,7 +68,10 @@ export function InstagramHowTo({ lang }: { lang: Lang }) {
     return () => clearTimeout(t);
   }, [playing, part, take, lang, last]);
 
+  /* at the first or last step Back / Next do nothing but stay focusable (aria-disabled, not disabled: a disabled button
+     would drop the focus out of the window) */
   const go = (to: number) => {
+    if (to < 0 || to > last) return;
     setPart(Math.max(0, Math.min(last, to)));
     setTake((n) => n + 1);
   };
@@ -85,7 +88,7 @@ export function InstagramHowTo({ lang }: { lang: Lang }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- fixed how-to pictures from public/help */}
       <img src={picture(lang, part, !playing, take)} alt={w.alt(part + 1)} width={540} height={960} className="mx-auto block h-auto max-h-[56vh] w-auto rounded-2xl bg-dk-tint" />
       <div className="mt-3 flex items-center justify-center gap-2">
-        <button type="button" onClick={() => go(part - 1)} disabled={part === 0} aria-label={w.back} title={w.back} className="grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page disabled:opacity-40">
+        <button type="button" onClick={() => go(part - 1)} aria-disabled={part === 0} aria-label={w.back} title={w.back} className="grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-card">
           <span className="rotate-180"><Chevron /></span>
         </button>
         <button type="button" onClick={toggle} aria-label={playing ? w.pause : part === last ? w.again : w.play} title={playing ? w.pause : part === last ? w.again : w.play} className="grid h-11 w-11 place-items-center rounded-full bg-ink text-onink transition hover:bg-deep">
@@ -95,7 +98,7 @@ export function InstagramHowTo({ lang }: { lang: Lang }) {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" /></svg>
           )}
         </button>
-        <button type="button" onClick={() => go(part + 1)} disabled={part === last} aria-label={w.next} title={w.next} className="grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page disabled:opacity-40">
+        <button type="button" onClick={() => go(part + 1)} aria-disabled={part === last} aria-label={w.next} title={w.next} className="grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-card">
           <Chevron />
         </button>
       </div>
