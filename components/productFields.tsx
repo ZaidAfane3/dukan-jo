@@ -65,8 +65,11 @@ function loadCategories(products: Product[]): string[] {
 
 /** The categories of a product: his categories as chips to pick (as many as he wants; a picked one is tinted with ✓), a
     box to make a new one, and × only on the ones no product uses and that are not picked here, so a category in use can't
-    be deleted. None picked: the store shows the product under «أخرى». */
-export function CategoryPicker({ value, onChange, onTyped, products, words }: { value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string } }) {
+    be deleted. None picked: the store shows the product under «أخرى».
+    `forgetUnsaved`: only the Products form, whose Cancel throws the product away, asks for its new categories to go again
+    when it closes unsaved; the Instagram import's editor closes with its product still waiting in the review (saved
+    later), so the categories made there stay. */
+export function CategoryPicker({ value, onChange, onTyped, products, words, forgetUnsaved = false }: { value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string }; forgetUnsaved?: boolean }) {
   const [list, setList] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
   useEffect(() => setList(loadCategories(products)), [products]);
@@ -108,7 +111,7 @@ export function CategoryPicker({ value, onChange, onTyped, products, words }: { 
     if (!v) return input.current?.focus();
     if (!list.includes(v)) {
       keep([...list, v]);
-      madeHere.current = [...madeHere.current, v];
+      if (forgetUnsaved) madeHere.current = [...madeHere.current, v];
     }
     /* a new category is picked for this product, with the ones already picked */
     if (!value.includes(v) && value.length < PRODUCT_MAX.categories) onChange([...value, v]);
@@ -145,13 +148,16 @@ export function CategoryPicker({ value, onChange, onTyped, products, words }: { 
     });
   };
   const toggle = (c: string) => onChange(value.includes(c) ? value.filter((x) => x !== c) : value.length < PRODUCT_MAX.categories ? [...value, c] : value);
+  /* his list and every category this product has: one picked here always shows, ticked, so it can be unticked, even when
+     it is no longer in the list (removed in another tab or another product's form, or the browser's list was cleared) */
+  const chips = [...list, ...value.filter((c) => !list.includes(c))];
   return (
     <div>
-      {list.length === 0 ? (
+      {chips.length === 0 ? (
         <p className="pp-off">{words.catNone}</p>
       ) : (
         <div role="group" className="pp-cats">
-          {list.map((c) => {
+          {chips.map((c) => {
             const on = value.includes(c);
             return (
               <span key={c} data-cat={c} className={`pp-cat ${on ? "on" : ""}`}>
