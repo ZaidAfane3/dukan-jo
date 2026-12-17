@@ -28,7 +28,7 @@ import { Tilt } from "./ui";
 import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, savedMobile, shownMobile, typedPhone } from "./phone";
 import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, mostBytes, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
-import { ACCOUNT_LIMITS, reservedSlugError, savedPhone } from "./safeAccount";
+import { ACCOUNT_LIMITS, reservedSlugError } from "./safeAccount";
 import { pickPicture, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";

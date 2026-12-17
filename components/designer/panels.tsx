@@ -38,7 +38,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
-import { inView, NEEDS_WORDS, NeedsTexts, storeTexts, useTextLang } from "./translations";
+import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
 import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
@@ -868,17 +868,6 @@ const popT = {
   },
 };
 const popPastels = ["#ff8fb1", "#c9b6ff", "#ffe36e", "#b9f3d0", "#ffb787", "#ffffff"];
-
-/** How many texts of the store are written in `from` but have nothing in the other language yet (texts as translations.ts
-    sees them: a header link's words are one) */
-function missingTexts(cfg: StorefrontConfig, from: Lang): number {
-  const other = from === "ar" ? "en" : "ar";
-  let n = 0;
-  storeTexts({ sections: cfg.sections, announcement: cfg.announcement, nav: cfg.nav, texture: cfg.texture, footer: cfg.footer }).forEach(({ text }) => {
-    if (text[from].trim() && !text[other].trim()) n++;
-  });
-  return n;
-}
 
 /** A row of choices: one is on. */
 /* Looks that come with a theme of the theme store: offered only once that theme is bought (the store keeps only those, see
@@ -2716,7 +2705,6 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     const items = s.settings.items ?? [];
     const storeColor = perksStoreColor;
     const setItem = (i: number, patch: Partial<Perk>) => onChange({ ...s, settings: { ...s.settings, items: items.map((p, j) => (j === i ? { ...p, ...patch } : p)) } });
-    const icons: PerkIcon[] = ["truck", "shield", "returns", "gift", "clock", "chat"];
     body = (
       <>
         <p className="text-sm font-bold text-black">{popT[lang].perks}</p>
@@ -6992,17 +6980,6 @@ function OrderRow({ lang, i, n, move }: { lang: Lang; i: number; n: number; move
   );
 }
 
-/** Move up / move down: the way to reorder with the keyboard or a finger */
-function UpDown({ lang, i, n, move }: { lang: Lang; i: number; n: number; move: (from: number, to: number) => void }) {
-  const a = dc[lang].actions;
-  return (
-    <>
-      <button type="button" className={roundBtnSm} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={a.up} title={a.up}>{ic.up}</button>
-      <button type="button" className={roundBtnSm} disabled={i === n - 1} onClick={() => move(i, i + 1)} aria-label={a.down} title={a.down}>{ic.down}</button>
-    </>
-  );
-}
-
 /* ---------------- His own links: one editor for the menu, the footer links and his own footer columns ----------------
    The three lists stay apart in the design (each is drawn in its own place), but they are edited with the same rows, the same
    destination picker and the same checks, and a link made in one can be copied into another. */
@@ -7203,7 +7180,6 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
   useEffect(() => setPagesIn(loadInfoPages().filter((p) => p.published && p.footer).length), []);
   /* every change is made on the columns as they are at that moment */
   const setCols = (fn: (all: FooterColumn[]) => FooterColumn[]) => setCfg((c) => ({ ...c, footer: { ...c.footer, columns: fn(footerColumns(c.footer)) } }));
-  const edit = (id: string, patch: Partial<FooterColumn>) => setCols((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const move = (from: number, to: number) => setCols((all) => reorder(all, from, to));
   const setTabs = (fn: (prev: Tabs) => Tabs) => setCfg((c) => ({ ...c, footer: { ...c.footer, tabs: fn(c.footer.tabs ?? []) } }));
   /* the part of the footer's screen where the content of each built-in column is edited */

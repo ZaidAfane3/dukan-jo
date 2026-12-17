@@ -261,7 +261,6 @@ export async function sendCodeWhatsApp(req: NextRequest, purpose: "login" | "two
 
 /** Either way, by where the code goes */
 export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves = "", words?: CodeEmailWords): Promise<SendResult> {
-  const email = dest.to;
   /* one at a time for each ref, each address and each connection: many clicks at the same moment (or many sign-ups with
      one address) wait for each other instead of all passing the caps before the first send is counted. Always taken in
      this order (ref, address, connection), so two sends can never each wait for the other. */

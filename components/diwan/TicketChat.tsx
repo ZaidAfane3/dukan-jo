@@ -517,7 +517,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
 /* Two modes that can't be mistaken for each other: a reply to the merchant (he reads it and is told) in the page's own
    colours, and an internal note all in sticky-note yellow with a lock and a line that says he is not told. The mode stays
    after sending, but each ticket opens in Reply (the view is new per ticket). */
-function Composer({ number, merchant, canned, manage, onManage, onSent }: { number: number; merchant: string; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
+function Composer({ number, canned, manage, onManage, onSent }: { number: number; merchant: string; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
   const t = useT();
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");

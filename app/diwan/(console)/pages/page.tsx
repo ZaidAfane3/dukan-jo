@@ -230,7 +230,7 @@ function useEdited() {
 
 function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
   const t = useT();
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
   const saving = useSaveState();
   const once = useCreateOnce();

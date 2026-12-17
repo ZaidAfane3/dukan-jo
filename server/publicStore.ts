@@ -1,4 +1,3 @@
-import { MAINTENANCE_MAX } from "@/components/maintenance";
 import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore } from "@/components/publicStore";
 import { cleanColours, cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";

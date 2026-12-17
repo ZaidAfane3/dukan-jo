@@ -10,7 +10,6 @@ import { brandName, content, dateLocale } from "./content";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
 import { StoreOpenedGreeting } from "./StoreOpenedPopup";
-import { Logo } from "./Nav";
 import { BastahLogo } from "./BastahLogo";
 import {
   NOTIFICATION_TAB,

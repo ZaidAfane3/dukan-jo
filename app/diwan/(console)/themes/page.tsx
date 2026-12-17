@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "@/components/diwan/dialogs";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ThemesSkeleton } from "@/components/diwan/skeletons";
@@ -156,7 +156,7 @@ function Steps() {
   ];
   return (
     <ol className="mb-6 grid gap-x-6 gap-y-3 border-y border-fg/10 py-4 sm:grid-cols-2">
-      {steps.map(([s, text], i) => (
+      {steps.map(([s, text]) => (
         <li key={s} className="text-sm">
           <p className="flex items-center gap-2 font-bold">
             {w.status(s)}
@@ -409,7 +409,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
     setDemo({ name: biText(r.demo?.name), about: biText(r.demo?.about), color: r.demo?.color ?? "#1f0433" });
     setVersion(r.updatedAt ?? "");
   };
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
   /* Save shows the save reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line beside it says
      why when it was not kept */
   const saving = useSaveState();

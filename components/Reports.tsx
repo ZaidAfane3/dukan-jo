@@ -102,7 +102,6 @@ function abandonedFigures(range: number, seed: number, sample: boolean): Abandon
   return { count, lost, rate, recovered, reminders, top };
 }
 
-const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /* ====================================================================
    Small pieces

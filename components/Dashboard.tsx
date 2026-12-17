@@ -12,7 +12,7 @@ import { defaultStoreName, loadSetup } from "./setup";
 import { rowIcons } from "./setupIcons";
 import { LaunchRibbon, RIBBON_CUT_MS } from "./LaunchRibbon";
 import { shipServes, usePublicSettings } from "./platformPublic";
-import { liveMissing, SellNeeds, sellWords, setupComesFirst, useSellReady } from "./ReadyToSell";
+import { liveMissing, SellNeeds, setupComesFirst, useSellReady } from "./ReadyToSell";
 import { cleanOrder, money, parseList, typedMoney } from "./records";
 import { Skeleton } from "./Skeleton";
 import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, salesFigures, salesSeries } from "./storeNumbers";
@@ -25,31 +25,17 @@ import { dropUndos, offerUndo } from "./undo";
 import { storeIsLive } from "./storefront/storage";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
-import { onServer } from "./merchantApi";
 import { lastNotReady, sendNow } from "./serverSync";
 import { cleanWhy, type SellWhy } from "./sellWhy";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
-import { storeUrl } from "./siteAddress";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
 import { MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
 import { inLang, KNOWN_CITIES, type SellNeed } from "./safeOrder";
-import { cleanGoalColor, GOAL_COLOR_KEY, goalHexNorm, goalHexOk } from "./goalColor";
 import "./dashHome.css";
 import { EmptyState } from "./dash/EmptyState";
 
 const TOTAL_TASKS = 6;
-
-const icon = {
-  viewBox: "0 0 24 24",
-  className: "h-5 w-5",
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 1.7,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
-  "aria-hidden": true,
-};
 
 /* the mock-up's cards: white with a hairline, the abandoned carts on a soft one (no border). Each rises in on the page's
    first draw, one after another. PARITY: use the shared entrance animation (rise .7s) once it is merged. */

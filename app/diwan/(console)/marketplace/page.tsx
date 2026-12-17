@@ -145,7 +145,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
     kind: item?.kind ?? "theme", key: item?.key ?? "", name: item?.name ?? "", description: item?.description ?? "",
     price: String(item?.price ?? 0), version: item?.version ?? "1.0", developerId: item?.developerId ?? "",
   });
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
   const [err, setErr] = useState("");
   /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
   const saving = useSaveState();
@@ -248,7 +248,7 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
   const t = useT();
   const w = useWords();
   const [v, setV] = useState({ name: dev?.name ?? "", email: dev?.email ?? "", company: dev?.company ?? "", status: dev?.status ?? "waiting", sharePct: String(dev?.sharePct ?? 70) });
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
   const [err, setErr] = useState("");
   /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
   const saving = useSaveState();

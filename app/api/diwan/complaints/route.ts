@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 const STATUSES = ["new", "checking", "closed"];
 const PAGE = 100;
 
-export const GET = staffRoute("complaints", async (req: NextRequest, me) => {
+export const GET = staffRoute("complaints", async (req: NextRequest) => {
   const sp = req.nextUrl.searchParams;
   const asked = sp.get("status") ?? "open";
   const status = asked === "open" || STATUSES.includes(asked) ? asked : "all";

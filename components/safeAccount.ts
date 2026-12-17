@@ -6,7 +6,7 @@
    a backend, the server must run the same functions on every request before it saves anything. No React and no
    browser APIs in this file, so the server can import it as it is. */
 
-import { jordanMobile, savedMobile, typedPhone } from "./phone";
+import { savedMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, cleanLines, cleanMoney, emailOf, isSlug, safeColor, safeImage, safeStoredImage } from "./safe";
 import type { SavedSetup } from "./setup";
 import { PRODUCT_MAX } from "./records";

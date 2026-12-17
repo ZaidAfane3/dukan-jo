@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { animate, useMotionValue, motion, useReducedMotion } from "framer-motion";
 import { DkIcon, type DkIconName } from "./dash/Icon";
-import { content } from "./content";
 import { latin } from "./digits";
 import { discountWords } from "./discountsContent";
 import { usePrefs } from "./Prefs";

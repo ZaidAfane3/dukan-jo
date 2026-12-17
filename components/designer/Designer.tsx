@@ -569,7 +569,7 @@ export function Designer() {
      starter template (templateMode), but it is saved to that theme on the server. */
   const [catalogTheme, setCatalogTheme] = useState<{ id: string; name: string } | null>(null);
   const [exiting, setExiting] = useState(false);
-  const [showErrors, setShowErrors] = useState(false);
+  const [, setShowErrors] = useState(false);
   const [attn, setAttn] = useState<{ id: Problem; tab: Tab; n: number } | null>(null);
   const [flash, setFlash] = useState<"saved" | "savedExcept" | "errors" | "full" | "demo" | "theme" | "themeFail" | "empty" | null>(null);
   /* the top bar's Save shows the design reaching the server (StatefulButton.tsx) */
@@ -1323,8 +1323,6 @@ export function Designer() {
     setFlash("demo");
     setTimeout(() => setFlash((x) => (x === "demo" ? null : x)), 3000);
   };
-
-  const valid = (d: Draft) => visibleLength(d.identity.name) >= 2 && HEX.test(d.identity.color) && HEX.test(d.config.theme.background) && HEX.test(d.config.theme.text);
 
   /* The first thing that stops a save, and where it lives */
   const firstProblem = (d: Draft): { id: Problem; tab: Tab } | null => {

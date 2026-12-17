@@ -6,10 +6,9 @@ import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { BOARD_STAGES, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { latin } from "./digits";
 import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
 import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
-import { cleanLine, visibleLength } from "./safe";
+import { cleanLine } from "./safe";
 import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
 import { publicSettings, shipCityLists, usePublicSettings } from "./platformPublic";
@@ -25,7 +24,6 @@ import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { SpeedBadge } from "./ShipSpeed";
 import { EmptyState } from "./dash/EmptyState";
-import { LEVEL_NAMES } from "./diwan/platformSettings";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
@@ -613,7 +611,6 @@ export function Orders() {
         return { n, total: Math.max(counted, n), more: view.next, words };
       })()
     : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
-  const fmt = merchantMoney;
   const dateOf =(t: number, time = false) => {
     const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(t));
     if (!time) return day;
