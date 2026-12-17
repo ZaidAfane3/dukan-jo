@@ -279,13 +279,21 @@ export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && 
 export function drawnAt(s: SectionConfig, compact: boolean | undefined, design = false): boolean {
   return s.visible && (design || compact === undefined || !s.showOn || (s.showOn === "phone") === compact);
 }
+/** Where a block of the home page is drawn: in its place ("home"), inside the footer on every page (a sign-up he put there,
+    newsletter.inFooter: sections.tsx footerSignups) or only as the welcome pop-up (newsletter.welcome: welcomeSignup). The
+    ONE answer for everything that draws home blocks, picks the first one, or asks whether a link to one leads anywhere: a
+    footer sign-up is a place a link scrolls to (in the footer), a pop-up is not. */
+export function drawnWhere(s: SectionConfig): "home" | "footer" | "popup" {
+  if (s.type !== "newsletter") return "home";
+  return s.settings.welcome ? "popup" : s.settings.inFooter ? "footer" : "home";
+}
 /** Whether the header can be see-through over the cover (header.overCover, owner's decision #15): the home page's first
     block drawn at this size (drawnAt) is an edge-to-edge cover in the usual banner look. The pill header keeps its own bar
     (its name sits on a pill of the text color, which white words would hide). The designer offers the switch when that is
     so at either size (`compact` left out), and the store uses it only at the size where it is so. */
 export function coverUnderHeader(cfg: StorefrontConfig, compact?: boolean, design = false): boolean {
   if (compact === undefined) return coverUnderHeader(cfg, false) || coverUnderHeader(cfg, true);
-  const first = cfg.sections.find((s) => drawnAt(s, compact, design));
+  const first = cfg.sections.find((s) => drawnAt(s, compact, design) && drawnWhere(s) === "home");
   return cfg.nav.style !== "pill" && first?.type === "hero" && !!first.settings.fullWidth && (first.settings.layout ?? "banner") === "banner";
 }
 /** The side menu with header links taken out at the places `gone` (before the change). The header links he left out of

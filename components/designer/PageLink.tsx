@@ -22,7 +22,8 @@ import { useTextLang } from "./translations";
 export const OpenPage = createContext<((id: number) => void) | null>(null);
 
 /** The parts of the page being designed (the list is given by the designer around the forms) */
-/* hidden: customers don't see that part (hidden, or nothing in it yet): the list marks it, a button leading there goes nowhere */
+/* hidden: customers don't see that part (hidden, nothing in it yet, or only the welcome pop-up: sections.tsx partUnseen, the
+   store's own check): the list marks it, a button leading there goes nowhere */
 export const LinkTargets = createContext<{ id: string; name: string; hidden?: boolean }[]>([]);
 
 const words = {
@@ -167,7 +168,7 @@ export function useStoreProducts() {
 }
 
 /** One button's destination */
-export function LinkPicker({ lang, value, onChange, label, web = true, none }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean; /* the name of the empty choice where empty means somewhere ("All products"), not "None" */ none?: string }) {
+export function LinkPicker({ lang, value, onChange, label, web = true, none, labels, hiddenSays }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean; /* the name of the empty choice where empty means somewhere ("All products"), not "None" */ none?: string; /* the words of the link: one naming a category opens its page on the store (sections.tsx linkProps), so it never "leads nowhere" (the one rule: categoryLinks.ts partLinkShows) */ labels?: (string | undefined)[]; /* what customers get instead when the part is hidden (a dropdown's "View all"), in place of "leads nowhere" */ hiddenSays?: string }) {
   const w = words[lang];
   /* the language of his words (Arabic on an Arabic-only store in the English designer: translations.ts TextLang) */
   const textLang = useTextLang(lang);
@@ -278,7 +279,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
       {catGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.catGoneNote}</p>}
       {productGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.productGoneNote}</p>}
       {partGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.partGoneNote}</p>}
-      {isSection && sections.find((s) => s.id === value)?.hidden && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenNote}</p>}
+      {isSection && sections.find((s) => s.id === value)?.hidden && !nameOpensCategory(labels, value, cats, catList) && <p role="status" className="text-xs font-semibold text-amber-800">{hiddenSays ?? w.hiddenNote}</p>}
       {hiddenPage && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenPageNote}</p>}
       {making && (
         <NewPageDialog

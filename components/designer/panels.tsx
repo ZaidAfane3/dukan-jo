@@ -39,7 +39,7 @@ import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
-import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
+import { emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
@@ -1794,7 +1794,9 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   /* where a link that leads nowhere goes: the home design's products part (HomeShopNow), on a page's blocks too */
   const shopNow = useContext(ShopNow);
   const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells, shopNow);
-  const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
+  /* a link to a block: customers miss it also when the block is only the welcome pop-up (nothing on the page to scroll to);
+     a sign-up inside the footer is drawn there, so a link to it leads there (the store's own check: sections.tsx partUnseen) */
+  const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: partUnseen(x, partData, lang, sells, shopNow) }));
   const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
 
   /* a move goes past the blocks customers don't see next to it, so every press changes the store (moving past a hidden
@@ -5018,6 +5020,9 @@ const megaWords = {
     linkPictures: "Pictures beside the links", cards: "Big pictures", cardsHint: "Up to 3 pictures beside the links, each with your own words and link.",
     cardName: "Words under the picture", cardNoPic: "Hidden from customers until it has a picture.", addCard: "+ Add a picture", removeCard: "Remove this picture",
     gone: "Hidden from customers: where it goes is no longer in the store (a category, product or part of the page that was renamed, deleted or hidden). Choose where it goes again.",
+    /* its "View all" leads to a block customers don't see (the store's one rule): what they get instead */
+    viewAllUnseen: "Customers don't see this section (it is hidden or empty), so “View all” takes them to all the products instead.",
+    viewAllUnseenLinks: "Customers don't see this section (it is hidden or empty), so the dropdown shows no “View all” link.",
   },
   ar: {
     type: "نوع الرابط", link: "رابط", menu: "قائمة منسدلة", shows: "ماذا تعرض", all: "كل التصنيفات", picked: "روابط أختارها",
@@ -5032,6 +5037,8 @@ const megaWords = {
     linkPictures: "صور بجانب الروابط", cards: "صور كبيرة", cardsHint: "حتى 3 صور بجانب الروابط، لكل صورة كلماتك ورابطك.",
     cardName: "الكلمات تحت الصورة", cardNoPic: "مخفية عن العملاء حتى تختار لها صورة.", addCard: "+ إضافة صورة", removeCard: "حذف هذه الصورة",
     gone: "مخفي عن العملاء: وجهته لم تعد في المتجر (تصنيف أو منتج أو جزء من الصفحة تغيّر اسمه أو حُذف أو أُخفي). اختر وجهته من جديد.",
+    viewAllUnseen: "لا يرى العملاء هذا القسم (مخفي أو فارغ)، لذلك يأخذهم «عرض الكل» إلى كل المنتجات بدلًا منه.",
+    viewAllUnseenLinks: "لا يرى العملاء هذا القسم (مخفي أو فارغ)، لذلك لا يظهر رابط «عرض الكل» في القائمة.",
   },
 };
 
@@ -5116,7 +5123,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
                           {name(k.label[lang] ?? "", (v) => editKid(j, { label: { ...k.label, [lang]: v } }), subs.length ? w.headingName : w.childName, k.label)}
                           {x(() => setKids(kids.filter((_, n) => n !== j)), w.remove)}
                         </div>
-                        <LinkPicker lang={lang} value={k.link} onChange={(to) => editKid(j, { link: to })} label={subs.length ? w.headingTo : w.childTo} />
+                        <LinkPicker lang={lang} value={k.link} onChange={(to) => editKid(j, { link: to })} label={subs.length ? w.headingTo : w.childTo} labels={[k.label.en, k.label.ar]} />
                         {linkUnseen(k.link, [k.label.en, k.label.ar]) && <p className="text-[11px] font-semibold text-amber-700">{subs.length ? headingLinkUnseen[lang] : ownLinkUnseen[lang]}</p>}
                         {subs.length > 0 && !k.link.trim() && <p className="text-[11px] leading-relaxed text-muted">{w.headingPlain}</p>}
                         {/* his own picture for the link (shown while "Pictures" is on) */}
@@ -5134,7 +5141,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
                                   {name(sub.label[lang] ?? "", (v) => setSubs(subs.map((y, q) => (q === n ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.subName, sub.label)}
                                   {x(() => setSubs(subs.filter((_, q) => q !== n)), w.remove)}
                                 </div>
-                                <LinkPicker lang={lang} value={sub.link} onChange={(to) => setSubs(subs.map((y, q) => (q === n ? { ...y, link: to } : y)))} label={w.childTo} />
+                                <LinkPicker lang={lang} value={sub.link} onChange={(to) => setSubs(subs.map((y, q) => (q === n ? { ...y, link: to } : y)))} label={w.childTo} labels={[sub.label.en, sub.label.ar]} />
                                 {linkUnseen(sub.link, [sub.label.en, sub.label.ar]) && <p className="text-[11px] font-semibold text-amber-700">{ownLinkUnseen[lang]}</p>}
                               </li>
                             ))}
@@ -5165,7 +5172,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
                   </div>
                   <PhotoPicker lang={lang} value={k.image} onChange={(image) => setCards(cards.map((y, q) => (q === j ? { ...y, image } : y)))} max={900} />
                   {!k.image && <p className="text-[11px] font-semibold text-amber-700">{w.cardNoPic}</p>}
-                  <LinkPicker lang={lang} value={k.link} onChange={(to) => setCards(cards.map((y, q) => (q === j ? { ...y, link: to } : y)))} label={w.childTo} />
+                  <LinkPicker lang={lang} value={k.link} onChange={(to) => setCards(cards.map((y, q) => (q === j ? { ...y, link: to } : y)))} label={w.childTo} labels={[k.label.en, k.label.ar]} />
                   {linkUnseen(k.link, [k.label.en, k.label.ar]) && <p className="text-[11px] font-semibold text-amber-700">{ownLinkUnseen[lang]}</p>}
                 </div>
               ))}
@@ -5286,7 +5293,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                     );
                   /* everything set, but it leads to a part customers don't see (switched off or empty), and its words name
                      no category (one that does opens the category's page): nothing to fix on the link itself */
-                  if (!noName && !noTo && l.to && linkUnseen(l.to, [l.en, l.ar]))
+                  /* (a dropdown while Diwan's switch is on shows with what is in it; only its "View all" goes: said by that picker) */
+                  if (!noName && !noTo && l.to && !(megaOn && l.menu) && linkUnseen(l.to, [l.en, l.ar]))
                     return (
                       <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800">
                         <span aria-hidden>⚠</span>
@@ -5314,7 +5322,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
                 <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (l.menu.kind === "links" ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
-                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to, lang, textLang) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to, lang, textLang) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} {...(megaOn && l.menu ? { labels: [], hiddenSays: l.menu.kind === "links" ? megaWords[lang].viewAllUnseenLinks : megaWords[lang].viewAllUnseen } : { labels: [l.en, l.ar] })} />
                     {!l.menu && <NameOpensCategory lang={lang} labels={[l.en, l.ar]} link={l.to} onLink={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, k) => (k === i ? { ...x, to } : x)) } }))} />}
                   </div>
                 </Part>
@@ -5440,7 +5448,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
               <RudeNote lang={lang} text={m.lead?.[lang] ?? ""} />
             </Field>
             <Field label={t.linkLabel} hint={t.linkHint}>
-              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} />
+              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} labels={[m.text.en, m.text.ar]} />
               {/* the store shows the message, as plain words */}
               {linkUnseen(m.link, [m.text.en, m.text.ar]) && <p className="mt-1.5 text-[11px] font-semibold text-amber-700">{announceLinkUnseen[lang]}</p>}
             </Field>
@@ -5471,7 +5479,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
                 <RudeNote lang={lang} text={l.text[lang] ?? ""} />
               </Field>
               <Field label={t.linkLabel}>
-                <LinkPicker lang={lang} value={l.link} onChange={(link) => set({ links: (a.links ?? []).map((x, j) => (j === k ? { ...x, link } : x)) })} label={t.linkLabel} />
+                <LinkPicker lang={lang} value={l.link} onChange={(link) => set({ links: (a.links ?? []).map((x, j) => (j === k ? { ...x, link } : x)) })} label={t.linkLabel} labels={[l.text.en, l.text.ar]} />
                 {linkUnseen(l.link, [l.text.en, l.text.ar]) && <p className="mt-1.5 text-[11px] font-semibold text-amber-700">{ownLinkUnseen[lang]}</p>}
               </Field>
             </ItemCard>
@@ -6326,7 +6334,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <RudeNote lang={lang} text={x.label?.[lang]} />
               </Field>
               <Field label={t.tileLink}>
-                <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
+                <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} labels={[x.label?.en, x.label?.ar]} />
                 {tileGone(x.link) && <p className="flex items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-rose-700"><span aria-hidden>⚠</span>{megaWords[lang].gone}</p>}
                 <NameOpensCategory lang={lang} labels={[x.label?.en, x.label?.ar]} link={x.link} onLink={(link) => edit(i, { link })} />
               </Field>
@@ -7133,7 +7141,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
                 <RudeNote lang={lang} text={x.label?.[lang]} />
                 {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700">{ol.labelEmpty}</p>}
               </Field>
-              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabWhere} web={web} />
+              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabWhere} web={web} labels={[x.label?.en, x.label?.ar]} />
               {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
