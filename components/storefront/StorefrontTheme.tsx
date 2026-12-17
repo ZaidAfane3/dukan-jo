@@ -19,7 +19,7 @@ import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
-import { CartPanel, type LostLine } from "./Cart";
+import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
@@ -865,9 +865,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the coupon's discount in the cart (CartPanel onDiscount): the free-delivery bar and the product page count the
      products after it, as the cart and the server do (freeDeliveryFor) */
   const [cartOff, setCartOff] = useState(0);
+  /* and why a delivered order doesn't get free delivery although it reaches the amount (CartPanel onFreeMiss): the bar
+     and the product page then say why, never "free" while delivery is charged */
+  const [freeMiss, setFreeMiss] = useState<FreeMiss>("");
   const ctx: Ctx = useMemo(
-    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, setQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
-    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, setQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
+    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, freeMiss, setQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
+    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, freeMiss, setQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
   );
 
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
@@ -1533,7 +1536,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang)) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
       <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
         {pillHeader ? (
@@ -1682,7 +1685,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             : `Your cart can hold up to ${ORDER_LIMITS.lines} different products. Place this order first, then add more in a new one.`}
         </p>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -1850,7 +1853,7 @@ const freeDeliveryAmount = (fd: FreeDelivery, prices: "en" | "ar") => `${moneyIn
 
 /* The "free delivery above ..." offer from the Marketing menu, worded for the customer's basket:
    the offer itself, how much is left to add, or that the order already gets it. */
-function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, prices: "en" | "ar"): string {
+function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, prices: "en" | "ar", miss: FreeMiss = ""): string {
   if (!fd.on) return "";
   const ar = lang === "ar";
   const cur = currency(prices);
@@ -1858,6 +1861,8 @@ function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, pr
   const left = fd.min - total;
   if (total <= 0) return ar ? `توصيل مجاني للطلبات فوق ${freeDeliveryAmount(fd, prices)}` : `Free delivery on orders above ${freeDeliveryAmount(fd, prices)}`;
   if (left > 0) return ar ? `أضف ${money(left)} ${cur} للحصول على توصيل مجاني` : `Add ${money(left)} ${cur} more for free delivery`;
+  /* the amount is reached, but the cart charges delivery: why (see CartPanel onFreeMiss) */
+  if (miss) return freeMissText(miss, lang);
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 
