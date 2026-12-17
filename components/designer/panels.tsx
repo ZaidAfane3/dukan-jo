@@ -6272,7 +6272,9 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
-                  zoom={false}
+                  /* the picture's zoom is the slider under it (decision #62), but a logo tile has no slider under it (the logos style
+                     shows the whole logo, not moved in a frame): its zoom stays here */
+                  zoom={s.settings.style === "logos"}
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
                   shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
