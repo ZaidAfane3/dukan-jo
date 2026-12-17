@@ -71,6 +71,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   const [framed, setFramed] = useState(false);
   /* the designer's pages this page shows in place of the saved ones (InfoPages.tsx setDesignerPages, read-only here): only
      while this page is open, so a page opened from here by a link (the Info pages dashboard) reads and saves the real ones */
+  const ownPages = useRef(false);
   useEffect(() => () => setDesignerPages(null, null), []);
   useEffect(() => {
     if (!preview || !inDesignerFrame()) return;
@@ -80,9 +81,12 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       const drawn = designFromOpener();
       if (!drawn) return;
       fromDesigner.current = drawn;
-      if (drawn.pages) {
+      /* his pages as the designer has them now; none there any more (taken back, Undo, thrown away): the saved ones */
+      if (drawn.pages || ownPages.current) {
         const pages = drawn.pages;
-        setDesignerPages(() => pages, () => {});
+        if (pages) setDesignerPages(() => pages, () => {});
+        else setDesignerPages(null, null);
+        ownPages.current = !!pages;
         /* the store reads its pages again (useStoreData listens for it) */
         window.dispatchEvent(new Event("storage"));
       }
@@ -160,6 +164,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       if (drawn.pages) {
         const pages = drawn.pages;
         setDesignerPages(() => pages, () => {});
+        ownPages.current = true;
       }
       setConfig(drawn.config);
       setNow(drawn);
