@@ -40,8 +40,7 @@ import { merchantMoney } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
-import { onCategoryRenames } from "./categoryChanges";
-import { renamedCategories } from "./storefront/categories";
+import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { DRAFT_KEY, editOf, itemOf, readDraft, withFreshPost, writeDraft, type DraftItem, type Post } from "./instagramDraft";
 import { PostPic, ReviewCard, ReviewEditor, Tick } from "./InstagramReview";
 import { CONNECT_PATH, connectButton, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
@@ -344,20 +343,17 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     if (ok && !quiet && next.length) setSavedTick((n) => n + 1);
     return ok;
   };
-  /* his categories window renamed or deleted categories (maybe in another tab): the review takes the same names, so its
-     next change never writes the old ones back into the draft (categoryChanges.ts) */
-  useEffect(() => onCategoryRenames((r) => void updateItems((cur) => {
-    let changed = false;
-    const next = cur.map((x) => {
-      const categories = renamedCategories(x.categories, r);
-      if (categories === x.categories) return x;
-      changed = true;
-      return { ...x, categories };
-    });
-    return changed ? next : cur;
-  }, true)),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  []);
+  /* his categories window renamed or deleted categories (maybe in another tab): the review takes the same names in
+     memory only, so its next change never writes the old ones back into the draft. It never writes the draft for it: that
+     window already renamed the kept draft, and this tab's copy may be older than one another tab kept since
+     (categoryChanges.ts) */
+  useEffect(() => onCategoryRenames((r) => {
+    const cur = itemsNow.current;
+    const next = cur.map((x) => withRenamedCategories(x, "categories", r));
+    if (next.every((x, i) => x === cur[i])) return;
+    itemsNow.current = next;
+    setItems(next);
+  }), []);
 
   /* a list of posts as the server gave it: shown; the draft takes their fresh picture addresses and drops the posts
      made into products meanwhile; picked are the draft's posts, or (no draft) every post not imported before */

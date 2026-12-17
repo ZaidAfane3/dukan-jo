@@ -20,8 +20,7 @@ import { cleanLine, visibleLength } from "./safe";
 import { unsurePrice } from "./instagramCaption";
 import { cleanProduct, money, parseList, PRODUCT_MAX, typedCount, typedMoney, type Product } from "./records";
 import type { DraftItem } from "./instagramDraft";
-import { onCategoryRenames } from "./categoryChanges";
-import { renamedCategories } from "./storefront/categories";
+import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import type { Lang } from "./content";
 
 const words = {
@@ -214,11 +213,8 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   /* his categories window renamed or deleted categories (maybe in another tab): the product open here takes the same
      names, keeping what he typed, and the names his products use are read again (categoryChanges.ts) */
   useEffect(() => onCategoryRenames((r) => {
-    setF((x) => {
-      if (!x) return x;
-      const categories = renamedCategories(x.categories, r);
-      return categories === x.categories ? x : { ...x, categories };
-    });
+    /* (the post as opened, which it is compared with for unsaved changes, is the review's own: InstagramImport.tsx renames it) */
+    setF((x) => x && withRenamedCategories(x, "categories", r));
     try {
       setProducts(parseList(localStorage.getItem("seen-products"), cleanProduct));
     } catch {
