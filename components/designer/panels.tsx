@@ -3287,7 +3287,8 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
       {page === "product" && preview && preview.list.length > 1 && (
         /* see each style with a product in sizes, on sale or sold out before saving */
         <Field label={lang === "ar" ? "المنتج المعروض في المعاينة" : "Product shown in the preview"} hint={lang === "ar" ? "للمعاينة فقط، لا يتغير شيء في متجرك." : "Only for this preview: nothing in your store changes."}>
-          <select value={preview.id ?? preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
+          {/* the product the preview shows: his pick while the store still shows it, else its first product (StorefrontTheme does the same) */}
+          <select value={preview.list.some((p) => p.id === preview.id) ? (preview.id as number) : preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
             {preview.list.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
