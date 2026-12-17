@@ -300,26 +300,55 @@ export function saveSavedPages(list: InfoPage[]): boolean {
 
 /** His changes to the pages, kept apart from the pages themselves (the designer's draft keeps these, never a whole copy
     of the list, so pages added or changed on the Info pages dashboard since are not undone by its Save): pages he changed
-    or made (`put`) and the ids of the ones he deleted (`gone`) */
-export type PageChanges = { put: InfoPage[]; gone: number[] };
+    or made (`put`), the ids of the ones he deleted (`gone`), and each changed page as it was before he changed it
+    (`was`), so only what he changed in it is put on the saved page (an older draft has no `was`) */
+export type PageChanges = { put: InfoPage[]; gone: number[]; was?: InfoPage[] };
 
 /** What `list` changed against `base`, the pages it was made from. `deletes` false: a page missing from `list` is not
     counted as deleted (when the pages it was made from are not known, a page added since must not be taken away) */
 export function pageChanges(list: InfoPage[], base: InfoPage[], deletes = true): PageChanges {
-  const was = new Map(base.map((p) => [p.id, JSON.stringify(p)]));
+  const was = new Map(base.map((p) => [p.id, p]));
   const ids = new Set(list.map((p) => p.id));
+  const put = list.filter((p) => !was.has(p.id) || JSON.stringify(was.get(p.id)) !== JSON.stringify(p));
   return {
-    put: list.filter((p) => was.get(p.id) !== JSON.stringify(p)),
+    put,
     gone: deletes ? base.filter((p) => !ids.has(p.id)).map((p) => p.id) : [],
+    was: put.flatMap((p) => was.get(p.id) ?? []),
   };
 }
 
-/** The pages with his changes on top: a new page first, as a new page is added */
+/* The parts of a page compared one by one: its text and its formatted text are the same words, so they go together */
+const PAGE_PARTS: string[][] = [["content", "rich"]];
+const partOf = (k: string): string[] => PAGE_PARTS.find((g) => g.includes(k)) ?? [k];
+
+/* His page on top of the saved one: his value only where he changed it (it differs from the page he started from), the
+   saved value everywhere else, so what was changed on the Info pages dashboard since (formatting, the hidden switch)
+   stays */
+function mergePage(saved: InfoPage, his: InfoPage, from: InfoPage): InfoPage {
+  const s = saved as unknown as Record<string, unknown>, h = his as unknown as Record<string, unknown>, f = from as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...s };
+  for (const k of new Set([...Object.keys(s), ...Object.keys(h), ...Object.keys(f)])) {
+    if (!partOf(k).some((x) => JSON.stringify(h[x]) !== JSON.stringify(f[x]))) continue;
+    if (h[k] === undefined) delete out[k];
+    else out[k] = h[k];
+  }
+  return { ...(out as unknown as InfoPage), id: saved.id };
+}
+
+/** The pages with his changes on top: a new page first, as a new page is added. A page he changed that is no longer saved
+    (deleted on the Info pages dashboard since) stays deleted: only a page he made himself comes in new. */
 export function withPageChanges(pages: InfoPage[], c: PageChanges): InfoPage[] {
   const put = new Map(c.put.map((p) => [p.id, p]));
+  const was = new Map((c.was ?? []).map((p) => [p.id, p]));
   const gone = new Set(c.gone);
   const ids = new Set(pages.map((p) => p.id));
-  return [...c.put.filter((p) => !ids.has(p.id)), ...pages.filter((p) => !gone.has(p.id)).map((p) => put.get(p.id) ?? p)];
+  const mine = (p: InfoPage): InfoPage => {
+    const his = put.get(p.id);
+    if (!his) return p;
+    const from = was.get(p.id);
+    return from ? mergePage(p, his, from) : his;
+  };
+  return [...c.put.filter((p) => !ids.has(p.id) && !was.has(p.id)), ...pages.filter((p) => !gone.has(p.id)).map(mine)];
 }
 
 /** A number for a new page that no page ever had: never the number of a deleted page that a link may still name, so a new
