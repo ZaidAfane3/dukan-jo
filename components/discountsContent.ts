@@ -37,8 +37,7 @@ const en = {
     order: { t: "Amount off the order", d: "A discount on the order total.", kind: "Order discount" },
     ship: { t: "Free delivery", d: "Free delivery on the order.", kind: "Delivery discount" },
   } satisfies Record<DiscountType, { t: string; d: string; kind: string }>,
-  /* OWNER DECIDES (decisions-later.md, Mock-up parity 4): next-order coupons are not in the mock-up; they stay until he
-     answers, as the app had them (the old Coupons page's words) */
+  /* next-order coupons: not in the mock-up, kept and built (owner, decision #37, 17 Dec 2026; server/nextOrderCodes.ts) */
   nextType: { t: "Next-order coupon", d: "Encourage customers to buy again with a discount on their next order." },
 
   /* the form */
@@ -114,10 +113,11 @@ const en = {
   del: "Delete discount",
   less: "Less",
   more: "More",
-  /* OWNER DECIDES (next-order coupons, see nextType): the old Coupons page's words for their own fields */
+  /* next-order coupons (see nextType): their own fields */
   prefix: "Code prefix",
   validDays: "Valid for (days after the order)",
-  nextNote: "After each order, a unique code for the customer's next order is created from this prefix.",
+  nextNote: "After each order, a unique code for the customer's next order is made from this prefix. He sees it on his thank-you page and in his order email. Only he can use it, once.",
+  errPrefix: "Up to 14 letters or digits, so each code made from it fits.",
 
   /* the summary beside the form */
   defName: "Discount coupon ",
@@ -167,7 +167,7 @@ const en = {
   errEndPick: "Pick an end date.",
   /* (no mock-up words: an amount typed with more than 3 decimals keeps 3, the fils, and says so) */
   filsOnly: "Amounts go to 3 decimals (fils), so the rest was left out.",
-  /* OWNER DECIDES (next-order coupons): the old Coupons page's words */
+  /* next-order coupons */
   errDays: "Enter a number of days between 1 and 365.",
   checkTitle: "Check the marked fields",
   checkSub: (n: number) => (n === 1 ? "1 field needs a change" : `${n} fields need a change`),
@@ -291,7 +291,8 @@ const ar: Words = {
   more: "زِد",
   prefix: "بادئة الرمز",
   validDays: "صالح لمدة (أيام بعد الطلب)",
-  nextNote: "بعد كل طلب، يُنشأ رمز فريد للعميل لطلبه القادم انطلاقًا من هذه البادئة.",
+  nextNote: "بعد كل طلب، يُنشأ رمز فريد للعميل لطلبه القادم انطلاقًا من هذه البادئة. يراه في صفحة شكر الطلب وفي إيميل الطلب. يستخدمه هو وحده، ولمرة واحدة.",
+  errPrefix: "حتى 14 حرفًا أو رقمًا، حتى تتّسع لها كل الرموز المنشأة منها.",
 
   defName: "كوبون خصم ",
   noName: "بلا اسم بعد",

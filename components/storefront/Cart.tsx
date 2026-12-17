@@ -165,6 +165,9 @@ const words = {
     soldOutAll: "Sorry, the products in your cart have just sold out or are no longer available. Please try again later.",
     doneTitle: "Thank you, your order is in",
     doneText: "Order #{id}. The store will contact you to confirm it.",
+    /* the code for his next order this order came with (server/nextOrderCodes.ts; owner, decision #37) */
+    nextCode: "A discount code for your next order:",
+    nextCodeUntil: "Valid until {date}, for you only, once.",
     done: "Back to the store",
     summary: "Order summary",
     stepCart: "Cart",
@@ -319,6 +322,8 @@ const words = {
     soldOutAll: "عذرًا، نفدت المنتجات التي في سلتك للتو أو لم تعد متاحة. حاول مرة أخرى لاحقًا.",
     doneTitle: "شكرًا لك، وصلنا طلبك",
     doneText: "طلب رقم {id}. سيتواصل معك المتجر لتأكيده.",
+    nextCode: "كود خصم لطلبك القادم:",
+    nextCodeUntil: "صالح حتى {date}، لك وحدك ولمرة واحدة.",
     done: "العودة إلى المتجر",
     summary: "ملخص الطلب",
     stepCart: "السلة",
@@ -489,13 +494,13 @@ function keepDetails(slug: string, form: Record<(typeof DETAIL_KEYS)[number], st
 }
 
 /* the server's answer for an order that is in (POST /api/public/store/<link>/orders) */
-type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; /* every discount it got (server/storeOrders.ts PlacedOrder) */ discounts?: unknown; fulfil?: string; feeOpen?: boolean; review?: boolean; speed?: string; speedName?: unknown };
+type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; /* every discount it got (server/storeOrders.ts PlacedOrder) */ discounts?: unknown; fulfil?: string; feeOpen?: boolean; review?: boolean; speed?: string; speedName?: unknown; /* the code for his next order (server/storeOrders.ts PlacedOrder) */ nextCode?: unknown };
 
 /* how long one send of an order may take before it is given up (and sent once more with the same key) */
 const SEND_TIMEOUT = 20_000;
 
 /* the order a checkout placed, for its thank-you */
-type Placed = { number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; /* the discounts that took something off, each named (its code, or the name customers saw) */ named: Named[]; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean };
+type Placed = { /* the code for his next order it came with, and its last day (YYYY-MM-DD) */ nextCode?: { code: string; ends: string } | null; number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; /* the discounts that took something off, each named (its code, or the name customers saw) */ named: Named[]; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean };
 /* the cart had to change at checkout: he sees what changed before ordering. "items": stock or a product's price,
    "delivery": the delivery price (to `fee`), "both", or "total": something else in the total (a coupon's terms)
    (`gone`: the automatic discounts the server found aren't for this customer, each named with why) */
@@ -1022,7 +1027,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const nm = got.speedName && typeof got.speedName === "object" ? (got.speedName as Record<string, unknown>) : null;
     const gotName = nm && typeof nm.en === "string" && typeof nm.ar === "string" ? { en: nm.en.slice(0, 60), ar: nm.ar.slice(0, 60) } : null;
     /* an older answer without the lines: what this cart showed */
+    const nc = got.nextCode && typeof got.nextCode === "object" ? (got.nextCode as Record<string, unknown>) : null;
     const order: Placed = {
+      nextCode: nc && typeof nc.code === "string" && /^[A-Z0-9]{3,20}$/.test(nc.code) && typeof nc.ends === "string" && /^\d{4}-\d{2}-\d{2}$/.test(nc.ends) ? { code: nc.code, ends: nc.ends } : null,
       number: got.number,
       items,
       subtotal: num(got.subtotal, toFils(items.reduce((n, it) => n + it.qty * it.price, 0))),
@@ -1877,6 +1884,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <h3 className={s.stateTitle} style={heading}>{doneWords?.title || w.placedTitle}</h3>
         <OrderChip number={placedNow.number} words={w} />
         {placedNow.review && <p className="mx-auto mt-2 max-w-xs text-xs font-semibold opacity-70">{w.placedReview}</p>}
+        {placedNow.nextCode && (
+          <div className={`mx-auto mt-3 max-w-xs px-3 py-2 text-xs ${s.couponOn}`}>
+            <p className="font-bold">{w.nextCode} <bdi dir="ltr" className="select-all">{placedNow.nextCode.code}</bdi></p>
+            <p className="mt-0.5 opacity-80">{w.nextCodeUntil.replace("{date}", new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${placedNow.nextCode.ends}T00:00:00Z`)))}</p>
+          </div>
+        )}
         {/* the merchant's own words for his customers (the designer's thank-you page) */}
         {doneWords?.text && <p dir="auto" className="mx-auto mt-3 max-w-sm whitespace-pre-line text-sm leading-relaxed opacity-80 [overflow-wrap:anywhere]">{doneWords.text}</p>}
       </div>

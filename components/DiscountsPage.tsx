@@ -28,7 +28,7 @@ import { DatePicker } from "./dash/DatePicker";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
-import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, nextOrderEnded, parseList, productCategories, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
+import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, parseList, productCategories, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
 import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
@@ -114,7 +114,7 @@ function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: number }) 
 /* ---------------- the form's draft ---------------- */
 
 /* The discount as the form edits it: every field as typed (text), the way the mock-up keeps it. `next`: a next-order
-   coupon (OWNER DECIDES, see discountsContent.ts nextType). `base`: the saved discount being edited (its uses, when it
+   coupon (owner, decision #37: each order gets its own code made from its prefix, server/nextOrderCodes.ts). `base`: the saved discount being edited (its uses, when it
    was made and the fields this page doesn't edit are kept). */
 type Draft = {
   id: string | null;
@@ -289,6 +289,8 @@ function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
     const c = latin(d.code).trim().toUpperCase();
     if (!COUPON_CODE.test(c)) e.code = w.errCode;
     else if (list.some((x) => x.id !== d.id && x.method !== "auto" && x.code.toUpperCase() === c)) e.code = w.errDup;
+    /* a next-order coupon's prefix leaves room for the 6 letters/digits added to each code (server/nextOrderCodes.ts) */
+    else if (d.next && c.length > 14) e.code = w.errPrefix;
   } else if (d.title.trim().length < 2) e.title = w.errTitle;
   if (d.next && !(num(d.validDays) >= 1 && num(d.validDays) <= 365)) e.validDays = w.errDays;
   if (d.type === "prod" || d.type === "order") {
@@ -354,11 +356,11 @@ function details(d: Draft, w: DiscountWords, lang: Lang): string[] {
 
 type Tab = "all" | "on" | "sch" | "exp" | "off";
 /* the mock-up's four states, read the way the checkout reads a discount (records.ts couponDates, Jordan time with its
-   hours): off; ended (or used up, or a next-order coupon past its days); not started; running */
+   hours): off; ended (or used up); not started; running */
 function statusOf(c: Coupon): Exclude<Tab, "all"> {
   if (!c.active) return "off";
   const when = couponDates(c);
-  if (when === "ended" || nextOrderEnded(c) || (c.limit > 0 && c.used >= c.limit)) return "exp";
+  if (when === "ended" || (c.limit > 0 && c.used >= c.limit)) return "exp";
   return when === "soon" ? "sch" : "on";
 }
 const PILL: Record<Exclude<Tab, "all">, string> = {
@@ -745,7 +747,7 @@ function TypePicker({ w, types, next, onPick, onClose }: { w: DiscountWords; typ
         <CloseX label={w.close} onClick={onClose} />
       </header>
       {types.map((k, i) => row(k, k, w.types[k].t, w.types[k].d, () => onPick(k), i))}
-      {/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): next-order coupons, not in the mock-up, stay until he answers */}
+      {/* next-order coupons: not in the mock-up, kept and built (owner, decision #37) */}
       {next && row("next", "order", w.nextType.t, w.nextType.d, () => onPick("order", true), types.length)}
       <footer className={`flex justify-end border-t ${tone.line} px-[22px] pb-1.5 pt-3`}>
         <button type="button" onClick={onClose} className={btnGhost}>{w.cancel}</button>
