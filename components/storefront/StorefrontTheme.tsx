@@ -837,6 +837,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* only while the home page is open (a product opened meanwhile has its own address) */
         const v = viewInAddress(dataNow.current.pages);
         if (v.product !== null || v.page !== null || v.cat) return;
+        /* the address already says this search (or none): left as it is, so what else it holds (his account page open,
+           ?account=orders) and its place in Back stay */
+        if ((new URLSearchParams(window.location.search).get("q") ?? "").trim() === q.trim()) return;
         const url = addressOf({ product: null, page: null, q });
         if (url === window.location.pathname + window.location.search) return;
         if (searchPush.current && q) {
@@ -940,10 +943,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setResultsQ(q);
     markQuery(q, true);
   };
-  /* a product picked from the list: the box empties and its page opens */
+  /* a product picked from the list: the box empties and its page opens, as a new address (like every other way out of
+     the search, the address under it keeps its results or his account page, so Back comes back to them) */
   const pickSuggest = (id: number) => {
     setSuggestShut(true);
-    endSearch(true);
+    endSearch(false);
     if (compact) (document.activeElement as HTMLElement | null)?.blur?.();
     openProduct(id);
   };
