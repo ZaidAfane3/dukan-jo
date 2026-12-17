@@ -2362,7 +2362,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
           const notBanner = split || pop || orbit;
           const onlyBanner = why(lang, `يعمل فقط مع «${t.form.layoutBanner}» (من «${t.form.heroLayout}»).`, `Works only with “${t.form.layoutBanner}” (in “${t.form.heroLayout}”).`);
           const bottomMid = s.settings.textPos === "bottom-center";
-          const cardsWhy = notBanner ? onlyBanner : bottomMid ? why(lang, `لا يعمل مع «${pp.textPosBottomCenter}» (من «${pp.heroTextPos}»).`, `Doesn\'t work with “${pp.textPosBottomCenter}” (in “${pp.heroTextPos}”).`) : "";
+          const cardsWhy = notBanner ? onlyBanner : bottomMid ? why(lang, `لا يعمل مع «${pp.textPosBottomCenter}» (من «${pp.heroTextPos}»).`, `Doesn't work with “${pp.textPosBottomCenter}” (in “${pp.heroTextPos}”).`) : "";
           return (
             <>
               <Blocked when={notBanner} why={onlyBanner}>
@@ -2375,7 +2375,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
                   <CoverSize lang={lang} box={s.settings.box} tall={s.settings.height === "tall"} full={!!s.settings.fullWidth} onChange={(box) => set({ box })} />
                 </Part>
               </Blocked>
-              <Blocked when={pop || orbit} why={why(lang, `لا يعمل مع «${pop ? pp.layoutPop : pp.layoutOrbit}» (من «${t.form.heroLayout}»).`, `Doesn\'t work with “${pop ? pp.layoutPop : pp.layoutOrbit}” (in “${t.form.heroLayout}”).`)}>
+              <Blocked when={pop || orbit} why={why(lang, `لا يعمل مع «${pop ? pp.layoutPop : pp.layoutOrbit}» (من «${t.form.heroLayout}»).`, `Doesn't work with “${pop ? pp.layoutPop : pp.layoutOrbit}” (in “${t.form.heroLayout}”).`)}>
                 <Toggle on={full} onChange={(fullWidth) => set({ fullWidth })} label={pp.heroFullWidth} />
               </Blocked>
               {/* the dark fade over the pictures, and the two soft circles of the usual cover (only a normal-height cover with
@@ -2685,7 +2685,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             )}
           </>
         )}
-        <Blocked when={s.settings.style === "statement"} why={why(lang, `لا يعمل مع «${popT[lang].textStatement}» (من «${popT[lang].textStyle}»).`, `Doesn\'t work with “${popT[lang].textStatement}” (in “${popT[lang].textStyle}”).`)}>
+        <Blocked when={s.settings.style === "statement"} why={why(lang, `لا يعمل مع «${popT[lang].textStatement}» (من «${popT[lang].textStyle}»).`, `Doesn't work with “${popT[lang].textStatement}” (in “${popT[lang].textStyle}”).`)}>
           <Toggle on={s.settings.tint} onChange={(tint) => set({ tint })} label={t.form.tint} />
         </Blocked>
         <Part lang={lang} label={t.form.samples} hint={t.form.samplesHint}>
@@ -2763,7 +2763,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             <Field label={popT[lang].perksBorder}>
               <Seg value={s.settings.border ?? "thin"} cols={3} onChange={(border) => onChange({ ...s, settings: { ...s.settings, border } })} options={[{ key: "none", label: popT[lang].borderNone }, { key: "thin", label: popT[lang].borderThin }, { key: "thick", label: popT[lang].borderThick }]} />
             </Field>
-            <Blocked when={s.settings.border === "none"} why={why(lang, `لا يعمل مع «${popT[lang].borderNone}» (من «${popT[lang].perksBorder}»).`, `Doesn\'t work with “${popT[lang].borderNone}” (in “${popT[lang].perksBorder}”).`)}><ColorChip lang={lang} label={popT[lang].borderColor} value={s.settings.borderColor} auto={storeColor} onChange={(borderColor) => onChange({ ...s, settings: { ...s.settings, borderColor } })} onReset={() => onChange({ ...s, settings: { ...s.settings, borderColor: undefined } })} /></Blocked>
+            <Blocked when={s.settings.border === "none"} why={why(lang, `لا يعمل مع «${popT[lang].borderNone}» (من «${popT[lang].perksBorder}»).`, `Doesn't work with “${popT[lang].borderNone}” (in “${popT[lang].perksBorder}”).`)}><ColorChip lang={lang} label={popT[lang].borderColor} value={s.settings.borderColor} auto={storeColor} onChange={(borderColor) => onChange({ ...s, settings: { ...s.settings, borderColor } })} onReset={() => onChange({ ...s, settings: { ...s.settings, borderColor: undefined } })} /></Blocked>
           </div>
         </Part>
       </>
@@ -3208,7 +3208,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
         <p className="mt-1.5 text-xs text-muted">{slantWords[lang].hint}</p>
       </Part>
       {/* the ornament look always centers its titles */}
-      <Blocked when={th.titleStyle === "ornament"} why={why(lang, `لا يعمل مع «${popT[lang].titleOrnament}» (من «${lx.titleStyle}»).`, `Doesn\'t work with “${popT[lang].titleOrnament}” (in “${lx.titleStyle}”).`)}>
+      <Blocked when={th.titleStyle === "ornament"} why={why(lang, `لا يعمل مع «${popT[lang].titleOrnament}» (من «${lx.titleStyle}»).`, `Doesn't work with “${popT[lang].titleOrnament}” (in “${lx.titleStyle}”).`)}>
         <Part lang={lang} label={lx.titleAlign}>
           <Seg value={th.titleAlign ?? "start"} onChange={(titleAlign) => set({ titleAlign })} options={[{ key: "start", label: lx.alignStart }, { key: "center", label: lx.alignCenter }]} />
         </Part>
@@ -5434,7 +5434,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
             <Field label={t.linkLabel} hint={t.linkHint}>
               <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} />
             </Field>
-            <Blocked when={a.motion === "ticker"} why={why(lang, `لا يعمل مع «${t.ticker}» (من «${t.motion}»).`, `Doesn\'t work with “${t.ticker}” (in “${t.motion}”).`)}>
+            <Blocked when={a.motion === "ticker"} why={why(lang, `لا يعمل مع «${t.ticker}» (من «${t.motion}»).`, `Doesn't work with “${t.ticker}” (in “${t.motion}”).`)}>
               <div className="space-y-3">{msgColors(m, (patch) => edit(i, patch))}</div>
             </Blocked>
           </ItemCard>
@@ -6320,7 +6320,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <NameOpensCategory lang={lang} labels={[x.label?.en, x.label?.ar]} link={x.link} onLink={(link) => edit(i, { link })} />
               </Field>
               {/* its own short text and button (all optional: empty shows nothing); the button needs the link above */}
-              <Blocked when={s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${popT[lang].tilesLogos}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${popT[lang].tilesLogos}” (in “${lx.tilesStyle}”).`)}>
+              <Blocked when={s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${popT[lang].tilesLogos}» (من «${lx.tilesStyle}»).`, `Doesn't work with “${popT[lang].tilesLogos}” (in “${lx.tilesStyle}”).`)}>
               {(["text", "button"] as const).map((k) => {
                 const name = k === "text" ? popT[lang].slideLine : popT[lang].slideButton;
                 const max = k === "text" ? 120 : 40;
@@ -6335,7 +6335,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               })}
               </Blocked>
               {/* «صورة كبيرة»: two columns and two rows, so big and small pictures mix */}
-              <Blocked when={s.settings.style === "circles" || s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
+              <Blocked when={s.settings.style === "circles" || s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn't work with “${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
                 <Toggle on={!!x.big} onChange={(big) => edit(i, { big: big || undefined })} label={popT[lang].tileBig} />
               </Blocked>
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
@@ -6533,7 +6533,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
                 <Part lang={lang} label={lx.bannerPanel}>
                   <Seg value={x.panel ?? "none"} cols={3} onChange={(panel) => edit(i, { panel })} options={[{ key: "none", label: lx.panelNone }, { key: "light", label: lx.panelLight }, { key: "dark", label: lx.panelDark }]} />
                 </Part>
-                <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `لا يعمل مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Doesn\'t work with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
+                <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `لا يعمل مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Doesn't work with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <div className="space-y-3">
                     <Part lang={lang} label={lx.bannerPanelColor}>
                       <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f3ecff", "#fff5f8", "#f4efe6", "#1f0433", "#12100d", "#ae72ff", "#b03a5b"]} />

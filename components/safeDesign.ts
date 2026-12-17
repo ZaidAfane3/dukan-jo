@@ -114,7 +114,6 @@ const pic: Spec = safePicture;
 export function safeDesignLink(v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
   /* Browsers ignore tabs and line breaks inside a link ("java\tscript:"), so they go before anything is checked */
-  // eslint-disable-next-line no-control-regex
   const t = (cleanWords(v.replace(/[\t\n\r]/g, ""), 500) ?? "").trim();
   if (!t) return "";
   if (/^page:\d{1,12}$/.test(t)) return t;

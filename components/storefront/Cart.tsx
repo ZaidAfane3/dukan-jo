@@ -776,7 +776,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setView("quick", freshView("details"));
     setQuickDrop(false);
     setQuickWhy(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick]);
   const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" });
   /* how the store reaches him (owner, 15 Dec 2026): his phone or his email. A delivered order always needs the phone

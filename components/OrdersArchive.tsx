@@ -84,7 +84,6 @@ export function OrdersArchive() {
     const onStorage = (e: StorageEvent) => e.key === KEY && setLocal(readLocal());
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* a search while not every archived store order is loaded: the server finds them (a moment after the last key) */

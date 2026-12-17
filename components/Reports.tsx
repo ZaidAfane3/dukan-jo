@@ -260,7 +260,6 @@ function PayLogo({ src }: { src: string }) {
   }
   return (
     <span className="grid h-7 w-10 shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-fg/10">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       {/* in the dark the tile is dark and the logo white (they are dark letters on clear ground) */}
       <img src={src} alt="" className="h-full w-full object-contain p-0.5" />
     </span>

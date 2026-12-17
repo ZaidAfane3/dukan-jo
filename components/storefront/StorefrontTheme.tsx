@@ -1327,7 +1327,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     /* measured once the preview has settled (right after a screen opens it can still be moving into place) */
     const t = setTimeout(() => measureAt(zone), 80);
     return () => clearTimeout(t);
-  }, [searchSpotted, config.nav.searchLook, config.nav.style, config.nav.searchSize, config.identity.align, compact]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchSpotted, config.nav.searchLook, config.nav.style, config.nav.searchSize, config.identity.align, compact]);
   useEffect(() => {
     if (!searchOpen || searchSpotted) return;
     searchField.current?.focus({ preventScroll: true });

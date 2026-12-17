@@ -36,7 +36,6 @@ export function Shot({ name, widths, fallback, sizes, alt, width, height, eager 
     <picture>
       <source srcSet={set("avif")} type="image/avif" sizes={sizes} />
       <source srcSet={set("webp")} type="image/webp" sizes={sizes} />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={`/landing/shots/${name}-${fallback}.webp`}
         srcSet={set("webp")}

@@ -185,7 +185,6 @@ export function LaunchRibbon({
     if (all) {
       if (!cutRef.current) cutTimer.current = window.setTimeout(() => setCut("cutting"), CUT_AFTER_MS);
     } else if (cutRef.current) setCut("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doneKey]);
   useEffect(() => () => window.clearTimeout(cutTimer.current), []);
 

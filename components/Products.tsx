@@ -490,7 +490,6 @@ export function Products() {
   }, [items, ready]);
 
   const test = (k: FilterKey) => (x: Product) => (k === "deleted" ? !!x.deletedAt : !x.deletedAt && matches[k](x));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const counts = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, items.filter(test(k)).length])) as Record<FilterKey, number>, [items]);
 
   /* Each product's words folded once (the store's own search folding: hamza forms, ة/ه, ى/ي, tashkeel and tatweel never
@@ -509,7 +508,6 @@ export function Products() {
       (a: Product, b: Product) => (unitPrice(b) ?? -1) - (unitPrice(a) ?? -1),
     ][sort];
     return [...list].sort(by);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, folded, filter, query, sort, lang]);
 
   const fmt = merchantMoney;

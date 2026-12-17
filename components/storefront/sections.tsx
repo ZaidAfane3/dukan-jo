@@ -4528,7 +4528,6 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     const mo = new MutationObserver((list) => { if (list.some((m) => m.type === "childList")) place(); });
     mo.observe(el, { childList: true, subtree: true });
     return () => { ro.disconnect(); mo.disconnect(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const save = design?.moveBit;
   const lastPress = useRef<{ key: string; at: number } | null>(null);

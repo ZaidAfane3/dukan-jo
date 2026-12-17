@@ -612,7 +612,6 @@ export function DashboardBar({
   useEffect(() => {
     const was = document.documentElement.dataset.side === "collapsed";
     if (was) setCollapsed(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     document.documentElement.dataset.side = collapsed ? "collapsed" : "open";

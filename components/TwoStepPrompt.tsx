@@ -375,7 +375,6 @@ export function TwoStepPrompt() {
       document.body.style.overflow = overflow;
       before?.focus?.({ preventScroll: true });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show]);
 
   if (!ready) return null;

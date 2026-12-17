@@ -49,7 +49,6 @@ export function useHeldSend(deliver: () => Promise<void> | void) {
       alive.current = false;
       now();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /* back from the browser's back-forward cache: the page is in use again */
   useEffect(() => {
@@ -81,7 +80,6 @@ export function useHeldSend(deliver: () => Promise<void> | void) {
       window.removeEventListener("beforeunload", onLeave);
       window.removeEventListener("pagehide", onHide);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holding]);
   const hold = () => {
     if (timer.current) return false;

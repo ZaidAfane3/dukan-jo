@@ -253,7 +253,6 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
     return (
       /* without a tile his picture fills its place edge to edge: no line or padding around it (a dark logo got a white edge) */
       <span className={`${base}${tileCls}`} style={tileStyle}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         {/* a stored logo is kept up to 1600 pixels wide: the small mark asks for a copy near its size (components/picture.ts) */}
         <img {...pictureProps(logo.image, "240px")} alt="" className="h-full w-full object-contain" />
       </span>
