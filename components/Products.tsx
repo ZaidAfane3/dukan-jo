@@ -923,6 +923,12 @@ export function Products() {
   /* the links of his store design that lead to what goes: said under the question */
   const lostBy = (ids: number[]) => linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, deletedAt: x.deletedAt ?? 1 } : x)), lang);
   const askTrash = (ids: number[]) => setAsk({ msg: ids.length > 1 ? p.bulkAsk(ids.length) : p.deleteAsk, yes: p.deleteYes, danger: true, then: () => trash(ids), note: lostBy(ids) || undefined });
+  /* the bulk «إخفاء»: asked first only when the store design links to what it hides (as saving a hidden product does) */
+  const askHide = (ids: number[]) => {
+    const note = linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, hidden: true } : x)), lang);
+    if (!note) return setShown(ids, false);
+    setAsk({ msg: p.hideAsk(ids.length), yes: p.hideAnyway, danger: false, then: () => setShown(ids, false), note });
+  };
   const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk, yes: p.foreverYes, danger: true, then: () => remove(ids) });
 
   /* Refresh: the list read again (another tab may have changed it) and the store's online sales brought in */
@@ -1084,7 +1090,7 @@ export function Products() {
                       return (
                         <>
                           {hid.length > 0 && <button type="button" onClick={() => setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
-                          {vis.length > 0 && <button type="button" onClick={() => setShown(vis, false)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
+                          {vis.length > 0 && <button type="button" onClick={() => askHide(vis)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
                           {unpriced > 0 && <span className="text-xs text-muted">{p.noPriceStaysHidden(unpriced)}</span>}
                         </>
                       );
