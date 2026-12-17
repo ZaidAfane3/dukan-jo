@@ -310,10 +310,12 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
       /* a new text: typed in one box (one language written), or a new block's words (both, or none) */
       return !(v.en ?? "").trim() !== !(v.ar ?? "").trim();
     })();
+    const rest = restOf(v);
+    if (!back && !rest.length) return v;
     const o = (back ? swapBi(v) : { ...v }) as Record<string, unknown>;
     /* the rest of it (a header link's dropdown) is put back like any other part */
     const w = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
-    for (const [k, x] of restOf(v)) o[k] = unswapped(x, w[k], shown);
+    for (const [k, x] of rest) o[k] = unswapped(x, w[k], shown);
     return o;
   }
   if (Array.isArray(v)) {
