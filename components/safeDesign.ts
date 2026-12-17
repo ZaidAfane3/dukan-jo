@@ -11,6 +11,8 @@
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINK_MAX, BAR_LINKS_MAX } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
+import { MAX_LICENSES } from "./storefront/config";
+import { isPageAddress } from "./pageAddress";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
@@ -254,7 +256,7 @@ const shapes: Shapes = {
   video: { title: bi(), text: para, link: text(300), quiet: bool, ratio: oneOf("wide", "standard", "tall") },
   slides: { slides: list(obj({ key: itemKey, image: pic, link, pos, title: bi(), text: para, button: bi() }, () => ({ image: "", link: "" })), 20), autoplay: bool, seconds, ratio: oneOf("wide", "standard") },
   collection: { title: bi(), productIds: list(productId, 48), source: oneOf("pinned", "picked"), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, link, background: color, color },
-  reviews: { title: bi(), items: list(obj({ name: text(80), text: text(1500), stars: oneOf(1, 2, 3, 4, 5) }, () => ({ name: "", text: "", stars: 5 })), 50) },
+  reviews: { title: bi(), items: list(obj({ name: text(80), text: text(1500), stars: oneOf(1, 2, 3, 4, 5) }, () => ({ name: "", text: "", stars: 5 })), 50), source: oneOf("ratings", "typed") },
   text: {
     title: bi(), body: para, align: oneOf("start", "center"), tint: bool, style: oneOf("plain", "statement"), eyebrow: bi(), button: bi(), link, trust: list((v) => bi()(v ?? "", 0), 8),
     sizes: sizesOf("title", "body", "eyebrow", "button"), colors: colorsOf("title", "body", "eyebrow", "button"), styles: stylesOf("title", "body", "eyebrow"),
@@ -432,6 +434,8 @@ const top: Top = {
     labels: obj({ pages: bi(80), contact: bi(80), follow: bi(80), licenses: bi(80) }, () => ({ pages: E(), contact: E(), follow: E(), licenses: E() })),
     style: oneOf("full", "simple"), background: color, text: color, about: para, email: text(160), address: bi(400), whatsapp: text(120), telegram: text(120),
     certificate: obj({ kind: oneOf("commercial", "license", "other"), number: text(80), url: link, logo: pic, label: text(120) }),
+    /* his other licenses (up to MAX_LICENSES with the first), each checked like the first */
+    moreCertificates: list(obj({ kind: oneOf("commercial", "license", "other"), number: text(80), url: link, logo: pic, label: text(120) }), MAX_LICENSES - 1),
     social: obj({ instagram: social, facebook: social, x: social, youtube: social, snapchat: social, tiktok: social }),
   }),
 };
@@ -460,6 +464,8 @@ export function sanitizeDesign(v: unknown): Partial<StorefrontConfig> {
     - pol: a policy of his own (listed under «السياسات», not «الصفحات») */
 export function sanitizePages(v: unknown): unknown[] | undefined {
   if (!Array.isArray(v)) return undefined;
+  /* a readable address (pageAddress.ts) is kept by the first page that has it: one page per address in a store */
+  const addresses = new Set<string>();
   return v.slice(0, 200).flatMap((p) => {
     if (!isObj(p)) return [];
     const pid = num(-1e12, 1e12, true)(p.id, 0);
@@ -467,6 +473,8 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
     const sections = sanitizeSections(p.sections);
     const rich = cleanRichBi(p.rich);
     const legal = oneOf("returns", "terms", "privacy")(p.legal, 0);
+    const address = isPageAddress(p.address) && !addresses.has(p.address) ? p.address : "";
+    if (address) addresses.add(address);
     return [{
       id: pid,
       type: oneOf(0, 1, 2)(p.type, 0) ?? 0,
@@ -480,6 +488,7 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
       ...(legal ? { legal } : {}),
       ...(p.auto === true ? { auto: true } : {}),
       ...(p.pol === true ? { pol: true } : {}),
+      ...(address ? { address } : {}),
     }];
   });
 }

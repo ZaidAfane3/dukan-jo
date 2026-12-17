@@ -43,6 +43,8 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
 
 /* The filters a shopper can use on a category page and the search results, and the ways to sort them (filters.ts) */
 export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
+/** The most licenses a store shows in its footer: the first (footer.certificate) and the others (footer.moreCertificates) */
+export const MAX_LICENSES = 3;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 /* "store": the store's own order (his products list); "newest": the products added last first */
 /* "best": best selling (decision #24), offered only while some product has a place in the store's sales (StoreProduct rank) */
@@ -78,6 +80,10 @@ export type PerkIcon = "truck" | "shield" | "returns" | "gift" | "clock" | "chat
 /* "image" means a picture the merchant uploaded (a small data URL kept in this browser) */
 /* A customer review the merchant enters himself: his customers' real words, in one language */
 export type Review = { name: string; text: string; stars: 1 | 2 | 3 | 4 | 5 };
+/** Whether a reviews block shows his customers' real ratings (storefront/ratings.ts) rather than the reviews he typed
+    (owner, 17 Dec 2026). A block saved before he could choose (no `source`): his typed reviews when it has some, else the
+    ratings, so a store that typed reviews keeps them and an empty block fills with real ones. */
+export const showsRatings = (s: { source?: "ratings" | "typed"; items?: Review[] }) => (s.source ? s.source === "ratings" : !(s.items ?? []).some((r) => r.text.trim()));
 
 /* One message of the bar above the header. Each has its own colors: "" for the text color means automatic. */
 /* lead: a few words in bold before the message ("Free delivery" | "on orders over 20 JOD"); empty: none */
@@ -236,7 +242,7 @@ export type SectionConfig = (
      to a shopper as a pop-up a few seconds into his first visit (once per browser), instead of in its place */ welcome?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
   | { id: string; type: "slides"; visible: boolean; settings: { slides: Slide[]; autoplay: boolean; seconds: number; ratio: "wide" | "standard" } }
   | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; /* the designer shows this older block as "Featured products" too (decision #38): "pinned" shows the products pinned on the Products page instead of his picks (none: his picks) */ source?: FeaturedSource; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
-  | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
+  | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[]; /* where its reviews come from (showsRatings); none: see there */ source?: "ratings" | "typed" } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle }; /* «صورة بجانب النص» / "Picture beside the text" (plain look): a picture on one side, the words and the button on the other (none: words only); where the picture sits in its frame; its side (start: where the words begin) */ image?: string; imagePos?: PicPos; imageSide?: "start" | "end"; /* «عرض النص» / "Text width" (plain look, no picture): a narrow column of about 42rem (default) or the whole block */ width?: "narrow" | "full" } }
   /* «فيديو» / "Video": a YouTube or Vimeo video from its link (components/storefront/video.ts). quiet: it plays by itself,
      muted and on a loop, with no controls (like a moving picture); otherwise the visitor presses play. ratio: wide 16:9,
@@ -670,6 +676,9 @@ export type StorefrontConfig = {
     /* The store's registration, shown as a small badge. It is what the merchant writes; nothing checks it. */
     /* `label` is what he writes when the kind is "other": the name of that registration or license */
     certificate: { kind: "commercial" | "license" | "other"; number: string; url: string; logo: string; label: string };
+    /* his other licenses, shown after the first (certificate) in the same column: up to MAX_LICENSES in all (owner, 17 Dec
+       2026). Missing in designs saved before: none. */
+    moreCertificates?: { kind: "commercial" | "license" | "other"; number: string; url: string; logo: string; label: string }[];
     social: { instagram: string; facebook: string; x: string; youtube: string; snapchat: string; tiktok: string };
   };
 };

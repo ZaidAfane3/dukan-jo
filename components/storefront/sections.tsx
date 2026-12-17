@@ -25,6 +25,9 @@ import { onShowSlide } from "./slideSignal";
 import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
+import { inLang as cityIn, KNOWN_CITIES } from "../safeOrder";
+import { useShownRatings } from "./ratings";
+import { showsRatings } from "./config";
 import { cardSizes, gridSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
@@ -3033,15 +3036,26 @@ const exampleReviews: Record<Lang, { name: string; text: string; stars: 1 | 2 | 
 };
 
 function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["settings"]; ctx: Ctx }) {
-  const items = (s.items ?? []).filter((r) => r.text.trim());
-  const shown = items.length ? items : ctx.data.isDemo ? exampleReviews[ctx.lang] : [];
+  /* his customers' real ratings (the ones they allowed on the store: first name and city only), or the reviews he typed */
+  const ratings = useShownRatings();
+  const real = showsRatings(s);
+  const items: { name: string; text: string; stars: 1 | 2 | 3 | 4 | 5; city?: string }[] = real
+    ? ratings.map((r) => ({ name: r.name, text: r.text, stars: r.stars, city: r.city ? cityIn(r.city, KNOWN_CITIES, ctx.lang) : "" }))
+    : (s.items ?? []).filter((r) => r.text.trim());
+  const shown: typeof items = items.length ? items : ctx.data.isDemo ? exampleReviews[ctx.lang] : [];
   const rail = useRef<HTMLDivElement>(null);
   if (!shown.length) {
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
         <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} />
-        <DesignEmpty ctx={ctx} quote hint={ctx.lang === "ar" ? "أضف آراء عملائك من إعدادات هذا القسم" : "Add your customers' reviews in this section's settings"} />
+        <DesignEmpty
+          ctx={ctx}
+          quote
+          hint={real
+            ? ctx.lang === "ar" ? "لا تقييمات لعرضها بعد. تظهر هنا حين يقيّم عملاؤك طلبًا وصلهم ويسمحون بعرض تقييمهم" : "No ratings to show yet. They show here once your customers rate a delivered order and allow it"
+            : ctx.lang === "ar" ? "أضف آراء عملائك من إعدادات هذا القسم" : "Add your customers' reviews in this section's settings"}
+        />
       </section>
     );
   }
@@ -3087,7 +3101,10 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
               <span className="grid h-9 w-9 place-items-center rounded-full text-sm font-extrabold" style={onTint(ctx, 14)}>
                 {initialOf(r.name) || "?"}
               </span>
-              <span className="text-sm font-bold"><Say>{r.name}</Say></span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold"><Say>{r.name}</Say></span>
+                {r.city && <span className="block text-xs opacity-65"><Say>{r.city}</Say></span>}
+              </span>
             </figcaption>
           </figure>
         ))}
@@ -4199,7 +4216,7 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
 
 /* ---------------- What a part holds ---------------- */
 /* Shared by each part and by emptyForCustomers, so "it shows nothing" is worked out one way only */
-type PartData = Pick<StoreData, "products" | "categories" | "isDemo">;
+type PartData = Pick<StoreData, "products" | "categories" | "isDemo" | "ratings">;
 /** Whether a picture tile leads to a category or a product the store no longer has (renamed, deleted or hidden): customers
     don't see such a tile, like the header's links to one */
 function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories">): boolean {
@@ -4265,6 +4282,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "banners":
       return !(sec.settings.items ?? []).some((b) => bannerShows(b, lang));
     case "reviews":
+      /* real ratings: empty when the store has none to show (his own preview does not know them here: not empty) */
+      if (showsRatings(sec.settings)) return !data.isDemo && data.ratings !== undefined && data.ratings.length === 0;
       return !data.isDemo && !(sec.settings.items ?? []).some((r) => r.text.trim());
     case "text":
       return !said(sec.settings.title) && !said(sec.settings.body) && !sec.settings.image?.trim();

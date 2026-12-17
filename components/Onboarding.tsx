@@ -27,7 +27,7 @@ import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
 import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, savedMobile, shownMobile, typedPhone } from "./phone";
-import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
+import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, mostBytes, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
 import { ACCOUNT_LIMITS, reservedSlugError, savedPhone } from "./safeAccount";
 import { pickPicture, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
@@ -1029,7 +1029,7 @@ function ProductStep({ store, onSave }: StepProps) {
   /* reads the chosen photo; what it gives back opens the cropper once the dither scan has shown it arriving */
   const takePhoto = async (file: File) => {
     /* the same limit as the product editor (one rule, components/safe.ts) */
-    if (file.size > imageRules.productPhoto.max) {
+    if (file.size > mostBytes(imageRules.productPhoto)) {
       setImageError(p.imageTooBig);
       return;
     }

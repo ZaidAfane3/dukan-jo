@@ -37,8 +37,6 @@ export function Hero() {
           </div>
           <div>
             <span className="hero__note">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="hero__emb" src="/landing/logos/jo-ministry.png" alt={h.emblem} width={213} height={271} />
               {h.note}
             </span>
           </div>

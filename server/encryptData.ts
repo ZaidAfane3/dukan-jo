@@ -24,6 +24,8 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "instagram_links", key: ["account_id"], cols: ["token"] },
   /* a shopper's account across Bastah stores (server/shoppers.ts): sealed when written; listed so none is ever left plain */
   { table: "shopper_accounts", key: ["id"], cols: ["phone", "name", "first_name", "last_name", "email", "birthday", "gender"] },
+  /* a customer's rating of his order (server/storeRatings.ts): his first name and his words, sealed when written */
+  { table: "store_ratings", key: ["id"], cols: ["name", "text"] },
 ];
 
 /** What this file seals, as text: db() runs the start-up setup again whenever it changes (server/db.ts SETUP_KEY) */

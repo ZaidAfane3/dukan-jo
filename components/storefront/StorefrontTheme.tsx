@@ -37,6 +37,7 @@ import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
 import { keepCartLink } from "./visitorCart";
 import { RichBody } from "../richText";
+import { pageIdOfParam, pageParam } from "../pageAddress";
 
 /* The store fills the whole browser (owner, 15 Dec): its page colour, header, footer and bands reach the edges, while its
    content keeps this comfortable column in the middle, the width the designer draws it at. The header and the footer
@@ -46,7 +47,8 @@ const STORE_COLUMN = 1180;
 const COLUMN_PAD = `max(0px, calc((100% - ${STORE_COLUMN}px) / 2))`;
 
 /* The public store gives each product, each page and each category of the store its own address: /<store>?p=<product
-   id>, ?page=<page id> or ?category=<category name>, and a search on the home page /<store>?q=<words>. A reload or a
+   id>, ?page=<page id> (or the page's readable address, pageAddress.ts: ?page=about, the number working too) or
+   ?category=<category name>, and a search on the home page /<store>?q=<words>. A reload or a
    shared link opens it again, and the browser's Back closes it. On the public store, and on the merchant's own preview
    of it (app/store, `addressed`); never in the designer, whose page menu chooses what it shows. A product opened from a
    category keeps the category (its Back goes back to it), but the address names the product only. */
@@ -57,19 +59,24 @@ export type FirstView = { product: number | null; page: number | null; cat: stri
 const CATEGORY_PARAM = "category";
 /** The address of a view of the public store, worked out the same on the server and in the browser (no window): its
     links' href */
-function storeAddress(slug: string, v: View): string {
-  const q = v.product !== null ? `?p=${v.product}` : v.page !== null ? `?page=${v.page}` : v.cat ? `?${CATEGORY_PARAM}=${encodeURIComponent(v.cat)}` : "";
+/* a page in the address: its readable address when it has one (`pages`: the store's pages), else its number */
+type Paged = readonly { id: number; address?: string }[];
+const pagePart = (id: number, pages: Paged) => encodeURIComponent(pageParam(pages.find((p) => p.id === id) ?? { id }));
+function storeAddress(slug: string, v: View, pages: Paged = []): string {
+  const q = v.product !== null ? `?p=${v.product}` : v.page !== null ? `?page=${pagePart(v.page, pages)}` : v.cat ? `?${CATEGORY_PARAM}=${encodeURIComponent(v.cat)}` : "";
   return `/${encodeURIComponent(slug)}${q}`;
 }
-function viewInAddress(): View & { q: string; cat: string } {
+/* `pages`: the store's pages, to find one by its readable address (an address naming none of them: NaN, "not found") */
+function viewInAddress(pages: Paged = []): View & { q: string; cat: string } {
   try {
     const q = new URLSearchParams(window.location.search);
-    return { product: productId(q.get("p")), page: productId(q.get("page")), cat: (q.get(CATEGORY_PARAM) ?? "").slice(0, 120).trim(), q: (q.get("q") ?? "").slice(0, SEARCH_MAX).trim() };
+    const pg = q.get("page");
+    return { product: productId(q.get("p")), page: pg ? productId(pg) ?? pageIdOfParam(pg, pages) ?? NaN : null, cat: (q.get(CATEGORY_PARAM) ?? "").slice(0, 120).trim(), q: (q.get("q") ?? "").slice(0, SEARCH_MAX).trim() };
   } catch {
     return { product: null, page: null, cat: "", q: "" };
   }
 }
-function addressOf(v: View): string {
+function addressOf(v: View, pages: Paged = []): string {
   const u = new URL(window.location.href);
   u.searchParams.delete("p");
   u.searchParams.delete("page");
@@ -79,7 +86,7 @@ function addressOf(v: View): string {
   u.searchParams.delete("account");
   u.hash = "";
   if (v.product !== null) u.searchParams.set("p", String(v.product));
-  else if (v.page !== null) u.searchParams.set("page", String(v.page));
+  else if (v.page !== null) u.searchParams.set("page", pageParam(pages.find((p) => p.id === v.page) ?? { id: v.page }));
   else if (v.cat) u.searchParams.set(CATEGORY_PARAM, v.cat);
   else if (v.q?.trim()) u.searchParams.set("q", v.q.trim());
   return u.pathname + u.search;
@@ -493,7 +500,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setLost(false);
     if (!routed) return;
     try {
-      const url = addressOf(v);
+      const url = addressOf(v, data.pages);
       if (url === window.location.pathname + window.location.search) return;
       window.history.replaceState({ ...window.history.state, sfY: window.scrollY }, "", window.location.href);
       window.history.pushState({ sfY: 0 }, "", url);
@@ -583,9 +590,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      preview's keeps the rest of its own address (?theme=…). */
   const addressFor = (v: View): string | undefined => {
     if (!routed) return undefined;
-    if (visitor) return storeAddress(visitor.setup.slug, v);
+    if (visitor) return storeAddress(visitor.setup.slug, v, data.pages);
     try {
-      return addressOf(v);
+      return addressOf(v, data.pages);
     } catch {
       return undefined;
     }
@@ -614,7 +621,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setQtyMap(kept.qty);
     /* what the kept basket lost since he was last here (sold out, gone, fewer left): the cart names it */
     setBasketLost(kept.lost);
-    const v = viewInAddress();
+    const v = viewInAddress(data.pages);
     const product = v.product !== null && data.products.some((p) => p.id === v.product) ? v.product : null;
     const page = product === null && v.page !== null && data.pages.some((p) => p.id === v.page) ? v.page : null;
     /* a category the store has, in the store's own spelling */
@@ -636,7 +643,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        address here made the second one show the home page instead) */
     if (!gone && (product !== v.product || page !== v.page || (cat ?? "") !== v.cat || q !== v.q)) {
       try {
-        window.history.replaceState(window.history.state, "", addressOf({ product, page, cat, q }));
+        window.history.replaceState(window.history.state, "", addressOf({ product, page, cat, q }, data.pages));
       } catch {
         /* the address stays as it is */
       }
@@ -707,8 +714,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   useEffect(() => {
     if (!routed) return;
     const onPop = (e: PopStateEvent) => {
-      const v = viewInAddress();
       const d = dataNow.current;
+      const v = viewInAddress(d.pages);
       const product = v.product !== null && d.products.some((p) => p.id === v.product) ? v.product : null;
       const page = product === null && v.page !== null && d.pages.some((p) => p.id === v.page) ? v.page : null;
       const cat = product === null && page === null ? matchCategory(v.cat, d.categories) : null;
@@ -807,7 +814,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const put = () => {
       try {
         /* only while the home page is open (a product opened meanwhile has its own address) */
-        const v = viewInAddress();
+        const v = viewInAddress(dataNow.current.pages);
         if (v.product !== null || v.page !== null || v.cat) return;
         const url = addressOf({ product: null, page: null, q });
         if (url === window.location.pathname + window.location.search) return;
@@ -2499,13 +2506,18 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   /* The about text: the footer's own words when it has some, otherwise the store's description (Store identity) */
   const aboutText = (f.about == null ? "" : bi(f.about)) || data.description;
 
-  const cert = f.certificate;
-  const certOther = cert.kind === "other" ? cert.label.trim() : "";
-  const hasCertificate = !!(cert.number.trim() || cert.logo || certOther);
-  /* The words of the badge show with a number or a name of his own; a logo alone is named for screen readers */
-  const certText = cert.number.trim() || certOther ? certOther || c.certificate[cert.kind] : "";
-  const certLink = resolveLink(cert.url);
-  const certUrl = certLink?.kind === "url" ? certLink : null;
+  /* His licenses: the first (certificate) and the others he added (moreCertificates, up to MAX_LICENSES in all), each its
+     own badge; one with nothing in it is not shown */
+  const certs = [f.certificate, ...(f.moreCertificates ?? [])].flatMap((cert) => {
+    const number = cert?.number?.trim() ?? "";
+    const other = cert?.kind === "other" ? cert.label?.trim() ?? "" : "";
+    if (!cert || !(number || cert.logo || other)) return [];
+    /* The words of the badge show with a number or a name of his own; a logo alone is named for screen readers */
+    const text = number || other ? other || c.certificate[cert.kind] || c.certificate.commercial : "";
+    const link = resolveLink(cert.url);
+    return [{ number, other, text, logo: cert.logo, url: link?.kind === "url" ? link : null }];
+  });
+  const hasCertificate = certs.length > 0;
 
   /* The links of each link column. A page is listed once in the whole footer: the first column (in his order) that shows it keeps
      it, and the others leave it out. A theme's link column can lead to his page (Founders' «Exchanges» goes to his return policy,
@@ -2613,18 +2625,18 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
         ))}
       </ul>
     );
-  const certBody = (
+  const certBody = (cert: (typeof certs)[number]) => (
     <>
       {cert.logo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={cert.logo} alt={certText ? "" : certOther || c.licenses} className={simple ? "h-8 w-auto max-w-[5rem] object-contain" : "h-9 w-auto max-w-[5.5rem] object-contain"} />
+        <img src={cert.logo} alt={cert.text ? "" : cert.other || c.licenses} className={simple ? "h-8 w-auto max-w-[5rem] object-contain" : "h-9 w-auto max-w-[5.5rem] object-contain"} />
       ) : (
         <span className="shrink-0 text-[var(--sf-primary)]">{icons.shield}</span>
       )}
-      {certText && (
+      {cert.text && (
         <span className="min-w-[7rem] flex-1">
-          {certText}
-          {cert.number.trim() && <> <span dir="ltr">{cert.number}</span></>}
+          {cert.text}
+          {cert.number && <> <span dir="ltr">{cert.number}</span></>}
         </span>
       )}
     </>
@@ -2633,10 +2645,10 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
      narrow column they go under the logo instead of being squeezed into a thin strip beside it */
   const certCls = simple ? "flex max-w-full flex-wrap items-center gap-2 font-semibold" : `inline-flex max-w-full flex-wrap items-center gap-3 rounded-2xl px-3.5 py-2.5 font-semibold ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
   const certSize = { fontSize: Math.round((sizeText * 6) / 7) };
-  const certBadge = certUrl ? (
-    <a href={certUrl.href} {...(certUrl.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}{certUrl.blank && newTab}</a>
+  const certBadge = (cert: (typeof certs)[number], i: number) => cert.url ? (
+    <a key={i} href={cert.url.href} {...(cert.url.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody(cert)}{cert.url.blank && newTab}</a>
   ) : (
-    <div onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}</div>
+    <div key={i} onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody(cert)}</div>
   );
 
   /* One column: its title and its content */
@@ -2688,7 +2700,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     return (
       <div key={col.id} data-spot={spot} onClick={edit("licenses")} className={cls}>
         {heading(word("licenses"))}
-        {certBadge}
+        {certs.length > 1 ? <div className="flex flex-col items-start gap-2">{certs.map(certBadge)}</div> : certs.map(certBadge)}
       </div>
     );
   };

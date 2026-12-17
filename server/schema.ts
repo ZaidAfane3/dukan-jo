@@ -242,6 +242,25 @@ export const DIWAN_SCHEMA = `
     END IF;
   END $$;
 
+  /* ---------- customers' ratings of their delivered orders (server/storeRatings.ts; owner, 17 Dec 2026) ----------
+     One per order, made by the shopper from his account on the store once the order was delivered, and changed by him
+     later. show_on_store: he allowed it on the store's page (its reviews block), with only name (the first word of his
+     order's name, sealed) and city (his order's city when it is one of Jordan's cities). text is sealed too. Goes with
+     its order, and with his shopper account when he deletes it (server/shoppers.ts deleteShopper). */
+  CREATE TABLE IF NOT EXISTS store_ratings (
+    id            BIGSERIAL PRIMARY KEY,
+    order_id      BIGINT NOT NULL UNIQUE REFERENCES store_orders (id) ON DELETE CASCADE,
+    account_id    BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    stars         SMALLINT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    text          TEXT NOT NULL DEFAULT '',
+    show_on_store BOOLEAN NOT NULL DEFAULT false,
+    name          TEXT,
+    city          TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS store_ratings_shown ON store_ratings (account_id, updated_at DESC) WHERE show_on_store;
+
   /* ---------- visitors of the stores at their addresses (server/storeVisits.ts) ----------
      store_visits: one row per page a visitor opened, kept only for yesterday and today (Jordan time). No IP address,
      browser name or page address: visitor is a keyed fingerprint that changes every day and differs per shop, source is
