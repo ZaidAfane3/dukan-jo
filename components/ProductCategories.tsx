@@ -86,8 +86,9 @@ export const categoriesButtonWords = (lang: Lang) => words[lang].open;
 /** The question before a save that loses links of his store design */
 export const categoriesAsk = (lang: Lang) => ({ msg: words[lang].ask, yes: words[lang].askYes });
 
-/* one category as the window edits it; `gone`: deleted on Save */
-type Row = { id: string; ar: string; en: string; main?: string; gone?: boolean };
+/* one category as the window edits it; `gone`: deleted on Save; `made`: added in this window, on purpose (kept: the
+   store lists it even with no product in it, categories.ts madeCategory) */
+type Row = { id: string; ar: string; en: string; main?: string; made?: true; gone?: boolean };
 
 /** The products after the categories were renamed or deleted (`r`: categoryRenames): a renamed category takes its new
     name on each product, a deleted one leaves them, the rest stays (the same list when nothing changed) */
@@ -223,7 +224,7 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
 }) {
   const w = words[lang];
   const [start] = useState(() => loadCategoryList(products));
-  const [rows, setRows] = useState<Row[]>(() => start.map((c) => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}) })));
+  const [rows, setRows] = useState<Row[]>(() => start.map((c) => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}), ...(c.made ? { made: true as const } : {}) })));
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const live = rows.filter((r) => !r.gone);
@@ -253,13 +254,13 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
     if (!v || live.length >= CATEGORY_LIST_MAX || live.some((r) => namesOf(r).includes(v.toLowerCase()))) return;
     /* its one name goes in the language its letters are in; with both languages the other box waits for its twin */
     const c = categoryOfName(v, newCategoryId());
-    setRows((all) => [...all, { id: c.id, ar: c.ar, en: c.en }]);
+    setRows((all) => [...all, { id: c.id, ar: c.ar, en: c.en, made: true }]);
     setTyped("");
   };
   const save = () => {
     setTried(true);
     if (live.some((r) => problem(r))) return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}) })), start);
+    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start);
   };
   const footer = (
     <>
