@@ -24,7 +24,7 @@ import { onShowSlide } from "./slideSignal";
 import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
-import { cardSizes, pictureProps, PIC_SIZES } from "../picture";
+import { cardSizes, gridSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 
@@ -2558,7 +2558,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
+                  <img {...imgLoad} {...pictureProps(x.image, gridSizes(cols))} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
                 </div>
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
                 {/* its own short text and button under the name (empty: none; a button needs a link) */}
@@ -2602,7 +2602,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
           const pic = (
             <div className={frame}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
+              <img {...imgLoad} {...pictureProps(x.image, gridSizes(cols, big ? 2 : 1))} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
               {(label || line || btn) && look !== "under" &&
                 (editorial ? (
                   <span
@@ -3149,7 +3149,7 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
           <Pick ctx={ctx} id={id} field="image" block>
             <div className={`relative aspect-[4/3] overflow-hidden rounded-[var(--sf-r)] ${!ctx.compact && s.imageSide === "end" ? "order-last" : ""}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img {...pictureProps(pic, PIC_SIZES.card)} alt="" loading="lazy" className="h-full w-full object-cover" style={picFill(s.imagePos)} />
+              <img {...pictureProps(pic, PIC_SIZES.half)} alt="" loading="lazy" className="h-full w-full object-cover" style={picFill(s.imagePos)} />
             </div>
           </Pick>
         )}

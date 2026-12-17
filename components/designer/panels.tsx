@@ -6001,7 +6001,9 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
     const all = Array.from(files);
     /* only the pictures that fit are read: 10 tiles in all */
     const fits = all.slice(0, Math.max(0, 10 - items.length));
-    const read = await Promise.all(fits.map((f) => readPicture(f, lang, { max: 900 })));
+    /* kept at 1600 on the long side, like the other photo blocks: a big tile is two columns wide (about 740 px on a
+       computer), and 900 came out soft on sharp screens */
+    const read = await Promise.all(fits.map((f) => readPicture(f, lang, { max: 1600 })));
     const ok = read.map((r) => r.url).filter((u): u is string => !!u);
     const now = latest.current;
     const cur = now.settings.items ?? [];
@@ -6045,7 +6047,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
                   shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
-                  out={900}
+                  out={1600}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
                   onCancel={() => {
