@@ -521,6 +521,13 @@ const freshView = (step: Step): CheckoutView => ({ step, lost: [], changed: fals
    of that order, and the same order sent again after the reload gets the order already placed, not a second one.
    The basket's checkout and «اشترِ الآن» / "Buy it now" each keep their own (`which`): one never answers for the other. */
 type Checkout = "basket" | "quick";
+/* Whether the basket keeps its own discount code after an order from `checkout` (`orderCode`: the code that order used):
+   only a «اشترِ الآن» / "Buy it now" order that did not use that same code, as a code an order used may be used up now.
+   The one rule for the live store and the merchant's preview. */
+function basketKeepsCode(checkout: Checkout, orderCode: string | null | undefined, basketCode: string): boolean {
+  const mine = basketCode.trim().toUpperCase();
+  return checkout === "quick" && !(orderCode && mine && orderCode.trim().toUpperCase() === mine);
+}
 const attemptStore = (slug: string, which: Checkout) => `dukkan-checkout${which === "quick" ? "-quick" : ""}:${slug.trim().toLowerCase()}`;
 const ATTEMPT_KEY = /^[A-Za-z0-9-]{16,64}$/;
 function keptAttempt(slug: string, which: Checkout): { key: string; fp: string; prev: string[] } | null {
@@ -1031,6 +1038,17 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* The public store: the order goes to Bastah's server, which prices it again from the store's saved products. It
      answers with the order, or with the cart priced again (stock or a price changed), a refused coupon or the fields
      to fix. `shown`: the total the customer sees, so a price changed since the page opened is never charged unseen. */
+  /* after an order from `done` that used `orderCode`: "Buy it now" leaves the basket's own state alone (its price notes,
+     the discounts it can't have and its code) unless basketKeepsCode says the code goes; the live store and the
+     preview both end an order here */
+  function settleBasketCode(done: Checkout, orderCode: string | null | undefined) {
+    if (basketKeepsCode(done, orderCode, coupon)) return;
+    setCoupon("");
+    setRemoteCoupon(null);
+    setNotFor([]);
+    setCouponErr(null);
+    setPriceFix({});
+  }
   /* the order is in: its thank-you, and the next checkout is a new one */
   /* `whole`: the basket is the order just sent, so all of it goes; a reloaded page's order found later (lookedUp) takes
      out only what that order holds, so products added while it was being looked for stay. `done`: the checkout the order
@@ -1078,16 +1096,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     /* the order ended this basket's cart on the server: the next basket is a new one ("Buy it now" leaves the basket's) */
     if (done === "basket") serverCart.restart();
     setTermsFix(null);
-    /* "Buy it now" leaves the basket's own state alone: its price notes, the discounts it can't have and its code (unless
-       this order used that same code, which may be used up now) */
-    const basketKept = done === "quick" && !(got.coupon && coupon.trim() && got.coupon.toUpperCase() === coupon.trim().toUpperCase());
-    if (!basketKept) {
-      setCoupon("");
-      setRemoteCoupon(null);
-      setNotFor([]);
-      setCouponErr(null);
-      setPriceFix({});
-    }
+    settleBasketCode(done, got.coupon);
     /* (a "Buy it now" no longer open has nothing left to empty: it never comes back) */
     if (whole && live) onCleared();
     /* (only the basket's own order, while the basket is what this panel holds) */
@@ -1442,11 +1451,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       ships,
     } });
     setDoneId(id);
-    /* (a "Buy it now" order used no code: the basket keeps its own) */
-    if (!quick) {
-      setCoupon("");
-      setCouponErr(null);
-    }
+    settleBasketCode(which, used.coupon?.code);
     onCleared();
   };
   useEffect(() => {

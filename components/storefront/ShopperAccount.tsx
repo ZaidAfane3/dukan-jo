@@ -131,6 +131,7 @@ const W = {
     rateFailed: "تعذّر إرسال التقييم. حاول مرة أخرى.",
     rateNotNow: "هذا الطلب لم يعد «تم التوصيل»، فلا يظهر تقييمك في صفحة المتجر. يمكنك إخفاؤه أو حذفه في أي وقت.",
     rateKept: "هذا الطلب لم يعد «تم التوصيل»، فبقيت نجومك وكلماتك كما كانت.",
+    rateClosed: "هذا الطلب لم يعد «تم التوصيل»، فلا يمكن تقييمه الآن.",
     rateDelete: "احذف تقييمي",
     rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
     /* the code for his next order this delivered order gave him (server/nextOrderCodes.ts) */
@@ -238,6 +239,8 @@ const W = {
     rateNotNow: "This order is no longer marked delivered, so your rating doesn't show on the store's page. You can hide it or delete it at any time.",
     /* he changed his stars or words while the page still showed the order as delivered: the store kept the old ones */
     rateKept: "This order is no longer marked delivered, so your stars and words stay as they were.",
+    /* he was rating an order that stopped being delivered before any rating of his was kept: where the form was */
+    rateClosed: "This order is no longer marked delivered, so it can't be rated now.",
     rateDelete: "Delete my rating",
     rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
     nextCode: "A discount code for your next order at this store:",
@@ -854,6 +857,13 @@ function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
 
 function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: Rated }) {
   const w = W[lang];
+  /* the rating form was here and the server said the order is no longer delivered, with no rating of his kept (never
+     rated, or just deleted): the form goes and a note says why in its place, never nothing */
+  const [rateClosed, setRateClosed] = useState(false);
+  const rated: Rated = (rating, status) => {
+    onRated(rating, status);
+    if (!rating && status && status !== "delivered") setRateClosed(true);
+  };
   const row = (k: string, v: ReactNode, strong = false) => (
     <div className={`flex items-center justify-between gap-4 ${strong ? "pt-2 text-base font-extrabold" : ""}`}>
       <span className={strong ? "" : "opacity-70"}>{k}</span>
@@ -913,7 +923,16 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
         </div>
       )}
       {/* rated once it was delivered: his rating stays his to hide or delete whatever the order's status now */}
-      {(o.status === "delivered" || o.rating) && <RateOrder o={o} lang={lang} onRated={onRated} />}
+      {o.status === "delivered" || o.rating ? (
+        <RateOrder o={o} lang={lang} onRated={rated} />
+      ) : (
+        rateClosed && (
+          <div className="mt-5 border-t border-black/[0.06] pt-4">
+            <h3 className="font-bold">{w.rate}</h3>
+            <p role="status" className="mt-0.5 text-xs opacity-65">{w.rateClosed}</p>
+          </div>
+        )
+      )}
     </div>
   );
 }

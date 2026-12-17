@@ -39,7 +39,9 @@ import { readSetting } from "./settings";
    Next-order codes (server/nextOrderCodes.ts; owner, 17 Dec 2026): an order placed while a next-order coupon ran gets
    its code once it is delivered. The «وصلنا طلبك» email of such an order says a code comes on delivery; the "delivered"
    email gives the code. When the "delivered" step is off (Diwan or the merchant), the code still goes, in a short email
-   of its own (emailWords.ts nextCodeEmail) under the same once-per-order claim and daily number. */
+   of its own (emailWords.ts nextCodeEmail) under the same once-per-order claim and daily number. A card or CliQ order
+   delivered before its payment was confirmed gets its code once it is paid (nextOrderCodes.ts liveOrderSql): that short
+   email then goes on its own (nextCodeSoon), claimed once per order apart from the "delivered" step. */
 
 type Saved = { on: boolean; text: NoticeText | null };
 export type NoticeView = { step: NoticeStep; on: boolean; text: NoticeText };
@@ -140,12 +142,20 @@ export function orderReceivedSoon(accountId: string | number, orderId: string | 
   void sendOrderNotice(String(accountId), String(orderId), "received").catch((e) => console.error("[order notices] received could not be sent:", (e as Error)?.message ?? e));
 }
 
-async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep): Promise<void> {
+/** Sends the customer the next-order code an order got after its "delivered" email went (a card or CliQ order whose
+    payment was confirmed after delivery: server/storeOrders.ts confirmStoreOrderPayment), in the short email of its own,
+    once per order. Never throws and never waits: call it once the payment is committed. */
+export function nextCodeSoon(accountId: string | number, orderId: string | number): void {
+  void sendOrderNotice(String(accountId), String(orderId), "delivered", true).catch((e) => console.error("[order notices] next-order code could not be sent:", (e as Error)?.message ?? e));
+}
+
+/* `codeOnly`: only the next-order code (nextCodeSoon), never the step's own email, claimed as "next-code" */
+async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep, codeOnly = false): Promise<void> {
   if (!emailOn() && !isDev()) return;
   const { steps, perDay } = await allowedSteps();
   const saved = (await savedOf(accountId)).get(step);
   /* the step's own email is on; "delivered" goes on to send the next-order code alone when it is off */
-  const stepOn = steps.includes(step) && (saved ? saved.on : NOTICE_ON_DEFAULT[step]);
+  const stepOn = !codeOnly && steps.includes(step) && (saved ? saved.on : NOTICE_ON_DEFAULT[step]);
   if (!stepOn && step !== "delivered") return;
   const pool = await db();
   const shop = await shopOf(pool, accountId);
@@ -164,9 +174,10 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
      store's page, so a flood of those can't use up the one the later steps and the invoice share. */
   const back = reserveTry(step === "received" ? `order-received-shop:${accountId}` : `order-notice-shop:${accountId}`, perDay, 24 * 60);
   if (!back) return void console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`);
-  const claimed = await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, step]);
+  const claim = codeOnly ? "next-code" : step;
+  const claimed = await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, claim]);
   if (!claimed.rows.length) return back();
-  const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, step]).catch(() => {});
+  const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, claim]).catch(() => {});
 
   const lang = o.lang === "en" ? "en" : "ar";
   /* the "delivered" step off: only the code, in words of its own */

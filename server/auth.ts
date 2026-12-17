@@ -406,6 +406,15 @@ export function tooMany(req: NextRequest, what: string, max: number, minutes: nu
   return tooManyFor(`${what}@visitor:${visitorIp(req)}`, max, minutes);
 }
 
+/** A limit per visitor at one store (`slug`, its link name): this try counts, and true when it is over `max` tries in
+    `minutes` at that store. For a store's public forms whose limit is counted per store (owner, 17 Dec 2026: "count per
+    stores"): mobile carriers (Zain, Orange, Umniah) put many customers behind one address, so tries at other stores never
+    slow anyone down here. */
+export function tooManyAtStore(req: NextRequest, what: string, slug: unknown, max: number, minutes: number): boolean {
+  const shop = String(slug ?? "").toLowerCase().slice(0, 64);
+  return tooManyFor(`${what}@store-visitor:${shop}|${visitorIp(req)}`, max, minutes);
+}
+
 /** The same limit for anything else than a visitor, such as one account from any address, or one store for all its
     visitors together: this try counts, and true when it is over `max` tries for this key in `minutes` */
 export function tooManyFor(key: string, max: number, minutes: number): boolean {
