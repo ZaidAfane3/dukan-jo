@@ -380,8 +380,8 @@ export function withThemeLook(
     texture: look.texture,
     sections: look.sections,
     cards: look.cards,
-    /* the menu's style and colours; the links are the caller's (his) */
-    nav: { ...look.nav, links: his.navLinks },
+    /* the menu's style and colours; the links are the caller's (his), and how his search works stays his */
+    nav: navWithLook(cur.nav, look.nav, his.navLinks),
     /* the header's switches and its own colours; the language button is his (it needs his words in both languages) */
     header: headerWithLook(cur.header, look.header),
     /* how the store name is drawn; his logo, its size, the tab icon, the name's size and the line under it stay his */
@@ -397,6 +397,22 @@ export function withThemeLook(
     footer: his.footer,
   };
   return { ...cur, ...parts };
+}
+
+/* Inside the "look" parts, the switches that are how HIS store behaves, not how it looks, stay his whatever look is put on
+   (a new switch of this kind goes on this list and is kept in its part's helper):
+   - nav.suggest: search suggestions while typing (decision #25) (navWithLook)
+   - header.showLanguage: the language button, which needs his words in both languages (headerWithLook)
+   - cart: the terms tick box, its words and page, the parts he switched off, what follows "Add to cart" (withCartLook)
+   - productPage: "Buy it now" and its words, the parts he switched off, "Only N left" (withThemeLook)
+   - categoryPage: shoppers' filters and sorting (withCategoryLook)
+   - identity: his logo, its size, the tab icon, the name's size and tagline, "Show the store logo" he set (identityWithLook)
+   - drawer: his group headings, left-out items, switches he used (drawerWithLook) */
+function navWithLook(cur: StorefrontConfig["nav"], look: StorefrontConfig["nav"], links: NavLink[]): StorefrontConfig["nav"] {
+  /* (an older saved look may have none: as before, only his links) */
+  const { suggest: _theirs, ...style } = look ?? ({} as Partial<StorefrontConfig["nav"]>);
+  void _theirs;
+  return { ...style, links, ...(typeof cur.suggest === "boolean" ? { suggest: cur.suggest } : {}) };
 }
 
 /* The header with a look's switches (only real ones, true or false) and its own background and text colours (a look with
