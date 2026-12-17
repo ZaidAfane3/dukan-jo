@@ -712,8 +712,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (contained && showStep) setStep(showStep);
   }, [contained, showStep]);
-  /* "Buy it now" opens straight on the details; the basket opens on the basket again (a thank-you waits to be seen) */
+  /* "Buy it now" opens straight on the details; the basket opens on the basket again (a thank-you waits to be seen).
+     The stock notes of one checkout ("only 1 left", what went) are never shown on the other: they go as it switches */
+  const quickNow = useRef(quick);
+  quickNow.current = quick;
   useEffect(() => {
+    setLost([]);
+    setChanged(false);
     if (contained && showStep) return;
     setStep((x) => (x === "done" ? x : quick ? "details" : "cart"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1012,11 +1017,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setTermsFix(null);
     setStep("done");
     setChanged(false);
-    /* "Buy it now" leaves the basket's own state alone: its price notes, missing items and its code (unless this order
-       used that same code, which may be used up now) */
+    /* (the stock notes go either way: "Buy it now"'s were about its own product, never the basket's) */
+    setLost([]);
+    /* "Buy it now" leaves the basket's own state alone: its price notes, the discounts it can't have and its code (unless
+       this order used that same code, which may be used up now) */
     const basketKept = done === "quick" && !(got.coupon && coupon.trim() && got.coupon.toUpperCase() === coupon.trim().toUpperCase());
     if (!basketKept) {
-      setLost([]);
       setCoupon("");
       setRemoteCoupon(null);
       setNotFor([]);
@@ -1107,7 +1113,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (j.result === "changed" && Array.isArray(j.items)) {
       /* the cart as the store can sell it now: quantities cut to the stock, sold out products out, today's prices */
       const fresh = new Map(j.items.map((it) => [lineId(it), it.qty]));
-      setLost(lostOf(fresh));
+      /* (a "Buy it now" closed while it was being sent: its notes would show on the basket, so they are left out) */
+      const shownHere = mine === (quickNow.current ? "quick" : "basket");
+      if (shownHere) setLost(lostOf(fresh));
       lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
       /* and the store's products read again: sold out ones show as sold out on the page too */
       void refreshStore?.();
@@ -1160,7 +1168,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         return why ? [{ name: appliedLabel(a), why }] : [];
       });
       const was = goods && shipping ? { why: "both" as const } : shipping ? { why: "delivery" as const, fee: feeNow ?? 0, ask: askNow } : goods ? { why: "items" as const } : { why: "total" as const };
-      setChanged(gone.length ? { ...was, gone } : was);
+      if (shownHere) setChanged(gone.length ? { ...was, gone } : was);
       setStep("cart");
       return;
     }
