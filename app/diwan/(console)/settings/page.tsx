@@ -527,7 +527,8 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
 
 /* The limit on guessing stores' discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only wrong
    codes count and a right code is never refused for others' guesses. 10 wrong codes and 2 hours are the owner's numbers;
-   the store ceiling is a sample. */
+   the store ceiling is a sample. Wrong codes are counted per visitor at each store, never across all stores (owner, 17 Dec
+   2026). */
 function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
   const t = useT();
   const s = useSaver("coupon_guesses", e);
@@ -540,8 +541,9 @@ function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
   useEffect(() => setTyped(asText(v)), [v]);
   const range: Record<K, number> = { visitor: LIMITS.couponWrongMax, visitorStore: LIMITS.couponWrongMax, blockHours: LIMITS.couponBlockHoursMax, store: LIMITS.couponStoreMax };
   const num = (k: K) => wholeIn(typed[k], 1, range[k]);
+  /* no box for `visitor` (wrong codes at all stores together): counted per store only since 17 Dec 2026 (owner: "count
+     per stores"; mobile carriers put many customers behind one address); its saved number is sent back unchanged */
   const rows: { k: K; label: string }[] = [
-    { k: "visitor", label: t("Wrong codes one visitor can try, at all stores together", "عدد الأكواد الخاطئة التي يجرّبها الزائر الواحد، في كل المتاجر معًا") },
     { k: "visitorStore", label: t("Wrong codes one visitor can try at one store", "عدد الأكواد الخاطئة التي يجرّبها الزائر الواحد في متجر واحد") },
     { k: "blockHours", label: t("Hours he can't try a code after that", "عدد الساعات التي لا يستطيع فيها تجربة كود بعد ذلك") },
     { k: "store", label: t("Wrong codes at one store from all visitors in 15 minutes", "عدد الأكواد الخاطئة في متجر واحد من كل الزوار خلال 15 دقيقة") },
@@ -550,14 +552,14 @@ function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
     <Section
       title={t("Wrong discount codes", "أكواد الخصم الخاطئة")}
       sub={t(
-        "Stops people guessing a store's discount codes. Only wrong codes count, and a right code always works. A visitor who types too many wrong codes can't try any code for a while. Past the store's own number, each visitor's next wrong code there blocks him at that store at once.",
-        "يمنع تخمين أكواد خصم المتاجر. تُحسب الأكواد الخاطئة فقط، والكود الصحيح يعمل دائمًا. الزائر الذي يكتب أكوادًا خاطئة كثيرة لا يستطيع تجربة أي كود لفترة. وبعد تجاوز رقم المتجر نفسه، يُوقَف كل زائر عن هذا المتجر فور أول كود خاطئ يكتبه فيه.",
+        "Stops people guessing a store's discount codes. Only wrong codes count, and a right code always works. Wrong codes are counted for each store on its own: a visitor who types too many wrong codes at a store can't try any code there for a while, and other stores are not affected. Past the store's own number, each visitor's next wrong code there blocks him at that store at once.",
+        "يمنع تخمين أكواد خصم المتاجر. تُحسب الأكواد الخاطئة فقط، والكود الصحيح يعمل دائمًا. تُحسب الأكواد الخاطئة لكل متجر وحده: الزائر الذي يكتب أكوادًا خاطئة كثيرة في متجر لا يستطيع تجربة أي كود فيه لفترة، ولا تتأثر المتاجر الأخرى. وبعد تجاوز رقم المتجر نفسه، يُوقَف كل زائر عن هذا المتجر فور أول كود خاطئ يكتبه فيه.",
       )}
       info={s.info}
       state={s.state}
       button={s.button}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ visitor: num("visitor") ?? NaN, visitorStore: num("visitorStore") ?? NaN, blockHours: num("blockHours") ?? NaN, store: num("store") ?? NaN })}
+      onSave={() => void s.save({ visitor: v.visitor, visitorStore: num("visitorStore") ?? NaN, blockHours: num("blockHours") ?? NaN, store: num("store") ?? NaN })}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         {rows.map((r) => {

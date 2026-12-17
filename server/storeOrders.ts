@@ -601,7 +601,7 @@ function publicRefusal(why: CouponRefusal): CouponRefusal {
   return why === "min" || why === "items" || why === "customer" || why === "origin" ? why : "unknown";
 }
 
-/* (wrong coupon codes are limited per visitor, with a store-wide ceiling that never refuses a right code:
+/* (wrong coupon codes are limited per visitor at each store, with a store-wide ceiling that never refuses a right code:
    server/couponGuesses.ts) */
 
 /** A coupon code a customer types on the store's page, checked against the shop's coupons (switched on, inside its
