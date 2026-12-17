@@ -1779,7 +1779,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
             <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg opacity-60 transition hover:bg-black/[0.06] hover:opacity-100">×</button>
           </div>
-          <button type="button" onClick={() => { setAddedBox(null); setQuick(null); setCartOpen(true); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-primarytext)] transition hover:opacity-90">
+          <button type="button" onClick={() => { setAddedBox(null); setQuick(null); setCartOpen(true); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90">
             {lang === "ar" ? "عرض السلة" : "View cart"}
           </button>
         </div>
