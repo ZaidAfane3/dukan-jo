@@ -333,10 +333,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const welcomeOn = config.sections.some((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const welcomeKey = `bastah-welcome:${visitor?.setup.slug ?? "own"}`;
+  /* only over the home page, and never over what he is doing (the cart, "Buy it now", the menu): it waits until the
+     home page is open and nothing else is (set further down, once what is open is known) */
+  const welcomeFree = useRef(false);
   useEffect(() => {
     if (design || !interactive || !welcomeOn) return;
     try { if (localStorage.getItem(welcomeKey)) return; } catch { return; }
-    const t = setTimeout(() => {
+    let t = setTimeout(function look() {
+      if (!welcomeFree.current) return void (t = setTimeout(look, 1000));
       setWelcomeOpen(true);
       try { localStorage.setItem(welcomeKey, "1"); } catch { /* private browsing: it may show again */ }
     }, 4000);
@@ -750,6 +754,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const found = useMemo(() => (!searchQ || (design && showView === "searchNone") ? [] : design && showView === "search" && !data.products.length ? sampleProducts(lang).slice(0, 4) : searchProducts(index, searchQ)), [index, searchQ, design, showView, data.products.length, lang]);
   /* the store's "page not found": an address that leads nowhere on the public store, or the designer's page menu */
   const notFoundShown = design ? showView === "notFound" : lost && !searchQ;
+  welcomeFree.current = productId === null && pageId === null && !ownCat && !acct && !notFoundShown && !searchQ && !cartOpen && !quick && !menu;
   /* what is open now, for the timers below */
   const viewNow = useRef({ product: productId, page: pageId, cat: design ? null : ownCat });
   viewNow.current = { product: productId, page: pageId, cat: design ? null : ownCat };
