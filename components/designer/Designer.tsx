@@ -314,10 +314,15 @@ function storedDraft(d: Draft) {
    changes, and none as deleted (a page added since it was kept stays). */
 function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[] | undefined {
   const saved = loadSavedPages();
-  const c = left.pageChanges as { put?: unknown; gone?: unknown } | undefined;
+  const c = left.pageChanges as { put?: unknown; gone?: unknown; was?: unknown } | undefined;
   const changes: PageChanges | null =
     c && typeof c === "object"
-      ? { put: (sanitizePages(c.put) ?? []) as InfoPage[], gone: Array.isArray(c.gone) ? c.gone.filter((n): n is number => typeof n === "number" && Number.isFinite(n)) : [] }
+      ? {
+          put: (sanitizePages(c.put) ?? []) as InfoPage[],
+          gone: Array.isArray(c.gone) ? c.gone.filter((n): n is number => typeof n === "number" && Number.isFinite(n)) : [],
+          /* an older draft has none: his changed pages go on whole, as they did */
+          ...(Array.isArray(c.was) ? { was: (sanitizePages(c.was) ?? []) as InfoPage[] } : {}),
+        }
       : Array.isArray(left.pages)
         ? pageChanges((sanitizePages(left.pages) ?? []) as InfoPage[], saved, false)
         : null;
@@ -329,10 +334,21 @@ function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[]
 }
 
 /* "Leave without saving": the draft goes back to the one he last saved. A store not live yet keeps the Store identity its
-   draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none */
+   draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none. His
+   pages stay as that draft keeps them (his changes, with the pages he deleted): `d` is a copy read back from text, whose
+   pages no longer know the saved pages they were made from, so a deleted page would come back. */
 function keepSavedDraft(d: Draft | null) {
-  const left = d && !storeIsLive() && loadSetup() ? loadDraft() : null;
-  return keepDraft(d && left?.identity ? { ...d, identity: left.identity } : d);
+  const stored = d ? (loadDraft() as (ReturnType<typeof loadDraft> & { pageChanges?: unknown; pages?: unknown }) | null) : null;
+  const left = d && !storeIsLive() && loadSetup() ? stored : null;
+  const next = d && left?.identity ? { ...d, identity: left.identity } : d;
+  if (!next?.pages || !stored || (stored.pageChanges === undefined && stored.pages === undefined)) return keepDraft(next);
+  const { pages: _pages, ...rest } = next;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, ...(stored.pageChanges !== undefined ? { pageChanges: stored.pageChanges } : { pages: stored.pages }) }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function Designer() {
@@ -1381,6 +1397,14 @@ export function Designer() {
     }
     return true;
   };
+  /* Saved: the pages are the saved ones now, so every page list in the Undo and Redo steps counts from them. A step taken
+     back then saves what the canvas shows: a page deleted before the Save comes back (with the links Undo brings back),
+     and a page edit taken back is taken back. Only once the Save went through: a Save that stopped half way leaves his
+     pages counted from where they were. */
+  const pagesSavedNow = () => {
+    const now = loadSavedPages();
+    for (const d of [...hist.current.past, ...hist.current.future]) if (d.pages) pagesFrom.set(d.pages, now);
+  };
   const saveAsDraft = (): boolean => {
     const held = unbought();
     if (held) {
@@ -1397,6 +1421,7 @@ export function Designer() {
       return false;
     }
     draftBase.current = true;
+    if (draft.pages) pagesSavedNow();
     /* a theme being tried is the one his draft is made with now, as "Use this theme" in My themes makes it */
     if (trying && markThemeInUse(trying.id)) {
       setActiveTheme(trying.name[lang]);
@@ -1460,6 +1485,7 @@ export function Designer() {
           setTemplateErr(true);
         });
       }
+      if (draft.pages) pagesSavedNow();
       if (kept !== draft) setDraft(kept);
       setSaved(JSON.stringify(kept));
       setFlash("saved");
@@ -1507,6 +1533,7 @@ export function Designer() {
     /* the draft (his Save as draft too) is on the store now */
     keepDraft(null);
     draftBase.current = false;
+    if (draft.pages) pagesSavedNow();
     setElsewhere(false);
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));
