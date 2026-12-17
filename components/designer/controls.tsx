@@ -188,6 +188,8 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
               const why = refused ? "refused" : "bad";
               afterPress(() => { setTyped(latest.current); setUndone(latest.current === before ? why : ""); });
             }}
+            /* Enter takes the code as leaving the box does ("#f00" becomes #ff0000; a code that is not a color goes back, said) */
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
             spellCheck={false}
             aria-label={label}
             className="w-full bg-transparent font-mono uppercase outline-none"
