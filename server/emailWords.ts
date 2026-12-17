@@ -65,6 +65,10 @@ const jodOff = (n: string | number, lang: EmailLang) => `\u2066-${moneyText(Numb
 /** An order's number as the emails write it, "#1042", kept left to right (Unicode isolate marks): in an Arabic line the
     "#" would otherwise land after the digits ("1042#"). Used in the merchant's notice texts too (server/orderNotices.ts). */
 export const orderNo = (n: number | string) => `\u2066#${n}\u2069`;
+/** A phone number or an email address as the emails write it, kept left to right (Unicode isolate marks), in a sentence
+    or a details box: in Arabic a phone's "+" and digit groups would otherwise come out reversed ("4567 123 79 962+").
+    Every phone an email shows goes through this. (Copied back into a phone field, the marks are dropped: components/phone.ts) */
+export const ltr = (s: string) => (s ? `\u2066${s}\u2069` : "");
 /* free text from elsewhere (a reason, a note, a ticket's subject) on one short line */
 const line = (s: unknown, max = 200) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
@@ -470,13 +474,13 @@ export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
     ? {
         subject: "شُغّل التحقق بخطوتين في حسابك على بسطة",
         heading: "شُغّل التحقق بخطوتين",
-        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى \u2066${phone}\u2069.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.`,
+        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى ${ltr(phone)}.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.`,
         button,
       }
     : {
         subject: "2-step sign-in was turned on for your Bastah account",
         heading: "2-step sign-in is on",
-        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${phone}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Bastah support.`,
+        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${ltr(phone)}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Bastah support.`,
         button,
       };
 };
@@ -1028,8 +1032,8 @@ export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: 
   const button = { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   const details = [
     { label: ar ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
-    ...(p.email ? [{ label: ar ? "البريد" : "Email", value: p.email }] : []),
-    ...(p.phone ? [{ label: ar ? "الهاتف" : "Phone", value: p.phone }] : []),
+    ...(p.email ? [{ label: ar ? "البريد" : "Email", value: ltr(p.email) }] : []),
+    ...(p.phone ? [{ label: ar ? "الهاتف" : "Phone", value: ltr(p.phone) }] : []),
     { label: ar ? "الرسالة" : "Message", value: message, long: true },
   ];
   return ar
