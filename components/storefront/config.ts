@@ -412,7 +412,7 @@ function navWithLook(cur: StorefrontConfig["nav"], look: StorefrontConfig["nav"]
   /* (an older saved look may have none: as before, only his links) */
   const { suggest: _theirs, ...style } = look ?? ({} as Partial<StorefrontConfig["nav"]>);
   void _theirs;
-  return { ...style, links, ...(typeof cur.suggest === "boolean" ? { suggest: cur.suggest } : {}) };
+  return { ...style, links: withNavKeys(links), ...(typeof cur.suggest === "boolean" ? { suggest: cur.suggest } : {}) };
 }
 
 /* The header with a look's switches (only real ones, true or false), its own background and text colours (a look with
@@ -474,7 +474,24 @@ export type NavMenuCard = { id: string; image: string; label: Bi; link: string }
 /* look: "list" is a small list under the link (Heal's OUR BRAND: menu test #7) instead of the full-width panel (default) */
 export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts?: boolean; links?: NavMenuLink[]; hide?: string[]; cards?: NavMenuCard[]; look?: "panel" | "list" };
 /** One link of the header: its words, where it leads, its own color, and its dropdown when it is one */
-export type NavLink = Bi & { to?: string; color?: string; menu?: NavMenu };
+/* `key`: the link's own name, kept while it moves (the designer's "Needs English" tags follow it: designer/translations.ts);
+   given (withNavKeys) on loading to a link of an older design (safeDesign.ts), and to a theme's links when they are put on */
+export type NavLink = Bi & { key?: string; to?: string; color?: string; menu?: NavMenu };
+/** The header's links, each with its own key: a link with none (an older design, a theme's link) is given one by its place,
+    and two links never share one. The same links (the same object) when all have theirs. */
+export function withNavKeys<T extends { key?: unknown }>(links: T[]): (T & { key: string })[] {
+  const used = new Set<string>();
+  let changed = false;
+  const out = links.map((l, i) => {
+    let key = typeof l.key === "string" && l.key ? l.key : `n${i}`;
+    while (used.has(key)) key = `${key}x`;
+    used.add(key);
+    if (key === l.key) return l as T & { key: string };
+    changed = true;
+    return { ...l, key };
+  });
+  return changed ? out : (links as (T & { key: string })[]);
+}
 /** The most links one dropdown holds */
 export const NAV_MENU_LINKS_MAX = 12;
 /** The most links under one heading of a dropdown */
