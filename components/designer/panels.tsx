@@ -2005,9 +2005,20 @@ function BlockSketch({ type }: { type: SectionType }) {
   return <svg viewBox="0 0 80 48" className="h-full w-full rtl:-scale-x-100" aria-hidden>{shapes[type]}</svg>;
 }
 
+/* The add-element list's groups, in this order (owner, 17 Dec 2026, decision #65). A kind of block not named here goes with Text. */
+const pickerGroups: { en: string; ar: string; types: SectionType[] }[] = [
+  { en: "Products", ar: "منتجات", types: ["featured", "products", "collection", "discounts"] },
+  { en: "Pictures", ar: "صور", types: ["hero", "slides", "tiles", "video"] },
+  { en: "Text", ar: "نصوص", types: ["text", "faq", "reviews", "perks", "ribbon"] },
+  { en: "Marketing", ar: "تسويق", types: ["banners", "chips", "newsletter", "contact"] },
+];
+const pickerPeek = { en: "Point at a block to see it bigger here.", ar: "مرّر المؤشر على عنصر لتراه هنا بحجم أكبر." };
+
 function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; onPick: (t: SectionType) => void }) {
   const t = dc[lang];
   const [q, setQ] = useState("");
+  /* the block the pointer (or the keyboard) is on: shown bigger beside the list */
+  const [peek, setPeek] = useState<SectionType | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -2030,9 +2041,27 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
     .map((k, i) => ({ k, i, r: words.length ? rank(k) : 0 }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.k);
+  /* with nothing typed the blocks come in their groups; a search lists what it found, best first */
+  const grouped = words.length === 0;
+  const groupOf = (k: SectionType) => pickerGroups.find((g) => g.types.includes(k)) ?? pickerGroups[2];
+  const item = (k: SectionType) => (
+    <li key={k}>
+      <button type="button" onClick={() => onPick(k)} onMouseEnter={() => setPeek(k)} onFocus={() => setPeek(k)} className="group flex h-full w-full flex-col gap-2 rounded-2xl border border-fg/15 p-2.5 text-start transition hover:border-primary hover:bg-primary/5 sm:p-3">
+        <span className="block aspect-[5/3] w-full rounded-xl bg-soft p-1.5 text-primary transition group-hover:bg-primary/10">
+          <BlockSketch type={k} />
+        </span>
+        <span className="flex items-center gap-1.5 text-sm font-bold leading-tight">
+          <span className="shrink-0 text-primary [&_svg]:h-4 [&_svg]:w-4">{ic.types[k]}</span>
+          {t.elements[k]}
+        </span>
+        <span className="text-[11px] leading-snug text-muted">{blockInfo[k][lang]}</span>
+      </button>
+    </li>
+  );
+  const grid = "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3";
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-3 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={t.picker.title} className="dash flex max-h-[min(44rem,92vh)] w-full max-w-2xl flex-col rounded-3xl bg-card p-4 text-fg shadow-2xl ring-1 ring-fg/10 sm:p-6">
+      <div role="dialog" aria-modal="true" aria-label={t.picker.title} className="dash flex max-h-[min(44rem,92vh)] w-full max-w-2xl flex-col rounded-3xl bg-card p-4 text-fg shadow-2xl ring-1 ring-fg/10 sm:p-6 lg:max-w-4xl">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">{t.picker.title}</h2>
           <button type="button" onClick={onClose} aria-label={t.picker.close} className={roundBtn}>{ic.close}</button>
@@ -2048,22 +2077,40 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
             <button type="button" onClick={() => setQ("")} className="mt-3 text-sm font-bold text-primary hover:underline">{lang === "ar" ? "عرض كل العناصر" : "Show all elements"}</button>
           </div>
         ) : (
-          <ul className="-mx-1 mt-4 grid min-h-0 grid-cols-2 gap-2.5 overflow-y-auto px-1 pb-1 sm:grid-cols-3 sm:gap-3">
-            {types.map((k) => (
-              <li key={k}>
-                <button type="button" onClick={() => onPick(k)} className="group flex h-full w-full flex-col gap-2 rounded-2xl border border-fg/15 p-2.5 text-start transition hover:border-primary hover:bg-primary/5 sm:p-3">
-                  <span className="block aspect-[5/3] w-full rounded-xl bg-soft p-1.5 text-primary transition group-hover:bg-primary/10">
-                    <BlockSketch type={k} />
+          <div className="mt-4 flex min-h-0 gap-5">
+            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1" onMouseLeave={() => setPeek(null)}>
+              {grouped ? (
+                pickerGroups.map((g) => {
+                  const list = types.filter((k) => groupOf(k) === g);
+                  return list.length === 0 ? null : (
+                    <section key={g.en} className="mb-4 last:mb-0">
+                      <h3 className="mb-2 text-xs font-bold text-muted">{g[lang]}</h3>
+                      <ul className={grid}>{list.map(item)}</ul>
+                    </section>
+                  );
+                })
+              ) : (
+                <ul className={grid}>{types.map(item)}</ul>
+              )}
+            </div>
+            {/* the block under the pointer, bigger (on a wide screen, where there is a pointer to point with) */}
+            <aside aria-hidden className="hidden w-72 shrink-0 flex-col gap-3 lg:flex">
+              {peek ? (
+                <>
+                  <span className="block aspect-[5/3] w-full rounded-2xl bg-primary/10 p-3 text-primary">
+                    <BlockSketch type={peek} />
                   </span>
-                  <span className="flex items-center gap-1.5 text-sm font-bold leading-tight">
-                    <span className="shrink-0 text-primary [&_svg]:h-4 [&_svg]:w-4">{ic.types[k]}</span>
-                    {t.elements[k]}
-                  </span>
-                  <span className="text-[11px] leading-snug text-muted">{blockInfo[k][lang]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  <p className="flex items-center gap-1.5 text-base font-bold leading-tight">
+                    <span className="shrink-0 text-primary [&_svg]:h-5 [&_svg]:w-5">{ic.types[peek]}</span>
+                    {t.elements[peek]}
+                  </p>
+                  <p className="text-sm leading-relaxed text-muted">{blockInfo[peek][lang]}</p>
+                </>
+              ) : (
+                <p className="grid aspect-[5/3] w-full place-items-center rounded-2xl border border-dashed border-fg/20 p-4 text-center text-xs leading-relaxed text-muted">{pickerPeek[lang]}</p>
+              )}
+            </aside>
+          </div>
         )}
       </div>
     </div>
