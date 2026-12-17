@@ -1507,9 +1507,9 @@ export function Products() {
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}
       {askShown && (
         <div className={`pp-ov ${askOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setAsk(null)}>
-          <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" className="pp-askb">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" aria-describedby={askShown.note ? "pp-ask-note" : undefined} className="pp-askb">
             <p id="pp-ask">{askShown.msg}</p>
-            {askShown.note && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-relaxed text-amber-800">{askShown.note}</p>}
+            {askShown.note && <p id="pp-ask-note" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-relaxed text-amber-800">{askShown.note}</p>}
             <div className="pp-acts">
               <button type="button" onClick={() => setAsk(null)} className="pp-btn pp-btn--ghost">{p.cancel}</button>
               <button
