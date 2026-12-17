@@ -60,8 +60,10 @@ export function unsurePrice(caption: string): string | null {
   return null;
 }
 
-/* the caption with Arabic digits made Latin, so the patterns read «١٥» as 15 */
-const plain = (s: string) => latin(s);
+/* the caption with Arabic digits made Latin, so the patterns read «١٥» as 15; an Arabic comma «،» or thousands mark «٬»
+   between two digits is a "," first («٢،٥٠٠» / «٢٬٥٠٠» are "2,500", which may be dinars or fils: UNSURE), not cut out
+   or read as the end of the amount */
+const plain = (s: string) => latin(s.replace(/(?<=[\d٠-٩۰-۹])[،٬](?=[\d٠-٩۰-۹])/g, ","));
 
 /** The price the caption gives, when it gives one clearly: every amount written as a price is the same one. Two
     different ones ("was 20 JD, now 15 JD"), none, one Bastah does not accept, or one that may be dinars or fils ("2,500
