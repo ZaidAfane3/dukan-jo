@@ -501,7 +501,7 @@ export function AccountView({ tab, lang, prices, compact, onTab, onClose }: { ta
 
   if (who.status === "unknown") return <div ref={top} className={`${compact ? "px-4 py-16" : "px-8 py-24"} text-center text-sm opacity-60`} role="status">{w.loading}</div>;
   return (
-    <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-28`}>
+    <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-[calc(var(--sf-head,0px)+1rem)]`}>
       {shown === "signin" ? (
         <SignIn lang={lang} onDone={() => onTab(after)} onClose={onClose} />
       ) : (

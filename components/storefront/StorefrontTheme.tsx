@@ -1714,6 +1714,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       ))}
     </nav>
   );
+  /* the row under the pill header (phones, and the name in the middle): only the links slide sideways; the search is never
+     put in that sliding box, whose edge would cut off its list of suggestions hanging below it */
+  const pillUnder = pillMiddle === "search" ? (
+    <div className="mt-3 flex justify-center">{pillSearch}</div>
+  ) : pillMiddle === "links" ? (
+    <div className="mt-3 flex justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{pillNav}</div>
+  ) : null;
   /* The other buttons of the header follow their switches in the pill header too: menu, search, account, language */
   const pillIcon = "relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5";
   const pillMenu = h.showMenu && (
@@ -1869,7 +1876,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 <div className="min-w-0">{pillBrand}</div>
                 <div className="flex items-center justify-end gap-2">{pillExtras}{pillCart}</div>
               </div>
-              {pillMiddle && <div className="mt-3 flex justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{pillMiddle === "search" ? pillSearch : pillNav}</div>}
+              {pillUnder}
             </div>
           ) : compact ? (
             <div className="px-4 py-3">
@@ -1877,7 +1884,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 <div className={`flex min-w-0 items-center gap-2 ${nameEnd ? "flex-row-reverse" : ""}`}>{pillMenu}{pillBrand}</div>
                 <div className={`flex shrink-0 items-center gap-2 ${nameEnd ? "flex-row-reverse" : ""}`}>{pillExtras}{pillCart}</div>
               </div>
-              {pillMiddle && <div className="mt-3 flex justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{pillMiddle === "search" ? pillSearch : pillNav}</div>}
+              {pillUnder}
             </div>
           ) : nameEnd ? (
             /* mirrored: buttons | links | name, the menu button at the outer edge */
@@ -2017,8 +2024,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {addedBox && !design && !cartOpen && (
         /* the small "Added to your cart" box (cart.after "box"), in the store's own colours and fonts, at the top on the
-           end side; it goes by itself after 5 seconds */
-        <div role="status" key={addedBox.at} className="fixed end-3 top-3 z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
+           end side, just under the header (which stays in view: the box never hides its cart button); it goes by itself
+           after 5 seconds */
+        <div role="status" key={addedBox.at} className="fixed end-3 top-[calc(var(--sf-head,0px)+0.75rem)] z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
           <div className="flex items-center gap-3">
             <ProductImage p={addedBox.p} className="h-14 w-14 shrink-0 overflow-hidden rounded-[min(var(--sf-r),10px)]" sizes="56px" />
             <div className="min-w-0 flex-1">
@@ -2120,10 +2128,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
       {menu && (
-        /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there) */
-        <div className={`absolute inset-0 z-30 flex ${nameEnd ? "justify-end" : ""}`} role="dialog" aria-modal="true" aria-label={c.menu}>
+        /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there). The
+           header stays in view, so its menu button can be pressed anywhere down the page: on the store the sidebar is over
+           the screen where he is (fixed, as tall as the screen), not at the top of the page; the designer keeps it in its
+           preview. Above the Back to top button (z-40). */
+        <div className={`${design ? "absolute" : "fixed"} inset-0 z-50 flex ${nameEnd ? "justify-end" : ""}`} role="dialog" aria-modal="true" aria-label={c.menu}>
           <button type="button" aria-label={c.close} onClick={() => setMenu(false)} className="absolute inset-0 bg-black/40" />
-          <nav className={`relative z-10 flex h-full w-80 max-w-[85%] flex-col gap-6 overflow-y-auto p-6 shadow-2xl ${config.theme.titleStyle === "pop" ? (nameEnd ? "border-s-2 border-[var(--sf-text)]" : "border-e-2 border-[var(--sf-text)]") : ""}`} style={{ background: "var(--sf-bg)", color: "var(--sf-text)" }}>
+          <nav className={`relative z-10 flex h-full w-80 max-w-[85%] flex-col gap-6 overflow-y-auto overscroll-contain p-6 shadow-2xl ${config.theme.titleStyle === "pop" ? (nameEnd ? "border-s-2 border-[var(--sf-text)]" : "border-e-2 border-[var(--sf-text)]") : ""}`} style={{ background: "var(--sf-bg)", color: "var(--sf-text)" }}>
             <div className="flex items-center justify-between">
               {config.nav.style === "pill" ? pillBrand : brand}
               <button type="button" onClick={() => setMenu(false)} aria-label={c.close} style={onWhite} className={config.theme.titleStyle === "pop" ? "grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5" : iconBtn}>

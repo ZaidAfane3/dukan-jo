@@ -4689,7 +4689,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
   };
   const editImg = editing ? (root.current?.querySelectorAll<HTMLElement>("img")[Number(editing.split(":")[1])] ?? null) : null;
   return (
-    <div ref={root} data-sf={id} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={`scroll-mt-20 ${save ? "sf-movers" : ""}`}>
+    <div ref={root} data-sf={id} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={save ? "sf-movers" : undefined}>
       {children}
       {editing && editImg && design?.editPic && createPortal(
         <PicEditor
