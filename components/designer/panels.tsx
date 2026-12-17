@@ -1132,7 +1132,7 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-fg/80">{label}</span>
+        <span className="text-xs font-semibold text-fg/80">{label} <span dir="ltr" className="whitespace-nowrap font-normal text-muted">({min}–{max} px)</span></span>
         {!auto && <button type="button" onClick={onReset} className="shrink-0 whitespace-nowrap text-xs font-semibold text-primary hover:underline">{lx.sizeReset}</button>}
       </div>
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
@@ -3598,7 +3598,7 @@ type HeroSettings = Extract<SectionConfig, { type: "hero" }>["settings"];
 function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChange: (ids: number[] | undefined) => void }) {
   const w = popT[lang];
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[]>([]);
-  useEffect(() => setProducts(readProducts()), []);
+  useEffect(() => setProducts(readProducts(true)), []);
   const on = (ids ?? []).filter((id) => products.some((p) => p.id === id));
   const toggle = (id: number) => onChange(on.includes(id) ? on.filter((x) => x !== id) : on.length >= 3 ? on : [...on, id]);
   return (
@@ -3910,7 +3910,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const [live, setLive] = useState(0);
   const idsKey = ids.join(",");
   useEffect(() => {
-    const products = readProducts();
+    const products = readProducts(true);
     setCats(storeCategories(products, lang));
     setLive(ids.filter((id) => products.some((p) => p.id === id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4061,7 +4061,7 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { 
   const a = dc[lang].actions;
   const [q, setQ] = useState("");
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[] | null>(null);
-  useEffect(() => setProducts(readProducts()), []);
+  useEffect(() => setProducts(readProducts(true)), []);
   const list = products ?? [];
   const toggle = (id: number) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   const live = ids.filter((id) => list.some((p) => p.id === id));
