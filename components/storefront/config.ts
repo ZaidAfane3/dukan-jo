@@ -935,7 +935,7 @@ export function newContact(id: string): SectionConfig {
       title: bi("Contact us", "تواصل معنا"),
       text: bi("Send us a message and we'll get back to you soon.", "أرسل لنا رسالة وسنرد عليك قريبًا."),
       button: bi("Send", "إرسال"),
-      thanks: bi("Thank you! Your message was sent.", "شكرًا! وصلتنا رسالتك."),
+      thanks: bi("We got your email! We'll be in touch soon.", "وصلنا ايميلك بنتواصل معك قريبا!"),
       phone: true,
     },
   };

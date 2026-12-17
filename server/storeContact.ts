@@ -60,9 +60,10 @@ export async function contactMessage(slug: unknown, body: Record<string, unknown
   const message = cleanLines(body.message, CONTACT_LIMITS.message);
   const bad: string[] = [];
   if (!name) bad.push("name");
-  if (emailIn && !email) bad.push("email");
+  /* the email is always needed (the store replies by email; owner, 17 Dec 2026): "way" when none was written */
+  if (!emailIn) bad.push("way");
+  else if (!email) bad.push("email");
   if (phone === "!") bad.push("phone");
-  if (!emailIn && !phone) bad.push("way");
   if (!message) bad.push("message");
   if (bad.length) return { status: 400, body: { result: "invalid", fields: bad }, kept: false };
   const shop = await findShop(await db(), slug);

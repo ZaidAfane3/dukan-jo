@@ -3971,18 +3971,18 @@ export const CONTACT_MESSAGE_MAX = 1500;
 
 const contactWords = {
   en: {
-    title: "Contact us", text: "", button: "Send", thanks: "Thank you! Your message was sent.",
+    title: "Contact us", text: "", button: "Send", thanks: "We got your email! We'll be in touch soon.",
     name: "Your name", email: "Email", phone: "Phone (optional)", phoneOr: "Phone", message: "Your message",
-    needName: "Write your name.", needWay: "Write your email or your phone, so the store can reply.", needEmail: "Write your email, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
+    needName: "Write your name.", needEmail: "Write your email, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
     badPhone: "Enter a valid phone number.", needMessage: "Write your message.", sending: "Sending…",
     error: "Your message couldn't be sent. Check your connection and try again.", slow: "Too many messages. Wait a few minutes and try again.",
     closed: "This store isn't taking messages right now.", preview: "Preview only: on your live store, this message would come to your notifications and your email.",
     another: "Send another message",
   },
   ar: {
-    title: "تواصل معنا", text: "", button: "إرسال", thanks: "شكرًا! وصلتنا رسالتك.",
+    title: "تواصل معنا", text: "", button: "إرسال", thanks: "وصلنا ايميلك بنتواصل معك قريبا!",
     name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", phoneOr: "الهاتف", message: "رسالتك",
-    needName: "اكتب اسمك.", needWay: "اكتب بريدك أو هاتفك ليرد عليك المتجر.", needEmail: "اكتب بريدك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
+    needName: "اكتب اسمك.", needEmail: "اكتب بريدك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
     badPhone: "اكتب رقم هاتف صحيحًا.", needMessage: "اكتب رسالتك.", sending: "جارٍ الإرسال…",
     error: "تعذّر إرسال رسالتك. تأكّد من اتصالك وحاول مرة أخرى.", slow: "رسائل كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل رسائل حاليًا.", preview: "معاينة فقط: في متجرك المنشور تصلك هذه الرسالة في الإشعارات وعلى بريدك.",
@@ -3996,8 +3996,6 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
   /* his words in the page's language; empty: the store's own (never the other language's) */
   const own = (b: Bi | undefined, def: string) => inLang(b, l) || def;
   const askPhone = s.phone !== false;
-  /* with the phone box off, the email is the only way back to him: the message asks for it alone */
-  const needWay = askPhone ? w.needWay : w.needEmail;
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
   /* a field no person sees or fills: a script that fills every field is answered as if sent, and nothing goes */
   const [trap, setTrap] = useState("");
@@ -4025,9 +4023,10 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
     const phone = askPhone ? anyPhone(form.phone) : "";
     const bad: typeof errs = {};
     if (!form.name.trim()) bad.name = w.needName;
-    if (form.email.trim() && !email) bad.email = w.badEmail;
+    /* the email is always asked (the store replies by email); the phone is optional (owner, 17 Dec 2026) */
+    if (!form.email.trim()) bad.email = w.needEmail;
+    else if (!email) bad.email = w.badEmail;
     if (phone === null) bad.phone = w.badPhone;
-    if (!form.email.trim() && phone === "") bad.way = needWay;
     if (!form.message.trim()) bad.message = w.needMessage;
     setErrs(bad);
     setNote("");
@@ -4053,7 +4052,7 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
         if (r.ok && j?.result === "ok") return finish();
         if (r.status === 400 && j?.result === "invalid") {
           const f = j.fields ?? [];
-          return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { way: needWay } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
+          return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { email: w.needEmail } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
         }
         setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
       })
