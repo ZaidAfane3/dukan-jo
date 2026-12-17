@@ -5969,6 +5969,15 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
   const [bad, setBad] = useState<PicNote>(null);
+  /* a tile leading to a category or product the store no longer has is hidden from customers (Tiles in sections.tsx) */
+  const tileCats = useStoreCategories(lang);
+  const tileProducts = useStoreProducts();
+  const tileGone = (l?: string) => {
+    const named = categoryOfLink(l);
+    if (named !== null) return !matchCategory(named, tileCats);
+    const pid = productOfLink(l);
+    return pid !== null && !tileProducts.some((p) => p.id === pid);
+  };
   const set = (patch: Partial<TilesEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
   const edit = (i: number, patch: Partial<Tile>) => set({ items: items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const move = (i: number, dir: -1 | 1) => {
@@ -6053,6 +6062,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               </Field>
               <Field label={t.tileLink}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
+                {tileGone(x.link) && <p className="flex items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-rose-700"><span aria-hidden>⚠</span>{megaWords[lang].gone}</p>}
                 <NameOpensCategory lang={lang} labels={[x.label?.en, x.label?.ar]} link={x.link} onLink={(link) => edit(i, { link })} />
               </Field>
               {/* its own short text and button (all optional: empty shows nothing); the button needs the link above */}
