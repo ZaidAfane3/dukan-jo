@@ -1,10 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { coverUnderHeader, defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
-import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
+import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import { CategoryPage, emptyForCustomers, footerSignups, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
@@ -206,6 +206,16 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(firstWidth ?? 1100);
   const [query, setQuery] = useState("");
+  /* «اقتراحات أثناء الكتابة» (decision #25, the designer's Search switch, on unless he turned it off): the words whose full
+     results show. While he types, up to 5 products drop under the box instead (suggestList), and Enter or "See all
+     results" shows them all (showResults). Off: the results follow the box as he types, as before. */
+  const [resultsQ, setResultsQ] = useState("");
+  /* the search box the list drops under (the one with the cursor), the option chosen with the arrow keys (-1: none), and
+     whether he closed the list (Escape, a pick) until he types again */
+  const [suggestIn, setSuggestIn] = useState<string | null>(null);
+  const [suggestAt, setSuggestAt] = useState(-1);
+  const [suggestShut, setSuggestShut] = useState(false);
+  const suggestId = useId();
   /* the newest search, for the timers and the browser's events below */
   const queryNow = useRef("");
   /* where he was on the home page when he started searching from it: clearing the search takes him back there */
@@ -526,7 +536,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       const cat = productId !== null ? catNow.current : null;
       if (cat) return moveTo({ product: null, page: null, cat });
       putCat(null);
-      moveTo({ product: null, page: null, q: queryNow.current });
+      moveTo({ product: null, page: null, q: suggestOn ? resultsQ : queryNow.current });
     }
   };
   /* A category of the store: its own address, its products only. Not in the designer (its preview shows the home page). */
@@ -619,6 +629,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (q) {
       queryNow.current = q;
       setQuery(q);
+      setResultsQ(q);
     }
     /* an address that leads nowhere keeps its ?p= / ?page=: the store's "page not found" belongs to it, and the page's
        first (streamed-in) look and the full store that replaces it both read it the same way (rewriting it to the home
@@ -718,6 +729,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       queryNow.current = q;
       homeY.current = null;
       setQuery(q);
+      setResultsQ(q);
       const y = (e.state as { sfY?: unknown } | null)?.sfY;
       setPopAt({ y: typeof y === "number" ? y : null });
     };
@@ -769,7 +781,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const doneWords = useMemo(() => ({ title: config.texts.doneTitle?.[lang]?.trim() ?? "", text: config.texts.doneText?.[lang]?.trim() ?? "" }), [config.texts, lang]);
   /* the designer's search pages: a search for the first product's first word, or for words nothing matches */
   const designQ = !design ? "" : showView === "search" ? (data.products[0] ?? sampleProducts(lang)[0])?.name.trim().split(/\s+/)[0] || (lang === "ar" ? "قميص" : "shirt") : showView === "searchNone" ? (lang === "ar" ? "كلمات لا تطابق أي منتج" : "words that match nothing") : "";
-  const searchQ = interactive ? query.trim() : designQ;
+  const suggestOn = config.nav.suggest !== false;
+  const searchQ = interactive ? (suggestOn ? resultsQ : query).trim() : designQ;
+  /* the products the list under the box offers for what is typed (the full results are `found`) */
+  const typedFound = useMemo(() => (suggestOn && interactive && query.trim() ? searchProducts(index, query) : []), [suggestOn, interactive, index, query]);
+  const suggestShown = suggestOn && interactive && suggestIn !== null && !suggestShut && !!query.trim() && query.trim() !== resultsQ.trim();
   /* (the designer's search results in a store with no products yet: sample products, so the page can still be designed) */
   const found = useMemo(() => (!searchQ || (design && showView === "searchNone") ? [] : design && showView === "search" && !data.products.length ? sampleProducts(lang).slice(0, 4) : searchProducts(index, searchQ)), [index, searchQ, design, showView, data.products.length, lang]);
   /* the store's "page not found": an address that leads nowhere on the public store, or the designer's page menu */
@@ -828,6 +844,20 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const now = v.trim();
     queryNow.current = v;
     setQuery(v);
+    /* with suggestions: typing only fills the list under the box; an emptied box takes the results away (as below) */
+    if (suggestOn) {
+      setSuggestShut(false);
+      setSuggestAt(-1);
+      if (!now && resultsQ) {
+        setResultsQ("");
+        if (design || awayNow()) return;
+        searchPush.current = false;
+        scrollNext.current = homeY.current ?? "top";
+        homeY.current = null;
+        markQuery("", true);
+      }
+      return;
+    }
     /* a search leaves his account pages (as every other way out does, moveTo): the results show in their place */
     setAcct(null);
     if (design) return;
@@ -854,10 +884,40 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      waiting), so Back from the page he opens comes back to these results */
   const endSearch = (address: boolean) => {
     clearTimeout(searchTimers.current.leave);
-    markQuery(address ? "" : queryNow.current.trim(), true);
+    /* (with suggestions, the words whose results show, never words only typed) */
+    markQuery(address ? "" : (suggestOn ? resultsQ : queryNow.current).trim(), true);
     queryNow.current = "";
     homeY.current = null;
     setQuery("");
+    setResultsQ("");
+  };
+  /* with suggestions: Enter or "See all results" shows every product found, on the home page (from a product, a page or a
+     category it opens there, as a new address Back comes back from) */
+  const showResults = () => {
+    const q = queryNow.current.trim();
+    if (!q) return;
+    setSuggestShut(true);
+    setAcct(null);
+    if (design) return setResultsQ(q);
+    if (awayNow()) {
+      setResultsQ(q);
+      return leaveToResults();
+    }
+    if (q === resultsQ.trim()) return root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+    if (!resultsQ.trim()) {
+      homeY.current = window.scrollY;
+      searchPush.current = true;
+    }
+    scrollNext.current = "results";
+    setResultsQ(q);
+    markQuery(q, true);
+  };
+  /* a product picked from the list: the box empties and its page opens */
+  const pickSuggest = (id: number) => {
+    setSuggestShut(true);
+    endSearch(true);
+    if (compact) (document.activeElement as HTMLElement | null)?.blur?.();
+    openProduct(id);
   };
   useEffect(() => () => {
     clearTimeout(searchTimers.current.leave);
@@ -874,6 +934,35 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the keys of every search box: Escape clears it (a second one closes a search that opened from its icon), Enter shows
      the results (on a product page at once) */
   const searchKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    /* the list under the box: the arrows go through its products and "See all results" (Enter opens the one chosen), and
+       Escape closes it first */
+    const options = suggestShown && typedFound.length ? Math.min(typedFound.length, 5) + 1 : 0;
+    if (options && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      setSuggestAt((a) => (e.key === "ArrowDown" ? (a + 1) % options : a <= 0 ? options - 1 : a - 1));
+      return;
+    }
+    if (options && e.key === "Enter" && suggestAt >= 0 && suggestAt < options) {
+      e.preventDefault();
+      if (suggestAt < options - 1) pickSuggest(typedFound[suggestAt].id);
+      else {
+        showResults();
+        if (compact) e.currentTarget.blur();
+      }
+      return;
+    }
+    if (suggestShown && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setSuggestShut(true);
+      return;
+    }
+    if (suggestOn && e.key === "Enter" && query.trim()) {
+      e.preventDefault();
+      showResults();
+      if (compact) e.currentTarget.blur();
+      return;
+    }
     if (e.key === "Escape" && query) {
       e.preventDefault();
       e.stopPropagation();
@@ -1185,6 +1274,63 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   /* A search button with its field right beside it, in the header row (never on a row of its own): on a wide screen it
      opens toward the middle of the row, on a phone just under the button */
+  /* «اقتراحات أثناء الكتابة» (decision #25): what each search box gets (`key`: which box it is) to own the list under it */
+  const suggestProps = (key: string) =>
+    suggestOn && interactive
+      ? {
+          role: "combobox" as const,
+          "aria-autocomplete": "list" as const,
+          "aria-expanded": suggestShown && suggestIn === key,
+          "aria-controls": `${suggestId}-${key}`,
+          "aria-activedescendant": suggestShown && suggestIn === key && suggestAt >= 0 ? `${suggestId}-${key}-${suggestAt}` : undefined,
+          onFocus: () => setSuggestIn(key),
+          onBlur: () => setSuggestIn((k) => (k === key ? null : k)),
+        }
+      : {};
+  /* The list under the box with the cursor: up to 5 products found (picture, name, price; a press opens it) and "See all
+     results", or that nothing matches. A press inside never takes the cursor out of the box. Right to left in Arabic. */
+  const suggestList = (key: string) => {
+    if (!suggestShown || suggestIn !== key) return null;
+    const w = searchCopy[lang];
+    const list = typedFound.slice(0, 5);
+    const pl = priceLang(config.theme.prices, lang);
+    const opt = (i: number) => `${suggestId}-${key}-${i}`;
+    const row = (on: boolean) => `flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-start text-sm transition ${on ? "bg-black/[0.07]" : "hover:bg-black/[0.04]"}`;
+    return (
+      <div
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+        className="absolute start-0 top-full z-40 mt-2 w-full min-w-[16rem] overflow-hidden rounded-[min(var(--sf-r2,16px),16px)] bg-white py-1 shadow-xl ring-1 ring-black/[0.12]"
+        style={onWhite}
+      >
+        {list.length ? (
+          <div id={`${suggestId}-${key}`} role="listbox" aria-label={w.suggest}>
+            {list.map((p, i) => (
+              <div key={p.id} id={opt(i)} role="option" aria-selected={suggestAt === i} onClick={() => pickSuggest(p.id)} className={row(suggestAt === i)}>
+                <ProductImage p={p} className="h-10 w-10 shrink-0 overflow-hidden rounded-md" sizes="40px" />
+                <bdi className="min-w-0 flex-1 truncate font-semibold">{p.name}</bdi>
+                {p.price !== null && <span dir="ltr" className="shrink-0 text-xs font-bold opacity-75">{priceOf(p) === 0 ? freeWord(pl) : `${moneyIn(priceOf(p), pl)} ${currency(pl)}`}</span>}
+              </div>
+            ))}
+            <div
+              id={opt(list.length)}
+              role="option"
+              aria-selected={suggestAt === list.length}
+              onClick={() => {
+                showResults();
+                if (compact) (document.activeElement as HTMLElement | null)?.blur?.();
+              }}
+              className={`${row(suggestAt === list.length)} border-t border-black/[0.08] font-bold text-[var(--sf-primarytext,var(--sf-primary))]`}
+            >
+              {w.all(typedFound.length)}
+            </div>
+          </div>
+        ) : (
+          <p id={`${suggestId}-${key}`} role="status" className="px-4 py-3 text-sm opacity-70">{w.none(query.trim())}</p>
+        )}
+      </div>
+    );
+  };
   /* the field a search icon opens: as wide as he chose (small, medium, large), never past the row */
   const popWidth = { small: 200, medium: 288, large: 420 }[config.nav.searchSize ?? "medium"];
   const searchPop = (trigger: React.ReactNode) => (
@@ -1193,6 +1339,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       {searchOpen && h.showSearch && (
         <span className={`absolute z-30 ${compact ? `top-full mt-2 ${searchAt.right ? "right-0" : "left-0"}` : `top-1/2 -translate-y-1/2 ${searchAt.right ? "right-full mr-2" : "left-full ml-2"}`}`} style={{ width: Math.max(160, Math.min(compact ? 256 : popWidth, searchAt.room)) }}>
           <input
+            {...suggestProps("pop")}
             ref={searchField}
             value={query}
             onChange={(e) => typeQuery(e.target.value)}
@@ -1205,6 +1352,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             className="h-10 w-full rounded-[var(--sf-pill)] bg-white ps-4 pe-10 text-sm leading-[2] text-[#1c1a17] shadow-lg outline-none ring-1 ring-black/[0.12] transition placeholder:text-black/50 focus:ring-2 focus:ring-[var(--sf-primary)]"
           />
           {clearX("absolute end-1.5 top-1/2 -translate-y-1/2 !text-black/60")}
+          {suggestList("pop")}
         </span>
       )}
     </span>
@@ -1214,6 +1362,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     <label className="relative block min-w-[11rem] flex-1" style={onWhite}>
       <span className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-sf-text/45">{icons.search}</span>
       <input
+        {...suggestProps("bar")}
         value={query}
         onChange={(e) => typeQuery(e.target.value)}
         onKeyDown={searchKeys}
@@ -1224,6 +1373,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         className="h-11 w-full rounded-[var(--sf-pill)] bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
       />
       {clearX("absolute end-2 top-1/2 -translate-y-1/2")}
+      {suggestList("bar")}
     </label>
   );
 
@@ -1495,9 +1645,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
   const pillSearch = (
-    <label data-search-zone onClick={(e) => e.stopPropagation()} className={`flex h-[46px] w-full min-w-[16rem] ${{ small: "max-w-xs", medium: "max-w-md", large: "max-w-xl" }[config.nav.searchSize ?? "medium"]} items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4`} style={{ borderRadius: "var(--sf-pill)" }}>
+    <label data-search-zone onClick={(e) => e.stopPropagation()} className={`relative flex h-[46px] w-full min-w-[16rem] ${{ small: "max-w-xs", medium: "max-w-md", large: "max-w-xl" }[config.nav.searchSize ?? "medium"]} items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4`} style={{ borderRadius: "var(--sf-pill)" }}>
       <span className="shrink-0 text-sf-text/60">{icons.search}</span>
       <input
+        {...suggestProps("pill")}
         autoFocus={!design}
         value={query}
         onChange={(e) => typeQuery(e.target.value)}
@@ -1511,6 +1662,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       <button type="button" onClick={() => { setSearchOpen(false); if (query) typeQuery(""); }} aria-label={c.close} className="grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-black/[0.06]">
         {icons.close}
       </button>
+      {suggestList("pill")}
     </label>
   );
   const pillNav = (
@@ -1539,10 +1691,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const searchAlways = !compact && config.nav.style !== "button" && config.nav.searchLook === "bar";
   /* the pill header's always-open search: a white pill with a thick line, like its buttons */
   const pillBar = (
-    <label className={`flex h-11 shrink-0 items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4 ${searchWidthMid}`} style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
+    <label className={`relative flex h-11 shrink-0 items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4 ${searchWidthMid}`} style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
       <span className="shrink-0 text-sf-text/60">{icons.search}</span>
-      <input value={query} onChange={(e) => typeQuery(e.target.value)} onKeyDown={searchKeys} maxLength={SEARCH_MAX} enterKeyHint="search" placeholder={config.texts.search[lang] || c.search} aria-label={config.texts.search[lang] || c.search} className="h-full min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:text-sf-text/50" />
+      <input {...suggestProps("pillbar")} value={query} onChange={(e) => typeQuery(e.target.value)} onKeyDown={searchKeys} maxLength={SEARCH_MAX} enterKeyHint="search" placeholder={config.texts.search[lang] || c.search} aria-label={config.texts.search[lang] || c.search} className="h-full min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:text-sf-text/50" />
       {clearX("-me-2")}
+      {suggestList("pillbar")}
     </label>
   );
   const pillExtras = (

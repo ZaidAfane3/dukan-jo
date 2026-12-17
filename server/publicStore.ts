@@ -1,5 +1,5 @@
 import { MAINTENANCE_MAX } from "@/components/maintenance";
-import { PUBLIC_PRODUCT_FIELDS, type PublicSetup, type PublicStore } from "@/components/publicStore";
+import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore } from "@/components/publicStore";
 import { cleanColours, cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
 import { readSettings } from "./settings";
@@ -30,7 +30,8 @@ import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
    - not published yet (its design was never saved): only its name, for a "not open yet" page
    - paused by the merchant: its name, logo, colour and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
-     without the looks of one), visible products, published pages, free delivery offer and automatic discounts */
+     without the looks of one), visible products (with Diwan's «الأكثر مبيعًا» on, each one's place in the store's online
+     sales, never how many sold), published pages, free delivery offer and automatic discounts */
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
@@ -110,7 +111,7 @@ export async function storeRows(slug: string): Promise<StoreRows | null> {
 }
 
 /* the platform settings the shaping below reads */
-const SHAPE_SETTINGS = ["product_colours", "discount_features", "store_english", "mega_menu", "store_legal_templates", "info_pages"] as const;
+const SHAPE_SETTINGS = ["product_colours", "discount_features", "store_english", "mega_menu", "store_legal_templates", "info_pages", "best_selling"] as const;
 type ShapeSettings = Awaited<ReturnType<typeof readSettings<(typeof SHAPE_SETTINGS)[number]>>>;
 
 /** What the store will look like, for its loading screen only (app/[slug]/page.tsx): shaped by the same code as publicStore
@@ -266,9 +267,15 @@ export async function shapePublicStore(
   const rawProducts = parse(data.get("seen-products"));
   /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
   const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
-  const products = Array.isArray(rawProducts)
-    ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000).map((p) => publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined }))
-    : [];
+  const shown = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000) : [];
+  /* Diwan's «الأكثر مبيعًا» on: each product sold online gets only its place in the store's sales (`rank`, 1 = the most),
+     never how many sold (components/publicStore.ts salesRanks); the sales are read from the products, no order is read */
+  const ranks = (await setting(["best_selling"] as const)).best_selling.on ? salesRanks(shown) : null;
+  const products = shown.map((p) => {
+    const out = publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined });
+    const rank = ranks?.get(p.id as number);
+    return rank ? { ...out, rank } : out;
+  });
 
   /* only the pages customers can open: published ones, never the sample pages a ready theme brings (9100 to 9299) */
   const pages = rawPages

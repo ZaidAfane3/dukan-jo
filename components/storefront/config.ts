@@ -45,7 +45,8 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
 export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 /* "store": the store's own order (his products list); "newest": the products added last first */
-export const SORT_KEYS = ["store", "newest", "priceUp", "priceDown"] as const;
+/* "best": best selling (decision #24), offered only while some product has a place in the store's sales (StoreProduct rank) */
+export const SORT_KEYS = ["store", "best", "newest", "priceUp", "priceDown"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 /* What the merchant chose in the designer: filters on or off, sorting on or off, and which filters show */
 /* titleSize: the category's title in px (none: the theme's), titleAlign: where it sits, rows: where a row with fewer
@@ -214,13 +215,17 @@ export type RowColumns = 2 | 3 | 4 | 5 | 6;
    phone, and whether they sit in one row that slides (default) or in as many rows as they need */
 export type ProductRows = { columns?: RowColumns; phoneColumns?: 1 | 2 | 3; arrange?: "slide" | "rows"; /* «حتى حافة الصفحة» (sliding row): the row runs off the page's edge, the next card peeking, with a page count ("1/3") instead of dots */ edge?: boolean };
 
+/* «منتجات مميزة» / "Featured products" (owner, decision #38, 17 Dec 2026: Featured and Pinned products are one block): which
+   products it shows, the ones he pins on the Products page («تثبيت المنتج» / "Feature this product") or the ones he picks by hand */
+export type FeaturedSource = "pinned" | "picked";
+
 /* One more list of a Product grid block, shown as a tab: its name and which products it holds (like the block's own choice) */
 export type ProductTab = { key?: string; label: Bi; source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] };
 
 export type SectionConfig = (
   | { id: string; type: "hero"; visible: boolean; settings: { title: Bi; subtitle: Bi; button: Bi; backgrounds: HeroBg[]; autoplay: boolean; seconds: number; showCards: boolean; layout?: "banner" | "split" | "pop" | "orbit"; photo?: string; photoSide?: "start" | "end"; photo2?: string; /* where the two buttons lead (see linkProps in sections.tsx) */ link?: string; link2?: string; photoPos?: PicPos; photo2Pos?: PicPos; sticker?: Bi; accentWord?: Bi; popColors?: { accent?: string; blob?: string; sticker?: string }; eyebrow?: Bi; price?: string; size?: Bi; button2?: Bi; panelColor?: string; fullWidth?: boolean; /* banner cover: where the words sit and how tall it is */ textPos?: "center" | "bottom-start" | "bottom-center"; height?: "normal" | "tall"; /* «تظليل الصور»: a dark fade over the pictures and videos so the words read (default on) */ shade?: boolean; /* «دوائر خفيفة»: the two soft circles of the usual cover (default on) */ orbs?: boolean; /* the cover's own size in px (none: as wide as the page and as tall as its words); unlinked: width and height change on their own, not together */ box?: { width?: number; height?: number; unlinked?: boolean }; titleFont?: HeroFont; /* the products on the cards beside the text (empty: the first ones) */ cardIds?: number[]; /* how those cards look: fanned (default), in a row or one big picture; a white frame or the picture alone; the picture shape; the name under it */ cardLook?: { arrange?: "fan" | "row" | "single"; frame?: "card" | "bare"; shape?: "portrait" | "square" | "round"; showName?: boolean }; styles?: { title?: TextStyle; subtitle?: TextStyle; eyebrow?: TextStyle }; colors?: { title?: string; subtitle?: string; eyebrow?: string; price?: string; detail?: string; button?: string }; sizes?: { title?: number; subtitle?: number; eyebrow?: number; price?: number; detail?: number; button?: number } } }
   | { id: string; type: "perks"; visible: boolean; settings: { items: Perk[]; /* where the icon and words sit in each box: in a row on the left or the right, or stacked in the middle ("start": the side the words begin on, the default) */ align?: "start" | "left" | "center" | "right"; /* the boxes' own background (a color or a gradient) and border (empty: the theme's white box with a faint line) */ cardBg?: string; border?: "none" | "thin" | "thick"; borderColor?: string } }
-  | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[] } & ProductRows }
+  | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[]; /* «أي المنتجات» / "Which products" (decision #38): the ones he pins on the Products page, or the ones he picks here (none: as before, the picked ones when he picked any, else the pinned ones) */ source?: FeaturedSource } & ProductRows }
   | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } & ProductRows }
   | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" | /* a row of brand logos, each shown whole */ "logos"; /* where its "view all" leads (editorial; "": every product) */ link?: string; /* «شكل الاسم» (classic): on a dark fade over the picture (default), on a small white label, or under the picture */ nameLook?: "shade" | "label" | "under" } }
   | { id: string; type: "banners"; visible: boolean; settings: { items: Banner[]; height?: "normal" | "tall" } }
@@ -230,7 +235,7 @@ export type SectionConfig = (
      (unless it has a band color of its own), instead of in its place on the home page */ inFooter?: boolean; /* «نافذة ترحيب» / "Welcome pop-up": a home page sign-up shown
      to a shopper as a pop-up a few seconds into his first visit (once per browser), instead of in its place */ welcome?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
   | { id: string; type: "slides"; visible: boolean; settings: { slides: Slide[]; autoplay: boolean; seconds: number; ratio: "wide" | "standard" } }
-  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
+  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; /* the designer shows this older block as "Featured products" too (decision #38): "pinned" shows the products pinned on the Products page instead of his picks (none: his picks) */ source?: FeaturedSource; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle }; /* «صورة بجانب النص» / "Picture beside the text" (plain look): a picture on one side, the words and the button on the other (none: words only); where the picture sits in its frame; its side (start: where the words begin) */ image?: string; imagePos?: PicPos; imageSide?: "start" | "end"; /* «عرض النص» / "Text width" (plain look, no picture): a narrow column of about 42rem (default) or the whole block */ width?: "narrow" | "full" } }
   /* «فيديو» / "Video": a YouTube or Vimeo video from its link (components/storefront/video.ts). quiet: it plays by itself,
@@ -540,7 +545,7 @@ export type StorefrontConfig = {
   /* A link can be a dropdown (`menu`, owner 16 Dec 2026: components/storefront/MegaMenu.tsx): then `to` is where its
      "View all" leads (none: the products). A link's `to` (and any other link of the design) can name a category of the
      store: "cat:<name>" (see categoryLinks.ts). */
-  nav: { style: "button" | "links" | "pill"; links: NavLink[]; activeColor?: string; cartColor?: string; place?: "below" | "start"; cartLook?: "icon" | "text"; searchLook?: "bar" | "icon"; /* the full search bar: its width, and whether it sits in the middle of the header or beside the basket */ searchSize?: "small" | "medium" | "large"; searchPlace?: "middle" | "cart"; /* the header with the sidebar button: the basket shows the total beside its icon (default yes) */ cartTotal?: boolean; /* the links header: the saved (favourites) button beside the basket (default yes) */ showSaved?: boolean };
+  nav: { style: "button" | "links" | "pill"; links: NavLink[]; activeColor?: string; cartColor?: string; place?: "below" | "start"; cartLook?: "icon" | "text"; searchLook?: "bar" | "icon"; /* the full search bar: its width, and whether it sits in the middle of the header or beside the basket */ searchSize?: "small" | "medium" | "large"; searchPlace?: "middle" | "cart"; /* «اقتراحات أثناء الكتابة» / "Suggestions while typing" (decision #25): up to 5 matching products drop under every search box as the shopper types, with "See all results"; the full results show on Enter (none: on; off: the results follow the typing, as before) */ suggest?: boolean; /* the header with the sidebar button: the basket shows the total beside its icon (default yes) */ cartTotal?: boolean; /* the links header: the saved (favourites) button beside the basket (default yes) */ showSaved?: boolean };
   /* A faint pattern behind the page and a big word behind the picture tiles, both in the accent color */
   texture: { pattern: PatternKey; watermark: Bi; /* where the pattern shows (default: under the cover), how strong it is, and whether it fades toward the bottom (default: yes) */ area?: "all" | "below" | "top"; strength?: "light" | "medium" | "strong"; fade?: boolean };
   /* showLanguage: a button in the header that lets visitors switch the store between Arabic and English. Off by default:
@@ -567,7 +572,8 @@ export type StorefrontConfig = {
        links: up to BAR_LINKS_MAX links at the start side of the bar (a computer only; a phone has no room). social: the store's
        social accounts (from the footer's) at the other side. The bar shows with only links or accounts too. */
     arrows?: boolean; links?: BarLink[]; social?: boolean };
-  /* What each product card shows */
+  /* What each product card shows. No stars: products have no reviews stored, so a card never shows a rating until
+     product reviews exist (owner, decision #13, 17 Dec 2026); no switch or sample stars either. */
   cards: {
     showName: boolean;
     showCategory: boolean;
@@ -579,8 +585,11 @@ export type StorefrontConfig = {
     showAdd: boolean;
     /* Pressing a product opens its own page */
     openPage: boolean;
-    /* The product's notes line (for example "rose · musk · incense") */
+    /* The product's notes line (for example "rose · musk · incense"). Never drawn on a card (owner, 8 Nov): kept so saved designs read */
     showNotes: boolean;
+    /* «سطر قصير» / "Short line": the product's short description (its notes line) under its name on the card (none: off;
+       owner, decision #14, 17 Dec 2026). Its own switch, so a theme that saved showNotes on does not turn it on. */
+    showShort?: boolean;
     /* On a computer, the product's second picture shows while the mouse is over its card (a product with one picture keeps it) */
     hoverImage?: boolean;
     /* The product's brand, a small line above its name (a product with no brand shows none) */

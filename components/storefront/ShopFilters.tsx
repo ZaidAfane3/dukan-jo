@@ -17,7 +17,7 @@ const words = {
   en: {
     filter: "Filter",
     sortBy: "Sort by",
-    sorts: { store: "Store's choice", newest: "Newest", priceUp: "Price: low to high", priceDown: "Price: high to low" } as Record<SortKey, string>,
+    sorts: { store: "Store's choice", best: "Best selling", newest: "Newest", priceUp: "Price: low to high", priceDown: "Price: high to low" } as Record<SortKey, string>,
     titles: { price: "Price", stock: "Availability", size: "Size", colour: "Colour", category: "Category" } as Record<FilterKey, string>,
     from: "From",
     to: "To",
@@ -31,7 +31,7 @@ const words = {
   ar: {
     filter: "تصفية",
     sortBy: "ترتيب حسب",
-    sorts: { store: "اختيار المتجر", newest: "الأحدث", priceUp: "السعر: من الأقل إلى الأعلى", priceDown: "السعر: من الأعلى إلى الأقل" } as Record<SortKey, string>,
+    sorts: { store: "اختيار المتجر", best: "الأكثر مبيعًا", newest: "الأحدث", priceUp: "السعر: من الأقل إلى الأعلى", priceDown: "السعر: من الأعلى إلى الأقل" } as Record<SortKey, string>,
     titles: { price: "السعر", stock: "التوفر", size: "المقاس", colour: "اللون", category: "التصنيف" } as Record<FilterKey, string>,
     from: "من",
     to: "إلى",
@@ -117,7 +117,11 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
       cats: has("category") ? keep(picked.cats, ch.cats) : [],
     };
   }, [offered.join(), minText, maxText, picked, ch]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = useMemo(() => sortProducts(filterProducts(items, live, lang), set.sort ? sort : "store"), [items, live, lang, sort, set.sort]);
+  /* «الأكثر مبيعًا» only while some of these products has a place in the store's sales (Diwan's switch on, something sold
+     online); otherwise it is not offered, and a choice kept from before falls back to the store's order */
+  const sorts = SORT_KEYS.filter((k) => k !== "best" || items.some((p) => p.rank));
+  const sortNow: SortKey = sorts.includes(sort) ? sort : "store";
+  const shown = useMemo(() => sortProducts(filterProducts(items, live, lang), set.sort ? sortNow : "store"), [items, live, lang, sortNow, set.sort]);
   const n = pickedCount(live);
   const clearAll = () => {
     setPicked(NOTHING_PICKED);
@@ -221,8 +225,8 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
             <label htmlFor={sortId} className="inline-flex items-center gap-2 text-sm font-semibold">
               {/* on a phone the box alone, so it fits beside the filters button (the label is still read out) */}
               <span className={compact ? "sr-only" : "opacity-70"}>{t.sortBy}</span>
-              <select id={sortId} value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-10 rounded-[var(--sf-ri,8px)] border border-black/20 bg-transparent pe-8 ps-3 text-sm font-bold outline-none focus:border-[var(--sf-primary)]">
-                {SORT_KEYS.map((k) => (
+              <select id={sortId} value={sortNow} onChange={(e) => setSort(e.target.value as SortKey)} className="h-10 rounded-[var(--sf-ri,8px)] border border-black/20 bg-transparent pe-8 ps-3 text-sm font-bold outline-none focus:border-[var(--sf-primary)]">
+                {sorts.map((k) => (
                   <option key={k} value={k}>{t.sorts[k]}</option>
                 ))}
               </select>

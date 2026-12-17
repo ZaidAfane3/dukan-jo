@@ -4,7 +4,7 @@ import { createContext, Fragment, useContext, useEffect, useId, useRef, useState
 import { latin } from "../digits";
 import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
-import { coverUnderHeader, cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
+import { coverUnderHeader, cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, type FeaturedSource } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -1973,12 +1973,13 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> = {
   hero: { en: "The big first block: title, words, buttons and a picture", ar: "أول عنصر كبير: عنوان وكلام وأزرار وصورة", words: "hero banner cover header top intro welcome بانر بنر غلاف هيرو واجهة ترحيب" },
   perks: { en: "Small boxes with icons: fast delivery, safe payment…", ar: "مربعات صغيرة بأيقونات: توصيل سريع، دفع آمن…", words: "features benefits icons trust delivery shipping مزايا ميزات أيقونات توصيل شحن ضمان ثقة" },
-  featured: { en: "The products you marked as featured", ar: "المنتجات التي ميّزتها", words: "featured best picks highlight products مميزة مختارة أفضل منتجات" },
+  featured: { en: "The products you pin on the Products page, or ones you pick by hand", ar: "المنتجات التي تثبّتها في صفحة المنتجات، أو تختارها بنفسك", words: "featured best picks highlight products pinned picked selection collection handpicked hand-picked مميزة مختارة أفضل منتجات مثبتة تختارها مجموعة تشكيلة" },
   discounts: { en: "Products on sale, with their old price", ar: "المنتجات المخفّضة مع سعرها القديم", words: "sale discount offers deals promo تخفيضات خصم عروض تنزيلات" },
   products: { en: "All your products in a grid, with filters", ar: "كل منتجاتك في شبكة مع فلاتر", words: "catalog shop all products grid list collection كتالوج كل المنتجات شبكة قائمة متجر" },
   text: { en: "A title and a paragraph: about you, a welcome…", ar: "عنوان وفقرة: من أنتم، رسالة ترحيب…", words: "about paragraph story text words content نص فقرة من نحن قصة كلام محتوى" },
   reviews: { en: "What your customers say about you", ar: "ما يقوله عملاؤك عنك", words: "testimonials reviews ratings stars feedback quotes آراء تقييمات نجوم شهادات مراجعات" },
-  collection: { en: "A few products you pick by hand", ar: "منتجات قليلة تختارها بنفسك", words: "pinned picked selection collection handpicked مثبتة مختارة مجموعة تشكيلة" },
+  /* not offered any more (decision #38: one Featured products block); kept for older designs that have one */
+  collection: { en: "The products you pin on the Products page, or ones you pick by hand", ar: "المنتجات التي تثبّتها في صفحة المنتجات، أو تختارها بنفسك", words: "pinned picked selection collection handpicked مثبتة مختارة مجموعة تشكيلة" },
   slides: { en: "Pictures that slide one after another", ar: "صور تتحرك واحدة بعد الأخرى", words: "slider slideshow carousel gallery animated rotating gif gifs جيف صور متحركة سلايدر عرض شرائح شرائح كاروسيل متحركة صور" },
   tiles: { en: "A row of pictures, each with a name and a link", ar: "صف صور، لكل صورة اسم ورابط", words: "gallery images categories photos grid tiles معرض صور أقسام فئات" },
   banners: { en: "Big promo pictures with a title and a button", ar: "صور ترويجية كبيرة بعنوان وزر", words: "promo banner ad advertisement campaign بنر بانر إعلان ترويج حملة" },
@@ -2038,7 +2039,9 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
     if (words.every((w) => name.includes(w))) return 0;
     return words.every((w) => searchable(`${name} ${blockInfo[k].en} ${blockInfo[k].ar}`).includes(w)) ? 1 : 2;
   };
+  /* Hand-picked products is now a choice inside Featured products (decision #38): not offered as a block of its own */
   const types = (Object.keys(t.elements) as SectionType[])
+    .filter((k) => k !== "collection")
     .filter((k) => {
       const hay = searchable([dc.en.elements[k], dc.ar.elements[k], blockInfo[k].en, blockInfo[k].ar, blockInfo[k].words].join(" "));
       return words.every((w) => hay.includes(w));
@@ -2347,9 +2350,13 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     /* the title and how many, both shown open; Featured products also has its products to pick */
     body = (
       <PartFlat.Provider value={true}>
-        <ProductsPageNote lang={lang} kind={s.type} />
-        {s.type === "featured" && (
-          <ProductChecklist lang={lang} ids={s.settings.productIds ?? []} onChange={(productIds) => onChange({ ...s, settings: { ...s.settings, productIds } })} hint={t.form.featuredHint} empty={t.form.featuredEmpty} shows={{ n: s.settings.count, label: t.form.count }} />
+        {s.type === "featured" ? (
+          /* «أي المنتجات» (decision #38): the pinned ones (where to pin them), or his own picks */
+          <WhichProducts lang={lang} value={featuredSource(s.settings)} onChange={(source) => onChange({ ...s, settings: { ...s.settings, source } })}>
+            <ProductChecklist lang={lang} ids={s.settings.productIds ?? []} onChange={(productIds) => onChange({ ...s, settings: { ...s.settings, productIds, source: "picked" } })} hint={t.form.featuredHint} empty={t.form.collectionEmpty} shows={{ n: s.settings.count, label: t.form.count }} />
+          </WhichProducts>
+        ) : (
+          <ProductsPageNote lang={lang} kind={s.type} />
         )}
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } } as SectionConfig), t.form.title, false, "title", titleLook)}
         <Part lang={lang} label={t.form.count}>
@@ -3060,7 +3067,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
       <div>
         <SampleSwitch lang={lang} />
         <p className="mb-2 text-sm font-semibold">{t.cards}</p>
-        {(["showName", "showBrand", "showCategory", "showColours", "showPrice", "showOldPrice", "showBadge", "showStock", "showAdd", "hoverImage"] as const).map((k) => (
+        {(["showName", "showShort", "showBrand", "showCategory", "showColours", "showPrice", "showOldPrice", "showBadge", "showStock", "showAdd", "hoverImage"] as const).map((k) => (
           <Toggle key={k} on={draft.config.cards[k] ?? k === "showColours"} onChange={(v) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, [k]: v } } }))} label={t[k]} />
         ))}
       </div>
@@ -4219,17 +4226,36 @@ function GridTabs({ lang, s, onChange }: { lang: Lang; s: Extract<SectionConfig,
 const productsNote = {
   en: {
     discounts: "This block shows your products that have a discount. To add a discount, open the",
-    featured: "To mark products as featured, open the",
+    featured: "To pin products, turn on “Feature this product” for them on the",
     page: "Products page",
     none: "None of your products has a discount yet, so customers don't see this block.",
   },
   ar: {
     discounts: "يعرض هذا القسم منتجاتك التي عليها خصم. لإضافة خصم، افتح",
-    featured: "لتعليم منتجات كمميزة، افتح",
+    featured: "لتثبيت منتجات، فعّل «تثبيت المنتج» لها في",
     page: "صفحة المنتجات",
     none: "لا توجد منتجات عليها خصم بعد، فلن يظهر هذا القسم للعملاء.",
   },
 };
+/* «أي المنتجات» / "Which products" of Featured products (owner, decision #38, 17 Dec 2026: Featured and Pinned products are
+   one block): the ones he pins on the Products page, with the link to it, or the ones he picks by hand (`children`: the list
+   to pick from). A block saved before the choice: his picks when he picked any, else the pinned ones (featuredItems). */
+const whichT = {
+  en: { label: "Which products", pinned: "The ones you pin on the Products page", picked: "Pick by hand" },
+  ar: { label: "أي المنتجات", pinned: "التي تثبّتها في صفحة المنتجات", picked: "تختارها بنفسك" },
+} as const;
+const featuredSource = (s: { source?: FeaturedSource; productIds?: number[] }): FeaturedSource => s.source ?? ((s.productIds?.length ?? 0) > 0 ? "picked" : "pinned");
+function WhichProducts({ lang, value, onChange, children }: { lang: Lang; value: FeaturedSource; onChange: (v: FeaturedSource) => void; children: React.ReactNode }) {
+  const w = whichT[lang];
+  return (
+    <div className="mb-4 space-y-3">
+      <Field label={w.label}>
+        <Seg value={value} onChange={onChange} options={[{ key: "pinned", label: w.pinned }, { key: "picked", label: w.picked }]} />
+      </Field>
+      {value === "pinned" ? <ProductsPageNote lang={lang} kind="featured" /> : children}
+    </div>
+  );
+}
 function ProductsPageNote({ lang, kind }: { lang: Lang; kind: "discounts" | "featured" }) {
   const w = productsNote[lang];
   const [onSale, setOnSale] = useState<number | null>(null);
@@ -4426,7 +4452,10 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       </Part>
       <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => set(patch as Partial<CollectionEl["settings"]>)} />
 
-      <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} shows={{ n: s.settings.count, label: t.collectionLimit }} />
+      {/* «أي المنتجات», as in Featured products (decision #38): his picks (as this block always had), or the pinned ones */}
+      <WhichProducts lang={lang} value={s.settings.source ?? "picked"} onChange={(source) => set({ source })}>
+        <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} shows={{ n: s.settings.count, label: t.collectionLimit }} />
+      </WhichProducts>
     </>
   );
 }
@@ -4739,6 +4768,9 @@ const scT = {
     barOff: "تظهر أيقونة بحث، وتفتح الخانة عند الضغط عليها.",
     bar: "ظاهر دائمًا",
     icon: "أيقونة تفتح عند الضغط",
+    suggest: "اقتراحات أثناء الكتابة",
+    suggestOn: "أثناء كتابة العميل تظهر تحت خانة البحث حتى 5 منتجات مطابقة، مع «عرض كل النتائج». وتظهر النتائج كلها عند الضغط على Enter.",
+    suggestOff: "تظهر النتائج كلها أثناء الكتابة، بلا قائمة تحت الخانة.",
     size: "عرض خانة البحث",
     sizeIcon: "عرض الخانة عندما تُفتح بالضغط على الأيقونة.",
     small: "صغير",
@@ -4769,6 +4801,9 @@ const scT = {
     barOff: "A search icon shows, and the box opens when it is pressed.",
     bar: "Always open",
     icon: "Icon that opens when pressed",
+    suggest: "Suggestions while typing",
+    suggestOn: "As customers type, up to 5 matching products show under the search box, with “See all results”. All the results show when they press Enter.",
+    suggestOff: "All the results show as customers type, with no list under the box.",
     size: "Search width",
     sizeIcon: "How wide the field is when it opens from the icon.",
     small: "Small",
@@ -4829,6 +4864,11 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
           </Part>
           </Blocked>
         )}
+        {/* «اقتراحات أثناء الكتابة» (decision #25): on unless he turns it off */}
+        <div>
+          <Toggle on={nav.suggest !== false} onChange={(suggest) => setNav({ suggest })} label={w.suggest} />
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">{nav.suggest !== false ? w.suggestOn : w.suggestOff}</p>
+        </div>
         <Part lang={lang} label={w.words} preview={words || storeCopy[lang].search}>
           <input value={words} onChange={(e) => { const v = e.target.value; setCfg((c) => ({ ...c, texts: { ...c.texts, search: { ...c.texts.search, [lang]: v } } })); }} placeholder={storeCopy[lang].search} maxLength={60} className={`${input} h-11`} />
           <CharCount value={words} max={60} />

@@ -3,7 +3,7 @@
    visitor's browser shows them (components/storefront/visitorStore.ts) and never reads or writes the visitor's own
    storage for them. Plain types only, so the server and the browser share them. */
 
-import type { OwnSpeed } from "./safeOrder";
+import { soldOnline, type OwnSpeed } from "./safeOrder";
 
 /** The parts of the store's setup a visitor sees: its name, words, colour, logo, contact numbers it shows, and how it
     delivers. Never the courier's phone, the pickup address, the setup steps or anything about the account. */
@@ -62,3 +62,16 @@ export const PUBLIC_PRODUCT_FIELDS = [
   "id", "name", "category", "categories", "price", "sale", "featured", "quantity", "unlimited", "kind", "shipping", "sizes", "sizeChart",
   "colours", "colourPics", "images", "notes", "badge", "description", "brand", "focus",
 ] as const;
+
+/** «الأكثر مبيعًا» / "Best selling" (decision #24): each product's place in the store's online sales, 1 for the one sold the
+    most (from the count each product keeps of what the public store sold, safeOrder soldOnline: cancelled orders already
+    put back), by product id. Only products sold at least once get a place; equal sales keep the store's order. Only the
+    place ever leaves the server (server/publicStore.ts `rank`), never the count; the merchant's own preview reads it the
+    same way from his own products. */
+export function salesRanks(products: Record<string, unknown>[]): Map<number, number> {
+  const sold = products
+    .map((p, at) => ({ id: p.id, at, n: Object.values(soldOnline(p.soldOnline)).reduce((a, b) => a + b, 0) }))
+    .filter((x): x is { id: number; at: number; n: number } => typeof x.id === "number" && Number.isSafeInteger(x.id) && x.n > 0)
+    .sort((a, b) => b.n - a.n || a.at - b.at);
+  return new Map(sold.map((x, i) => [x.id, i + 1]));
+}
