@@ -7027,6 +7027,10 @@ export function ownLinkProblem(raw: string, pages: number[] | null, sections: st
   return okWeb(l) ? null : "web";
 }
 
+/* a link to a part of the page customers don't see (switched off, or nothing in it yet): the store leaves it out of the
+   footer and the side menu, as the header does (NavigationForm says the same on its links) */
+const ownLinkUnseen = { en: "Hidden from customers: the section it leads to is hidden or empty.", ar: "مخفي عن العملاء: القسم الذي يقود إليه مخفي أو فارغ." };
+
 /** A text of a link: only spaces count as nothing (the store would draw an empty link) */
 const linkWords = (v: string) => (v.trim() ? v : "");
 
@@ -7056,7 +7060,8 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   const [added, setAdded] = useState<string | null>(null);
   /* his pages, hidden ones too, read again when a link changes (a page can be made from the picker) */
   const [pages, setPages] = useState<number[] | null>(null);
-  const sections = useContext(LinkTargets).map((x) => x.id);
+  const targets = useContext(LinkTargets);
+  const sections = targets.map((x) => x.id);
   const links = tabs.map((x) => x.link).join("|");
   useEffect(() => setPages(loadInfoPages().map((p) => p.id)), [links]);
   const edit = (id: string, patch: Partial<OwnLink>) => update((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
@@ -7071,6 +7076,8 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
       {tabs.map((x, i) => {
         const problem = ownLinkProblem(x.link, pages, sections, web);
         const noWords = !(x.label?.[lang] ?? "").trim() && !(x.label?.[other] ?? "").trim();
+        /* set right, but customers don't see where it leads (the store leaves it out) */
+        const unseen = !problem && !noWords && x.visible && !!targets.find((t) => t.id === x.link.trim())?.hidden;
         return (
           <div
             key={x.id}
@@ -7118,11 +7125,12 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
               {problem === "outside" && <p role="alert" className="text-xs font-semibold text-rose-600">{pp.linkOutside}</p>}
+              {unseen && <p className="text-xs font-semibold text-amber-700">{ownLinkUnseen[lang]}</p>}
               {tabs.length > 1 && <MoveRow lang={lang} first={i === 0} last={i === tabs.length - 1} onMove={(d) => move(i, i + d)} />}
               {asking === x.id && <LinkAsk lang={lang} onYes={() => { update((all) => all.filter((y) => y.id !== x.id)); setAsking(null); }} onNo={() => setAsking(null)} />}
             </ItemCard>
             {/* a problem shows under the card while it is folded (open, it shows by its field) */}
-            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : problem === "outside" ? pp.linkOutside : ol.pageGone}</p>}
+            {(noWords || problem || unseen) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : problem === "outside" ? pp.linkOutside : problem === "page" ? ol.pageGone : ownLinkUnseen[lang]}</p>}
           </div>
         );
       })}
