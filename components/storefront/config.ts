@@ -1063,10 +1063,12 @@ export function matchPage(words: string[], live: PageRef[]): { page: PageRef; ne
 /** Where a link that led nowhere goes instead: the products of the home page (the grid, then any block of products), else nowhere.
     Only a block customers see is ever it: one he switched off never is, at any size. `compact` given: the store as drawn
     now (only a block drawn at this size, drawnAt). None given (the designer's panels, a link written into the design): a
-    block drawn at both sizes first, else one drawn at either. */
-export function shopTarget(cfg: StorefrontConfig, compact?: boolean, design = false): string {
+    block drawn at both sizes first, else one drawn at either. `empty`: whether customers see a block as empty with the
+    store's products (sections.tsx emptyForCustomers: Featured with nothing picked, Deals with no sale, Tiles with every
+    target gone), which the store does not draw: never it, so Shop now never leads to nothing. */
+export function shopTarget(cfg: StorefrontConfig, compact?: boolean, design = false, empty?: (s: SectionConfig) => boolean): string {
   const pick = (s: SectionConfig[]) => (s.find((x) => x.type === "products") ?? s.find((x) => x.type === "featured" || x.type === "collection" || x.type === "discounts" || x.type === "tiles"))?.id;
-  const shown = cfg.sections.filter((x) => drawnAt(x, compact, design));
+  const shown = cfg.sections.filter((x) => drawnAt(x, compact, design) && !empty?.(x));
   return (compact === undefined ? pick(shown.filter((x) => !x.showOn)) ?? pick(shown) : pick(shown)) ?? "";
 }
 

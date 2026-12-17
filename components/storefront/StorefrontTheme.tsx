@@ -193,15 +193,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [width, setWidth] = useState(firstWidth ?? 1100);
   const compact = device === "mobile" || (device === "auto" && width < 720);
   const designing = !!design;
-  /* where a button with no link leads (a word, so the store data below is not worked out again on every key) */
-  const pageShop = shopTarget(config, compact, designing);
+  /* the products drawn here (the designer's own list while he edits, else the store's) */
+  const storeGoods = useMemo(() => (products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo }), [products, saved]);
+  const storeSells = useMemo(() => sellsOf(platform, saved), [platform, saved]);
+  /* where a button with no link leads: a products block customers see with something in it (a word, so the store data
+     below is not worked out again on every key) */
+  const pageShop = shopTarget(config, compact, designing, (s) => emptyForCustomers(s, { ...saved, ...storeGoods }, lang, storeSells, ""));
   const data = useMemo(() => {
-    const goods = products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo };
+    const goods = storeGoods;
     /* a page whose only content is blocks shows only when one of them shows customers something in this language, by the
        parts' own check (emptyForCustomers, with the products drawn here): the same rule as the page list's (pageShows),
        so no link leads to a blank page; the designer still shows him the page, marked */
     /* a block shown only on the other screen size (drawnAt) shows nothing here either */
-    const sells = sellsOf(platform, saved);
+    const sells = storeSells;
     const shows = (pg: StoreData["pages"][number]) => pageShows(pg, (s) => drawnAt(s, compact, designing) && !emptyForCustomers(s, goods, lang, sells, pageShop));
     const blank = saved.pages.filter((pg) => !shows(pg));
     return {
@@ -215,7 +219,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
       whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
     };
-  }, [saved, products, sName, sDescription, sColor, sPhone, platform, lang, pageShop, compact, designing]);
+  }, [saved, storeGoods, storeSells, products, sName, sDescription, sColor, sPhone, lang, pageShop, compact, designing]);
 
   const root = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -531,7 +535,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        which relinkPages does not reach) never puts ?page=N in the address over the home page, nor counts a page visit:
        like relinkPages, it leads to the products instead (nowhere when the store shows none) */
     if (!data.pages.some((p) => p.id === id)) {
-      const shop = shopTarget(config, compact, designing);
+      const shop = pageShop;
       if (shop) showSection(shop);
       return;
     }
@@ -833,6 +837,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* only while the home page is open (a product opened meanwhile has its own address) */
         const v = viewInAddress(dataNow.current.pages);
         if (v.product !== null || v.page !== null || v.cat) return;
+        /* the address already says this search (or none): left as it is, so what else it holds (his account page open,
+           ?account=orders) and its place in Back stay */
+        if ((new URLSearchParams(window.location.search).get("q") ?? "").trim() === q.trim()) return;
         const url = addressOf({ product: null, page: null, q });
         if (url === window.location.pathname + window.location.search) return;
         if (searchPush.current && q) {
@@ -936,10 +943,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setResultsQ(q);
     markQuery(q, true);
   };
-  /* a product picked from the list: the box empties and its page opens */
+  /* a product picked from the list: the box empties and its page opens, as a new address (like every other way out of
+     the search, the address under it keeps its results or his account page, so Back comes back to them) */
   const pickSuggest = (id: number) => {
     setSuggestShut(true);
-    endSearch(true);
+    endSearch(false);
     if (compact) (document.activeElement as HTMLElement | null)?.blur?.();
     openProduct(id);
   };
@@ -1039,7 +1047,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   }, []);
   const look = useMemo(() => ({ theme: config.theme, texts: config.texts, cards: config.cards }), [config.theme, config.texts, config.cards]);
   const goods = useMemo(() => ({ products: data.products, categories: data.categories, catList: data.catList, color: data.color, isDemo: data.isDemo }), [data.products, data.categories, data.catList, data.color, data.isDemo]);
-  const shop = shopTarget(config, compact, designing);
+  const shop = pageShop;
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
   const sellsNow = sellsOf(platform, data);
@@ -1184,16 +1192,49 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the header's height, kept as it changes: the cover's room under a see-through header (--sf-over), and --sf-head on the
      store's root, which every part that stays in view while the page scrolls (a product page's details, the filters beside
      the products, the account menu) keeps under, since the header always stays at the top too (h.sticky) */
+  /* (its layout height, like the width above: the designer shows the store zoomed in or out, and a measure of what is
+     drawn on the screen would give the cover too little or too much room, and not change with the zoom) */
   const [headH, setHeadH] = useState(0);
   const headSeen = useRef<ResizeObserver | null>(null);
+  const headNode = useRef<HTMLElement | null>(null);
   const headEl = useCallback((el: HTMLElement | null) => {
     headSeen.current?.disconnect();
     headSeen.current = null;
+    headNode.current = el;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setHeadH(Math.round(el.getBoundingClientRect().height)));
+    const ro = new ResizeObserver(([entry]) => setHeadH(Math.round(entry?.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight)));
     ro.observe(el);
     headSeen.current = ro;
   }, []);
+  /* where the header ends on the screen now (--sf-headend on the store's root): what opens under it over the page (the
+     "Added to cart" box, a dropdown's room) sits there, below a bar above the header at the page's top too, and at the
+     screen's top once the header has scrolled away. Kept as the page scrolls or changes size, on the root itself so the
+     store is not drawn again on every scroll. (The parts that stay in view while scrolling keep --sf-head: the header
+     alone stays at the top.) The designer's zoomed preview keeps --sf-head. */
+  useEffect(() => {
+    const box = root.current;
+    if (design || !box || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const put = () => {
+      frame = 0;
+      const el = headNode.current;
+      box.style.setProperty("--sf-headend", el ? `${Math.max(0, Math.round(el.getBoundingClientRect().bottom))}px` : "0px");
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(put); };
+    put();
+    /* (any scroll: the store may be inside a box of its own that scrolls) */
+    window.addEventListener("scroll", soon, { passive: true, capture: true });
+    window.addEventListener("resize", soon);
+    const ro = new ResizeObserver(soon);
+    ro.observe(box);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", soon, { capture: true });
+      window.removeEventListener("resize", soon);
+      ro.disconnect();
+      box.style.removeProperty("--sf-headend");
+    };
+  }, [design, headH]);
   /* see-through right now (an open dropdown is checked where the header is drawn): his name and small line take the white */
   const glassTop = overCover && (!!design || !scrolled);
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
@@ -2026,7 +2067,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the small "Added to your cart" box (cart.after "box"), in the store's own colours and fonts, at the top on the
            end side, just under the header (which stays in view: the box never hides its cart button); it goes by itself
            after 5 seconds */
-        <div role="status" key={addedBox.at} className="fixed end-3 top-[calc(var(--sf-head,0px)+0.75rem)] z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
+        <div role="status" key={addedBox.at} className="fixed end-3 top-[calc(var(--sf-headend,var(--sf-head,0px))+0.75rem)] z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
           <div className="flex items-center gap-3">
             <ProductImage p={addedBox.p} className="h-14 w-14 shrink-0 overflow-hidden rounded-[min(var(--sf-r),10px)]" sizes="56px" />
             <div className="min-w-0 flex-1">
@@ -2123,7 +2164,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
@@ -2466,7 +2507,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup, pays = [], langSwitch = null }: { /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
+function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup, pays = [], langSwitch = null }: { /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2521,7 +2562,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     /* a category the store no longer has (renamed or removed): all the products */
     if (to.kind === "cat") {
-      const sh = shopTarget(config, compact, !!design);
+      const sh = shop;
       return { href: sh ? `#${sh}` : "#", onClick: (e) => { e.preventDefault(); if (sh) onSection(sh); } };
     }
     return to.blank ? { href: to.href, target: "_blank", rel: "noreferrer" } : { href: to.href };
