@@ -1175,15 +1175,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, [overCover, design]);
-  const headEl = useRef<HTMLElement>(null);
+  /* the header's height, kept as it changes: the cover's room under a see-through header (--sf-over), and --sf-head on the
+     store's root, which every part that stays in view while the page scrolls (a product page's details, the filters beside
+     the products, the account menu) keeps under, since the header always stays at the top too (h.sticky) */
   const [headH, setHeadH] = useState(0);
-  useEffect(() => {
-    const el = headEl.current;
-    if (!overCover || !el) return;
+  const headSeen = useRef<ResizeObserver | null>(null);
+  const headEl = useCallback((el: HTMLElement | null) => {
+    headSeen.current?.disconnect();
+    headSeen.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => setHeadH(Math.round(el.getBoundingClientRect().height)));
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [overCover]);
+    headSeen.current = ro;
+  }, []);
   /* see-through right now (an open dropdown is checked where the header is drawn): his name and small line take the white */
   const glassTop = overCover && (!!design || !scrolled);
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
@@ -1811,7 +1815,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     {/* a very long word with no spaces breaks onto the next line instead of running out of its column (designer notes) */}
     {/* overflow-clip, not overflow-hidden: it cuts what spills out the same way, but is no scroll box of its own, so the
         header, the page background picture and Back to top can stay in view while the page scrolls (decision #22) */}
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={vars} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
+    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={{ ...vars, "--sf-head": `${headH}px` } as React.CSSProperties} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
       {/* the public store's tab says what is open: the product or the page, then the store (the home page: the store) */}
       {routed && visitor && settled && <StoreTabTitle title={[shownProduct?.name ?? (pageId !== null ? shownPage?.title : shownCat ?? ""), data.name].map((x) => x?.trim()).filter(Boolean).join(" · ") || data.name} />}
       {/* The page background: behind the banners, products and everything else. The picture is the size of the screen and

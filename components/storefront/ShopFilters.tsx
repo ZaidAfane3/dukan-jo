@@ -239,7 +239,7 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
       </div>
       {compact && open && <div className="mb-5">{panel}</div>}
       <div className={side ? "grid items-start gap-8" : ""} style={side ? { gridTemplateColumns: "15rem minmax(0, 1fr)" } : undefined}>
-        {side && <aside className="sticky top-24">{panel}</aside>}
+        {side && <aside className="sticky top-[calc(var(--sf-head,0px)+1.5rem)]">{panel}</aside>}
         <div className="min-w-0">
           {shown.length ? (
             children(shown, cols)

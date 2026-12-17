@@ -1517,7 +1517,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             <Gallery key={galleryKey} p={shownP} ctx={ctx} look={look} />
           )}
 
-          <div className={`min-w-0 ${ctx.compact ? "" : "md:sticky md:top-6"} ${s.info}`}>
+          <div className={`min-w-0 ${ctx.compact ? "" : "md:sticky md:top-[calc(var(--sf-head,0px)+1.5rem)]"} ${s.info}`}>
             {eyebrow}
             <h1 className={`${s.title} text-[var(--sf-title)] [overflow-wrap:anywhere]`} style={{ fontFamily: "var(--sf-heading)", fontSize: titleSize }}>
               <Say>{p.name}</Say>
