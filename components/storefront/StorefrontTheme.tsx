@@ -1072,9 +1072,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const brand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} />}
       {(nameShown || tagline || taglineHole) && (
-        <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
+        /* the name keeps at least room for its start beside a wide logo (the logo gives way: it was squeezed to nothing) */
+        <span className={`flex ${nameShown && config.identity.showLogo ? "min-w-[5.5rem]" : "min-w-0"} flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
             <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }}>{data.name}</span>
@@ -1428,8 +1429,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} />}
-      {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give />}
+      {namePlace ?? <span dir="auto" className={`${config.identity.showLogo ? "min-w-[5.5rem]" : "min-w-0"} truncate ltr:text-left rtl:text-right`} style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
     </a>
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
