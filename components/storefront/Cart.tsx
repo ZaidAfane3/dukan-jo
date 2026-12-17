@@ -10,7 +10,7 @@ import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
 import { checkCheckout, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, parseList, type Coupon, type CouponRefusal } from "../records";
-import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
+import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
@@ -1413,6 +1413,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const sum = toFils(priced.subtotal - off + fee);
     if (sum > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
     placing.current = true;
+    /* a next-order coupon running as it is placed: its thank-you says a code comes on delivery, the same rule as the
+       server (components/discounts.ts runningNextCoupon) */
+    const nextLater = runningNextCoupon(storeCoupons(), platform.discount_features) !== null;
     const id = saveOrder({
       ...checked.value,
       total: sum,
@@ -1434,6 +1437,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     pushNotification("orderCreated", { id: String(id), name: checked.value.customer, total: amount(sum) });
     /* the same thank-you as on the public store (this checkout starts again: its notes go) */
     setView(which, { step: "done", changed: false, lost: [], sendErr: "", placed: {
+      nextLater,
       number: id,
       items: priced.items,
       subtotal: priced.subtotal,
@@ -1918,7 +1922,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      pays with its next step, and the order under one summary, with a button back to the store in its own style */
   /* the designer's thank-you page: a sample order made of the lines shown (never sent anywhere) */
   /* the designer's sample thank-you: the order the cart preview shows (its discount, delivery and total), placed */
-  const placedNow = placed ?? (contained && showStep === "done" ? { number: 1024, items: lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p) }) as PricedLine), subtotal, discount, coupon: null, named: namedOf(dz.applied), delivery, fulfil, feeOpen, review: false, total, speed: fast ? fast.level : (null as ShipLevel | null), speedName: fast ? speedName(fast, lang) : "", speedTime: fast ? fast.time[lang] : "", phone: "0790000000", email: "", pay: "cash" as Pay, ships: ships && !noDelivery } : null);
+  /* (it says a code comes on delivery while a next-order coupon runs: components/discounts.ts runningNextCoupon, the server's rule) */
+  const placedNow = placed ?? (contained && showStep === "done" ? { nextLater: runningNextCoupon(storeCoupons(), platform.discount_features) !== null, number: 1024, items: lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p) }) as PricedLine), subtotal, discount, coupon: null, named: namedOf(dz.applied), delivery, fulfil, feeOpen, review: false, total, speed: fast ? fast.level : (null as ShipLevel | null), speedName: fast ? speedName(fast, lang) : "", speedTime: fast ? fast.time[lang] : "", phone: "0790000000", email: "", pay: "cash" as Pay, ships: ships && !noDelivery } : null);
   const doneView = placedNow ? (
     <div className="py-6" style={iconColours}>
       <div className="text-center">
