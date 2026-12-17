@@ -6499,7 +6499,6 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
             <Part lang={lang} label={pp.chipLink} flag={hasWords(x.label) && !x.link?.trim() ? hiddenWords[lang] : undefined}>
               <div data-leads={hasWords(x.label) && !x.link?.trim() ? "hidden" : undefined}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={pp.chipLink} />
-                <NameOpensCategory lang={lang} labels={[x.label?.en, x.label?.ar]} link={x.link} onLink={(link) => edit(i, { link })} />
               </div>
             </Part>
           </ItemCard>

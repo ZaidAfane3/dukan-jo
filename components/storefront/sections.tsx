@@ -3552,7 +3552,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     lg: ctx.compact ? "px-6 py-2.5 text-base" : "px-9 py-4 text-xl",
   }[s.size ?? "md"];
   /* A link is a link to another site, or the name of a part of this page */
-  const go = (e: React.MouseEvent, link: string, label?: { en: string; ar: string }) => {
+  const go = (e: React.MouseEvent, link: string) => {
     if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
     if (ctx.design) {
       e.preventDefault();
@@ -3561,8 +3561,9 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
       return;
     }
     if (!link.trim()) { e.preventDefault(); return; }
-    /* a chip that names a category (the menu's rule) opens the category's own page */
-    const cat = linkCategory([label?.en, label?.ar], link, ctx);
+    /* a chip leads where he chose: a category he picked opens its own page; its words never pick a category for it
+       (decision #21: the chosen link always wins) */
+    const cat = linkCategory(undefined, link, ctx);
     if (cat) return inPlace(e, () => ctx.openCategory?.(cat), !!ctx.hrefs?.category(cat));
     /* a category the store no longer has: all the products instead */
     if (categoryOfLink(link) !== null) {
@@ -3585,7 +3586,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
           <a
             key={i}
             href={(() => {
-              const cat = linkCategory([x.label.en, x.label.ar], x.link, ctx);
+              const cat = linkCategory(undefined, x.link, ctx);
               if (cat) return ctx.hrefs?.category(cat) ?? "#";
               const out = x.link.trim() ? outsideLink(x.link) : "never";
               return out === "never" ? "#" : out ? out.href : `#${x.link.trim()}`;
@@ -3595,7 +3596,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
               return out && out !== "never" && out.blank && !ctx.design ? "_blank" : undefined;
             })()}
             rel="noreferrer"
-            onClick={(e) => go(e, x.link, x.label)}
+            onClick={(e) => go(e, x.link)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
             /* dragged to another place in its row, never moved freely (that left it lying on top of another button) */
