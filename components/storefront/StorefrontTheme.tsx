@@ -193,15 +193,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [width, setWidth] = useState(firstWidth ?? 1100);
   const compact = device === "mobile" || (device === "auto" && width < 720);
   const designing = !!design;
-  /* where a button with no link leads (a word, so the store data below is not worked out again on every key) */
-  const pageShop = shopTarget(config, compact, designing);
+  /* the products drawn here (the designer's own list while he edits, else the store's) */
+  const storeGoods = useMemo(() => (products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo }), [products, saved]);
+  const storeSells = useMemo(() => sellsOf(platform, saved), [platform, saved]);
+  /* where a button with no link leads: a products block customers see with something in it (a word, so the store data
+     below is not worked out again on every key) */
+  const pageShop = shopTarget(config, compact, designing, (s) => emptyForCustomers(s, { ...saved, ...storeGoods }, lang, storeSells, ""));
   const data = useMemo(() => {
-    const goods = products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo };
+    const goods = storeGoods;
     /* a page whose only content is blocks shows only when one of them shows customers something in this language, by the
        parts' own check (emptyForCustomers, with the products drawn here): the same rule as the page list's (pageShows),
        so no link leads to a blank page; the designer still shows him the page, marked */
     /* a block shown only on the other screen size (drawnAt) shows nothing here either */
-    const sells = sellsOf(platform, saved);
+    const sells = storeSells;
     const shows = (pg: StoreData["pages"][number]) => pageShows(pg, (s) => drawnAt(s, compact, designing) && !emptyForCustomers(s, goods, lang, sells, pageShop));
     const blank = saved.pages.filter((pg) => !shows(pg));
     return {
@@ -215,7 +219,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
       whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
     };
-  }, [saved, products, sName, sDescription, sColor, sPhone, platform, lang, pageShop, compact, designing]);
+  }, [saved, storeGoods, storeSells, products, sName, sDescription, sColor, sPhone, lang, pageShop, compact, designing]);
 
   const root = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -531,7 +535,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        which relinkPages does not reach) never puts ?page=N in the address over the home page, nor counts a page visit:
        like relinkPages, it leads to the products instead (nowhere when the store shows none) */
     if (!data.pages.some((p) => p.id === id)) {
-      const shop = shopTarget(config, compact, designing);
+      const shop = pageShop;
       if (shop) showSection(shop);
       return;
     }
@@ -1039,7 +1043,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   }, []);
   const look = useMemo(() => ({ theme: config.theme, texts: config.texts, cards: config.cards }), [config.theme, config.texts, config.cards]);
   const goods = useMemo(() => ({ products: data.products, categories: data.categories, catList: data.catList, color: data.color, isDemo: data.isDemo }), [data.products, data.categories, data.catList, data.color, data.isDemo]);
-  const shop = shopTarget(config, compact, designing);
+  const shop = pageShop;
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
   const sellsNow = sellsOf(platform, data);
@@ -2123,7 +2127,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
@@ -2466,7 +2470,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup, pays = [], langSwitch = null }: { /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
+function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup, pays = [], langSwitch = null }: { /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2521,7 +2525,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     /* a category the store no longer has (renamed or removed): all the products */
     if (to.kind === "cat") {
-      const sh = shopTarget(config, compact, !!design);
+      const sh = shop;
       return { href: sh ? `#${sh}` : "#", onClick: (e) => { e.preventDefault(); if (sh) onSection(sh); } };
     }
     return to.blank ? { href: to.href, target: "_blank", rel: "noreferrer" } : { href: to.href };
