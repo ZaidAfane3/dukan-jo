@@ -16,7 +16,7 @@ import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
-import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
+import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
@@ -167,7 +167,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
-  const megaOn = usePublicSettings().mega_menu.on;
+  const platform = usePublicSettings();
+  const megaOn = platform.mega_menu.on;
   const config = useMemo(() => (megaOn ? lightPage(given) : withoutMegaMenu(lightPage(given))), [given, megaOn]);
   const prefs = usePrefs();
   const { setLang } = prefs;
@@ -181,16 +182,26 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const visitor = useVisitorStore();
   /* Kept the same object while nothing in it changes, so the parts of the store that use it do not draw again on every key in the designer */
   const sName = store?.name, sDescription = store?.description, sColor = store?.color, sPhone = store?.phone;
-  const data = useMemo(() => ({
-    ...saved,
-    ...(products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : {}),
-    name: sName?.trim() || saved.name,
-    description: sDescription ?? saved.description,
-    color: sColor || saved.color,
-    phone: sPhone !== undefined ? (sPhone ? `+962 ${shownMobile(sPhone)}` : "") : saved.phone,
-    /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
-    whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
-  }), [saved, products, sName, sDescription, sColor, sPhone]);
+  const data = useMemo(() => {
+    const goods = products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo };
+    /* a page whose only content is blocks shows only when one of them shows customers something in this language, by the
+       parts' own check (emptyForCustomers, with the products drawn here): the same rule as the page list's (pageShows),
+       so no link leads to a blank page; the designer still shows him the page, marked */
+    const sells = sellsOf(platform, saved);
+    const shows = (pg: StoreData["pages"][number]) => pageShows(pg, (s) => !emptyForCustomers(s, goods, lang, sells));
+    const blank = saved.pages.filter((pg) => !shows(pg));
+    return {
+      ...saved,
+      ...(products ? goods : {}),
+      ...(blank.length ? { pages: saved.pages.filter(shows), hiddenPages: [...(saved.hiddenPages ?? []), ...blank.map((pg) => ({ ...pg, blank: true as const }))] } : {}),
+      name: sName?.trim() || saved.name,
+      description: sDescription ?? saved.description,
+      color: sColor || saved.color,
+      phone: sPhone !== undefined ? (sPhone ? `+962 ${shownMobile(sPhone)}` : "") : saved.phone,
+      /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
+      whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
+    };
+  }, [saved, products, sName, sDescription, sColor, sPhone, platform, lang]);
 
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(firstWidth ?? 1100);
@@ -916,7 +927,6 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const shop = shopTarget(config);
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
-  const platform = usePublicSettings();
   const sellsNow = sellsOf(platform, data);
   const sellsKey = `${sellsNow.pays.join()}|${sellsNow.delivers}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1807,7 +1817,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <div className="mx-auto max-w-3xl">
                 {shownHidden && (
                   <p className="mb-5 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-                    {lang === "ar" ? "هذه الصفحة مخفية: لا يراها العملاء حتى تشغّل «منشورة»" : "This page is hidden: customers can't see it until you turn on Published"}
+                    {"blank" in shownPage && shownPage.blank
+                      ? lang === "ar" ? "هذه الصفحة فارغة بالعربية: لا يرى العملاء أي رابط إليها حتى تضيف لها عنوانًا أو نصًا بالعربية" : "This page is empty in English: customers see no link to it until you give it a title or text in English"
+                      : lang === "ar" ? "هذه الصفحة مخفية: لا يراها العملاء حتى تشغّل «منشورة»" : "This page is hidden: customers can't see it until you turn on Published"}
                   </p>
                 )}
                 <button type="button" onClick={closePage} className="inline-flex items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
