@@ -23,7 +23,6 @@ export const pillGood = `${pill} bg-dk-good-tint text-dk-good`;
 export const pillFeatured = `${pill} bg-brand text-onink`;
 
 export const line = "border-dk-line";
-export const shadow = "shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)]";
 export const shadowLg = "shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]";
 
 /* the mock-up's easing (--ease) and its spring (--spring), for framer-motion */

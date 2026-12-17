@@ -525,33 +525,6 @@ export function footerColumns(f: { columns?: FooterColumn[] }): FooterColumn[] {
   return out;
 }
 
-/** Fills the footer from what the site already has: a "Shop" column with its categories (the colored buttons, or the menu links, or the
-    categories of the products), and a "Help" column with the pages of the store. The title of each is picked at random from a few wordings,
-    so footers do not all read the same. The built-in columns stay as they are; his own columns are replaced by these. */
-export function autoFooterColumns(cfg: StorefrontConfig, lang: "en" | "ar", pages: { id: number; title: string }[], categories: string[] = []): FooterColumn[] {
-  const pickOne = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-  const L = (en: string, ar: string) => (lang === "ar" ? ar : en);
-  const stamp = Date.now().toString(36);
-  const productsId = cfg.sections.find((s) => s.type === "products")?.id ?? cfg.sections.find((s) => s.type === "tiles" || s.type === "featured")?.id ?? "";
-  const chips = cfg.sections.find((s) => s.type === "chips");
-  const fromChips = chips && chips.type === "chips" ? chips.settings.items.map((x) => ({ label: x.label, link: x.link || productsId })) : [];
-  const fromNav = cfg.nav.links.filter((l) => l.to).map((l) => ({ label: { en: l.en, ar: l.ar }, link: l.to as string }));
-  const fromProducts = categories.map((name) => ({ label: { en: name, ar: name }, link: productsId }));
-  const shop = (fromChips.length ? fromChips : fromNav.length ? fromNav : fromProducts).slice(0, 6);
-  const kept = footerColumns(cfg.footer).filter((x) => x.kind !== "custom");
-  const out: FooterColumn[] = [...kept];
-  if (shop.length) {
-    const t = pickOne([{ en: "Shop", ar: "تسوّق" }, { en: "Browse", ar: "تصفّح" }, { en: "Categories", ar: "الأقسام" }, { en: "Discover", ar: "اكتشف" }]);
-    out.push({ id: `col-shop-${stamp}`, kind: "custom", visible: true, title: t, links: shop.map((x, i) => ({ id: `lnk-${stamp}-${i}`, label: x.label, link: x.link, visible: true })) });
-  }
-  if (pages.length) {
-    const t = pickOne([{ en: "Help", ar: "مساعدة" }, { en: "Need a hand?", ar: "تحتاج مساعدة؟" }, { en: "Customer care", ar: "خدمة العملاء" }]);
-    out.push({ id: `col-help-${stamp}`, kind: "custom", visible: true, title: t, links: pages.slice(0, 5).map((p, i) => ({ id: `lnk-h-${stamp}-${i}`, label: { en: p.title, ar: p.title }, link: `page:${p.id}`, visible: true })) });
-  }
-  void L;
-  return out;
-}
-
 export type StorefrontConfig = {
   /* custom: the merchant's own links in the menu (each with its words, its destination and its switch) */
   drawer: { items: DrawerItem[]; custom?: FooterTab[] };

@@ -232,7 +232,7 @@ export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
 
 /* The category rules (the "Other" group, matching a name) live in categories.ts, with no React, so the store's page on
    the server reads a category the same way; kept importable from here for the themes and the designer. */
-export { OTHER_CATEGORY, categoriesOf, inCategory, matchCategory, withOtherCategory, storeCategories } from "./categories";
+export { categoriesOf, inCategory, matchCategory } from "./categories";
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */

@@ -6,7 +6,6 @@
 
 import { checkImage, imageRules, isMediaUrl, PICTURE_GIF_MAX, smallPictureNote, uploadProblemFor, type ImageRule, type UploadProblem } from "../safe";
 
-export const MAX_FILE = 2_000_000;
 /* A GIF (or an animated WebP) must be kept exactly as it is, or it stops moving, so it has its own size limit (10 MB, the
    same everywhere: PICTURE_GIF_MAX). Any still photo is shrunk instead, whatever its size (checkImage). */
 export const MAX_GIF = PICTURE_GIF_MAX;

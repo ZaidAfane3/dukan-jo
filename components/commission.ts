@@ -15,7 +15,6 @@ import { percentOf } from "./moneyText";
    (Visa/Mastercard) and Apple Pay are "coming soon" and are not tied to the cards. */
 
 export const LEVELS = ["orange", "silver", "gold", "black"] as const;
-export type LevelKey = (typeof LEVELS)[number];
 /** The card that opens CliQ (Silver) */
 export const CLIQ_LEVEL = 1;
 

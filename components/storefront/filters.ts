@@ -6,7 +6,7 @@ import { foldText } from "./search";
 import type { StoreProduct } from "./useStoreData";
 import { FILTER_KEYS, type CategoryPageConfig, type FilterKey, type SortKey } from "./config";
 
-export { FILTER_KEYS, SORT_KEYS, type CategoryPageConfig, type FilterKey, type SortKey } from "./config";
+export { SORT_KEYS, type CategoryPageConfig, type FilterKey, type SortKey } from "./config";
 
 /* The filters and the sorting of a category page and of the search results (missing features #30, 17 Dec 2026): a
    shopper narrows the products by price, "in stock", size, colour and category, and sorts them. The merchant turns

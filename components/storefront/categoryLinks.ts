@@ -1,4 +1,4 @@
-import { shopTarget, type NavLink, type SectionConfig, type StorefrontConfig } from "./config";
+import { shopTarget, type SectionConfig, type StorefrontConfig } from "./config";
 import { listShowsAll, renamedCategories, renamedCategory, type CategoryItem, type CategoryRenames } from "./categories";
 
 /* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026).
@@ -49,9 +49,6 @@ export const isPhoneLink = (link: string | null | undefined): boolean => {
   const l = (link ?? "").trim();
   return /^\+?[\d\s\-().]+$/.test(l) && l.replace(/\D/g, "").length >= 7;
 };
-
-/** Whether a header link is a dropdown */
-export const isDropdown = (l: Pick<NavLink, "menu">): boolean => !!l.menu;
 
 /** The design as the store draws it with Diwan's switch off: every dropdown is a plain link again (to its "View all"
     place, or the products), and every link to a category leads to the products instead. Unchanged (the same object)

@@ -368,7 +368,6 @@ const SORTS: Record<string, string> = {
   orders: `so.n DESC, s.order_count DESC`,
   sales: `so.sales DESC, s.total_sales DESC`,
 };
-export const SHOP_SORTS = Object.keys(SORTS);
 export const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
 
 /** The WHERE and ORDER BY of the shop list from the page's search and filters. Only values from fixed lists are put in

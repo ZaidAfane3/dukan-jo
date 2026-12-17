@@ -1071,9 +1071,6 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 
 /** The page of one product: its pictures, name, price, stock and the way to buy it, then what the merchant wrote about it and other products.
     It has four looks (classic, editorial, luxe, pop); a theme picks one and the merchant can switch it in the designer. */
-/* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
-export { basketKey } from "./basketKeys";
-
 /* «مشاركة» / "Share" (product page; the merchant can switch it off in the designer): the phone's own share sheet where
    there is one, otherwise the page's address is copied and it says so for a moment. Not in the designer (nothing to share). */
 function ShareButton({ name, ctx, className = "" }: { name: string; ctx: Ctx; className?: string }) {

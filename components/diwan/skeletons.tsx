@@ -1,6 +1,6 @@
 "use client";
 
-import { Bone, card, SkelBar, SkelBlock, SkelBtn, SkelCards, SkelChat, SkelForm, SkelLine, SkelList, SkelPage, SkelReplyBar, SkelTable, SkelThread } from "./ui";
+import { Bone, card, SkelBar, SkelBlock, SkelBtn, SkelChat, SkelForm, SkelLine, SkelList, SkelPage, SkelReplyBar, SkelTable, SkelThread } from "./ui";
 
 /* Each Diwan page's skeleton, in the page's own shape: the same one is shown by the page's Loaded while its data loads
    (skeleton={<X />}) and by its route's loading.tsx while the route loads (<SkelPage bar={...}><X /></SkelPage>, the
@@ -25,7 +25,6 @@ export const ActivitySkeleton = () => (
   </div>
 );
 export const CampaignsSkeleton = () => <SkelTable cols={7} />;
-export const TicketsSkeleton = () => <SkelTable cols={7} />;
 
 /** Stores: "N stores match", then the stores' table in its card (StoresTable: a small heading row, rows of two lines) */
 export const ShopsSkeleton = () => (

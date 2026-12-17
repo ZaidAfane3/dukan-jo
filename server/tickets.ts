@@ -13,7 +13,6 @@ import { stripMetadata } from "./mediaBytes";
 export type DbStatus = "new" | "open" | "waiting_merchant" | "waiting_dukkan" | "resolved" | "closed";
 export const STATUSES: DbStatus[] = ["new", "open", "waiting_merchant", "waiting_dukkan", "resolved", "closed"];
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
-export const KINDS = ["support", "bug", "idea"] as const;
 
 /** What the merchant sees: open (Bastah is on it), reply (Bastah waits for him), solved, closed */
 export type MerchantStatus = "open" | "reply" | "solved" | "closed";

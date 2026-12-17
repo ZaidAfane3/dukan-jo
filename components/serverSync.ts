@@ -464,10 +464,6 @@ export function storageFull() {
   refused("too-big");
 }
 
-/** True while some changes have not reached the server yet: waiting here, on their way, or left in the outbox by a page
-    that closed (so the server's copy, older, must not be put over them) */
-export const savesPending = () => waitingKeys().size > 0;
-
 /** The keys of the signed-in account that have a change the server has not confirmed yet: the server's copy of them is
     older than this browser's, so it must not be put over them */
 export function waitingKeys(): Set<string> {

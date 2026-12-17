@@ -34,9 +34,6 @@ import { findShop, isOpen } from "./storeOrders";
    told "already" and nothing changes; a sign-up never lifts an unsubscribe (only the unsubscribe page's "Subscribe
    again" does). */
 
-export type SignupKind = "newsletter" | "back_in_stock";
-export const SIGNUP_KINDS: SignupKind[] = ["newsletter", "back_in_stock"];
-
 /** The most emails one store keeps in each list: a script can't fill the database through one store. A store at its
     ceiling keeps no more and still answers "ok". */
 export const SIGNUPS_MAX = 50_000;

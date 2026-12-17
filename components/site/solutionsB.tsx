@@ -1,8 +1,7 @@
 "use client";
 
-import { Arrow, Icon } from "@/components/Nav";
-import { linkAttrs } from "@/components/siteContent";
-import { useHomeLink, useSiteLang } from "@/components/useSiteContent";
+import { Icon } from "@/components/Nav";
+import { useSiteLang } from "@/components/useSiteContent";
 import type { Bi } from "./words";
 import "./solutions-b.css";
 
@@ -74,20 +73,6 @@ export function FloatPhone({ name, alt }: { name: string; alt: string }) {
   return (
     <div className="phone float-a">
       <Pic name={name} widths={[300, 500, 700]} sizes="260px" alt={alt} width={1170} height={2532} />
-    </div>
-  );
-}
-
-/** A link under a row's text: to a page of the website (in the language on screen), or a demo store */
-export function RowLink({ link }: { link: { label: Bi; href: string } }) {
-  const lang = useSiteLang();
-  const homeLink = useHomeLink();
-  return (
-    <div className="actions">
-      <a className="textlink" {...linkAttrs(homeLink(link.href))}>
-        {link.label[lang]}
-        <Arrow />
-      </a>
     </div>
   );
 }

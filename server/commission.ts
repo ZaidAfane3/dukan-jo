@@ -1,4 +1,4 @@
-import { CLIQ_LEVEL, commissionOf, levelOf, OBJECTION_SHOWN_DAYS, type CommissionState, type ObjectionBrief, type ObjectionDecision, type ObjectionResult, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
+import { CLIQ_LEVEL, commissionOf, levelOf, OBJECTION_SHOWN_DAYS, type ObjectionBrief, type ObjectionDecision, type ObjectionResult, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
 import { SETTING_DEFAULTS, type CommissionSettings } from "@/components/diwan/platformSettings";
 import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
@@ -421,5 +421,3 @@ function parseJson(v: unknown): unknown {
     return null;
   }
 }
-
-export type { CommissionState };

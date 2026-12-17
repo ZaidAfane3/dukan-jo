@@ -11,7 +11,6 @@ import { SITE_HOST } from "./siteAddress";
    Every text is plain: no HTML, no formatting. A text over its limit is refused, never cut. */
 
 export type CampaignChannel = "email" | "mobile";
-export const CAMPAIGN_CHANNELS: readonly CampaignChannel[] = ["email", "mobile"];
 /** Whether campaigns by SMS / WhatsApp can be sent (no provider yet: false) */
 export const MOBILE_SENDING = false;
 
