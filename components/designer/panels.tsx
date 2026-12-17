@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -88,6 +88,7 @@ const ic = {
     chips: <svg {...icon}><rect x="3" y="6" width="8" height="5" rx="2.500" /><rect x="13" y="6" width="8" height="5" rx="2.500" /><rect x="7" y="13" width="10" height="5" rx="2.500" /></svg>,
     newsletter: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m3.500 7 8.500 6 8.500-6" /></svg>,
     video: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m10 9 5 3-5 3z" /></svg>,
+    faq: <svg {...icon}><path d="M4 6h16M4 12h16M4 18h16" /><path d="m17 4.500 1.500 1.500L20 4.500" /></svg>,
     contact: <svg {...icon}><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /><path d="M7 9h10M7 12.500h6" /></svg>,
     ribbon: <svg {...icon}><rect x="2.500" y="8" width="19" height="8" rx="1.500" /><path d="M7 12h.01M12 12h.01M17 12h.01" /></svg>,
     collection: <svg {...icon}><path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6Z" /></svg>,
@@ -115,6 +116,36 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
 const heroVideoT = {
   en: { name: "Video", add: "Add a video", link: "Video link (YouTube or Vimeo)", hint: "It plays by itself behind your words, muted and on repeat. Upload it to YouTube or Vimeo, then paste its link.", bad: "This isn't a YouTube or Vimeo video link. Copy the link from the video's page." },
   ar: { name: "فيديو", add: "إضافة فيديو", link: "رابط الفيديو (يوتيوب أو فيميو)", hint: "يعمل وحده خلف كلامك، بلا صوت وبتكرار. ارفعه على يوتيوب أو فيميو، ثم الصق رابطه.", bad: "هذا ليس رابط فيديو من يوتيوب أو فيميو. انسخ الرابط من صفحة الفيديو." },
+};
+
+/* «صفوف تُفتح وتُغلق» / "Rows that open and close": its settings' words */
+const faqT = {
+  en: {
+    hint: "Each row is a heading customers press to open its text: your questions and answers, or a product's details, care and delivery.",
+    title: "Title (optional)",
+    firstOpen: "The first row starts open",
+    newRow: "New row",
+    q: "Heading",
+    qPh: "For example: How long does delivery take?",
+    a: "Its text",
+    aPh: "What customers read when they open it",
+    add: "Add a row",
+    remove: "Remove this row",
+    notShown: "Customers don't see this row until it has a heading and a text in this language",
+  },
+  ar: {
+    hint: "كل صف عنوان يضغطه العميل ليفتح نصه: أسئلتك وأجوبتها، أو تفاصيل المنتج والعناية به والتوصيل.",
+    title: "العنوان (اختياري)",
+    firstOpen: "الصف الأول مفتوح من البداية",
+    newRow: "صف جديد",
+    q: "العنوان",
+    qPh: "مثال: كم يستغرق التوصيل؟",
+    a: "نصه",
+    aPh: "ما يقرؤه العميل عندما يفتحه",
+    add: "إضافة صف",
+    remove: "حذف هذا الصف",
+    notShown: "لا يرى العملاء هذا الصف حتى يكون له عنوان ونص بهذه اللغة",
+  },
 };
 
 /* «فيديو» / "Video": its settings' words */
@@ -1519,6 +1550,7 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
   if (type === "newsletter") return newNewsletter(newId("newsletter"));
   if (type === "contact") return newContact(newId("contact"));
   if (type === "video") return newVideo(newId("video"));
+  if (type === "faq") return newFaq(newId("faq"));
   const base = defaultConfig.sections.find((s) => s.type === type);
   const copy = base ? (JSON.parse(JSON.stringify(base)) as SectionConfig) : (null as never);
   copy.id = newId(type);
@@ -1792,6 +1824,7 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
   banners: { en: "Big promo pictures with a title and a button", ar: "صور ترويجية كبيرة بعنوان وزر", words: "promo banner ad advertisement campaign بنر بانر إعلان ترويج حملة" },
   ribbon: { en: "A dark strip of short words that scroll", ar: "شريط داكن بكلمات قصيرة متحركة", words: "marquee ticker strip band words scrolling شريط كلمات متحرك نوتات" },
   chips: { en: "Colored quick buttons for your categories", ar: "أزرار سريعة ملوّنة لأقسامك", words: "buttons tags pills categories quick links أزرار وسوم أقسام روابط سريعة" },
+  faq: { en: "Headings customers press to open their text: questions, details, care, delivery", ar: "عناوين يضغطها العميل لتفتح نصها: أسئلة، تفاصيل، عناية، توصيل", words: "faq questions answers accordion collapsible rows details care shipping delivery tabs open close أسئلة أجوبة شائعة صفوف تفاصيل عناية شحن توصيل يفتح يغلق" },
   video: { en: "A YouTube or Vimeo video, from its link", ar: "فيديو من يوتيوب أو فيميو، من رابطه", words: "video youtube vimeo movie clip film reel play فيديو يوتيوب فيميو مقطع فلم تشغيل ريلز" },
   contact: { en: "A form customers fill to send you a message", ar: "نموذج يملؤه العملاء ليرسلوا لك رسالة", words: "contact form message enquiry inquiry question email us get in touch تواصل اتصل نموذج رسالة استفسار سؤال راسلنا" },
   newsletter: { en: "An email box so customers can subscribe", ar: "خانة بريد ليشترك العملاء", words: "newsletter subscribe email signup mailing list نشرة اشتراك بريد إيميل قائمة بريدية" },
@@ -1821,6 +1854,7 @@ function BlockSketch({ type }: { type: SectionType }) {
     ribbon: <><rect x="0" y="16" width="80" height="16" className="fill-fg/80" />{[6, 30, 54].map((x) => <rect key={x} x={x} y="22" width="16" height="4" rx="2" className="fill-lavender" />)}{[25, 49].map((x) => <circle key={x} cx={x} cy="24" r="1.5" className="fill-lavender opacity-70" />)}</>,
     chips: <>{[[4, 14, "fill-pink-300"], [26, 18, "fill-violet-300"], [48, 12, "fill-amber-300"], [16, 16, "fill-emerald-300"], [38, 20, "fill-sky-300"]].map(([x, w, c], i) => <rect key={i} x={x as number} y={i < 3 ? 12 : 27} width={(w as number) + 6} height="10" rx="5" className={c as string} />)}</>,
     video: <><rect x="8" y="6" width="64" height="36" rx="5" className="fill-current opacity-20" /><path d="M35 16 48 24 35 32Z" className={accent} /></>,
+    faq: <>{[8, 20, 32].map((y, i) => <Fragment key={y}><rect x="8" y={y} width="64" height="9" rx="2" className={i === 0 ? mid : "fill-current opacity-20"} /><rect x="64" y={y + 3.5} width="5" height="2" rx="1" className={accent} /></Fragment>)}</>,
     contact: <><rect x="20" y="4" width="40" height="4" rx="2" className={accent} /><rect x="14" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="41" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="14" y="22" width="52" height="12" rx="2" className="fill-current opacity-20" /><rect x="14" y="37" width="18" height="7" rx="3.5" className={accent} /></>,
     newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={accent} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={accent} /></>,
   };
@@ -2168,6 +2202,53 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     body = <ChipsForm lang={lang} s={s} onChange={onChange} />;
   } else if (s.type === "newsletter") {
     body = <NewsletterForm lang={lang} s={s} onChange={onChange} text={text} />;
+  } else if (s.type === "faq") {
+    /* «صفوف تُفتح وتُغلق» / "Rows that open and close": the rows fold up under their headings, in his language only */
+    const fw = faqT[lang];
+    const items = s.settings.items ?? [];
+    const setItems = (next: FaqRow[]) => onChange({ ...s, settings: { ...s.settings, items: next } });
+    const setRow = (i: number, k: "q" | "a", v: string) => setItems(items.map((r, j) => (j === i ? { ...r, [k]: { ...(r[k] ?? { en: "", ar: "" }), [lang]: v } } : r)));
+    const move = (i: number, d: -1 | 1) => { const next = [...items]; const [x] = next.splice(i, 1); next.splice(i + d, 0, x); setItems(next); };
+    body = (
+      <>
+        <p className="rounded-xl bg-soft px-4 py-3 text-xs leading-relaxed text-muted">{fw.hint}</p>
+        {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } }), fw.title, false, "title", titleLook)}
+        <Toggle on={!!s.settings.firstOpen} onChange={(firstOpen) => onChange({ ...s, settings: { ...s.settings, firstOpen } })} label={fw.firstOpen} />
+        <ItemList>
+          {items.map((r, i) => (
+            <ItemCard
+              key={i}
+              lang={lang}
+              name={r.q?.[lang] ?? ""}
+              empty={fw.newRow}
+              onRemove={() => setItems(items.filter((_, j) => j !== i))}
+              removeLabel={fw.remove}
+              note={!(r.q?.[lang]?.trim() && r.a?.[lang]?.trim()) ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{fw.notShown}</button> : undefined}
+            >
+              {items.length > 1 && (
+                <Field label={itemWords[lang].order}>
+                  <div className="flex gap-2">
+                    <button type="button" className={orderBtn} disabled={i === 0} onClick={() => move(i, -1)} aria-label={dc[lang].actions.up} title={dc[lang].actions.up}>{ic.up}{dc[lang].actions.up}</button>
+                    <button type="button" className={orderBtn} disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={dc[lang].actions.down} title={dc[lang].actions.down}>{ic.down}{dc[lang].actions.down}</button>
+                  </div>
+                </Field>
+              )}
+              <Field label={fw.q}>
+                <input value={r.q?.[lang] ?? ""} onChange={(e) => setRow(i, "q", e.target.value)} placeholder={fw.qPh} maxLength={200} className={`${input} h-10`} />
+                <CharCount value={r.q?.[lang] ?? ""} max={200} />
+                <RudeNote lang={lang} text={r.q?.[lang] ?? ""} />
+              </Field>
+              <Field label={fw.a}>
+                <textarea value={r.a?.[lang] ?? ""} onChange={(e) => setRow(i, "a", e.target.value)} placeholder={fw.aPh} rows={4} maxLength={2000} className={`${input} resize-y py-2.5`} />
+                <CharCount value={r.a?.[lang] ?? ""} max={2000} />
+                <RudeNote lang={lang} text={r.a?.[lang] ?? ""} />
+              </Field>
+            </ItemCard>
+          ))}
+        </ItemList>
+        <AddLimited count={items.length} filled={items.filter((r) => r.q?.[lang]?.trim() && r.a?.[lang]?.trim()).length} max={FAQ_ROWS_MAX} label={fw.add} words={limitWords[lang].items} onAdd={() => setItems([...items, { q: { en: "", ar: "" }, a: { en: "", ar: "" } }])} />
+      </>
+    );
   } else if (s.type === "video") {
     const set = (patch: Partial<Extract<SectionConfig, { type: "video" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
     const vw = videoT[lang];
@@ -2981,7 +3062,7 @@ const pageWordKeys: Partial<Record<StorePage, TextKey[]>> = {
   thanks: ["doneTitle", "doneText"],
   notFound: ["notFound", "notFoundText", "back"],
 };
-const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
+const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | "few" | "fewHint" | "fewAt" | "after" | "afterBox" | "afterOpen" | "afterStay" | "afterHint" | "terms" | "termsHint" | "termsText" | "termsDefault" | "termsPage" | "termsNone" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
   en: {
     title: "This page's words",
     empty: "Leave a box empty to use your store's own words.",
@@ -2996,6 +3077,21 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     addToCart: "'Add to cart' button",
     checkout: "'Checkout' button",
     shows: "What this page shows",
+    share: "'Share' button",
+    few: "Say «Only a few left» when stock is low",
+    fewHint: "Shows «Only 3 left» under the price when this many or fewer are in stock. It uses the stock you keep on each product.",
+    fewAt: "Say it at this many or fewer",
+    after: "After «Add to cart»",
+    afterBox: "A small «Added to your cart» box",
+    afterOpen: "The cart opens",
+    afterStay: "Only the button changes",
+    afterHint: "When a customer adds a product from a product card or its page.",
+    terms: "«I agree to the terms» box",
+    termsHint: "Customers must tick it before they place the order.",
+    termsText: "Its words",
+    termsDefault: "I agree to the store's terms and policies",
+    termsPage: "Page it opens (optional)",
+    termsNone: "No link",
     ask: "'Ask about this product' button",
     perks: "Delivery and payment boxes",
     also: "'You may also like'",
@@ -3023,6 +3119,21 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     addToCart: "زر «أضف إلى السلة»",
     checkout: "زر «إتمام الطلب»",
     shows: "ما تعرضه هذه الصفحة",
+    share: "زر «مشاركة»",
+    few: "عرض «بقيت كمية قليلة» عند قلة المخزون",
+    fewHint: "تظهر «بقي 3 فقط» تحت السعر عندما يكون في المخزون هذا العدد أو أقل. تعتمد على المخزون الذي تحفظه لكل منتج.",
+    fewAt: "تظهر عند هذا العدد أو أقل",
+    after: "بعد «أضف إلى السلة»",
+    afterBox: "مربع صغير «أُضيف إلى سلتك»",
+    afterOpen: "تُفتح السلة",
+    afterStay: "يتغير الزر فقط",
+    afterHint: "عندما يضيف العميل منتجًا من بطاقته أو من صفحته.",
+    terms: "مربع «أوافق على الشروط»",
+    termsHint: "على العميل أن يحدده قبل إرسال الطلب.",
+    termsText: "كلماته",
+    termsDefault: "أوافق على شروط المتجر وسياساته",
+    termsPage: "الصفحة التي يفتحها (اختياري)",
+    termsNone: "بلا رابط",
     ask: "زر «اسأل عن هذا المنتج»",
     perks: "مربعات التوصيل والدفع",
     also: "«قد يعجبك أيضًا»",
@@ -3092,6 +3203,8 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
   const productOff = draft.config.productPage?.off ?? [];
   const cartOff = draft.config.cart?.off ?? [];
   const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; const { off: _was, ...rest } = d.config.productPage ?? { style: "classic" as const }; void _was; return { ...d, config: { ...d.config, productPage: { ...rest, style: rest.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
+  const setCart = (patch: Partial<NonNullable<StorefrontConfig["cart"]>>) => update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", ...patch } } }));
+  const setProductPage = (patch: Partial<NonNullable<StorefrontConfig["productPage"]>>) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", ...patch } } }));
   const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, cart: { style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
@@ -3160,7 +3273,47 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
           {page === "product"
             ? productPageParts.map((part) => <Toggle key={part} on={!productOff.includes(part)} onChange={(on) => setProductOff(part, on)} label={w[part]} />)
             : cartParts.map((part) => <Toggle key={part} on={!cartOff.includes(part)} onChange={(on) => setCartOff(part, on)} label={w[part]} />)}
+          {page === "product" && (
+            /* «بقي N فقط» / "Only N left": from the stock he keeps, said at his number or fewer (productPage.few) */
+            <div className="mt-2 space-y-2 border-t border-fg/10 pt-3">
+              <Toggle on={draft.config.productPage?.few !== 0} onChange={(on) => setProductPage({ few: on ? 5 : 0 })} label={w.few} />
+              <p className="text-xs text-muted">{w.fewHint}</p>
+              {draft.config.productPage?.few !== 0 && (
+                <Field label={w.fewAt}>
+                  <input type="number" inputMode="numeric" min={1} max={50} value={draft.config.productPage?.few ?? 5} onChange={(e) => { const n = Math.round(Number(latin(e.target.value))); if (n >= 1 && n <= 50) setProductPage({ few: n }); }} dir="ltr" className={`${input} h-11 w-28`} />
+                </Field>
+              )}
+            </div>
+          )}
+          {page === "cart" && (
+            <div className="mt-2 space-y-2 border-t border-fg/10 pt-3">
+              {/* «أوافق على الشروط» / "I agree to the terms": a tick box the customer must tick before placing the order */}
+              <Toggle on={!!draft.config.cart?.terms} onChange={(terms) => setCart({ terms })} label={w.terms} />
+              <p className="text-xs text-muted">{w.termsHint}</p>
+              {draft.config.cart?.terms && (
+                <>
+                  <Field label={w.termsText}>
+                    <input value={draft.config.cart?.termsText?.[lang] ?? ""} onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", termsText: { en: "", ar: "", ...d.config.cart?.termsText, [lang]: v } } } })); }} placeholder={w.termsDefault} maxLength={200} className={`${input} h-11`} />
+                    <CharCount value={draft.config.cart?.termsText?.[lang] ?? ""} max={200} />
+                  </Field>
+                  <Field label={w.termsPage}>
+                    <select value={draft.config.cart?.termsPage ?? ""} onChange={(e) => setCart({ termsPage: e.target.value ? Number(e.target.value) : undefined })} className={`${input} h-11`}>
+                      <option value="">{w.termsNone}</option>
+                      {(draft.pages ?? loadInfoPages()).filter((pg) => pg.published).map((pg) => (
+                        <option key={pg.id} value={pg.id}>{pg.title[lang] || pg.title[lang === "ar" ? "en" : "ar"]}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              )}
+            </div>
+          )}
         </div>
+      )}
+      {page === "cart" && (
+        <Part lang={lang} label={w.after} hint={w.afterHint}>
+          <Seg value={draft.config.cart?.after ?? "box"} cols={1} onChange={(after) => setCart({ after })} options={[{ key: "box", label: w.afterBox }, { key: "open", label: w.afterOpen }, { key: "stay", label: w.afterStay }]} />
+        </Part>
       )}
       {keys.length > 0 && (
         <div className="space-y-4">
@@ -4971,6 +5124,11 @@ function FooterLayoutForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefro
         <Seg value={style} onChange={(st) => setCfg((c) => ({ ...c, footer: { ...c.footer, style: st } }))} options={[{ key: "full", label: pp.footerFull }, { key: "simple", label: pp.footerSimple }]} />
       </Part>
       <FooterColumnsForm lang={lang} cfg={cfg} setCfg={setCfg} go={go} />
+      {/* «زر العودة للأعلى» / "Back to top button" (storefront BackToTop) */}
+      <div className="space-y-1">
+        <Toggle on={!!cfg.footer.backToTop} onChange={(backToTop) => setCfg((c) => ({ ...c, footer: { ...c.footer, backToTop } }))} label={lang === "ar" ? "زر «العودة للأعلى»" : "'Back to top' button"} />
+        <p className="text-xs text-muted">{lang === "ar" ? "سهم صغير في زاوية الصفحة يظهر بعد النزول، يعيد العميل إلى أعلى الصفحة." : "A small arrow in the corner of the page, shown once customers scroll down, that takes them back to the top."}</p>
+      </div>
     </>
   );
 }
@@ -5914,8 +6072,8 @@ type NewsEl = Extract<SectionConfig, { type: "newsletter" }>;
 
 /* The newsletter block inside the footer */
 const footSignT = {
-  ar: { on: "داخل تذييل الصفحة", hint: "يظهر صندوق الاشتراك أعلى تذييل الصفحة في كل صفحات المتجر، بدل مكانه في الصفحة الرئيسية.", footerColors: "ألوان التذييل" },
-  en: { on: "Inside the footer", hint: "The sign-up box shows at the top of the footer on every page of the store, instead of its place on the home page.", footerColors: "The footer's colors" },
+  ar: { on: "داخل تذييل الصفحة", hint: "يظهر صندوق الاشتراك أعلى تذييل الصفحة في كل صفحات المتجر، بدل مكانه في الصفحة الرئيسية.", footerColors: "ألوان التذييل", welcome: "نافذة ترحيب عند أول زيارة", welcomeHint: "يظهر صندوق الاشتراك نافذةً منبثقة بعد ثوانٍ من أول زيارة للعميل (مرة واحدة)، بدل مكانه في الصفحة الرئيسية." },
+  en: { on: "Inside the footer", hint: "The sign-up box shows at the top of the footer on every page of the store, instead of its place on the home page.", footerColors: "The footer's colors", welcome: "Welcome pop-up on a first visit", welcomeHint: "The sign-up box pops up a few seconds into a customer's first visit (once), instead of its place on the home page." },
 } as const;
 function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const pp = popT[lang];
@@ -5926,8 +6084,13 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       <p className="text-xs leading-relaxed text-muted">{pp.nHint}</p>
       {/* «داخل تذييل الصفحة»: the block moves to the top of the footer, in the footer's colors at first */}
       <div>
-        <Toggle on={!!st.inFooter} onChange={(on) => set(on ? { inFooter: true, background: "" } : { inFooter: false, background: st.background || "#2b1b47" })} label={footSignT[lang].on} />
+        <Toggle on={!!st.inFooter} onChange={(on) => set(on ? { inFooter: true, welcome: false, background: "" } : { inFooter: false, background: st.background || "#2b1b47" })} label={footSignT[lang].on} />
         <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].hint}</p>
+      </div>
+      {/* «نافذة ترحيب»: the block pops up once on a shopper's first visit instead of sitting on the home page */}
+      <div>
+        <Toggle on={!!st.welcome} onChange={(on) => set(on ? { welcome: true, inFooter: false, background: st.background || "#2b1b47" } : { welcome: false })} label={footSignT[lang].welcome} />
+        <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].welcomeHint}</p>
       </div>
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
       {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent)}

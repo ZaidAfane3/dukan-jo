@@ -8,7 +8,7 @@
 
    Plain TypeScript with no browser APIs, so the backend can run the very same rules on every design it receives. */
 
-import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
+import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
@@ -242,10 +242,11 @@ const shapes: Shapes = {
   chips: { items: list(obj({ key: itemKey, label: bi(), color, link }, () => ({ label: E(), color: "", link: "" })), 24), align: oneOf("start", "center", "end"), tilt: bool, size: oneOf("sm", "md", "lg") },
   newsletter: {
     title: bi(), accentWord: bi(), text: para, button: bi(), placeholder: bi(), thanks: para, background: color, accent: color, buttonColor: color,
-    after: oneOf("message", "link", "popup"), link, inFooter: bool,
+    after: oneOf("message", "link", "popup"), link, inFooter: bool, welcome: bool,
     popup: obj({ title: bi(), text: para, button: bi(), background: color, accent: color, image: pic, imagePos: pos, textFont: heroFont }, () => ({ title: E(), text: E(), button: E(), background: "", accent: "" })),
   },
   contact: { title: bi(), text: para, button: bi(), thanks: para, phone: bool },
+  faq: { title: bi(), items: list(obj({ q: bi(200), a: para }, () => ({ q: E(), a: E() })), FAQ_ROWS_MAX), firstOpen: bool },
   /* the link as he typed it (a link the store can't play shows nothing: storefront/video.ts) */
   video: { title: bi(), text: para, link: text(300), quiet: bool, ratio: oneOf("wide", "standard", "tall") },
   slides: { slides: list(obj({ key: itemKey, image: pic, link, pos }, () => ({ image: "", link: "" })), 20), autoplay: bool, seconds, ratio: oneOf("wide", "standard") },
@@ -275,6 +276,7 @@ const starters: Record<SectionType, (id: string) => SectionConfig | undefined> =
   chips: newChips,
   newsletter: newNewsletter,
   contact: newContact,
+  faq: newFaq,
   video: newVideo,
 };
 
@@ -405,14 +407,14 @@ const top: Top = {
     showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool, hoverImage: bool, showBrand: bool, showColours: bool,
     image: oneOf("portrait", "square", "wide"), style: oneOf("shadow", "outline", "flat", "pop"), info: oneOf("stack", "row", "center"), add: oneOf("wide", "plus"), priceColor: color, addColor: color,
   }),
-  cart: obj({ style: oneOf(...cartStyles), off: list(oneOf(...cartParts), 5) }),
-  productPage: obj({ style: oneOf(...productPageStyles), off: list(oneOf(...productPageParts), 5), buyNow: bool, buyNowText: bi(40) }),
+  cart: obj({ style: oneOf(...cartStyles), off: list(oneOf(...cartParts), 5), after: oneOf(...cartAfters), terms: bool, termsText: bi(200), termsPage: num(1, Number.MAX_SAFE_INTEGER, true) }),
+  productPage: obj({ style: oneOf(...productPageStyles), off: list(oneOf(...productPageParts), 6), buyNow: bool, buyNowText: bi(40), few: num(0, 50, true) }),
   texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200), back: bi(80), catEmpty: bi(200), searchNone: bi(200), notFound: bi(120), notFoundText: bi(300), doneTitle: bi(120), doneText: bi(300), addToCart: bi(40), checkout: bi(40) }),
   pageBlocks: obj({ product: sanitizeSections, category: sanitizeSections, search: sanitizeSections }),
   /* shoppers' filters and sorting on the category page (storefront/filters.ts) */
   categoryPage: obj({ filters: bool, sort: bool, show: list(oneOf(...FILTER_KEYS), FILTER_KEYS.length), titleSize: num(CATEGORY_TITLE.min, CATEGORY_TITLE.max, true), titleAlign: oneOf("start", "center"), rows: oneOf("center", "start") }),
   footer: obj({
-    showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, tabs: list(tab, 30), columns: list(column, 12),
+    showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, backToTop: bool, tabs: list(tab, 30), columns: list(column, 12),
     /* an older save may have bigger sizes: they come down to FOOTER_SIZES */
     sizes: obj({ title: num(...FOOTER_SIZES.title), text: num(...FOOTER_SIZES.text), name: num(...FOOTER_SIZES.name) }),
     labels: obj({ pages: bi(80), contact: bi(80), follow: bi(80), licenses: bi(80) }, () => ({ pages: E(), contact: E(), follow: E(), licenses: E() })),

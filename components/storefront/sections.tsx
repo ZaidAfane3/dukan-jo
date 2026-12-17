@@ -1046,8 +1046,37 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 /* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
 export { basketKey } from "./basketKeys";
 
-export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow, hide = [] }: {
+/* «مشاركة» / "Share" (product page; the merchant can switch it off in the designer): the phone's own share sheet where
+   there is one, otherwise the page's address is copied and it says so for a moment. Not in the designer (nothing to share). */
+function ShareButton({ name, ctx, className = "" }: { name: string; ctx: Ctx; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const ar = ctx.lang === "ar";
+  const share = async () => {
+    if (ctx.design || !ctx.interactive) return;
+    const url = window.location.href;
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({ title: name, url }); } catch { /* he closed the sheet */ }
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); setCopied(true); } catch { /* no clipboard: nothing to say */ }
+  };
+  return (
+    <button type="button" onClick={share} className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${className}`}>
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg>
+      <span aria-live="polite">{copied ? (ar ? "تم نسخ الرابط" : "Link copied") : ar ? "مشاركة" : "Share"}</span>
+    </button>
+  );
+}
+
+export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow, hide = [], few }: {
   p: StoreProduct; ctx: Ctx; onBack: () => void; look?: ProductPageStyle; fd?: FreeDelivery; pickup?: boolean;
+  /* «بقي N فقط» / "Only N left" at this many or fewer (productPage.few; none: 5; 0: never) */
+  few?: number;
   /* the parts of the page the merchant switched off in the designer */
   hide?: ProductPagePart[];
   /* the store's sections: the promises of its perks section (delivery, returns...) show on the page too, in the merchant's own words */
@@ -1076,7 +1105,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const sizeLeft = chosen ? (!sized || size ? lineStock(p, size, chosen.id) : chosen.quantity) : sized && size ? p.sizes?.find((z) => z.name === size)?.quantity ?? 0 : p.quantity;
   const out = chosen || (sized && size) ? sizeLeft <= 0 : p.quantity <= 0;
   const unlimited = !sized && (!!p.unlimited || p.quantity >= UNLIMITED_STOCK);
-  const low = !out && !unlimited && sizeLeft <= 5;
+  /* «بقي N فقط» / "Only N left": at his number or fewer (productPage.few; none: 5; 0: never), from the stock he keeps */
+  const fewAt = few ?? 5;
+  const low = !out && !unlimited && fewAt > 0 && sizeLeft <= fewAt;
   /* a colour that has none left (of the size chosen): its swatch is crossed out */
   const colourGone = (c: StoreColour) => (sized ? (size ? (c.sizes?.[size] ?? 0) : c.quantity) <= 0 : !unlimited && c.quantity <= 0);
   const inBasket = (sized && !size) || (coloured && !chosen) ? 0 : ctx.qty[basketKey(p.id, size, chosen?.id)] ?? 0;
@@ -1484,13 +1515,16 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             {colourPicker && <div className="mt-6">{colourPicker}</div>}
             {sizePicker && <div className={colourPicker ? "mt-5" : "mt-6"}>{sizePicker}</div>}
             <div className="mt-6">{buy}</div>
-            {askHref && !hide.includes("ask") && (
-              <div className={`mt-3 ${luxe ? "text-center" : ""}`}>
-                <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
-                  {icons.whatsapp}
-                  {w.ask}
-                  <span className="sr-only">({copy[ctx.lang].newTab})</span>
-                </a>
+            {((askHref && !hide.includes("ask")) || !hide.includes("share")) && (
+              <div className={`mt-3 flex flex-wrap items-center gap-x-6 ${luxe ? "justify-center" : ""}`}>
+                {askHref && !hide.includes("ask") && (
+                  <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
+                    {icons.whatsapp}
+                    {w.ask}
+                    <span className="sr-only">({copy[ctx.lang].newTab})</span>
+                  </a>
+                )}
+                {!hide.includes("share") && <ShareButton name={p.name} ctx={ctx} className={editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""} />}
               </div>
             )}
             {perkList && !hide.includes("perks") && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
@@ -3594,6 +3628,51 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   );
 }
 
+/* ---------------- Rows that open and close: questions and answers, a product's details ----------------
+   «صفوف تُفتح وتُغلق» / "Rows that open and close". Each row is a heading the shopper presses to open its text (a real
+   <details>, so it works with the keyboard and screen readers). Only the visitor's language: a row shows when its heading
+   and its text are both written in it. In the designer a row he has not finished shows faded with a note. */
+const faqWords = {
+  en: { row: "Write a heading and its text in this element's settings", hidden: "Customers don't see this row until it has a heading and a text" },
+  ar: { row: "اكتب عنوانًا ونصه في إعدادات هذا العنصر", hidden: "لا يرى العملاء هذا الصف حتى يكون له عنوان ونص" },
+};
+
+function FaqBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "faq" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const title = inLang(s.title, l);
+  const rows = (s.items ?? []).map((r) => ({ q: inLang(r.q, l), a: inLang(r.a, l) }));
+  const shown = ctx.design ? rows : rows.filter((r) => r.q && r.a);
+  if (!shown.length) return null;
+  return (
+    <section className={section(ctx.compact)}>
+      <div className="mx-auto max-w-3xl">
+        {title && (
+          <Pick ctx={ctx} id={id} field="title" block>
+            <h2 className="mb-4 text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(30, ctx.compact) }}><Say>{title}</Say></h2>
+          </Pick>
+        )}
+        <div className="border-t border-sf-text/15">
+          {shown.map((r, i) => {
+            const done = !!(r.q && r.a);
+            return (
+              <details key={i} open={(s.firstOpen && i === 0) || undefined} className={`group border-b border-sf-text/15 ${done ? "" : "opacity-50"}`}>
+                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-start font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] [&::-webkit-details-marker]:hidden">
+                  <span><Say>{r.q || faqWords[l].row}</Say></span>
+                  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 transition-transform group-open:rotate-45 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+                </summary>
+                <div className="whitespace-pre-line pb-4 text-sm leading-relaxed opacity-80">
+                  <Say>{r.a || faqWords[l].row}</Say>
+                  {!done && ctx.design && <p className="mt-2 text-xs font-semibold">{faqWords[l].hidden}</p>}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------- Video: a YouTube or Vimeo video from its link ----------------
    «فيديو» / "Video" (storefront/video.ts). It plays by itself, muted and on a loop (quiet), or when the visitor presses
    play. A link the store can't play shows nothing to customers; the designer shows an empty frame that says so. In the
@@ -3927,6 +4006,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
       return ribbonWords(sec.settings.items ?? [], lang, sells).length === 0;
     case "chips":
       return !(sec.settings.items ?? []).some((x) => said(x.label) && !!x.link?.trim());
+    case "faq":
+      return !(sec.settings.items ?? []).some((r) => said(r.q) && said(r.a));
     default:
       /* the cover, the product grid and the newsletter always show */
       return false;
@@ -3934,23 +4015,42 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
 }
 
 const sectionNames = {
-  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form", video: "Video" },
-  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو" },
+  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form", video: "Video", faq: "Rows that open and close" },
+  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
   if (!s.visible) return null;
-  if (home && s.type === "newsletter" && s.settings.inFooter) return null;
+  if (home && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome) return null;
+  /* a welcome pop-up (welcomeSignup) is not drawn in its place on the store; the designer shows it there, saying so */
+  if (home && s.type === "newsletter" && s.settings.welcome) {
+    if (!ctx.design) return null;
+    return (
+      <div key={s.id}>
+        <p className="mx-4 mt-4 rounded-lg border border-dashed border-sf-text/30 px-3 py-2 text-center text-xs font-semibold opacity-80">
+          {ctx.lang === "ar" ? "يراه العملاء نافذةً منبثقة بعد ثوانٍ من أول زيارة، لا في هذا المكان" : "Customers see this as a pop-up a few seconds into their first visit, not here"}
+        </p>
+        <SectionView s={s} ctx={ctx} first={first} />
+      </div>
+    );
+  }
   return <SectionView key={s.id} s={s} ctx={ctx} first={first} />;
+}
+
+/** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
+    store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
+export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
+  const s = sections.find((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
+  return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
 }
 
 /* whether the block is drawn inside the footer (a sign-up he put there): it takes the footer's colors */
 const InFooter = createContext(false);
 /** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
 export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter);
+  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome);
   if (!list.length) return null;
   return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
@@ -3994,6 +4094,8 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
         return <Contact id={s.id} s={s.settings} ctx={ctx} />;
       case "video":
         return <VideoBlock id={s.id} s={s.settings} ctx={ctx} />;
+      case "faq":
+        return <FaqBlock id={s.id} s={s.settings} ctx={ctx} />;
       case "collection":
         return <Collection s={s.settings} ctx={ctx} />;
       case "reviews":

@@ -11,9 +11,12 @@ export type BlockPage = (typeof blockPages)[number];
 export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
 /** The parts of the product page and of the cart a merchant can switch off: the "Ask about this product" button, the
     delivery and payment boxes, "You may also like"; the cart's suggestions and its coupon box */
-export const productPageParts = ["ask", "perks", "also"] as const;
+export const productPageParts = ["ask", "perks", "also", "share"] as const;
 export type ProductPagePart = (typeof productPageParts)[number];
 export const cartParts = ["suggest", "coupon"] as const;
+/** What happens when a shopper presses "Add to cart" (StorefrontConfig.cart.after) */
+export const cartAfters = ["box", "open", "stay"] as const;
+export type CartAfter = (typeof cartAfters)[number];
 export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
 export type StoreTexts = Record<TextKey, Bi>;
@@ -209,7 +212,8 @@ export type SectionConfig = (
   | { id: string; type: "ribbon"; visible: boolean; settings: { items: Bi[]; background: string; color: string; /* the words slide across in one line (default) or stand still */ motion?: "move" | "still"; speed?: "slow" | "normal" | "fast"; /* the words' size in px (empty: 18) */ size?: number } }
   | { id: string; type: "chips"; visible: boolean; settings: { items: { /* its own name, so it keeps its place in the designer when reordered */ key?: string; label: Bi; color: string; link: string }[]; /* how the row sits: where the buttons gather, whether they are tilted, how big */ align?: "start" | "center" | "end"; tilt?: boolean; size?: "sm" | "md" | "lg" } }
   | { id: string; type: "newsletter"; visible: boolean; settings: { title: Bi; accentWord: Bi; text: Bi; button: Bi; placeholder: Bi; thanks: Bi; background: string; accent: string; buttonColor: string; /* after subscribing: the thank-you message (default) or go to a destination */ after?: "message" | "link" | "popup"; link?: string; /* «داخل تذييل الصفحة» / "Inside the footer": the block sits at the top of the footer, on every page, in the footer's colors
-     (unless it has a band color of its own), instead of in its place on the home page */ inFooter?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
+     (unless it has a band color of its own), instead of in its place on the home page */ inFooter?: boolean; /* «نافذة ترحيب» / "Welcome pop-up": a home page sign-up shown
+     to a shopper as a pop-up a few seconds into his first visit (once per browser), instead of in its place */ welcome?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
   | { id: string; type: "slides"; visible: boolean; settings: { slides: Slide[]; autoplay: boolean; seconds: number; ratio: "wide" | "standard" } }
   | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
@@ -222,6 +226,10 @@ export type SectionConfig = (
      to the merchant's bell and email (POST /api/public/store/<link>/contact, server/storeContact.ts). phone: ask for a
      phone number too (default yes). An empty text shows the store's own words in the page's language. */
   | { id: string; type: "contact"; visible: boolean; settings: { title: Bi; text: Bi; button: Bi; thanks: Bi; phone?: boolean } }
+  /* «صفوف تُفتح وتُغلق» / "Rows that open and close": a title and rows, each a heading the shopper presses to open its
+     text (questions and answers, or a product page's details, care and delivery). A row shows only when both its heading
+     and its text are written in the visitor's language. firstOpen: the first row starts open. */
+  | { id: string; type: "faq"; visible: boolean; settings: { title: Bi; items: FaqRow[]; firstOpen?: boolean } }
   | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
 ) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
      turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
@@ -410,11 +418,17 @@ export type StorefrontConfig = {
     addColor?: string;
   };
   /* How the basket looks (see Cart.tsx). A design saved before it was kept has none: the side panel. */
-  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[] };
+  /* after: what happens when a shopper presses "Add to cart" ("box": a small "Added to your cart" box with "View cart",
+     the default; "open": the cart opens; "stay": only the button changes, as before). terms: a tick box «أوافق على
+     الشروط» the shopper must tick before placing the order (off unless he turns it on), with his own words (empty: the
+     store's own) and the page of his it opens (an info page id; none: no link) */
+  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[]; after?: CartAfter; terms?: boolean; termsText?: Bi; termsPage?: number };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
   /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
      for it (empty: the store's own "Buy it now"); off: the parts of the product page he switched off (none: all show) */
-  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi; off?: ProductPagePart[] };
+  /* few: «بقي N فقط» / "Only N left" under the price when the product (its chosen size or colour) has this many or fewer
+     in stock (none: 5, as before it could be set; 0: never said). It comes from the stock he keeps, nothing invented. */
+  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi; off?: ProductPagePart[]; few?: number };
   /* The blocks of the store's other pages, each list its own (the home page's are `sections`): shown under the product on
      a product page, under the products of a category page, and under the results of a search. Built in the designer
      like the home page's blocks. A design saved before has none. */
@@ -429,6 +443,9 @@ export type StorefrontConfig = {
     showLinks: boolean;
     showContact: boolean;
     showSocial: boolean;
+    /* «زر العودة للأعلى» / "Back to top button": a small round arrow at the bottom corner of every page once the shopper
+       has scrolled down, that takes him back to the top (none: off) */
+    backToTop?: boolean;
     /* the merchant's own links, shown with the pages of the store */
     tabs?: FooterTab[];
     /* the columns of the footer, in their order (see footerColumns) */
@@ -714,6 +731,15 @@ export function newNewsletter(id: string): SectionConfig {
       buttonColor: "#ffe36e",
     },
   };
+}
+
+/** One row of «صفوف تُفتح وتُغلق» / "Rows that open and close": its heading and the text it opens to */
+export type FaqRow = { q: Bi; a: Bi };
+export const FAQ_ROWS_MAX = 30;
+/* A new block of rows that open and close: no title, one row whose heading he writes over and whose text is empty (an
+   empty row is not shown to customers, and the designer says so), so nothing it says is promised before he writes it */
+export function newFaq(id: string): SectionConfig {
+  return { id, type: "faq", visible: true, settings: { title: { en: "", ar: "" }, items: [{ q: { en: "", ar: "" }, a: { en: "", ar: "" } }], firstOpen: false } };
 }
 
 /* A new video block: no link yet (the designer asks for one), plays when pressed, wide */
