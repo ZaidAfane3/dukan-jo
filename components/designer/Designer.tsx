@@ -996,7 +996,7 @@ export function Designer() {
 
   /* "Save and see it in the theme store" under a look of a theme he has not bought: his design is saved, then that theme opens */
   const saveRef = useRef<() => boolean>(() => false);
-  const acts = useRef<Acts>({ select: () => {}, selectProduct: () => {}, moveBit: () => {}, editPic: () => {}, reorderChips: () => {}, openPage: () => {}, sampleProducts: () => {} });
+  const acts = useRef<Acts>({ select: () => {}, selectProduct: () => {}, moveBit: () => {}, editPic: () => {}, reorderChips: () => {}, openPage: () => {}, openProduct: () => {}, sampleProducts: () => {} });
   /* A form of the footer is open in the side panel (its contact, social or licenses forms too): on a phone the preview zooms in on the footer */
   const [footerForm, setFooterForm] = useState(false);
   useEffect(() => {
@@ -1478,7 +1478,7 @@ export function Designer() {
 
   saveRef.current = save;
   /* What a click in the preview does. The preview keeps one set of these (see Preview), and they always call the latest ones. */
-  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setSysView(null); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
+  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setSysView(null); if (id !== null) setPanelOpen(true); }, openProduct: (id) => { openStore("product"); setPreviewProduct(id); }, sampleProducts: setSample };
   /* the preview with sample products: offered while the store has no products of its own (a theme try-out and his own copy of a
      theme already show the theme's sample products, the starter template always shows them); it is only on screen, never saved */
   /* what the preview's products are, for the link list (it tells a link to a part customers see empty) */
@@ -2240,7 +2240,7 @@ const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, t
   const now = shown.current;
   const deviceSwitch = useMemo(() => ({ set: device }), [device]);
   const design = useMemo<Design>(
-    () => ({ selected, select: (id, field) => acts.current.select(id, field), selectProduct: (p) => acts.current.selectProduct(p), moveBit: (id, key, at) => acts.current.moveBit(id, key, at), editPic: (id, key, at) => acts.current.editPic(id, key, at), reorderChips: (id, from, to) => acts.current.reorderChips(id, from, to), openPage: (id) => acts.current.openPage(id), sampleProducts: (on) => acts.current.sampleProducts(on) }),
+    () => ({ selected, select: (id, field) => acts.current.select(id, field), selectProduct: (p) => acts.current.selectProduct(p), moveBit: (id, key, at) => acts.current.moveBit(id, key, at), editPic: (id, key, at) => acts.current.editPic(id, key, at), reorderChips: (id, from, to) => acts.current.reorderChips(id, from, to), openPage: (id) => acts.current.openPage(id), openProduct: (id) => acts.current.openProduct(id), sampleProducts: (on) => acts.current.sampleProducts(on) }),
     [selected, acts],
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
