@@ -76,12 +76,14 @@ export function filterProducts(items: StoreProduct[], f: Picked, lang: Lang): St
 }
 
 /** The products in the order chosen. Equal prices keep the store's order; products with no price go last. "newest": the
-    highest id first (a product's id grows with each product added). */
+    highest id first (a product's id grows with each product added). "best": by their place in the store's sales (rank,
+    1 first); the ones not sold online yet follow in the store's order. */
 export function sortProducts(items: StoreProduct[], by: SortKey): StoreProduct[] {
   if (by === "store") return items;
   const at = new Map(items.map((p, i) => [p.id, i]));
   const list = [...items];
   if (by === "newest") return list.sort((a, b) => b.id - a.id);
+  if (by === "best") return list.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || at.get(a.id)! - at.get(b.id)!);
   const dir = by === "priceUp" ? 1 : -1;
   return list.sort((a, b) => {
     const x = priceNow(a);

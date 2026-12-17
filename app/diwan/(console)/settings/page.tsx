@@ -64,6 +64,7 @@ export default function SettingsPage() {
               <StoreEnglish e={d.settings.store_english} />
               <ProductColours e={d.settings.product_colours} />
               <MegaMenuSetting e={d.settings.mega_menu} />
+              <BestSellingSetting e={d.settings.best_selling} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
@@ -901,8 +902,26 @@ function MegaMenuSetting({ e }: { e: Entry<"mega_menu"> }) {
   );
 }
 
+/* «الأكثر مبيعًا» / "Best selling" (owner, decision #24, 17 Dec 2026; server/publicStore.ts): on, a store's category pages and
+   search results can be sorted by what sells most; the server sends each product only its place in the store's sales,
+   never how many sold. Off: no places are sent and the sort is not offered. */
+function BestSellingSetting({ e }: { e: Entry<"best_selling"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="best_selling"
+      e={e}
+      name={t("“Best selling” sort in stores", "ترتيب «الأكثر مبيعًا» في المتاجر")}
+      sub={t(
+        "On: shoppers can sort a store's category pages and search results by “Best selling”, once the store has sold something online. Each product's place in the order comes from the store's online sales; how many were sold is never shown or sent, but the order itself shows what sells most. Off: the choice is gone from every store.",
+        "عند التفعيل: يستطيع العملاء ترتيب صفحات التصنيفات ونتائج البحث في المتجر حسب «الأكثر مبيعًا»، بعد أن يبيع المتجر شيئًا عبر الإنترنت. يأتي ترتيب كل منتج من مبيعات المتجر عبر الإنترنت، ولا يُعرض عدد المبيعات ولا يُرسل أبدًا، لكن الترتيب نفسه يكشف الأكثر مبيعًا. عند الإيقاف: يختفي هذا الخيار من كل المتاجر.",
+      )}
+    />
+  );
+}
+
 /* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone" | "custom_domains" | "store_english" | "product_colours" | "mega_menu">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone" | "custom_domains" | "store_english" | "product_colours" | "mega_menu" | "best_selling">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
   const t = useT();
   const s = useSaver(k, e);
   const on = s.value.on;

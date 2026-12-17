@@ -45,7 +45,8 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
 export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 /* "store": the store's own order (his products list); "newest": the products added last first */
-export const SORT_KEYS = ["store", "newest", "priceUp", "priceDown"] as const;
+/* "best": best selling (decision #24), offered only while some product has a place in the store's sales (StoreProduct rank) */
+export const SORT_KEYS = ["store", "best", "newest", "priceUp", "priceDown"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 /* What the merchant chose in the designer: filters on or off, sorting on or off, and which filters show */
 /* titleSize: the category's title in px (none: the theme's), titleAlign: where it sits, rows: where a row with fewer

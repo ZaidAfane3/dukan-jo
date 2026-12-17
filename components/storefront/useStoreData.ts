@@ -7,7 +7,7 @@ import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
 import { publicSettings, usePublicSettings } from "../platformPublic";
 import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
 import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
-import type { PublicStoreOpen } from "../publicStore";
+import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
@@ -63,6 +63,9 @@ export type StoreProduct = {
   brand?: string;
   /* The part of the picture that must stay visible when it is cropped (percent from the left and from the top) */
   focus?: { x: number; y: number; zoom?: number };
+  /* «الأكثر مبيعًا» (decision #24): its place in the store's online sales, 1 = sold the most (none: not sold online yet, or
+     Diwan's switch off). Only the place, never how many sold (components/publicStore.ts salesRanks). */
+  rank?: number;
 };
 
 export type StoreData = {
@@ -177,6 +180,7 @@ export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
     price,
     sale: salePrice(price, p.sale),
     featured: p.featured === true,
+    ...(typeof raw.rank === "number" && Number.isSafeInteger(raw.rank) && raw.rank > 0 ? { rank: raw.rank } : {}),
     quantity: sellableStock(p),
     ...(productSizes(p).length ? { sizes: productSizes(p) } : {}),
     ...(productSizes(p).length && safeStoredImage(p.sizeChart) ? { sizeChart: safeStoredImage(p.sizeChart) } : {}),
@@ -228,7 +232,10 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : savedList("seen-products");
   /* Diwan's product colours off: his own preview shows no colours either (the public store gets none from the server) */
   const coloursOn = visitor ? true : publicSettings().product_colours?.on !== false;
-  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct(coloursOn ? p : { ...p, colours: undefined })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
+  /* his own preview: the places in his online sales worked out from his own products, as the server sends visitors them
+     (Diwan's «الأكثر مبيعًا» off: none); a visitor's come from the server */
+  const ranks = visitor || publicSettings().best_selling?.on === false ? null : salesRanks(list.filter((p) => !p.deletedAt && !p.hidden));
+  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct({ ...(coloursOn ? p : { ...p, colours: undefined }), ...(visitor ? {} : { rank: ranks?.get(p.id as number) }) })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
 
   const isDemo = sample;
   /* a product with no category shows under "Other", in every theme */
