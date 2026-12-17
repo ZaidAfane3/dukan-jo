@@ -38,7 +38,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
-import { NEEDS_WORDS, NeedsWords } from "./translations";
+import { NEEDS_WORDS, NeedsTexts, storeTexts, useTextLang } from "./translations";
 import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
@@ -869,23 +869,14 @@ const popT = {
 };
 const popPastels = ["#ff8fb1", "#c9b6ff", "#ffe36e", "#b9f3d0", "#ffb787", "#ffffff"];
 
-/** How many texts of the store are written in `from` but have nothing in the other language yet. */
+/** How many texts of the store are written in `from` but have nothing in the other language yet (texts as translations.ts
+    sees them: a header link's words are one) */
 function missingTexts(cfg: StorefrontConfig, from: Lang): number {
   const other = from === "ar" ? "en" : "ar";
   let n = 0;
-  const walk = (v: unknown) => {
-    if (Array.isArray(v)) return v.forEach(walk);
-    if (v && typeof v === "object") {
-      const o = v as Record<string, unknown>;
-      const keys = Object.keys(o);
-      if (keys.length === 2 && typeof o.en === "string" && typeof o.ar === "string") {
-        if (String(o[from]).trim() && !String(o[other]).trim()) n++;
-        return;
-      }
-      keys.forEach((k) => walk(o[k]));
-    }
-  };
-  walk({ sections: cfg.sections, announcement: cfg.announcement, nav: cfg.nav, texture: cfg.texture, footer: cfg.footer });
+  storeTexts({ sections: cfg.sections, announcement: cfg.announcement, nav: cfg.nav, texture: cfg.texture, footer: cfg.footer }).forEach(({ text }) => {
+    if (text[from].trim() && !text[other].trim()) n++;
+  });
   return n;
 }
 
@@ -1283,7 +1274,7 @@ function MoreButton({ lang, value, onChange, onRemove, children }: { lang: Lang;
     <div className="mt-3 space-y-3 rounded-xl border border-fg/10 p-3">
       <span className="block text-xs font-semibold text-fg/80">{pp.secondButton}</span>
       <input data-field="button2" value={value[lang]} onChange={(e) => onChange({ ...value, [lang]: e.target.value })} maxLength={60} aria-label={pp.secondButton} autoFocus={!has} className={`${input} h-11`} />
-      <CharCount value={value[lang] ?? ""} max={60} />
+      <CharCount value={value[lang] ?? ""} text={value} max={60} />
       <RudeNote lang={lang} text={value[lang]} />
       {!value[lang]?.trim() && <ButtonHiddenNote lang={lang} />}
       {children}
@@ -1533,10 +1524,12 @@ function LineBox({ field, value, onChange }: { field?: string; value: string; on
   );
 }
 
-function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
+function CharCount({ value, max, always, text }: { value: string; max: number; always?: boolean; /* the text of the design this box writes (its {en, ar}): it carries the tag when that text is tagged */ text?: object }) {
   const { lang } = usePrefs();
-  /* the text's other language changed since these words were written: "Needs English" / «يحتاج ترجمة» (decisions #11, #66) */
-  const needs = useContext(NeedsWords).has(value);
+  /* this text's other language changed since these words were written: "Needs English" / «يحتاج ترجمة» (decisions #11, #66).
+     Told by the text itself, never by its words (another box with the same words is not tagged) */
+  const tagged = useContext(NeedsTexts);
+  const needs = !!text && tagged.has(text);
   /* from the first letter, so he sees the room left before the box stops him (designer notes: the count came too late and a
      long text stopped mid-word); at the limit a line says the box takes no more, so he can end on a whole word */
   if (!always && !value.length) return null;
@@ -2187,7 +2180,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       ) : (
         <LineBox key={lang} field={field} value={v[lang] ?? ""} onChange={(x) => set({ ...v, [lang]: x })} />
       )}
-      <CharCount value={v[lang] ?? ""} max={area ? 600 : 60} />
+      <CharCount value={v[lang] ?? ""} text={v} max={area ? 600 : 60} />
       <RudeNote lang={lang} text={v[lang]} />
       {extra}
     </Part>
@@ -2283,7 +2276,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         <Part lang={lang} label={lang === "ar" ? "الأزرار" : "Buttons"} more={more("button")} field="button" also={["button2"]} preview={s.settings.button[lang]?.trim() || undefined} flag={hasWords(s.settings.button2) && !s.settings.link2?.trim() ? hiddenWords[lang] : undefined}>
           <span className="mb-1.5 block text-xs font-semibold">{t.form.button}</span>
           <input data-field="button" aria-label={t.form.button} value={s.settings.button[lang]} onChange={(e) => set({ button: { ...s.settings.button, [lang]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
-          <CharCount value={s.settings.button[lang] ?? ""} max={60} />
+          <CharCount value={s.settings.button[lang] ?? ""} text={s.settings.button} max={60} />
           <RudeNote lang={lang} text={s.settings.button[lang]} />
           {!s.settings.button[lang]?.trim() && <ButtonHiddenNote lang={lang} />}
           <Leads lang={lang} label={popT[lang].buttonLeads} value={s.settings.link?.trim() || shopNow} onChange={(link) => set({ link })} />
@@ -2319,11 +2312,11 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             {text(s.settings.eyebrow ?? noText, (eyebrow) => set({ eyebrow }), pp.chip, false, "eyebrow", colorChip("eyebrow"))}
             <Part lang={lang} label={pp.accentWord} hint={pp.accentWordHint} more={<ColorChip lang={lang} label={pp.colorAccent} value={s.settings.popColors?.accent} auto="#f2457f" onChange={(accent) => setPop({ accent })} onReset={() => setPop({ accent: undefined })} on={page.bg} />}>
               <input data-field="accentWord" value={(s.settings.accentWord ?? noText)[lang]} onChange={(e) => set({ accentWord: { ...(s.settings.accentWord ?? noText), [lang]: e.target.value } })} maxLength={30} className={`${input} h-11`} />
-              <CharCount value={(s.settings.accentWord ?? noText)[lang] ?? ""} max={30} />
+              <CharCount value={(s.settings.accentWord ?? noText)[lang] ?? ""} text={(s.settings.accentWord ?? noText)} max={30} />
             </Part>
             <Part lang={lang} label={pp.sticker} more={<ColorChip lang={lang} label={pp.colorSticker} value={s.settings.popColors?.sticker} auto="#ffe36e" onChange={(sticker) => setPop({ sticker })} onReset={() => setPop({ sticker: undefined })} />}>
               <textarea data-field="sticker" value={(s.settings.sticker ?? noText)[lang]} onChange={(e) => set({ sticker: { ...(s.settings.sticker ?? noText), [lang]: e.target.value } })} rows={2} maxLength={30} className={`${input} resize-none py-2.5`} />
-              <CharCount value={(s.settings.sticker ?? noText)[lang] ?? ""} max={30} />
+              <CharCount value={(s.settings.sticker ?? noText)[lang] ?? ""} text={(s.settings.sticker ?? noText)} max={30} />
               <RudeNote lang={lang} text={(s.settings.sticker ?? noText)[lang]} />
             </Part>
             {photoField(pp.photo1, "3 / 4", "999px 999px 26px 26px", 1200)}
@@ -2338,7 +2331,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             {text(s.settings.eyebrow ?? noText, (eyebrow) => set({ eyebrow }), pp.kickerLatin, false, "eyebrow", more("eyebrow"))}
             <Part lang={lang} label={pp.accentWord} hint={pp.accentWordHint} more={<ColorChip lang={lang} label={pp.colorGold} value={s.settings.popColors?.accent} auto={page.primary} onChange={(accent) => setPop({ accent })} onReset={() => setPop({ accent: undefined })} on={page.bg} />}>
               <input data-field="accentWord" value={(s.settings.accentWord ?? noText)[lang]} onChange={(e) => set({ accentWord: { ...(s.settings.accentWord ?? noText), [lang]: e.target.value } })} maxLength={40} className={`${input} h-11`} />
-              <CharCount value={(s.settings.accentWord ?? noText)[lang] ?? ""} max={40} />
+              <CharCount value={(s.settings.accentWord ?? noText)[lang] ?? ""} text={(s.settings.accentWord ?? noText)} max={40} />
             </Part>
             {photoField(pp.photo1, "1 / 1", "999px", 1400, true)}
             {text(s.settings.size ?? noText, (size) => set({ size }), pp.tagLabel, false, "size", <ColorChip lang={lang} label={pp.colorTag} value={s.settings.popColors?.sticker || "#f2eee6"} onChange={(sticker) => setPop({ sticker })} onReset={() => setPop({ sticker: undefined })} />)}
@@ -2493,12 +2486,12 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               )}
               <Field label={fw.q}>
                 <input value={r.q?.[lang] ?? ""} onChange={(e) => setRow(i, "q", e.target.value)} placeholder={fw.qPh} maxLength={200} className={`${input} h-10`} />
-                <CharCount value={r.q?.[lang] ?? ""} max={200} />
+                <CharCount value={r.q?.[lang] ?? ""} text={r.q} max={200} />
                 <RudeNote lang={lang} text={r.q?.[lang] ?? ""} />
               </Field>
               <Field label={fw.a}>
                 <textarea value={r.a?.[lang] ?? ""} onChange={(e) => setRow(i, "a", e.target.value)} placeholder={fw.aPh} rows={4} maxLength={2000} className={`${input} resize-y py-2.5`} />
-                <CharCount value={r.a?.[lang] ?? ""} max={2000} />
+                <CharCount value={r.a?.[lang] ?? ""} text={r.a} max={2000} />
                 <RudeNote lang={lang} text={r.a?.[lang] ?? ""} />
               </Field>
             </ItemCard>
@@ -2643,7 +2636,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
                     >
                       <Field label={itemWords[lang].promise}>
                         <input value={x[lang] ?? ""} onChange={(e) => set({ trust: (s.settings.trust ?? []).map((y, j) => (j === i ? { ...y, [lang]: e.target.value } : y)) })} placeholder={itemWords[lang].promisePh} maxLength={40} aria-label={popT[lang].trustTitle} className={`${input} h-10`} />
-                        <CharCount value={x[lang] ?? ""} max={40} />
+                        <CharCount value={x[lang] ?? ""} text={x} max={40} />
                         <RudeNote lang={lang} text={x[lang]} />
                       </Field>
                     </ItemCard>
@@ -2725,12 +2718,12 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               {/* the words first, each with its name and an example; the icon under them */}
               <Field label={t.form.title}>
                 <input value={p.title[lang]} onChange={(e) => setItem(i, { title: { ...p.title, [lang]: e.target.value } })} placeholder={popT[lang].perkTitlePh} aria-label={t.form.itemTitle} maxLength={60} className={`${input} h-10`} />
-                <CharCount value={p.title[lang] ?? ""} max={60} />
+                <CharCount value={p.title[lang] ?? ""} text={p.title} max={60} />
                 <RudeNote lang={lang} text={p.title[lang]} />
               </Field>
               <Field label={t.form.subtitle}>
                 <textarea value={p.desc[lang]} onChange={(e) => setItem(i, { desc: { ...p.desc, [lang]: e.target.value } })} placeholder={popT[lang].perkSubPh} aria-label={t.form.subtitle} maxLength={160} rows={2} className={`${input} resize-none py-2.5`} />
-                <CharCount value={p.desc[lang] ?? ""} max={160} />
+                <CharCount value={p.desc[lang] ?? ""} text={p.desc} max={160} />
                 <RudeNote lang={lang} text={p.desc[lang]} />
               </Field>
               <Field label={popT[lang].perkIcon}>
@@ -3336,7 +3329,7 @@ export function TextsPanel({ lang, draft, update }: { lang: Lang; draft: Draft; 
       {(["search", "viewAll", "noProducts"] as const).map((k) => (
         <Part lang={lang} key={k} label={t[k]} preview={tx[k][lang] || storeCopy[lang][k]} spot={wordingSpot[k]}>
           <input value={tx[k][lang]} onChange={(e) => set(k, e.target.value)} placeholder={storeCopy[lang][k]} maxLength={60} className={`${input} h-11`} />
-          <CharCount value={tx[k][lang] ?? ""} max={60} />
+          <CharCount value={tx[k][lang] ?? ""} text={tx[k]} max={60} />
           <RudeNote lang={lang} text={tx[k][lang]} />
         </Part>
       ))}
@@ -3573,7 +3566,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
                   maxLength={40}
                   className={`${input} h-11`}
                 />
-                <CharCount value={draft.config.productPage?.buyNowText?.[lang] ?? ""} max={40} />
+                <CharCount value={draft.config.productPage?.buyNowText?.[lang] ?? ""} text={draft.config.productPage?.buyNowText} max={40} />
                 <RudeNote lang={lang} text={draft.config.productPage?.buyNowText?.[lang] ?? ""} />
               </Field>
             )}
@@ -3619,7 +3612,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
                 <>
                   <Field label={w.termsText}>
                     <input value={draft.config.cart?.termsText?.[lang] ?? ""} onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", termsText: { en: "", ar: "", ...d.config.cart?.termsText, [lang]: v } } } })); }} placeholder={w.termsDefault} maxLength={200} className={`${input} h-11`} />
-                    <CharCount value={draft.config.cart?.termsText?.[lang] ?? ""} max={200} />
+                    <CharCount value={draft.config.cart?.termsText?.[lang] ?? ""} text={draft.config.cart?.termsText} max={200} />
                   </Field>
                   <Field label={w.termsPage}>
                     <select value={draft.config.cart?.termsPage ?? ""} onChange={(e) => setCart({ termsPage: e.target.value ? Number(e.target.value) : undefined })} className={`${input} h-11`}>
@@ -3653,7 +3646,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
               ) : (
                 <input value={tx[k]?.[lang] ?? ""} onChange={(e) => set(k, e.target.value)} placeholder={holder(k)} maxLength={max(k)} className={`${input} h-11`} />
               )}
-              <CharCount value={tx[k]?.[lang] ?? ""} max={max(k)} />
+              <CharCount value={tx[k]?.[lang] ?? ""} text={tx[k]} max={max(k)} />
               <RudeNote lang={lang} text={tx[k]?.[lang] ?? ""} />
             </Field>
           ))}
@@ -4098,7 +4091,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                       <Field key={k} label={name}>
                         {/* empty: the cover's main words show, so they are the example */}
                         <input value={b[k]?.[lang] ?? ""} onChange={(e) => edit(i, { [k]: { ...(b[k] ?? { en: "", ar: "" }), [lang]: e.target.value } })} placeholder={settings[k][lang] ? `${itemWords[lang].like} ${settings[k][lang]}` : undefined} aria-label={name} maxLength={k === "subtitle" ? 140 : 60} className={`${input} h-10`} />
-                        <CharCount value={b[k]?.[lang] ?? ""} max={k === "subtitle" ? 140 : 60} />
+                        <CharCount value={b[k]?.[lang] ?? ""} text={b[k]} max={k === "subtitle" ? 140 : 60} />
                         <RudeNote lang={lang} text={b[k]?.[lang]} />
                       </Field>
                     );
@@ -4261,7 +4254,7 @@ function GridTabs({ lang, s, onChange }: { lang: Lang; s: Extract<SectionConfig,
       <div className="space-y-3.5">
         <Field label={w.first}>
           <input value={first[lang] ?? ""} onChange={(e) => set({ tabName: { ...first, [lang]: e.target.value } })} maxLength={30} aria-label={w.first} className={`${input} h-10`} />
-          <CharCount value={first[lang] ?? ""} max={30} />
+          <CharCount value={first[lang] ?? ""} text={first} max={30} />
           <RudeNote lang={lang} text={first[lang]} />
         </Field>
         {tabs.length > 0 && (
@@ -4270,7 +4263,7 @@ function GridTabs({ lang, s, onChange }: { lang: Lang; s: Extract<SectionConfig,
               <ItemCard key={x.key ?? i} lang={lang} name={x.label?.[lang]?.trim() || x.label?.[lang === "ar" ? "en" : "ar"]} empty={w.newTab} onRemove={() => set({ tabs: tabs.filter((_, j) => j !== i) })} removeLabel={w.remove}>
                 <Field label={w.name}>
                   <input value={x.label?.[lang] ?? ""} onChange={(e) => edit(i, { label: { ...(x.label ?? { en: "", ar: "" }), [lang]: e.target.value } })} maxLength={30} aria-label={w.name} className={`${input} h-10`} />
-                  <CharCount value={x.label?.[lang] ?? ""} max={30} />
+                  <CharCount value={x.label?.[lang] ?? ""} text={x.label} max={30} />
                   <RudeNote lang={lang} text={x.label?.[lang]} />
                 </Field>
                 {/* the same choice as the block's own list: all, by category, or picked */}
@@ -4731,7 +4724,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
               {pt.taglineWords}
               <input value={id.tagline?.[lang] ?? ""} onChange={(e) => setId({ tagline: { ...(id.tagline ?? { en: "", ar: "" }), [lang]: e.target.value } })} maxLength={TAGLINE_MAX} placeholder={pt.taglinePh} className={`${input} mt-1.5 h-11 font-normal`} />
             </label>
-            <CharCount value={id.tagline?.[lang] ?? ""} max={TAGLINE_MAX} always />
+            <CharCount value={id.tagline?.[lang] ?? ""} text={id.tagline} max={TAGLINE_MAX} always />
             <RudeNote lang={lang} text={id.tagline?.[lang]} />
             <p className="mt-1 text-[11px] leading-relaxed text-muted">{pt.taglineHint}</p>
           </div>
@@ -4947,7 +4940,7 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         </div>
         <Part lang={lang} label={w.words} preview={words || storeCopy[lang].search}>
           <input value={words} onChange={(e) => { const v = e.target.value; setCfg((c) => ({ ...c, texts: { ...c.texts, search: { ...c.texts.search, [lang]: v } } })); }} placeholder={storeCopy[lang].search} maxLength={60} className={`${input} h-11`} />
-          <CharCount value={words} max={60} />
+          <CharCount value={words} max={60} text={cfg.texts.search} />
           <RudeNote lang={lang} text={words} />
         </Part>
         <p className="text-[11px] leading-relaxed text-muted">{w.phone}</p>
@@ -5055,10 +5048,10 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
     </button>
   );
-  const name = (value: string, set: (v: string) => void, label: string) => (
+  const name = (value: string, set: (v: string) => void, label: string, text?: object) => (
     <div className="min-w-0 flex-1">
       <input value={value} onChange={(e) => set(e.target.value)} placeholder={label} aria-label={label} maxLength={NAV_MENU_NAME_MAX} className={`${input} h-10 w-full`} />
-      <CharCount value={value} max={NAV_MENU_NAME_MAX} />
+      <CharCount value={value} max={NAV_MENU_NAME_MAX} text={text} />
       <RudeNote lang={lang} text={value} />
     </div>
   );
@@ -5104,7 +5097,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
                       <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
                         <div className="flex items-start gap-2">
                           <StackArrows lang={lang} first={j === 0} last={j === kids.length - 1} onMove={(d) => moveKid(j, d)} />
-                          {name(k.label[lang] ?? "", (v) => editKid(j, { label: { ...k.label, [lang]: v } }), subs.length ? w.headingName : w.childName)}
+                          {name(k.label[lang] ?? "", (v) => editKid(j, { label: { ...k.label, [lang]: v } }), subs.length ? w.headingName : w.childName, k.label)}
                           {x(() => setKids(kids.filter((_, n) => n !== j)), w.remove)}
                         </div>
                         <LinkPicker lang={lang} value={k.link} onChange={(to) => editKid(j, { link: to })} label={subs.length ? w.headingTo : w.childTo} />
@@ -5121,7 +5114,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
                             {subs.map((sub, n) => (
                               <li key={sub.id} className="space-y-1.5">
                                 <div className="flex items-start gap-2">
-                                  {name(sub.label[lang] ?? "", (v) => setSubs(subs.map((y, q) => (q === n ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.subName)}
+                                  {name(sub.label[lang] ?? "", (v) => setSubs(subs.map((y, q) => (q === n ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.subName, sub.label)}
                                   {x(() => setSubs(subs.filter((_, q) => q !== n)), w.remove)}
                                 </div>
                                 <LinkPicker lang={lang} value={sub.link} onChange={(to) => setSubs(subs.map((y, q) => (q === n ? { ...y, link: to } : y)))} label={w.childTo} />
@@ -5149,7 +5142,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
               {cards.map((k, j) => (
                 <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
                   <div className="flex items-start gap-2">
-                    {name(k.label[lang] ?? "", (v) => setCards(cards.map((y, q) => (q === j ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.cardName)}
+                    {name(k.label[lang] ?? "", (v) => setCards(cards.map((y, q) => (q === j ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.cardName, k.label)}
                     {x(() => setCards(cards.filter((_, q) => q !== j)), w.removeCard)}
                   </div>
                   <PhotoPicker lang={lang} value={k.image} onChange={(image) => setCards(cards.map((y, q) => (q === j ? { ...y, image } : y)))} max={900} />
@@ -5294,7 +5287,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
               >
                 <Field label={lx.navLink}>
                   <input data-nav-name={i} value={l[lang] ?? ""} onChange={(e) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) } }))} placeholder={itemWords[lang].linkTextPh} aria-label={lx.navLink} maxLength={30} className={`${input} h-10`} />
-                  <CharCount value={l[lang] ?? ""} max={30} />
+                  <CharCount value={l[lang] ?? ""} text={l} max={30} />
                   <RudeNote lang={lang} text={l[lang]} />
                 </Field>
                 {/* a dropdown instead of a plain link (while Diwan's switch is on) */}
@@ -5411,13 +5404,13 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
           >
             <Field label={t.textLabel}>
               <input data-announce-text={i} value={m.text[lang]} onChange={(e) => edit(i, { text: { ...m.text, [lang]: e.target.value } })} aria-label={t.textLabel} placeholder={itemWords[lang].messagePh} maxLength={ANNOUNCE_TEXT_MAX} className={`${input} h-11`} />
-              <CharCount value={m.text[lang]} max={ANNOUNCE_TEXT_MAX} always />
+              <CharCount value={m.text[lang]} text={m.text} max={ANNOUNCE_TEXT_MAX} always />
               <RudeNote lang={lang} text={m.text[lang]} />
             </Field>
             {/* a few words in bold before the message (this language only; the other one keeps its own) */}
             <Field label={t.lead} hint={t.leadHint}>
               <input value={m.lead?.[lang] ?? ""} onChange={(e) => edit(i, { lead: { en: m.lead?.en ?? "", ar: m.lead?.ar ?? "", [lang]: e.target.value } })} aria-label={t.lead} maxLength={ANNOUNCE_LEAD_MAX} className={`${input} h-11 font-bold`} />
-              <CharCount value={m.lead?.[lang] ?? ""} max={ANNOUNCE_LEAD_MAX} />
+              <CharCount value={m.lead?.[lang] ?? ""} text={m.lead} max={ANNOUNCE_LEAD_MAX} />
               <RudeNote lang={lang} text={m.lead?.[lang] ?? ""} />
             </Field>
             <Field label={t.linkLabel} hint={t.linkHint}>
@@ -5446,7 +5439,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
             <ItemCard key={k} lang={lang} name={l.text[lang]?.trim()} empty={dc[lang].sub.announcement.sideLinkText} force={addedLink === k} onRemove={() => set({ links: (a.links ?? []).filter((_, j) => j !== k) })} removeLabel={t.removeSideLink}>
               <Field label={t.sideLinkText}>
                 <input data-bar-link={k} value={l.text[lang] ?? ""} onChange={(e) => set({ links: (a.links ?? []).map((x, j) => (j === k ? { ...x, text: { ...x.text, [lang]: e.target.value } } : x)) })} aria-label={t.sideLinkText} maxLength={BAR_LINK_MAX} className={`${input} h-11`} />
-                <CharCount value={l.text[lang] ?? ""} max={BAR_LINK_MAX} />
+                <CharCount value={l.text[lang] ?? ""} text={l.text} max={BAR_LINK_MAX} />
                 <RudeNote lang={lang} text={l.text[lang] ?? ""} />
               </Field>
               <Field label={t.linkLabel}>
@@ -5544,7 +5537,7 @@ function ColTitle({ lang, cfg, setCfg, kind }: { lang: Lang; cfg: StorefrontConf
         maxLength={30}
         className={`${input} h-11`}
       />
-      <CharCount value={cfg.footer.labels?.[key]?.[lang] ?? ""} max={30} />
+      <CharCount value={cfg.footer.labels?.[key]?.[lang] ?? ""} text={cfg.footer.labels?.[key]} max={30} />
       <RudeNote lang={lang} text={cfg.footer.labels?.[key]?.[lang]} />
       <p className="mt-1.5 text-xs text-muted">{pp.wordsHint}</p>
     </div>
@@ -5844,7 +5837,7 @@ function ServiceForm({ lang, draft, update, go }: { lang: Lang; draft: Draft; up
       </Part>
       <Part lang={lang} label={t.footerFields.address} field="address" preview={f.address[lang]}>
         <input data-field="address" value={f.address[lang]} onChange={(e) => { const v = e.target.value; setCfg((c) => ({ ...c, footer: { ...c.footer, address: { ...c.footer.address, [lang]: v } } })); }} maxLength={100} aria-label={t.footerFields.address} className={`${input} h-11`} />
-        <CharCount value={f.address[lang] ?? ""} max={100} />
+        <CharCount value={f.address[lang] ?? ""} text={f.address} max={100} />
         <RudeNote lang={lang} text={f.address[lang]} />
       </Part>
     </>
@@ -5993,7 +5986,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
   };
   /* a picture has no words of its own: it is named by where it leads (a part of the page, a page, a web address) */
   const sections = useContext(LinkTargets);
-  const pages = useStorePages(lang);
+  const pages = useStorePages(useTextLang(lang));
   const leadsTo = (link: string) => {
     if (!link) return "";
     const page = /^page:(\d+)$/.exec(link);
@@ -6061,7 +6054,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
                     return (
                       <Field key={k} label={name}>
                         <input value={x[k]?.[lang] ?? ""} onChange={(e) => edit(i, { [k]: { ...(x[k] ?? { en: "", ar: "" }), [lang]: e.target.value } })} aria-label={name} maxLength={max} className={`${input} h-10`} />
-                        <CharCount value={x[k]?.[lang] ?? ""} max={max} />
+                        <CharCount value={x[k]?.[lang] ?? ""} text={x[k]} max={max} />
                         <RudeNote lang={lang} text={x[k]?.[lang]} />
                         {k === "button" && !!x.button?.[lang]?.trim() && !x.link?.trim() && <p className="mt-1 text-xs text-amber-700">{hiddenWords[lang]}</p>}
                       </Field>
@@ -6279,7 +6272,9 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
-                  zoom={false}
+                  /* the picture's zoom is the slider under it (decision #62), but a logo tile has no slider under it (the logos style
+                     shows the whole logo, not moved in a frame): its zoom stays here */
+                  zoom={s.settings.style === "logos"}
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
                   shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
@@ -6298,7 +6293,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               )}
               <Field label={listB[lang].tileName}>
                 <input value={x.label?.[lang] ?? ""} onChange={(e) => edit(i, { label: { ...(x.label ?? { en: "", ar: "" }), [lang]: e.target.value } })} placeholder={listB[lang].tileNamePh} aria-label={t.tileLabel} maxLength={40} className={`${input} h-10`} />
-                <CharCount value={x.label?.[lang] ?? ""} max={40} />
+                <CharCount value={x.label?.[lang] ?? ""} text={x.label} max={40} />
                 <RudeNote lang={lang} text={x.label?.[lang]} />
               </Field>
               <Field label={t.tileLink}>
@@ -6314,7 +6309,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 return (
                   <Field key={k} label={`${name} (${popT[lang].optional})`}>
                     <input value={x[k]?.[lang] ?? ""} onChange={(e) => edit(i, { [k]: { ...(x[k] ?? { en: "", ar: "" }), [lang]: e.target.value } })} aria-label={name} maxLength={max} className={`${input} h-10`} />
-                    <CharCount value={x[k]?.[lang] ?? ""} max={max} />
+                    <CharCount value={x[k]?.[lang] ?? ""} text={x[k]} max={max} />
                     <RudeNote lang={lang} text={x[k]?.[lang]} />
                     {k === "button" && !!x.button?.[lang]?.trim() && !x.link?.trim() && <p className="mt-1 text-xs text-amber-700">{hiddenWords[lang]}</p>}
                   </Field>
@@ -6471,7 +6466,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               </>
             }>
               <input value={x.title?.[lang] ?? ""} onChange={(e) => bi(i, "title", e.target.value)} placeholder={listB[lang].bannerTitlePh} aria-label={t.bannerTitle} maxLength={60} className={`${input} h-10`} />
-              <CharCount value={x.title?.[lang] ?? ""} max={60} />
+              <CharCount value={x.title?.[lang] ?? ""} text={x.title} max={60} />
               <RudeNote lang={lang} text={x.title?.[lang]} />
             </Part>
             <Part lang={lang} label={t.bannerText} more={
@@ -6485,7 +6480,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               </>
             }>
               <textarea value={x.text?.[lang] ?? ""} onChange={(e) => bi(i, "text", e.target.value)} placeholder={listB[lang].bannerTextPh} aria-label={t.bannerText} rows={2} maxLength={140} className={`${input} resize-none py-2.5`} />
-              <CharCount value={x.text?.[lang] ?? ""} max={140} />
+              <CharCount value={x.text?.[lang] ?? ""} text={x.text} max={140} />
               <RudeNote lang={lang} text={x.text?.[lang]} />
             </Part>
             <Part lang={lang} label={lx.bannerEyebrow} more={
@@ -6496,7 +6491,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               </>
             }>
               <input value={x.eyebrow?.[lang] ?? ""} onChange={(e) => bi(i, "eyebrow", e.target.value)} placeholder={listB[lang].bannerEyebrowPh} aria-label={lx.bannerEyebrow} maxLength={40} className={`${input} h-10`} />
-              <CharCount value={x.eyebrow?.[lang] ?? ""} max={40} />
+              <CharCount value={x.eyebrow?.[lang] ?? ""} text={x.eyebrow} max={40} />
               <RudeNote lang={lang} text={x.eyebrow?.[lang]} />
             </Part>
             <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() && !shopNow ? hiddenWords[lang] : undefined} more={
@@ -6510,7 +6505,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               </>
             }>
               <input value={x.button?.[lang] ?? ""} onChange={(e) => bi(i, "button", e.target.value)} placeholder={listB[lang].bannerButtonPh} aria-label={t.bannerButton} maxLength={30} className={`${input} h-10`} />
-              <CharCount value={x.button?.[lang] ?? ""} max={30} />
+              <CharCount value={x.button?.[lang] ?? ""} text={x.button} max={30} />
               <RudeNote lang={lang} text={x.button?.[lang]} />
               {/* no link of his: all the products, as the cover's button (decision #39), and the picker says so */}
               <Leads lang={lang} label={t.bannerLink} value={x.link?.trim() || shopNow} onChange={(link) => edit(i, { link })} words={x.button} />
@@ -6574,7 +6569,7 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
           <li key={i} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={120} className={`${input} h-10`} />
-              <CharCount value={w[lang] ?? ""} max={120} />
+              <CharCount value={w[lang] ?? ""} text={w} max={120} />
               <RudeNote lang={lang} text={w[lang]} />
             </div>
             <button type="button" className={`${roundBtnSm} mt-1.5 hover:!text-rose-600`} onClick={() => set({ items: items.filter((_, j) => j !== i) })} aria-label={lx.ribbonRemove} title={lx.ribbonRemove}>{ic.trash}</button>
@@ -6689,7 +6684,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
           >
             <Field label={pp.chipLabel}>
               <input value={x.label[lang] ?? ""} onChange={(e) => edit(i, { label: { ...x.label, [lang]: e.target.value } })} placeholder={listB[lang].chipPh} aria-label={pp.chipLabel} maxLength={24} className={`${input} h-10`} />
-              <CharCount value={x.label[lang] ?? ""} max={24} />
+              <CharCount value={x.label[lang] ?? ""} text={x.label} max={24} />
               <RudeNote lang={lang} text={x.label[lang]} />
             </Field>
             <Part lang={lang} label={pp.chipColor}>
@@ -6818,7 +6813,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   const [overAt, setOverAt] = useState<number | null>(null);
   const [handle, setHandle] = useState<number | null>(null);
   const names = { categories: pp.dCategories, pages: pp.dPages, links: pp.dLinks, custom: pp.dCustom };
-  const storePages = useStorePages(lang);
+  const storePages = useStorePages(useTextLang(lang));
   const [cats, setCats] = useState<string[]>([]);
   useEffect(() => setCats(storeCategoriesNow(lang)), [lang]);
   const catList = useCategoryList();
@@ -6889,7 +6884,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
               <OrderRow lang={lang} i={i} n={items.length} move={move} />
               <Field label={pp.dName}>
                 <input value={it.title?.[lang] ?? ""} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, title: { ...(x.title ?? { en: "", ar: "" }), [lang]: e.target.value } } : x)))} placeholder={`${listB[lang].examplePrefix} ${drawerHeading(it.kind, lang)}`} maxLength={40} className={`${input} h-10`} />
-                <CharCount value={it.title?.[lang] ?? ""} max={40} />
+                <CharCount value={it.title?.[lang] ?? ""} text={it.title} max={40} />
                 <RudeNote lang={lang} text={it.title?.[lang]} />
                 <span className="mt-1 block text-[11px] text-muted">{names[it.kind]}</span>
               </Field>
@@ -6992,7 +6987,8 @@ const insideLink = (raw: string, sections: string[]) => {
 };
 
 /** What is wrong with where a link leads, by the rules the store follows when it draws it (see resolveLink in the storefront).
-    `pages`: the published pages of the store (null while they are still being read). `sections`: the parts it can scroll to.
+    `pages`: every page of his (null while they are still being read): a hidden one is there too (a page made from the picker
+    starts hidden), and the picker says it is hidden (PageLink hiddenPageNote); only a page he no longer has is "gone". `sections`: the parts it can scroll to.
     `web` false: a list that leads only inside the store (the sidebar): any other link (a web address, an email or a phone
     from an older or imported design) is "outside", since the store does not show it there (StorefrontTheme). */
 export function ownLinkProblem(raw: string, pages: number[] | null, sections: string[], web = true): LinkProblem {
@@ -7041,11 +7037,11 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   const [asking, setAsking] = useState<string | null>(null);
   /* the link just added: it opens so he can fill it */
   const [added, setAdded] = useState<string | null>(null);
-  /* the published pages, read again when a link changes (a page can be made from the picker) */
+  /* his pages, hidden ones too, read again when a link changes (a page can be made from the picker) */
   const [pages, setPages] = useState<number[] | null>(null);
   const sections = useContext(LinkTargets).map((x) => x.id);
   const links = tabs.map((x) => x.link).join("|");
-  useEffect(() => setPages(loadInfoPages().filter((p) => p.published).map((p) => p.id)), [links]);
+  useEffect(() => setPages(loadInfoPages().map((p) => p.id)), [links]);
   const edit = (id: string, patch: Partial<OwnLink>) => update((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const move = (from: number, to: number) => update((all) => reorder(all, from, to));
   /* a list that leads only inside the store (the sidebar) is offered only links that stay inside it */
@@ -7096,7 +7092,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
             >
               <Field label={pp.tabLabel}>
                 <input value={x.label?.[lang] ?? ""} onChange={(e) => { const v = linkWords(e.target.value); update((all) => all.map((y) => (y.id === x.id ? { ...y, label: { ...y.label, [lang]: v } } : y))); }} placeholder={x.label?.[other]?.trim() || listB[lang].linkPh} aria-label={pp.tabLabel} aria-invalid={noWords} maxLength={30} className={`${input} h-10`} />
-                <CharCount value={x.label?.[lang] ?? ""} max={30} />
+                <CharCount value={x.label?.[lang] ?? ""} text={x.label} max={30} />
                 <RudeNote lang={lang} text={x.label?.[lang]} />
                 {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700">{ol.labelEmpty}</p>}
               </Field>
@@ -7235,7 +7231,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
                 <p className="text-xs text-muted">{f.showLogo && cfg.identity.showLogo === false ? pp.logoMarkHint : pp.logoNameHint}</p>
                 <Part lang={lang} label={t.footerFields.about} hint={t.footerFields.aboutHint} field="about" preview={f.about[lang] || f.about[other]}>
                   <textarea data-field="about" value={f.about[lang]} onChange={(e) => { const v = e.target.value; setCfg((c) => ({ ...c, footer: { ...c.footer, about: { ...c.footer.about, [lang]: v } } })); }} rows={3} maxLength={200} aria-label={t.footerFields.about} className={`${input} resize-none py-3`} />
-                  <CharCount value={f.about[lang] ?? ""} max={200} />
+                  <CharCount value={f.about[lang] ?? ""} text={f.about} max={200} />
                   <RudeNote lang={lang} text={f.about[lang]} />
                 </Part>
               </div>
@@ -7258,7 +7254,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
               <div className="space-y-4">
                 <Field label={pp.colTitle}>
                   <input value={col.title?.[lang] ?? ""} onChange={(e) => { const v = e.target.value; setCols((all) => all.map((x) => (x.id === col.id ? { ...x, title: { en: x.title?.en ?? "", ar: x.title?.ar ?? "", [lang]: v } } : x))); }} placeholder={col.title?.[other] || listB[lang].colPh} aria-label={pp.colTitle} maxLength={30} className={`${input} h-11`} />
-                  <CharCount value={col.title?.[lang] ?? ""} max={30} />
+                  <CharCount value={col.title?.[lang] ?? ""} text={col.title} max={30} />
                   <RudeNote lang={lang} text={col.title?.[lang]} />
                 </Field>
                 <OwnLinksForm lang={lang} tabs={col.links ?? []} update={(fn) => setCols((all) => all.map((x) => (x.id === col.id ? { ...x, links: fn(x.links ?? []) } : x)))} title={pp.colLinksTitle} hint={pp.colLinksHint} add={pp.tabAdd} others={otherLinks(cfg, lang, col.id)} />

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { latin } from "./digits";
-import { readPhoto } from "./designer/image";
+import { keptInBrowser, readPhoto } from "./designer/image";
 import { imageRules, mostBytes } from "./safe";
 import { keepPicture } from "./media";
 import { DitherPicture } from "./DitherUpload";
@@ -29,7 +29,9 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
     setChartBad(false);
     const read = f.size <= mostBytes(imageRules.photo) ? await readPhoto(f, 1400) : null;
     /* a signed-in store keeps it on the server (components/media.ts); otherwise, or if it can't be sent now, it stays here */
-    const url = read ? await keepPicture(read, "product") : null;
+    const sent = read ? await keepPicture(read, "product") : null;
+    /* kept in this browser (not sent): a big moving picture as its first frame, so the product can still be kept */
+    const url = sent && sent === read ? await keptInBrowser(sent, { max: 1400 }) : sent;
     setChartBad(!url);
     if (!url) return;
     return () => onChart?.(url);

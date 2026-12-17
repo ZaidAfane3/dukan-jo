@@ -14,7 +14,7 @@ import { FILTER_KEYS, kindWords, productsCopy, type FilterKey } from "./products
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } from "./ColoursEditor";
 import { usePrefs } from "./Prefs";
-import { readPhoto } from "./designer/image";
+import { keptInBrowser, readPhoto } from "./designer/image";
 import { demoActive } from "./demoSandbox";
 import { nextProductId } from "./productIds";
 import { checkProductStep } from "./setup";
@@ -670,7 +670,9 @@ export function Products() {
       /* not a picture we take: no use trying again here */
       if (up.problem === "type" || up.problem === "size" || up.problem === "broken" || up.problem === "dimensions" || up.problem === "empty") return null;
     }
-    return readPhoto(f, 900);
+    /* kept in this browser: a big moving picture as its first frame (image.ts keptInBrowser), so the product can be kept */
+    const read = await readPhoto(f, 900);
+    return read && keptInBrowser(read, { max: 900 });
   };
   const addPhotos = async (files: FileList | null) => {
     if (!files || !files.length) return;

@@ -13,14 +13,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { pushNotification, serverMode } from "../notifications";
-import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength, type FileKind } from "../safe";
+import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength } from "../safe";
 import { ACCOUNT_LIMITS, cleanTickets, TICKET_MIN, TICKET_PICTURES, type Ticket } from "../safeAccount";
 import { createTicket, sendable } from "../ticketsApi";
 import { pickPicture } from "./image";
 
-/* what a picture may be: signed in, only what Bastah's server takes (JPEG, PNG, WebP; a moving GIF stays a GIF, which it
-   refuses), so the picker never offers a file that would be dropped later */
-const picRule = (server: boolean) => (server ? { ...imageRules.photo, kinds: ["png", "jpeg", "webp"] as FileKind[] } : imageRules.photo);
+/* what a picture may be: signed in, only what Bastah's server takes (safe.ts imageRules.ticket: JPEG, PNG, WebP, a moving
+   one only as big as the server takes), so the picker never keeps a picture that would be refused later */
+const picRule = (server: boolean) => (server ? imageRules.ticket : imageRules.photo);
 import { dropDraft, HeldSendBar, heldWords, keepDraft, takeDraft, useHeldSend } from "../heldSend";
 
 const KEY = "seen-tickets";

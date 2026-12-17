@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE } from "@/components/safe";
+import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE, TICKET_PICTURE_BYTES } from "@/components/safe";
 import { answer, currentAccount, guarded, sameOrigin, tooManyFor } from "./auth";
 import { lookupKeys, seal } from "./crypto";
 import { db } from "./db";
@@ -35,7 +35,8 @@ export function ticketNumber(v: string | undefined): number | null {
 
 /* ---------------- pictures ---------------- */
 
-export const PICTURE_BYTES = 1_500_000;
+/* the pages' pickers keep to the same number (components/safe.ts imageRules.ticket) */
+export const PICTURE_BYTES = TICKET_PICTURE_BYTES;
 export const PICTURES_MAX = 5;
 type Mime = "image/jpeg" | "image/png" | "image/webp";
 export type Picture = { data: string; mime: Mime; bytes: number };

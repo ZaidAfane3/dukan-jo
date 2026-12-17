@@ -6,7 +6,7 @@ import { brandName, content, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { pushNotification, refreshServerNotifications, serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
-import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength, type FileKind } from "./safe";
+import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { ACCOUNT_LIMITS, cleanTickets, ticketKind, TICKET_MIN, TICKET_PICTURES, type Ticket } from "./safeAccount";
 import { pickPicture } from "./designer/image";
@@ -200,11 +200,12 @@ const maybeSentWords = {
 };
 
 /* A ticket's pictures from the files picked: each checked from its bytes, shrunk and drawn again (designer/image.ts).
-   Signed in, only what the server takes (PNG, JPG or WebP: a moving GIF stays a GIF, which can't be sent), so nothing
+   Signed in, only what the server takes (safe.ts imageRules.ticket: PNG, JPG or WebP, a moving one only as big as the
+   server takes, else its first frame), so nothing
    is dropped later without a word. Gives the pictures and, when some were refused, why (the first reason, with the real
    kinds and limits). */
 async function readTicketPictures(files: File[], server: boolean, lang: Lang): Promise<{ urls: string[]; problem: string }> {
-  const rule = server ? { ...imageRules.photo, kinds: ["png", "jpeg", "webp"] as FileKind[] } : imageRules.photo;
+  const rule = server ? imageRules.ticket : imageRules.photo;
   const picked = await Promise.all(files.map((f) => pickPicture(f, rule, 1200, "image/jpeg", 0.78)));
   const urls: string[] = [];
   let problem = "";

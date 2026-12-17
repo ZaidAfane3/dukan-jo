@@ -27,8 +27,8 @@ export function decode(file: Blob, svg: boolean): Promise<HTMLImageElement | nul
   });
 }
 
-/** Draws a picture no bigger than max on its longer side. PNG keeps transparency; a JPEG gets a white background. */
-function redraw(img: HTMLImageElement, max: number, type: "image/png" | "image/jpeg", quality?: number): string | null {
+/** Draws a picture no bigger than max on its longer side. PNG (and WebP) keep transparency; a JPEG gets a white background. */
+function redraw(img: HTMLImageElement, max: number, type: "image/png" | "image/jpeg" | "image/webp", quality?: number): string | null {
   /* An SVG without a size of its own is drawn as a square */
   const w0 = img.naturalWidth || max;
   const h0 = img.naturalHeight || max;
@@ -72,6 +72,34 @@ export async function pickPicture(file: File | undefined, rule: ImageRule, max: 
 
 export const pickedUrl = (p: Picked) => ("url" in p ? p.url : null);
 
+/* ---------------- a picture kept in this browser ----------------
+   A picture that can't go to Bastah's server (signed out, or the upload failed) is kept in this browser's storage, which holds
+   only a few MB for everything: a moving picture there is kept moving only up to the old limit for moving pictures, and a
+   bigger one is kept as its first frame, so the product or the design it is in can still be kept (a 10 MB GIF there was lost
+   on reload). Once on the server, a moving picture keeps its own limit (MAX_GIF). */
+export const BROWSER_MOVING_MAX = 1_200_000;
+/* the bytes of picture data (base64 holds 3 bytes in 4 letters) */
+const dataBytes = (url: string) => Math.floor(((url.length - url.indexOf(",") - 1) * 3) / 4);
+/** Whether picture data would be kept as its first frame in this browser (keptInBrowser) */
+export const tooBigToKeepMoving = (url: string) => /^data:image\/(gif|webp);/i.test(url) && dataBytes(url) > BROWSER_MOVING_MAX;
+/** A picture as this browser keeps it: picture data of a moving picture past BROWSER_MOVING_MAX becomes its first frame, no
+    bigger than `max` (a JPEG for a photo; a WebP keeps transparency). Anything else, or a picture that can't be read, is as
+    given. */
+export async function keptInBrowser(url: string, o: { max?: number; type?: "image/jpeg" | "image/webp" } = {}): Promise<string> {
+  if (!tooBigToKeepMoving(url)) return url;
+  try {
+    /* read from the data itself (not fetched: the page's rules may not let it fetch data) */
+    const bin = atob(url.slice(url.indexOf(",") + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const img = await decode(new Blob([bytes]), false);
+    const type = o.type ?? "image/jpeg";
+    return (img && redraw(img, o.max ?? 1600, type, type === "image/jpeg" ? 0.78 : 0.82)) || url;
+  } catch {
+    return url;
+  }
+}
+
 /** A logo or an icon: a small PNG, transparency kept. An SVG becomes a PNG. */
 export const readLogo = async (file: File, size = 256) => pickedUrl(await pickPicture(file, imageRules.logo, size, "image/png"));
 
@@ -85,7 +113,7 @@ export type PicNote = { tone: "error" | "warn"; text: string } | null;
 export function pickedNote(p: Picked, rule: ImageRule, lang: "en" | "ar"): PicNote {
   if ("problem" in p) return { tone: "error", text: uploadProblemFor(p.problem, rule, lang) };
   if (p.still) {
-    const mb = Number((MAX_GIF / 1_000_000).toFixed(1));
+    const mb = Number(((rule.movingMax ?? MAX_GIF) / 1_000_000).toFixed(1));
     return {
       tone: "warn",
       text: lang === "ar" ? `هذه الصورة المتحركة أكبر من ${mb} ميغابايت، فحُفظت صورة ثابتة. صغّرها لتبقى متحركة.` : `This moving picture is over ${mb} MB, so it was kept as a still picture. Make it smaller to keep it moving.`,

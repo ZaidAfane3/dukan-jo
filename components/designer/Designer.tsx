@@ -10,7 +10,7 @@ import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThe
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
-import { arabicUpdate, arabicView, markNeeds, NeedsWords, needsWords, oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
+import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
 import { storeArabicOnly } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
@@ -46,6 +46,7 @@ import { shownMobile } from "../phone";
 import { savedPhone } from "../safeAccount";
 import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
+import { keptInBrowser, tooBigToKeepMoving } from "./image";
 import { onServer } from "../merchantApi";
 import { onHandOver } from "../oneTab";
 import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, sendNow, THEME_NOT_BOUGHT } from "../serverSync";
@@ -777,19 +778,23 @@ export function Designer() {
   /* A signed-in store keeps its pictures on Bastah's server as files (components/media.ts). A picture just put in the design
      is picture data: once he stops for a moment (and is not cutting a picture), it is sent, and the design names it by its
      address from then on, in the undo steps and in the saved copy it is compared with too, so nothing looks changed and the
-     save stays small. Signed out or in the tour, pictures stay as they are. */
+     save stays small. In the tour, pictures stay as they are. One that stays in this browser (signed out, or it could not be
+     sent) is kept as this browser keeps pictures: a big moving one as its first frame (image.ts keptInBrowser), so the
+     design can still be kept. */
   useEffect(() => {
-    if (!draft || readOnly || !onServer()) return;
+    if (!draft || readOnly) return;
     const text = JSON.stringify(draft);
     if (!text.includes("data:image/")) return;
-    const found = picturesIn(text);
+    const server = onServer();
+    const found = picturesIn(text).filter((u) => server || tooBigToKeepMoving(u));
     if (!found.length) return;
     let alive = true;
     const t = setTimeout(async () => {
       if (pictureSavesHeld()) return;
       const map = new Map<string, string>();
       for (const u of found) {
-        const url = await keepPicture(u, "design");
+        const sent = server ? await keepPicture(u, "design") : u;
+        const url = sent === u ? await keptInBrowser(u, { type: "image/webp" }) : sent;
         if (url !== u) map.set(u, url);
       }
       /* changed meanwhile: the next look starts again (the pictures already sent are not sent twice) */
@@ -844,10 +849,12 @@ export function Designer() {
   const arabicText = arabicOnly && lang === "en" && !catalogTheme && !templateMode;
   /* what the side panel is given: the design, or its Arabic-boxes view */
   const forPanels = (d: Draft, u: Update): [Draft, Update] => (arabicText ? [arabicView(d), arabicUpdate(u)] : [d, u]);
-  /* the words of the boxes that carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none while the boxes
-     write the Arabic of an Arabic-only store) */
-  const needsHere = useMemo(() => (draft && !arabicText ? needsWords(draft.config, lang) : new Set<string>()), [draft, lang, arabicText]);
-  /* the tagged texts he started writing since the designer opened (markNeeds) */
+  /* the language the boxes write: every box and window that writes his words reads it (translations.ts TextLang) */
+  const textLang: Lang = arabicText ? "ar" : lang;
+  /* the texts whose boxes carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none while the boxes write
+     the Arabic of an Arabic-only store) */
+  const needsHere = useMemo(() => (draft && !arabicText ? needsTexts(draft.config, lang) : new Set<object>()), [draft, lang, arabicText]);
+  /* the tagged texts he started writing in the typing going on now (markNeeds): emptied when that typing ends */
   const answered = useRef(new Set<string>());
 
   /* One step back (or forward again), from the keys or from the arrows next to the save button */
@@ -1144,15 +1151,18 @@ export function Designer() {
     if (!cur) return;
     const made = fn(cur);
     if (made === cur) return;
-    /* a text changed in one language only: the other one, written before, is tagged until he writes it (decisions #11, #66) */
-    const marked = markNeeds(cur.config, made.config, answered.current);
-    const next = marked === made.config ? made : { ...made, config: marked };
     const h = hist.current;
     /* What changed: typing (or a slider) in fields gives their paths; a click, a toggle or a list that grew or shrank gives none */
     const changed = changedPaths(cur, made);
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
     const key = typed ? changed.map((c) => c.path).join("|") : null;
     const el = typeof window !== "undefined" && window.event?.type === "input" ? window.event.target : null;
+    /* the typing that answered a tag ends when he types in another box or does anything else: a later change of that text
+       tags the other language again (a pause in the same box is still the same translation) */
+    if (!((key !== null && key === h.key) || (el && el === h.el))) answered.current.clear();
+    /* a text changed in one language only: the other one, written before, is tagged until he writes it (decisions #11, #66) */
+    const marked = markNeeds(cur.config, made.config, answered.current);
+    const next = marked === made.config ? made : { ...made, config: marked };
     /* typing on after a pause of a few seconds in the same box is a new edit: a step of its own, as after leaving the box */
     const now = Date.now();
     const paused = h.at !== undefined && now - h.at > UNDO_PAUSE_MS;
@@ -1750,7 +1760,7 @@ export function Designer() {
               </li>
             </ul>
           )}
-          {makingPage && <NewPageDialog lang={lang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setSysView(null); setPanelOpen(true); }} />}
+          {makingPage && <NewPageDialog lang={lang} textLang={textLang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setSysView(null); setPanelOpen(true); }} />}
         </div>
         </div>
 
@@ -2104,7 +2114,8 @@ export function Designer() {
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>
           <OpenPage.Provider value={(id) => { setOpenedPage(id); setSysView(null); setPanelOpen(true); }}>
-          <NeedsWords.Provider value={needsHere}>
+          <NeedsTexts.Provider value={needsHere}>
+          <TextLang.Provider value={textLang}>
           {/* --sf-heading: the store's titles font, so the font pickers' "like the titles" choice writes in it */}
           <aside ref={panelAside} className={`relative flex min-h-0 flex-1 flex-col bg-card ${phoneStore ? "max-lg:hidden" : ""} lg:w-[var(--panel-w)] lg:flex-none lg:shrink-0 lg:border-e lg:border-fg/10`} style={{ "--sf-heading": headingFamily(draft.config.theme), "--panel-w": `${panelW}px` } as React.CSSProperties}>
             {/* its edge: drag (or arrow keys) to make the panel wider or narrower, double-click for its usual size. The
@@ -2135,7 +2146,7 @@ export function Designer() {
             <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto">
               {!pic && openedPage !== null && pagePanel && (
                 <>
-                  {editing === null && <PageEditor lang={lang} textLang={arabicText ? "ar" : lang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
+                  {editing === null && <PageEditor lang={lang} textLang={textLang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
                   <PagesPanel lang={lang} draft={forPanels(viewDraft, viewUpdate)[0]} update={forPanels(viewDraft, viewUpdate)[1]} editing={editing} setEditing={setEditingView} focus={focus} onlyElements emptyNote={pageRec && (pageRec.rich?.[lang] || pageRec.content[lang]?.trim()) ? (lang === "ar" ? { title: "لا توجد عناصر إضافية بعد", text: "يرى عملاؤك عنوان الصفحة ونصها. أضف عنصرًا ليظهر تحت نص الصفحة." } : { title: "No extra blocks yet", text: "Customers see the page's title and text. Add a block to show it under the page text." }) : undefined} />
                 </>
               )}
@@ -2175,7 +2186,8 @@ export function Designer() {
               <p className="text-xs text-muted">{catalogTheme ? t.catalogNote : templateMode ? t.templateNote : live ? t.note : t.noteMine}</p>
             </div>
           </aside>
-          </NeedsWords.Provider>
+          </TextLang.Provider>
+          </NeedsTexts.Provider>
           </OpenPage.Provider>
           </PreviewProducts.Provider>
           </SampleProducts.Provider>

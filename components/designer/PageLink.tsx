@@ -12,6 +12,7 @@ import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink }
 import { matchCategory, readCategoryList, readProducts, storeCategoriesNow } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
 import { designerCategoryName, menuCategories, type CategoryItem } from "../storefront/categories";
+import { useTextLang } from "./translations";
 
 /* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
    A link is stored as plain text: "" (nowhere), the id of a part of the page, "cat:<name>" (a category: storefront/categoryLinks.ts,
@@ -167,10 +168,12 @@ export function useStoreProducts() {
 /** One button's destination */
 export function LinkPicker({ lang, value, onChange, label, web = true, none }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean; /* the name of the empty choice where empty means somewhere ("All products"), not "None" */ none?: string }) {
   const w = words[lang];
+  /* the language of his words (Arabic on an Arabic-only store in the English designer: translations.ts TextLang) */
+  const textLang = useTextLang(lang);
   const sections = useContext(LinkTargets);
   const openPage = useContext(OpenPage);
   const [version, setVersion] = useState(0);
-  const pages = useStorePages(lang, version);
+  const pages = useStorePages(textLang, version);
   const [making, setMaking] = useState(false);
   const isPage = /^page:\d+$/.test(value);
   /* a page of his that is hidden (a new page starts hidden): still shown as where the link goes, marked */
@@ -255,7 +258,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.id}`}>{p.title}</option>
           ))}
-          {hiddenPage && <option value={value}>{`${hiddenPage.title[lang] || hiddenPage.title[lang === "ar" ? "en" : "ar"]} (${w.hiddenPart})`}</option>}
+          {hiddenPage && <option value={value}>{`${hiddenPage.title[textLang] || hiddenPage.title[textLang === "ar" ? "en" : "ar"]} (${w.hiddenPart})`}</option>}
           <option value="__new">{w.newPage}</option>
         </optgroup>
         {(web || kind === "web") && (
@@ -279,6 +282,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
       {making && (
         <NewPageDialog
           lang={lang}
+          textLang={textLang}
           onClose={() => setMaking(false)}
           onCreated={(id) => {
             setVersion((v) => v + 1);
@@ -292,12 +296,14 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
   );
 }
 
-/** Makes a page of the store: he picks a ready page to start from, then writes its title and text */
-export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClose: () => void; onCreated: (id: number) => void }) {
+/** Makes a page of the store: he picks a ready page to start from, then writes its title and text. `textLang`: the language
+    his words are written in (translations.ts TextLang): the title box starts in it, is saved in it and checked in it. */
+export function NewPageDialog({ lang, textLang = lang, onClose, onCreated }: { lang: Lang; textLang?: Lang; onClose: () => void; onCreated: (id: number) => void }) {
   const w = words[lang];
-  const other = lang === "ar" ? "en" : "ar";
+  const tl = textLang;
+  const other = tl === "ar" ? "en" : "ar";
   const [tpl, setTpl] = useState(pageTemplates[0]);
-  const [title, setTitle] = useState(pageTemplates[0].title[lang]);
+  const [title, setTitle] = useState(pageTemplates[0].title[tl]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -313,14 +319,14 @@ export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClos
     /* never the number of a page deleted before: a link that still names it must not lead to this new page */
     const id = newPageId(list, loadSavedPages());
     /* Untouched, the ready page keeps both of its languages; written by him, the text is in the language he wrote it in */
-    const same = title === tpl.title[lang];
+    const same = title === tpl.title[tl];
     /* it starts hidden: customers see it once he turns on «منشورة» / "Published" on the page (owner, 17 Dec 2026, decision #16) */
     const page = {
       id,
       type: 0 as const,
       published: false,
       footer: true,
-      title: same ? tpl.title : ({ [lang]: title.trim(), [other]: "" } as { en: string; ar: string }),
+      title: same ? tpl.title : ({ [tl]: title.trim(), [other]: "" } as { en: string; ar: string }),
       content: tpl.content,
       created: Date.now(),
     };
@@ -345,7 +351,7 @@ export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClos
               aria-pressed={tpl.id === p.id}
               onClick={() => {
                 setTpl(p);
-                setTitle(p.title[lang]);
+                setTitle(p.title[tl]);
                 setError("");
               }}
               className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${tpl.id === p.id ? "border-primary bg-primary/10 text-primary" : "border-fg/15 hover:bg-soft"}`}
@@ -359,7 +365,7 @@ export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClos
           {w.pageTitle}
           <input value={title} onChange={(e) => { setTitle(e.target.value); setError(""); }} maxLength={60} className={`${input} mt-1.5 h-11`} />
         </label>
-        {sameNamePage(loadPages(), null, lang, title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
+        {sameNamePage(loadPages(), null, tl, title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
 
         {error && <p role="alert" className="mt-3 text-sm font-semibold text-rose-600">{error}</p>}
         <div className="mt-5 flex gap-2">

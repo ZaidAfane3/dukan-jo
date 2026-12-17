@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 import { defaultConfig, newBanners, newChips, newCollection, newContact, newNewsletter, newPerks, newRibbon, newSlides, newTextSection, newTiles, type Bi, type StorefrontConfig } from "../storefront/config";
 import { loadTemplate } from "../storefront/storage";
 import { findTheme } from "../themes";
@@ -10,23 +10,32 @@ import type { Draft, Update } from "./panels";
    changed since the designer opened, and the ones changed before (one language is his own words, the other still the sample
    words the store started with, or empty). Nothing new is saved for it. */
 
-type Text = { key: string; text: Bi };
+/* `obj`: the text itself, as it is in the design (its box is told by it: needsTexts) */
+type Text = { key: string; text: Bi; obj: object };
 type Texts = Map<string, Text>;
 /* the sample words of each kind of text, in each language */
 export type Samples = Map<string, Record<Lang, Set<string>>>;
 
-/* {en, ar} (one of them may still be missing, as a text that was only just written) */
+/* What "a text" is, for everything here (the counts, the tags, the Arabic boxes): an object with its words in English and Arabic,
+   {en, ar}, one of them maybe still missing (a text only just written). A text can hold more than its words: a header link is
+   its words with where it leads, its colour and its dropdown (config.ts NavLink). Only its en and ar are its words; the rest is
+   walked like any other part of the design (a dropdown has texts of its own). */
 const isBi = (v: unknown): v is Partial<Bi> => {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-  const keys = Object.keys(v);
-  return keys.length > 0 && keys.every((k) => (k === "en" || k === "ar") && typeof (v as Record<string, unknown>)[k] === "string");
+  const o = v as Record<string, unknown>;
+  if (typeof o.en === "string" && typeof o.ar === "string") return true;
+  const keys = Object.keys(o);
+  return keys.length > 0 && keys.every((k) => (k === "en" || k === "ar") && typeof o[k] === "string");
 };
+/* the parts of a text that are not its words (a header link's to, color, menu) */
+const restOf = (v: object) => Object.entries(v).filter(([k]) => k !== "en" && k !== "ar");
 
 /* `path`: where this text is, items of a list found by their own name where they have one (so moving one is not taken for a
    change); `key`: what kind of text it is (the hero's title, a footer link...), the same in every store and every theme */
 function walk(v: unknown, path: string, key: string, out: Texts) {
   if (isBi(v)) {
-    out.set(path, { key, text: { en: v.en ?? "", ar: v.ar ?? "" } });
+    out.set(path, { key, text: { en: v.en ?? "", ar: v.ar ?? "" }, obj: v });
+    for (const [k, x] of restOf(v)) walk(x, `${path}.${k}`, `${key}.${k}`, out);
     return;
   }
   if (Array.isArray(v))
@@ -113,7 +122,8 @@ export function oneSided(start: Map<string, Bi>, samples: Samples, config: unkno
    When one language of a text changes and the other one was written, the other one keeps its words (never emptied) and its box
    gets a tag until he writes in it. Kept with the design (config.needsLang) so the tag is still there after Save, on another
    day; undo takes it back with the change. Each tag is the text's place and a fingerprint of the tagged words: once those
-   words change in any way (he writes them, another theme is put on), the tag no longer holds. */
+   words change in any way (he writes them, another theme is put on), the tag no longer holds. A box shows the tag when it is
+   the box of that text (needsTexts), never because another text has the same words. */
 
 /* a short fingerprint of some words (FNV-1a) */
 const fingerprint = (s: string) => {
@@ -128,8 +138,9 @@ const tagOf = (place: string, words: string) => `${place}~${fingerprint(words)}`
 const placeOfTag = (tag: string) => (tag.includes("~") ? tag.slice(0, tag.lastIndexOf("~")) : tag);
 
 /** The design after a change, with its tags brought up to date: `before` is the design the change was made on. `answered`:
-    the texts ("place|lang") he started writing while they were tagged, since the designer opened: the rest of his typing there
-    is the translation, and tags nothing in return. */
+    the texts ("place|lang") he started writing while they were tagged, in the typing going on now: the rest of that typing is
+    the translation, and tags nothing in return. The designer empties it when that typing ends (another box, a click), so a
+    later change of the same text tags the other language again. */
 export function markNeeds(before: StorefrontConfig, after: StorefrontConfig, answered: Set<string> = new Set()): StorefrontConfig {
   if (before === after) return after;
   const was = storeTexts(before);
@@ -168,21 +179,23 @@ export function markNeeds(before: StorefrontConfig, after: StorefrontConfig, ans
   return en.length || ar.length ? { ...rest, needsLang: { ...(en.length ? { en } : {}), ...(ar.length ? { ar } : {}) } } : (rest as StorefrontConfig);
 }
 
-/** The words of the boxes in this language that carry the tag now (a box shows it when its words are one of these) */
-export function needsWords(config: StorefrontConfig, lang: Lang): Set<string> {
-  const out = new Set<string>();
+/** The texts whose box in this language carries the tag now: the text at each tagged place, while its words are the tagged
+    ones. A box is told by its own text (the object in the design), so a box with the same words elsewhere shows nothing. */
+export function needsTexts(config: StorefrontConfig, lang: Lang): Set<object> {
+  const out = new Set<object>();
   const places = config.needsLang?.[lang];
   if (!places?.length) return out;
   const texts = storeTexts(config);
   for (const tag of places) {
     const p = placeOfTag(tag);
-    const w = texts.get(p)?.text[lang];
-    if (w?.trim() && tag === tagOf(p, w)) out.add(w);
+    const t = texts.get(p);
+    const w = t?.text[lang];
+    if (t && w?.trim() && tag === tagOf(p, w)) out.add(t.obj);
   }
   return out;
 }
-/* given by the designer around its panels; the boxes' character count shows the tag (panels.tsx CharCount) */
-export const NeedsWords = createContext<Set<string>>(new Set());
+/* given by the designer around its panels; the boxes' character count shows the tag (panels.tsx CharCount, given its text) */
+export const NeedsTexts = createContext<Set<object>>(new Set());
 export const NEEDS_WORDS = {
   en: { tag: "Needs English", why: "You changed the Arabic of this text. The English keeps its old words until you write it again." },
   ar: { tag: "يحتاج ترجمة", why: "غيّرت هذا النص بالإنجليزية. يبقى النص العربي بكلماته القديمة حتى تكتبه من جديد." },
@@ -218,16 +231,22 @@ export const TRANSLATE_WORDS = {
 };
 
 /* ---------------- An Arabic-only store in the English designer (owner, 17 Dec 2026, decision #10) ----------------
+   "The language the boxes write" (TextLang): the designer's language, except here, where it is Arabic. Every box or window that
+   writes or names the store's own words outside the design (a new page's title, the same-name check, a page's title in a link
+   list) reads it from here, so none of them writes the English of a store that has none.
    His customers read only the Arabic (components/storeEnglish.ts). So the preview shows the store in Arabic, as they see it,
    and the side panel's boxes, under their English names, show and write its Arabic texts. The panels are given the design with
    each text's two languages swapped (the English box holds the Arabic words), and what they change is swapped back before it
    goes into the draft. Nothing is stored for it: with his English on, the designer is as before. */
 
-const swapBi = (b: Partial<Bi>): Partial<Bi> => {
-  const o: Partial<Bi> = {};
+/* a text with its two languages swapped: only its words (a header link keeps where it leads, its colour, its dropdown) */
+const swapBi = <T extends Partial<Bi>>(b: T): T => {
+  const o = { ...b } as Partial<Bi> & Record<string, unknown>;
+  delete o.en;
+  delete o.ar;
   if (b.ar !== undefined) o.en = b.ar;
   if (b.en !== undefined) o.ar = b.en;
-  return o;
+  return o as T;
 };
 /* each part of the design and the swapped part the panels get (the same one while it does not change), and back */
 const swappedOf = new WeakMap<object, unknown>();
@@ -236,8 +255,12 @@ function swapped(v: unknown): unknown {
   if (!v || typeof v !== "object") return v;
   if (swappedOf.has(v)) return swappedOf.get(v);
   let out: unknown = v;
-  if (isBi(v)) out = swapBi(v);
-  else if (Array.isArray(v)) {
+  if (isBi(v)) {
+    /* its words swapped, and the texts in the rest of it (a header link's dropdown) swapped too */
+    const o = swapBi(v) as Record<string, unknown>;
+    for (const [k, x] of restOf(v)) o[k] = swapped(x);
+    out = o;
+  } else if (Array.isArray(v)) {
     const a = v.map(swapped);
     if (a.some((x, i) => x !== v[i])) out = a;
   } else {
@@ -256,8 +279,10 @@ function swapped(v: unknown): unknown {
 }
 const textKey = (b: Partial<Bi>) => `${b.en ?? ""}\u0000${b.ar ?? ""}`;
 function textsIn(v: unknown, out: Set<string>) {
-  if (isBi(v)) out.add(textKey(v));
-  else if (Array.isArray(v)) v.forEach((x) => textsIn(x, out));
+  if (isBi(v)) {
+    out.add(textKey(v));
+    restOf(v).forEach(([, x]) => textsIn(x, out));
+  } else if (Array.isArray(v)) v.forEach((x) => textsIn(x, out));
   else if (v && typeof v === "object") Object.values(v).forEach((x) => textsIn(x, out));
 }
 const itemName = (x: unknown) => {
@@ -271,17 +296,27 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
   if (realOfSwapped.has(v)) return realOfSwapped.get(v);
   if (swappedOf.get(v) === v) return v;
   if (isBi(v)) {
-    /* a copy of a text the boxes showed (a block or a link copied): its languages go back */
-    if (shown.has(textKey(v))) return swapBi(v);
-    if (isBi(was)) {
-      /* both languages changed at once: written from the store's own words (a link named after its page, words put back),
-         not typed in a box; one language changed: typed */
-      const en = (v.en ?? "") !== (was.en ?? "");
-      const ar = (v.ar ?? "") !== (was.ar ?? "");
-      return en && ar ? v : swapBi(v);
-    }
-    /* a new text: typed in one box (one language written), or a new block's words (both, or none) */
-    return !(v.en ?? "").trim() !== !(v.ar ?? "").trim() ? swapBi(v) : v;
+    /* its words: are they the boxes' (swapped back) or the store's own (kept)? */
+    const back = (() => {
+      /* a copy of a text the boxes showed (a block or a link copied): its languages go back */
+      if (shown.has(textKey(v))) return true;
+      if (isBi(was)) {
+        /* both languages changed at once: written from the store's own words (a link named after its page, words put
+           back), not typed in a box; one language changed: typed */
+        const en = (v.en ?? "") !== (was.en ?? "");
+        const ar = (v.ar ?? "") !== (was.ar ?? "");
+        return !(en && ar);
+      }
+      /* a new text: typed in one box (one language written), or a new block's words (both, or none) */
+      return !(v.en ?? "").trim() !== !(v.ar ?? "").trim();
+    })();
+    const rest = restOf(v);
+    if (!back && !rest.length) return v;
+    const o = (back ? swapBi(v) : { ...v }) as Record<string, unknown>;
+    /* the rest of it (a header link's dropdown) is put back like any other part */
+    const w = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
+    for (const [k, x] of rest) o[k] = unswapped(x, w[k], shown);
+    return o;
   }
   if (Array.isArray(v)) {
     const old = Array.isArray(was) ? was : [];
@@ -302,6 +337,11 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
 }
 
 /* the store's description is two fields, not a text with two languages: swapped too */
+/** The language the boxes write (given by the designer around its panels and windows; none: the designer's own) */
+export const TextLang = createContext<Lang | null>(null);
+/** The language the boxes write, in a box given the designer's language */
+export const useTextLang = (lang: Lang): Lang => useContext(TextLang) ?? lang;
+
 const swapDescription = (id: Draft["identity"]): Draft["identity"] => ({ ...id, description: id.descriptionEn ?? "", descriptionEn: id.description });
 const views = new WeakMap<Draft, Draft>();
 /** The design as the panels see it while the English designer writes the Arabic texts */
