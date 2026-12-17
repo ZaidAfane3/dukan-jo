@@ -314,11 +314,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setQuick({ [basketKey(p.id, size, p.colours?.length ? colour : undefined)]: v });
     setCartOpen(true);
   }, []);
-  /* the quantity changed in its checkout (the server cut it to the stock) */
+  /* the quantity changed in its checkout (the server cut it to the stock): only a line it holds, and only while it is
+     open. A closed "Buy it now" is gone for good: nothing (a late answer) brings it back or adds to another one */
   const setQuickQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
     const key = basketKey(p.id, size, p.colours?.length ? colour : undefined);
     setQuick((m) => {
-      const next = { ...(m ?? {}) };
+      if (!m || !(key in m)) return m;
+      const next = { ...m };
       const v = cartQty(n, lineStock(p, size, colour));
       if (v <= 0) delete next[key];
       else next[key] = v;
@@ -1777,12 +1779,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
             <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg opacity-60 transition hover:bg-black/[0.06] hover:opacity-100">×</button>
           </div>
-          <button type="button" onClick={() => { setAddedBox(null); setQuick(null); setCartOpen(true); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-primarytext)] transition hover:opacity-90">
+          <button type="button" onClick={() => { setAddedBox(null); setQuick(null); setCartOpen(true); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90">
             {lang === "ar" ? "عرض السلة" : "View cart"}
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -2054,7 +2056,9 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
       </div>
     );
   };
-  if (!list.length) return frame(a.messages[0] ?? { color: "#1f0433", textColor: "" }, <div className="py-2">&nbsp;</div>);
+  /* no message in this language, only his links or accounts: those show on a computer only, so on a phone there is no
+     bar at all (never an empty coloured strip) */
+  if (!list.length) return frame(a.messages[0] ?? { color: "#1f0433", textColor: "" }, <div className="py-2">&nbsp;</div>, { className: `${wrap} hidden md:block` });
 
   /* A ticker: every message slides across, over and over, and stops while the mouse is over it */
   if (a.motion === "ticker" && !reduceMotion) {
