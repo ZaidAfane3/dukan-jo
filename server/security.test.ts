@@ -8,7 +8,7 @@ import { readJsonOr, sameOrigin } from "./auth";
 import { checkUpload, documentName, FILE_BYTES } from "./documents";
 import { likeOf } from "./tickets";
 import { ownValue } from "@/components/ownValue";
-import { cleanFileName, cleanLine, cleanLines, emailOf, isBlank, safeColor, safeImage, safeStoredImage, safeUrl, visibleLength } from "@/components/safe";
+import { cleanFileName, cleanLine, dashboardNext, cleanLines, emailOf, isBlank, safeColor, safeImage, safeStoredImage, safeUrl, visibleLength } from "@/components/safe";
 import { safeNext } from "@/components/diwan/safeNext";
 import { SITE_HOST } from "@/components/siteAddress";
 import { JsonLd } from "@/components/jsonLd";
@@ -291,6 +291,12 @@ describe("Diwan's return address after sign-in can't send staff to another site"
   });
   it("a real Diwan page is kept", () => {
     expect(safeNext("/diwan/shops?status=open")).toBe("/diwan/shops?status=open");
+  });
+});
+
+describe("the dashboard's return address after sign-in stays on Bastah's dashboard", () => {
+  it.each(["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "/x\u0000y", "/diwan", "/" + "a".repeat(2001)])("%j is dropped", (n) => {
+    expect(dashboardNext(n)).toBeNull();
   });
 });
 
