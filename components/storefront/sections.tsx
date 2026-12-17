@@ -4279,19 +4279,29 @@ const sectionNames = {
 
 /* the label over a block with nothing in it yet, in the designer only (renderSection) */
 const emptyTag = { en: "Empty – not shown in your store", ar: "فارغ – لا يظهر في متجرك" };
+/** «يظهر على» / "Show on": the marker of a block shown on one screen size only (the designer's preview and its block list) */
+export const showOnWords = { en: { phone: "Phone only", computer: "Computer only" }, ar: { phone: "على الجوال فقط", computer: "على الكمبيوتر فقط" } };
+/** Whether a block is drawn at this screen size: one he set to show only on a phone (or only on a computer) is left out on
+    the other, as the store lays itself out (ctx.compact); the designer draws every block, marked */
+const shownHere = (s: SectionConfig, ctx: Ctx) => !!ctx.design || !s.showOn || (s.showOn === "phone") === ctx.compact;
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
-  if (!s.visible) return null;
+  if (!s.visible || !shownHere(s, ctx)) return null;
   /* a block with nothing in it yet (emptyForCustomers): the store leaves it out; the designer draws it with a label that
      says so (decision #30) */
   const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells);
   if (empty && !ctx.design) return null;
-  if (empty) {
+  /* a block shown only on a phone or only on a computer: the designer marks it (decision #64) */
+  const showOn = ctx.design && s.showOn ? showOnWords[ctx.lang][s.showOn] : "";
+  if (empty || showOn) {
     return (
       <div key={s.id}>
-        <p className="mx-4 mt-3 w-fit rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{emptyTag[ctx.lang]}</p>
+        <div className="mx-4 mt-3 flex flex-wrap gap-1.5">
+          {empty && <p className="w-fit rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{emptyTag[ctx.lang]}</p>}
+          {showOn && <p className="w-fit rounded-full bg-ink px-2.5 py-1 text-[11px] font-bold text-onink">{showOn}</p>}
+        </div>
         <SectionView s={s} ctx={ctx} first={first} />
       </div>
     );
@@ -4315,7 +4325,7 @@ export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the 
 /** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
     store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
 export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const s = sections.find((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
+  const s = sections.find((x) => x.visible && x.type === "newsletter" && x.settings.welcome && shownHere(x, ctx));
   return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
 }
 
@@ -4323,7 +4333,7 @@ export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactN
 const InFooter = createContext(false);
 /** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
 export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome);
+  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome && shownHere(s, ctx));
   if (!list.length) return null;
   return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }

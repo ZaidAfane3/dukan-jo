@@ -246,7 +246,8 @@ export type SectionConfig = (
      and its text are written in the visitor's language. firstOpen: the first row starts open. */
   | { id: string; type: "faq"; visible: boolean; settings: { title: Bi; items: FaqRow[]; firstOpen?: boolean } }
   | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[]; /* «تبويبات» / "Tabs": the name of the list above as a tab, and more lists the visitor switches to, each with its own name and products (shown as tabs only when two or more have a name in the visitor's language) */ tabName?: Bi; tabs?: ProductTab[] } }
-) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
+) & { /* «يظهر على» / "Show on" (the block's ⋯ menu in the designer): only on a phone or only on a computer (none: both); the
+     store leaves it out on the other screen size, the designer shows it with a marker */ showOn?: "phone" | "computer"; /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
      turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
 
 export type SectionType = SectionConfig["type"];

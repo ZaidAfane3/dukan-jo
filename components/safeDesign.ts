@@ -330,7 +330,9 @@ export function sanitizeSection(v: unknown, i = 0): SectionConfig | undefined {
   const pics = sanitizePics(v.pics);
   const subFont = heroFont(v.subFont, i);
   const bg = safeDesignColor(v.bg);
-  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
+  /* «يظهر على»: only on a phone or only on a computer; anything else is both */
+  const showOn = v.showOn === "phone" || v.showOn === "computer" ? v.showOn : undefined;
+  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(showOn ? { showOn } : {}), ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
 }
 
 /** The sections of a page: known kinds only, at most 60, each id once. */

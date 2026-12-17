@@ -37,7 +37,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
-import { emptyForCustomers, perkHiddenBy, sellsOf } from "../storefront/sections";
+import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
@@ -1657,6 +1657,12 @@ const emptyRow = {
   ar: { hidden: "مخفي", tag: "فارغ – لا يظهر في متجرك", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
 };
 
+/* «يظهر على» / "Show on" in a block's ⋯ menu: both screen sizes (default), only a phone or only a computer (decision #64) */
+const showOnMenu = {
+  en: { label: "Show on:", both: "Both", phone: "Phone", computer: "Computer" },
+  ar: { label: "يظهر على:", both: "كلاهما", phone: "الجوال", computer: "الكمبيوتر" },
+};
+
 /* `shop`: the store's products part (see shopTarget), where a new block's buttons lead at first */
 function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig {
   if (type === "text") return newTextSection(newId("text"));
@@ -1880,6 +1886,8 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                     {blockTitle(s, lang) && <span className="line-clamp-2 break-words text-[11px] font-medium text-muted" title={blockTitle(s, lang)}>{blockTitle(s, lang)}</span>}
                     {/* nothing in it yet: the store leaves it out (designer notes: empty blocks showed only in the designer) */}
                     {s.visible && unseen(s) && <span title={emptyRow[lang].why} className="mt-0.5 w-fit rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{emptyRow[lang].tag}</span>}
+                    {/* shown on one screen size only («يظهر على» in its ⋯ menu) */}
+                    {s.showOn && <span className="mt-0.5 w-fit rounded-full bg-soft px-2 py-0.5 text-[10px] font-bold text-fg">{showOnWords[lang][s.showOn]}</span>}
                   </span>
                 </button>
                 {/* hidden: said in words, and a press shows it again (designer notes: only a faint eye that couldn't be clicked) */}
@@ -1900,6 +1908,18 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                   <button type="button" onClick={() => { setSections((all) => all.map((x) => (x.id === s.id ? ({ ...x, visible: !x.visible } as SectionConfig) : x))); setMenuId(null); }} className={menuBtn}>{s.visible ? ic.eyeOff : ic.eye}{s.visible ? t.actions.hide : t.actions.show}</button>
                   <button type="button" onClick={() => { setSections((all) => { const n = [...all]; n.splice(i + 1, 0, { ...(JSON.parse(JSON.stringify(s)) as SectionConfig), id: newId(s.type) }); return n; }); setMenuId(null); }} className={menuBtn}>{ic.copy}{t.actions.duplicate}</button>
                   <button type="button" onClick={() => { setConfirm(s.id); setMenuId(null); }} className={`${menuBtn} hover:!text-rose-600`}>{ic.trash}{t.actions.delete}</button>
+                  {/* «يظهر على»: the live store leaves the block out on the other screen size; the designer keeps it, marked */}
+                  <div role="group" aria-label={showOnMenu[lang].label} className="flex w-full flex-wrap items-center gap-1 pt-1">
+                    <span className="text-[11px] font-semibold text-muted">{showOnMenu[lang].label}</span>
+                    {(["both", "phone", "computer"] as const).map((k) => {
+                      const on = (s.showOn ?? "both") === k;
+                      return (
+                        <button key={k} type="button" aria-pressed={on} onClick={() => setSections((all) => all.map((x) => (x.id === s.id ? ({ ...x, showOn: k === "both" ? undefined : k } as SectionConfig) : x)))} className={`${menuBtn} ${on ? "!border-ink bg-ink !text-onink hover:bg-deep" : ""}`}>
+                          {showOnMenu[lang][k]}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
