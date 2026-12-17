@@ -446,8 +446,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     if (typedCode && !discountList.some((d) => d.method !== "auto" && d.type !== 3 && d.code === typedCode)) {
       nextRow = await findNextCode(c, id, typedCode, true);
       const issued = nextRow ? issuedCoupon(nextRow, discountList) : null;
-      if (issued && nextRow && !nextCodeFor(nextRow, phoneHash, emailHash)) return { status: 409, body: { result: "coupon", why: "customer" } };
-      /* the order it came with is not live (waiting for its payment, cancelled or refunded): said as it is */
+      /* another customer's code is "not for you" whether it works now or waits on its order ("origin" too): he is never
+         told to wait for an order that isn't his, nor anything about it */
+      if (issued !== null && nextRow && !nextCodeFor(nextRow, phoneHash, emailHash)) return { status: 409, body: { result: "coupon", why: "customer" } };
+      /* his own code, the order it came with not live (waiting for its payment, cancelled or refunded): said as it is */
       if (issued === "origin") return { status: 409, body: { result: "coupon", why: "origin" } };
       if (issued) discountList.push(issued);
       else nextRow = null;

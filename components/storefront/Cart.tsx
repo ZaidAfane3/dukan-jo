@@ -37,6 +37,8 @@ const words = {
     /* «اشترِ الآن» / "Buy it now" from a product page: the checkout of that product alone, the basket kept as it is */
     quickTitle: "Buy it now",
     quickKept: "Your cart is kept as it is.",
+    /* the store refused the basket's code this "Buy it now" carried: it goes from this order only (why under it) */
+    quickCodeOff: "The code {code} was taken off this order. Your cart keeps it.",
     /* the panel's title once the order is placed (until it closes; it opens on the cart again) */
     headPlaced: "Order placed",
     close: "Close",
@@ -214,6 +216,7 @@ const words = {
     title: "سلتك",
     quickTitle: "اشترِ الآن",
     quickKept: "سلتك تبقى كما هي.",
+    quickCodeOff: "أُزيل الكود {code} من هذا الطلب، ويبقى في سلتك.",
     headPlaced: "تم الطلب",
     close: "إغلاق",
     empty: "سلتك فارغة",
@@ -763,6 +766,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     runs.current.quick++;
     setView("quick", freshView("details"));
     setQuickDrop(false);
+    setQuickWhy(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick]);
   const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" });
@@ -880,6 +884,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      with a Remove that leaves it out of that order only (`quickDrop`, back each time Buy it now opens): the basket keeps
      it. The server checks it as it checks the basket's. */
   const [quickDrop, setQuickDrop] = useState(false);
+  /* why the store refused that code for this "Buy it now" (placing it, or the preview's own check): it is dropped from
+     this order only and the reason shows where the code was; the basket's code, its notes and its step stay as they are */
+  const [quickWhy, setQuickWhy] = useState<CouponRefusal | "slow" | null>(null);
+  const dropQuickCode = (why: CouponRefusal | "slow") => {
+    setQuickDrop(true);
+    setQuickWhy(why);
+    setSendErr(w.changedTotal);
+  };
   const code = quick && quickDrop ? "" : coupon;
   /* the public store: the code taken is kept for the visit (keptCoupon); removed, used by an order, or refused when it
      was checked again after a reload, it goes */
@@ -1228,6 +1240,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       return;
     }
     if (j.result === "coupon") {
+      /* "Buy it now" (owner, decision #1): only this order goes without the code, told why; the basket keeps its own */
+      if (mine === "quick") return dropQuickCode(j.why ?? "unknown");
       setCoupon("");
       setRemoteCoupon(null);
       /* blocked from trying codes: the code is taken off with the coupon box's own words, and the order can be placed without it */
@@ -1378,6 +1392,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
        up) and this customer's earlier orders in this browser */
     const used = priceDiscounts({ ...discountInput(storeCoupons(), code, priced.items), city: checked.value.city, delivery: ships && checked.value.fulfil === "delivery" && covered, customer: previewCustomer(checked.value.phone, checked.value.email) });
     if (code && used.refusal) {
+      if (quick) return dropQuickCode(used.refusal);
       setCoupon("");
       setCouponErr(used.refusal);
       setStep("cart");
@@ -1647,14 +1662,24 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   );
 
   /* "Buy it now": the basket's code it carries (see `code`), with Remove for this order only; why it takes nothing off
-     this product, when so */
-  const quickCode = quick && coupon && !quickDrop && !hide.includes("coupon") ? (
+     this product, when so. Its own reasons only, never the basket's coupon box's (couponErr, couponFail). Once the store
+     refused it (quickWhy), it shows as taken off this order with the reason, even where the coupon box is switched off
+     (the order otherwise looks as if Place did nothing). */
+  const quickMsg = quickDrop
+    ? quickWhy ? (quickWhy === "slow" ? w.couponSlow : (quickWhy === "min" && minText()) || w.refused[quickWhy]) : ""
+    : cp && !cp.ok ? (cp.why === "min" && minText()) || w.refused[cp.why] : "";
+  const quickCode = !quick ? null : coupon && !quickDrop && !hide.includes("coupon") ? (
     <div>
       <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
         <span className="flex items-center gap-1.5">{cp?.ok ? <>{svg("m5 12 4 4 10-10", 2.4)}{codeOn(cp.coupon)}</> : <span dir="ltr">{coupon}</span>}</span>
         <button type="button" onClick={() => setQuickDrop(true)} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
       </div>
-      {couponMsg && <p role="alert" className="mt-1.5 text-xs text-rose-600">{couponMsg}</p>}
+      {quickMsg && <p role="alert" className="mt-1.5 text-xs text-rose-600">{quickMsg}</p>}
+    </div>
+  ) : quickDrop && quickWhy && coupon ? (
+    <div role="alert" className="text-xs">
+      <p className="font-semibold">{w.quickCodeOff.split("{code}")[0]}<span dir="ltr" className="font-bold">{coupon}</span>{w.quickCodeOff.split("{code}")[1]}</p>
+      {quickMsg && <p className="mt-1 text-rose-600">{quickMsg}</p>}
     </div>
   ) : null;
 
