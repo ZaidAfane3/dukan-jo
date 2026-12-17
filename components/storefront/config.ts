@@ -412,7 +412,7 @@ function navWithLook(cur: StorefrontConfig["nav"], look: StorefrontConfig["nav"]
   /* (an older saved look may have none: as before, only his links) */
   const { suggest: _theirs, ...style } = look ?? ({} as Partial<StorefrontConfig["nav"]>);
   void _theirs;
-  return { ...style, links, ...(typeof cur.suggest === "boolean" ? { suggest: cur.suggest } : {}) };
+  return { ...style, links: withNavKeys(links), ...(typeof cur.suggest === "boolean" ? { suggest: cur.suggest } : {}) };
 }
 
 /* The header with a look's switches (only real ones, true or false), its own background and text colours (a look with
@@ -474,7 +474,24 @@ export type NavMenuCard = { id: string; image: string; label: Bi; link: string }
 /* look: "list" is a small list under the link (Heal's OUR BRAND: menu test #7) instead of the full-width panel (default) */
 export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts?: boolean; links?: NavMenuLink[]; hide?: string[]; cards?: NavMenuCard[]; look?: "panel" | "list" };
 /** One link of the header: its words, where it leads, its own color, and its dropdown when it is one */
-export type NavLink = Bi & { to?: string; color?: string; menu?: NavMenu };
+/* `key`: the link's own name, kept while it moves (the designer's "Needs English" tags follow it: designer/translations.ts);
+   given (withNavKeys) on loading to a link of an older design (safeDesign.ts), and to a theme's links when they are put on */
+export type NavLink = Bi & { key?: string; to?: string; color?: string; menu?: NavMenu };
+/** The header's links, each with its own key: a link with none (an older design, a theme's link) is given one by its place,
+    and two links never share one. The same links (the same object) when all have theirs. */
+export function withNavKeys<T extends { key?: unknown }>(links: T[]): (T & { key: string })[] {
+  const used = new Set<string>();
+  let changed = false;
+  const out = links.map((l, i) => {
+    let key = typeof l.key === "string" && l.key ? l.key : `n${i}`;
+    while (used.has(key)) key = `${key}x`;
+    used.add(key);
+    if (key === l.key) return l as T & { key: string };
+    changed = true;
+    return { ...l, key };
+  });
+  return changed ? out : (links as (T & { key: string })[]);
+}
 /** The most links one dropdown holds */
 export const NAV_MENU_LINKS_MAX = 12;
 /** The most links under one heading of a dropdown */
@@ -857,8 +874,10 @@ export function newPerks(id: string): SectionConfig {
 /** A perk added to the list: sample words in both languages, so it shows at once (he writes his own over them) */
 export const newPerk = (): Perk => ({ icon: "chat", title: { en: "Here to help", ar: "نحن هنا لمساعدتك" }, desc: { en: "Ask us about any product", ar: "اسألنا عن أي منتج" } });
 
-/** A banner added to the list: the same sample words as the first one, its button leading to the store's products (`to`) */
-export const newBanner = (to = ""): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: to });
+/** A banner added to the list: the same sample words as the first one, its button with no link of its own: a banner button
+    with none leads to the products drawn at that moment (decision #39, sections.tsx ctx.shop), so it never keeps the id of
+    a block he later switches off or shows at one size only */
+export const newBanner = (): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: "" });
 
 /** The words and colors new colored buttons take in turn ("New", "Best sellers", "Offers", "Gifts") */
 const CHIP_SAMPLES: { label: Bi; color: string }[] = [
@@ -871,13 +890,13 @@ const CHIP_SAMPLES: { label: Bi; color: string }[] = [
 export const newChip = (n: number, key: string, to = "") => ({ key, label: { ...CHIP_SAMPLES[n % CHIP_SAMPLES.length].label }, color: CHIP_SAMPLES[n % CHIP_SAMPLES.length].color, link: to });
 
 /* A new promo-banners element starts with one banner he can fill in. */
-export function newBanners(id: string, /* where its button leads at first: the store's products (see shopTarget) */ to = ""): SectionConfig {
+export function newBanners(id: string): SectionConfig {
   return {
     id,
     type: "banners",
     visible: true,
     settings: {
-      items: [newBanner(to)],
+      items: [newBanner()],
     },
   };
 }
@@ -1041,10 +1060,14 @@ export function matchPage(words: string[], live: PageRef[]): { page: PageRef; ne
   return near ? { page: near, near: true } : undefined;
 }
 
-/** Where a link that led nowhere goes instead: the products of the home page (the grid, then any block of products), else nowhere */
-export function shopTarget(cfg: StorefrontConfig, /* the store as drawn now: only a block drawn at this size (drawnAt) */ compact?: boolean, design = false): string {
-  const s = compact === undefined ? cfg.sections : cfg.sections.filter((x) => drawnAt(x, compact, design));
-  return (s.find((x) => x.type === "products") ?? s.find((x) => x.type === "featured" || x.type === "collection" || x.type === "discounts" || x.type === "tiles"))?.id ?? "";
+/** Where a link that led nowhere goes instead: the products of the home page (the grid, then any block of products), else nowhere.
+    Only a block customers see is ever it: one he switched off never is, at any size. `compact` given: the store as drawn
+    now (only a block drawn at this size, drawnAt). None given (the designer's panels, a link written into the design): a
+    block drawn at both sizes first, else one drawn at either. */
+export function shopTarget(cfg: StorefrontConfig, compact?: boolean, design = false): string {
+  const pick = (s: SectionConfig[]) => (s.find((x) => x.type === "products") ?? s.find((x) => x.type === "featured" || x.type === "collection" || x.type === "discounts" || x.type === "tiles"))?.id;
+  const shown = cfg.sections.filter((x) => drawnAt(x, compact, design));
+  return (compact === undefined ? pick(shown.filter((x) => !x.showOn)) ?? pick(shown) : pick(shown)) ?? "";
 }
 
 /** The menu, the header's links, the bar above the header and every block of the page, with each link to a page the store does not

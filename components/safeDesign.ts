@@ -10,7 +10,7 @@
 
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINK_MAX, BAR_LINKS_MAX } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
-import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
+import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, withNavKeys } from "./storefront/config";
 import { MAX_LICENSES } from "./storefront/config";
 import { isPageAddress } from "./pageAddress";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
@@ -387,6 +387,14 @@ const navMenu: Spec = (v) => {
   return { kind, ...(look ? { look } : {}), ...(typeof v.pictures === "boolean" ? { pictures: v.pictures } : {}), ...(typeof v.counts === "boolean" ? { counts: v.counts } : {}), ...(links !== undefined ? { links } : {}), ...(hide && (hide as unknown[]).length ? { hide } : {}), ...(cards && (cards as unknown[]).length ? { cards } : {}) };
 };
 
+/** The header's links (config.ts NavLink). Each keeps its own name (`key`): the designer finds its texts by it (its "Needs
+    English" tag follows the link when links move or one goes, designer/translations.ts); a link of a design saved before
+    links had one is given one by its place (withNavKeys). */
+const navLinks: Spec = (v) => {
+  const out = list((x, i) => (isObj(x) ? { ...(id(x.key, i) !== undefined ? { key: id(x.key, i) } : {}), en: cleanWords(x.en, 120) ?? "", ar: cleanWords(x.ar, 120) ?? "", ...(link(x.to, 0) !== undefined ? { to: link(x.to, 0) } : {}), ...(color(x.color, 0) !== undefined ? { color: color(x.color, 0) } : {}), ...(navMenu(x.menu, 0) !== undefined ? { menu: navMenu(x.menu, 0) } : {}) } : undefined), 20)(v, 0) as Obj[] | undefined;
+  return out && withNavKeys(out);
+};
+
 type Top = { [K in keyof Required<StorefrontConfig>]: Spec };
 const top: Top = {
   drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200), byHim: bool }), 8), custom: list(tab, 30) }),
@@ -397,7 +405,7 @@ const top: Top = {
   }),
   nav: obj({
     style: oneOf("button", "links", "pill"),
-    links: list((v) => (isObj(v) ? { en: cleanWords(v.en, 120) ?? "", ar: cleanWords(v.ar, 120) ?? "", ...(link(v.to, 0) !== undefined ? { to: link(v.to, 0) } : {}), ...(color(v.color, 0) !== undefined ? { color: color(v.color, 0) } : {}), ...(navMenu(v.menu, 0) !== undefined ? { menu: navMenu(v.menu, 0) } : {}) } : undefined), 20),
+    links: navLinks,
     activeColor: color, cartColor: color, place: oneOf("below", "start"), cartLook: oneOf("icon", "text"), searchLook: oneOf("bar", "icon"), searchSize: oneOf("small", "medium", "large"), searchPlace: oneOf("middle", "cart"), suggest: bool, cartTotal: bool, showSaved: bool,
   }),
   texture: obj({ pattern: (v) => (v === true ? "stars" : v === false ? "none" : oneOf("none", "stars", "dots", "lines", "diamonds", "waves")(v, 0)), watermark: bi(80), area: oneOf("all", "below", "top"), strength: oneOf("light", "medium", "strong"), fade: bool }),
