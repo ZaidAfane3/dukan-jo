@@ -73,7 +73,7 @@ describe("couponTry", () => {
     const shop = newStore();
     const done = await couponTry(req("6.6.6.6"), shop);
     expect(done).not.toBeNull();
-    for (let i = 0; i < 20; i++) done!(true);
+    for (let i = 0; i < 20; i++) done?.(true);
     for (let i = 0; i < 9; i++) expect(await guess("6.6.6.6", shop)).toBe(true);
     expect(await guess("6.6.6.6", shop)).toBe(false);
   });

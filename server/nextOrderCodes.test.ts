@@ -94,6 +94,13 @@ describe("findNextCode (a typed code)", () => {
   });
 });
 
+/** The INSERT that made a code (the test fails when there is none) */
+function insertOf(asked: { sql: string; values: unknown[] }[]) {
+  const insert = asked.find((a) => a.sql.includes("INSERT"));
+  if (!insert) throw new Error("no code was made");
+  return insert;
+}
+
 describe("giveNextCode (on delivery)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -119,7 +126,7 @@ describe("giveNextCode (on delivery)", () => {
   it("makes one code: the prefix and 6 clear letters/digits, from today (Jordan) for its days", async () => {
     const q = fakeDb([[{ number: 7, next_coupon: "n1", customer_phone_hash: "ph", customer_email_hash: "" }], saved([{ validDays: 30 }]), [{ code: "x" }]]);
     expect(await giveNextCode(q, "1", "o1")).toBe(true);
-    const insert = q.asked.find((a) => a.sql.includes("INSERT"))!;
+    const insert = insertOf(q.asked);
     const [account, code, couponId, number, phone, email, starts, ends] = insert.values;
     expect(account).toBe("1");
     expect(code).toMatch(/^THANKS[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
@@ -129,7 +136,7 @@ describe("giveNextCode (on delivery)", () => {
   it("a long prefix is cut so the code is at most 20 characters; one day of validity ends the same day", async () => {
     const q = fakeDb([[{ number: 7, next_coupon: "n1", customer_phone_hash: null, customer_email_hash: "em" }], saved([{ code: "ABCDEFGHIJKLMNOPQRST", validDays: 1 }]), [{ code: "x" }]]);
     expect(await giveNextCode(q, "1", "o1")).toBe(true);
-    const insert = q.asked.find((a) => a.sql.includes("INSERT"))!;
+    const insert = insertOf(q.asked);
     expect(String(insert.values[1])).toHaveLength(20);
     expect(insert.values[6]).toBe(insert.values[7]);
   });
