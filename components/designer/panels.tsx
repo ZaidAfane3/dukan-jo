@@ -22,7 +22,7 @@ import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone
 import { PicNoteLine } from "./PicNoteLine";
 import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategoriesNow, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { designerCategoryName, isOther, menuCategories, sameCategory, type CategoryItem } from "../storefront/categories";
-import { categoryOfLink, isPhoneLink, productOfLink } from "../storefront/categoryLinks";
+import { categoryOfLink, isPhoneLink, partLinkShows, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
 import { DitherPicture } from "../DitherUpload";
@@ -5001,7 +5001,6 @@ const navMissing = {
 };
 /* on a link to a part of the page that shows customers nothing (no products, reviews or pictures in it yet): the preview's
    header leaves it out too, though the preview still draws the part's dashed place */
-const navEmptyPart = { en: "Hidden from customers: this section is empty.", ar: "مخفي عن العملاء: هذا القسم فارغ." };
 
 /* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026; storefront/MegaMenu.tsx): a header link can open a panel of all the
    store's categories, or of links he picks. Shown while Diwan's mega_menu switch is on. */
@@ -5187,13 +5186,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const lx = dc[lang].luxe;
   /* the language the boxes write (translations.ts TextLang): a link named after its page takes the title in it */
   const textLang = useTextLang(lang);
-  /* what the preview's parts hold, to tell a link to a part customers see empty (the same check as the store's header) */
-  const previewOf = useContext(PreviewProducts);
-  const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
-  const sells = sellsOf(usePublicSettings(), stored);
-  const shopNow = useContext(ShopNow);
-  const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells, shopNow));
+  /* a link customers miss: to a block they don't see, with words that name no category (the store's one rule) */
+  const linkUnseen = useLinkUnseen(lang);
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
   const megaOn = usePublicSettings().mega_menu.on;
   const navCats = useStoreCategories(lang);
@@ -5283,12 +5277,13 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                         {megaWords[lang].empty}
                       </p>
                     );
-                  /* everything set, but it leads to a part customers see empty: nothing to fix on the link itself */
-                  if (!noName && !noTo && l.to && emptyPart(l.to.trim()))
+                  /* everything set, but it leads to a part customers don't see (switched off or empty), and its words name
+                     no category (one that does opens the category's page): nothing to fix on the link itself */
+                  if (!noName && !noTo && l.to && linkUnseen(l.to, [l.en, l.ar]))
                     return (
                       <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800">
                         <span aria-hidden>⚠</span>
-                        {navEmptyPart[lang]}
+                        {ownLinkUnseen[lang]}
                       </p>
                     );
                   if (!noName && !noTo) return null;
@@ -7018,8 +7013,19 @@ export function ownLinkProblem(raw: string, pages: number[] | null, sections: st
 }
 
 /* a link to a part of the page customers don't see (switched off, or nothing in it yet): the store leaves it out of the
-   footer and the side menu, as the header does (NavigationForm says the same on its links) */
+   header, the side menu and the footer (the header's NavigationForm says the same on its links) */
 const ownLinkUnseen = { en: "Hidden from customers: the section it leads to is hidden or empty.", ar: "مخفي عن العملاء: القسم الذي يقود إليه مخفي أو فارغ." };
+/** The designer's side of the store's one rule for a link to a block of the home page (categoryLinks.ts partLinkShows,
+    StorefrontTheme partShows), so a note never says "hidden" on a link customers see: whether customers miss the link,
+    asked with the blocks of LinkTargets (switched off or empty: the store's own check, emptyForCustomers) and the
+    store's categories, so a link whose words name one (the store keeps it: it opens that category's page) is never
+    marked. Read by the header's links (NavigationForm) and every own-links list (the footer, its columns, the side menu). */
+function useLinkUnseen(lang: Lang) {
+  const targets = useContext(LinkTargets);
+  const cats = useStoreCategories(lang);
+  const list = useCategoryList();
+  return (link: string | undefined, labels: (string | undefined)[]) => !partLinkShows(link, labels, (id) => !!targets.find((t) => t.id === id)?.hidden, cats, list);
+}
 
 /** A text of a link: only spaces count as nothing (the store would draw an empty link) */
 const linkWords = (v: string) => (v.trim() ? v : "");
@@ -7051,6 +7057,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   /* his pages, hidden ones too, read again when a link changes (a page can be made from the picker) */
   const [pages, setPages] = useState<number[] | null>(null);
   const targets = useContext(LinkTargets);
+  const linkUnseen = useLinkUnseen(lang);
   const sections = targets.map((x) => x.id);
   const links = tabs.map((x) => x.link).join("|");
   useEffect(() => setPages(loadInfoPages().map((p) => p.id)), [links]);
@@ -7067,7 +7074,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
         const problem = ownLinkProblem(x.link, pages, sections, web);
         const noWords = !(x.label?.[lang] ?? "").trim() && !(x.label?.[other] ?? "").trim();
         /* set right, but customers don't see where it leads (the store leaves it out) */
-        const unseen = !problem && !noWords && x.visible && !!targets.find((t) => t.id === x.link.trim())?.hidden;
+        const unseen = !problem && !noWords && x.visible && linkUnseen(x.link, [x.label?.en, x.label?.ar]);
         return (
           <div
             key={x.id}
