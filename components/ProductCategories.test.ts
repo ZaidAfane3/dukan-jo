@@ -17,6 +17,7 @@ Object.assign(globalThis, {
 });
 
 const { applyCategoryChanges, discountsLosing, productsWithCategories } = await import("./ProductCategories");
+const { onCategoryRenames } = await import("./categoryChanges");
 
 const product = (id: number, categories: string[], x: Partial<Product> = {}): Product => ({
   id, name: `P${id}`, price: 10, sale: null, cost: null, categories, category: categories[0] ?? "", brand: "", description: "", quantity: 1, hidden: false, featured: false, shipping: true, lowAt: 5, restockMin: 15, restockPct: 100, created: 0, ...x,
@@ -62,6 +63,19 @@ describe("applyCategoryChanges", () => {
     const products = applyCategoryChanges(after, before, [product(1, ["نسائي"])]);
     expect(products[0].categories).toEqual(["نساء"]);
     expect(read("seen-coupons")).toEqual([{ id: "d1", cats: ["نساء"] }]);
+  });
+
+  it("the pages holding a copy in memory (the designer in another tab, an open form) hear the renames once; a second Save of the same list says nothing", () => {
+    const heard: [string, string | null][][] = [];
+    const stop = onCategoryRenames((r) => heard.push([...r]));
+    try {
+      const after: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Ladies", made: true }];
+      applyCategoryChanges(after, before, [product(1, ["Women"])]);
+      applyCategoryChanges(after, after, [product(1, ["Ladies"])]);
+      expect(heard).toEqual([[["women", "Ladies"], ["kids", null]]]);
+    } finally {
+      stop();
+    }
   });
 
   it("nothing renamed: the products come back as they were and nothing else is written", () => {

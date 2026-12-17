@@ -35,7 +35,8 @@ import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
 import { safeStoredImage } from "./safe";
 import { loadCategoryList } from "./productFields";
-import { categoryKey, categoryLabel, sameCategory } from "./storefront/categories";
+import { categoryKey, categoryLabel, renamedCategories, sameCategory } from "./storefront/categories";
+import { onCategoryRenames } from "./categoryChanges";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { pullOnlineKeys, sendNow } from "./serverSync";
@@ -437,7 +438,17 @@ export function Discounts() {
     /* another tab changed them, or the server counted uses from his public store: take that list */
     const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === FD_KEY || e.key === "seen-products") && read();
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    /* his categories window renamed or deleted categories (maybe in another tab): the discount open here takes the same
+       names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts) */
+    const stop = onCategoryRenames((r) => setDraft((d) => {
+      if (!d) return d;
+      const cats = renamedCategories(d.cats, r);
+      return cats === d.cats ? d : { ...d, cats };
+    }));
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /* the old offer's row is named in his language */

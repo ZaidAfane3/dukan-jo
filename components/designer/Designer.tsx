@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { brandName } from "../content";
+import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
@@ -28,6 +29,7 @@ const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
 import { lightPage } from "../storefront/lightPage";
+import { designWithCategoryRenames } from "../storefront/categoryLinks";
 import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, HomeShopNow, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen, type Update } from "./panels";
 import { hasStoreContact, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
@@ -816,6 +818,37 @@ export function Designer() {
       clearTimeout(t);
     };
   }, [draft, readOnly]);
+
+  /* His categories window (on the Products page, maybe in another tab) renamed or deleted categories: the design's copies
+     here take the same renames as the saved ones did (ProductCategories.tsx applyCategoryChanges): his draft with all he
+     typed, each Undo and Redo step, the saved design it is compared with and the one "Throw them away" goes back to. So
+     the next Save never brings an old name back (a tab of products showing all, a link to a category leading nowhere),
+     and nothing is saved for it. The starter template and a Diwan theme are not his store's: they keep theirs. */
+  useEffect(() => {
+    if (templateMode) return;
+    return onCategoryRenames((r) => {
+      const cur = draftRef.current;
+      if (!cur) return;
+      /* a step keeps the theme tried in it (triedIn), and his pages the saved pages they were made from (pagesFrom) */
+      const step = (d: Draft): Draft => {
+        const n = designWithCategoryRenames(d, r);
+        if (n === d) return d;
+        if (triedIn.current.has(d)) triedIn.current.set(n, triedIn.current.get(d) ?? null);
+        const from = d.pages && n.pages !== d.pages && pagesFrom.get(d.pages);
+        if (from && n.pages) pagesFrom.set(n.pages, designWithCategoryRenames(from, r));
+        return n;
+      };
+      const next = step(cur);
+      hist.current.past = hist.current.past.map(step);
+      hist.current.future = hist.current.future.map(step);
+      if (next !== cur) {
+        draftRef.current = next;
+        setDraft(next);
+      }
+      setSaved((s0) => (s0 ? JSON.stringify(designWithCategoryRenames(JSON.parse(s0) as Draft, r)) : s0));
+      setRestored((x) => (x ? designWithCategoryRenames(x, r) : x));
+    });
+  }, [templateMode]);
 
   /* Texts written in one language only (changed since the designer opened, or before: his words in one language, the sample
      words of the design the store started from in the other): the other language still shows the old words */
