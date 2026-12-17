@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { ProductImage } from "./parts";
 import type { StoreProduct } from "./useStoreData";
@@ -127,6 +127,23 @@ export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onCl
       document.removeEventListener("scroll", scrolled, true);
     };
   }, [open, onClose]);
+  /* the small list on a computer: placed against the header like the wide panel (the row of links scrolls sideways, so
+     its edge cut off anything hanging below it), lined up under its own button */
+  const [listAt, setListAt] = useState<{ left?: number; right?: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !small || compact) return setListAt(null);
+    const place = () => {
+      const b = btn.current, host = panel.current?.offsetParent as HTMLElement | null;
+      if (!b || !host) return;
+      const r = b.getBoundingClientRect(), h = host.getBoundingClientRect();
+      /* the designer's preview is drawn smaller or bigger than it is: its scale, so the place is right in it too */
+      const k = host.offsetWidth ? h.width / host.offsetWidth : 1;
+      setListAt(getComputedStyle(b).direction === "rtl" ? { right: Math.max(0, (h.right - r.right) / k) } : { left: Math.max(0, (r.left - h.left) / k) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, small, compact]);
 
   const go = (x: MegaItem) => (e: React.MouseEvent) => {
     x.link.onClick?.(e);
@@ -137,7 +154,7 @@ export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onCl
   return (
     <span
       ref={wrap}
-      className={`inline-flex shrink-0 ${small && !compact ? "relative" : ""}`}
+      className="inline-flex shrink-0"
       onPointerEnter={(e) => { if (e.pointerType === "mouse" && !compact) { now(); if (!open) hovered.current = true; onOpen(); } }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse" && !compact) later(); }}
     >
@@ -174,9 +191,9 @@ export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onCl
           onPointerEnter={now}
           onClick={(e) => e.stopPropagation()}
           className={small && !compact
-            ? `absolute start-0 top-full z-40 mt-1 min-w-[13rem] max-w-[20rem] rounded-[var(--sf-ri)] text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-2 border-[var(--sf-text)]" : "border"}`
+            ? `absolute top-full z-40 mt-1 min-w-[13rem] max-w-[20rem] rounded-[var(--sf-ri)] text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-2 border-[var(--sf-text)]" : "border"}`
             : `absolute inset-x-0 top-full z-40 text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-y-2 border-[var(--sf-text)]" : "border-y"} ${compact ? "max-h-[70vh] overflow-y-auto" : ""}`}
-          style={{ background: "var(--sf-bg)", color: "var(--sf-text)", ...(small && !compact ? {} : { paddingInline: pad }), ...(pop ? {} : { borderColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }) }}
+          style={{ background: "var(--sf-bg)", color: "var(--sf-text)", ...(small && !compact ? (listAt ?? { visibility: "hidden" as const }) : { paddingInline: pad }), ...(pop ? {} : { borderColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }) }}
         >
           {compact || small ? (
             /* a phone: one row each, under the header */

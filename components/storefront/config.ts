@@ -837,13 +837,16 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
   const live = (pages ?? []).filter((p) => p.published !== false && !samplePageId(p.id));
   const shop = shopTarget(cfg);
   let changed = false;
-  const fix = (link: string, words: string[]): string => {
+  /* `or`: where it goes with no page of his to lead to (a link of the side menu has none: it is left out, as the header's
+     links to a product or category he no longer has are, instead of showing and leading to the home page; the designer
+     then asks where it goes) */
+  const fix = (link: string, words: string[], or: string = shop): string => {
     const id = pageIdOf(link);
     /* a page the store has stays (a copy of a theme keeps its sample pages); unknown pages: only sample ones are missing */
     if (id === null || (has ? has.has(id) : !samplePageId(id))) return link;
     changed = true;
     const to = matchPage([...(wordsOf?.(id) ?? []), ...words], live);
-    return to ? `page:${to.page.id}` : shop;
+    return to ? `page:${to.page.id}` : or;
   };
   /* the words around a link: the texts of the same item (its label, title, button) */
   const wordsIn = (o: Record<string, unknown>) =>
@@ -859,7 +862,7 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
   const next: StorefrontConfig = {
     ...cfg,
     nav: { ...cfg.nav, links: cfg.nav.links.map((l) => (l.to && pageIdOf(l.to) !== null ? { ...l, to: fix(l.to, [l.en, l.ar]) || undefined } : l)) },
-    drawer: { ...cfg.drawer, custom: cfg.drawer.custom?.map((x) => ({ ...x, link: fix(x.link, [x.label?.en, x.label?.ar]) })) },
+    drawer: { ...cfg.drawer, custom: cfg.drawer.custom?.map((x) => ({ ...x, link: fix(x.link, [x.label?.en, x.label?.ar], "") })) },
     announcement: walk(cfg.announcement) as StorefrontConfig["announcement"],
     sections: walk(cfg.sections) as SectionConfig[],
     ...(cfg.pageBlocks ? { pageBlocks: walk(cfg.pageBlocks) as StorefrontConfig["pageBlocks"] } : {}),

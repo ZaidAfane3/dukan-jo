@@ -312,7 +312,9 @@ export function Designer() {
     return () => setDesignerPages(null, null);
   }, []);
   /* `key`: the field the last step is still typing in (null: the next change is a step of its own); `tick`: changes made by one click together */
-  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean }>({ past: [], future: [], key: null, tick: false });
+  /* `el`: the box the last step was typed in (typing on in the same box stays that step, even when its first letter also
+     made what it is written in, such as the first change to a page's text) */
+  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null }>({ past: [], future: [], key: null, tick: false });
   /* The last change was typing a text: the preview follows a moment later instead of on every key (see Preview) */
   const [typing, setTyping] = useState(false);
   const [saved, setSaved] = useState("");
@@ -774,6 +776,7 @@ export function Designer() {
     if (!target) return;
     (redo ? h.past : h.future).push(cur);
     h.key = null;
+    h.el = null;
     draftRef.current = target;
     setTyping(false);
     setDraft(target);
@@ -1048,13 +1051,15 @@ export function Designer() {
     const changed = changedPaths(cur, next);
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
     const key = typed ? changed.map((c) => c.path).join("|") : null;
+    const el = typeof window !== "undefined" && window.event?.type === "input" ? window.event.target : null;
     /* Changes made by one click (several updates at once) are one step too */
-    if (!h.tick && !(key !== null && key === h.key)) {
+    if (!h.tick && !(key !== null && key === h.key) && !(el && el === h.el)) {
       h.past.push(cur);
       if (h.past.length > 100) h.past.shift();
       h.future = [];
     }
     h.key = key;
+    h.el = el;
     if (!h.tick) {
       h.tick = true;
       Promise.resolve().then(() => (hist.current.tick = false));
@@ -1654,6 +1659,7 @@ export function Designer() {
                   hist.current.past.push(cur);
                   hist.current.future = [];
                   hist.current.key = null;
+                  hist.current.el = null;
                 }
                 /* The newest design is the store's own, not the theme being tried (?theme=): it is no longer tried, or the next
                    Save would name that theme as the one in use (markThemeInUse) for a design that is not it, in My themes,
@@ -1988,12 +1994,9 @@ export function Designer() {
               {!arabicOnly && (changedIn.en > ignored.en || changedIn.ar > ignored.ar) && (
                 /* texts changed in one language only: the other one is still to be written */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
-                  {changedIn[lang === "ar" ? "en" : "ar"] > 0 && <p>{TRANSLATE_WORDS[lang].there(changedIn[lang === "ar" ? "en" : "ar"])}</p>}
-                  {changedIn[lang] > 0 && (
-                    <p>
-                      {TRANSLATE_WORDS[lang].here(changedIn[lang])}
-                    </p>
-                  )}
+                  {/* one note at a time (two stacked covered the end of the panel): the texts changed here first, with
+                      the way to the other language; the ones changed in the other language once those are done */}
+                  {changedIn[lang] > 0 ? <p>{TRANSLATE_WORDS[lang].here(changedIn[lang])}</p> : <p>{TRANSLATE_WORDS[lang].there(changedIn[lang === "ar" ? "en" : "ar"])}</p>}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {changedIn[lang] > 0 && <button type="button" onClick={() => switchFromNote(lang === "ar" ? "en" : "ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS[lang].go}</button>}
                     <button type="button" onClick={() => setIgnored(changedIn)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS[lang].ignore}</button>

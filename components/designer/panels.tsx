@@ -3380,7 +3380,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
   const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; const { off: _was, ...rest } = d.config.productPage ?? { style: "classic" as const }; void _was; return { ...d, config: { ...d.config, productPage: { ...rest, style: rest.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
   const setCart = (patch: Partial<NonNullable<StorefrontConfig["cart"]>>) => update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", ...patch } } }));
   const setProductPage = (patch: Partial<NonNullable<StorefrontConfig["productPage"]>>) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", ...patch } } }));
-  const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, cart: { style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
+  const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; const { off: _was, ...rest } = d.config.cart ?? {}; void _was; return { ...d, config: { ...d.config, cart: { ...rest, style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
       <div>
@@ -3659,7 +3659,7 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
           </button>
         ))}
       </div>
-      <UploadBox lang={lang} current={logo.kind === "image" ? logo.image : undefined} onImage={(image) => set({ kind: "image", image })} onRemove={() => set({ kind: "auto", image: "" })} size={512} shapes={["square", "wide", "original"]} spec={t.form.sizes.logo} words={t.form.ups.logo} />
+      <UploadBox lang={lang} current={logo.kind === "image" ? logo.image : undefined} onImage={(image) => set({ kind: "image", image })} onRemove={() => set({ kind: "auto", image: "" })} /* twice the widest it shows (a 4:1 logo at the biggest size, 120: 480 px), so it stays sharp on sharp screens */ size={960} shapes={["square", "wide", "original"]} spec={t.form.sizes.logo} words={t.form.ups.logo} />
     </div>
   );
 }
@@ -5969,6 +5969,15 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
   const [bad, setBad] = useState<PicNote>(null);
+  /* a tile leading to a category or product the store no longer has is hidden from customers (Tiles in sections.tsx) */
+  const tileCats = useStoreCategories(lang);
+  const tileProducts = useStoreProducts();
+  const tileGone = (l?: string) => {
+    const named = categoryOfLink(l);
+    if (named !== null) return !matchCategory(named, tileCats);
+    const pid = productOfLink(l);
+    return pid !== null && !tileProducts.some((p) => p.id === pid);
+  };
   const set = (patch: Partial<TilesEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
   const edit = (i: number, patch: Partial<Tile>) => set({ items: items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const move = (i: number, dir: -1 | 1) => {
@@ -6053,6 +6062,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               </Field>
               <Field label={t.tileLink}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
+                {tileGone(x.link) && <p className="flex items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-rose-700"><span aria-hidden>⚠</span>{megaWords[lang].gone}</p>}
                 <NameOpensCategory lang={lang} labels={[x.label?.en, x.label?.ar]} link={x.link} onLink={(link) => edit(i, { link })} />
               </Field>
               {/* its own short text and button (all optional: empty shows nothing); the button needs the link above */}
@@ -6164,7 +6174,8 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
         <ItemCard
           key={i}
           lang={lang}
-          name={x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"]}
+          /* a new banner's sample title («مجموعة جديدة») would name every new one the same: those are numbered ("Banner 2"), like the tiles */
+          name={((b) => (b.trim() && !Object.values(newBanner().title).includes(b.trim()) ? b : ""))(x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"] || "") || undefined}
           empty={`${listB[lang].bannerN} ${i + 1}`}
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
           onRemove={() => set(items.filter((_, j) => j !== i))}

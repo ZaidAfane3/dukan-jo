@@ -333,10 +333,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const welcomeOn = config.sections.some((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const welcomeKey = `bastah-welcome:${visitor?.setup.slug ?? "own"}`;
+  /* only over the home page, and never over what he is doing (the cart, "Buy it now", the menu): it waits until the
+     home page is open and nothing else is (set further down, once what is open is known) */
+  const welcomeFree = useRef(false);
   useEffect(() => {
     if (design || !interactive || !welcomeOn) return;
     try { if (localStorage.getItem(welcomeKey)) return; } catch { return; }
-    const t = setTimeout(() => {
+    let t = setTimeout(function look() {
+      if (!welcomeFree.current) return void (t = setTimeout(look, 1000));
       setWelcomeOpen(true);
       try { localStorage.setItem(welcomeKey, "1"); } catch { /* private browsing: it may show again */ }
     }, 4000);
@@ -590,12 +594,16 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setOwnProduct(product);
     setPageId(page);
     putCat(cat);
-    setLost((v.product !== null && product === null) || (v.page !== null && page === null));
+    const gone = (v.product !== null && product === null) || (v.page !== null && page === null);
+    setLost(gone);
     if (q) {
       queryNow.current = q;
       setQuery(q);
     }
-    if (product !== v.product || page !== v.page || (cat ?? "") !== v.cat || q !== v.q) {
+    /* an address that leads nowhere keeps its ?p= / ?page=: the store's "page not found" belongs to it, and the page's
+       first (streamed-in) look and the full store that replaces it both read it the same way (rewriting it to the home
+       address here made the second one show the home page instead) */
+    if (!gone && (product !== v.product || page !== v.page || (cat ?? "") !== v.cat || q !== v.q)) {
       try {
         window.history.replaceState(window.history.state, "", addressOf({ product, page, cat, q }));
       } catch {
@@ -746,6 +754,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const found = useMemo(() => (!searchQ || (design && showView === "searchNone") ? [] : design && showView === "search" && !data.products.length ? sampleProducts(lang).slice(0, 4) : searchProducts(index, searchQ)), [index, searchQ, design, showView, data.products.length, lang]);
   /* the store's "page not found": an address that leads nowhere on the public store, or the designer's page menu */
   const notFoundShown = design ? showView === "notFound" : lost && !searchQ;
+  welcomeFree.current = productId === null && pageId === null && !ownCat && !acct && !notFoundShown && !searchQ && !cartOpen && !quick && !menu;
   /* what is open now, for the timers below */
   const viewNow = useRef({ product: productId, page: pageId, cat: design ? null : ownCat });
   viewNow.current = { product: productId, page: pageId, cat: design ? null : ownCat };
@@ -1063,9 +1072,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const brand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} />}
       {(nameShown || tagline || taglineHole) && (
-        <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
+        /* the name keeps at least room for its start beside a wide logo (the logo gives way: it was squeezed to nothing) */
+        <span className={`flex ${nameShown && config.identity.showLogo ? "min-w-[5.5rem]" : "min-w-0"} flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
             <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }}>{data.name}</span>
@@ -1419,8 +1429,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} />}
-      {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give />}
+      {namePlace ?? <span dir="auto" className={`${config.identity.showLogo ? "min-w-[5.5rem]" : "min-w-0"} truncate ltr:text-left rtl:text-right`} style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
     </a>
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
@@ -1727,7 +1737,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -2092,6 +2102,19 @@ const payWords: Record<"en" | "ar", Record<Payment, string>> = {
 };
 
 const barNetworks: Network[] = ["instagram", "facebook", "x", "youtube", "snapchat", "tiktok"];
+
+/** A line of the designer's sample cart for this product: one of it in a size and colour it has in stock (as a shopper
+    would have added it), so the cart's stock note says nothing untrue ("Only 0 available"); none when nothing is left */
+function sampleLine(p: StoreProduct): { p: StoreProduct; qty: number; size?: string; colour?: string }[] {
+  const sizes = (p.sizes ?? []).map((z) => z.name);
+  const colours = p.colours?.length ? p.colours.map((c) => c.id) : [undefined];
+  for (const colour of colours) {
+    for (const size of sizes.length ? sizes : [undefined]) {
+      if (lineStock(p, size, colour) > 0) return [{ p, qty: 1, ...(size ? { size } : {}), ...(colour ? { colour } : {}) }];
+    }
+  }
+  return [];
+}
 
 /** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
     of the home page the design no longer has: the menus, the header, the footer and the sidebar leave such a link out

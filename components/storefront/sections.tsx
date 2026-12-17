@@ -2498,7 +2498,15 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
 
 function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
-  const list = (s.items ?? []).filter((x) => x.image);
+  /* a tile that leads to a category or a product the store no longer has (renamed, deleted or hidden) is left out for
+     customers, like the header's links to one (the designer still shows it, and its link picker marks it) */
+  const gone = (l?: string) => {
+    const named = categoryOfLink(l);
+    if (named !== null) return !matchCategory(named, ctx.data.categories);
+    const pid = productOfLink(l);
+    return pid !== null && !ctx.data.products.some((p) => p.id === pid);
+  };
+  const list = (s.items ?? []).filter((x) => x.image && (ctx.design || !gone(x.link)));
   const title = inLang(s.title, ctx.lang);
   const editorial = s.style === "editorial";
   if (!list.length) {
@@ -3641,6 +3649,8 @@ const signupWords = {
     /* the button and the box when he emptied their words: Bastah's own, in the visitor's language */
     button: "Subscribe",
     placeholder: "Your email",
+    /* the thank-you after signing up, when he emptied its words */
+    thanks: "Thanks! You're signed up.",
     error: "We couldn't sign you up. Check your connection and try again.",
     slow: "Too many tries. Wait a few minutes and try again.",
     closed: "This store isn't taking sign-ups right now.",
@@ -3651,6 +3661,7 @@ const signupWords = {
     sending: "جارٍ الإرسال…",
     button: "اشترك",
     placeholder: "بريدك الإلكتروني",
+    thanks: "شكرًا! تم اشتراكك.",
     error: "تعذّر تسجيل اشتراكك. تأكّد من اتصالك وحاول مرة أخرى.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل اشتراكات حاليًا.",
@@ -3719,7 +3730,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
         </div>
         {done ? (
           <div className="min-w-0">
-            <p className="font-bold" style={{ color: accentInk }}><Say>{pick(s.thanks)}</Say></p>
+            <p className="font-bold" style={{ color: accentInk }}><Say>{pick(s.thanks) || signupWords[l].thanks}</Say></p>
             {note === "preview" && <p role="status" className="mt-1 max-w-md text-xs opacity-80">{signupWords[l].preview}</p>}
           </div>
         ) : (
