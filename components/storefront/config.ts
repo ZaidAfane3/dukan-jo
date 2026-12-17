@@ -271,11 +271,21 @@ export type SectionType = SectionConfig["type"];
 export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[]; byHim?: boolean };
 /** Whether the store's sidebar shows a group (the header's links: on unless he turned them off himself) */
 export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && !it.byHim ? true : it.visible);
+/** Whether a block is drawn at this screen size: it is on, and not one he set to show only on the other size («يظهر على» /
+    "Show on", decision #64). `compact`: the store laid out for a phone (undefined: at either size). `design`: the designer,
+    which draws every block that is on, marked. The ONE rule for everything that picks or skips blocks (the block itself,
+    the first block and the see-through header over it, the header's links to a block, a page made of blocks, the welcome
+    pop-up, where "Shop now" leads), so none of them can disagree with what is drawn. */
+export function drawnAt(s: SectionConfig, compact: boolean | undefined, design = false): boolean {
+  return s.visible && (design || compact === undefined || !s.showOn || (s.showOn === "phone") === compact);
+}
 /** Whether the header can be see-through over the cover (header.overCover, owner's decision #15): the home page's first
-    block is an edge-to-edge cover in the usual banner look. The pill header keeps its own bar (its name sits on a pill of
-    the text color, which white words would hide). The designer offers the switch only then, and the store uses it only then. */
-export function coverUnderHeader(cfg: StorefrontConfig): boolean {
-  const first = cfg.sections.find((s) => s.visible);
+    block drawn at this size (drawnAt) is an edge-to-edge cover in the usual banner look. The pill header keeps its own bar
+    (its name sits on a pill of the text color, which white words would hide). The designer offers the switch when that is
+    so at either size (`compact` left out), and the store uses it only at the size where it is so. */
+export function coverUnderHeader(cfg: StorefrontConfig, compact?: boolean, design = false): boolean {
+  if (compact === undefined) return coverUnderHeader(cfg, false) || coverUnderHeader(cfg, true);
+  const first = cfg.sections.find((s) => drawnAt(s, compact, design));
   return cfg.nav.style !== "pill" && first?.type === "hero" && !!first.settings.fullWidth && (first.settings.layout ?? "banner") === "banner";
 }
 /** The side menu with header links taken out at the places `gone` (before the change). The header links he left out of
@@ -1012,8 +1022,8 @@ export function matchPage(words: string[], live: PageRef[]): { page: PageRef; ne
 }
 
 /** Where a link that led nowhere goes instead: the products of the home page (the grid, then any block of products), else nowhere */
-export function shopTarget(cfg: StorefrontConfig): string {
-  const s = cfg.sections;
+export function shopTarget(cfg: StorefrontConfig, /* the store as drawn now: only a block drawn at this size (drawnAt) */ compact?: boolean, design = false): string {
+  const s = compact === undefined ? cfg.sections : cfg.sections.filter((x) => drawnAt(x, compact, design));
   return (s.find((x) => x.type === "products") ?? s.find((x) => x.type === "featured" || x.type === "collection" || x.type === "discounts" || x.type === "tiles"))?.id ?? "";
 }
 
