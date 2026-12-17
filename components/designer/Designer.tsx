@@ -1514,7 +1514,7 @@ export function Designer() {
     <div ref={root} className="dash relative flex h-screen flex-col overflow-hidden bg-page">
       {/* Top bar */}
       {/* On a phone the bar takes two rows: the buttons above, the theme's name, its badge and the page being edited below */}
-      <div ref={bar} className="relative z-30 flex shrink-0 flex-wrap items-center gap-1 border-b border-fg/10 bg-card px-2 py-1.5 sm:gap-2 sm:px-4 lg:h-12 lg:flex-nowrap lg:gap-3 lg:py-0">
+      <div ref={bar} className="relative z-40 flex shrink-0 flex-wrap items-center gap-1 border-b border-fg/10 bg-card px-2 py-1.5 sm:gap-2 sm:px-4 lg:h-12 lg:flex-nowrap lg:gap-3 lg:py-0">
         {/* the way to other themes: the theme store (it asks first when there are changes not saved). Dark with a Lavender icon, so
             the one Lavender button of the bar stays Save (it was a gold gradient) */}
         <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-btn-ink px-2 py-2 text-sm font-bold text-white shadow-sm transition hover:-translate-y-px hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:px-3">
@@ -1966,7 +1966,7 @@ export function Designer() {
               )}
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
               {!pic && openedPage === null && sysView && pagePanel && (
-                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts()).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
+                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts(true)).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
               )}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}

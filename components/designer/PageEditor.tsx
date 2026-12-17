@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
 import { formattedIn, load as loadPages, savePages, type InfoPage } from "../InfoPages";
@@ -26,6 +26,12 @@ export function PageEditor({ lang, id, version, links, onBack, onChanged, onDele
     setPage(loadPages().find((p) => p.id === id) ?? null);
   }, [id, version]);
   useEffect(() => setAsking(false), [id]);
+  /* the question opens at the end of the panel: brought fully into sight (the links it names and its buttons), above the
+     notes under the panel (the two-languages note) */
+  const askBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asking) askBox.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [asking]);
 
   /* Saves the whole list with this page changed, and tells the preview */
   const save = (patch: Partial<InfoPage>) => {
@@ -80,7 +86,7 @@ export function PageEditor({ lang, id, version, links, onBack, onChanged, onDele
 
           <div className="border-t border-fg/10 pt-4">
             {asking ? (
-              <div className="rounded-xl bg-rose-500/10 p-3">
+              <div ref={askBox} className="scroll-mb-3 rounded-xl bg-rose-500/10 p-3">
                 <p className="text-sm text-rose-700">{w.ask}</p>
                 {links.length > 0 && <p className="mt-1 text-xs text-rose-700">{pageLinksNote(lang, links)}</p>}
                 <div className="mt-3 flex gap-2">

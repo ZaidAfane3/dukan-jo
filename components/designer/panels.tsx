@@ -2,6 +2,7 @@
 
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
+import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
 import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
@@ -496,7 +497,7 @@ const popT = {
     nAccentColor: "Colored word color",
     nButtonColor: "Button color",
     stylePop: "Lamma",
-    cardAdd: "Add to basket button",
+    cardAdd: "Add to cart button",
     addWide: "Wide button",
     addPlus: "Round +",
     priceColor: "Price color",
@@ -1151,7 +1152,7 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-fg/80">{label}</span>
+        <span className="text-xs font-semibold text-fg/80">{label} <span dir="ltr" className="whitespace-nowrap font-normal text-muted">({min}–{max} px)</span></span>
         {!auto && <button type="button" onClick={onReset} className="shrink-0 whitespace-nowrap text-xs font-semibold text-primary hover:underline">{lx.sizeReset}</button>}
       </div>
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
@@ -1481,9 +1482,18 @@ function LineBox({ field, value, onChange }: { field?: string; value: string; on
 }
 
 function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
-  if (!always && value.length < max * 0.6) return null;
+  const { lang } = usePrefs();
+  /* from the first letter, so he sees the room left before the box stops him (designer notes: the count came too late and a
+     long text stopped mid-word); at the limit a line says the box takes no more, so he can end on a whole word */
+  if (!always && !value.length) return null;
   const near = value.length >= max - Math.max(3, Math.round(max * 0.1));
-  return <p dir="ltr" aria-live="polite" className={`mt-1 text-end text-[11px] tabular-nums ${near ? "font-semibold text-amber-600" : "text-muted"}`}>{value.length}/{max}</p>;
+  const full = value.length >= max;
+  return (
+    <p aria-live="polite" className={`mt-1 flex justify-end gap-2 text-[11px] ${near ? "font-semibold text-amber-600" : "text-muted"}`}>
+      {full && <span>{lang === "ar" ? "وصلت إلى الحد: اختصر النص حتى لا تُقطع كلمة." : "Limit reached: shorten it so no word is cut."}</span>}
+      <span dir="ltr" className="tabular-nums">{value.length}/{max}</span>
+    </p>
+  );
 }
 
 /** What a list with a limit is called: "Links" beside its count, and the sentence said when it is full (see limitWords) */
@@ -1693,7 +1703,9 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   useEffect(() => {
     if (focus?.id === "header") {
       setOpen({ header: true, elements: false, footer: false });
-      setSub(null);
+      /* a press on the header while one of its screens is open (a header link pressed while he edits a link) keeps him
+         there, not back at the header's list (designer notes) */
+      setSub((cur) => (cur && cur !== "announcement" && cur !== "footerSettings" ? cur : null));
     }
     if (focus?.id === "announcement") {
       setOpen({ header: true, elements: false, footer: false });
@@ -2143,8 +2155,9 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <>
         {text(s.settings.title, (title) => set({ title }), t.form.title, false, "title", <>{more("title")}{fontGrid}</>)}
         {text(s.settings.subtitle, (subtitle) => set({ subtitle }), t.form.subtitle, true, "subtitle", <>{more("subtitle")}{subFont}</>)}
-        <Part lang={lang} label={t.form.button} more={more("button")} field="button" also={["button2"]} preview={s.settings.button[lang]?.trim() || undefined} flag={hasWords(s.settings.button2) && !s.settings.link2?.trim() ? hiddenWords[lang] : undefined}>
-          <input data-field="button" value={s.settings.button[lang]} onChange={(e) => set({ button: { ...s.settings.button, [lang]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
+        <Part lang={lang} label={lang === "ar" ? "الأزرار" : "Buttons"} more={more("button")} field="button" also={["button2"]} preview={s.settings.button[lang]?.trim() || undefined} flag={hasWords(s.settings.button2) && !s.settings.link2?.trim() ? hiddenWords[lang] : undefined}>
+          <span className="mb-1.5 block text-xs font-semibold">{t.form.button}</span>
+          <input data-field="button" aria-label={t.form.button} value={s.settings.button[lang]} onChange={(e) => set({ button: { ...s.settings.button, [lang]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
           <CharCount value={s.settings.button[lang] ?? ""} max={60} />
           <RudeNote lang={lang} text={s.settings.button[lang]} />
           {!s.settings.button[lang]?.trim() && <ButtonHiddenNote lang={lang} />}
@@ -2868,10 +2881,17 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
         </div>
       )}
       <PicNoteLine note={problem ? { tone: "error", text: problem } : small ? { tone: "warn", text: small } : null} />
-      <p className="flex items-start gap-1.5 text-xs text-muted">
+      <div className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
-        <span><b className="font-semibold text-fg">{dc[lang].form.sizeLabel}:</b> {t.spec}</span>
-      </p>
+        {/* one short plain line; the sizes and limits behind a small "More" (designer notes: too technical for a merchant) */}
+        <div>
+          {lang === "ar" ? "صورة كبيرة عريضة، أو فيديو قصير يتكرر بلا صوت." : "A big wide picture, or a short silent video that loops."}{" "}
+          <details className="inline">
+            <summary className="inline cursor-pointer font-semibold text-primary">{lang === "ar" ? "المزيد" : "More"}</summary>
+            <span className="mt-1 block">{t.spec}</span>
+          </details>
+        </div>
+      </div>
     </div>
   );
 }
@@ -3190,7 +3210,7 @@ export const storePageT: Record<Lang, Record<StorePage, [string, string]>> = {
     category: ["Category page", "Opens when a customer picks a category from the menu or a link. Blocks you add here show under its products, on every category."],
     search: ["Search results", "Shows in place of the home page while a customer searches. Blocks you add here show under the results."],
     searchNone: ["Search with no results", "What a customer sees when the search finds nothing. Its blocks are the same as Search results'."],
-    cart: ["Cart", "The basket a customer opens from the header: the first step of ordering."],
+    cart: ["Cart", "The cart a customer opens from the header: the first step of ordering."],
     checkout: ["Checkout: details", "The second step of the cart: the customer's name, phone and address."],
     thanks: ["Thank you", "Shows once an order is placed. The order here is a sample: nothing is sent."],
     notFound: ["Page not found", "Shows when a customer opens a link to a product or a page that's gone or hidden."],
@@ -3371,7 +3391,8 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
       {page === "product" && preview && preview.list.length > 1 && (
         /* see each style with a product in sizes, on sale or sold out before saving */
         <Field label={lang === "ar" ? "المنتج المعروض في المعاينة" : "Product shown in the preview"} hint={lang === "ar" ? "للمعاينة فقط، لا يتغير شيء في متجرك." : "Only for this preview: nothing in your store changes."}>
-          <select value={preview.id ?? preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
+          {/* the product the preview shows: his pick while the store still shows it, else its first product (StorefrontTheme does the same) */}
+          <select value={preview.list.some((p) => p.id === preview.id) ? (preview.id as number) : preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
             {preview.list.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -3681,7 +3702,7 @@ type HeroSettings = Extract<SectionConfig, { type: "hero" }>["settings"];
 function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChange: (ids: number[] | undefined) => void }) {
   const w = popT[lang];
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[]>([]);
-  useEffect(() => setProducts(readProducts()), []);
+  useEffect(() => setProducts(readProducts(true)), []);
   const on = (ids ?? []).filter((id) => products.some((p) => p.id === id));
   const toggle = (id: number) => onChange(on.includes(id) ? on.filter((x) => x !== id) : on.length >= 3 ? on : [...on, id]);
   return (
@@ -3799,11 +3820,19 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   /* the cover as it is now: a picture is read for a moment, and what he changed meanwhile must stay (see SlidesForm) */
   const latest = useRef(settings);
   latest.current = settings;
+  /* a picture so small it would look blurry on the cover waits for him to say he wants it anyway (designer notes: a 20 × 20
+     picture was used at once) */
+  const [held, setHeld] = useState<{ url: string; i: number } | null>(null);
   const pickPhoto = async (file: File | undefined, i: number) => {
     if (!file) return;
     const { url, note } = await readPicture(file, lang);
     setBad(note);
+    setHeld(null);
     if (!url) return;
+    if (note?.tone === "warn") return setHeld({ url, i });
+    takePhoto(url, i);
+  };
+  const takePhoto = (url: string, i: number) => {
     const now = latest.current;
     const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [{ kind: "color", color: "", image: "" }];
     const old = cur[i];
@@ -3952,6 +3981,12 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
         <LimitLine count={list.length} max={6} words={limitWords[lang].backgrounds} note={photos >= 4 ? coverPicsFull[lang](4) : undefined} />
       </div>
       <PicNoteLine note={bad} />
+      {held && (
+        <div className="-mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+          <button type="button" onClick={() => { takePhoto(held.url, held.i); setHeld(null); setBad(null); }} className="text-primary underline underline-offset-2 hover:no-underline">{lang === "ar" ? "استخدمها رغم ذلك" : "Use it anyway"}</button>
+          <button type="button" onClick={() => { setHeld(null); setBad(null); }} className="text-muted underline underline-offset-2 hover:no-underline">{lang === "ar" ? "لا، سأختار صورة أخرى" : "No, I'll pick another"}</button>
+        </div>
+      )}
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.sizes.banner}</span>
@@ -3993,7 +4028,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const [live, setLive] = useState(0);
   const idsKey = ids.join(",");
   useEffect(() => {
-    const products = readProducts();
+    const products = readProducts(true);
     setCats(storeCategories(products, lang));
     setLive(ids.filter((id) => products.some((p) => p.id === id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4144,7 +4179,7 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { 
   const a = dc[lang].actions;
   const [q, setQ] = useState("");
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[] | null>(null);
-  useEffect(() => setProducts(readProducts()), []);
+  useEffect(() => setProducts(readProducts(true)), []);
   const list = products ?? [];
   const toggle = (id: number) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   const live = ids.filter((id) => list.some((p) => p.id === id));
@@ -4445,8 +4480,17 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
   const pageNow = useContext(PageLookNow);
-  const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [cfg.theme.background, textNow]) : [cfg.theme.background];
+  /* the header's own bar and words («ألوان رأس الصفحة»), as the store draws them (StorefrontTheme headGround / headInk): the
+     name sits on that bar, and with no color of his own it takes the header's readable words color */
+  const headGround = hex(cfg.header.background) || cfg.theme.background;
+  const pageInk = legibleOn(cfg.theme.text, cfg.theme.background);
+  const headInk = legibleOn(hex(cfg.header.text) || pageInk, headGround, pageInk);
+  const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [headGround, textNow]) : [headGround];
   const nameLostInFooter = !!id.nameColor && !footerColors(cfg, storeColor).name;
+  /* the name hidden beside the logo (with no logo it always shows), and whether the footer still shows it */
+  const nameHidden = id.showLogo && id.showName === false;
+  const footerName = cfg.footer.showLogo !== false;
+  const nameOffWhy = why(lang, `يعمل فقط عند تشغيل «${pt.showName}».`, `Works only when “${pt.showName}” is on.`);
   const nameHardIn = [
     ...(id.nameColor && !nameOn.every((bg) => readsOn(id.nameColor!, bg)) ? [pt.placeHeader] : []),
     ...(nameLostInFooter ? [pt.placeFooter] : []),
@@ -4473,17 +4517,25 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         <Stepper lang={lang} label={pt.logoSize} value={id.logoSize ?? 40} auto={id.logoSize === undefined} min={LOGO_SIZES[0]} max={LOGO_SIZES[1]} onChange={(logoSize) => setId({ logoSize })} onReset={() => setId({ logoSize: undefined })} />
       </Blocked>
       <NamePlace lang={lang} cfg={cfg} setCfg={setCfg} />
+      {/* the name hidden in the header: its size there does nothing, and its font and color only reach the footer's name
+          (when the footer shows it), so they go grey like the logo's settings or say so (designer notes) */}
+      <Blocked when={nameHidden && !footerName} why={nameOffWhy}>
+      {nameHidden && footerName && <p className="text-[11px] leading-relaxed text-muted">{lang === "ar" ? "الاسم مخفي في رأس الصفحة، فخطه ولونه يغيّران اسم المتجر في التذييل فقط." : "The name is hidden in the header, so its font and color change the store name in the footer only."}</p>}
       <Part lang={lang} label={pt.nameFont}>
         <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
       <div>
-        <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
+        <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} auto={cfg.nav.style === "pill" ? undefined : headInk} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
         {/* one warning that names every place the color is hard to read (the header, the footer, or both) */}
         <Bad show={nameHardIn.length > 0} text={pt.lowContrastIn(nameHardIn.join(lang === "ar" ? "، " : ", "))} />
       </div>
-      <Stepper lang={lang} label={pt.nameSize} value={id.nameSize ?? (id.nameFont ? 40 : 20)} auto={id.nameSize === undefined} min={12} max={72} onChange={(nameSize) => setId({ nameSize })} onReset={() => setId({ nameSize: undefined })} />
+      </Blocked>
+      <Blocked when={nameHidden} why={nameOffWhy}>
+        <Stepper lang={lang} label={pt.nameSize} value={id.nameSize ?? (id.nameFont ? 40 : 20)} auto={id.nameSize === undefined} min={12} max={72} onChange={(nameSize) => setId({ nameSize })} onReset={() => setId({ nameSize: undefined })} />
+      </Blocked>
       <Part lang={lang} label={pt.tagline} preview={id.tagline?.[lang]} spot="identity:tagline">
         <div className="space-y-4">
+          {nameHidden && <p className="text-[11px] font-semibold leading-relaxed text-amber-800">{lang === "ar" ? "الاسم مخفي، فيظهر هذا السطر وحده بجانب الشعار. اتركه فارغًا ليختفي." : "The name is hidden, so this line shows alone beside the logo. Leave it empty to hide it."}</p>}
           <div>
             <label className="mb-1.5 block text-xs font-semibold">
               {pt.taglineWords}
@@ -4571,7 +4623,9 @@ function FontGrid({ lang, value, onChange, first, firstFamily, text }: { lang: L
   const pp = popT[lang];
   const choices: { key: HeroFont; name: string; arOnly?: boolean }[] = [
     ...(first !== undefined ? [{ key: "" as HeroFont, name: first }] : []),
-    ...fontChoices(lang, value, text).map((f) => ({ key: f.key, name: f.name[lang], arOnly: lang === "en" && !f.latin })),
+    /* with a first choice of its own (the small line's "Thin and slanted (default)"), that one is the default here: the store
+       font's own "(default)" is left off, so only one is called default (designer notes) */
+    ...fontChoices(lang, value, text).map((f) => ({ key: f.key, name: first !== undefined ? f.name[lang].replace(/\s*\((default|الافتراضي)\)/, "") : f.name[lang], arOnly: lang === "en" && !f.latin })),
   ];
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -6040,7 +6094,8 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
       <PicNoteLine note={bad} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
-        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.tilesSpec}</span>
+        {/* the size that fits the shape he picked (designer notes: it said tall pictures work best even for circles) */}
+        <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {s.settings.style === "circles" ? (lang === "ar" ? "1000 × 1000 بكسل (مربعة)" : "1000 × 1000 px (square)") : s.settings.style === "editorial" ? (lang === "ar" ? "1200 × 900 بكسل (عريضة، 4 إلى 3)" : "1200 × 900 px (wide, 4 to 3)") : s.settings.style === "logos" ? (lang === "ar" ? "شعار بخلفية شفافة (PNG أو SVG)" : "A logo on a clear background (PNG or SVG)") : t.tilesSpec}</span>
       </p>
 
       <Part lang={lang} label={lx.tilesStyle}>
