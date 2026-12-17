@@ -2846,10 +2846,17 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
         </div>
       )}
       <PicNoteLine note={problem ? { tone: "error", text: problem } : small ? { tone: "warn", text: small } : null} />
-      <p className="flex items-start gap-1.5 text-xs text-muted">
+      <div className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
-        <span><b className="font-semibold text-fg">{dc[lang].form.sizeLabel}:</b> {t.spec}</span>
-      </p>
+        {/* one short plain line; the sizes and limits behind a small "More" (designer notes: too technical for a merchant) */}
+        <div>
+          {lang === "ar" ? "صورة كبيرة عريضة، أو فيديو قصير يتكرر بلا صوت." : "A big wide picture, or a short silent video that loops."}{" "}
+          <details className="inline">
+            <summary className="inline cursor-pointer font-semibold text-primary">{lang === "ar" ? "المزيد" : "More"}</summary>
+            <span className="mt-1 block">{t.spec}</span>
+          </details>
+        </div>
+      </div>
     </div>
   );
 }

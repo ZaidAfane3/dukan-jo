@@ -320,17 +320,26 @@ const mb = (n: number) => `${Number((n / MB).toFixed(1))}`;
 const orList = (l: string[], or: string) => (l.length > 1 ? `${l.slice(0, -1).join(", ")}${or}${l[l.length - 1]}` : l[0] ?? "");
 
 /** What to tell the merchant when a file is refused, with the real reason and the real limits of the place it was put. */
+/** A size limit in plain words: under 1 MB in KB ("200 KB", never "0.2 MB"), else in MB (designer notes) */
+function sizeIn(bytes: number, lang: "en" | "ar"): string {
+  if (bytes < 1_000_000) {
+    const kb = Math.round(bytes / 1000);
+    return lang === "ar" ? `${kb} كيلوبايت` : `${kb} KB`;
+  }
+  return lang === "ar" ? `${mb(bytes)} ميغابايت` : `${mb(bytes)} MB`;
+}
+
 export function uploadProblemFor(p: UploadProblem, rule: ImageRule, lang: "en" | "ar"): string {
   const names = [...rule.kinds.map((k) => kindName[k]), ...(rule.svg ? ["SVG"] : [])];
   if (p === "type") return lang === "ar" ? `نوع هذا الملف غير مقبول. استخدم ${orList(names, " أو ")}.`.replace(/, /g, " أو ") : `This file type isn't accepted. Use ${orList(names, " or ")}.`;
   if (p === "size") {
     const extra = Object.entries(rule.maxByKind ?? {}).filter(([, v]) => v !== rule.max) as [FileKind, number][];
-    const more = extra.map(([k, v]) => (lang === "ar" ? `${kindName[k]} حتى ${mb(v)} ميغابايت` : `${kindName[k]} max ${mb(v)} MB`));
+    const more = extra.map(([k, v]) => (lang === "ar" ? `${kindName[k]} حتى ${sizeIn(v, lang)}` : `${kindName[k]} max ${sizeIn(v, lang)}`));
     /* an SVG has its own, much smaller limit (SVG_MAX): say it, or a 300 KB SVG would read "max 10 MB" */
-    if (rule.svg) more.push(lang === "ar" ? `SVG حتى ${mb(SVG_MAX)} ميغابايت` : `SVG max ${mb(SVG_MAX)} MB`);
+    if (rule.svg) more.push(lang === "ar" ? `SVG حتى ${sizeIn(SVG_MAX, lang)}` : `SVG max ${sizeIn(SVG_MAX, lang)}`);
     return lang === "ar"
-      ? `الملف كبير جدًا (الحد الأقصى ${mb(rule.max)} ميغابايت${more.length ? `، و${more.join("، و")}` : ""}).`
-      : `File too large (max ${mb(rule.max)} MB${more.length ? `; ${more.join(", ")}` : ""}).`;
+      ? `الملف كبير جدًا (الحد الأقصى ${sizeIn(rule.max, lang)}${more.length ? `، و${more.join("، و")}` : ""}).`
+      : `File too large (max ${sizeIn(rule.max, lang)}${more.length ? `; ${more.join(", ")}` : ""}).`;
   }
   return uploadProblemText[p][lang];
 }
