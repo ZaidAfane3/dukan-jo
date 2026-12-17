@@ -317,20 +317,41 @@ export function pageChanges(list: InfoPage[], base: InfoPage[], deletes = true):
   };
 }
 
-/* The parts of a page compared one by one: its text and its formatted text are the same words, so they go together */
-const PAGE_PARTS: string[][] = [["content", "rich"]];
-const partOf = (k: string): string[] => PAGE_PARTS.find((g) => g.includes(k)) ?? [k];
+/* The parts of a page compared one by one. The title, the text and the formatted text are compared per language (an
+   Arabic edit here and an English edit on the Info pages dashboard both stay), and a text and its formatted text are the
+   same words, so they go together. Every other field is a part of its own. */
+const LANGS = ["en", "ar"] as const;
+const BY_LANG = ["title", "content", "rich"];
+const PAGE_PARTS: string[][][] = LANGS.flatMap((l) => [[["title", l]], [["content", l], ["rich", l]]]);
+const partsOf = (keys: Iterable<string>): string[][][] => [...PAGE_PARTS, ...[...keys].filter((k) => !BY_LANG.includes(k)).map((k) => [[k]])];
+const at = (o: Record<string, unknown>, path: string[]): unknown => {
+  const v = o[path[0]];
+  if (path.length === 1) return v;
+  return v && typeof v === "object" ? (v as Record<string, unknown>)[path[1]] : undefined;
+};
+function setAt(o: Record<string, unknown>, path: string[], v: unknown) {
+  if (path.length === 1) {
+    if (v === undefined) delete o[path[0]];
+    else o[path[0]] = v;
+    return;
+  }
+  const inner = { ...((o[path[0]] && typeof o[path[0]] === "object" ? o[path[0]] : {}) as Record<string, unknown>) };
+  if (v === undefined) delete inner[path[1]];
+  else inner[path[1]] = v;
+  /* formatted text in neither language is no formatted text */
+  if (path[0] === "rich" && !Object.keys(inner).length) delete o[path[0]];
+  else o[path[0]] = inner;
+}
 
 /* His page on top of the saved one: his value only where he changed it (it differs from the page he started from), the
-   saved value everywhere else, so what was changed on the Info pages dashboard since (formatting, the hidden switch)
-   stays */
+   saved value everywhere else, so what was changed on the Info pages dashboard since (the other language, formatting,
+   the hidden switch) stays */
 function mergePage(saved: InfoPage, his: InfoPage, from: InfoPage): InfoPage {
   const s = saved as unknown as Record<string, unknown>, h = his as unknown as Record<string, unknown>, f = from as unknown as Record<string, unknown>;
   const out: Record<string, unknown> = { ...s };
-  for (const k of new Set([...Object.keys(s), ...Object.keys(h), ...Object.keys(f)])) {
-    if (!partOf(k).some((x) => JSON.stringify(h[x]) !== JSON.stringify(f[x]))) continue;
-    if (h[k] === undefined) delete out[k];
-    else out[k] = h[k];
+  for (const part of partsOf(new Set([...Object.keys(s), ...Object.keys(h), ...Object.keys(f)]))) {
+    if (!part.some((x) => JSON.stringify(at(h, x)) !== JSON.stringify(at(f, x)))) continue;
+    for (const x of part) setAt(out, x, at(h, x));
   }
   return { ...(out as unknown as InfoPage), id: saved.id };
 }

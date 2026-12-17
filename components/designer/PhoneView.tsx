@@ -24,7 +24,7 @@ export function PhoneView({ lang, version, sample, onComputer }: { lang: Lang; v
   useEffect(() => {
     const id = setTimeout(() => frame.current?.contentWindow?.postMessage(DESIGN_NOW_CHANGED, window.location.origin), 200);
     return () => clearTimeout(id);
-  }, [version, sample]);
+  }, [version, sample, lang]);
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1 bg-soft">
