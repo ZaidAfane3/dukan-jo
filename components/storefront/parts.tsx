@@ -228,7 +228,8 @@ export const markKeys = Object.keys(sampleMarks) as MarkKey[];
 
 /** The store logo: the first letter of the name, a sample mark, or the merchant's own picture. */
 export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-lg", size, give = false }: { /* a picture beside the store's name: it gives up width when the header is short of room (it stays its height, drawn
-   smaller inside it), so the name always keeps room to show */ give?: boolean; logo: LogoConfig; name: string; className?: string; /* its height in px (the header's logo size): a picture keeps its own shape, as wide as it is (up to 4 times its height), so a wide logo is not shrunk into a square; a letter or a sample mark stays square */ size?: number }) {
+   smaller inside it, down to its height or 40% of the place), so the name always keeps room to show and is never pushed
+   out under the buttons */ give?: boolean; logo: LogoConfig; name: string; className?: string; /* its height in px (the header's logo size): a picture keeps its own shape, as wide as it is (up to 4 times its height), so a wide logo is not shrunk into a square; a letter or a sample mark stays square */ size?: number }) {
   /* with a size, the size classes of className give way to it (its corners stay) */
   const cls = size ? className.split(" ").filter((c) => !/^(h|w|text)-/.test(c)).join(" ") : className;
   const base = `grid shrink-0 place-items-center overflow-hidden font-extrabold shadow-sm ${cls}`;
@@ -238,7 +239,7 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
       return (
         /* a flex box with the picture's height given in pixels: in the grid box a picture's own width/height attributes and
            its percentage height drew it 4 times too big (a 40 px logo came out 160 × 160, over the header's buttons) */
-        <span className={`flex items-center overflow-hidden ${give ? "min-w-0" : "shrink-0"} ${cls}`} style={{ height: size, maxWidth: size * 4, ...(give ? { minWidth: size, flexShrink: 100 } : {}) }}>
+        <span className={`flex items-center overflow-hidden ${give ? "min-w-0" : "shrink-0"} ${cls}`} style={{ height: size, maxWidth: size * 4, ...(give ? { minWidth: `min(${size}px, 40%)`, flexShrink: 100 } : {}) }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img {...pictureProps(logo.image, `${Math.min(1600, size * 8)}px`)} alt="" className="block object-contain" style={{ height: size, width: "auto", maxWidth: give ? "100%" : size * 4 }} />
         </span>

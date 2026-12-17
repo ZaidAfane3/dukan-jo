@@ -1074,13 +1074,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} />}
       {(nameShown || tagline || taglineHole) && (
-        /* the name keeps at least room for its start beside a wide logo (the logo gives way: it was squeezed to nothing) */
-        <span className={`flex ${nameShown && config.identity.showLogo ? "min-w-[5.5rem]" : "min-w-0"} flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
+        /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
+           still the name ends with "…" in its own place (a fixed least width pushed it out under the buttons, cut with no "…") */
+        <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
-            <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }}>{data.name}</span>
+            <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
           ) : (
-            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }}>{data.name}</span>
+            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
           ))}
           {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
@@ -1430,7 +1431,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give />}
-      {namePlace ?? <span dir="auto" className={`${config.identity.showLogo ? "min-w-[5.5rem]" : "min-w-0"} truncate ltr:text-left rtl:text-right`} style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
+      {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }} title={data.name}>{data.name}</span>}
     </a>
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
@@ -1708,15 +1709,16 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
           </div>
         ) : (
-          /* a long name gives way first (it ends with "…"): the search keeps its room and the basket never wraps; with the
-             name at the end the row is mirrored (the menu button at the outer edge, the buttons at the start) */
+          /* the name takes its room first: the search bar gives way (down to a usable width) before the name is cut, and a
+             name cut at last ends with "…"; the basket never wraps. With the name at the end the row is mirrored (the menu
+             button at the outer edge, the buttons at the start) */
           <div className={`flex items-center gap-3 ${nameEnd ? "flex-row-reverse" : ""} ${compact ? "px-4 py-3" : "px-8 py-4"}`}>
             {menuBtn}
-            <div className={`min-w-0 ${compact ? "flex-1" : searchIcon ? "max-w-[40%] shrink" : "max-w-[40%] shrink-0"}`}>{brand}</div>
+            <div className={`min-w-0 ${compact ? "flex-1" : "max-w-[60%] shrink"}`}>{brand}</div>
 
-            {!compact && !searchIcon && !searchByCart && <div className={`mx-auto w-full min-w-0 shrink-[4] ${searchWidth}`}>{search}</div>}
+            {!compact && !searchIcon && !searchByCart && <div className={`mx-auto w-full min-w-[10rem] shrink-[40] ${searchWidth}`}>{search}</div>}
             {!compact && (searchIcon || searchByCart) && <div className="flex-1" />}
-            {!compact && !searchIcon && searchByCart && <div className={`w-full min-w-0 shrink-[4] ${searchWidth}`}>{search}</div>}
+            {!compact && !searchIcon && searchByCart && <div className={`w-full min-w-[10rem] shrink-[40] ${searchWidth}`}>{search}</div>}
 
             {actions}
           </div>
