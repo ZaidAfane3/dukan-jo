@@ -227,7 +227,9 @@ export const sampleMarks: Record<MarkKey, React.ReactNode> = {
 export const markKeys = Object.keys(sampleMarks) as MarkKey[];
 
 /** The store logo: the first letter of the name, a sample mark, or the merchant's own picture. */
-export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-lg", size, give = false }: { /* a picture beside the store's name: it gives up width when the header is short of room (it stays its height, drawn
+export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-lg", size, give = false, tile = false }: { /* his uploaded picture sits on a
+   small white tile, rounded like the store's corners (--sf-ri), so a see-through logo reads on any store colour (owner's
+   decision #2, 17 Dec 2026): the store's header, side menu and footer ask for it */ tile?: boolean; /* a picture beside the store's name: it gives up width when the header is short of room (it stays its height, drawn
    smaller inside it, down to its height or 40% of the place), so the name always keeps room to show and is never pushed
    out under the buttons */ give?: boolean; logo: LogoConfig; name: string; className?: string; /* its height in px (the header's logo size): a picture keeps its own shape, as wide as it is (up to 4 times its height), so a wide logo is not shrunk into a square; a letter or a sample mark stays square */ size?: number }) {
   /* with a size, the size classes of className give way to it (its corners stay) */
@@ -235,18 +237,22 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
   const base = `grid shrink-0 place-items-center overflow-hidden font-extrabold shadow-sm ${cls}`;
   const square: React.CSSProperties | undefined = size ? { width: size, height: size, fontSize: Math.round(size * 0.45) } : undefined;
   if (logo.kind === "image" && logo.image) {
+    /* the tile keeps the logo's place the same size: the picture is drawn a little smaller inside it */
+    const pad = tile ? (size ? Math.max(3, Math.round(size * 0.1)) : 4) : 0;
+    const tileCls = tile ? " bg-white ring-1 ring-black/[0.06]" : "";
+    const tileStyle: React.CSSProperties = tile ? { padding: pad, borderRadius: `min(var(--sf-ri, 8px), ${size ? Math.round(size * 0.3) : 12}px)` } : {};
     if (size)
       return (
         /* a flex box with the picture's height given in pixels: in the grid box a picture's own width/height attributes and
            its percentage height drew it 4 times too big (a 40 px logo came out 160 × 160, over the header's buttons) */
-        <span className={`flex items-center overflow-hidden ${give ? "min-w-0" : "shrink-0"} ${cls}`} style={{ height: size, maxWidth: size * 4, ...(give ? { minWidth: `min(${size}px, 40%)`, flexShrink: 100 } : {}) }}>
+        <span className={`flex items-center overflow-hidden ${give ? "min-w-0" : "shrink-0"} ${cls}${tileCls}`} style={{ height: size, maxWidth: size * 4, ...(give ? { minWidth: `min(${size}px, 40%)`, flexShrink: 100 } : {}), ...tileStyle }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img {...pictureProps(logo.image, `${Math.min(1600, size * 8)}px`)} alt="" className="block object-contain" style={{ height: size, width: "auto", maxWidth: give ? "100%" : size * 4 }} />
+          <img {...pictureProps(logo.image, `${Math.min(1600, size * 8)}px`)} alt="" className="block object-contain" style={{ height: size - 2 * pad, width: "auto", maxWidth: give ? "100%" : size * 4 - 2 * pad }} />
         </span>
       );
     return (
-      /* his picture fills its place edge to edge: no white tile, line or padding around it (a dark logo got a white edge) */
-      <span className={base}>
+      /* without a tile his picture fills its place edge to edge: no line or padding around it (a dark logo got a white edge) */
+      <span className={`${base}${tileCls}`} style={tileStyle}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {/* a stored logo is kept up to 1600 pixels wide: the small mark asks for a copy near its size (components/picture.ts) */}
         <img {...pictureProps(logo.image, "240px")} alt="" className="h-full w-full object-contain" />

@@ -1091,7 +1091,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const brand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} tile />}
       {(nameShown || tagline || taglineHole) && (
         /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
            still the name ends with "…" in its own place (a fixed least width pushed it out under the buttons, cut with no "…") */
@@ -1449,7 +1449,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give tile />}
       {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }} title={data.name}>{data.name}</span>}
     </a>
   );
@@ -2340,7 +2340,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   const heading = (text: string) => text && <h2 className={`${simple ? "mb-2" : "mb-3"} font-extrabold [overflow-wrap:break-word] [word-break:normal]`} style={{ fontSize: sizeTitle, color: "var(--sf-title)" }}><bdi>{text}</bdi></h2>;
   const brand = f.showLogo && (
     <div onClick={edit("name")} className={`inline-flex min-w-0 max-w-full items-center gap-2.5 font-extrabold ${hot}`} style={{ fontFamily: config.identity.nameFont ? heroTitleFamily(config.identity.nameFont) : "var(--sf-heading)", fontSize: sizeName, color: fc.name || undefined }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} tile />}
       <span className="min-w-0">{namePlace ?? <bdi>{data.name}</bdi>}</span>
     </div>
   );
