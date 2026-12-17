@@ -496,7 +496,7 @@ const popT = {
     nAccentColor: "Colored word color",
     nButtonColor: "Button color",
     stylePop: "Lamma",
-    cardAdd: "Add to basket button",
+    cardAdd: "Add to cart button",
     addWide: "Wide button",
     addPlus: "Round +",
     priceColor: "Price color",
@@ -3155,7 +3155,7 @@ export const storePageT: Record<Lang, Record<StorePage, [string, string]>> = {
     category: ["Category page", "Opens when a customer picks a category from the menu or a link. Blocks you add here show under its products, on every category."],
     search: ["Search results", "Shows in place of the home page while a customer searches. Blocks you add here show under the results."],
     searchNone: ["Search with no results", "What a customer sees when the search finds nothing. Its blocks are the same as Search results'."],
-    cart: ["Cart", "The basket a customer opens from the header: the first step of ordering."],
+    cart: ["Cart", "The cart a customer opens from the header: the first step of ordering."],
     checkout: ["Checkout: details", "The second step of the cart: the customer's name, phone and address."],
     thanks: ["Thank you", "Shows once an order is placed. The order here is a sample: nothing is sent."],
     notFound: ["Page not found", "Shows when a customer opens a link to a product or a page that's gone or hidden."],
@@ -4410,6 +4410,10 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const pageNow = useContext(PageLookNow);
   const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [cfg.theme.background, textNow]) : [cfg.theme.background];
   const nameLostInFooter = !!id.nameColor && !footerColors(cfg, storeColor).name;
+  /* the name hidden beside the logo (with no logo it always shows), and whether the footer still shows it */
+  const nameHidden = id.showLogo && id.showName === false;
+  const footerName = cfg.footer.showLogo !== false;
+  const nameOffWhy = why(lang, `يعمل فقط عند تشغيل «${pt.showName}».`, `Works only when “${pt.showName}” is on.`);
   const nameHardIn = [
     ...(id.nameColor && !nameOn.every((bg) => readsOn(id.nameColor!, bg)) ? [pt.placeHeader] : []),
     ...(nameLostInFooter ? [pt.placeFooter] : []),
@@ -4436,6 +4440,10 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         <Stepper lang={lang} label={pt.logoSize} value={id.logoSize ?? 40} auto={id.logoSize === undefined} min={LOGO_SIZES[0]} max={LOGO_SIZES[1]} onChange={(logoSize) => setId({ logoSize })} onReset={() => setId({ logoSize: undefined })} />
       </Blocked>
       <NamePlace lang={lang} cfg={cfg} setCfg={setCfg} />
+      {/* the name hidden in the header: its size there does nothing, and its font and color only reach the footer's name
+          (when the footer shows it), so they go grey like the logo's settings or say so (designer notes) */}
+      <Blocked when={nameHidden && !footerName} why={nameOffWhy}>
+      {nameHidden && footerName && <p className="text-[11px] leading-relaxed text-muted">{lang === "ar" ? "الاسم مخفي في رأس الصفحة، فخطه ولونه يغيّران اسم المتجر في التذييل فقط." : "The name is hidden in the header, so its font and color change the store name in the footer only."}</p>}
       <Part lang={lang} label={pt.nameFont}>
         <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
@@ -4444,9 +4452,13 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         {/* one warning that names every place the color is hard to read (the header, the footer, or both) */}
         <Bad show={nameHardIn.length > 0} text={pt.lowContrastIn(nameHardIn.join(lang === "ar" ? "، " : ", "))} />
       </div>
-      <Stepper lang={lang} label={pt.nameSize} value={id.nameSize ?? (id.nameFont ? 40 : 20)} auto={id.nameSize === undefined} min={12} max={72} onChange={(nameSize) => setId({ nameSize })} onReset={() => setId({ nameSize: undefined })} />
+      </Blocked>
+      <Blocked when={nameHidden} why={nameOffWhy}>
+        <Stepper lang={lang} label={pt.nameSize} value={id.nameSize ?? (id.nameFont ? 40 : 20)} auto={id.nameSize === undefined} min={12} max={72} onChange={(nameSize) => setId({ nameSize })} onReset={() => setId({ nameSize: undefined })} />
+      </Blocked>
       <Part lang={lang} label={pt.tagline} preview={id.tagline?.[lang]} spot="identity:tagline">
         <div className="space-y-4">
+          {nameHidden && <p className="text-[11px] font-semibold leading-relaxed text-amber-800">{lang === "ar" ? "الاسم مخفي، فيظهر هذا السطر وحده بجانب الشعار. اتركه فارغًا ليختفي." : "The name is hidden, so this line shows alone beside the logo. Leave it empty to hide it."}</p>}
           <div>
             <label className="mb-1.5 block text-xs font-semibold">
               {pt.taglineWords}
