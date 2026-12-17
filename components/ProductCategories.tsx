@@ -52,7 +52,7 @@ const words = {
     askYes: "Save anyway",
     discountsLose: (names: string[], count: number) => `${count === 1 ? "A discount" : `${count} discounts`} on a deleted category will no longer cover it${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}.`,
     listsLose: (names: string[], count: number, emptied: number) =>
-      `${count === 1 ? "A product list of your store design (a Product grid or one of its tabs) shows" : `${count} product lists of your store design (Product grids and their tabs) show`} a deleted category${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}. ${
+      `${count === 1 ? "A product list of your store design (a Product grid or one of its tabs) shows" : `${count} product lists of your store design (Product grids and their tabs) show`} a deleted category.${names.length ? ` ${names.length === 1 ? "List" : "Lists"}: ${names.map((x) => `“${x}”`).join(", ")}.` : ""} ${
         emptied === 0
           ? `${count === 1 ? "It" : "They"} will stop showing its products.`
           : emptied === count
@@ -88,12 +88,12 @@ const words = {
     askYes: "احفظ على أي حال",
     discountsLose: (names: string[], count: number) => `${arCount(count, { one: "خصم", two: "خصمان", few: "خصومات", many: "خصمًا" })} على تصنيف محذوف لن ${count === 1 ? "يشمله" : count === 2 ? "يشملاه" : "تشمله"} بعد الآن${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}.`,
     listsLose: (names: string[], count: number, emptied: number) =>
-      `${count === 1 ? "في تصميم متجرك قائمة منتجات (شبكة منتجات أو أحد تبويباتها) تعرض" : `في تصميم متجرك ${arCount(count, { one: "قائمة منتجات واحدة", two: "قائمتا منتجات", few: "قوائم منتجات", many: "قائمة منتجات" })} (شبكات منتجات وتبويباتها) ${count === 2 ? "تعرضان" : "تعرض"}`} تصنيفًا محذوفًا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}. ${
+      `${count === 1 ? "في تصميم متجرك قائمة منتجات (شبكة منتجات أو أحد تبويباتها) تعرض" : `في تصميم متجرك ${arCount(count, { one: "قائمة منتجات واحدة", two: "قائمتا منتجات", few: "قوائم منتجات", many: "قائمة منتجات" })} (شبكات منتجات وتبويباتها) ${count === 2 ? "تعرضان" : "تعرض"}`} تصنيفًا محذوفًا.${names.length ? ` ${names.length === 1 ? "القائمة" : "القوائم"}: ${names.map((x) => `«${x}»`).join("، ")}.` : ""} ${
         emptied === 0
           ? `لن ${count === 2 ? "تعرضا" : "تعرض"} منتجاته بعد الآن.`
           : emptied === count
             ? `ولن يبقى ${count === 2 ? "فيهما" : "فيها"} تصنيف، ${count === 2 ? "فستعرضان" : "فستعرض"} كل منتجاتك.`
-            : `${emptied === 1 ? "واحدة منها لن يبقى فيها تصنيف، فستعرض" : emptied === 2 ? "اثنتان منها لن يبقى فيهما تصنيف، فستعرضان" : `${emptied} منها لن يبقى فيها تصنيف، فستعرض`} كل منتجاتك.`
+            : `${emptied === 1 ? `${count === 2 ? "إحداهما" : "واحدة منها"} لن يبقى فيها تصنيف، فستعرض` : emptied === 2 ? "اثنتان منها لن يبقى فيهما تصنيف، فستعرضان" : `${emptied} منها لن يبقى فيها تصنيف، فستعرض`} كل منتجاتك.`
       } ${count === 2 ? "غيّرهما" : "غيّرها"} من مصمم المتجر.`,
   },
 } satisfies Record<Lang, unknown>;
@@ -167,11 +167,12 @@ export function discountsLosing(r: CategoryRenames, lang: Lang): string {
 const DESIGN_KEYS = ["seen-storefront", "seen-design-draft", "seen-pages"];
 
 /** What his store design's product lists lose when the categories window deletes categories, said in one sentence (""
-    when none): each Product grid (or tab) showing a deleted category, by its title, and whether it is left with none,
-    which shows all the products (categoryLinks.ts designListsLosing) */
-export function listsLosing(r: CategoryRenames, lang: Lang): string {
+    when none): each Product grid (or tab) showing a deleted category, by its title as his store shows it (`arabicOnly`:
+    a store in Arabic only names it in Arabic), and whether it is left with none, which shows all the products
+    (categoryLinks.ts designListsLosing) */
+export function listsLosing(r: CategoryRenames, lang: Lang, arabicOnly: boolean): string {
   if (![...r.values()].includes(null)) return "";
-  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, lang);
+  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, lang, arabicOnly);
   return count ? words[lang].listsLose(names.slice(0, 5), count, emptied) : "";
 }
 

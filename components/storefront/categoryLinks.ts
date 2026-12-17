@@ -136,18 +136,27 @@ export function designWithCategoryRenames<T>(cfg: T, r: CategoryRenames): T {
   return changed ? (next as T) : cfg;
 }
 
+/* Words of his store design (a title, a link's name: Arabic and English) as his store shows them, to name a list or a
+   link to him: in a store in both languages, in the dashboard's language (else the other one, which the store shows
+   too); in a store in Arabic only (`arabicOnly`: storeEnglish.ts storeArabicOnly), in Arabic only, as its English words
+   show nowhere ("" when it has none) */
+const storeWords = (lang: "en" | "ar", arabicOnly: boolean) => {
+  const order: ("en" | "ar")[] = arabicOnly ? ["ar"] : lang === "ar" ? ["ar", "en"] : ["en", "ar"];
+  return (b: unknown): string => {
+    if (!b || typeof b !== "object") return "";
+    const o = b as Record<string, unknown>;
+    for (const l of order) if (typeof o[l] === "string" && (o[l] as string).trim()) return (o[l] as string).trim();
+    return "";
+  };
+};
+
 /** The product lists of designs (`designs`: the design, its draft, his pages, as saved; each Product grid's own list and
     each of its tabs) that show a category his categories window is deleting (`r`: categoryRenames, a deleted one is
     null), named as he sees them: the grid's title, with the tab's name ("New in › Women"), else nothing. `count`: every
     such list once (the same grid in the design and its draft is one); `emptied`: those left with no category at all,
     which then show all the products (sections.tsx Products), so he is told before he saves. */
-export function designListsLosing(designs: unknown[], r: CategoryRenames, lang: "en" | "ar"): { names: string[]; count: number; emptied: number } {
-  const other = lang === "ar" ? "en" : "ar";
-  const say = (b: unknown): string => {
-    if (!b || typeof b !== "object") return "";
-    const o = b as Record<string, unknown>;
-    return (typeof o[lang] === "string" && (o[lang] as string).trim()) || (typeof o[other] === "string" && (o[other] as string).trim()) || "";
-  };
+export function designListsLosing(designs: unknown[], r: CategoryRenames, lang: "en" | "ar", arabicOnly = false): { names: string[]; count: number; emptied: number } {
+  const say = storeWords(lang, arabicOnly);
   const names: string[] = [];
   const seen = new Set<string>();
   let count = 0;
@@ -185,13 +194,8 @@ export function designListsLosing(designs: unknown[], r: CategoryRenames, lang: 
 /** The links of a design that lead to one of `gone` (a category or a product the store is about to lose: menu test #5),
     named as he sees them: the link's own words where it has some (the header's "Menswear › Old Collection", a footer
     link's name), else nothing. `count`: every such link, named or not (buttons, tiles, pictures). */
-export function designLinksTo(cfg: Partial<StorefrontConfig>, gone: (link: string) => boolean, lang: "en" | "ar"): { names: string[]; count: number } {
-  const other = lang === "ar" ? "en" : "ar";
-  const say = (b: unknown): string => {
-    if (!b || typeof b !== "object") return "";
-    const r = b as Record<string, unknown>;
-    return (typeof r[lang] === "string" && (r[lang] as string).trim()) || (typeof r[other] === "string" && (r[other] as string).trim()) || "";
-  };
+export function designLinksTo(cfg: Partial<StorefrontConfig>, gone: (link: string) => boolean, lang: "en" | "ar", arabicOnly = false): { names: string[]; count: number } {
+  const say = storeWords(lang, arabicOnly);
   const names: string[] = [];
   let count = 0;
   const hit = (link: unknown, name: string) => {
