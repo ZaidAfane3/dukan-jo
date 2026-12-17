@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
    Limits: only from Bastah's own pages (the same origin check as the other routes), a small body, and at most a few
    orders per visitor and per store in a while, so a script can't fill a store with orders or empty its stock.
    Answers: 200 { result: "ok", order }, 400 "invalid" (with the fields), 404 "none", 409 "closed" / "no-delivery" (no delivery choice and no pickup) / "changed" (with the
-   cart priced again) / "coupon" (with why) / "too-big" (the order comes to more than a store amount can be), 403 "forbidden", 413 "too-big"
+   cart priced again) / "coupon" (with why; "slow": this visitor is blocked from trying codes, so the cart takes the code
+   off and he can place the order without it) / "too-big" (the order comes to more than a store amount can be), 403 "forbidden", 413 "too-big"
    (the request itself), 429 "slow-down" (this visitor, this mobile or this email sent too many) / "store-busy" (the store as a whole
    took as many orders as it can in an hour: said apart, so the checkout doesn't blame a customer who sent nothing). */
 
@@ -66,7 +67,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
     const codeTry = hasCoupon ? await couponTry(req, p.slug) : nothing;
-    if (!codeTry) return answer({ result: "slow-down" }, 429);
+    /* blocked from trying codes (others' wrong codes on a shared network may have done it): only the code is refused, never
+       the order, so the cart takes the code off and he places it without */
+    if (!codeTry) return answer({ result: "coupon", why: "slow" }, 409);
     /* 1,000 orders an hour per store (owner decision, 4 Dec): far above a real store's busiest hour, still a ceiling for a flood */
     const backShop = reserveTry(shopKey, STORE_ORDERS_HOUR, 60);
     /* the store's own allowance is used up by every customer together (PERF-008): "store-busy", not "slow-down", which the

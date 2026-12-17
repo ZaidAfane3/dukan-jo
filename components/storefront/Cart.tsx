@@ -1098,7 +1098,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     placing.current = true;
     setSending(true);
     setSendErr("");
-    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; speed?: unknown; notFor?: unknown }; choices?: unknown } = {};
+    /* (why "slow": this visitor can't try codes for a while, see couponSlow) */
+    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal | "slow"; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; speed?: unknown; notFor?: unknown }; choices?: unknown } = {};
     let status = 0;
     /* the order itself (what he chose and typed): the same order keeps its key, any change gets a new one */
     const order = {
@@ -1227,7 +1228,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (j.result === "coupon") {
       setCoupon("");
       setRemoteCoupon(null);
-      setCouponErr(j.why ?? "unknown");
+      /* blocked from trying codes: the code is taken off with the coupon box's own words, and the order can be placed without it */
+      if (j.why === "slow") {
+        setCouponErr(null);
+        setCouponFail("slow");
+      } else setCouponErr(j.why ?? "unknown");
       setStep("cart");
       return;
     }
