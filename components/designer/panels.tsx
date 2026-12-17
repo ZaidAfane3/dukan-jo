@@ -343,6 +343,9 @@ const popT = {
     textPicSide: "Picture side",
     textPicStart: "Before the text",
     textPicEnd: "After the text",
+    textWidth: "Text width",
+    textNarrow: "Narrow",
+    textFull: "Full",
     trustTitle: "Short promises under the button",
     trustAdd: "Add a promise",
     trustRemove: "Remove this promise",
@@ -646,6 +649,9 @@ const popT = {
     textPicSide: "جهة الصورة",
     textPicStart: "قبل النص",
     textPicEnd: "بعد النص",
+    textWidth: "عرض النص",
+    textNarrow: "ضيّق",
+    textFull: "كامل",
     trustTitle: "وعود قصيرة تحت الزر",
     trustAdd: "إضافة وعد",
     trustRemove: "إزالة هذا الوعد",
@@ -2561,6 +2567,13 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
                 )}
               </div>
             </Part>
+            {/* «عرض النص»: the words in a narrow column (easier to read, as before) or across the whole block; with a picture
+                beside them they take their half, so there is no choice to make (decision #60) */}
+            {!s.settings.image && (
+              <Part lang={lang} label={popT[lang].textWidth}>
+                <Seg value={s.settings.width ?? "narrow"} onChange={(width) => set({ width })} options={[{ key: "narrow", label: popT[lang].textNarrow }, { key: "full", label: popT[lang].textFull }]} />
+              </Part>
+            )}
           </>
         )}
         <Blocked when={s.settings.style === "statement"} why={why(lang, `لا يعمل مع «${popT[lang].textStatement}» (من «${popT[lang].textStyle}»).`, `Doesn\'t work with “${popT[lang].textStatement}” (in “${popT[lang].textStyle}”).`)}>

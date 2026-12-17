@@ -3144,7 +3144,9 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
   /* the column of text sits where its texts point: in the middle, at the far side, or (as usual) at the start */
   const rtl = ctx.lang === "ar";
   const far = rtl ? "left" : "right";
-  const box = aligns.includes("center") ? "mx-auto max-w-2xl" : aligns.includes(far) ? "ms-auto max-w-2xl" : "max-w-2xl";
+  /* «عرض النص» "Full": across the whole block; else (as before) a narrow column of about 42rem */
+  const narrow = s.width === "full" ? "" : "max-w-2xl";
+  const box = aligns.includes("center") ? `mx-auto ${narrow}` : aligns.includes(far) ? `ms-auto ${narrow}` : narrow;
   /* «صورة بجانب النص»: a picture on one side and the words with their button on the other; on a phone the picture sits on top */
   const pic = s.image?.trim() ? s.image : "";
   /* the button shows only when it has words and somewhere to lead (the designer says so on the button) */
