@@ -1985,7 +1985,7 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
       className="grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-black/10"
       style={{ color: inkOn(m) }}
     >
-      <svg aria-hidden viewBox="0 0 24 24" className={`h-4 w-4 ${(step > 0) === (lang === "ar") ? "" : "rotate-180"}`} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6" /></svg>
+      <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" style={(step > 0) === (lang === "ar") ? undefined : { transform: "rotate(180deg)" }} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6" /></svg>
     </button>
   );
   return frame(m, (
