@@ -494,14 +494,17 @@ function fromATheme(col: FooterColumn): boolean {
   return (themeCols.get(col.id) ?? []).some((t) => sameBi(t.title, col.title) && (col.links ?? []).every((l) => (t.links ?? []).some((x) => x.id === l.id && sameBi(x.label, l.label))));
 }
 
-/* The words of the menu links Bastah's themes come with */
-let themeNav: Bi[] | null = null;
 type NavLink = StorefrontConfig["nav"]["links"][number];
+/* The menu links Bastah's themes come with */
+let themeNav: NavLink[] | null = null;
+/** A header link a theme brought and he never changed: its words, where it leads and its color are a theme's, and it is no
+    dropdown (a theme's link he made a dropdown of, or pointed or colored himself, is his: it stays) */
+const fromThemeNav = (l: NavLink) => !l.menu && themeNav!.some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? ""));
 /** The menu links of a store with a new design put on: the links he wrote himself stay; links a theme brought (as it wrote them)
     go, and the new design's links fill a menu that has none of his. */
 function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[]): NavLink[] {
   themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links);
-  const mine = (cur ?? []).filter((l) => !themeNav!.some((x) => sameBi(x, l)));
+  const mine = (cur ?? []).filter((l) => !fromThemeNav(l));
   return mine.length ? mine : theirs;
 }
 
