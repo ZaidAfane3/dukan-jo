@@ -1,7 +1,7 @@
 # Every input the server takes, and how each is checked
 
 Security round of 17 Dec 2026 (branch cleanup-2026-12-17). Read with `docs/security-checklist.md` and
-`docs/forms-and-uploads-notes.md`. The table at the bottom lists all 180 API routes; the sections above it cover the
+`docs/forms-and-uploads-notes.md`. The table at the bottom lists all 179 API routes; the sections above it cover the
 inputs that are not API routes, and the checks every route shares.
 
 ## The checks every route shares
@@ -56,7 +56,7 @@ inputs that are not API routes, and the checks every route shares.
   `/api/platform/template`, `/api/store-exists/<link>`, campaign open/click): Cloudflare's limits cover them.
 - Unknown extra fields in a form are ignored, not refused (the checklist said "reject"); refusing them would break a
   page left open from before an update.
-- The other 160 routes keep their own hand-written checks (types, lengths, allowed values, ownership), listed in the
+- The other 161 routes keep their own hand-written checks (types, lengths, allowed values, ownership), listed in the
   table as "own". They were read for this round and nothing unsafe was found; they were not rewritten to zod, so their
   answers stay exactly the same.
 
@@ -180,12 +180,12 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/dukkan-pages/[slug]` | GET | merchant, own data | read only | account ceiling | - | URL part | own |
 | `/api/dukkan-pages` | GET | merchant, own data | read only | account ceiling | - | - | own |
 | `/api/health` | GET | anyone | read only | - | - | - | own |
-| `/api/instagram/callback` | GET | merchant, own data | read only | own | - | query, cookie | own |
+| `/api/instagram/callback` | GET (saves the link) | merchant, own data | state cookie (Meta's redirect) | own | - | query, cookie | own |
 | `/api/instagram/connect` | GET | merchant, own data | read only | own | - | query | own |
-| `/api/instagram/guest` | GET, POST | guest preview | yes | own | JSON max 16_000 B | - | own |
+| `/api/instagram/guest` | GET | guest preview | read only | own | - | cookie | own |
 | `/api/instagram/import` | POST | merchant, own data | yes | own | JSON max 64_000 B | - | own |
 | `/api/instagram/posts` | GET | merchant, own data | read only | own | - | query | own |
-| `/api/instagram` | GET, PUT, DELETE | merchant, own data | yes | own | JSON max 4_000 B | - | own |
+| `/api/instagram` | GET, DELETE | merchant, own data | yes | own | - | - | own |
 | `/api/media` | POST | merchant, own data | yes | own | bytes, capped | query | own |
 | `/api/notification-prefs` | GET, PUT | merchant, own data | yes | own | JSON max 2_000 B | - | own |
 | `/api/notifications/read` | POST | merchant, own data | yes | account ceiling | JSON max 5000 B | - | own |
@@ -213,7 +213,7 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/public/store/[slug]/newsletter` | POST | anyone | yes | own | JSON max 600 B | URL part | zod + own |
 | `/api/public/store/[slug]/orders` | POST | anyone | yes | own | JSON max 16_000 B | URL part | zod + own |
 | `/api/public/store/[slug]` | GET | anyone | read only | own | - | URL part | own |
-| `/api/public/store/[slug]/visit` | POST | merchant, own data | yes | own | JSON max 400 B | URL part, cookie | own |
+| `/api/public/store/[slug]/visit` | POST | anyone | yes | own | JSON max 400 B | URL part, cookie | own |
 | `/api/public/unsubscribe` | GET, POST | anyone | yes | own | JSON max 1_000 B | query | own |
 | `/api/shop/domain` | GET, PUT, POST, DELETE | merchant, own data | yes | own | JSON max 2_000 B | - | own |
 | `/api/shop/opened` | POST | merchant, own data | yes | account ceiling | - | - | own |
