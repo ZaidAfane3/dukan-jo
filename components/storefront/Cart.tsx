@@ -50,6 +50,7 @@ const words = {
     free: "Free",
     /* pickup chosen (or the only way): the delivery line says so, never "Free" */
     pickupLine: "Pickup from the store",
+    wayLater: "Delivery or pickup, chosen at checkout",
     pickupOnly: "Pickup only",
     /* his own courier and no fee set yet: the store tells the customer the fee, the total has none */
     deliveryFee: "Delivery fee",
@@ -214,6 +215,7 @@ const words = {
     delivery: "التوصيل",
     free: "مجاني",
     pickupLine: "استلام من المتجر",
+    wayLater: "توصيل أو استلام، تختاره عند إتمام الطلب",
     pickupOnly: "استلام من المتجر فقط",
     deliveryFee: "رسوم التوصيل",
     feeByStore: "يؤكدها المتجر",
@@ -886,6 +888,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      a delivery that is not free by a discount or pickup, with no fee set: the store confirms the fee */
   const feeOpen = feeAsk && !(!ships || freeNow || fulfil === "pickup");
   const total = toFils(subtotal - discount + delivery);
+  /* in the basket, a store that also lets him pick up for free: no delivery fee is added before he chooses at checkout
+     (designer notes: the cart added 3 JOD delivery though he may pick up); the total says it is before delivery */
+  const wayLater = step === "cart" && fulfils.includes("pickup") && fulfils.includes("delivery") && fulfil === "delivery" && delivery > 0 && !feeOpen;
   /* a code as the discounts take it (refused: why) */
   const tryCode = (list: Coupon[], code: string) => priceDiscounts(discountInput(list, code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))));
   /* the mobile or email changed: the server's "not for this customer" was about the one before */
@@ -1390,7 +1395,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           </p>
         )}
         {size && <p className="text-xs font-semibold opacity-70">{lang === "ar" ? "المقاس" : "Size"}: <bdi>{size}</bdi></p>}
-        <p className={s.unit} dir="auto">{itemAmount(priceAt(p))}</p>
+        {/* a product on sale shows its old price crossed out beside the price, as on its card and its page */}
+        <p className={s.unit} dir="auto">
+          {itemAmount(priceAt(p))}
+          {p.sale !== null && p.price !== null && p.price > priceAt(p) && (
+            <s className="ms-2 text-[0.85em] font-normal opacity-60">
+              <span className="sr-only">{lang === "ar" ? "بدلًا من" : "was"} </span>
+              {itemAmount(p.price)}
+            </s>
+          )}
+        </p>
         {/* all it can take of it: + stops, and it says why */}
         {qty >= basketMost(lineStock(p, size, colour)) && <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(lineStock(p, size, colour), lang)}</p>}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-2">
@@ -1432,7 +1446,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       {/* the discount, named: the code and the names of the automatic discounts that took something off */}
       {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(namedOf(dz.applied))}</span><span dir="auto">−{amount(discount)}</span></p>}
       {/* no way to get the order: no delivery line (never a false "Free"); picked up: it says so */}
-      {noDelivery || !ships ? null : fulfil === "pickup" ? (
+      {noDelivery || !ships ? null : wayLater ? (
+        <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span className="text-end">{w.wayLater}</span></p>
+      ) : fulfil === "pickup" ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{canDeliver ? w.pickupLine : w.pickupOnly}</span></p>
       ) : feeOpen ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
@@ -1440,7 +1456,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{fast && <> · <bdi>{speedName(fast, lang)}</bdi></>}</span><span dir="auto">{delivery === 0 ? w.free : <CountUp value={delivery} format={amount} />}</span></p>
       )}
       {shipCodeNote && <p role="status" className="text-xs font-semibold text-amber-700">{shipCodeNote}</p>}
-      <p className={s.totalRow}><span>{feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(total)}</span></p>
+      <p className={s.totalRow}><span>{feeOpen || wayLater ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(wayLater ? toFils(total - delivery) : total)}</span></p>
     </div>
   );
   const cta = (
