@@ -37,11 +37,14 @@ export const STILL_BRAND = /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|avif|avis)
 export type UploadRule = { kinds: FileKind[]; max: number; maxByKind?: Partial<Record<FileKind, number>> };
 
 const MB = 1_000_000;
+/* A GIF (or a moving WebP) is kept exactly as it is, or it stops moving, so it has its own limit: one for every place
+   (owner, 17 Dec 2026). PICTURE_GIF_MAX below is the same number. */
+const GIF_MAX = 10 * MB;
 
 /* Each place that takes a file names what it accepts. SVG is never accepted: it can carry scripts. */
 export const rules = {
   logo: { kinds: ["png", "jpeg", "webp"], max: 2 * MB },
-  photo: { kinds: ["png", "jpeg", "webp", "gif"], max: 8 * MB, maxByKind: { gif: 1.2 * MB } },
+  photo: { kinds: ["png", "jpeg", "webp", "gif"], max: 8 * MB, maxByKind: { gif: GIF_MAX } },
   background: { kinds: ["png", "jpeg", "webp", "gif", "mp4", "webm"], max: 12 * MB, maxByKind: { mp4: 25 * MB, webm: 25 * MB } },
   product: { kinds: ["png", "jpeg"], max: 3 * MB },
   invoice: { kinds: ["png", "jpeg"], max: 3 * MB },
@@ -88,6 +91,14 @@ export function safeImage(src: unknown): string {
 /** The biggest picture accepted. A small file can hold a huge picture that fills the memory when it is opened. */
 export const MAX_SIDE = 10_000;
 export const MAX_PIXELS = 40_000_000;
+
+/* A still photo the browser redraws smaller before keeping it (a rule with `shrink`): any photo a phone or a camera makes
+   is taken and shrunk, never refused for its file size or its size in pixels (owner, 17 Dec 2026). These are only the
+   sane ends past which the browser could run out of memory opening it. The server never sees such a file: it gets the
+   shrunk one, checked with the limits above. */
+export const STILL_MAX = 50 * MB;
+export const STILL_MAX_SIDE = 20_000;
+export const STILL_MAX_PIXELS = 120_000_000;
 
 /** A GIF's size: its "screen", or more when a frame reaches past it (a browser draws such a frame whole, so a tiny GIF
     whose screen says 1x1 can open as 12000x12000: testing FZ-04). Every frame's place and size is read by walking the
@@ -217,9 +228,9 @@ export function looksLikeSvg(b: Uint8Array): boolean {
   return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(head);
 }
 
-export type ImageRule = UploadRule & { /* an SVG is accepted and turned into a PNG */ svg?: boolean; /* a picture smaller than this on its shorter side is taken, with a warning that it may look blurry */ minSide?: number };
+export type ImageRule = UploadRule & { /* an SVG is accepted and turned into a PNG */ svg?: boolean; /* a picture smaller than this on its shorter side is taken, with a warning that it may look blurry */ minSide?: number; /* the browser redraws a still picture smaller before keeping it: any still photo up to STILL_MAX is taken (a GIF keeps its own limit) */ shrink?: boolean };
 export type UploadProblem = "empty" | "type" | "size" | "dimensions" | "broken";
-export type ImageCheck = { kind: FileKind | "svg"; animated: boolean; /* its size in pixels (none for an SVG, a PDF or a video) */ w?: number; h?: number } | { problem: UploadProblem };
+export type ImageCheck = { kind: FileKind | "svg"; /* kept as it is so it keeps moving (a GIF, or a moving WebP small enough) */ animated: boolean; /* a moving WebP too big to keep moving: it is drawn as its first frame (shrink rules only) */ stilled?: boolean; /* its size in pixels (none for an SVG, a PDF or a video) */ w?: number; h?: number } | { problem: UploadProblem };
 
 /* Every picture the store designer takes (logo, icons, tab icon, covers, page background, slides, tiles, banners, the pop-up):
    one list of kinds and one size limit, so every upload box says and does the same. Change them here.
@@ -227,24 +238,24 @@ export type ImageCheck = { kind: FileKind | "svg"; animated: boolean; /* its siz
    scripts and links never run, and only those pixels are saved (see components/designer/image.ts). */
 export const PICTURE_KINDS: FileKind[] = ["png", "jpeg", "webp", "gif"];
 export const PICTURE_MAX = 10 * MB;
-export const PICTURE_GIF_MAX = 1.2 * MB;
+export const PICTURE_GIF_MAX = GIF_MAX;
 export const PICTURE_VIDEO_MAX = 25 * MB;
 export const PICTURE_MIN_SIDE = 64;
 /** The `accept` of every picture input of the designer (what the file picker offers; the bytes are still checked) */
 export const PICTURE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
-const designerPicture: ImageRule = { kinds: PICTURE_KINDS, max: PICTURE_MAX, maxByKind: { gif: PICTURE_GIF_MAX }, svg: true, minSide: PICTURE_MIN_SIDE };
+const designerPicture: ImageRule = { kinds: PICTURE_KINDS, max: PICTURE_MAX, maxByKind: { gif: PICTURE_GIF_MAX }, svg: true, minSide: PICTURE_MIN_SIDE, shrink: true };
 
 /* What each place that takes a picture accepts. The kind is read from the bytes; the name and declared type are ignored. */
 export const imageRules = {
   /* logos, icons and the tab icon: small, and an SVG is turned into a PNG */
-  logo: { ...rules.logo, svg: true },
-  photo: rules.photo,
+  logo: { ...rules.logo, svg: true, shrink: true },
+  photo: { ...rules.photo, shrink: true },
   /* the store designer: every picture (see designerPicture), and the page background, which may also be a video */
   picture: designerPicture,
   background: { ...designerPicture, kinds: [...PICTURE_KINDS, "mp4", "webm"], maxByKind: { gif: PICTURE_GIF_MAX, mp4: PICTURE_VIDEO_MAX, webm: PICTURE_VIDEO_MAX } },
-  productPhoto: { kinds: ["png", "jpeg", "webp", "gif"], max: 8 * MB, maxByKind: { gif: 1.2 * MB } },
+  productPhoto: { kinds: ["png", "jpeg", "webp", "gif"], max: 8 * MB, maxByKind: { gif: GIF_MAX }, shrink: true },
   /* the invoice's watermark and stamp: a PNG or JPG, as the page says (owner's mock-up, 13 Dec 2026) */
-  invoice: rules.invoice,
+  invoice: { ...rules.invoice, shrink: true },
   proof: rules.proof,
   /* A store's picture kept on Bastah's server (server/media.ts, POST /api/media): what any picker above can end up sending,
      after the browser shrank it. Never an SVG here: the browser has already drawn an SVG into a PNG or WebP. The page
@@ -276,20 +287,28 @@ export function checkImageBytes(b: Uint8Array, rule: ImageRule): ImageCheck {
   else if (rule.svg && looksLikeSvg(b)) kind = "svg";
   if (kind === "svg") return b.length > SVG_MAX ? { problem: "size" } : { kind, animated: false };
   if (!kind || !rule.kinds.includes(kind)) return { problem: "type" };
-  if (b.length > (rule.maxByKind?.[kind] ?? rule.max)) return { problem: "size" };
+  /* a still picture the browser shrinks (rule.shrink) is taken up to the sane ends (STILL_MAX...); a GIF keeps its own limit */
+  const still = !!rule.shrink && (kind === "png" || kind === "jpeg" || kind === "webp");
+  if (b.length > (still ? Math.max(STILL_MAX, rule.max) : rule.maxByKind?.[kind] ?? rule.max)) return { problem: "size" };
   if (!isComplete(b, kind)) return { problem: "broken" };
   if (kind === "pdf" || kind === "mp4" || kind === "webm") return { kind, animated: false };
   const dim = imageSize(b);
   if (!dim || !dim.w || !dim.h) return { problem: "broken" };
-  if (dim.w > MAX_SIDE || dim.h > MAX_SIDE || dim.w * dim.h > MAX_PIXELS) return { problem: "dimensions" };
-  return { kind, animated: kind === "gif" || (kind === "webp" && isAnimatedWebp(b)), w: dim.w, h: dim.h };
+  const fits = (side: number, pixels: number) => dim.w <= side && dim.h <= side && dim.w * dim.h <= pixels;
+  if (!(still ? fits(STILL_MAX_SIDE, STILL_MAX_PIXELS) : fits(MAX_SIDE, MAX_PIXELS))) return { problem: "dimensions" };
+  const moving = kind === "gif" || (kind === "webp" && isAnimatedWebp(b));
+  /* a moving WebP is kept as it is only within a GIF's limits; past them it is drawn as its first frame (said, not done quietly) */
+  const keepsMoving = moving && (!still || (b.length <= GIF_MAX && fits(MAX_SIDE, MAX_PIXELS)));
+  return { kind, animated: keepsMoving, ...(moving && !keepsMoving ? { stilled: true } : {}), w: dim.w, h: dim.h };
 }
+
+/** The biggest file a place takes, of any kind (a box can refuse a file at once before reading it) */
+export const mostBytes = (rule: ImageRule): number => Math.max(rule.shrink ? STILL_MAX : 0, rule.max, ...Object.values(rule.maxByKind ?? {}).map(Number));
 
 /** checkImageBytes for a file the browser hands over. Too-big files are refused before they are read. */
 export async function checkImage(file: Blob | undefined, rule: ImageRule): Promise<ImageCheck> {
   if (!file || file.size === 0) return { problem: "empty" };
-  const most = Math.max(rule.max, ...Object.values(rule.maxByKind ?? {}).map(Number));
-  if (file.size > most) return { problem: "size" };
+  if (file.size > mostBytes(rule)) return { problem: "size" };
   try {
     return checkImageBytes(new Uint8Array(await file.arrayBuffer()), rule);
   } catch {
@@ -310,7 +329,7 @@ export const uploadProblemText: Record<UploadProblem, { en: string; ar: string }
   empty: { en: "This file is empty.", ar: "هذا الملف فارغ." },
   type: { en: "This file is not a picture we accept. Use PNG, JPG or WebP.", ar: "هذا الملف ليس صورة مقبولة. استخدم PNG أو JPG أو WebP." },
   size: { en: "This file is too big.", ar: "حجم هذا الملف كبير جدًا." },
-  dimensions: { en: "This picture is too large (more than 10,000 pixels on a side). Make it smaller and try again.", ar: "أبعاد هذه الصورة كبيرة جدًا (أكثر من 10,000 بكسل). صغّرها وحاول مرة أخرى." },
+  dimensions: { en: "This picture is too large in pixels to open. Make it smaller and try again.", ar: "أبعاد هذه الصورة أكبر من أن تُفتح. صغّرها وحاول مرة أخرى." },
   broken: { en: "This file is damaged or incomplete. Try another copy.", ar: "هذا الملف تالف أو غير مكتمل. جرّب نسخة أخرى." },
 };
 
@@ -333,13 +352,15 @@ export function uploadProblemFor(p: UploadProblem, rule: ImageRule, lang: "en" |
   const names = [...rule.kinds.map((k) => kindName[k]), ...(rule.svg ? ["SVG"] : [])];
   if (p === "type") return lang === "ar" ? `نوع هذا الملف غير مقبول. استخدم ${orList(names, " أو ")}.`.replace(/, /g, " أو ") : `This file type isn't accepted. Use ${orList(names, " or ")}.`;
   if (p === "size") {
-    const extra = Object.entries(rule.maxByKind ?? {}).filter(([, v]) => v !== rule.max) as [FileKind, number][];
+    /* a box that shrinks still photos takes them up to STILL_MAX: that is its limit, and a GIF's is said beside it */
+    const top = rule.shrink ? Math.max(STILL_MAX, rule.max) : rule.max;
+    const extra = Object.entries(rule.maxByKind ?? {}).filter(([, v]) => v !== top) as [FileKind, number][];
     const more = extra.map(([k, v]) => (lang === "ar" ? `${kindName[k]} حتى ${sizeIn(v, lang)}` : `${kindName[k]} max ${sizeIn(v, lang)}`));
     /* an SVG has its own, much smaller limit (SVG_MAX): say it, or a 300 KB SVG would read "max 10 MB" */
     if (rule.svg) more.push(lang === "ar" ? `SVG حتى ${sizeIn(SVG_MAX, lang)}` : `SVG max ${sizeIn(SVG_MAX, lang)}`);
     return lang === "ar"
-      ? `الملف كبير جدًا (الحد الأقصى ${sizeIn(rule.max, lang)}${more.length ? `، و${more.join("، و")}` : ""}).`
-      : `File too large (max ${sizeIn(rule.max, lang)}${more.length ? `; ${more.join(", ")}` : ""}).`;
+      ? `الملف كبير جدًا (الحد الأقصى ${sizeIn(top, lang)}${more.length ? `، و${more.join("، و")}` : ""}).`
+      : `File too large (max ${sizeIn(top, lang)}${more.length ? `; ${more.join(", ")}` : ""}).`;
   }
   return uploadProblemText[p][lang];
 }

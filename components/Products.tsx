@@ -23,7 +23,7 @@ import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
 import { onServer } from "./merchantApi";
 import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
-import { cleanLine, cleanLines, imageRules } from "./safe";
+import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
 import { CardPreview } from "./CardPeek";
@@ -654,7 +654,7 @@ export function Products() {
     /* only as many as still fit (counting the ones on their way) are sent: picking 40 sends what fits, not 40 */
     const room = Math.max(0, MAX_PHOTOS - photos.length - pending.length);
     const fits = Array.from(files).slice(0, room);
-    const taken = fits.filter((f) => f.size <= imageRules.productPhoto.max);
+    const taken = fits.filter((f) => f.size <= mostBytes(imageRules.productPhoto));
     const round = photoRound.current;
     /* each one shows at once, blurred under the moving scan line, until it arrives */
     const mine = taken.map((f) => ({ key: ++pendingKey.current, url: URL.createObjectURL(f) }));
@@ -1385,7 +1385,7 @@ export function Products() {
                             unlimited={!sizedNow && draft.unlimited}
                             pics={draft.colourPics}
                             error={errors.colours}
-                            addPhoto={async (f) => (f.size <= imageRules.productPhoto.max ? onePhoto(f) : null)}
+                            addPhoto={async (f) => (f.size <= mostBytes(imageRules.productPhoto) ? onePhoto(f) : null)}
                             onBusy={setColourBusy}
                           />
                         </>

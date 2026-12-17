@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { latin } from "./digits";
 import { readPhoto } from "./designer/image";
+import { imageRules, mostBytes } from "./safe";
 import { keepPicture } from "./media";
 import { DitherPicture } from "./DitherUpload";
 import { kindWords, productsCopy, sizePresets } from "./productsContent";
@@ -26,7 +27,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
      The form hears it is busy (onBusy) from the pick until the chart is in place, so Save waits for it. */
   const pickChart = async (f: File) => {
     setChartBad(false);
-    const read = f.size <= 8_000_000 ? await readPhoto(f, 1400) : null;
+    const read = f.size <= mostBytes(imageRules.photo) ? await readPhoto(f, 1400) : null;
     /* a signed-in store keeps it on the server (components/media.ts); otherwise, or if it can't be sent now, it stays here */
     const url = read ? await keepPicture(read, "product") : null;
     setChartBad(!url);

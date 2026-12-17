@@ -4,11 +4,12 @@
    Redrawing turns a phone photo the right way up (its EXIF orientation), drops its hidden data (EXIF, GPS) and turns an SVG
    into a normal picture, so its scripts can never run. */
 
-import { checkImage, imageRules, isMediaUrl, smallPictureNote, uploadProblemFor, type ImageRule, type UploadProblem } from "../safe";
+import { checkImage, imageRules, isMediaUrl, PICTURE_GIF_MAX, smallPictureNote, uploadProblemFor, type ImageRule, type UploadProblem } from "../safe";
 
 export const MAX_FILE = 2_000_000;
-/* A GIF (or an animated WebP) must be kept exactly as it is, or it stops moving, so it has a smaller size limit. */
-export const MAX_GIF = 1_200_000;
+/* A GIF (or an animated WebP) must be kept exactly as it is, or it stops moving, so it has its own size limit (10 MB, the
+   same everywhere: PICTURE_GIF_MAX). Any still photo is shrunk instead, whatever its size (checkImage). */
+export const MAX_GIF = PICTURE_GIF_MAX;
 
 export type Picked =
   | { url: string; /* the picture's own size, before it was shrunk (none for an SVG) */ w?: number; h?: number; /* a moving picture too big to keep moving, kept still */ still?: boolean }
@@ -58,14 +59,15 @@ const asDataUrl = (file: Blob) =>
 export async function pickPicture(file: File | undefined, rule: ImageRule, max: number, type: "image/png" | "image/jpeg", quality?: number): Promise<Picked> {
   const check = await checkImage(file, rule);
   if ("problem" in check) return check;
-  if (check.animated && file!.size <= MAX_GIF) {
+  /* checkImage says whether it keeps moving (a GIF, or a moving WebP within a GIF's limits) */
+  if (check.animated) {
     const url = await asDataUrl(file!);
     return url ? { url: url.replace(/^data:[^;]*;/, `data:image/${check.kind};`), w: check.w, h: check.h } : { problem: "broken" };
   }
   const img = await decode(file!, check.kind === "svg");
   const url = img && redraw(img, max, type, quality);
   /* a moving WebP over the limit for moving pictures is drawn as its first frame: said (pickedNote), not done quietly */
-  return url ? { url, w: check.w, h: check.h, ...(check.animated ? { still: true } : {}) } : { problem: "broken" };
+  return url ? { url, w: check.w, h: check.h, ...(check.stilled ? { still: true } : {}) } : { problem: "broken" };
 }
 
 export const pickedUrl = (p: Picked) => ("url" in p ? p.url : null);

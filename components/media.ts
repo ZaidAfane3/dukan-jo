@@ -136,8 +136,9 @@ export async function uploadImage(input: Blob | string, kind: MediaKind, o: { re
   if (!blob) return { problem: "broken" };
   /* a file from the device: drawn again; picture data made by Bastah's pages: already drawn */
   const redraw = o.redraw ?? typeof input !== "string";
-  /* an SVG only from a file he chose: it is drawn into pixels here and never sent as SVG */
-  const rule = { ...mediaRule(kind), svg: redraw };
+  /* an SVG only from a file he chose: it is drawn into pixels here and never sent as SVG. A still photo he chose is
+     taken whatever its size, as it is shrunk here before it is sent (ImageRule.shrink) */
+  const rule = { ...mediaRule(kind), svg: redraw, shrink: redraw };
   const check = await checkImage(blob, rule);
   if ("problem" in check) return check;
   if (check.kind === "mp4" || check.kind === "webm" || check.animated) return send(blob, kind);
