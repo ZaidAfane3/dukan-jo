@@ -298,6 +298,30 @@ export function saveSavedPages(list: InfoPage[]): boolean {
   }
 }
 
+/** His changes to the pages, kept apart from the pages themselves (the designer's draft keeps these, never a whole copy
+    of the list, so pages added or changed on the Info pages dashboard since are not undone by its Save): pages he changed
+    or made (`put`) and the ids of the ones he deleted (`gone`) */
+export type PageChanges = { put: InfoPage[]; gone: number[] };
+
+/** What `list` changed against `base`, the pages it was made from. `deletes` false: a page missing from `list` is not
+    counted as deleted (when the pages it was made from are not known, a page added since must not be taken away) */
+export function pageChanges(list: InfoPage[], base: InfoPage[], deletes = true): PageChanges {
+  const was = new Map(base.map((p) => [p.id, JSON.stringify(p)]));
+  const ids = new Set(list.map((p) => p.id));
+  return {
+    put: list.filter((p) => was.get(p.id) !== JSON.stringify(p)),
+    gone: deletes ? base.filter((p) => !ids.has(p.id)).map((p) => p.id) : [],
+  };
+}
+
+/** The pages with his changes on top: a new page first, as a new page is added */
+export function withPageChanges(pages: InfoPage[], c: PageChanges): InfoPage[] {
+  const put = new Map(c.put.map((p) => [p.id, p]));
+  const gone = new Set(c.gone);
+  const ids = new Set(pages.map((p) => p.id));
+  return [...c.put.filter((p) => !ids.has(p.id)), ...pages.filter((p) => !gone.has(p.id)).map((p) => put.get(p.id) ?? p)];
+}
+
 /** A number for a new page that no page ever had: never the number of a deleted page that a link may still name, so a new
     page can never take over an old link (seconds since 2026 keep it past every number used before) */
 export function newPageId(...lists: { id: number }[][]): number {

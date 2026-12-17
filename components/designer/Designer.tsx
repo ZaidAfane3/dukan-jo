@@ -8,7 +8,7 @@ import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
-import { load as loadPages, loadSaved as loadSavedPages, savePages, saveSavedPages, setDesignerPages, type InfoPage } from "../InfoPages";
+import { load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { sanitizePages } from "../safeDesign";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
@@ -193,7 +193,7 @@ function loadDraft():(Omit<Draft, "identity"> & { identity?: Draft["identity"] }
 }
 function keepDraft(d: Draft | null) {
   try {
-    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(storedDraft(d)));
     else localStorage.removeItem(DRAFT_KEY);
     return true;
   } catch {
@@ -260,7 +260,7 @@ function keepWork(d: Draft): boolean {
   if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
   try {
     const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pages: d.pages } : {}) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}) }));
     return true;
   } catch {
     return false;
@@ -286,8 +286,47 @@ function withoutPages(d: Draft): Draft {
   const { pages: _gone, ...rest } = d;
   return rest;
 }
-/* The unsaved pages a kept draft brings back (checked like the saved ones, safeDesign.ts) */
-const keptPages = (v: unknown): InfoPage[] | undefined => (Array.isArray(v) ? ((sanitizePages(v) ?? undefined) as InfoPage[] | undefined) : undefined);
+/* His pages in the draft are the saved pages with his changes on top. The saved pages they were made from are remembered
+   by the list (so Undo and Redo keep theirs): what he changed is told from what the Info pages dashboard changed since,
+   and only his changes are kept and saved, on top of the pages saved then (a page added or changed there since stays). */
+const pagesFrom = new WeakMap<InfoPage[], InfoPage[]>();
+/* a list of his pages made from the draft `d`'s (or from the saved pages, when it has none yet) */
+function pagesMade(d: Draft, list: InfoPage[]): InfoPage[] {
+  pagesFrom.set(list, (d.pages && pagesFrom.get(d.pages)) || loadSavedPages());
+  return list;
+}
+/* his changes in a list of his pages (the pages it was made from not known: no page counts as deleted, so a page added
+   since is never taken away) */
+function changesOf(pages: InfoPage[]): PageChanges {
+  const from = pagesFrom.get(pages);
+  return from ? pageChanges(pages, from) : pageChanges(pages, loadSavedPages(), false);
+}
+/* his pages on top of the pages saved now (for the Save and the preview) */
+const pagesNow = (pages: InfoPage[]): InfoPage[] => withPageChanges(loadSavedPages(), changesOf(pages));
+/* the draft as this browser keeps it: his changes to the pages, never a whole copy of them */
+function storedDraft(d: Draft) {
+  if (!d.pages) return d;
+  const { pages, ...rest } = d;
+  return { ...rest, pageChanges: changesOf(pages) };
+}
+/* The unsaved pages a kept draft brings back: his changes (checked like the saved pages, safeDesign.ts) on top of the
+   pages saved now. An older draft kept the whole list: the pages in it that differ from the saved ones count as his
+   changes, and none as deleted (a page added since it was kept stays). */
+function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[] | undefined {
+  const saved = loadSavedPages();
+  const c = left.pageChanges as { put?: unknown; gone?: unknown } | undefined;
+  const changes: PageChanges | null =
+    c && typeof c === "object"
+      ? { put: (sanitizePages(c.put) ?? []) as InfoPage[], gone: Array.isArray(c.gone) ? c.gone.filter((n): n is number => typeof n === "number" && Number.isFinite(n)) : [] }
+      : Array.isArray(left.pages)
+        ? pageChanges((sanitizePages(left.pages) ?? []) as InfoPage[], saved, false)
+        : null;
+  if (!changes) return undefined;
+  const list = withPageChanges(saved, changes);
+  if (JSON.stringify(list) === JSON.stringify(saved)) return undefined;
+  pagesFrom.set(list, saved);
+  return list;
+}
 
 /* "Leave without saving": the draft goes back to the one he last saved. A store not live yet keeps the Store identity its
    draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none */
@@ -707,7 +746,7 @@ export function Designer() {
         /* a store not live yet: its name, colour and contact come from the setup (see keepWork), never from an older
            draft; only a field the setup could not take comes back, while the setup still has what it was kept against */
         const own = storeIsLive() || !loadSetup();
-        const pagesLeft = keptPages((left as { pages?: unknown }).pages);
+        const pagesLeft = keptPages(left as { pages?: unknown; pageChanges?: unknown });
         const back: Draft = { config: lightPage(withoutUnboughtLooks(left.config)), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
         draftBase.current = !storeIsLive();
         setDraft(back);
@@ -756,6 +795,9 @@ export function Designer() {
       const step = (d: Draft): Draft => {
         const n = swap(d);
         if (n !== d && triedIn.current.has(d)) triedIn.current.set(n, triedIn.current.get(d) ?? null);
+        /* his pages keep the saved pages they were made from */
+        const from = d.pages && n.pages !== d.pages && pagesFrom.get(d.pages);
+        if (from && n.pages) pagesFrom.set(n.pages, swap(from));
         return n;
       };
       const next = step(draftRef.current);
@@ -836,7 +878,11 @@ export function Designer() {
   const designNow = useRef<DesignNow | null>(null);
   useEffect(() => {
     const host = window as Window & { [DESIGN_NOW]?: () => DesignNow | null };
-    const read = () => designNow.current;
+    /* his pages on top of the pages saved now (the Info pages dashboard may have changed them since) */
+    const read = () => {
+      const now = designNow.current;
+      return now?.pages ? { ...now, pages: pagesNow(now.pages) } : now;
+    };
     host[DESIGN_NOW] = read;
     return () => {
       if (host[DESIGN_NOW] === read) delete host[DESIGN_NOW];
@@ -1134,17 +1180,18 @@ export function Designer() {
     }
   };
 
-  /* The pages written into the draft (InfoPages.tsx savePages while the designer is open). The same pages as saved: none
-     of his own any more, so nothing shows as unsaved. */
+  /* The pages written into the draft (InfoPages.tsx savePages while the designer is open). The same pages as they were
+     made from: none of his own any more, so nothing shows as unsaved. */
   pagesWrite.current = (list) =>
     update((d) => {
-      const next = { ...d, pages: list };
-      return JSON.stringify(list) === JSON.stringify(loadSavedPages()) ? withoutPages(next) : next;
+      const next = { ...d, pages: pagesMade(d, list) };
+      const c = changesOf(list);
+      return c.put.length || c.gone.length ? next : withoutPages(next);
     });
   /* Deleting a page (from the page menu or its own panel): the page and every link that leads to it go together, in the
      draft (undo brings both back; the store keeps them until Save) */
   const removePage = (id: number) => {
-    update((d) => ({ ...d, config: dropPageLinks(d.config, id), pages: (d.pages ?? loadSavedPages()).filter((p) => p.id !== id) }));
+    update((d) => ({ ...d, config: dropPageLinks(d.config, id), pages: pagesMade(d, (d.pages ?? loadSavedPages()).filter((p) => p.id !== id)) }));
     if (openedPage === id) setOpenedPage(null);
   };
   /* the words of the links that lead to a page, for the question before it is deleted */
@@ -1342,7 +1389,7 @@ export function Designer() {
     }
     const config = withoutUnboughtLooks(draft.config);
     /* his pages are saved as they are (the store is not open to customers yet, so nobody sees them before it is) */
-    if (draft.pages && !keepPages(draft.pages)) return false;
+    if (draft.pages && !keepPages(pagesNow(draft.pages))) return false;
     const kept = withoutPages(config === draft.config ? draft : { ...draft, config });
     if (!keepWork(kept)) {
       setFlash("full");
@@ -1388,7 +1435,7 @@ export function Designer() {
     }
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
     const kept = withoutPages(templateMode ? draft : { ...draft, config: withoutUnboughtLooks(draft.config) });
-    if (draft.pages && !keepPages(draft.pages)) return false;
+    if (draft.pages && !keepPages(pagesNow(draft.pages))) return false;
     /* the first save of his store: it finishes the setup, and the store stays closed until he opens it (owner, 15 Dec 2026) */
     const firstSave = !templateMode && !storeIsLive();
     /* the starter template's own copy is on the server (sent below); this browser's copy is only a cache, so a full storage doesn't stop it */
