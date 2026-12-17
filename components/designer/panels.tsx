@@ -20,7 +20,7 @@ import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
 import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
-import { isOther } from "../storefront/categories";
+import { designerCategoryName, isOther, menuCategories } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
@@ -4106,7 +4106,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
                   const gone = !(cats ?? []).some((x) => same(x, c));
                   return (
                     <button key={c} type="button" aria-pressed={on} onClick={() => tick(c)} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${on ? "border-ink bg-ink text-onink" : "border-fg/15 hover:bg-soft"} ${gone ? "line-through opacity-70" : ""}`}>
-                      <bdi>{c}</bdi>
+                      <bdi>{designerCategoryName(c, lang)}</bdi>
                     </button>
                   );
                 })}
@@ -4291,7 +4291,8 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { 
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{p.name}</span>
-                        {p.category && <span className="block truncate text-xs text-muted">{p.category}</span>}
+                        {/* a product with no category says so («بلا تصنيف»), never «أخرى» */}
+                        <span className="block truncate text-xs text-muted">{designerCategoryName(p.category, lang)}</span>
                       </span>
                     </label>
                     {order >= 0 && live.length > 1 && (
@@ -4878,7 +4879,8 @@ const megaWords = {
 const newMenuId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; onChange: (menu: NavMenu | undefined) => void }) {
   const w = megaWords[lang];
-  const cats = useStoreCategories(lang);
+  /* the categories the dropdown lists: never the "Other" group, as on the store (menuCategories) */
+  const cats = menuCategories(useStoreCategories(lang));
   const m = link.menu;
   const kids = m?.links ?? [];
   const setKids = (links: NavMenuLink[]) => m && onChange({ ...m, links });
@@ -5015,7 +5017,7 @@ const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang) => {
   const named = (x: { label: { en: string; ar: string } }) => !!x.label[lang]?.trim();
   if ((m.cards ?? []).some((k) => k.image)) return true;
   return m.kind === "categories"
-    ? cats.some((c) => !(m.hide ?? []).some((h) => matchCategory(h, [c])))
+    ? menuCategories(cats).some((c) => !(m.hide ?? []).some((h) => matchCategory(h, [c])))
     : (m.links ?? []).some((x) => named(x) && (x.links?.length ? x.links.some((k) => named(k) && k.link.trim()) : !!x.link.trim()));
 };
 
@@ -6623,7 +6625,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   useEffect(() => setCats(storeCategories(readProducts(true), lang)), [lang]);
   /* what each group would list in the store, with the key the store uses for it */
   const groupRows = (kind: (typeof items)[number]["kind"]): { key: string; title: string; on?: boolean }[] => {
-    if (kind === "categories") return cats.map((c) => ({ key: c, title: c }));
+    if (kind === "categories") return menuCategories(cats).map((c) => ({ key: c, title: c }));
     if (kind === "pages") return storePages.map((p) => ({ key: String(p.id), title: p.title }));
     if (kind === "links") return cfg.nav.links.map((l, i) => ({ key: String(i), title: l[lang]?.trim() || l[lang === "ar" ? "en" : "ar"]?.trim() || `#${i + 1}` }));
     return (cfg.drawer.custom ?? []).map((x) => ({ key: x.id, title: x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim() || "…", on: x.visible }));

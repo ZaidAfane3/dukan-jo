@@ -13,6 +13,15 @@ export const isOther = (c: string) => {
   return !v || v === OTHER_CATEGORY.en.toLowerCase() || v === OTHER_CATEGORY.ar;
 };
 
+/** How the designer names the products with no category (owner, 17 Dec 2026, decision #59): never «أخرى», which reads
+    like a category he made. The store's menus and its side menu leave that group out (menuCategories); its product grid
+    filters still offer it as «أخرى» / "Other". */
+export const NO_CATEGORY: Record<Lang, string> = { en: "No category", ar: "بلا تصنيف" };
+/** A category as the designer names it: the group with no category is «بلا تصنيف» / "No category" */
+export const designerCategoryName = (c: string, lang: Lang) => (isOther(c) ? NO_CATEGORY[lang] : c);
+/** The categories a menu lists (the header's dropdown, the side menu, a link's choices): all but the "Other" group */
+export const menuCategories = (cats: string[]) => cats.filter((c) => !isOther(c));
+
 /** Every category a store product is in (one, or several) */
 export const categoriesOf = (p: { category: string; categories?: string[] }): string[] => (p.categories?.length ? p.categories : [p.category]);
 

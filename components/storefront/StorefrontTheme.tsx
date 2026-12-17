@@ -17,7 +17,7 @@ import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
-import { isOther } from "./categories";
+import { isOther, menuCategories } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
@@ -1287,7 +1287,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     };
     const items: MegaItem[] =
       m.kind === "categories"
-        ? data.categories.filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name]))).map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
+        ? /* never the "Other" group (products with no category: owner, 17 Dec 2026); the grid filters still offer it */
+          menuCategories(data.categories).filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name]))).map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
         : (m.links ?? []).flatMap((x) => {
             /* a heading: the links under it (it shows while one of them does), itself a link when it has one */
             const kids = (x.links ?? []).map(one).filter((k): k is MegaItem => !!k);
@@ -1896,7 +1897,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
               const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
-                  ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
+                  ? menuCategories(data.categories).map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
                   : it.kind === "pages"
                     ? data.links.map((l) => ({ key: l.id, title: l.title, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"

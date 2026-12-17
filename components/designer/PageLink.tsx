@@ -11,6 +11,7 @@ import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink } from "../storefront/categoryLinks";
 import { matchCategory, readProducts, storeCategories } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
+import { designerCategoryName, menuCategories } from "../storefront/categories";
 
 /* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
    A link is stored as plain text: "" (nowhere), the id of a part of the page, "cat:<name>" (a category: storefront/categoryLinks.ts,
@@ -216,8 +217,10 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
         )}
         {((catsOn && cats.length > 0) || catName !== null) && (
           <optgroup label={w.cats}>
-            {(catsOn || catNow ? cats.filter((c) => catsOn || c === catNow) : []).map((c) => (
-              <option key={c} value={categoryLink(c)}>{c}</option>
+            {/* never the "Other" group (products with no category, owner 17 Dec 2026: menus and the footer leave it out),
+                unless the link already leads there: then named as the designer names it («بلا تصنيف») */}
+            {(catsOn || catNow ? cats.filter((c) => (catsOn && menuCategories([c]).length > 0) || c === catNow) : []).map((c) => (
+              <option key={c} value={categoryLink(c)}>{designerCategoryName(c, lang)}</option>
             ))}
             {catGone && <option value="__catgone">{`${catName} (${w.catGone})`}</option>}
           </optgroup>
