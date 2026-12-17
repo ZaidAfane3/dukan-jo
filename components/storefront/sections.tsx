@@ -10,7 +10,7 @@ import type { Lang } from "../content";
 import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, drawnAt, drawnWhere, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { coverUnderHeader, displayFamily, drawnAt, drawnWhere, heroTitleFamily, shopTarget, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -27,7 +27,6 @@ import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
 import { inLang as cityIn, KNOWN_CITIES } from "../safeOrder";
-import { useShownRatings } from "./ratings";
 import { showsRatings } from "./config";
 import { cardSizes, gridSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
@@ -40,7 +39,7 @@ export type Ctx = {
   lang: Lang;
   compact: boolean;
   /* Only what the sections use, so that a change elsewhere (the name, the footer, another section) does not draw every section again */
-  data: Pick<StoreData, "products" | "categories" | "catList" | "color" | "isDemo">;
+  data: Pick<StoreData, "products" | "categories" | "catList" | "color" | "isDemo" | "ratings">;
   config: Pick<StorefrontConfig, "theme" | "texts" | "cards">;
   /* the products part of the page (see shopTarget): where a hero button he never set leads */
   shop?: string;
@@ -3037,8 +3036,9 @@ const exampleReviews: Record<Lang, { name: string; text: string; stars: 1 | 2 | 
 };
 
 function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["settings"]; ctx: Ctx }) {
-  /* his customers' real ratings (the ones they allowed on the store: first name and city only), or the reviews he typed */
-  const ratings = useShownRatings();
+  /* his customers' real ratings (the ones they allowed on the store: first name and city only; the store's data, the same
+     ones its empty check reads: emptyForCustomers), or the reviews he typed */
+  const ratings = ctx.data.ratings ?? [];
   const real = showsRatings(s);
   const items: { name: string; text: string; stars: 1 | 2 | 3 | 4 | 5; city?: string }[] = real
     ? ratings.map((r) => ({ name: r.name, text: r.text, stars: r.stars, city: r.city ? cityIn(r.city, KNOWN_CITIES, ctx.lang) : "" }))
@@ -4200,7 +4200,7 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
 
 /* ---------------- What a part holds ---------------- */
 /* Shared by each part and by emptyForCustomers, so "it shows nothing" is worked out one way only */
-type PartData = Pick<StoreData, "products" | "categories" | "catList" | "isDemo" | "ratings">;
+export type PartData = Pick<StoreData, "products" | "categories" | "catList" | "isDemo" | "ratings">;
 /** Whether a picture tile leads to a category or a product the store no longer has (renamed, deleted or hidden): customers
     don't see such a tile, like the header's links to one */
 function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories" | "catList">): boolean {
@@ -4266,7 +4266,7 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "banners":
       return !(sec.settings.items ?? []).some((b) => bannerShows(b, lang, shop));
     case "reviews":
-      /* real ratings: empty when the store has none to show (his own preview does not know them here: not empty) */
+      /* real ratings: empty when the store has none to show (undefined: his own ones not known yet, not empty) */
       if (showsRatings(sec.settings)) return !data.isDemo && data.ratings !== undefined && data.ratings.length === 0;
       return !data.isDemo && !(sec.settings.items ?? []).some((r) => r.text.trim());
     case "text":
@@ -4299,6 +4299,27 @@ const sectionNames = {
     a page's) both ask this, then the one rule for the link itself (categoryLinks.ts partLinkShows). */
 export function partUnseen(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, shop: string, home: boolean): boolean {
   return drawnWhere(sec, home) === "popup" || emptyForCustomers(sec, data, lang, sells, shop);
+}
+
+/** Where Shop now (a button with no link) leads on the store laid out at this size (`compact`; left out: the designer's
+    panels, a link written into the design, config.ts shopTarget): never a block customers see empty with these products
+    and ratings. The ONE way the store (StorefrontTheme pageShop), its preview in the designer and the designer's panels
+    (HomeShopNow) work it out, from the same data (PartData, ratings included). */
+export function shopAt(cfg: StorefrontConfig, data: PartData, lang: Lang, sells: Sells, compact?: boolean): string {
+  return shopTarget(cfg, compact, (x) => emptyForCustomers(x, data, lang, sells, ""));
+}
+/** Whether customers see a block of the home page as showing nothing in this language on the store laid out at this size
+    (emptyForCustomers with the store's data, ratings included, and the Shop now target of that size, shopAt): the ONE
+    emptiness the store's first block (config.ts firstDrawn) and the designer's checks of it share */
+export function partEmptyAt(cfg: StorefrontConfig, data: PartData, lang: Lang, sells: Sells, compact: boolean): (s: SectionConfig) => boolean {
+  const shop = shopAt(cfg, data, lang, sells, compact);
+  return (s) => emptyForCustomers(s, data, lang, sells, shop);
+}
+/** Whether the store puts the see-through header over its cover (config.ts coverUnderHeader) in any language it shows
+    (`langs`: an Arabic-only store's Arabic, else both) at either screen size, each with its own empty blocks (partEmptyAt):
+    the designer offers the switch then, so a block empty in one language only never hides it while the store uses it */
+export function coverFirstAnywhere(cfg: StorefrontConfig, data: PartData, langs: Lang[], sells: Sells): boolean {
+  return langs.some((l) => [false, true].some((c) => coverUnderHeader(cfg, c, partEmptyAt(cfg, data, l, sells, c))));
 }
 
 /* the label over a block with nothing in it yet, in the designer only (renderSection) */

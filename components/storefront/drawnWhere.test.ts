@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { coverUnderHeader, defaultConfig, drawnAt, drawnWhere, firstDrawn, homeOrder, newNewsletter, type SectionConfig, type StorefrontConfig } from "./config";
-import { partUnseen } from "./sections";
+import { coverUnderHeader, defaultConfig, drawnAt, drawnWhere, firstDrawn, homeOrder, newBanners, newNewsletter, newTextSection, type SectionConfig, type StorefrontConfig } from "./config";
+import { coverFirstAnywhere, partEmptyAt, partUnseen, shopAt } from "./sections";
 
 /* where a block is drawn (in its place, inside the footer, or only as the welcome pop-up): the one answer the store's
    drawing, its "first block", its empty-block measuring, every link to a block (header, side menu, footer, bar,
@@ -88,5 +88,46 @@ describe("homeOrder (the designer's preview starts with the store's first block)
     const none = [signup({ welcome: true }, "w1"), { ...cover(), visible: false } as SectionConfig];
     expect(firstDrawn(none, false)).toBeUndefined();
     expect(homeOrder(none, firstDrawn(none, false)?.id)).toBe(none);
+  });
+});
+
+describe("one emptiness for the store and the designer (partEmptyAt, shopAt, coverFirstAnywhere)", () => {
+  const reviews = (id = "r1"): SectionConfig => ({ id, type: "reviews", visible: true, settings: { title: { en: "Reviews", ar: "آراء" }, items: [], source: "ratings" } }) as SectionConfig;
+  const grid = (id = "g1", extra: Partial<SectionConfig> = {}): SectionConfig =>
+    ({ id, type: "products", visible: true, settings: { title: { en: "All", ar: "الكل" }, columns: 4, showFilters: true }, ...extra }) as SectionConfig;
+  it("a reviews block of real ratings is empty once the store is known to have none, so the cover after it is first", () => {
+    const cfg = withBlocks([reviews(), cover()]);
+    const none = { ...data, ratings: [] };
+    expect(partEmptyAt(cfg, none, "en", sells, false)(cfg.sections[0])).toBe(true);
+    expect(coverUnderHeader(cfg, false, partEmptyAt(cfg, none, "en", sells, false))).toBe(true);
+    expect(coverFirstAnywhere(cfg, none, ["ar", "en"], sells)).toBe(true);
+    /* not known yet (his own ratings still being asked): not empty */
+    expect(partEmptyAt(cfg, data, "en", sells, false)(cfg.sections[0])).toBe(false);
+    expect(coverFirstAnywhere(cfg, data, ["ar", "en"], sells)).toBe(false);
+    const one = { ...data, ratings: [{ name: "Sara", text: "Great", stars: 5 as const, city: "" }] };
+    expect(coverFirstAnywhere(cfg, one, ["ar", "en"], sells)).toBe(false);
+  });
+  it("Shop now counts only the blocks drawn at that size, as the store does (the designer's preview too)", () => {
+    const cfg = withBlocks([grid("g1", { showOn: "phone" } as Partial<SectionConfig>), cover()]);
+    expect(shopAt(cfg, data, "en", sells, false)).toBe("");
+    expect(shopAt(cfg, data, "en", sells, true)).toBe("g1");
+    /* the designer's panels (no size): a block drawn at either size */
+    expect(shopAt(cfg, data, "en", sells)).toBe("g1");
+  });
+  it("a banner whose only words are a button with no link is empty at the size with no products to lead to", () => {
+    const b = newBanners("b1");
+    const banner = { ...b, settings: { ...b.settings, items: [{ image: "", title: { en: "", ar: "" }, text: { en: "", ar: "" }, button: { en: "Shop", ar: "تسوق" }, link: "" }] } } as SectionConfig;
+    const cfg = withBlocks([banner, cover(), grid("g1", { showOn: "phone" } as Partial<SectionConfig>)]);
+    expect(coverUnderHeader(cfg, false, partEmptyAt(cfg, data, "en", sells, false))).toBe(true);
+    expect(coverUnderHeader(cfg, true, partEmptyAt(cfg, data, "en", sells, true))).toBe(false);
+    expect(coverFirstAnywhere(cfg, data, ["ar", "en"], sells)).toBe(true);
+  });
+  it("the see-through header switch is offered when the cover is first in ANY language the store shows", () => {
+    const t = newTextSection("t1");
+    const englishOnly = { ...t, settings: { ...t.settings, title: { en: "Hello", ar: "" }, body: { en: "", ar: "" }, image: "" } } as SectionConfig;
+    const cfg = withBlocks([englishOnly, cover()]);
+    expect(coverFirstAnywhere(cfg, data, ["en"], sells)).toBe(false);
+    expect(coverFirstAnywhere(cfg, data, ["ar"], sells)).toBe(true);
+    expect(coverFirstAnywhere(cfg, data, ["ar", "en"], sells)).toBe(true);
   });
 });

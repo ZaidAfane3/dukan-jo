@@ -1064,10 +1064,11 @@ export function matchPage(words: string[], live: PageRef[]): { page: PageRef; ne
     now (only a block drawn at this size, drawnAt). None given (the designer's panels, a link written into the design): a
     block drawn at both sizes first, else one drawn at either. `empty`: whether customers see a block as empty with the
     store's products (sections.tsx emptyForCustomers: Featured with nothing picked, Deals with no sale, Tiles with every
-    target gone), which the store does not draw: never it, so Shop now never leads to nothing. */
-export function shopTarget(cfg: StorefrontConfig, compact?: boolean, design = false, empty?: (s: SectionConfig) => boolean): string {
+    target gone), which the store does not draw: never it, so Shop now never leads to nothing. The designer's preview asks
+    with its previewed size like the store (never "every block that is on"), so its Shop now leads where the store's does. */
+export function shopTarget(cfg: StorefrontConfig, compact?: boolean, empty?: (s: SectionConfig) => boolean): string {
   const pick = (s: SectionConfig[]) => (s.find((x) => x.type === "products") ?? s.find((x) => x.type === "featured" || x.type === "collection" || x.type === "discounts" || x.type === "tiles"))?.id;
-  const shown = cfg.sections.filter((x) => drawnAt(x, compact, design) && !empty?.(x));
+  const shown = cfg.sections.filter((x) => drawnAt(x, compact) && !empty?.(x));
   return (compact === undefined ? pick(shown.filter((x) => !x.showOn)) ?? pick(shown) : pick(shown)) ?? "";
 }
 
