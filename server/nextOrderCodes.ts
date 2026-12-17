@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
-import { discountAllowed } from "@/components/discounts";
-import { cleanCoupon, couponDates, parseList, storeToday, type Coupon } from "@/components/records";
+import { nextCouponOn } from "@/components/discounts";
+import { cleanCoupon, parseList, storeToday, type Coupon } from "@/components/records";
 import type { DiscountFeatures } from "@/components/diwan/platformSettings";
 import { readSettings } from "./settings";
 
@@ -9,7 +9,7 @@ import { readSettings } from "./settings";
    never a code anyone can type (components/discounts.ts and records.ts checkCoupon skip it).
 
    An order placed on the store's page while one runs (switched on, inside its dates, not used up, allowed by Bastah:
-   runningNextCoupon) keeps that coupon's id (store_orders.next_coupon); the thank-you page and the «وصلنا طلبك» email
+   components/discounts.ts runningNextCoupon) keeps that coupon's id (store_orders.next_coupon); the thank-you page and the «وصلنا طلبك» email
    only say a code comes once the order is delivered. When the order becomes delivered (the merchant's Orders page:
    server/storeOrders.ts setStoreOrderStatus; Bastah Ship's mark: server/shipOrders.ts markShipOrder), giveNextCode makes
    its one unique code (PREFIX + 6 letters/digits), kept in store_next_codes for that customer only (his mobile or email
@@ -21,15 +21,18 @@ import { readSettings } from "./settings";
    marked delivered while still unpaid, it gets its code when the merchant confirms the payment (server/storeOrders.ts
    confirmStoreOrderPayment, which emails it: server/orderNotices.ts nextCodeSoon). Cash is paid at delivery.
 
-   A code works only while the order it came with is live (liveOrderSql, read from the order each time the code is
-   typed, and for the code shown in his account and in the "delivered" email): an order moved away from delivered
-   (cancelled, refunded, or back to out for delivery) stops its unused code, and it works again if the order is delivered
-   again. It works once; an order that used it and is then cancelled or
-   refunded gives it back (nextCodesFollowOrder).
+   Whether a code can be used now has ONE answer, usableNextCode, asked everywhere a code is taken or shown: checkout
+   (server/storeOrders.ts placeStoreOrder and the cart's coupon box, checkStoreCoupon), his account (server/shoppers.ts)
+   and every email that carries it (nextCodeOfOrder, server/orderNotices.ts). It can when it is not used, not past its
+   last day, its coupon is still on (kept, switched on, allowed by Bastah: components/discounts.ts nextCouponOn) and not
+   used up, and the order it came with is live (liveOrderSql, read from the order each time): an order moved away from
+   delivered (cancelled, refunded, or back to out for delivery) stops its unused code, and it works again if the order is
+   delivered again. It works once; an order that used it and is then cancelled or refunded gives it back
+   (nextCodesFollowOrder). A code whose offer ended (its days, or the merchant's coupon) is refused as "offerEnded"
+   (this offer has ended), never as an unknown code, so it never counts as a wrong guess.
 
-   A code typed at checkout that is not one of the store's own is looked up here (issuedCoupon): it reads as an ordinary
-   code (type 0) with the next-order coupon's terms and id (so its uses count on that coupon and its limit applies), its
-   dates being its own days. */
+   At checkout a code that works reads as an ordinary code (type 0) with the next-order coupon's terms and id (so its
+   uses count on that coupon and its limit applies), its dates being its own days. */
 
 type Q = { query: (sql: string, values: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
@@ -38,7 +41,7 @@ export type NextCode = { code: string; couponId: string; orderNumber: number; ph
 
 /** Whether the order a code came with (`o`, a store_orders row in the query) is live: delivered, and paid when it is paid
     by card or CliQ (cash is paid at delivery). The one rule for making a code (giveNextCode), taking one at checkout
-    (findNextCode), the "delivered" email (nextCodeOfOrder) and his account (server/shoppers.ts): an unpaid order never
+    (findNextCode), every email carrying it (nextCodeOfOrder) and his account (server/shoppers.ts), all through usableNextCode: an unpaid order never
     hands out a working discount. The code stops while the order is anything else. */
 export const liveOrderSql = (o: string) => `(${o}.status = 'delivered' AND (${o}.payment_method = 'cash' OR ${o}.payment_status = 'paid'))`;
 
@@ -46,7 +49,8 @@ export const liveOrderSql = (o: string) => `(${o}.status = 'delivered' AND (${o}
 const CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const SUFFIX = 6;
 
-const rowOf = (r: Record<string, unknown>): NextCode => ({
+/** A store_next_codes row as read with nextCodeCols (and `live`) */
+export const nextCodeRow = (r: Record<string, unknown>): NextCode => ({
   code: String(r.code),
   couponId: String(r.coupon_id),
   orderNumber: Number(r.order_number),
@@ -58,7 +62,7 @@ const rowOf = (r: Record<string, unknown>): NextCode => ({
   live: r.live === true,
 });
 /* (`t`: the table's name in the query, so a join can't make a column ambiguous) */
-const cols = (t = "store_next_codes") =>
+export const nextCodeCols = (t = "store_next_codes") =>
   `${t}.code, ${t}.coupon_id, ${t}.order_number, ${t}.phone_hash, ${t}.email_hash, to_char(${t}.starts, 'YYYY-MM-DD') AS starts, to_char(${t}.ends, 'YYYY-MM-DD') AS ends, ${t}.used_order`;
 
 /** The next-order code typed (any case, spaces left out) at this store, or null. `lock`: inside the order's transaction,
@@ -67,37 +71,56 @@ export async function findNextCode(q: Q, accountId: string, typed: string, lock 
   const code = typed.replace(/\s+/g, "").toUpperCase();
   if (!/^[A-Z0-9]{7,20}$/.test(code)) return null;
   const { rows } = await q.query(
-    `SELECT ${cols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
+    `SELECT ${nextCodeCols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
        FROM store_next_codes n LEFT JOIN store_orders o ON o.account_id = n.account_id AND o.number = n.order_number
       WHERE n.account_id = $1 AND n.code = $2${lock ? " FOR UPDATE OF n" : ""}`,
     [accountId, code],
   );
-  return rows[0] ? rowOf(rows[0]) : null;
+  return rows[0] ? nextCodeRow(rows[0]) : null;
 }
 
-/** The code as the checkout takes it: an ordinary code with its next-order coupon's terms, working on its own days. null
-    when it can't be used at all (used, or its coupon deleted), which reads as a code that doesn't exist; "origin" while
-    the order it came with is not live (no longer delivered, or its card/CliQ payment not confirmed): the cart says so
-    (CouponRefusal "origin"). Its coupon switched off, used up or not allowed by Bastah is refused by the checkout's own
-    rules. Who the coupon is for (new or returning customers) is left out: the code is made for one customer with an order
-    he already received, so "new customers only" could never let him use it (the Discounts page doesn't ask it). */
-export function issuedCoupon(row: NextCode, list: Coupon[]): Coupon | "origin" | null {
-  if (row.usedOrder !== null) return null;
-  const parent = list.find((c) => c.id === row.couponId && c.type === 3 && c.method !== "auto");
-  if (!parent) return null;
-  if (!row.live) return "origin";
+/** Whether a next-order code can be used now: THE one rule (see the top of this file), from its row, the store's coupons
+    as saved and Bastah's discount switches. ok: the code as the checkout takes it, an ordinary code with its coupon's
+    terms working on its own days. Else why not: "used" (by an order: said like a code that doesn't exist, as before),
+    "offerEnded" (past its last day, or its coupon deleted, switched off, used up or not allowed by Bastah), "origin" (the
+    order it came with is not live: no longer delivered, or its card/CliQ payment not confirmed). Who the coupon is for
+    (new or returning customers) is left out: the code is made for one customer with an order he already received, so
+    "new customers only" could never let him use it (the Discounts page doesn't ask it). */
+export type NextCodeUse = { ok: true; coupon: Coupon } | { ok: false; why: "used" | "offerEnded" | "origin" };
+export function usableNextCode(row: NextCode, list: Coupon[], features: DiscountFeatures, today = storeToday()): NextCodeUse {
+  if (row.usedOrder !== null) return { ok: false, why: "used" };
+  const parent = list.find((c) => c.id === row.couponId);
+  if (!nextCouponOn(parent, features) || (parent.limit > 0 && parent.used >= parent.limit) || row.ends < today) return { ok: false, why: "offerEnded" };
+  if (!row.live) return { ok: false, why: "origin" };
   const { startT: _s, endT: _e, from: _f, who: _w, ...terms } = parent;
-  return { ...terms, type: 0, code: row.code, start: row.starts, end: row.ends, validDays: 0 };
+  return { ok: true, coupon: { ...terms, type: 0, code: row.code, start: row.starts, end: row.ends, validDays: 0 } };
+}
+
+/** What usableNextCode needs besides the code: each store's coupons as saved (`accountIds`: the stores asked about) and
+    Bastah's discount switches */
+export async function nextCodeRules(q: Q, accountIds: string[]): Promise<{ lists: Map<string, Coupon[]>; features: DiscountFeatures }> {
+  const ids = [...new Set(accountIds)];
+  const lists = new Map<string, Coupon[]>(ids.map((id) => [id, []]));
+  if (ids.length) {
+    const { rows } = await q.query(`SELECT account_id, value FROM store_data WHERE account_id = ANY($1::bigint[]) AND key = 'seen-coupons'`, [ids]);
+    for (const r of rows) lists.set(String(r.account_id), parseList((r.value as string | undefined) ?? null, cleanCoupon));
+  }
+  const { discount_features } = await readSettings(["discount_features"] as const);
+  return { lists, features: discount_features };
+}
+
+/** Whether an order placed while a next-order coupon ran (its `couponId`, store_orders.next_coupon) still gets its code
+    once delivered: that coupon still on (components/discounts.ts nextCouponOn, the rule giveNextCode makes codes by).
+    The thank-you shown again and the «وصلنا طلبك» email say a code comes only while this is true. */
+export async function nextCodeComes(q: Q, accountId: string, couponId: string | null): Promise<boolean> {
+  if (!couponId) return false;
+  const { lists, features } = await nextCodeRules(q, [accountId]);
+  return nextCouponOn(lists.get(accountId)?.find((c) => c.id === couponId), features);
 }
 
 /** Whether the customer placing the order is the one the code was made for (his mobile or email at the store) */
 export const nextCodeFor = (row: NextCode, phoneHash: string | null, emailHash: string | null) =>
   (!!row.phoneHash && row.phoneHash === phoneHash) || (!!row.emailHash && row.emailHash === emailHash);
-
-/** The next-order coupon an order placed now will get a code from once it is delivered: the first one running, or none */
-export function runningNextCoupon(list: Coupon[], features: DiscountFeatures): Coupon | null {
-  return list.find((c) => c.type === 3 && c.method !== "auto" && c.active && !!c.code && couponDates(c) === "now" && !(c.limit > 0 && c.used >= c.limit) && discountAllowed(c, features)) ?? null;
-}
 
 /* Makes a unique code (inside the delivery's transaction): the coupon's prefix and 6 random letters/digits, never one of
    the store's own codes or another code made before, working from today (the delivery day) for the coupon's days */
@@ -124,8 +147,8 @@ async function makeNextCode(q: Q, accountId: string, coupon: Coupon, o: { number
 /** An order just became live (`orderId`, inside the transaction that marked it delivered or its payment confirmed, with
     its row locked): it gets its next-order code, once, and true when it was made now. Nothing when it is not live
     (liveOrderSql: a card or CliQ order delivered before its payment is confirmed waits for that), was placed while no
-    next-order coupon ran, already has its code (delivered before: the same code works again), or its coupon was
-    deleted, switched off or not allowed by Bastah since (the merchant stopped it: no new codes). The coupon's own dates
+    next-order coupon ran, already has its code (delivered before: the same code works again), or its coupon is no
+    longer on (components/discounts.ts nextCouponOn: deleted, switched off or not allowed by Bastah since). The coupon's own dates
     and limit are not asked again: the customer was told at his order that a code comes on delivery, and a used-up
     coupon's code is refused when it is typed, as before. */
 export async function giveNextCode(q: Q, accountId: string, orderId: string): Promise<boolean> {
@@ -137,25 +160,26 @@ export async function giveNextCode(q: Q, accountId: string, orderId: string): Pr
   );
   const o = rows[0];
   if (!o) return false;
-  const saved = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [accountId]);
-  const list = parseList((saved.rows[0]?.value as string | undefined) ?? null, cleanCoupon);
-  const coupon = list.find((c) => c.id === o.next_coupon && c.type === 3 && c.method !== "auto" && !!c.code);
-  if (!coupon || !coupon.active) return false;
-  const { discount_features } = await readSettings(["discount_features"] as const);
-  if (!discountAllowed(coupon, discount_features)) return false;
+  const { lists, features } = await nextCodeRules(q, [accountId]);
+  const list = lists.get(accountId) ?? [];
+  const coupon = list.find((c) => c.id === o.next_coupon);
+  if (!nextCouponOn(coupon, features)) return false;
   const hash = (v: unknown) => (typeof v === "string" && v ? v : null);
   return makeNextCode(q, accountId, coupon, { number: Number(o.number), phoneHash: hash(o.customer_phone_hash), emailHash: hash(o.customer_email_hash) }, list.map((d) => d.code));
 }
 
-/** The code an order came with while it can be used (the order live, the code not used): its "delivered" email, or
-    null */
+/** The code an order came with while it can be used (usableNextCode): what every email carrying it gives, or null */
 export async function nextCodeOfOrder(q: Q, accountId: string, number: number): Promise<{ code: string; ends: string } | null> {
   const { rows } = await q.query(
-    `SELECT ${cols("n")} FROM store_next_codes n JOIN store_orders o ON o.account_id = n.account_id AND o.number = n.order_number
-      WHERE n.account_id = $1 AND n.order_number = $2 AND n.used_order IS NULL AND ${liveOrderSql("o")} LIMIT 1`,
+    `SELECT ${nextCodeCols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
+       FROM store_next_codes n LEFT JOIN store_orders o ON o.account_id = n.account_id AND o.number = n.order_number
+      WHERE n.account_id = $1 AND n.order_number = $2 LIMIT 1`,
     [accountId, number],
   );
-  return rows[0] ? { code: String(rows[0].code), ends: rowOf(rows[0]).ends } : null;
+  if (!rows[0]) return null;
+  const row = nextCodeRow(rows[0]);
+  const { lists, features } = await nextCodeRules(q, [accountId]);
+  return usableNextCode(row, lists.get(accountId) ?? [], features).ok ? { code: row.code, ends: row.ends } : null;
 }
 
 /** The code was used by an order (`by` its number) */

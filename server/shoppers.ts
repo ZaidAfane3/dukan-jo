@@ -10,7 +10,7 @@ import { visitorEmail } from "@/components/safeOrder";
 import { secureCookies } from "./auth";
 import { blind, seal } from "./crypto";
 import { db } from "./db";
-import { liveOrderSql } from "./nextOrderCodes";
+import { liveOrderSql, nextCodeCols, nextCodeRow, nextCodeRules, usableNextCode } from "./nextOrderCodes";
 import { SHOPPER_SCHEMA } from "./shopperSchema";
 
 /* Shoppers' accounts on Bastah stores (owner, 16 Dec 2026). The tables: server/shopperSchema.ts. The pages: the store's
@@ -441,8 +441,9 @@ export type ShopperOrder = {
   /** his rating of it (a delivered order: server/storeRatings.ts), when he gave one */
   rating?: { stars: number; text: string; show: boolean };
   /** the code for his next order at this store that this order gave him once it was delivered (server/nextOrderCodes.ts),
-      and its last day (YYYY-MM-DD): only while it can be used (the order delivered and, by card or CliQ, paid: nextOrderCodes.ts liveOrderSql; the code
-      not used, not past its day) */
+      and its last day (YYYY-MM-DD): only while it can be used (nextOrderCodes.ts usableNextCode, the one rule checkout
+      and the emails ask too: the order delivered and, by card or CliQ, paid; the code not used, not past its day; its
+      coupon still on and not used up) */
   nextCode?: { code: string; ends: string };
 };
 
@@ -471,21 +472,26 @@ function lineOf(x: unknown): ShopperOrderLine[] {
 /** Every order of his, in every Bastah store, newest first (the last ORDERS_MAX): only what he needs to see of each */
 export const ORDERS_MAX = 200;
 export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[]> {
-  const { rows } = await (await db()).query(
-    `SELECT o.number, o.created_at, o.status, o.items, o.subtotal, o.discount, o.delivery_fee, o.total, o.fulfil, o.city,
+  const pool = await db();
+  const { rows } = await pool.query(
+    `SELECT o.account_id, o.number, o.created_at, o.status, o.items, o.subtotal, o.discount, o.delivery_fee, o.total, o.fulfil, o.city,
             o.payment_method, o.payment_status, s.slug, s.name AS shop_name, d.value AS setup,
             r.stars AS rating_stars, r.text AS rating_text, r.show_on_store AS rating_show,
-            n.code AS next_code, to_char(n.ends, 'YYYY-MM-DD') AS next_ends
+            ${nextCodeCols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
        FROM store_orders o
        JOIN shops s ON s.account_id = o.account_id
        LEFT JOIN store_data d ON d.account_id = o.account_id AND d.key = 'seen-setup'
        LEFT JOIN store_ratings r ON r.order_id = o.id
-       LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number AND ${liveOrderSql("o")} AND n.used_order IS NULL AND n.ends >= $2::date
+       LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number
       WHERE o.shopper_hash = $1
       ORDER BY o.created_at DESC
       LIMIT ${ORDERS_MAX}`,
-    [me.hash, storeToday()],
+    [me.hash],
   );
+  /* each code shown only while it can be used: the one rule (nextOrderCodes.ts usableNextCode), with its store's coupons */
+  const rules = await nextCodeRules(pool, rows.flatMap((r: Record<string, unknown>) => (typeof r.code === "string" ? [String(r.account_id)] : [])));
+  const today = storeToday();
+  const usable = (r: Record<string, unknown>) => typeof r.code === "string" && usableNextCode(nextCodeRow(r), rules.lists.get(String(r.account_id)) ?? [], rules.features, today).ok;
   return rows.map((r: Record<string, unknown>): ShopperOrder => {
     let setupName = "";
     try {
@@ -513,7 +519,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
       pay,
       paid,
       awaitingPayment: pay !== "cash" && !paid && status !== "cancelled" && status !== "refunded",
-      ...(typeof r.next_code === "string" && typeof r.next_ends === "string" ? { nextCode: { code: r.next_code, ends: r.next_ends } } : {}),
+      ...(usable(r) ? { nextCode: { code: String(r.code), ends: String(r.ends) } } : {}),
       ...(r.rating_stars != null ? { rating: { stars: num(r.rating_stars), text: cleanLines(r.rating_text ?? "", RATING_TEXT_MAX), show: r.rating_show === true } } : {}),
     };
   });
