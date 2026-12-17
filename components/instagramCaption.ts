@@ -18,8 +18,9 @@ const EMOJI = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator
 
 /* space within a line only: a price never runs across a line break («20 دينار\n0791234567» is one price, not two) */
 const H = String.raw`[^\S\r\n]*`;
-/* an amount as written: digits, then a decimal part ("15.5", "15,500") */
-const AMOUNT = String.raw`(\d{1,7}(?:[.,]\d{1,3})?)`;
+/* an amount as written: digits, then a decimal part ("15.5", "15,500"); never a piece of a run of numbers ("15,20,25",
+   «١٥،٢٠،٢٥»: a list, not a price, so no price is guessed from it) */
+const AMOUNT = String.raw`(?<!\d[.,،]?)(\d{1,7}(?:[.,]\d{1,3})?)(?![.,،]?\d)`;
 /* Jordan's dinar as people write it: JD, JOD, J.D, دينار (أردني), دنانير, د.أ */
 const CURRENCY = String.raw`(?:(?<![A-Za-z])(?:JOD|JD|J\.D\.?)(?![A-Za-z])|دنانير|دينار(?:${H}أردني)?|د\.?[^\S\r\n]?أ(?![\p{L}]))`;
 const PRICE_WORD = String.raw`(?:(?<![A-Za-z])price(?![A-Za-z])|السعر|سعره|سعرها|بسعر)`;
@@ -61,9 +62,16 @@ export function unsurePrice(caption: string): string | null {
 }
 
 /* the caption with Arabic digits made Latin, so the patterns read «١٥» as 15; an Arabic comma «،» or thousands mark «٬»
-   between two digits is a "," first («٢،٥٠٠» / «٢٬٥٠٠» are "2,500", which may be dinars or fils: UNSURE), not cut out
-   or read as the end of the amount */
-const plain = (s: string) => latin(s.replace(/(?<=[\d٠-٩۰-۹])[،٬](?=[\d٠-٩۰-۹])/g, ","));
+   between two digits with exactly three digits after it is a "," first («٢،٥٠٠» / «٢٬٥٠٠» are "2,500", which may be
+   dinars or fils: UNSURE), not cut out or read as the end of the amount. Any other one between digits separates a list
+   («١٥،٢٠،٢٥», «١٠،١٥»): it stays a «،», and AMOUNT reads no price out of such a run */
+const DIGIT = "[\\d٠-٩۰-۹]";
+const plain = (s: string) =>
+  latin(
+    s.replace(new RegExp(`(?<=${DIGIT})[،٬](?=${DIGIT})`, "g"), (_, at: number, all: string) =>
+      new RegExp(`^${DIGIT}{3}(?!${DIGIT})`).test(all.slice(at + 1)) ? "," : "،",
+    ),
+  );
 
 /** The price the caption gives, when it gives one clearly: every amount written as a price is the same one. Two
     different ones ("was 20 JD, now 15 JD"), none, one Bastah does not accept, or one that may be dinars or fils ("2,500
