@@ -19,7 +19,7 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { categoriesOf, countDiscounted, matchCategory, readCategoryList, readProducts, storeCategories, storeCategoriesNow, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { designerCategoryName, isOther, menuCategories } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
@@ -4076,7 +4076,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const idsKey = ids.join(",");
   useEffect(() => {
     const products = readProducts(true);
-    setCats(storeCategories(products, lang));
+    setCats(storeCategories(products, lang, readCategoryList()));
     setLive(ids.filter((id) => products.some((p) => p.id === id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang, idsKey]);
@@ -6622,7 +6622,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   const names = { categories: pp.dCategories, pages: pp.dPages, links: pp.dLinks, custom: pp.dCustom };
   const storePages = useStorePages(lang);
   const [cats, setCats] = useState<string[]>([]);
-  useEffect(() => setCats(storeCategories(readProducts(true), lang)), [lang]);
+  useEffect(() => setCats(storeCategoriesNow(lang)), [lang]);
   /* what each group would list in the store, with the key the store uses for it */
   const groupRows = (kind: (typeof items)[number]["kind"]): { key: string; title: string; on?: boolean }[] => {
     if (kind === "categories") return menuCategories(cats).map((c) => ({ key: c, title: c }));

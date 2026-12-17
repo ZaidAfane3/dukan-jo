@@ -1,4 +1,6 @@
 import type { Lang } from "../content";
+import { cleanCategory } from "../records";
+import { cleanLine } from "../safe";
 
 /* A store's categories as its visitors see them: the names, the "Other" group and how an address or a link names one.
    No React and no browser APIs here, so the store's page on the server (app/[slug]/page.tsx: its first drawing, title
@@ -44,9 +46,75 @@ export function withOtherCategory<T extends { category: string }>(products: T[],
   return products.map((p) => (isOther(p.category) ? { ...p, category: OTHER_CATEGORY[lang] } : p));
 }
 
-/** The categories the store shows, in the order the products have them, with "Other" always last and only when a
-    product is in it. Used by every theme (filters, the menu, the footer column). */
-export function storeCategories(products: { category: string; categories?: string[] }[], lang: Lang): string[] {
-  const named = Array.from(new Set(products.flatMap(categoriesOf).filter((c) => !isOther(c))));
+/** The categories the store shows: his list's first (the Products page's categories list, in its order, also the ones
+    no product is in yet, so a menu can link to them: owner, 17 Dec 2026), then any other a product is in, in the order
+    the products have them, with "Other" always last and only when a product is in it. Used by every theme (filters,
+    the menu, the footer column). */
+export function storeCategories(products: { category: string; categories?: string[] }[], lang: Lang, list: CategoryItem[] = []): string[] {
+  const named: string[] = [];
+  const seen = new Set<string>();
+  for (const c of [...list.map((x) => categoryLabel(x, lang)), ...products.flatMap(categoriesOf)]) {
+    const k = c.trim().toLowerCase();
+    if (isOther(c) || seen.has(k)) continue;
+    seen.add(k);
+    named.push(c);
+  }
   return [...named, ...(products.some((p) => isOther(p.category)) ? [OTHER_CATEGORY[lang]] : [])];
 }
+
+/* ---------------- his categories list (the Products page) ----------------
+   Kept in his saved data as "seen-categories" (a list merged item by item: listMerge.ts), read by the public store too
+   (server/publicStore.ts). A product still names its categories by their words (records.ts productCategories), so
+   products saved before the list, an Instagram import and an older page all keep working: a name of the list is that
+   category, a name not in it is a category of its own, as before. An older list was only names: each becomes a
+   category of the list with that one name. */
+
+/** One category of his list: its name in Arabic and in English (one of them may be empty, never both) */
+export type CategoryItem = { id: string; ar: string; en: string };
+/** The most categories his list keeps */
+export const CATEGORY_LIST_MAX = 100;
+const ARABIC = /[\u0600-\u06FF]/;
+const fold = (s: string) => s.trim().toLowerCase();
+
+/** A category of one name, put in the language its letters are in (Arabic letters: the Arabic name) */
+export const categoryOfName = (name: string, id: string): CategoryItem => (ARABIC.test(name) ? { id, ar: name, en: "" } : { id, ar: "", en: name });
+
+/** His saved list, checked: each category with an id and at least one name, a name used once in the whole list, at most
+    CATEGORY_LIST_MAX. A name alone (an older list) becomes a category with that name. Anything else is dropped. */
+export function cleanCategoryList(v: unknown): CategoryItem[] {
+  if (!Array.isArray(v)) return [];
+  const out: CategoryItem[] = [];
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  for (const x of v) {
+    if (out.length >= CATEGORY_LIST_MAX) break;
+    let item: CategoryItem | null = null;
+    if (typeof x === "string") {
+      const n = cleanCategory(x);
+      if (n) item = categoryOfName(n, `n:${fold(n)}`.slice(0, 60));
+    } else if (x && typeof x === "object" && !Array.isArray(x)) {
+      const o = x as Record<string, unknown>;
+      const id = cleanLine(o.id, 60);
+      if (id) item = { id, ar: cleanCategory(o.ar), en: cleanCategory(o.en) };
+    }
+    if (!item || ids.has(item.id)) continue;
+    /* a name another category of the list already has is not kept on this one */
+    if (item.ar && names.has(fold(item.ar))) item.ar = "";
+    if (item.en && names.has(fold(item.en))) item.en = "";
+    if (!item.ar && !item.en) continue;
+    ids.add(item.id);
+    [item.ar, item.en].filter(Boolean).forEach((n) => names.add(fold(n)));
+    out.push(item);
+  }
+  return out;
+}
+
+/** The category of his list a name belongs to (either of its names, any case), or null */
+export function categoryItemOf(name: string, list: CategoryItem[]): CategoryItem | null {
+  const k = fold(name);
+  if (!k) return null;
+  return list.find((c) => fold(c.ar) === k || fold(c.en) === k) ?? null;
+}
+
+/** A category's name in a language: its own name there, else the one name he wrote */
+export const categoryLabel = (c: CategoryItem, lang: Lang) => c[lang] || c[lang === "ar" ? "en" : "ar"];

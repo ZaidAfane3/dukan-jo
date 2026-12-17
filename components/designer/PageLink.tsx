@@ -9,7 +9,7 @@ import { input } from "./controls";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink } from "../storefront/categoryLinks";
-import { matchCategory, readProducts, storeCategories } from "../storefront/useStoreData";
+import { matchCategory, readProducts, storeCategoriesNow } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
 import { designerCategoryName, menuCategories } from "../storefront/categories";
 
@@ -111,7 +111,7 @@ export function useStoreCategories(lang: Lang) {
   const [list, setList] = useState<string[]>([]);
   useEffect(() => {
     /* the categories the store shows: a category whose products are all hidden isn't one (publicStore lists shown ones) */
-    const read = () => setList(storeCategories(readProducts(true), lang));
+    const read = () => setList(storeCategoriesNow(lang));
     read();
     window.addEventListener("storage", read);
     return () => window.removeEventListener("storage", read);

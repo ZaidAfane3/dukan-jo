@@ -16,7 +16,7 @@ import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue, WARM_HUE } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
-import { storeCategories, withOtherCategory } from "./categories";
+import { cleanCategoryList, storeCategories, withOtherCategory } from "./categories";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -233,6 +233,8 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   const isDemo = sample;
   /* a product with no category shows under "Other", in every theme */
   const products: StoreProduct[] = isDemo ? sampleProducts(lang) : withOtherCategory(saved, lang);
+  /* his categories list (the Products page): its categories show even before a product is in them (none with samples) */
+  const catList = isDemo ? [] : readCategoryList(visitor);
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
@@ -273,7 +275,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     /* read straight from storage: only picture data or the site's own files, never a link to another site */
     logo: safeStoredImage(setup?.logo),
     products,
-    categories: storeCategories(products, lang),
+    categories: storeCategories(products, lang, catList),
     links: pages,
     pages: shownPages,
     /* the merchant's own pages he turned off, or with nothing in this language (never a visitor's): the designer still
@@ -340,6 +342,15 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const courierWaits = !visitor && proofs.read && proofs.state !== "approved";
   return useMemo(() => (courierWaits && data.shipMode === "own" ? { ...data, shipMode: null } : data), [data, courierWaits]);
 }
+
+/** His categories list (the Products page's, "seen-categories"), checked: the public store's as the server sent it, else
+    this browser's own */
+export function readCategoryList(visitor: PublicStoreOpen | null = null) {
+  return cleanCategoryList(visitor ? visitor.categories : read<unknown>("seen-categories"));
+}
+
+/** The categories the store shows, for the designer's pickers: his list's and his products' (as the store lists them) */
+export const storeCategoriesNow = (lang: Lang) => storeCategories(readProducts(true), lang, readCategoryList());
 
 /** The merchant's real products (not deleted), for pickers in the designer. */
 /** `onStore`: only the ones on show (not hidden), as the store lists them: for its categories */

@@ -10,7 +10,7 @@ import { StoreBootScript } from "./StoreBootScript";
 import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
 import { productCategories } from "@/components/records";
 import { productId } from "@/components/safeOrder";
-import { matchCategory, storeCategories, withOtherCategory } from "@/components/storefront/categories";
+import { cleanCategoryList, matchCategory, storeCategories, withOtherCategory } from "@/components/storefront/categories";
 import { LANG_COOKIE } from "@/server/lang";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
@@ -40,7 +40,7 @@ const moved = cache((slug: string) => movedStore(slug).catch(() => null));
    builds them (useStoreData: each id once, its first category the label), so both agree: any case, and "Other"/"أخرى"
    in either language is the group of products with none or with a category he named Other himself, named in the
    visitor's language (the server draws in it, and the browser puts that spelling in the address). */
-function storeCategory(products: Record<string, unknown>[], name: unknown, lang: "en" | "ar"): string | null {
+function storeCategory(products: Record<string, unknown>[], name: unknown, lang: "en" | "ar", saved?: unknown[]): string | null {
   if (typeof name !== "string") return null;
   const seen = new Set<number>();
   const shown = products.flatMap((p) => {
@@ -50,7 +50,9 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
     const all = productCategories(p);
     return [{ category: all[0] ?? "", ...(all.length > 1 ? { categories: all } : {}) }];
   });
-  return matchCategory(name, storeCategories(withOtherCategory(shown, lang), lang));
+  /* his categories list too (its categories show before a product is in them) */
+  const list = cleanCategoryList(saved);
+  return matchCategory(name, storeCategories(withOtherCategory(shown, lang), lang, list));
 }
 
 /* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>) or a category
@@ -58,24 +60,24 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
    parts) is the store's home. The store's link name as saved, so /My-Store and /my-store count as one, and a category
    in the store's own spelling. A page drawn in English keeps ?lang=en (the address without it is the Arabic page), so a
    search engine and a shared link both get the English one. */
-function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar"): string {
+function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar"): string {
   const home = `/${encodeURIComponent(store.setup.slug)}`;
   const inLang = (u: string) => (lang === "en" ? `${u}${u.includes("?") ? "&" : "?"}lang=en` : u);
   const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
   if (typeof q.p === "string" && has(store.products, q.p)) return inLang(`${home}?p=${encodeURIComponent(q.p)}`);
   if (typeof q.page === "string" && has(store.pages, q.page)) return inLang(`${home}?page=${encodeURIComponent(q.page)}`);
-  const cat = storeCategory(store.products, q.category, lang);
+  const cat = storeCategory(store.products, q.category, lang, store.categories);
   if (cat) return inLang(`${home}?category=${encodeURIComponent(cat)}`);
   return inLang(home);
 }
 
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
-function firstView(store: { products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
+function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
   const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
   const has = (list: unknown[] | null, n: number | null) => n !== null && !!list?.some((x) => !!x && typeof x === "object" && Number((x as { id?: unknown }).id) === n);
   const product = has(store.products, id(q.p)) ? id(q.p) : null;
   const page = product === null && has(store.pages, id(q.page)) ? id(q.page) : null;
-  const cat = product === null && page === null ? storeCategory(store.products, q.category, lang) : null;
+  const cat = product === null && page === null ? storeCategory(store.products, q.category, lang, store.categories) : null;
   return { product, page, cat };
 }
 
@@ -126,7 +128,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
   const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
   /* a category's address: its name in the title, the description and the shared card's title */
-  const cat = canonical.includes("?category=") ? storeCategory(store.products, (await props.searchParams).category, lang) : null;
+  const cat = canonical.includes("?category=") ? storeCategory(store.products, (await props.searchParams).category, lang, store.categories) : null;
   const storeName = store.setup.name || "Bastah";
   /* the store's description in the visitor's language (an English visitor: the English one, none: none) */
   const storeDesc = (lang === "en" ? store.setup.descriptionEn : store.setup.description) ?? "";
