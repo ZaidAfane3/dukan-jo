@@ -6,6 +6,7 @@ import { lookupKeys, seal } from "./crypto";
 import { db } from "./db";
 import { storageFull } from "./media";
 import { stripMetadata } from "./mediaBytes";
+import { ownValue } from "@/components/ownValue";
 
 /* Tickets, bug reports and ideas: what the merchant routes (app/api/tickets) and Diwan's routes (app/api/diwan/tickets,
    app/api/diwan/feedback) share. A ticket's number is Bastah-wide (the ticket_number sequence). Pictures are kept as
@@ -243,7 +244,7 @@ export async function listTickets(sp: URLSearchParams, kinds: string[], staffId:
   const status = sp.get("status") ?? "";
   if (status === "active") where.push(`t.status NOT IN ('resolved', 'closed')`);
   else if ((STATUSES as string[]).includes(status)) where.push(`t.status = ${p(status)}`);
-  const sort = SORTS[sp.get("sort") ?? ""] ?? SORTS.updated;
+  const sort = ownValue(SORTS, sp.get("sort")) ?? SORTS.updated;
   const page = Math.max(1, Math.min(10_000, Number(sp.get("page")) || 1));
   const total = await pool.query(`SELECT count(*)::int AS n ${base} WHERE ${where.join(" AND ")}`, params);
   const { rows } = await pool.query(

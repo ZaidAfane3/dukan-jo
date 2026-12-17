@@ -8,6 +8,7 @@ import { logMerchant, type MerchantAction, type MerchantMeta } from "./merchantL
 import { holdOldSlug } from "./slugHolds";
 import { giveStoreNumber, readStoreNumber } from "./storeNumber";
 import { SETUP_STEPS } from "@/components/safeOrder";
+import { ownValue } from "@/components/ownValue";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
    store_data. Diwan reads only this row (names, counts and totals), never the products, orders or customers
@@ -405,7 +406,7 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
   if (ship === "yes") where.push(SHIP_SQL("s"));
   else if (ship === "no") where.push(`NOT ${SHIP_SQL("s")}`);
   const sql = `FROM shops s JOIN accounts a ON a.id = s.account_id LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;
-  return { sql, params, order: SORTS[p.get("sort") ?? ""] ?? SORTS.newest };
+  return { sql, params, order: ownValue(SORTS, p.get("sort")) ?? SORTS.newest };
 }
 
 /** The shop list's columns. Never the owner's email or mobile (security F08): the paged list could be walked for every
