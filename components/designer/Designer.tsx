@@ -2051,7 +2051,8 @@ export function Designer() {
       {/* "Bug or idea?": a report or an idea with pictures, sent as a support ticket with its kind and where he was */}
       <BugReport
         lang={lang}
-        lift={phone && panelOpen && !phoneStore}
+        /* small and round also while the preview shows the cart or checkout, so it doesn't sit over their Checkout button */
+        lift={(phone && panelOpen && !phoneStore) || sysView === "cart" || sysView === "checkout"}
         where={[
           activeTheme || t.themeName,
           openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : sysView ? storePageT[lang][sysView][0] : t.pages[0],
