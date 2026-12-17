@@ -8,7 +8,8 @@
    Each category can sit under a main category (decision #18): the store's menus, side menu and filters show it there,
    and the main category's page shows its products too. One level: a main category is under none.
    The list is kept as "seen-categories" (storefront/categories.ts CategoryItem); products keep naming their categories
-   by their words (productFields.tsx categoryKey). */
+   by their words (categoryKey), and so do his discounts and his store design: a rename or a delete changes all of them
+   at once on Save (applyCategoryChanges). */
 
 import { useState } from "react";
 import type { Lang } from "./content";
@@ -16,14 +17,15 @@ import { DashModal } from "./DashModal";
 import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, type CategoryItem } from "./storefront/categories";
-import { categoryKey, loadCategoryList, newCategoryId, XIcon } from "./productFields";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { designWithCategoryRenames } from "./storefront/categoryLinks";
+import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
 
 const words = {
   en: {
     open: "Categories",
     title: "Your categories",
-    hint: "The categories your store shows. Add one before any product is in it and link to it from your menus; a new name changes it on every product in it.",
+    hint: "The categories your store shows. Add one before any product is in it and link to it from your menus; a new name changes it everywhere: on its products, in your discounts and in your store's links and menus.",
     none: "No categories yet. Add your first one below.",
     name: "Name",
     nameAr: "Arabic name",
@@ -46,11 +48,12 @@ const words = {
     close: "Close",
     ask: "Save these categories?",
     askYes: "Save anyway",
+    discountsLose: (names: string[], count: number) => `${count === 1 ? "A discount" : `${count} discounts`} on a deleted category will no longer cover it${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}.`,
   },
   ar: {
     open: "التصنيفات",
     title: "تصنيفاتك",
-    hint: "التصنيفات التي يعرضها متجرك. أضف تصنيفًا قبل أن تضع فيه منتجات واربطه من قوائم متجرك؛ والاسم الجديد يتغيّر في كل منتجاته.",
+    hint: "التصنيفات التي يعرضها متجرك. أضف تصنيفًا قبل أن تضع فيه منتجات واربطه من قوائم متجرك؛ والاسم الجديد يتغيّر في كل مكان: في منتجاته وخصوماتك وروابط متجرك وقوائمه.",
     none: "لا توجد تصنيفات بعد. أضف أول تصنيف بالأسفل.",
     name: "الاسم",
     nameAr: "الاسم بالعربية",
@@ -73,6 +76,7 @@ const words = {
     close: "إغلاق",
     ask: "حفظ هذه التصنيفات؟",
     askYes: "احفظ على أي حال",
+    discountsLose: (names: string[], count: number) => `${count === 1 ? "خصم" : count === 2 ? "خصمان" : `${count} خصومات`} على تصنيف محذوف لن ${count === 1 ? "يشمله" : "تشمله"} بعد الآن${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}.`,
   },
 } satisfies Record<Lang, unknown>;
 
@@ -84,28 +88,98 @@ export const categoriesAsk = (lang: Lang) => ({ msg: words[lang].ask, yes: words
 /* one category as the window edits it; `gone`: deleted on Save */
 type Row = { id: string; ar: string; en: string; main?: string; gone?: boolean };
 
-/** The products after the list changed from `before` to `after`: a renamed category takes its new name on each product,
-    a deleted one leaves them, the rest stays (the same list when nothing changed) */
-export function productsWithCategories(products: Product[], before: CategoryItem[], after: CategoryItem[]): Product[] {
+/** The products after the categories were renamed or deleted (`r`: categoryRenames): a renamed category takes its new
+    name on each product, a deleted one leaves them, the rest stays (the same list when nothing changed) */
+export function productsWithCategories(products: Product[], r: CategoryRenames): Product[] {
+  if (!r.size) return products;
   let changed = false;
   const next = products.map((x) => {
-    const names = x.categories.flatMap((n) => {
-      const was = categoryItemOf(n, before);
-      if (!was) return [n];
-      const now = after.find((c) => c.id === was.id);
-      if (!now) return [];
-      /* the name of the same language when it still has one, else its name */
-      const k = n.trim().toLowerCase();
-      if (was.ar && was.ar.trim().toLowerCase() === k && now.ar) return [now.ar];
-      if (was.en && was.en.trim().toLowerCase() === k && now.en) return [now.en];
-      return [categoryKey(now)];
-    });
+    const names = renamedCategories(x.categories, r);
+    if (names === x.categories) return x;
     const categories = productCategories({ categories: names });
     if (categories.length === x.categories.length && categories.every((c, i) => c === x.categories[i])) return x;
     changed = true;
     return { ...x, categories, category: categories[0] ?? "" };
   });
   return changed ? next : products;
+}
+
+/* his saved discounts as kept (any fields), or null */
+const COUPONS = "seen-coupons";
+function readKey(key: string): unknown {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? null : (JSON.parse(raw) as unknown);
+  } catch {
+    return null;
+  }
+}
+/* his discounts on categories with the categories renamed (a deleted one left out); the same list when none changed */
+function discountsWithCategories(v: unknown, r: CategoryRenames): unknown {
+  if (!Array.isArray(v) || !r.size) return v;
+  let changed = false;
+  const next = v.map((c) => {
+    if (!c || typeof c !== "object" || !Array.isArray((c as { cats?: unknown }).cats)) return c;
+    const cats = (c as { cats: unknown[] }).cats;
+    if (!cats.every((x) => typeof x === "string")) return c;
+    const now = renamedCategories(cats as string[], r);
+    if (now === cats) return c;
+    changed = true;
+    return { ...(c as object), cats: now };
+  });
+  return changed ? next : v;
+}
+
+/** What his discounts lose when the categories window deletes categories, said in one sentence ("" when none): each
+    discount on categories that loses one of its categories */
+export function discountsLosing(r: CategoryRenames, lang: Lang): string {
+  const list = readKey(COUPONS);
+  if (!Array.isArray(list)) return "";
+  const hit = list.filter((c): c is { name?: unknown; code?: unknown; cats: string[] } => {
+    const cats = c && typeof c === "object" ? (c as { cats?: unknown }).cats : null;
+    return Array.isArray(cats) && cats.some((x) => typeof x === "string" && r.has(x.trim().toLowerCase()) && r.get(x.trim().toLowerCase()) === null);
+  });
+  if (!hit.length) return "";
+  const names = hit.map((c) => (typeof c.name === "string" && c.name.trim()) || (typeof c.code === "string" && c.code.trim()) || "").filter(Boolean);
+  return words[lang].discountsLose(Array.from(new Set(names)).slice(0, 5), hit.length);
+}
+
+/* the keys that keep his store design: the store's, the designer's draft (its design and its unsaved pages) and his
+   pages (their blocks) */
+const DESIGN_KEYS = ["seen-storefront", "seen-design-draft", "seen-pages"];
+
+/** His categories list saved from the window (`list`; `before`: as the window opened): the ONE place a rename or a delete
+    reaches everything that keeps a category by its words, so nothing still names the old one: the list itself, his
+    products (returned, for the Products page to show), his discounts on categories, and his store design, saved and in
+    the designer's draft (links to a category, product blocks and their tabs, the menus' left-out categories:
+    categoryLinks.ts designWithCategoryRenames). Each is written to this browser's storage, which sends it with the next
+    save (serverSync). */
+export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[], products: Product[]): Product[] {
+  const r = categoryRenames(before, list);
+  saveCategoryList(list);
+  const after = productsWithCategories(products, r);
+  if (!r.size) return after;
+  const write = (key: string, fn: (v: unknown) => unknown) => {
+    const v = readKey(key);
+    if (v === null) return;
+    const next = fn(v);
+    if (next === v) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* storage unavailable: that part keeps the old name */
+    }
+  };
+  if (after !== products) {
+    try {
+      localStorage.setItem("seen-products", JSON.stringify(after));
+    } catch {
+      /* storage unavailable: the Products page still shows them, and keeps them with its next save */
+    }
+  }
+  write(COUPONS, (v) => discountsWithCategories(v, r));
+  for (const k of DESIGN_KEYS) write(k, (v) => designWithCategoryRenames(v, r));
+  return after;
 }
 
 export function ProductCategories({ lang, both, products, onClose, onSave, state }: {

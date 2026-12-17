@@ -28,12 +28,14 @@ import { DatePicker } from "./dash/DatePicker";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
-import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, parseList, productCategories, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
+import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, parseList, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
 import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
 import { safeStoredImage } from "./safe";
+import { loadCategoryList } from "./productFields";
+import { categoryKey, categoryLabel, sameCategory } from "./storefront/categories";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { pullOnlineKeys, sendNow } from "./serverSync";
@@ -898,16 +900,17 @@ function Count({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" 
     </>
   );
 }
-/* chips that tick on and off (categories, cities) */
-function Chips({ k, items }: { k: "cats" | "cityPicks"; items: [string, string][] }) {
+/* chips that tick on and off (categories, cities). `same`: whether a saved value is this chip's (a category saved with
+   its name in the other language is still that category's chip) */
+function Chips({ k, items, same = (a, b) => a === b }: { k: "cats" | "cityPicks"; items: [string, string][]; same?: (a: string, b: string) => boolean }) {
   const { d, set } = useForm();
   return (
     <>
       <div role="group" id={`dz-${k}`} className="mt-2 flex flex-wrap gap-2">
         {items.map(([v, label]) => {
-          const on = d[k].includes(v);
+          const on = d[k].some((x) => same(x, v));
           return (
-            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => x !== v) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-dk-ink transition-colors duration-200 ${on ? "border-dk-ink font-semibold shadow-[inset_0_0_0_1px_rgb(var(--dark))]" : tone.line}`}>
+            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => !same(x, v)) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-dk-ink transition-colors duration-200 ${on ? "border-dk-ink font-semibold shadow-[inset_0_0_0_1px_rgb(var(--dark))]" : tone.line}`}>
               {on ? "✓ " : ""}
               {label}
             </button>
@@ -996,7 +999,11 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   /* a Bastah switch that is off hides its option, unless this discount already uses it (he can then take it out) */
   const shows = (k: DiscountFeature, uses: boolean) => features[k] !== false || uses;
 
-  const cats = useMemo(() => [...new Set(products.flatMap((p) => productCategories(p)))], [products]);
+  /* his categories (the Products page's list, and any other a product has), each once, named in his language; a discount
+     keeps a category by the name products keep (categoryKey) and finds it by either of its names (sameCategory) */
+  const catList = useMemo(() => loadCategoryList(products), [products]);
+  const cats = useMemo(() => catList.map((c): [string, string] => [categoryKey(c), categoryLabel(c, lang)]), [catList, lang]);
+  const sameCat = (a: string, b: string) => sameCategory(a, b, catList);
 
   /* «كوبون خصم N» before a code is typed: N counts up with the store's discounts, newest first in the list */
   const defName = () => {
@@ -1099,7 +1106,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                 <>
                   <L>{w.appliesTo}</L>
                   <Select<"prods" | "cats"> label={w.appliesTo} value={d.applies} onChange={(v) => set("applies", v)} options={[["prods", w.prods], ["cats", w.cats]]} />
-                  {d.applies === "cats" ? (cats.length ? <Chips k="cats" items={cats.map((c) => [c, c])} /> : <><Hint>{w.noCats}</Hint><Err k="cats" /></>) : <Browse k="picks" />}
+                  {d.applies === "cats" ? (cats.length ? <Chips k="cats" items={cats} same={sameCat} /> : <><Hint>{w.noCats}</Hint><Err k="cats" /></>) : <Browse k="picks" />}
                 </>
               )}
             </Panel>

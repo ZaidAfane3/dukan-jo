@@ -26,6 +26,7 @@ import { percentOf, roundFils } from "./moneyText";
 import { COUPON_CODE, couponDates, count, discountType, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
 import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
+import { anyCategoryOf, type CategoryItem } from "./storefront/categories";
 
 /** The three kinds a discount combines with (amount off products and buy X get Y are both product discounts) */
 export type DiscountClass = "prod" | "order" | "ship";
@@ -94,6 +95,9 @@ export type DiscountInput = {
   /* the code the customer typed, if any */
   code?: string;
   lines: DiscountLine[];
+  /* his categories list (storefront/categories.ts): a discount on categories covers a product in one of them by any of
+     its names (Arabic or English), as the cart and the server both read it */
+  catList?: CategoryItem[];
   /* something in the cart is delivered, and he chose home delivery (not pickup); the city he chose (either language) */
   delivery: boolean;
   city?: string;
@@ -134,8 +138,8 @@ const fils = roundFils;
 const isPick = (ids: number[] | undefined, id: number) => !!ids?.includes(id);
 
 /* the lines a product discount is for: its products, or the products in its categories */
-function forProducts(c: Coupon, lines: DiscountLine[]): DiscountLine[] {
-  if (c.applies === "cats") return lines.filter((l) => (l.cats ?? []).some((x) => c.cats?.includes(x)));
+function forProducts(c: Coupon, lines: DiscountLine[], list: CategoryItem[] = []): DiscountLine[] {
+  if (c.applies === "cats") return lines.filter((l) => anyCategoryOf(l.cats ?? [], c.cats, list));
   return lines.filter((l) => isPick(c.picks, l.id));
 }
 
@@ -168,11 +172,11 @@ function forCustomer(c: Coupon, who: DiscountCustomer): boolean {
 
 /* What a product discount (amount off products, buy X get Y) takes off each line, by line index; null when the cart
    doesn't meet it (`why`: its minimum, or none of its products) */
-function productSavings(c: Coupon, lines: DiscountLine[]): { off: number[] } | { why: "min" | "items" } {
+function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] = []): { off: number[] } | { why: "min" | "items" } {
   const off = lines.map(() => 0);
   const t = discountType(c);
   if (t === "prod") {
-    const mine = forProducts(c, lines);
+    const mine = forProducts(c, lines, list);
     if (!mine.length) return { why: "items" };
     /* the minimum counts the chosen products only */
     const amount = fils(mine.reduce((n, l) => n + l.qty * l.price, 0));
@@ -288,7 +292,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   const alone = (c: Coupon): { value: number } | { why: CouponRefusal } => {
     const t = discountType(c);
     if (t === "prod" || t === "bxgy") {
-      const s = productSavings(c, lines);
+      const s = productSavings(c, lines, input.catList);
       return "why" in s ? s : { value: s.off.reduce((a, b) => a + b, 0) };
     }
     if (t === "order") {
@@ -354,7 +358,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     for (const c of chosen) {
       const t = discountType(c);
       if (t !== "prod" && t !== "bxgy") continue;
-      const s = productSavings(c, lines);
+      const s = productSavings(c, lines, input.catList);
       if ("why" in s) continue;
       s.off.forEach((v, i) => {
         if (v > lineBest[i].off) lineBest[i] = { off: v, id: c.id };

@@ -90,6 +90,54 @@ export const CATEGORY_LIST_MAX = 100;
 const ARABIC = /[\u0600-\u06FF]/;
 const fold = (s: string) => s.trim().toLowerCase();
 
+/** The name a product (and anything else that names a category: a discount, a link, a block) keeps for a category of
+    the list: its Arabic name, else its English one */
+export const categoryKey = (c: CategoryItem) => c.ar || c.en;
+/** Whether any of `names` (a product's categories) is one of `picked` (a discount's categories): the same category by
+    any of its names (sameCategory through his list), so a discount saved with a name in one language still covers a
+    product saved with the other. The cart and the server (components/discounts.ts) both ask this. */
+export const anyCategoryOf = (names: string[], picked: string[] | undefined, list: CategoryItem[] = []) =>
+  !!picked?.length && names.some((n) => !!n.trim() && picked.some((k) => sameCategory(n, k, list)));
+
+/* ---------------- renaming and deleting categories ----------------
+   A category is kept by its words in many places (a product's categories, a discount's, the design's links "cat:<name>",
+   a product block's and its tabs' categories, the names a dropdown or the side menu leaves out). When his categories
+   window renames or deletes one, every such place changes the same way (ProductCategories.tsx applyCategoryChanges). */
+
+/** What became of each name of the categories of `before` once the list is `after` (by its folded words): its new name
+    (renamed), or null (deleted). Names that stay as they are are not in it. */
+export type CategoryRenames = Map<string, string | null>;
+export function categoryRenames(before: CategoryItem[], after: CategoryItem[]): CategoryRenames {
+  const out: CategoryRenames = new Map();
+  for (const was of before) {
+    const now = after.find((c) => c.id === was.id) ?? null;
+    for (const lang of ["ar", "en"] as const) {
+      const old = was[lang];
+      if (!old) continue;
+      /* the name of the same language when it still has one, else its name */
+      const next = now ? now[lang] || categoryKey(now) : null;
+      if (next !== old) out.set(fold(old), next);
+    }
+  }
+  return out;
+}
+/** A name after the renames: its new name, null when its category was deleted, or the name itself */
+export function renamedCategory(name: string, r: CategoryRenames): string | null {
+  const k = fold(name);
+  return r.has(k) ? r.get(k) ?? null : name;
+}
+/** Names after the renames: each one's new name, the deleted ones left out, each name once (the same list when nothing
+    changed) */
+export function renamedCategories(names: string[], r: CategoryRenames): string[] {
+  if (!r.size) return names;
+  const out: string[] = [];
+  for (const n of names) {
+    const v = renamedCategory(n, r);
+    if (v !== null && !out.some((x) => fold(x) === fold(v))) out.push(v);
+  }
+  return out.length === names.length && out.every((x, i) => x === names[i]) ? names : out;
+}
+
 /** A category of one name, put in the language its letters are in (Arabic letters: the Arabic name) */
 export const categoryOfName = (name: string, id: string): CategoryItem => (ARABIC.test(name) ? { id, ar: name, en: "" } : { id, ar: "", en: name });
 

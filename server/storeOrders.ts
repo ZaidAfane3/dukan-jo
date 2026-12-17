@@ -5,6 +5,7 @@ import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, orderMatches
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { latin } from "@/components/digits";
+import { cleanCategoryList } from "@/components/storefront/categories";
 import { cleanSetup } from "@/components/safeAccount";
 import {
   checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
@@ -358,7 +359,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
 
     /* the discounts always: automatic ones apply with no code typed */
-    const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons"];
+    const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons", "seen-categories"];
     const saved = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [id, keys]);
     const data = new Map<string, string>(saved.rows.map((r: { key: string; value: string }) => [r.key, r.value]));
 
@@ -455,6 +456,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       list: discountList,
       code: couponCode.trim() || undefined,
       lines: priced.items.map((it) => ({ id: it.id, qty: it.qty, price: it.price, cats: cats.get(it.id) ?? [] })),
+      /* his categories list: a discount on categories covers a product saved with either name of one (as the cart reads it) */
+      catList: cleanCategoryList(parse(data.get("seen-categories"))),
       /* free delivery covers standard and the faster speeds the store chose (Diwan's default while he has not chosen, or
          while Diwan doesn't let merchants choose: safeOrder freeKeys); another speed is charged its price, so its free
          delivery discounts don't apply and count no use */

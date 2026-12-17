@@ -10,7 +10,7 @@ import { productsCopy } from "./productsContent";
 import { NEW_CATEGORY_MAX, PRODUCT_MAX, type Product } from "./records";
 import { cleanLine } from "./safe";
 import type { Lang } from "./content";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryLabel, categoryOfName, cleanCategoryList, type CategoryItem } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, type CategoryItem } from "./storefront/categories";
 import { offerUndo } from "./undo";
 
 /* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
@@ -57,7 +57,7 @@ const CATS = "seen-categories";
 /** A new category's id: never one another category had */
 export const newCategoryId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 /** The name a product keeps for a category of the list (a product names its categories by their words) */
-export const categoryKey = (c: CategoryItem) => c.ar || c.en;
+export { categoryKey };
 
 /** His saved list as saved (checked), with nothing added */
 export function savedCategoryList(): CategoryItem[] {
