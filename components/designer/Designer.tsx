@@ -1381,6 +1381,14 @@ export function Designer() {
     }
     return true;
   };
+  /* Saved: the pages are the saved ones now, so every page list in the Undo and Redo steps counts from them. A step taken
+     back then saves what the canvas shows: a page deleted before the Save comes back (with the links Undo brings back),
+     and a page edit taken back is taken back. Only once the Save went through: a Save that stopped half way leaves his
+     pages counted from where they were. */
+  const pagesSavedNow = () => {
+    const now = loadSavedPages();
+    for (const d of [...hist.current.past, ...hist.current.future]) if (d.pages) pagesFrom.set(d.pages, now);
+  };
   const saveAsDraft = (): boolean => {
     const held = unbought();
     if (held) {
@@ -1397,6 +1405,7 @@ export function Designer() {
       return false;
     }
     draftBase.current = true;
+    if (draft.pages) pagesSavedNow();
     /* a theme being tried is the one his draft is made with now, as "Use this theme" in My themes makes it */
     if (trying && markThemeInUse(trying.id)) {
       setActiveTheme(trying.name[lang]);
@@ -1460,6 +1469,7 @@ export function Designer() {
           setTemplateErr(true);
         });
       }
+      if (draft.pages) pagesSavedNow();
       if (kept !== draft) setDraft(kept);
       setSaved(JSON.stringify(kept));
       setFlash("saved");
@@ -1507,6 +1517,7 @@ export function Designer() {
     /* the draft (his Save as draft too) is on the store now */
     keepDraft(null);
     draftBase.current = false;
+    if (draft.pages) pagesSavedNow();
     setElsewhere(false);
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));
