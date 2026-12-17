@@ -357,7 +357,7 @@ const popT = {
     cartText: HAS_SAVED_LIST ? "Words: Saved · Cart (0)" : "Word: Cart (0)",
     nameFont: "Font of the store name",
     nameColor: "Color of the store name",
-    nameSize: "Size of the store name",
+    nameSize: "Size of the store name in the header",
     logoSize: "Logo size",
     showName: "Show the store name beside the logo",
     nameFontSame: "Like the titles",
@@ -659,7 +659,7 @@ const popT = {
     cartText: HAS_SAVED_LIST ? "كلمات: المفضلة · السلة (٠)" : "كلمة: السلة (٠)",
     nameFont: "خط اسم المتجر",
     nameColor: "لون اسم المتجر",
-    nameSize: "حجم اسم المتجر",
+    nameSize: "حجم اسم المتجر في رأس الصفحة",
     logoSize: "حجم الشعار",
     showName: "إظهار اسم المتجر بجانب الشعار",
     nameFontSame: "مثل العناوين",
@@ -4579,6 +4579,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       </Blocked>
       <Blocked when={nameHidden} why={nameOffWhy}>
         <Stepper lang={lang} label={pt.nameSize} value={id.nameSize ?? (id.nameFont ? 40 : 20)} auto={id.nameSize === undefined} min={12} max={72} onChange={(nameSize) => setId({ nameSize })} onReset={() => setId({ nameSize: undefined })} />
+        {/* the header's size changes only the header; the footer's name keeps its own size (owner's decision #45) */}
+        <p className="mt-1.5 text-[11px] leading-relaxed text-muted">{lang === "ar" ? "يغيّر رأس الصفحة فقط. لاسم المتجر في التذييل حجمه الخاص في «أحجام نصوص التذييل»." : "Changes the header only. The store name in the footer has its own size in “Footer text sizes”."}</p>
       </Blocked>
       <Part lang={lang} label={pt.tagline} preview={id.tagline?.[lang]} spot="identity:tagline">
         <div className="space-y-4">
