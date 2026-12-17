@@ -423,10 +423,13 @@ const popT = {
     dEmptyLinks: "No header links yet. Add them in Navigation links.",
     menuLinkAdd: "Add a sidebar link",
     menuLinksTitle: "Side-menu-only links",
-    menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store, a part of the page or a web address. Each one has its own switch.",
+    /* the kinds of place the link picker offers (PageLink.tsx LinkPicker): a category only while Diwan's switch offers them */
+    menuLinksHint: (cats: boolean) => `Choose what else the sidebar has and where each link goes: a page of the store, a part of the page, ${cats ? "a category, " : ""}a product or a web address. Each one has its own switch.`,
     tabsTitle: "Your own footer links",
     tabsHint: "Add links like Contact us or Shipping. Each one leads where you choose and has its own switch. Use the arrows (or drag by the handle) to change its place.",
     tabLabel: "Link text",
+    /* the link picker's own name for screen readers (it had the words box's name, «نص الرابط» / "Link text", too) */
+    tabWhere: "Where the link goes",
     tabAdd: "Add a footer link",
     tabRemove: "Remove this link",
     tabDefault: "Contact us",
@@ -721,10 +724,11 @@ const popT = {
     dEmptyLinks: "لا روابط في الهيدر بعد. أضفها من «روابط التنقل».",
     menuLinkAdd: "إضافة رابط في القائمة الجانبية",
     menuLinksTitle: "روابط القائمة الجانبية فقط",
-    menuLinksHint: "اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة أو عنوان موقع. لكل واحد مفتاحه الخاص.",
+    menuLinksHint: (cats: boolean) => `اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة أو ${cats ? "تصنيف أو " : ""}منتج أو عنوان موقع. لكل واحد مفتاحه الخاص.`,
     tabsTitle: "روابطك الخاصة في التذييل",
     tabsHint: "أضف روابط مثل تواصل معنا أو الشحن. كل رابط يذهب إلى ما تختاره وله مفتاحه الخاص. غيّر مكانه بالأسهم (أو اسحبه من مقبضه).",
     tabLabel: "نص الرابط",
+    tabWhere: "إلى أين يذهب الرابط",
     tabAdd: "إضافة رابط في التذييل",
     tabRemove: "إزالة هذا الرابط",
     tabDefault: "تواصل معنا",
@@ -6590,6 +6594,8 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
 
 function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const pp = popT[lang];
+  /* categories are a kind of link only while Diwan's switch offers them (the help names the kinds the picker has) */
+  const catsOn = usePublicSettings().mega_menu.on;
   const t = dc[lang];
   const items = cfg.drawer.items;
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -6693,7 +6699,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
       ))}
       </ItemList>
       <div className="pt-3">
-        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} />
+        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint(catsOn)} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} />
       </div>
     </div>
   );
@@ -6875,7 +6881,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
                 <RudeNote lang={lang} text={x.label?.[lang]} />
                 {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700">{ol.labelEmpty}</p>}
               </Field>
-              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabLabel} web={web} />
+              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabWhere} web={web} />
               {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
