@@ -259,6 +259,18 @@ export type SectionType = SectionConfig["type"];
 export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[]; byHim?: boolean };
 /** Whether the store's sidebar shows a group (the header's links: on unless he turned them off himself) */
 export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && !it.byHim ? true : it.visible);
+/** The side menu with header links taken out at the places `gone` (before the change). The header links he left out of
+    the side menu are kept by their place ("0", "1"…), so the ones after a deleted link move up with it: the same links
+    stay left out, and the deleted one's place is forgotten. */
+export function dropNavHidden(drawer: StorefrontConfig["drawer"], gone: number[]): StorefrontConfig["drawer"] {
+  if (!gone.length || !drawer.items.some((x) => x.kind === "links" && x.hidden?.length)) return drawer;
+  const moved = (k: string): string[] => {
+    const n = Number(k);
+    if (!/^\d+$/.test(k)) return [k];
+    return gone.includes(n) ? [] : [String(n - gone.filter((g) => g < n).length)];
+  };
+  return { ...drawer, items: drawer.items.map((x) => (x.kind === "links" && x.hidden?.length ? { ...x, hidden: x.hidden.flatMap(moved) } : x)) };
+}
 /** The side menu's groups with a theme's (or a saved look's) order and switches put on. His own heading for a group, the
     items he left out of it and a switch he used himself stay his; a group the look does not list keeps his at the end. */
 export function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]): DrawerItem[] {
@@ -935,5 +947,8 @@ export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = [
     return out;
   };
   const next = walk(cfg) as StorefrontConfig;
-  return changed ? next : cfg;
+  if (!changed) return cfg;
+  /* the header links taken out: the ones he left out of the side menu (kept by their place) stay the same links */
+  const gone = cfg.nav.links.flatMap((l, i) => (leads(l as unknown as Record<string, unknown>) && isListLink(l as unknown as Record<string, unknown>) ? [i] : []));
+  return { ...next, drawer: dropNavHidden(next.drawer, gone) };
 }

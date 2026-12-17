@@ -13,7 +13,7 @@ import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
-import { categoryLook, footerColumns, withCartLook, withCategoryLook, withDrawerLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
+import { categoryLook, footerColumns, withCartLook, withCategoryLook, withDrawerLook, dropNavHidden, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
 import { designFrom, loadConfig, loadDesignDraft, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
@@ -499,14 +499,15 @@ type NavLink = StorefrontConfig["nav"]["links"][number];
 let themeNav: NavLink[] | null = null;
 /** A header link a theme brought and he never changed: its words, where it leads and its color are a theme's, and it is no
     dropdown (a theme's link he made a dropdown of, or pointed or colored himself, is his: it stays) */
-const fromThemeNav = (l: NavLink) => !l.menu && themeNav!.some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? ""));
+const fromThemeNav = (l: NavLink) => !l.menu && (themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links)).some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? ""));
 /** The menu links of a store with a new design put on: the links he wrote himself stay; links a theme brought (as it wrote them)
     go, and the new design's links fill a menu that has none of his. */
 function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[]): NavLink[] {
-  themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links);
   const mine = (cur ?? []).filter((l) => !fromThemeNav(l));
   return mine.length ? mine : theirs;
 }
+/** The places of his header links that go when a design is put on (see mergeNavLinks): the side menu forgets them (dropNavHidden) */
+const navGone = (cur: NavLink[] | undefined): number[] => (cur ?? []).flatMap((l, i) => (fromThemeNav(l) ? [i] : []));
 
 /** Fixes a footer link for the pages this store really has: links to his pages stay, a theme's sample page (or a theme link left
     empty) goes to his page of the same title or kind, a link to a page he does not have is dropped (null). */
@@ -605,7 +606,7 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
   const theirs = l.header && typeof l.header === "object" ? Object.fromEntries(Object.entries(l.header).filter(([k, v]) => k in cur.header && typeof v === "boolean")) : {};
   const header = { ...cur.header, ...theirs, showLanguage: cur.header.showLanguage };
   /* the theme's links to its sample pages lead to his own pages (or his products) */
-  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, /* a theme brings its basket look; his terms tick box, its words and page, the parts he switched off and what "Add to cart" does stay his */ cart: withCartLook(cur.cart, l.cart), /* a theme brings its product page look; his "Buy it now" button and its words stay his */ productPage: l.productPage ? { ...cur.productPage, style: l.productPage.style } : cur.productPage, categoryPage: withCategoryLook(cur.categoryPage, l.categoryPage), header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
+  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, /* a theme brings its basket look; his terms tick box, its words and page, the parts he switched off and what "Add to cart" does stay his */ cart: withCartLook(cur.cart, l.cart), /* a theme brings its product page look; his "Buy it now" button and its words stay his */ productPage: l.productPage ? { ...cur.productPage, style: l.productPage.style } : cur.productPage, categoryPage: withCategoryLook(cur.categoryPage, l.categoryPage), header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(dropNavHidden(cur.drawer, navGone(cur.nav?.links)), l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
 }
 
 /** A whole theme design (as its build makes it) on his store: all of the theme, but who the store is stays his: the logo, the tab
@@ -630,7 +631,7 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
     /* the theme's category title and rows (none: the plain ones); his filters and sorting stay his (config.ts CategoryLook) */
     categoryPage: withCategoryLook(cur.categoryPage, categoryLook(b.categoryPage) ?? {}),
     /* the theme's side menu order; his headings, left-out items and switches stay his */
-    drawer: { ...b.drawer, items: withDrawerLook(cur.drawer.items, b.drawer.items), custom: cur.drawer.custom },
+    drawer: { ...b.drawer, items: withDrawerLook(dropNavHidden(cur.drawer, navGone(cur.nav?.links)).items, b.drawer.items), custom: cur.drawer.custom },
     footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list),
   }, list, sampleWords);
 }
