@@ -1966,7 +1966,7 @@ export function Designer() {
               )}
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
               {!pic && openedPage === null && sysView && pagePanel && (
-                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts()).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
+                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts(true)).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
               )}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}

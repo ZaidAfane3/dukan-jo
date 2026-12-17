@@ -253,7 +253,15 @@ export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = 
         }
       }}
       aria-label={label}
-      className={className}
+      /* its range, told (a hover shows it, a screen reader reads it) and a number out of it shows red while typed: it
+         becomes the nearest allowed one when he leaves the box */
+      title={`${min}–${max}`}
+      role="spinbutton"
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      aria-invalid={typed !== null && typed !== "" && (Number(typed) < min || Number(typed) > max) ? true : undefined}
+      className={`${className ?? ""} aria-[invalid=true]:text-rose-600`}
     />
   );
 }

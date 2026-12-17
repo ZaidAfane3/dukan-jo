@@ -1135,7 +1135,7 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-fg/80">{label}</span>
+        <span className="text-xs font-semibold text-fg/80">{label} <span dir="ltr" className="whitespace-nowrap font-normal text-muted">({min}–{max} px)</span></span>
         {!auto && <button type="button" onClick={onReset} className="shrink-0 whitespace-nowrap text-xs font-semibold text-primary hover:underline">{lx.sizeReset}</button>}
       </div>
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
@@ -3356,7 +3356,8 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
       {page === "product" && preview && preview.list.length > 1 && (
         /* see each style with a product in sizes, on sale or sold out before saving */
         <Field label={lang === "ar" ? "المنتج المعروض في المعاينة" : "Product shown in the preview"} hint={lang === "ar" ? "للمعاينة فقط، لا يتغير شيء في متجرك." : "Only for this preview: nothing in your store changes."}>
-          <select value={preview.id ?? preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
+          {/* the product the preview shows: his pick while the store still shows it, else its first product (StorefrontTheme does the same) */}
+          <select value={preview.list.some((p) => p.id === preview.id) ? (preview.id as number) : preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
             {preview.list.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -3666,7 +3667,7 @@ type HeroSettings = Extract<SectionConfig, { type: "hero" }>["settings"];
 function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChange: (ids: number[] | undefined) => void }) {
   const w = popT[lang];
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[]>([]);
-  useEffect(() => setProducts(readProducts()), []);
+  useEffect(() => setProducts(readProducts(true)), []);
   const on = (ids ?? []).filter((id) => products.some((p) => p.id === id));
   const toggle = (id: number) => onChange(on.includes(id) ? on.filter((x) => x !== id) : on.length >= 3 ? on : [...on, id]);
   return (
@@ -3992,7 +3993,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const [live, setLive] = useState(0);
   const idsKey = ids.join(",");
   useEffect(() => {
-    const products = readProducts();
+    const products = readProducts(true);
     setCats(storeCategories(products, lang));
     setLive(ids.filter((id) => products.some((p) => p.id === id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4143,7 +4144,7 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { 
   const a = dc[lang].actions;
   const [q, setQ] = useState("");
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[] | null>(null);
-  useEffect(() => setProducts(readProducts()), []);
+  useEffect(() => setProducts(readProducts(true)), []);
   const list = products ?? [];
   const toggle = (id: number) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   const live = ids.filter((id) => list.some((p) => p.id === id));
@@ -4442,7 +4443,12 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
   const pageNow = useContext(PageLookNow);
-  const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [cfg.theme.background, textNow]) : [cfg.theme.background];
+  /* the header's own bar and words («ألوان رأس الصفحة»), as the store draws them (StorefrontTheme headGround / headInk): the
+     name sits on that bar, and with no color of his own it takes the header's readable words color */
+  const headGround = hex(cfg.header.background) || cfg.theme.background;
+  const pageInk = legibleOn(cfg.theme.text, cfg.theme.background);
+  const headInk = legibleOn(hex(cfg.header.text) || pageInk, headGround, pageInk);
+  const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [headGround, textNow]) : [headGround];
   const nameLostInFooter = !!id.nameColor && !footerColors(cfg, storeColor).name;
   /* the name hidden beside the logo (with no logo it always shows), and whether the footer still shows it */
   const nameHidden = id.showLogo && id.showName === false;
@@ -4482,7 +4488,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
       <div>
-        <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
+        <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} auto={cfg.nav.style === "pill" ? undefined : headInk} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
         {/* one warning that names every place the color is hard to read (the header, the footer, or both) */}
         <Bad show={nameHardIn.length > 0} text={pt.lowContrastIn(nameHardIn.join(lang === "ar" ? "، " : ", "))} />
       </div>
