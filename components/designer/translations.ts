@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import { defaultConfig, newBanners, newChips, newCollection, newContact, newNewsletter, newPerks, newRibbon, newSlides, newTextSection, newTiles, type Bi, type StorefrontConfig } from "../storefront/config";
 import { loadTemplate } from "../storefront/storage";
 import { findTheme } from "../themes";
+import { sampleTexts as readyTexts } from "./copy";
 import type { Lang } from "../Prefs";
 import type { Draft, Update } from "./panels";
 
@@ -69,12 +70,13 @@ export function sampleTexts(configs: unknown[]): Samples {
 /** The store's texts as they are now: where the count of changes since the designer opened starts from */
 export const textsNow = (config: unknown) => new Map(Array.from(storeTexts(config), ([path, t]) => [path, t.text] as const));
 
+/* every new block, with its sample words (the Store perks block's hold the words of a perk added to it too: newPerk) */
+const newBlocks = () => ({ sections: [newPerks("x"), newTextSection("x"), newCollection("x"), newSlides("x"), newTiles("x"), newBanners("x"), newRibbon("x"), newChips("x"), newNewsletter("x"), newContact("x")] });
+
 /** The sample words of Bastah's design (and the starter template), of the themes given (with and without sample products),
  *  of every new block, and of any other design given (`more`) */
 export function startingWords(themeIds: (string | null | undefined)[], more: unknown[] = []): Samples {
-  const configs: unknown[] = [defaultConfig, loadTemplate(), ...more];
-  /* the Store perks block's samples hold the words of a perk added to it too (newPerk) */
-  configs.push({ sections: [newPerks("x"), newTextSection("x"), newCollection("x"), newSlides("x"), newTiles("x"), newBanners("x"), newRibbon("x"), newChips("x"), newNewsletter("x"), newContact("x")] });
+  const configs: unknown[] = [defaultConfig, loadTemplate(), ...more, newBlocks()];
   for (const id of themeIds.filter((x, i) => themeIds.indexOf(x) === i)) {
     const t = id ? findTheme(id) : null;
     if (!t) continue;
@@ -234,7 +236,8 @@ export const TRANSLATE_WORDS = {
    "The language the boxes write" (TextLang): the designer's language, except here, where it is Arabic. Every box or window that
    writes or names the store's own words outside the design (a new page's title, the same-name check, a page's title in a link
    list) reads it from here, so none of them writes the English of a store that has none; a panel that writes such words into
-   the design (a header link named after its page) writes them through inView, in the boxes' terms like anything typed.
+   the design (a header link named after its page), or ready-made words (a Text block's sample), writes them through inView,
+   in the boxes' terms like anything typed (a ready-made text written as it is is known by its words: unswapped, isReady).
    His customers read only the Arabic (components/storeEnglish.ts). So the preview shows the store in Arabic, as they see it,
    and the side panel's boxes, under their English names, show and write its Arabic texts. The panels are given the design with
    each text's two languages swapped (the English box holds the Arabic words), and what they change is swapped back before it
@@ -286,6 +289,22 @@ function textsIn(v: unknown, out: Set<string>) {
   } else if (Array.isArray(v)) v.forEach((x) => textsIn(x, out));
   else if (v && typeof v === "object") Object.values(v).forEach((x) => textsIn(x, out));
 }
+/* The ready-made texts the designer ships, each with its two languages (Bastah's design, every new block's words, the Text
+   block's samples), by their words. A panel that writes one of them whole into a text writes the store's words as they are
+   meant (English in en, Arabic in ar), not the boxes' terms: unswapped keeps it as it is, whether or not the panel went
+   through inView first (inView's swapped words are not a ready-made text). Only texts with two different, written languages:
+   an empty or one-language text is never taken for one. */
+let readyKeys: Set<string> | null = null;
+const isReady = (b: Partial<Bi>): boolean => {
+  const en = (b.en ?? "").trim();
+  const ar = (b.ar ?? "").trim();
+  if (!en || !ar || en === ar) return false;
+  if (!readyKeys) {
+    readyKeys = new Set<string>();
+    textsIn([defaultConfig, newBlocks(), readyTexts], readyKeys);
+  }
+  return readyKeys.has(textKey(b));
+};
 const itemName = (x: unknown) => {
   const o = x && typeof x === "object" ? (x as { id?: unknown; key?: unknown }) : {};
   return typeof o.id === "string" || typeof o.id === "number" ? `#${o.id}` : typeof o.key === "string" ? `#${o.key}` : null;
@@ -297,15 +316,20 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
   if (realOfSwapped.has(v)) return realOfSwapped.get(v);
   if (swappedOf.get(v) === v) return v;
   if (isBi(v)) {
-    /* its words: are they the boxes' (swapped back) or a new block's sample words (kept)? Everything the panels write is
-       in the boxes' terms: what he types, and what a panel writes from the store's own words (a link named after its page)
-       through inView. So a text that was there before always goes back, whatever changed in it; nothing is guessed from
-       how many of its languages changed. */
+    /* its words: are they the boxes' (swapped back) or the store's words as they are meant (kept)? Everything the panels
+       write is in the boxes' terms: what he types, what a panel writes from the store's own words (a link named after its
+       page) and the ready-made words a button writes (the Text block's samples), the last two through inView
+       (useTextLang + inView). And a ready-made text written whole without it is still known by its words (isReady) and
+       kept, so a new button that forgets inView cannot write the English sample into an Arabic-only store's Arabic. So a
+       text that was there before goes back unless it is now a ready-made text; nothing is guessed from how many of its
+       languages changed. */
     const back = (() => {
       /* a copy of a text the boxes showed (a block or a link copied): its languages go back */
       if (shown.has(textKey(v))) return true;
+      /* ready-made words written whole (a Text block's sample): already the store's words, kept */
+      if (isReady(v)) return false;
       if (isBi(was)) return true;
-      /* a new text: typed in one box (one language written), or a new block's sample words (both, or none) */
+      /* a new text: typed in one box (one language written), or a new block's words (both, or none) */
       return !(v.en ?? "").trim() !== !(v.ar ?? "").trim();
     })();
     const rest = restOf(v);
@@ -339,9 +363,10 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
 export const TextLang = createContext<Lang | null>(null);
 /** The language the boxes write, in a box given the designer's language */
 export const useTextLang = (lang: Lang): Lang => useContext(TextLang) ?? lang;
-/** The store's own words (a page's title, in the store's languages) as the panels see the design: each language in the box
-    that shows it (`lang`: the designer's language, `textLang`: the language the boxes write). Every panel that writes the
-    store's own words into the design writes them through this, and arabicUpdate puts them back like typed words. */
+/** The store's own words (a page's title, in the store's languages) or ready-made words (a Text block's sample) as the panels
+    see the design: each language in the box that shows it (`lang`: the designer's language, `textLang`: the language the
+    boxes write, useTextLang). Every panel that writes whole two-language words into the design writes them through this, and
+    arabicUpdate puts them back like typed words (unswapped; ready-made words written without it are known there too). */
 export const inView = (words: Bi, lang: Lang, textLang: Lang): Bi =>
   lang === textLang ? { en: words.en, ar: words.ar } : { en: words.ar, ar: words.en };
 

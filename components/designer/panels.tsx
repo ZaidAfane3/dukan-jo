@@ -2195,6 +2195,9 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
   /* what the store offers (a way to pay, delivery to a door): a perk promising what it doesn't is left out for customers */
   const perksSells = sellsOf(usePublicSettings(), useStoreData(lang, useContext(PreviewProducts).sample));
   const shopNow = useContext(ShopNow);
+  /* the language the boxes write (translations.ts TextLang): ready-made words (the Text block's samples) are written in
+     the boxes' terms through inView, like typed words */
+  const textLang = useTextLang(lang);
   const page = useContext(PageLookNow);
   const pageText = useContext(TextColorNow);
   const subFont = <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />;
@@ -2684,7 +2687,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
           <ul className="space-y-2">
             {sampleTexts.map((x) => (
               <li key={x.name.en}>
-                <button type="button" onClick={() => set({ title: x.title, body: x.body })} className="w-full rounded-xl border border-fg/15 px-4 py-2.5 text-start text-sm font-semibold transition hover:border-primary hover:bg-primary/5">
+                <button type="button" onClick={() => set({ title: inView(x.title, lang, textLang), body: inView(x.body, lang, textLang) })} className="w-full rounded-xl border border-fg/15 px-4 py-2.5 text-start text-sm font-semibold transition hover:border-primary hover:bg-primary/5">
                   {x.name[lang]}
                 </button>
               </li>
