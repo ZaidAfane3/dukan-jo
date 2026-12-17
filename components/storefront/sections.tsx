@@ -1,6 +1,7 @@
 "use client";
 
 import { colourName, orderPays, storeDelivery, toFils, UNLIMITED_STOCK, visitorEmail } from "../safeOrder";
+import { latin } from "../digits";
 import { timeoutSignal } from "../timeoutSignal";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -4011,7 +4012,8 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
        it has no store address to send to (signupTo) */
     if ((!ctx.design && !ctx.interactive) || sending) return;
     const email = form.email.trim() ? visitorEmail(form.email) : "";
-    const phone = askPhone ? form.phone.trim() : "";
+    /* (Arabic digits «٠٧٩…» are read, and sent, as Latin ones, as at checkout) */
+    const phone = askPhone ? latin(form.phone).trim() : "";
     const bad: typeof errs = {};
     if (!form.name.trim()) bad.name = w.needName;
     if (form.email.trim() && !email) bad.email = w.badEmail;

@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 /* The merchant's bell from the server: what Bastah sent this shop (server/notify.ts), its newest 50, plus the newest 20
    messages from his store's contact form counted apart (so a flood of them, which strangers can send, never pushes a
-   ticket reply or a suspension notice out of the bell), and every live announcement meant for it (never pushed out by
+   ticket reply or a suspension notice out of the bell) and up to 60 more of them he has not read yet (one saved without
+   an email, when the all-stores email ceiling was reached, lives only here: it never drops out unseen), and every live announcement meant for it (never pushed out by
    a busy store's own notices: the home page's banner and the bell need them all), newest first, each with whether it
    was read. The page words each one from its kind and params.
    Old "domainStatus" notices (from when Bastah connected merchants' own domains) stay in the table but are left out:
@@ -26,7 +27,13 @@ export const GET = merchantRoute(async (_req, me) => {
            ORDER BY n.created_at DESC LIMIT 50)
          UNION ALL
          (SELECT n.id, n.kind, n.params, n.created_at AS ts FROM notifications n WHERE n.account_id = $1 AND n.kind = 'contactMessage'
-           ORDER BY n.created_at DESC LIMIT 20)
+           ORDER BY n.created_at DESC, n.id DESC LIMIT 20)
+         UNION ALL
+         (SELECT n.id, n.kind, n.params, n.created_at AS ts FROM notifications n WHERE n.account_id = $1 AND n.kind = 'contactMessage'
+             AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.account_id = $1)
+             AND n.id NOT IN (SELECT c.id FROM notifications c WHERE c.account_id = $1 AND c.kind = 'contactMessage'
+                               ORDER BY c.created_at DESC, c.id DESC LIMIT 20)
+           ORDER BY n.created_at DESC, n.id DESC LIMIT 60)
          UNION ALL
          SELECT n.id, 'announcement', jsonb_build_object('id', a.id::text, 'titleEn', a.title_en, 'titleAr', a.title_ar,
                   'bodyEn', a.body_en, 'bodyAr', a.body_ar, 'banner', a.banner),

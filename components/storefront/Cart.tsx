@@ -712,8 +712,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (contained && showStep) setStep(showStep);
   }, [contained, showStep]);
-  /* "Buy it now" opens straight on the details; the basket opens on the basket again (a thank-you waits to be seen) */
+  /* "Buy it now" opens straight on the details; the basket opens on the basket again (a thank-you waits to be seen).
+     The stock notes of one checkout ("only 1 left", what went) are never shown on the other: they go as it switches */
+  const quickNow = useRef(quick);
+  quickNow.current = quick;
   useEffect(() => {
+    setLost([]);
+    setChanged(false);
     if (contained && showStep) return;
     setStep((x) => (x === "done" ? x : quick ? "details" : "cart"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -832,6 +837,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [couponText, setCouponText] = useState("");
   const [coupon, setCoupon] = useState("");
   const [couponErr, setCouponErr] = useState<CouponRefusal | null>(null);
+  /* the code this checkout uses: "Buy it now" uses none (the basket's code stays the basket's, so a one-use code is never
+     used up by a small Buy it now order unseen); automatic discounts still apply, as the server decides */
+  const code = quick ? "" : coupon;
   /* the public store: the code taken is kept for the visit (keptCoupon); removed, used by an order, or refused when it
      was checked again after a reload, it goes */
   const keptCode = useRef("");
@@ -877,8 +885,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     skip: notFor,
   });
   /* the discounts taken are worked out again whenever the basket changes (a code may fall under its minimum) */
-  const dz = priceDiscounts(discountInput(couponList(), coupon, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))));
-  const cp = coupon ? (dz.coupon ? { ok: true as const, coupon: dz.coupon } : { ok: false as const, why: dz.refusal ?? "unknown" }) : null;
+  const dz = priceDiscounts(discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))));
+  const cp = code ? (dz.coupon ? { ok: true as const, coupon: dz.coupon } : { ok: false as const, why: dz.refusal ?? "unknown" }) : null;
   const discount = dz.discount;
   useEffect(() => onDiscount?.(discount), [discount, onDiscount]);
   /* (the free delivery line counts what the products come to after the discounts, as the server does) */
@@ -887,7 +895,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* whether a speed would be free if he picked it (its price on the speed choice): one free delivery covers, with the
      discounts worked out again at that speed's fee */
   const freeFor = (o: SpeedOffer): boolean =>
-    o === speed ? freeNow : freeCovers(freeOn, o) && priceDiscounts({ ...discountInput(couponList(), coupon, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), delivery: ships && fulfil === "delivery", fee: o.open ? null : o.fee }).freeDelivery;
+    o === speed ? freeNow : freeCovers(freeOn, o) && priceDiscounts({ ...discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), delivery: ships && fulfil === "delivery", fee: o.open ? null : o.fee }).freeDelivery;
   /* the store's bar and product page are told why a delivered order doesn't get free delivery (see onFreeMiss) */
   const freeMiss: FreeMiss = !ships || fulfil === "pickup" || freeNow ? "" : !covered ? "speed" : "comb";
   useEffect(() => onFreeMiss?.(freeMiss), [freeMiss, onFreeMiss]);
@@ -1012,11 +1020,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setTermsFix(null);
     setStep("done");
     setChanged(false);
-    /* "Buy it now" leaves the basket's own state alone: its price notes, missing items and its code (unless this order
-       used that same code, which may be used up now) */
+    /* (the stock notes go either way: "Buy it now"'s were about its own product, never the basket's) */
+    setLost([]);
+    /* "Buy it now" leaves the basket's own state alone: its price notes, the discounts it can't have and its code (unless
+       this order used that same code, which may be used up now) */
     const basketKept = done === "quick" && !(got.coupon && coupon.trim() && got.coupon.toUpperCase() === coupon.trim().toUpperCase());
     if (!basketKept) {
-      setLost([]);
       setCoupon("");
       setRemoteCoupon(null);
       setNotFor([]);
@@ -1107,7 +1116,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (j.result === "changed" && Array.isArray(j.items)) {
       /* the cart as the store can sell it now: quantities cut to the stock, sold out products out, today's prices */
       const fresh = new Map(j.items.map((it) => [lineId(it), it.qty]));
-      setLost(lostOf(fresh));
+      /* (a "Buy it now" closed while it was being sent: its notes would show on the basket, so they are left out) */
+      const shownHere = mine === (quickNow.current ? "quick" : "basket");
+      if (shownHere) setLost(lostOf(fresh));
       lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
       /* and the store's products read again: sold out ones show as sold out on the page too */
       void refreshStore?.();
@@ -1160,7 +1171,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         return why ? [{ name: appliedLabel(a), why }] : [];
       });
       const was = goods && shipping ? { why: "both" as const } : shipping ? { why: "delivery" as const, fee: feeNow ?? 0, ask: askNow } : goods ? { why: "items" as const } : { why: "total" as const };
-      setChanged(gone.length ? { ...was, gone } : was);
+      if (shownHere) setChanged(gone.length ? { ...was, gone } : was);
       setStep("cart");
       return;
     }
@@ -1309,8 +1320,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (priced.subtotal > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
     /* The discounts are worked out again with the catalog's prices, the discounts as saved now (one may have been used
        up) and this customer's earlier orders in this browser */
-    const used = priceDiscounts({ ...discountInput(storeCoupons(), coupon, priced.items), city: checked.value.city, delivery: ships && checked.value.fulfil === "delivery" && covered, customer: previewCustomer(checked.value.phone, checked.value.email) });
-    if (coupon && used.refusal) {
+    const used = priceDiscounts({ ...discountInput(storeCoupons(), code, priced.items), city: checked.value.city, delivery: ships && checked.value.fulfil === "delivery" && covered, customer: previewCustomer(checked.value.phone, checked.value.email) });
+    if (code && used.refusal) {
       setCoupon("");
       setCouponErr(used.refusal);
       setStep("cart");
@@ -1365,8 +1376,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setStep("done");
     setChanged(false);
     setLost([]);
-    setCoupon("");
-    setCouponErr(null);
+    /* (a "Buy it now" order used no code: the basket keeps its own) */
+    if (!quick) {
+      setCoupon("");
+      setCouponErr(null);
+    }
     onCleared();
   };
   useEffect(() => {
@@ -1545,7 +1559,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* A code refused now, or a code taken earlier that no longer fits the basket */
   const why = couponErr ?? (couponFail ? null : cp && !cp.ok ? cp.why : null);
   const couponMsg = couponFail && !couponErr ? w.couponFail : why ? (why === "min" && minText()) || w.refused[why] : "";
-  const couponBox = hide.includes("coupon") ? null : (
+  /* (none in "Buy it now": it uses no code, and one typed there would replace the basket's) */
+  const couponBox = hide.includes("coupon") || quick ? null : (
     <div>
       {cp?.ok ? (
         <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
