@@ -129,6 +129,8 @@ const words = {
     errSave: "Your order couldn't be saved in this browser. Check that site storage is allowed, then try again.",
     errCheck: "Some of your details couldn't be accepted. Check them, then try again.",
     couponFail: "The code couldn't be checked. Try again.",
+    /* this visitor typed too many wrong codes and can't try one for a while (server/couponGuesses.ts) */
+    couponSlow: "Too many wrong codes were tried from here. Try again later.",
     placedTitle: "Thank you, your order is in",
     /* the thank-you (owner, 15 Dec 2026: rebuilt in the redesign's language): the number as a chip that copies, how the
        store will reach him, the way he pays with its next step, and the order under one summary */
@@ -286,6 +288,7 @@ const words = {
     errSave: "تعذّر حفظ طلبك في هذا المتصفح. تأكد من السماح بتخزين بيانات الموقع، ثم حاول مرة أخرى.",
     errCheck: "تعذّر قبول بعض معلوماتك. راجعها، ثم حاول مرة أخرى.",
     couponFail: "تعذّر التحقق من الكود. حاول مرة أخرى.",
+    couponSlow: "جُرّبت أكواد خاطئة كثيرة من هنا. حاول لاحقًا.",
     placedTitle: "شكرًا لك، وصلنا طلبك",
     placedContact: "سيتواصل معك المتجر لتأكيده على",
     orderNo: "طلب رقم",
@@ -621,7 +624,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* a code being checked by the server (its Apply button waits), and which ask is the newest */
   const [couponBusy, setCouponBusy] = useState(false);
   const couponAsk = useRef(0);
-  const [couponFail, setCouponFail] = useState(false);
+  /* ("slow": too many wrong codes from here, see couponSlow) */
+  const [couponFail, setCouponFail] = useState<boolean | "slow">(false);
   const [sending, setSending] = useState(false);
   /* a send that takes long says it is still working, so the customer doesn't think the button did nothing */
   const [slowSend, setSlowSend] = useState(false);
@@ -994,7 +998,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           setCouponErr(null);
         } else setCouponErr(r2.refusal ?? "unknown");
       } else if (j.result === "refused" && j.why) setCouponErr(j.why);
-      else setCouponFail(true);
+      else setCouponFail(j.result === "slow-down" ? "slow" : true);
     } catch {
       if (n === couponAsk.current) setCouponFail(true);
     } finally {
@@ -1589,7 +1593,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   };
   /* A code refused now, or a code taken earlier that no longer fits the basket */
   const why = couponErr ?? (couponFail ? null : cp && !cp.ok ? cp.why : null);
-  const couponMsg = couponFail && !couponErr ? w.couponFail : why ? (why === "min" && minText()) || w.refused[why] : "";
+  const couponMsg = couponFail && !couponErr ? (couponFail === "slow" ? w.couponSlow : w.couponFail) : why ? (why === "min" && minText()) || w.refused[why] : "";
   /* the code taken and what it took off this order (owner, decision #35: "you got … off"); a free delivery code that
      waits for the cart (pickup, another city) only says it is applied, its note says why */
   const codeOn = (c: Coupon): string => {

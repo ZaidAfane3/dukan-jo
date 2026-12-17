@@ -164,6 +164,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   heard_about: ["“How did you hear about Bastah?”", "«كيف سمعت عن بسطة؟»"],
   two_step_phone: ["2-step codes by WhatsApp", "رمز التحقق بخطوتين عبر واتساب"],
   sms_daily_cap: ["WhatsApp messages a day", "رسائل واتساب في اليوم"],
+  coupon_guesses: ["Wrong discount codes limit", "حد أكواد الخصم الخاطئة"],
   instagram_import: ["Import from Instagram", "الاستيراد من إنستغرام"],
   custom_domains: ["Connect your own domain", "ربط نطاق خاص"],
   store_english: ["English for stores", "اللغة الإنجليزية للمتاجر"],
