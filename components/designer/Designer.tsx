@@ -714,6 +714,11 @@ export function Designer() {
   /* Kept from one render to the next: the whole design is turned into text only when it changes */
   const savedText = useMemo(() => (saved ? designText(JSON.parse(saved)) : ""), [saved]);
   const dirty = useMemo(() => draft !== null && designText(draft) !== savedText, [draft, savedText]);
+  /* the brought-back changes were saved (or undone by hand): the bar about them is done, and never comes back with a later edit */
+  /* (not before the design is here: the first look, with no design yet, would take back the bar as it is put up) */
+  useEffect(() => {
+    if (draftRef.current && !dirty) setRestored(null);
+  }, [dirty]);
 
   /* A signed-in store keeps its pictures on Bastah's server as files (components/media.ts). A picture just put in the design
      is picture data: once he stops for a moment (and is not cutting a picture), it is sent, and the design names it by its
