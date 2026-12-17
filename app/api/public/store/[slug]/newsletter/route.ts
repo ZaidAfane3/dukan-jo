@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable } from "@/server/auth";
 import { newsletterSignup } from "@/server/storeSignups";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const read = await readJsonOr(req, MAX_BODY);
     if (!("body" in read)) return unreadable(read.why);
     /* per store, from every visitor together: only sign-ups that went through count */
-    const shopKey = `store-newsletter-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`;
+    const shop = await storeForLimits(p.slug);
+    if (!shop) return answer({ result: "none" }, 404);
+    const shopKey = storeKey("store-newsletter-shop", shop);
     /* taken before the database wait, so requests sent at the same moment can't all pass the look; given back when
        nothing was kept (as store orders, F10; "already" kept nothing either) */
     const back = reserveTry(shopKey, 300, 60);

@@ -76,6 +76,11 @@ function viewInAddress(pages: Paged = []): View & { q: string; cat: string } {
     return { product: null, page: null, cat: "", q: "" };
   }
 }
+/* the home page's address with his account page open (?account=<tab>) */
+function accountAddress(tab: string): string {
+  const base = addressOf({ product: null, page: null });
+  return `${base}${base.includes("?") ? "&" : "?"}account=${tab}`;
+}
 function addressOf(v: View, pages: Paged = []): string {
   const u = new URL(window.location.href);
   u.searchParams.delete("p");
@@ -515,9 +520,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [acct, setAcct] = useState<AccountTab | null>(null);
   const acctNow = useRef(acct);
   acctNow.current = acct;
+  /* opened or closed: known at once to what runs before the next draw (the address a search writes, markQuery) */
+  const putAcct = (tab: AccountTab | null) => {
+    acctNow.current = tab;
+    setAcct(tab);
+  };
   /* the public store: a new address for what opens (Back comes back here, to where he was on the page) */
   const moveTo = (v: View) => {
-    setAcct(null);
+    putAcct(null);
     setLost(false);
     if (!routed) return;
     try {
@@ -589,10 +599,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setOwnProduct(null);
     setPageId(null);
     putCat(null);
-    setAcct(tab);
+    putAcct(tab);
     try {
-      const base = addressOf({ product: null, page: null });
-      const url = `${base}${base.includes("?") ? "&" : "?"}account=${tab}`;
+      const url = accountAddress(tab);
       if (url !== window.location.pathname + window.location.search) {
         window.history.replaceState({ ...window.history.state, sfY: window.scrollY }, "", window.location.href);
         window.history.pushState({ sfY: 0 }, "", url);
@@ -670,7 +679,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       }
     }
     /* the shopper's account (?account=<tab>) on the store's home address */
-    if (visitor && product === null && page === null && !cat && !q) setAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")));
+    if (visitor && product === null && page === null && !cat && !q) putAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")));
     setSettled(true);
   }, [settled, measured, saved, basketStore, data.products, data.pages, data.categories]); // eslint-disable-line react-hooks/exhaustive-deps
   /* the basket is kept on every change (an order placed empties it, so it is removed) */
@@ -753,7 +762,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       clearTimeout(searchTimers.current.leave);
       clearTimeout(searchTimers.current.url);
       const q = product === null && page === null && !cat ? v.q : "";
-      setAcct(product === null && page === null && !cat && !q ? accountTabOf(new URLSearchParams(window.location.search).get("account")) : null);
+      putAcct(product === null && page === null && !cat && !q ? accountTabOf(new URLSearchParams(window.location.search).get("account")) : null);
       queryNow.current = q;
       homeY.current = null;
       setQuery(q);
@@ -837,10 +846,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* only while the home page is open (a product opened meanwhile has its own address) */
         const v = viewInAddress(dataNow.current.pages);
         if (v.product !== null || v.page !== null || v.cat) return;
-        /* the address already says this search (or none): left as it is, so what else it holds (his account page open,
-           ?account=orders) and its place in Back stay */
-        if ((new URLSearchParams(window.location.search).get("q") ?? "").trim() === q.trim()) return;
-        const url = addressOf({ product: null, page: null, q });
+        /* the whole address the home page shows now: his account page while it is still open (a suggestion picked on it),
+           else the search (or none), with no ?account once the account page closed. Left as it is when it already says
+           that, so its place in Back stays */
+        const tab = acctNow.current;
+        const url = tab && !q.trim() ? accountAddress(tab) : addressOf({ product: null, page: null, q });
         if (url === window.location.pathname + window.location.search) return;
         if (searchPush.current && q) {
           searchPush.current = false;
@@ -890,7 +900,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       return;
     }
     /* a search leaves his account pages (as every other way out does, moveTo): the results show in their place */
-    setAcct(null);
+    putAcct(null);
     if (design) return;
     if (awayNow()) {
       /* on a product or a page: the results open after a short pause in typing (or at once with Enter) */
@@ -928,7 +938,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const q = queryNow.current.trim();
     if (!q) return;
     setSuggestShut(true);
-    setAcct(null);
+    putAcct(null);
     if (design) return setResultsQ(q);
     if (awayNow()) {
       setResultsQ(q);
@@ -2164,7 +2174,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} hiddenPart={hiddenPart} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
@@ -2507,7 +2517,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup, pays = [], langSwitch = null }: { /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
+function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, hiddenPart, reportSlug = "", signup, pays = [], langSwitch = null }: { /* a part of the home page customers don't see (hidden, empty, or drawn only at the other screen size): the header's and side menu's rule */ hiddenPart?: (id: string) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2547,7 +2557,9 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
     (list ?? [])
       .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data, config.sections))
       .map((x) => ({ key: x.id, title: bi(x.label), to: resolveLink(x.link, { pages: pageIds, sections: sectionIds }), cat: toCategory?.of([x.label.en, x.label.ar], x.link) }))
-      .filter((x) => design || x.to?.kind !== "dead");
+      /* for customers, never a link to a part of the page they don't see (it would do nothing), as in the header and the
+         side menu; one that opens a category still goes to its page. The designer keeps it, and its link list says so. */
+      .filter((x) => design || (x.to?.kind !== "dead" && !(x.to?.kind === "section" && !x.cat && hiddenPart?.(x.to.id))));
   /* The pages column: the pages of the store, then the merchant's own links. Its switch hides all of it. */
   const pageItems: Item[] = f.showLinks ? [...data.links.map((l) => ({ key: `p${l.id}`, title: l.title, to: { kind: "page", id: l.id } as Resolved })), ...items(f.tabs)] : [];
   const aProps = (to: Resolved, cat?: string | null): React.AnchorHTMLAttributes<HTMLAnchorElement> | null => {

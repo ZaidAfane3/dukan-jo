@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable, visitorIp } from "@/server/auth";
+import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable, visitorIp } from "@/server/auth";
 import { cartFromLink, saveStoreCart, type CartSaveResult } from "@/server/storeCarts";
 
 export const dynamic = "force-dynamic";
@@ -35,15 +35,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     }
     /* per visitor: a basket changed often while shopping (each change is sent once, a few seconds after it) */
     if (tooMany(req, "store-cart", 120, 15)) return answer({ result: "slow-down" }, 429);
+    /* the store first: nothing is counted for a link name no store has (server/auth.ts storeForLimits) */
+    const shop = await storeForLimits(p.slug);
+    if (!shop) return answer({ result: "none" }, 404);
     /* per store, from every visitor together; taken before the database wait and given back when nothing was kept */
-    const back = reserveTry(`store-cart-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`, 3000, 60);
+    const back = reserveTry(storeKey("store-cart-shop", shop), 3000, 60);
     if (!back) return answer({ result: "slow-down" }, 429);
     let r: CartSaveResult | null = null;
     try {
       /* new carts per connection and store a day: a shopper starts a handful at most (a few devices, a basket emptied and
          filled again); more is someone filling the store's reminder day with made-up addresses */
-      const shop = String(p.slug ?? "").toLowerCase().slice(0, 64);
-      r = await saveStoreCart(p.slug, body, { newCart: () => reserveTry(`store-cart-new:${shop}@visitor:${visitorIp(req)}`, 10, 24 * 60) });
+      r = await saveStoreCart(p.slug, body, { newCart: () => reserveTry(`${storeKey("store-cart-new", shop)}@visitor:${visitorIp(req)}`, 10, 24 * 60) });
       return answer(r.body, r.status);
     } finally {
       if (r?.status !== 200) back();
