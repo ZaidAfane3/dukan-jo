@@ -2,6 +2,7 @@ import { defaultConfig, newBanners, newChips, newCollection, newContact, newNews
 import { loadTemplate } from "../storefront/storage";
 import { findTheme } from "../themes";
 import type { Lang } from "../Prefs";
+import type { Draft, Update } from "./panels";
 
 /* Every word of the store is written twice, in English and in Arabic, and the designer edits the one of the language it is in.
    These find the texts written in one language only, so the designer can say the other one still shows the old words: the ones
@@ -123,7 +124,7 @@ export const TRANSLATE_WORDS = {
     menu: "العربية",
     /* his store is in Arabic only (English off: components/storeEnglish.ts), and the designer is in English. (Only shown in
        English: in Arabic he writes the texts his customers read.) */
-    arabicOnly: "Your store is in Arabic only, so customers don't see the texts you write in English. Write them in Arabic, or turn on English in Store identity.",
+    arabicOnly: "Your store is in Arabic only: the preview shows it as your customers see it, and the boxes here change its Arabic texts. To write English texts too, turn on English in Store identity.",
   },
   ar: {
     here: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالعربية فقط، فالزوار الذين يتصفحون متجرك بالإنجليزية سيرون النص القديم.`,
@@ -135,3 +136,116 @@ export const TRANSLATE_WORDS = {
     menu: "English",
   },
 };
+
+/* ---------------- An Arabic-only store in the English designer (owner, 17 Dec 2026, decision #10) ----------------
+   His customers read only the Arabic (components/storeEnglish.ts). So the preview shows the store in Arabic, as they see it,
+   and the side panel's boxes, under their English names, show and write its Arabic texts. The panels are given the design with
+   each text's two languages swapped (the English box holds the Arabic words), and what they change is swapped back before it
+   goes into the draft. Nothing is stored for it: with his English on, the designer is as before. */
+
+const swapBi = (b: Partial<Bi>): Partial<Bi> => {
+  const o: Partial<Bi> = {};
+  if (b.ar !== undefined) o.en = b.ar;
+  if (b.en !== undefined) o.ar = b.en;
+  return o;
+};
+/* each part of the design and the swapped part the panels get (the same one while it does not change), and back */
+const swappedOf = new WeakMap<object, unknown>();
+const realOfSwapped = new WeakMap<object, unknown>();
+function swapped(v: unknown): unknown {
+  if (!v || typeof v !== "object") return v;
+  if (swappedOf.has(v)) return swappedOf.get(v);
+  let out: unknown = v;
+  if (isBi(v)) out = swapBi(v);
+  else if (Array.isArray(v)) {
+    const a = v.map(swapped);
+    if (a.some((x, i) => x !== v[i])) out = a;
+  } else {
+    let changed = false;
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) {
+      const y = swapped(x);
+      if (y !== x) changed = true;
+      o[k] = y;
+    }
+    if (changed) out = o;
+  }
+  swappedOf.set(v, out);
+  if (out !== v) realOfSwapped.set(out as object, v);
+  return out;
+}
+const textKey = (b: Partial<Bi>) => `${b.en ?? ""}\u0000${b.ar ?? ""}`;
+function textsIn(v: unknown, out: Set<string>) {
+  if (isBi(v)) out.add(textKey(v));
+  else if (Array.isArray(v)) v.forEach((x) => textsIn(x, out));
+  else if (v && typeof v === "object") Object.values(v).forEach((x) => textsIn(x, out));
+}
+const itemName = (x: unknown) => {
+  const o = x && typeof x === "object" ? (x as { id?: unknown; key?: unknown }) : {};
+  return typeof o.id === "string" || typeof o.id === "number" ? `#${o.id}` : typeof o.key === "string" ? `#${o.key}` : null;
+};
+/* `v`: a part of what the panels made; `was`: the swapped part at its place before (a list's items found by their own name
+   where they have one); `shown`: every text the boxes showed */
+function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
+  if (!v || typeof v !== "object") return v;
+  if (realOfSwapped.has(v)) return realOfSwapped.get(v);
+  if (swappedOf.get(v) === v) return v;
+  if (isBi(v)) {
+    /* a copy of a text the boxes showed (a block or a link copied): its languages go back */
+    if (shown.has(textKey(v))) return swapBi(v);
+    if (isBi(was)) {
+      /* both languages changed at once: written from the store's own words (a link named after its page, words put back),
+         not typed in a box; one language changed: typed */
+      const en = (v.en ?? "") !== (was.en ?? "");
+      const ar = (v.ar ?? "") !== (was.ar ?? "");
+      return en && ar ? v : swapBi(v);
+    }
+    /* a new text: typed in one box (one language written), or a new block's words (both, or none) */
+    return !(v.en ?? "").trim() !== !(v.ar ?? "").trim() ? swapBi(v) : v;
+  }
+  if (Array.isArray(v)) {
+    const old = Array.isArray(was) ? was : [];
+    const named = new Map<string, unknown>();
+    old.forEach((x) => {
+      const n = itemName(x);
+      if (n !== null) named.set(n, x);
+    });
+    return v.map((x, i) => {
+      const n = itemName(x);
+      return unswapped(x, n !== null ? named.get(n) : old[i], shown);
+    });
+  }
+  const w = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
+  const o: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) o[k] = unswapped(x, w[k], shown);
+  return o;
+}
+
+/* the store's description is two fields, not a text with two languages: swapped too */
+const swapDescription = (id: Draft["identity"]): Draft["identity"] => ({ ...id, description: id.descriptionEn ?? "", descriptionEn: id.description });
+const views = new WeakMap<Draft, Draft>();
+/** The design as the panels see it while the English designer writes the Arabic texts */
+export function arabicView(d: Draft): Draft {
+  let v = views.get(d);
+  if (!v) {
+    v = { ...d, config: swapped(d.config) as Draft["config"], identity: swapDescription(d.identity) };
+    views.set(d, v);
+  }
+  return v;
+}
+/** Changes made by the panels to `arabicView(d)` put back into `d` */
+export function arabicUpdate(update: Update): Update {
+  return (fn) =>
+    update((d) => {
+      const view = arabicView(d);
+      const next = fn(view);
+      if (next === view) return d;
+      const shown = new Set<string>();
+      textsIn(view.config, shown);
+      return {
+        ...next,
+        config: next.config === view.config ? d.config : (unswapped(next.config, view.config, shown) as Draft["config"]),
+        identity: next.identity === view.identity ? d.identity : swapDescription(next.identity),
+      };
+    });
+}
