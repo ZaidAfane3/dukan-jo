@@ -3589,33 +3589,25 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     md: ctx.compact ? "px-5 py-2 text-sm" : "px-7 py-3 text-base",
     lg: ctx.compact ? "px-6 py-2.5 text-base" : "px-9 py-4 text-xl",
   }[s.size ?? "md"];
-  /* A link is a link to another site, or the name of a part of this page */
-  const go = (e: React.MouseEvent, link: string) => {
-    if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
-    if (ctx.design) {
-      e.preventDefault();
-      const to = pageOf(link);
-      if (to !== null && (e.ctrlKey || e.metaKey)) ctx.design.openPage?.(to);
-      return;
-    }
-    if (!link.trim()) { e.preventDefault(); return; }
-    /* a chip leads where he chose: a category he picked opens its own page; its words never pick a category for it
-       (decision #21: the chosen link always wins) */
-    const cat = linkCategory(undefined, link, ctx);
-    if (cat) return inPlace(e, () => ctx.openCategory?.(cat), !!ctx.hrefs?.category(cat));
-    /* a category the store no longer has: all the products instead */
-    if (categoryOfLink(link) !== null) {
-      e.preventDefault();
-      if (ctx.shop) ctx.showSection?.(ctx.shop);
-      return;
-    }
-    const pg = pageOf(link);
-    if (pg !== null) { e.preventDefault(); ctx.openPage?.(pg); return; }
-    const out = outsideLink(link);
-    if (out && out !== "never") return;
-    e.preventDefault();
-    if (out === "never") return;
-    (e.currentTarget as HTMLElement).closest(".store-preview")?.querySelector(`[data-sf="${link.trim()}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  /* A chip leads where he chose by the rules of every other link of the store (linkProps: a category, a product, a page,
+     a part of the page or an address, and what is gone leads to all the products). No labels: its words never pick a
+     category for it (decision #21: the chosen link always wins). In the designer a click only selects it (Ctrl/Cmd+click
+     opens a page it leads to), and a click that ends a drag goes nowhere. */
+  const lead = (link: string) => {
+    const lp = ctx.design ? { href: "#" } : linkProps(link, ctx);
+    return {
+      ...lp,
+      onClick: (e: React.MouseEvent) => {
+        if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
+        if (ctx.design) {
+          e.preventDefault();
+          const to = pageOf(link);
+          if (to !== null && (e.ctrlKey || e.metaKey)) ctx.design.openPage?.(to);
+          return;
+        }
+        if ("onClick" in lp) lp.onClick?.(e);
+      },
+    };
   };
   return (
     <section className={section(ctx.compact)}>
@@ -3623,18 +3615,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
         {items.map((x, i) => (
           <a
             key={i}
-            href={(() => {
-              const cat = linkCategory(undefined, x.link, ctx);
-              if (cat) return ctx.hrefs?.category(cat) ?? "#";
-              const out = x.link.trim() ? outsideLink(x.link) : "never";
-              return out === "never" ? "#" : out ? out.href : `#${x.link.trim()}`;
-            })()}
-            target={(() => {
-              const out = x.link.trim() ? outsideLink(x.link) : null;
-              return out && out !== "never" && out.blank && !ctx.design ? "_blank" : undefined;
-            })()}
-            rel="noreferrer"
-            onClick={(e) => go(e, x.link)}
+            {...lead(x.link)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
             /* dragged to another place in its row, never moved freely (that left it lying on top of another button) */
