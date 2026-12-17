@@ -913,7 +913,8 @@ const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v 
 
 /** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the
     footer or a dropdown that leads to it is taken out; a button, a picture or a header link with a dropdown keeps its
-    place with no destination. `found` gets the words of each link that led there. */
+    place with no destination; the basket's terms tick box stays with no page. `found` gets the words of each link that led
+    there (and of the tick box). */
 export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = []): StorefrontConfig {
   const target = `page:${id}`;
   const leads = (o: Record<string, unknown>) => linkKeys.some((k) => typeof o[k] === "string" && (o[k] as string).trim() === target);
@@ -947,6 +948,14 @@ export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = [
     return out;
   };
   const next = walk(cfg) as StorefrontConfig;
+  /* the basket's terms tick box opens the page by its id: it stays (and stays required), with no page to open */
+  if (cfg.cart?.termsPage === id) {
+    found.push({ en: "The terms tick box in the basket", ar: "مربع الموافقة على الشروط في السلة" });
+    const { termsPage: _gone, ...cart } = next.cart ?? cfg.cart;
+    void _gone;
+    next.cart = cart;
+    changed = true;
+  }
   if (!changed) return cfg;
   /* the header links taken out: the ones he left out of the side menu (kept by their place) stay the same links */
   const gone = cfg.nav.links.flatMap((l, i) => (leads(l as unknown as Record<string, unknown>) && isListLink(l as unknown as Record<string, unknown>) ? [i] : []));
