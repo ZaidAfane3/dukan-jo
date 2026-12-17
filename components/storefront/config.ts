@@ -259,6 +259,19 @@ export type SectionType = SectionConfig["type"];
 export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[]; byHim?: boolean };
 /** Whether the store's sidebar shows a group (the header's links: on unless he turned them off himself) */
 export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && !it.byHim ? true : it.visible);
+/** The side menu's groups with a theme's (or a saved look's) order and switches put on. His own heading for a group, the
+    items he left out of it and a switch he used himself stay his; a group the look does not list keeps his at the end. */
+export function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]): DrawerItem[] {
+  const now = Array.isArray(cur) ? cur : [];
+  const kinds = new Set(look.map((x) => x.kind));
+  return [
+    ...look.map((x): DrawerItem => {
+      const mine = now.find((y) => y.kind === x.kind);
+      return { kind: x.kind, visible: mine?.byHim ? mine.visible : x.visible !== false, ...(mine?.title ? { title: mine.title } : {}), ...(mine?.hidden ? { hidden: mine.hidden } : {}), ...(mine?.byHim ? { byHim: true } : {}) };
+    }),
+    ...now.filter((x) => !kinds.has(x.kind)),
+  ];
+}
 
 /* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026): a header link that opens a panel under the header instead of
    leading somewhere. "categories": every category of the store, by itself (with the first product's picture and the

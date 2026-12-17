@@ -13,7 +13,7 @@ import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
-import { categoryLook, footerColumns, withCartLook, withCategoryLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
+import { categoryLook, footerColumns, withCartLook, withCategoryLook, withDrawerLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
 import { designFrom, loadConfig, loadDesignDraft, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
@@ -567,16 +567,14 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
   return f;
 }
 
-/** The side menu with the order and switches of a look. His own links in it stay, and a part of the menu the look does not list
-    keeps his switch at the end. */
+/** The side menu with the order and switches of a look (see withDrawerLook). His own links in it stay. */
 function mergeDrawer(cur: StorefrontConfig["drawer"], look?: ThemeLook["drawer"]): StorefrontConfig["drawer"] {
   /* a look saved by hand or by an older version can hold anything: only the menu's known parts, each once, are taken */
   const known = ["categories", "pages", "links", "custom"];
   const items = Array.isArray(look?.items) ? look.items.filter((x) => x && known.includes(x.kind)) : [];
   const theirs = items.filter((x, i, all) => all.findIndex((y) => y.kind === x.kind) === i);
   if (!theirs.length) return cur;
-  const kinds = new Set(theirs.map((x) => x.kind));
-  return { ...cur, items: [...theirs.map((x) => ({ kind: x.kind, visible: x.visible !== false })), ...cur.items.filter((x) => !kinds.has(x.kind))] };
+  return { ...cur, items: withDrawerLook(cur.items, theirs) };
 }
 
 /** His identity with the look of a theme's store name (see lookIdentity). A look that has the name's look but no font or color
@@ -631,7 +629,8 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
     cart: withCartLook(cur.cart, b.cart),
     /* the theme's category title and rows (none: the plain ones); his filters and sorting stay his (config.ts CategoryLook) */
     categoryPage: withCategoryLook(cur.categoryPage, categoryLook(b.categoryPage) ?? {}),
-    drawer: { ...b.drawer, custom: cur.drawer.custom },
+    /* the theme's side menu order; his headings, left-out items and switches stay his */
+    drawer: { ...b.drawer, items: withDrawerLook(cur.drawer.items, b.drawer.items), custom: cur.drawer.custom },
     footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list),
   }, list, sampleWords);
 }
