@@ -311,7 +311,18 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
     if (live.some((r) => problem(r))) return;
     /* not again while it is sending or has just been saved (the window then closes) */
     if (state === "loading" || state === "success") return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, setStart);
+    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, applied);
+  };
+  /* The list his Save put on everything (`list`; the products, his discounts and his store design took it already, even
+     when sending it then fails): the window goes on from it, so it only offers what can still be undone. A category it
+     deleted is gone from the rows (no "Keep it": its products, discounts and lists lost it already, so keeping it would
+     bring it back empty, with no warning); the next Save changes only what differs from it. Any row he changed since stays
+     as he typed it. */
+  const applied = (list: CategoryItem[]) => {
+    const was = new Set(start.map((c) => c.id));
+    const now = new Set(list.map((c) => c.id));
+    setRows((all) => all.filter((r) => now.has(r.id) || !was.has(r.id)));
+    setStart(list);
   };
   const footer = (
     <>
