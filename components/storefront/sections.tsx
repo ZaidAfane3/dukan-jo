@@ -15,6 +15,7 @@ import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, mo
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink, productOfLink } from "./categoryLinks";
+import type { CategoryItem } from "./categories";
 import { videoEmbed, videoOf } from "./video";
 import { sizeOrder } from "../sizeOrder";
 import { searchCopy } from "./search";
@@ -169,16 +170,17 @@ export function linkCategory(labels: (string | undefined)[] | undefined, link: s
   const named = categoryOfLink(l);
   if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories, ctx.data.catList);
   if (ctx.design || !ctx.openCategory) return null;
-  return nameOpensCategory(labels, l, ctx.data.categories);
+  return nameOpensCategory(labels, l, ctx.data.categories, ctx.data.catList);
 }
 /** The rule above for a link to a part of the page (or a product) whose words name one of `categories`: that category, which
     the live store opens instead. The designer says it beside the link, so its setting never says one thing while the store
-    does another (designer notes: tiles set to "Product grid" opened the category page). */
-export function nameOpensCategory(labels: (string | undefined)[] | undefined, link: string | undefined, categories: string[]): string | null {
+    does another (designer notes: tiles set to "Product grid" opened the category page). `list`: his categories list, so
+    words naming a category in its other language count too, as in the header (matchCategory). */
+export function nameOpensCategory(labels: (string | undefined)[] | undefined, link: string | undefined, categories: string[], list: CategoryItem[] | undefined): string | null {
   const l = (link ?? "").trim();
   if (!labels || !l || categoryOfLink(l) !== null || pageOf(l) !== null || outsideLink(l) !== null) return null;
   for (const x of labels) {
-    const c = matchCategory(x, categories);
+    const c = matchCategory(x, categories, list);
     if (c) return c;
   }
   return null;
@@ -3293,7 +3295,9 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
     cur.source === "picked" ? (cur.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
     : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x, ctx.data.catList)))
     : null;
-  const narrowed = cur.source === "picked" || (cur.source === "categories" && cats.length > 0);
+  /* "categories" with none left (his categories window deleted the last one, which it warned of first, or none picked
+     yet) is still his choice: the designer says customers see all the products, never silently */
+  const narrowed = cur.source === "picked" || cur.source === "categories";
   const all = chosen?.length ? chosen : ctx.data.products;
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   const items = s.limit ? all.slice(0, s.limit) : all;
@@ -3302,6 +3306,8 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   /* in the designer only: why the grid shows something else than his choice */
   const note = !ctx.design || !narrowed || !ctx.data.products.length ? "" : ctx.data.isDemo
     ? (ctx.lang === "ar" ? "تظهر منتجات تجريبية الآن، واختيارك للمنتجات ينطبق على منتجاتك الحقيقية." : "Sample products are showing now. Your choice of products applies to your real products.")
+    : cur.source === "categories" && !cats.length
+      ? (ctx.lang === "ar" ? "لا تصنيف مختار هنا، فيرى العملاء كل منتجاتك. اختر تصنيفًا من إعدادات هذا القسم." : "No category is chosen here, so customers see all your products. Choose one in this section's settings.")
     : !chosen?.length
       ? (ctx.lang === "ar" ? "لا يطابق اختيارك أي منتج، فيرى العملاء كل منتجاتك. غيّر الاختيار من إعدادات هذا القسم." : "Your choice matches no product, so customers see all your products. Change it in this section's settings.")
       : "";

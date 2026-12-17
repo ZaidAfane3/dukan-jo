@@ -44,11 +44,12 @@ export const inCategory = (p: { category: string; categories?: string[] }, c: st
 
 /** The store's own spelling of a category a link or an address names (any case, spaces around it, or its name in the
     other language when `list`, his categories list, has both), or null when the store has no such category. "Other" and
-    "أخرى" both name the group of products with none. */
-export function matchCategory(name: string | null | undefined, categories: string[], list: CategoryItem[] = []): string | null {
+    "أخرى" both name the group of products with none. `list` has to be given (undefined only where the store has none:
+    the sample store), so no reader of a saved name can forget the other-language name. */
+export function matchCategory(name: string | null | undefined, categories: string[], list: CategoryItem[] | undefined): string | null {
   const k = (name ?? "").trim().toLowerCase();
   if (!k) return null;
-  return categories.find((c) => c.trim().toLowerCase() === k) ?? (isOther(k) ? categories.find((c) => isOther(c)) ?? null : list.length ? categories.find((c) => sameCategory(c, k, list)) ?? null : null);
+  return categories.find((c) => c.trim().toLowerCase() === k) ?? (isOther(k) ? categories.find((c) => isOther(c)) ?? null : list?.length ? categories.find((c) => sameCategory(c, k, list)) ?? null : null);
 }
 
 /** Every product with a category to show: no category (or "Other") becomes the "Other" group of this language. */
@@ -59,8 +60,9 @@ export function withOtherCategory<T extends { category: string }>(products: T[],
 /** The categories the store shows: his list's first (the Products page's categories list, in its order, also the ones
     he made that no product is in yet, so a menu can link to them: owner, 17 Dec 2026), then any other a product is in,
     in the order the products have them, with "Other" always last and only when a product is in it. A category of the
-    list he did not make himself (an older list's name, one only a product had: madeCategory) shows only while a product
-    shown (`products`) is in it, so a hidden product's or a leftover category never leads to an empty page. Used by
+    list he did not make on purpose in the categories window (one made in a product's box, an older list's name, one only
+    a product had: madeCategory) shows only while a product shown (`products`) is in it, so a hidden product's, an
+    abandoned or a leftover category never leads to an empty page. Used by
     every theme (filters, the menu, the footer column). */
 export function storeCategories(products: { category: string; categories?: string[] }[], lang: Lang, list: CategoryItem[] = []): string[] {
   const named: string[] = [];
@@ -86,8 +88,8 @@ export function storeCategories(products: { category: string; categories?: strin
 
 /** One category of his list: its name in Arabic and in English (one of them may be empty, never both), and the main
     category it sits under (`main`: that one's id; owner, 17 Dec 2026, decision #18). One level only: a main category
-    is never under another. */
-export type CategoryItem = { id: string; ar: string; en: string; main?: string };
+    is never under another. `made`: he made it on purpose in the Products page's categories window (madeCategory). */
+export type CategoryItem = { id: string; ar: string; en: string; main?: string; made?: true };
 /** The most categories his list keeps */
 export const CATEGORY_LIST_MAX = 100;
 const ARABIC = /[\u0600-\u06FF]/;
@@ -96,19 +98,32 @@ const fold = (s: string) => s.trim().toLowerCase();
 /** The name a product (and anything else that names a category: a discount, a link, a block) keeps for a category of
     the list: its Arabic name, else its English one */
 export const categoryKey = (c: CategoryItem) => c.ar || c.en;
-/** Whether he made this category himself (the Products page's categories window, or the box under a product's
-    categories): its id is a new one (productFields.tsx newCategoryId). A name of an older list (a list of plain names)
-    or a category only a product had ("n:<name>") is not: it is the store's only while a product is in it. */
-export const madeCategory = (c: CategoryItem) => !c.id.startsWith("n:");
-/** Whether a category of the list has to be kept in the saved list: he made it, or it holds more than one product name
-    could (its second name, a main category, categories under it). Any other is read again from the products. */
-export const keptInList = (c: CategoryItem, list: CategoryItem[]) => madeCategory(c) || (!!c.ar && !!c.en) || !!c.main || list.some((o) => o.main === c.id);
+/** Whether he made this category on purpose, to be in his store before any product is in it: only the Products page's
+    categories window marks one so (`made`, ProductCategories.tsx). One made in passing (the box under a product's
+    categories, there or in the Instagram import's editor), a name of an older list (a list of plain names) or a category
+    only a product had ("n:<name>") is not: the store lists it only while a product on show is in it (storeCategories). */
+export const madeCategory = (c: CategoryItem) => c.made === true;
+/** Whether a category of the list has to be kept in the saved list: he made it (in the window, or in the box under a
+    product's categories: an id of its own, productFields.tsx newCategoryId, so the next product can pick it too), or it
+    holds more than one product name could (its second name, a main category, categories under it). Any other is read
+    again from the products. */
+export const keptInList = (c: CategoryItem, list: CategoryItem[]) => madeCategory(c) || !c.id.startsWith("n:") || (!!c.ar && !!c.en) || !!c.main || list.some((o) => o.main === c.id);
 
-/** Whether any of `names` (a product's categories) is one of `picked` (a discount's categories): the same category by
-    any of its names (sameCategory through his list), so a discount saved with a name in one language still covers a
-    product saved with the other. The cart and the server (components/discounts.ts) both ask this. */
-export const anyCategoryOf = (names: string[], picked: string[] | undefined, list: CategoryItem[] = []) =>
-  !!picked?.length && names.some((n) => !!n.trim() && picked.some((k) => sameCategory(n, k, list)));
+/** Whether any of `names` (a product's categories, as saved) is one of `picked` (a discount's categories): the same
+    category by any of its names (sameCategory through his list), so a discount saved with a name in one language still
+    covers a product saved with the other; and a product in a sub-category is in its main category too (decision #18:
+    a discount on "Women" covers what is in "Women › Dresses"), as the store's own pages put it there
+    (withCategoryNames). The cart and the server (components/discounts.ts) both ask this. */
+export function anyCategoryOf(names: string[], picked: string[] | undefined, list: CategoryItem[] | undefined): boolean {
+  if (!picked?.length) return false;
+  const all = list ?? [];
+  return names.some((n) => {
+    if (!n.trim()) return false;
+    const it = all.length ? categoryItemOf(n, all) : null;
+    const main = it ? mainCategoryOf(it, all) : null;
+    return picked.some((k) => sameCategory(n, k, all) || (!!main && categoryItemOf(k, all) === main));
+  });
+}
 
 /* ---------------- renaming and deleting categories ----------------
    A category is kept by its words in many places (a product's categories, a discount's, the design's links "cat:<name>",
@@ -169,7 +184,7 @@ export function cleanCategoryList(v: unknown): CategoryItem[] {
       const o = x as Record<string, unknown>;
       const id = cleanLine(o.id, 60);
       const main = cleanLine(o.main, 60);
-      if (id) item = { id, ar: cleanCategory(o.ar), en: cleanCategory(o.en), ...(main && main !== id ? { main } : {}) };
+      if (id) item = { id, ar: cleanCategory(o.ar), en: cleanCategory(o.en), ...(main && main !== id ? { main } : {}), ...(o.made === true ? { made: true as const } : {}) };
     }
     if (!item || ids.has(item.id)) continue;
     /* a name another category of the list already has is not kept on this one */

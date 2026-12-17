@@ -46,7 +46,7 @@ import { usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, savedCategoryList, XIcon } from "./productFields";
 import { storeArabicOnly } from "./storeEnglish";
-import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
+import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
 
 type Draft = {
@@ -898,9 +898,9 @@ export function Products() {
         if (ok) catSaving.afterSaved(() => setCatsOpen(false));
       });
     };
-    /* a rename changes every place that names the category, so only a delete is said: the links and the discounts it
-       leaves without it */
-    const note = [linksLost(was, after, lang, before, list, renames), discountsLosing(renames, lang)].filter(Boolean).join(" ");
+    /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
+       Product grid or its tab, by its title) and the discounts it leaves without it */
+    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang), discountsLosing(renames, lang)].filter(Boolean).join(" ");
     if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
     else go();
   };
