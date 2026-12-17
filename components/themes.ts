@@ -603,8 +603,18 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
   const l = JSON.parse(JSON.stringify(look)) as ThemeLook;
   const list = pages ?? loadPages();
   /* only the switches the look really has (true or false) are taken */
-  const theirs = l.header && typeof l.header === "object" ? Object.fromEntries(Object.entries(l.header).filter(([k, v]) => k in cur.header && typeof v === "boolean")) : {};
-  const header = { ...cur.header, ...theirs, showLanguage: cur.header.showLanguage };
+  const lookHeader = l.header && typeof l.header === "object" ? (l.header as Record<string, unknown>) : null;
+  const theirs = lookHeader ? Object.fromEntries(Object.entries(lookHeader).filter(([k, v]) => k in cur.header && typeof v === "boolean")) : {};
+  const header: StorefrontConfig["header"] = { ...cur.header, ...theirs, showLanguage: cur.header.showLanguage };
+  /* the header's own background and text colors are the look's too (as when a whole theme is put on: adoptTheme); a look
+     with none has the plain header */
+  if (lookHeader) {
+    for (const k of ["background", "text"] as const) {
+      const v = lookHeader[k];
+      if (typeof v === "string" && v) header[k] = v;
+      else delete header[k];
+    }
+  }
   /* the theme's links to its sample pages lead to his own pages (or his products) */
   return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, /* a theme brings its basket look; his terms tick box, its words and page, the parts he switched off and what "Add to cart" does stay his */ cart: withCartLook(cur.cart, l.cart), /* a theme brings its product page look; his "Buy it now" button and its words stay his */ productPage: l.productPage ? { ...cur.productPage, style: l.productPage.style } : cur.productPage, categoryPage: withCategoryLook(cur.categoryPage, l.categoryPage), header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(dropNavHidden(cur.drawer, navGone(cur.nav?.links)), l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
 }
