@@ -19,8 +19,8 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
-import { categoryOfLink, productOfLink } from "../storefront/categoryLinks";
+import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { categoryOfLink, isPhoneLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
 import { DitherPicture } from "../DitherUpload";
@@ -1754,7 +1754,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
      says so, and the link lists mark it (designer notes: empty blocks showed in the designer but not on the live store) */
   const previewOf = useContext(PreviewProducts);
   const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
+  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
   const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells);
   const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
@@ -2942,6 +2942,9 @@ function PageBgChoice({ lang, draft, update, color }: { lang: Lang; draft: Draft
   );
 }
 
+/** The categories of the preview's own products (a theme try-out's samples), as the preview finds them (StorefrontTheme) */
+const previewCategories = (products: StoreProduct[]) => Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean)));
+
 /** What the preview's products are, from the designer: with sample products or not, and a theme try-out's own samples
     (none: the store's), so the link list can tell what the preview's parts hold */
 export const PreviewProducts = createContext<{ sample: boolean; products?: StoreProduct[] }>({ sample: false });
@@ -3732,7 +3735,10 @@ function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChan
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[]>([]);
   useEffect(() => setProducts(readProducts(true)), []);
   const on = (ids ?? []).filter((id) => products.some((p) => p.id === id));
-  const toggle = (id: number) => onChange(on.includes(id) ? on.filter((x) => x !== id) : on.length >= 3 ? on : [...on, id]);
+  /* a picked product he hid or that is out of the list for now stays picked (the store skips it and shows the next one, up
+     to 3: sections.tsx Hero), so it comes back when he shows it again; only the shown ones count toward the 3 */
+  const all = ids ?? [];
+  const toggle = (id: number) => onChange(on.includes(id) ? all.filter((x) => x !== id) : on.length >= 3 ? all : [...all, id]);
   return (
     <Part lang={lang} label={w.cardsPick} hint={w.cardsHint} field="cards">
       {products.length === 0 ? (
@@ -5010,7 +5016,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   /* what the preview's parts hold, to tell a link to a part customers see empty (the same check as the store's header) */
   const previewOf = useContext(PreviewProducts);
   const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
+  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
   const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells));
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
@@ -5085,7 +5091,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   const goneProduct = productOfLink(l.to);
                   /* a part of the page this design no longer has (another theme was put on since) */
                   const to = l.to?.trim() ?? "";
-                  const partGone = !!to && to !== "footer" && /^[\w-]{1,60}$/.test(to) && gone === null && goneProduct === null && !cfg.sections.some((x) => x.id === to);
+                  const partGone = !!to && to !== "footer" && !isPhoneLink(to) && /^[\w-]{1,60}$/.test(to) && gone === null && goneProduct === null && !cfg.sections.some((x) => x.id === to);
                   if (!noName && !l.menu && ((gone !== null && !matchCategory(gone, navCats)) || (goneProduct !== null && !navProducts.some((p) => p.id === goneProduct)) || partGone))
                     return (
                       <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">

@@ -8,7 +8,7 @@ import { load as loadPages, loadSaved as loadSavedPages, newPageId, pageTemplate
 import { input } from "./controls";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
-import { categoryLink, categoryOfLink, productLink, productOfLink } from "../storefront/categoryLinks";
+import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink } from "../storefront/categoryLinks";
 import { matchCategory, readProducts, storeCategories } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
 
@@ -169,8 +169,9 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
   const productId = productOfLink(value);
   const productGone = productId !== null && !products.some((p) => p.id === productId);
   const [webMode, setWebMode] = useState(false);
-  /* the name of a part of the page this design no longer has (another theme was put on since: menu test #12) */
-  const partGone = !webMode && !isPage && !isSection && catName === null && productId === null && value.trim() !== "footer" && /^[\w-]{1,60}$/.test(value.trim());
+  /* the name of a part of the page this design no longer has (another theme was put on since: menu test #12); a phone
+     number is a link the store calls, never a part */
+  const partGone = !webMode && !isPage && !isSection && catName === null && productId === null && value.trim() !== "footer" && !isPhoneLink(value) && /^[\w-]{1,60}$/.test(value.trim());
   const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : partGone ? "__partgone" : "web";
   const webBad = kind === "web" && !!value.trim() && !safeDesignLink(value);
   /* the arrow keys move through the list: passing over "+ Make a new page…" stops there without opening its window, which

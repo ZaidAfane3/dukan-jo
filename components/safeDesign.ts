@@ -369,10 +369,12 @@ const navMenu: Spec = (v) => {
     return { ...t, ...(image ? { image } : {}), ...(kids && kids.length ? { links: kids } : {}) };
   }, NAV_MENU_LINKS_MAX)(v.links, 0);
   const hide = (list(text(CATEGORY_LINK_MAX), 200)(v.hide, 0) as string[] | undefined)?.filter((x) => typeof x === "string" && x.trim());
+  /* a big picture card: kept before its picture is added too, so the words and link he typed first are not lost on Save
+     (the store shows only the cards with a picture: StorefrontTheme megaOf) */
   const cards = list((x, i) => {
     if (!isObj(x)) return undefined;
     const t = obj({ id, image: pic, label: bi(NAV_MENU_NAME_MAX), link })(x, i) as Obj;
-    return t.image ? { id: t.id ?? `c${i}`, image: t.image, label: t.label ?? E(), link: t.link ?? "" } : undefined;
+    return { id: t.id ?? `c${i}`, image: t.image ?? "", label: t.label ?? E(), link: t.link ?? "" };
   }, NAV_MENU_CARDS_MAX)(v.cards, 0);
   const look = oneOf("panel", "list")(v.look, 0);
   return { kind, ...(look ? { look } : {}), ...(typeof v.pictures === "boolean" ? { pictures: v.pictures } : {}), ...(typeof v.counts === "boolean" ? { counts: v.counts } : {}), ...(links !== undefined ? { links } : {}), ...(hide && (hide as unknown[]).length ? { hide } : {}), ...(cards && (cards as unknown[]).length ? { cards } : {}) };

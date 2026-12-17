@@ -42,6 +42,13 @@ export function productOfLink(link: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Whether a link is a phone number the store calls (tel:): "0791234567", "079-123-4567", "+962 79 123 4567", with 7 or more
+    digits. The store reads it so (StorefrontTheme resolveLink), so the designer never takes one for a part of the page. */
+export const isPhoneLink = (link: string | null | undefined): boolean => {
+  const l = (link ?? "").trim();
+  return /^\+?[\d\s\-().]+$/.test(l) && l.replace(/\D/g, "").length >= 7;
+};
+
 /** Whether a header link is a dropdown */
 export const isDropdown = (l: Pick<NavLink, "menu">): boolean => !!l.menu;
 

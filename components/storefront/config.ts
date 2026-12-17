@@ -65,6 +65,11 @@ export function withCategoryLook(cur: CategoryPageConfig | undefined, look: Cate
   const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
   return { ...own, ...categoryLook(look) };
 }
+/** The store's basket with a theme's basket look on it: only the look (style) is the theme's; his terms tick box, its
+    words and page, the parts he switched off and what "Add to cart" does stay his (none of his: the side panel). */
+export function withCartLook(cur: StorefrontConfig["cart"], look: StorefrontConfig["cart"]): NonNullable<StorefrontConfig["cart"]> {
+  return { ...cur, style: look?.style ?? cur?.style ?? "drawer" };
+}
 /* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
 export const CATEGORY_TITLE = { min: 20, max: 140 };
 
@@ -875,9 +880,10 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
 
 const linkKeys = ["link", "link2", "to"];
 /* a link of a list (the header, the side menu, the footer, a dropdown): words of its own and nothing else to show. A
-   picture tile or a coloured chip is a block of its own, kept with no destination. */
+   picture tile or a coloured chip is a block of its own, kept with no destination; so is a dropdown column heading with
+   links under it (only its own link goes, its sub-links stay). */
 const isListLink = (o: Record<string, unknown>) =>
-  !o.menu && !("image" in o) && (isBi(o.label) ? !("color" in o) : typeof o.en === "string" && typeof o.ar === "string");
+  !o.menu && !("image" in o) && !Array.isArray(o.links) && (isBi(o.label) ? !("color" in o) : typeof o.en === "string" && typeof o.ar === "string");
 const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v as Bi).en === "string" && typeof (v as Bi).ar === "string";
 
 /** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the
