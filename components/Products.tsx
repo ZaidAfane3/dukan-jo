@@ -42,7 +42,7 @@ import { Skeleton } from "./Skeleton";
 import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
-import { usePublicSettings } from "./platformPublic";
+import { publicSettings, usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, savedCategoryList, XIcon } from "./productFields";
 import { storeArabicOnly } from "./storeEnglish";
@@ -273,12 +273,14 @@ function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listB
   if (!lostCats.length && !lostIds.length && listBefore === listAfter) return "";
   let uses: { names: string[]; count: number };
   try {
-    uses = designLinksTo(loadConfig(), (l) => {
+    const cfg = loadConfig();
+    /* each link named as his store shows it (a store in Arabic only: in Arabic) */
+    uses = designLinksTo(cfg, (l) => {
       const c = categoryOfLink(l);
       if (c !== null) return lostCat(c);
       const id = productOfLink(l);
       return id !== null && lostIds.includes(id);
-    }, lang);
+    }, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
   } catch {
     return "";
   }
@@ -883,13 +885,15 @@ export function Products() {
 
   /* His categories list saved (ProductCategories.tsx): the list, and each product in a category he renamed or deleted;
      links of his store design that would lead nowhere then are said first (linksLost) */
-  const saveCategories = (list: CategoryItem[], before: CategoryItem[]) => {
+  const saveCategories = (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => {
     const was = itemsNow.current;
     const renames = categoryRenames(before, list);
     const after = productsWithCategories(was, renames);
     const go = () => {
-      /* the list, the products, his discounts and his store design (saved and draft) all take the new names at once */
+      /* the list, the products, his discounts and his store design (saved and draft) all take the new names at once,
+         once: the window's next Save (a "Try again" too) starts from this list */
       const now = applyCategoryChanges(list, before, itemsNow.current);
+      applied(list);
       if (now !== itemsNow.current) {
         itemsNow.current = now;
         setItems(now);
@@ -900,7 +904,7 @@ export function Products() {
     };
     /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
        Product grid or its tab, by its title) and the discounts it leaves without it */
-    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang), discountsLosing(renames, lang)].filter(Boolean).join(" ");
+    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, storeArabicOnly(loadConfig(), englishFeature)), discountsLosing(renames, lang)].filter(Boolean).join(" ");
     if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
     else go();
   };

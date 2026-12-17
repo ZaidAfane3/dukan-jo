@@ -20,6 +20,7 @@ import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
 import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { loadConfig, storeIsLive } from "./storefront/storage";
+import { storeArabicOnly } from "./storeEnglish";
 import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
@@ -1310,7 +1311,8 @@ function Editor({
                         /* the links of his store design that lead here: he is told before it goes */
                         let uses = { names: [] as string[], count: 0 };
                         try {
-                          uses = designLinksTo(loadConfig(), (l) => l.trim() === `page:${draft.id}`, lang);
+                          const cfg = loadConfig();
+                          uses = designLinksTo(cfg, (l) => l.trim() === `page:${draft.id}`, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
                         } catch {
                           /* no design kept in this browser */
                         }

@@ -205,6 +205,18 @@ export function cleanCategoryList(v: unknown): CategoryItem[] {
   });
 }
 
+/** His categories list as the public store gets it (server/publicStore.ts): only the categories customers can see, so
+    a name he has not released (a category only hidden products are in, a leftover) never leaves his account: one he made
+    on purpose in the categories window (madeCategory: the store lists it), one a product on show (`shown`) is in, and
+    the main category of a sub-category kept. Each kept whole, both names, so the cart reads a shown product's category
+    by either name as the server does (the server checks the orders against his whole list, server/storeOrders.ts). */
+export function publicCategoryList(list: CategoryItem[], shown: { category?: unknown; categories?: unknown }[]): CategoryItem[] {
+  const names = shown.flatMap((p) => [...(Array.isArray(p.categories) ? p.categories : []), p.category]).filter((n): n is string => typeof n === "string" && !!n.trim());
+  const keep = new Set(list.filter((c) => madeCategory(c) || names.some((n) => !!categoryItemOf(n, [c]))).map((c) => c.id));
+  for (const c of list) if (keep.has(c.id) && c.main) keep.add(c.main);
+  return list.filter((c) => keep.has(c.id));
+}
+
 /** The main category of a category of his list, or null */
 export const mainCategoryOf = (c: CategoryItem, list: CategoryItem[]) => (c.main ? list.find((x) => x.id === c.main) ?? null : null);
 

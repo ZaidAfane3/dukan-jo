@@ -17,7 +17,7 @@ import { DashModal } from "./DashModal";
 import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
 import { arCount } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
@@ -52,7 +52,7 @@ const words = {
     askYes: "Save anyway",
     discountsLose: (names: string[], count: number) => `${count === 1 ? "A discount" : `${count} discounts`} on a deleted category will no longer cover it${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}.`,
     listsLose: (names: string[], count: number, emptied: number) =>
-      `${count === 1 ? "A product list of your store design (a Product grid or one of its tabs) shows" : `${count} product lists of your store design (Product grids and their tabs) show`} a deleted category${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}. ${
+      `${count === 1 ? "A product list of your store design (a Product grid or one of its tabs) shows" : `${count} product lists of your store design (Product grids and their tabs) show`} a deleted category.${names.length ? ` ${names.length === 1 ? "List" : "Lists"}: ${names.map((x) => `“${x}”`).join(", ")}.` : ""} ${
         emptied === 0
           ? `${count === 1 ? "It" : "They"} will stop showing its products.`
           : emptied === count
@@ -88,12 +88,12 @@ const words = {
     askYes: "احفظ على أي حال",
     discountsLose: (names: string[], count: number) => `${arCount(count, { one: "خصم", two: "خصمان", few: "خصومات", many: "خصمًا" })} على تصنيف محذوف لن ${count === 1 ? "يشمله" : count === 2 ? "يشملاه" : "تشمله"} بعد الآن${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}.`,
     listsLose: (names: string[], count: number, emptied: number) =>
-      `${count === 1 ? "في تصميم متجرك قائمة منتجات (شبكة منتجات أو أحد تبويباتها) تعرض" : `في تصميم متجرك ${arCount(count, { one: "قائمة منتجات واحدة", two: "قائمتا منتجات", few: "قوائم منتجات", many: "قائمة منتجات" })} (شبكات منتجات وتبويباتها) ${count === 2 ? "تعرضان" : "تعرض"}`} تصنيفًا محذوفًا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}. ${
+      `${count === 1 ? "في تصميم متجرك قائمة منتجات (شبكة منتجات أو أحد تبويباتها) تعرض" : `في تصميم متجرك ${arCount(count, { one: "قائمة منتجات واحدة", two: "قائمتا منتجات", few: "قوائم منتجات", many: "قائمة منتجات" })} (شبكات منتجات وتبويباتها) ${count === 2 ? "تعرضان" : "تعرض"}`} تصنيفًا محذوفًا.${names.length ? ` ${names.length === 1 ? "القائمة" : "القوائم"}: ${names.map((x) => `«${x}»`).join("، ")}.` : ""} ${
         emptied === 0
           ? `لن ${count === 2 ? "تعرضا" : "تعرض"} منتجاته بعد الآن.`
           : emptied === count
             ? `ولن يبقى ${count === 2 ? "فيهما" : "فيها"} تصنيف، ${count === 2 ? "فستعرضان" : "فستعرض"} كل منتجاتك.`
-            : `${emptied === 1 ? "واحدة منها لن يبقى فيها تصنيف، فستعرض" : emptied === 2 ? "اثنتان منها لن يبقى فيهما تصنيف، فستعرضان" : `${emptied} منها لن يبقى فيها تصنيف، فستعرض`} كل منتجاتك.`
+            : `${emptied === 1 ? `${count === 2 ? "إحداهما" : "واحدة منها"} لن يبقى فيها تصنيف، فستعرض` : emptied === 2 ? "اثنتان منها لن يبقى فيهما تصنيف، فستعرضان" : `${emptied} منها لن يبقى فيها تصنيف، فستعرض`} كل منتجاتك.`
       } ${count === 2 ? "غيّرهما" : "غيّرها"} من مصمم المتجر.`,
   },
 } satisfies Record<Lang, unknown>;
@@ -167,11 +167,12 @@ export function discountsLosing(r: CategoryRenames, lang: Lang): string {
 const DESIGN_KEYS = ["seen-storefront", "seen-design-draft", "seen-pages"];
 
 /** What his store design's product lists lose when the categories window deletes categories, said in one sentence (""
-    when none): each Product grid (or tab) showing a deleted category, by its title, and whether it is left with none,
-    which shows all the products (categoryLinks.ts designListsLosing) */
-export function listsLosing(r: CategoryRenames, lang: Lang): string {
+    when none): each Product grid (or tab) showing a deleted category, by its title as his store shows it (`arabicOnly`:
+    a store in Arabic only names it in Arabic), and whether it is left with none, which shows all the products
+    (categoryLinks.ts designListsLosing) */
+export function listsLosing(r: CategoryRenames, lang: Lang, arabicOnly: boolean): string {
   if (![...r.values()].includes(null)) return "";
-  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, lang);
+  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, lang, arabicOnly);
   return count ? words[lang].listsLose(names.slice(0, 5), count, emptied) : "";
 }
 
@@ -205,6 +206,23 @@ const CATEGORY_KEYS: [string, (v: unknown, r: CategoryRenames) => unknown][] = [
   /* the Instagram import's draft: finishing the import later gives its products their categories */
   [IMPORT_DRAFT_KEY, importDraftWithCategories],
 ];
+
+/** The ids of the categories of `cands` that only his list names: not made on purpose in this window (the store lists
+    those, so a menu can link to them) and named by no key of CATEGORY_KEYS (no discount, store design, saved theme or
+    Instagram import draft). Only such a category, with no product in it either, may go without this window (the × under
+    a product's categories, a product form closed unsaved: productFields.tsx): taking it out of the list loses nothing,
+    so there is nothing to warn about. Any other delete goes through this window, its warnings and applyCategoryChanges. */
+export function listOnlyCategories(cands: CategoryItem[]): Set<string> {
+  const out = new Set<string>();
+  const loose = cands.filter((c) => !madeCategory(c));
+  if (!loose.length) return out;
+  const kept = CATEGORY_KEYS.map(([k, fn]) => [readKey(k), fn] as const).filter(([v]) => v !== null);
+  for (const c of loose) {
+    const r = categoryRenames([c], []);
+    if (kept.every(([v, fn]) => fn(v, r) === v)) out.add(c.id);
+  }
+  return out;
+}
 
 /** His categories list saved from the window (`list`; `before`: as the window opened): the ONE place a rename or a delete
     reaches everything that keeps a category by its words, so nothing still names the old one: the list itself, his
@@ -245,12 +263,16 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
   both: boolean;
   products: Product[];
   onClose: () => void;
-  /* the list and the products as they are once saved (Products.tsx keeps both and sends them) */
-  onSave: (list: CategoryItem[], before: CategoryItem[]) => void;
+  /* the list and the products as they are once saved (Products.tsx keeps both and sends them); `applied`: called once
+     the list was put on everything (applyCategoryChanges), with that list */
+  onSave: (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => void;
   state: SaveState;
 }) {
   const w = words[lang];
-  const [start] = useState(() => loadCategoryList(products));
+  /* the list as everything names it now: as the window opened, then the list its last Save put on everything. A Save
+     changes only what differs from it, so each rename or delete is made once: "Try again" after a failed send (or a
+     second Save) renames nothing again, and only his new edits are changes */
+  const [start, setStart] = useState(() => loadCategoryList(products));
   const [rows, setRows] = useState<Row[]>(() => start.map((c) => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}), ...(c.made ? { made: true as const } : {}) })));
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
@@ -287,11 +309,13 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
   const save = () => {
     setTried(true);
     if (live.some((r) => problem(r))) return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start);
+    /* not again while it is sending or has just been saved (the window then closes) */
+    if (state === "loading" || state === "success") return;
+    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, setStart);
   };
   const footer = (
     <>
-      <StatefulButton type="button" state={state} onClick={save} className="pp-btn pp-btn--ink">{w.save}</StatefulButton>
+      <StatefulButton type="button" state={state} disabled={state === "success"} onClick={save} className="pp-btn pp-btn--ink">{w.save}</StatefulButton>
       <button type="button" onClick={onClose} className="pp-btn pp-btn--ghost">{w.cancel}</button>
     </>
   );
