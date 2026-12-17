@@ -9,43 +9,29 @@
    statement text and the ornament titles came with a jewelry theme removed on 2026-10-28: no theme offers them any more,
    but a design that already uses one keeps it; the designer no longer offers them. */
 
-import { categoryLook, defaultConfig, relinkPages, withCartLook, withCategoryLook, withDrawerLook, type PageRef, type StorefrontConfig } from "./storefront/config";
+import { categoryLook, defaultConfig, relinkPages, withThemeLook, type PageRef, type StorefrontConfig } from "./storefront/config";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** His store design drawn with the look of another design (`base`: the free default theme), for the public store of a
-    store whose theme in use is a paid one it did not buy (server/publicStore.ts): the look (colors, fonts, menu style,
-    pattern, sections, cards, basket, product page, header switches, the name's look, the side menu's order and the
-    footer's layout) comes from `base`; who the store is stays his: logo, tab icon, name, announcement bar, page
-    background, his words, his menu links, his own side menu links and his footer details. The same split as putting a
-    theme on in the dashboard (components/themes.ts composeDesign), kept simple so it runs on the server; links to pages
-    the store does not have go to his own (relinkPages). */
+    store whose theme in use is a paid one it did not buy (server/publicStore.ts). The same as putting a theme on in the
+    dashboard (storefront/config.ts withThemeLook, the one list of the look's parts): it starts from his design and only
+    the look's parts come from `base`; who the store is stays his (logo, tab icon, name, announcement bar, page
+    background, his words, his page blocks, his menu links, his own side menu links and his footer details). Kept simple
+    so it runs on the server: his menu links all stay (the base's fill a menu with none), the footer takes the base's
+    layout. Links to pages the store does not have go to his own (relinkPages). */
 export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<StorefrontConfig>, pages: PageRef[] | null): StorefrontConfig {
   /* a part either one leaves out is the starter design's, as when the store loads it (storage.ts) */
   const c = { ...defaultConfig, ...cur } as StorefrontConfig;
   const b = JSON.parse(JSON.stringify({ ...defaultConfig, ...base })) as StorefrontConfig;
   const f = b.footer;
   return relinkPages(
-    {
-      ...c,
-      theme: b.theme,
-      texture: b.texture,
-      sections: b.sections,
-      cards: b.cards,
-      /* the look's basket style; his basket settings (terms tick box, parts switched off, after "Add to cart") stay his */
-      cart: withCartLook(c.cart, b.cart),
-      /* the look's product page style; his "Buy it now" button and its words stay his */
-      productPage: b.productPage ? { ...c.productPage, style: b.productPage.style } : c.productPage,
-      /* the base's category title and rows (none: the plain ones), his own filters and sorting */
-      categoryPage: withCategoryLook(c.categoryPage, categoryLook(base.categoryPage) ?? {}),
-      nav: { ...b.nav, links: c.nav?.links?.length ? c.nav.links : b.nav?.links ?? [] },
-      header: { ...c.header, ...b.header, showLanguage: c.header?.showLanguage ?? false },
-      identity: { ...c.identity, showLogo: b.identity?.showLogo ?? c.identity.showLogo, align: b.identity?.align ?? c.identity.align, nameFont: b.identity?.nameFont, nameColor: b.identity?.nameColor },
-      /* the base's side menu order; his headings, left-out items and switches stay his */
-      drawer: { ...c.drawer, items: Array.isArray(b.drawer?.items) ? withDrawerLook(c.drawer?.items, b.drawer.items) : c.drawer.items },
+    /* a whole design: no category page look is the plain one */
+    withThemeLook(c, { ...b, categoryPage: categoryLook(base.categoryPage) ?? {} }, {
+      navLinks: c.nav?.links?.length ? c.nav.links : b.nav?.links ?? [],
       footer: { ...c.footer, background: f.background, text: f.text, style: f.style, columns: f.columns, sizes: f.sizes, labels: f.labels },
-    },
+    }),
     pages,
   );
 }
@@ -55,24 +41,28 @@ export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<Storefr
 export function stripPaidLooks<T>(c: T, owns: (themeId: string) => boolean): T {
   if (!isObj(c) || owns("lamma")) return c;
   let changed = false;
-  const sections = Array.isArray(c.sections)
-    ? c.sections.map((s: unknown) => {
-        if (!isObj(s) || !isObj(s.settings)) return s;
-        if (s.type === "hero" && s.settings.layout === "pop") {
-          changed = true;
-          return { ...s, settings: { ...s.settings, layout: "banner" } };
-        }
-        if (s.type === "banners" && Array.isArray(s.settings.items) && s.settings.items.some((b: unknown) => isObj(b) && b.variant === "card")) {
-          changed = true;
-          return { ...s, settings: { ...s.settings, items: s.settings.items.map((b: unknown) => (isObj(b) && b.variant === "card" ? { ...b, variant: "photo" } : b)) } };
-        }
-        return s;
-      })
-    : c.sections;
+  /* one section with its paid look put back (the same for the home page's sections and the blocks of the product,
+     category and search pages) */
+  const plain = (s: unknown): unknown => {
+    if (!isObj(s) || !isObj(s.settings)) return s;
+    if (s.type === "hero" && s.settings.layout === "pop") {
+      changed = true;
+      return { ...s, settings: { ...s.settings, layout: "banner" } };
+    }
+    if (s.type === "banners" && Array.isArray(s.settings.items) && s.settings.items.some((b: unknown) => isObj(b) && b.variant === "card")) {
+      changed = true;
+      return { ...s, settings: { ...s.settings, items: s.settings.items.map((b: unknown) => (isObj(b) && b.variant === "card" ? { ...b, variant: "photo" } : b)) } };
+    }
+    return s;
+  };
+  const sections = Array.isArray(c.sections) ? c.sections.map(plain) : c.sections;
+  const pageBlocks = isObj(c.pageBlocks)
+    ? Object.fromEntries(Object.entries(c.pageBlocks).map(([page, list]) => [page, Array.isArray(list) ? list.map(plain) : list]))
+    : c.pageBlocks;
   let theme = c.theme;
   if (isObj(theme) && theme.titleStyle === "pop") {
     changed = true;
     theme = { ...theme, titleStyle: "bold" };
   }
-  return changed ? ({ ...c, sections, theme } as T) : c;
+  return changed ? ({ ...c, sections, theme, ...(isObj(c.pageBlocks) ? { pageBlocks } : {}) } as T) : c;
 }

@@ -4,6 +4,8 @@ import type { PublicSettings } from "../diwan/platformSettings";
 import { noteNoConnection } from "../connection";
 import { loadSetup } from "../setup";
 import { ANNOUNCE_MESSAGES_MAX, BAR_LINKS_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
+import { keptPageChanges, withPageChanges } from "../pageChanges";
+import type { InfoPage } from "../InfoPages";
 
 /* The merchant's design, kept in this browser. Missing parts fall back to the starter design,
    so a design saved by an older version still loads after new options are added.
@@ -242,22 +244,47 @@ export const saveConfig = (config: StorefrontConfig) => write(KEY, config);
    every account key. */
 const DRAFT_KEY = "seen-design-draft";
 
-/** The design kept in the designer's draft, or null when there is none */
-export function loadDesignDraft(): StorefrontConfig | null {
+/* the designer's draft as this browser keeps it (any object), or null */
+function readDraft(): Record<string, unknown> | null {
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as { config?: unknown } | null;
-    return d && typeof d === "object" && d.config && typeof d.config === "object" ? relinkPages(designFrom(d.config), savedPages()) : null;
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as unknown;
+    return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : null;
   } catch {
     return null;
   }
 }
 
-/** Puts a design in the designer's draft (the name and contact kept there stay). False when the browser could not keep it. */
+/* The pages a design in the draft leads to, as the designer shows them: the saved pages with his unsaved changes to them
+   that the draft keeps (pages he made or deleted in the designer, pageChanges.ts) on top. A link to a new page of his not
+   saved yet is his, so it is never led elsewhere. Null when no pages are saved and the draft changes none (see savedPages). */
+function draftPages(d: Record<string, unknown>): InfoPage[] | null {
+  const saved = savedPages() as InfoPage[] | null;
+  const changes = keptPageChanges(d, saved ?? []);
+  return changes && (changes.put.length || changes.gone.length) ? withPageChanges(saved ?? [], changes) : saved;
+}
+
+/** The design kept in the designer's draft (led to his pages, with the unsaved ones the draft keeps), or null when there is none */
+export function loadDesignDraft(): StorefrontConfig | null {
+  try {
+    const d = readDraft();
+    return d && d.config && typeof d.config === "object" ? relinkPages(designFrom(d.config), draftPages(d)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The pages the draft's design leads to (see draftPages), or null when there is no draft or it changes no page */
+export function loadDesignDraftPages(): InfoPage[] | null {
+  const d = readDraft();
+  return d && d.config && typeof d.config === "object" ? draftPages(d) : null;
+}
+
+/** Puts a design in the draft. Only the design is this one's: everything else the draft keeps beside it (the store's name
+    and contact, his unsaved page changes, and anything a later version adds) stays as it is. False when the browser could
+    not keep it. */
 export function saveDesignDraft(config: StorefrontConfig): boolean {
   try {
-    const was = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as Record<string, unknown> | null;
-    const keep = was && typeof was === "object" && !Array.isArray(was) && was.identity && typeof was.identity === "object" ? { identity: was.identity } : {};
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...keep, config: merge(sanitizeDesign(config)) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...(readDraft() ?? {}), config: merge(sanitizeDesign(config)) }));
     return true;
   } catch {
     return false;
