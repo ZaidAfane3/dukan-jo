@@ -3649,6 +3649,8 @@ const signupWords = {
   },
   ar: {
     sending: "جارٍ الإرسال…",
+    /* the thank-you after signing up, when he emptied its words */
+    thanks: "Thanks! You're signed up.",
     button: "اشترك",
     placeholder: "بريدك الإلكتروني",
     error: "تعذّر تسجيل اشتراكك. تأكّد من اتصالك وحاول مرة أخرى.",
@@ -3659,6 +3661,7 @@ const signupWords = {
   },
 };
 
+    thanks: "شكرًا! تم اشتراكك.",
 function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "newsletter" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
   const [email, setEmail] = useState("");
@@ -3719,7 +3722,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
         </div>
         {done ? (
           <div className="min-w-0">
-            <p className="font-bold" style={{ color: accentInk }}><Say>{pick(s.thanks)}</Say></p>
+            <p className="font-bold" style={{ color: accentInk }}><Say>{pick(s.thanks) || signupWords[l].thanks}</Say></p>
             {note === "preview" && <p role="status" className="mt-1 max-w-md text-xs opacity-80">{signupWords[l].preview}</p>}
           </div>
         ) : (
