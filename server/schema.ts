@@ -1718,11 +1718,12 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_note TEXT;
 
   /* ---------- next-order codes (owner, decision #37, 17 Dec 2026): server/nextOrderCodes.ts ----------
-     store_next_codes: the unique code a customer gets with an order, from the store's next-order coupon (seen-coupons,
-     type 3: its prefix and what it takes off), for his next order only. coupon_id: that coupon; order_number: the order
-     it came with; phone_hash, email_hash: that customer's fingerprints at the store (only he can use it); starts, ends:
-     the order's day and the last day it works (the coupon's days, both counted); used_order: the order that used it (NULL:
-     not used); off: the order it came with was cancelled or refunded (it works again if the order comes back). */
+     store_next_codes: the unique code a customer gets once his order is delivered, from the next-order coupon that ran
+     when he placed it (seen-coupons, type 3: its prefix and what it takes off), for his next order only. coupon_id: that
+     coupon; order_number: the order it came with (one code per order); phone_hash, email_hash: that customer's
+     fingerprints at the store (only he can use it); starts, ends: the delivery day and the last day it works (the
+     coupon's days, both counted); used_order: the order that used it (NULL: not used). It works only while the order it
+     came with is delivered (read from the order itself). */
   CREATE TABLE IF NOT EXISTS store_next_codes (
     account_id   BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     code         TEXT NOT NULL,
@@ -1733,11 +1734,16 @@ export const DIWAN_SCHEMA = `
     starts       DATE NOT NULL,
     ends         DATE NOT NULL,
     used_order   INTEGER,
-    off          BOOLEAN NOT NULL DEFAULT false,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, code)
   );
   CREATE INDEX IF NOT EXISTS store_next_codes_order ON store_next_codes (account_id, order_number);
+  /* (made on delivery now, owner 17 Dec 2026 later: whether a code works is read from its order, so the old "off" mark
+     of a cancelled order is gone) */
+  ALTER TABLE store_next_codes DROP COLUMN IF EXISTS off;
+  /* next_coupon: the id of the next-order coupon that ran when the order was placed (server/nextOrderCodes.ts
+     runningNextCoupon): its code is made from that coupon once the order is delivered (giveNextCode); NULL: none ran */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS next_coupon TEXT;
 
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}

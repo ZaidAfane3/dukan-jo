@@ -133,6 +133,9 @@ const W = {
     rateKept: "هذا الطلب لم يعد «تم التوصيل»، فبقيت نجومك وكلماتك كما كانت.",
     rateDelete: "احذف تقييمي",
     rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
+    /* the code for his next order this delivered order gave him (server/nextOrderCodes.ts) */
+    nextCode: "كود خصم لطلبك القادم من هذا المتجر:",
+    nextCodeUntil: "صالح حتى {date}، لك وحدك ولمرة واحدة.",
   },
   en: {
     together: "Your details across Bastah stores are kept together in one account, easy to manage.",
@@ -237,6 +240,8 @@ const W = {
     rateKept: "This order is no longer marked delivered, so your stars and words stay as they were.",
     rateDelete: "Delete my rating",
     rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
+    nextCode: "A discount code for your next order at this store:",
+    nextCodeUntil: "Valid until {date}, for you only, once.",
   },
 };
 
@@ -479,6 +484,9 @@ type Order = {
   awaitingPayment: boolean;
   /* his rating of it, when he gave one (rated once it was delivered: RateOrder) */
   rating?: { stars: number; text: string; show: boolean };
+  /* the code for his next order at this store it gave him once delivered, and its last day (YYYY-MM-DD): only while it
+     can be used (server/shoppers.ts) */
+  nextCode?: { code: string; ends: string };
 };
 type Rating = NonNullable<Order["rating"]>;
 /* the rating as the server saved it (null: none) and the order's status now, when the answer said it */
@@ -896,6 +904,14 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
           </a>
         )}
       </div>
+      {o.nextCode && (
+        <div className="mt-4 px-4 py-3 text-sm" style={{ background: TINT, borderRadius: "var(--sf-ri)" }}>
+          <p className="font-bold">
+            {w.nextCode} <bdi dir="ltr" className="select-all">{o.nextCode.code}</bdi>
+          </p>
+          <p className="mt-0.5 text-xs opacity-80">{w.nextCodeUntil.replace("{date}", new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${o.nextCode.ends}T00:00:00Z`)))}</p>
+        </div>
+      )}
       {/* rated once it was delivered: his rating stays his to hide or delete whatever the order's status now */}
       {(o.status === "delivered" || o.rating) && <RateOrder o={o} lang={lang} onRated={onRated} />}
     </div>

@@ -8,7 +8,7 @@ import { shopOf } from "./campaigns";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { nextCodeLine, orderNo, orderNoticeFrame } from "./emailWords";
+import { nextCodeEmail, nextCodeLine, nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { nextCodeOfOrder } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
@@ -34,7 +34,12 @@ import { readSetting } from "./settings";
    store's name, with his words (or the starting ones), the order under them (server/emailWords.ts orderNoticeFrame: the
    whole receipt on "confirmed", with a "Thank you ... for ordering from ..." heading; its number, products and total on
    the others; never the customer's phone or address), a button to the store, and the line saying why it came. In development without email set up, a line in the server's console says what would have
-   been sent. Nothing is logged of the address or the text. */
+   been sent. Nothing is logged of the address or the text.
+
+   Next-order codes (server/nextOrderCodes.ts; owner, 17 Dec 2026): an order placed while a next-order coupon ran gets
+   its code once it is delivered. The «وصلنا طلبك» email of such an order says a code comes on delivery; the "delivered"
+   email gives the code. When the "delivered" step is off (Diwan or the merchant), the code still goes, in a short email
+   of its own (emailWords.ts nextCodeEmail) under the same once-per-order claim and daily number. */
 
 type Saved = { on: boolean; text: NoticeText | null };
 export type NoticeView = { step: NoticeStep; on: boolean; text: NoticeText };
@@ -138,15 +143,19 @@ export function orderReceivedSoon(accountId: string | number, orderId: string | 
 async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep): Promise<void> {
   if (!emailOn() && !isDev()) return;
   const { steps, perDay } = await allowedSteps();
-  if (!steps.includes(step)) return;
   const saved = (await savedOf(accountId)).get(step);
-  if (!(saved ? saved.on : NOTICE_ON_DEFAULT[step])) return;
+  /* the step's own email is on; "delivered" goes on to send the next-order code alone when it is off */
+  const stepOn = steps.includes(step) && (saved ? saved.on : NOTICE_ON_DEFAULT[step]);
+  if (!stepOn && step !== "delivered") return;
   const pool = await db();
   const shop = await shopOf(pool, accountId);
   if (!shop || shop.status === "suspended") return;
   const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store);
   const to = o?.email ?? "";
   if (!o || !to) return;
+  /* the code for his next order, made as this order became delivered (server/nextOrderCodes.ts giveNextCode) */
+  const next = step === "delivered" ? await nextCodeOfOrder(pool, accountId, Number(o.number)) : null;
+  if (!stepOn && !next) return;
   /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */
   if (step === "shipping" && (o.fulfil === "pickup" || o.shipBy === "pickup" || o.shipBy === "none")) return;
 
@@ -160,20 +169,21 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, step]).catch(() => {});
 
   const lang = o.lang === "en" ? "en" : "ar";
-  const words = noticeWordsFor(step, saved?.text ?? null, lang);
+  /* the "delivered" step off: only the code, in words of its own */
+  const words = stepOn ? noticeWordsFor(step, saved?.text ?? null, lang) : nextCodeEmail(lang);
   const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
   /* the number kept left to right, so an Arabic sentence shows "#1042" and not "1042#" */
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });
   const frame = orderNoticeFrame(lang, step, o);
   const subject = fill(words.subject);
-  /* the code for his next order this order came with (server/nextOrderCodes.ts), under the merchant's words */
-  const next = step === "received" ? await nextCodeOfOrder(pool, accountId, Number(o.number)) : null;
+  /* «وصلنا طلبك» of an order placed while a next-order coupon ran: a line saying its code comes once it is delivered */
+  const later = step === "received" ? await nextCodeLater(pool, accountId, orderId) : false;
   const email = {
     to,
     lang,
     subject,
     heading: frame.heading ?? subject,
-    text: fill(words.body) + (next ? `\n\n${nextCodeLine(lang, next.code, next.ends)}` : ""),
+    text: fill(words.body) + (next ? `\n\n${nextCodeLine(lang, next.code, next.ends)}` : later ? `\n\n${nextLaterLine(lang)}` : ""),
     receipt: frame.receipt,
     sender: shop.store,
     contact: storeHome(shop.slug),
@@ -193,4 +203,10 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
     await unclaim();
     throw e;
   }
+}
+
+/* whether the order was placed while a next-order coupon ran (its code comes once it is delivered) */
+async function nextCodeLater(pool: Awaited<ReturnType<typeof db>>, accountId: string, orderId: string): Promise<boolean> {
+  const { rows } = await pool.query(`SELECT 1 FROM store_orders WHERE id = $1 AND account_id = $2 AND next_coupon IS NOT NULL`, [orderId, accountId]);
+  return rows.length > 0;
 }

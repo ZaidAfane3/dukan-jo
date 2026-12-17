@@ -565,7 +565,7 @@ export function nextOrderEnded(c: { type?: CouponType; validDays?: number; start
 /** Why a code typed at checkout is not taken */
 /* (Discounts, components/discounts.ts: "items": none of the products it is for is in the cart; "customer": this
    customer can't use it, a new customers' code on a second order or a once-per-customer code used before; "origin": a
-   next-order code whose order is not live, waiting for its payment or cancelled: server/nextOrderCodes.ts issuedCoupon) */
+   next-order code whose order is no longer delivered: server/nextOrderCodes.ts issuedCoupon) */
 export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min" | "items" | "customer" | "origin";
 
 /** A coupon code typed at checkout, checked against the store's coupons. The server must do the same with its own list:

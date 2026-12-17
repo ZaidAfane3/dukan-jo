@@ -883,12 +883,27 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
       };
 }
 
-/** The line under the «وصلنا طلبك» email when the order came with a code for the customer's next order
-    (server/nextOrderCodes.ts; owner, decision #37): the code and its last day (`ends`: YYYY-MM-DD) */
+/** The line under the "delivered" email when the order gave the customer a code for his next order
+    (server/nextOrderCodes.ts; owner, decision #37, made on delivery: 17 Dec 2026): the code and its last day (`ends`:
+    YYYY-MM-DD) */
 export function nextCodeLine(lang: EmailLang, code: string, ends: string): string {
   const day = new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${ends}T00:00:00Z`));
   const c = line(code, 20);
   return lang === "ar" ? `كود خصم لطلبك القادم: ${c}\nصالح حتى ${day}، لك وحدك ولمرة واحدة.` : `A discount code for your next order: ${c}\nValid until ${day}, for you only, once.`;
+}
+
+/** The line under the «وصلنا طلبك» email of an order placed while a next-order coupon ran: its code comes once it is
+    delivered (server/nextOrderCodes.ts) */
+export function nextLaterLine(lang: EmailLang): string {
+  return lang === "ar" ? "سيصلك كود خصم لطلبك القادم عند استلامك هذا الطلب." : "You'll get a discount code for your next order once you receive this order.";
+}
+
+/** The short email that gives a next-order code when the store's "delivered" email is off (server/orderNotices.ts): its
+    subject and opening words, with the order notices' fill-in words (nextCodeLine goes under them) */
+export function nextCodeEmail(lang: EmailLang): { subject: string; body: string } {
+  return lang === "ar"
+    ? { subject: "كود خصم لطلبك القادم من {المتجر}", body: "مرحبًا {الاسم}،\nوصلك طلبك {رقم_الطلب}، وشكرًا لتسوّقك من {المتجر}." }
+    : { subject: "A discount code for your next order at {store}", body: "Hi {name},\nYour order {order} was delivered. Thank you for shopping at {store}." };
 }
 
 /** A store's invoice email to its customer (server/invoiceEmails.ts): his order in short (orderReceipt "short") and a

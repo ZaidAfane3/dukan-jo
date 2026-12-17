@@ -3,6 +3,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import type { Pool, PoolClient } from "pg";
 import { jordanMobile, savedMobile } from "@/components/phone";
 import { cleanLine, cleanLines, safeStoredImage } from "@/components/safe";
+import { storeToday } from "@/components/records";
 import { RATING_TEXT_MAX } from "@/components/storefront/ratingRules";
 import { cleanSetup } from "@/components/safeAccount";
 import { visitorEmail } from "@/components/safeOrder";
@@ -438,6 +439,9 @@ export type ShopperOrder = {
   awaitingPayment: boolean;
   /** his rating of it (a delivered order: server/storeRatings.ts), when he gave one */
   rating?: { stars: number; text: string; show: boolean };
+  /** the code for his next order at this store that this order gave him once it was delivered (server/nextOrderCodes.ts),
+      and its last day (YYYY-MM-DD): only while it can be used (the order delivered, the code not used, not past its day) */
+  nextCode?: { code: string; ends: string };
 };
 
 const STATUSES = new Set(["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"]);
@@ -468,15 +472,17 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
   const { rows } = await (await db()).query(
     `SELECT o.number, o.created_at, o.status, o.items, o.subtotal, o.discount, o.delivery_fee, o.total, o.fulfil, o.city,
             o.payment_method, o.payment_status, s.slug, s.name AS shop_name, d.value AS setup,
-            r.stars AS rating_stars, r.text AS rating_text, r.show_on_store AS rating_show
+            r.stars AS rating_stars, r.text AS rating_text, r.show_on_store AS rating_show,
+            n.code AS next_code, to_char(n.ends, 'YYYY-MM-DD') AS next_ends
        FROM store_orders o
        JOIN shops s ON s.account_id = o.account_id
        LEFT JOIN store_data d ON d.account_id = o.account_id AND d.key = 'seen-setup'
        LEFT JOIN store_ratings r ON r.order_id = o.id
+       LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number AND o.status = 'delivered' AND n.used_order IS NULL AND n.ends >= $2::date
       WHERE o.shopper_hash = $1
       ORDER BY o.created_at DESC
       LIMIT ${ORDERS_MAX}`,
-    [me.hash],
+    [me.hash, storeToday()],
   );
   return rows.map((r: Record<string, unknown>): ShopperOrder => {
     let setupName = "";
@@ -505,6 +511,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
       pay,
       paid,
       awaitingPayment: pay !== "cash" && !paid && status !== "cancelled" && status !== "refunded",
+      ...(typeof r.next_code === "string" && typeof r.next_ends === "string" ? { nextCode: { code: r.next_code, ends: r.next_ends } } : {}),
       ...(r.rating_stars != null ? { rating: { stars: num(r.rating_stars), text: cleanLines(r.rating_text ?? "", RATING_TEXT_MAX), show: r.rating_show === true } } : {}),
     };
   });

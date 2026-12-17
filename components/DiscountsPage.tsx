@@ -116,7 +116,7 @@ function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: number }) 
 /* ---------------- the form's draft ---------------- */
 
 /* The discount as the form edits it: every field as typed (text), the way the mock-up keeps it. `next`: a next-order
-   coupon (owner, decision #37: each order gets its own code made from its prefix, server/nextOrderCodes.ts). `base`: the saved discount being edited (its uses, when it
+   coupon (owner, decision #37: each order gets its own code made from its prefix once it is delivered, server/nextOrderCodes.ts). `base`: the saved discount being edited (its uses, when it
    was made and the fields this page doesn't edit are kept). */
 type Draft = {
   id: string | null;
