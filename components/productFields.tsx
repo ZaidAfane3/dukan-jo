@@ -10,7 +10,7 @@ import { productsCopy } from "./productsContent";
 import { NEW_CATEGORY_MAX, PRODUCT_MAX, type Product } from "./records";
 import { cleanLine } from "./safe";
 import type { Lang } from "./content";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, type CategoryItem } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, keptInList, type CategoryItem } from "./storefront/categories";
 import { offerUndo } from "./undo";
 
 /* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
@@ -67,10 +67,12 @@ export function savedCategoryList(): CategoryItem[] {
     return [];
   }
 }
-/** Keeps his list */
+/** Keeps his list: only the categories he made (and any that holds more than a product's name: keptInList). One that
+    only a product had, or a name of an older list, is not kept: the products name it, so it is read again from them
+    while one has it (loadCategoryList), and the store lists it only while a product on show is in it (storeCategories) */
 export function saveCategoryList(list: CategoryItem[]) {
   try {
-    localStorage.setItem(CATS, JSON.stringify(list));
+    localStorage.setItem(CATS, JSON.stringify(list.filter((c) => keptInList(c, list))));
   } catch {
     /* storage unavailable */
   }
