@@ -225,7 +225,7 @@ const shapes: Shapes = {
     sizes: obj({ title: num(HERO_TITLE_MIN, HERO_TITLE_MAX), subtitle: size, eyebrow: size, price: size, detail: size, button: size }),
   },
   perks: { items: list(obj({ title: bi(), desc: para, icon: oneOf("truck", "shield", "returns", "gift", "clock", "chat", "image"), image: pic }, () => ({ icon: "truck", title: E(), desc: E() })), 12), align: oneOf("start", "left", "center", "right"), cardBg: color, border: oneOf("none", "thin", "thick"), borderColor: color },
-  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
+  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48), source: oneOf("pinned", "picked"), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
   discounts: { title: bi(), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
   tiles: { title: bi(), items: list(obj({ key: itemKey, image: pic, label: bi(), link, chip: oneOf("light", "dark"), pos, text: para, button: bi(), big: bool }, () => ({ image: "", label: E(), link: "" })), 24), columns: oneOf(3, 4, 5, 6, 8), style: oneOf("classic", "editorial", "circles", "logos"), link, nameLook: oneOf("shade", "label", "under") },
   banners: {
@@ -250,7 +250,7 @@ const shapes: Shapes = {
   /* the link as he typed it (a link the store can't play shows nothing: storefront/video.ts) */
   video: { title: bi(), text: para, link: text(300), quiet: bool, ratio: oneOf("wide", "standard", "tall") },
   slides: { slides: list(obj({ key: itemKey, image: pic, link, pos, title: bi(), text: para, button: bi() }, () => ({ image: "", link: "" })), 20), autoplay: bool, seconds, ratio: oneOf("wide", "standard") },
-  collection: { title: bi(), productIds: list(productId, 48), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, link, background: color, color },
+  collection: { title: bi(), productIds: list(productId, 48), source: oneOf("pinned", "picked"), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, link, background: color, color },
   reviews: { title: bi(), items: list(obj({ name: text(80), text: text(1500), stars: oneOf(1, 2, 3, 4, 5) }, () => ({ name: "", text: "", stars: 5 })), 50) },
   text: {
     title: bi(), body: para, align: oneOf("start", "center"), tint: bool, style: oneOf("plain", "statement"), eyebrow: bi(), button: bi(), link, trust: list((v) => bi()(v ?? "", 0), 8),

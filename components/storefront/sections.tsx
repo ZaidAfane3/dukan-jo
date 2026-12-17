@@ -2472,7 +2472,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
     return (
       <section className={section(ctx.compact)}>
         <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} moreHole />
-        <DesignEmpty ctx={ctx} hint={ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings"} />
+        <DesignEmpty ctx={ctx} hint={s.source === "pinned" ? (ctx.lang === "ar" ? "ثبّت منتجاتك من صفحة المنتجات لتظهر هنا" : "Pin products on the Products page to show them here") : ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings"} />
       </section>
     );
   }
@@ -3199,7 +3199,7 @@ function Featured({ s, ctx }: { s: Extract<SectionConfig, { type: "featured" }>[
     return (
       <section className={section(ctx.compact)}>
         <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} moreHole />
-        <DesignEmpty ctx={ctx} add hint={ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته، أو علّم منتجاتك كمميزة" : "Pick products in this section's settings, or mark products as featured"} />
+        <DesignEmpty ctx={ctx} add hint={s.source === "pinned" ? (ctx.lang === "ar" ? "ثبّت منتجاتك من صفحة المنتجات لتظهر هنا" : "Pin products on the Products page to show them here") : s.source === "picked" ? (ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings") : ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته، أو ثبّت منتجاتك من صفحة المنتجات" : "Pick products in this section's settings, or pin products on the Products page"} />
       </section>
     );
   }
@@ -4197,8 +4197,11 @@ function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "cat
   return pid !== null && !data.products.some((p) => p.id === pid);
 }
 type Settings<T extends SectionConfig["type"]> = Extract<SectionConfig, { type: T }>["settings"];
-/** Pinned products: the ones he picked, in his order; while styling with sample products, an empty one shows some samples */
+/** An older "Hand-picked products" block (now shown as Featured products, decision #38): the ones he picked, in his order;
+    while styling with sample products, an empty one shows some samples. Set to "pinned", the products pinned on the
+    Products page instead, like Featured products. */
 function collectionItems(s: Settings<"collection">, data: PartData): StoreProduct[] {
+  if (s.source === "pinned") return pinnedItems(data).slice(0, s.count);
   const picked = (s.productIds ?? []).map((id) => data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p);
   return (picked.length ? picked : data.isDemo ? data.products : []).slice(0, s.count);
 }
@@ -4208,9 +4211,15 @@ function collectionItems(s: Settings<"collection">, data: PartData): StoreProduc
     count he set (its "view all"). */
 function featuredItems(s: Settings<"featured">, data: PartData, all = false): StoreProduct[] {
   const picked = (s.productIds ?? []).map((id) => data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p);
-  const featured = data.products.filter((p) => p.featured);
-  const list = picked.length ? picked : buyableFirst(featured.length ? featured : data.isDemo ? data.products : []);
+  /* «أي المنتجات» (decision #38): only the pinned ones, or only his picks (none picked: nothing, samples while styling) */
+  const list = s.source === "pinned" ? pinnedItems(data) : s.source === "picked" ? (picked.length ? picked : data.isDemo ? data.products : []) : picked.length ? picked : pinnedItems(data);
   return all ? list : list.slice(0, s.count);
+}
+/** The products pinned on the Products page («تثبيت المنتج» / "Feature this product"), those that can be bought now first;
+    none: nothing (only the sample products of a preview fill it) */
+function pinnedItems(data: PartData): StoreProduct[] {
+  const featured = data.products.filter((p) => p.featured);
+  return buyableFirst(featured.length ? featured : data.isDemo ? data.products : []);
 }
 /** Deals: the products with a discounted price, those that can be bought now first (`all`: every one, its "view all") */
 function discountItems(s: Settings<"discounts">, data: PartData, all = false): StoreProduct[] {
@@ -4263,8 +4272,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
 }
 
 const sectionNames = {
-  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Hand-picked products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words strip", chips: "Colored buttons", newsletter: "Newsletter", contact: "Contact form", video: "Video", faq: "Rows that open and close" },
-  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات تختارها بنفسك", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
+  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Featured products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words strip", chips: "Colored buttons", newsletter: "Newsletter", contact: "Contact form", video: "Video", faq: "Rows that open and close" },
+  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات مميزة", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
