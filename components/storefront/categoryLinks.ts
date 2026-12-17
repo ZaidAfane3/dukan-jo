@@ -88,6 +88,8 @@ export function withoutMegaMenu<T extends Partial<StorefrontConfig>>(cfg: T): T 
   if (cfg.footer) next.footer = walk(cfg.footer) as T["footer"];
   if (cfg.announcement) next.announcement = walk(cfg.announcement) as T["announcement"];
   if (cfg.sections) next.sections = walk(cfg.sections) as SectionConfig[];
+  /* the blocks of his other pages (a product page, a category page) */
+  if (cfg.pageBlocks) next.pageBlocks = walk(cfg.pageBlocks) as T["pageBlocks"];
   return changed ? next : cfg;
 }
 
@@ -129,5 +131,6 @@ export function designLinksTo(cfg: Partial<StorefrontConfig>, gone: (link: strin
   walk(cfg.footer);
   walk(cfg.announcement);
   walk(cfg.sections);
+  walk(cfg.pageBlocks);
   return { names, count };
 }

@@ -9,7 +9,7 @@
    statement text and the ornament titles came with a jewelry theme removed on 2026-10-28: no theme offers them any more,
    but a design that already uses one keeps it; the designer no longer offers them. */
 
-import { categoryLook, defaultConfig, relinkPages, withCartLook, withCategoryLook, type PageRef, type StorefrontConfig } from "./storefront/config";
+import { categoryLook, defaultConfig, relinkPages, withCartLook, withCategoryLook, withDrawerLook, type PageRef, type StorefrontConfig } from "./storefront/config";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -42,7 +42,8 @@ export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<Storefr
       nav: { ...b.nav, links: c.nav?.links?.length ? c.nav.links : b.nav?.links ?? [] },
       header: { ...c.header, ...b.header, showLanguage: c.header?.showLanguage ?? false },
       identity: { ...c.identity, showLogo: b.identity?.showLogo ?? c.identity.showLogo, align: b.identity?.align ?? c.identity.align, nameFont: b.identity?.nameFont, nameColor: b.identity?.nameColor },
-      drawer: { ...c.drawer, items: b.drawer?.items ?? c.drawer.items },
+      /* the base's side menu order; his headings, left-out items and switches stay his */
+      drawer: { ...c.drawer, items: Array.isArray(b.drawer?.items) ? withDrawerLook(c.drawer?.items, b.drawer.items) : c.drawer.items },
       footer: { ...c.footer, background: f.background, text: f.text, style: f.style, columns: f.columns, sizes: f.sizes, labels: f.labels },
     },
     pages,

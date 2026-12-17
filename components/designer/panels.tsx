@@ -4,7 +4,7 @@ import { createContext, Fragment, useContext, useEffect, useId, useRef, useState
 import { latin } from "../digits";
 import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -313,6 +313,7 @@ const popT = {
     cardsPick: "Products on the cards",
     cardsHint: "Pick up to 3, in the order they show. Until you pick, your first products show.",
     cardsPicked: "picked",
+    cardsExtra: "Not on the store: only the first 3 show. Untick it, or untick one above to show it.",
     cardsNone: "None picked: the cards are hidden. Pick a product to show them again.",
     cardsAuto: "Use my first products",
     partMore: "Size and color",
@@ -615,6 +616,7 @@ const popT = {
     cardsPick: "المنتجات في البطاقات",
     cardsHint: "اختر حتى 3 منتجات بالترتيب الذي تظهر به. إلى أن تختار تظهر أول منتجاتك.",
     cardsPicked: "مختار",
+    cardsExtra: "لا يظهر في المتجر: تظهر أول 3 فقط. ألغِ اختياره، أو ألغِ اختيار منتج قبله ليظهر.",
     cardsNone: "لم تختر أي منتج: البطاقات مخفية. اختر منتجًا لتظهر من جديد.",
     cardsAuto: "استخدم أول منتجاتي",
     partMore: "الحجم واللون",
@@ -3734,11 +3736,14 @@ function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChan
   const w = popT[lang];
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[]>([]);
   useEffect(() => setProducts(readProducts(true)), []);
-  const on = (ids ?? []).filter((id) => products.some((p) => p.id === id));
   /* a picked product he hid or that is out of the list for now stays picked (the store skips it and shows the next one, up
-     to 3: sections.tsx Hero), so it comes back when he shows it again; only the shown ones count toward the 3 */
+     to 3: sections.tsx Hero), so it comes back when he shows it again; only the shown ones count toward the 3. When it
+     comes back with 3 others picked, the store shows the first 3 in his order: the ones after them are marked as not shown. */
+  const shownIds = (ids ?? []).filter((id) => products.some((p) => p.id === id));
+  const on = shownIds.slice(0, 3);
+  const extra = shownIds.slice(3);
   const all = ids ?? [];
-  const toggle = (id: number) => onChange(on.includes(id) ? all.filter((x) => x !== id) : on.length >= 3 ? all : [...all, id]);
+  const toggle = (id: number) => onChange(shownIds.includes(id) ? all.filter((x) => x !== id) : on.length >= 3 ? all : [...all, id]);
   return (
     <Part lang={lang} label={w.cardsPick} hint={w.cardsHint} field="cards">
       {products.length === 0 ? (
@@ -3758,15 +3763,17 @@ function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChan
           <ul className="max-h-64 divide-y divide-fg/10 overflow-y-auto rounded-xl border border-fg/10">
             {products.map((p) => {
               const order = on.indexOf(p.id);
-              const full = order < 0 && on.length >= 3;
+              const over = extra.includes(p.id);
+              const full = order < 0 && !over && on.length >= 3;
               return (
                 <li key={p.id}>
                   <label className={`flex items-center gap-3 px-3 py-2.5 text-sm transition ${full ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-fg/[0.04]"}`}>
-                    <input type="checkbox" checked={order >= 0} disabled={full} onChange={() => toggle(p.id)} className="peer sr-only" />
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-control bg-card text-xs font-bold text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">{order >= 0 ? order + 1 : ""}</span>
+                    <input type="checkbox" checked={order >= 0 || over} disabled={full} onChange={() => toggle(p.id)} className="peer sr-only" />
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-control bg-card text-xs font-bold text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">{order >= 0 ? order + 1 : over ? "–" : ""}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{p.name}</span>
                       {p.category && <span className="block truncate text-xs text-muted">{p.category}</span>}
+                      {over && <span className="mt-0.5 block text-[11px] font-semibold leading-snug text-amber-800">{w.cardsExtra}</span>}
                     </span>
                   </label>
                 </li>
@@ -5142,7 +5149,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 </Part>
                 {/* a link can stand out in a color of its own, like a red "Sale" */}
                 <ColorChip lang={lang} label={popT[lang].linkColor} value={l.color} onChange={(color) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, color } : x)) } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, color: undefined } : x)) } }))} on={[cfg.nav.style === "pill" ? "#ffffff" : cfg.theme.background, ...(cfg.header.showMenu ? [cfg.theme.titleStyle === "pop" ? "#ffffff" : cfg.theme.background] : [])]} />
-                {asking === i && <LinkAsk lang={lang} onYes={() => { setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.filter((_, j) => j !== i) } })); setAsking(null); }} onNo={() => setAsking(null)} />}
+                {asking === i && <LinkAsk lang={lang} onYes={() => { setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.filter((_, j) => j !== i) }, /* the links he left out of the side menu stay the same links */ drawer: dropNavHidden(c.drawer, [i]) })); setAsking(null); }} onNo={() => setAsking(null)} />}
               </ItemCard>
             ))}
           </ItemList>

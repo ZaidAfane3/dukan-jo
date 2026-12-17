@@ -259,6 +259,31 @@ export type SectionType = SectionConfig["type"];
 export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[]; byHim?: boolean };
 /** Whether the store's sidebar shows a group (the header's links: on unless he turned them off himself) */
 export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && !it.byHim ? true : it.visible);
+/** The side menu with header links taken out at the places `gone` (before the change). The header links he left out of
+    the side menu are kept by their place ("0", "1"…), so the ones after a deleted link move up with it: the same links
+    stay left out, and the deleted one's place is forgotten. */
+export function dropNavHidden(drawer: StorefrontConfig["drawer"], gone: number[]): StorefrontConfig["drawer"] {
+  if (!gone.length || !drawer.items.some((x) => x.kind === "links" && x.hidden?.length)) return drawer;
+  const moved = (k: string): string[] => {
+    const n = Number(k);
+    if (!/^\d+$/.test(k)) return [k];
+    return gone.includes(n) ? [] : [String(n - gone.filter((g) => g < n).length)];
+  };
+  return { ...drawer, items: drawer.items.map((x) => (x.kind === "links" && x.hidden?.length ? { ...x, hidden: x.hidden.flatMap(moved) } : x)) };
+}
+/** The side menu's groups with a theme's (or a saved look's) order and switches put on. His own heading for a group, the
+    items he left out of it and a switch he used himself stay his; a group the look does not list keeps his at the end. */
+export function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]): DrawerItem[] {
+  const now = Array.isArray(cur) ? cur : [];
+  const kinds = new Set(look.map((x) => x.kind));
+  return [
+    ...look.map((x): DrawerItem => {
+      const mine = now.find((y) => y.kind === x.kind);
+      return { kind: x.kind, visible: mine?.byHim ? mine.visible : x.visible !== false, ...(mine?.title ? { title: mine.title } : {}), ...(mine?.hidden ? { hidden: mine.hidden } : {}), ...(mine?.byHim ? { byHim: true } : {}) };
+    }),
+    ...now.filter((x) => !kinds.has(x.kind)),
+  ];
+}
 
 /* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026): a header link that opens a panel under the header instead of
    leading somewhere. "categories": every category of the store, by itself (with the first product's picture and the
@@ -888,7 +913,8 @@ const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v 
 
 /** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the
     footer or a dropdown that leads to it is taken out; a button, a picture or a header link with a dropdown keeps its
-    place with no destination. `found` gets the words of each link that led there. */
+    place with no destination; the basket's terms tick box stays with no page. `found` gets the words of each link that led
+    there (and of the tick box). */
 export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = []): StorefrontConfig {
   const target = `page:${id}`;
   const leads = (o: Record<string, unknown>) => linkKeys.some((k) => typeof o[k] === "string" && (o[k] as string).trim() === target);
@@ -922,5 +948,16 @@ export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = [
     return out;
   };
   const next = walk(cfg) as StorefrontConfig;
-  return changed ? next : cfg;
+  /* the basket's terms tick box opens the page by its id: it stays (and stays required), with no page to open */
+  if (cfg.cart?.termsPage === id) {
+    found.push({ en: "The terms tick box in the basket", ar: "مربع الموافقة على الشروط في السلة" });
+    const { termsPage: _gone, ...cart } = next.cart ?? cfg.cart;
+    void _gone;
+    next.cart = cart;
+    changed = true;
+  }
+  if (!changed) return cfg;
+  /* the header links taken out: the ones he left out of the side menu (kept by their place) stay the same links */
+  const gone = cfg.nav.links.flatMap((l, i) => (leads(l as unknown as Record<string, unknown>) && isListLink(l as unknown as Record<string, unknown>) ? [i] : []));
+  return { ...next, drawer: dropNavHidden(next.drawer, gone) };
 }
