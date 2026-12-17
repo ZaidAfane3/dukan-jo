@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
    { name, email?, phone?, message, lang, page?, website, took }, without a session. server/storeContact.ts checks the
    store is open and puts the message in its merchant's bell and email.
 
-   Limits: only from Bastah's own pages (sameOrigin), a small body, a few messages per visitor, and a ceiling per store
-   from every visitor together, so a script can't flood a merchant. Answers: 200 "ok", 400 "invalid" (with the fields),
+   Limits: only from Bastah's own pages (sameOrigin), a small body, a few messages per visitor, a ceiling per store
+   from every visitor together, so a script can't flood a merchant, and one for all stores together, so contact emails
+   can't crowd out Bastah's other emails. Answers: 200 "ok", 400 "invalid" (with the fields),
    404 "none" (no such store, or its page shows no contact form), 409 "closed", 403 "forbidden", 413 "too-big", 429 "slow-down". */
 
 const MAX_BODY = 6000;
@@ -25,12 +26,22 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     /* per store, from every visitor together: only messages that were kept count (given back otherwise) */
     const back = reserveTry(`store-contact-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`, 60, 60);
     if (!back) return answer({ result: "slow-down" }, 429);
+    /* every store together: each kept message sends an email at once (unpaced), and Resend takes only a few a second, so
+       a flood across many stores could hold up sign-in codes (server/resendPace.ts). Given back when not kept. */
+    const backAll = reserveTry("store-contact-all", 120, 60);
+    if (!backAll) {
+      back();
+      return answer({ result: "slow-down" }, 429);
+    }
     let r: Awaited<ReturnType<typeof contactMessage>> | null = null;
     try {
       r = await contactMessage(p.slug, read.body);
       return answer(r.body, r.status);
     } finally {
-      if (!r?.kept) back();
+      if (!r?.kept) {
+        back();
+        backAll();
+      }
     }
   } catch (e) {
     console.error("[store contact]", p.slug, e);
