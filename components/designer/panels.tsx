@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -88,6 +88,7 @@ const ic = {
     chips: <svg {...icon}><rect x="3" y="6" width="8" height="5" rx="2.500" /><rect x="13" y="6" width="8" height="5" rx="2.500" /><rect x="7" y="13" width="10" height="5" rx="2.500" /></svg>,
     newsletter: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m3.500 7 8.500 6 8.500-6" /></svg>,
     video: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m10 9 5 3-5 3z" /></svg>,
+    faq: <svg {...icon}><path d="M4 6h16M4 12h16M4 18h16" /><path d="m17 4.500 1.500 1.500L20 4.500" /></svg>,
     contact: <svg {...icon}><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /><path d="M7 9h10M7 12.500h6" /></svg>,
     ribbon: <svg {...icon}><rect x="2.500" y="8" width="19" height="8" rx="1.500" /><path d="M7 12h.01M12 12h.01M17 12h.01" /></svg>,
     collection: <svg {...icon}><path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6Z" /></svg>,
@@ -115,6 +116,36 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
 const heroVideoT = {
   en: { name: "Video", add: "Add a video", link: "Video link (YouTube or Vimeo)", hint: "It plays by itself behind your words, muted and on repeat. Upload it to YouTube or Vimeo, then paste its link.", bad: "This isn't a YouTube or Vimeo video link. Copy the link from the video's page." },
   ar: { name: "فيديو", add: "إضافة فيديو", link: "رابط الفيديو (يوتيوب أو فيميو)", hint: "يعمل وحده خلف كلامك، بلا صوت وبتكرار. ارفعه على يوتيوب أو فيميو، ثم الصق رابطه.", bad: "هذا ليس رابط فيديو من يوتيوب أو فيميو. انسخ الرابط من صفحة الفيديو." },
+};
+
+/* «صفوف تُفتح وتُغلق» / "Rows that open and close": its settings' words */
+const faqT = {
+  en: {
+    hint: "Each row is a heading customers press to open its text: your questions and answers, or a product's details, care and delivery.",
+    title: "Title (optional)",
+    firstOpen: "The first row starts open",
+    newRow: "New row",
+    q: "Heading",
+    qPh: "For example: How long does delivery take?",
+    a: "Its text",
+    aPh: "What customers read when they open it",
+    add: "Add a row",
+    remove: "Remove this row",
+    notShown: "Customers don't see this row until it has a heading and a text in this language",
+  },
+  ar: {
+    hint: "كل صف عنوان يضغطه العميل ليفتح نصه: أسئلتك وأجوبتها، أو تفاصيل المنتج والعناية به والتوصيل.",
+    title: "العنوان (اختياري)",
+    firstOpen: "الصف الأول مفتوح من البداية",
+    newRow: "صف جديد",
+    q: "العنوان",
+    qPh: "مثال: كم يستغرق التوصيل؟",
+    a: "نصه",
+    aPh: "ما يقرؤه العميل عندما يفتحه",
+    add: "إضافة صف",
+    remove: "حذف هذا الصف",
+    notShown: "لا يرى العملاء هذا الصف حتى يكون له عنوان ونص بهذه اللغة",
+  },
 };
 
 /* «فيديو» / "Video": its settings' words */
@@ -267,6 +298,15 @@ const popT = {
     slideText: "Subtitle",
     slideButton: "Button text",
     slideLeads: "Where its button leads",
+    slideOwnWords: "Words on this picture (Optional)",
+    slideOwnWordsHint: "Empty: the picture shows alone. The button shows only with a link.",
+    slideLine: "Short text",
+    optional: "Optional",
+    tileBig: "Big picture (two rows high)",
+    tileNameLook: "Name look",
+    nameShade: "On a dark fade",
+    nameLabel: "On a white label",
+    nameUnder: "Under the picture",
     cardsPick: "Products on the cards",
     cardsHint: "Pick up to 3, in the order they show. Until you pick, your first products show.",
     cardsPicked: "picked",
@@ -279,6 +319,8 @@ const popT = {
     colorGold: "Accent color (marked words, buttons)",
     colorTag: "Price tag color",
     tilesCircles: "Circles",
+    tilesLogos: "Brand logos",
+    tilesLogosHint: "Each logo shows whole, all the same height, in one centered row. The name is read out to blind visitors only.",
     viewAllLeads: "Where \"view all\" leads",
     viewAllEvery: "All products",
     bandOn: "A band of its own color across the page",
@@ -291,6 +333,11 @@ const popT = {
     textEyebrow: "Small line above the title",
     textButton: "Button text (empty hides it)",
     textLeads: "Where the button leads",
+    textPic: "Picture beside the text",
+    textPicHint: "Optional. On a phone it sits above the text.",
+    textPicSide: "Picture side",
+    textPicStart: "Before the text",
+    textPicEnd: "After the text",
     trustTitle: "Short promises under the button",
     trustAdd: "Add a promise",
     trustRemove: "Remove this promise",
@@ -494,6 +541,11 @@ const popT = {
     sizeUnlinked: "Separate: each one changes on its own",
     sizeAuto: "Back to the automatic size",
     heroFullWidth: "Full page width",
+    heroShade: "Darken the pictures",
+    heroShadeHint: "Off: pictures and videos show as they are. Pick a text color that reads on them.",
+    heroOrbs: "Soft circles",
+    slidePos: "Text position for this one",
+    slidePosSame: "Like the cover",
     bannerCenter: "In the middle",
     sampleMarks: { shop: "Shop sign", bag: "Shopping bag", star: "Star", heart: "Heart", leaf: "Leaf", bolt: "Lightning" },
   },
@@ -545,6 +597,15 @@ const popT = {
     slideText: "العنوان الفرعي",
     slideButton: "نص الزر",
     slideLeads: "إلى أين يذهب زرها",
+    slideOwnWords: "كلمات على هذه الصورة (اختياري)",
+    slideOwnWordsHint: "فارغة: تظهر الصورة وحدها. الزر يظهر فقط مع رابط.",
+    slideLine: "نص قصير",
+    optional: "اختياري",
+    tileBig: "صورة كبيرة (بارتفاع صفّين)",
+    tileNameLook: "شكل الاسم",
+    nameShade: "على ظل داكن",
+    nameLabel: "على بطاقة بيضاء",
+    nameUnder: "تحت الصورة",
     cardsPick: "المنتجات في البطاقات",
     cardsHint: "اختر حتى 3 منتجات بالترتيب الذي تظهر به. إلى أن تختار تظهر أول منتجاتك.",
     cardsPicked: "مختار",
@@ -557,6 +618,8 @@ const popT = {
     colorGold: "لون التمييز (الكلمات المميّزة والأزرار)",
     colorTag: "لون بطاقة السعر",
     tilesCircles: "دوائر",
+    tilesLogos: "شعارات العلامات",
+    tilesLogosHint: "يظهر كل شعار كاملًا وبنفس الارتفاع في صف واحد في الوسط. الاسم يُقرأ للزوار المكفوفين فقط.",
     viewAllLeads: "إلى أين يذهب «عرض الكل»",
     viewAllEvery: "كل المنتجات",
     bandOn: "شريط بلون خاص على عرض الصفحة",
@@ -569,6 +632,11 @@ const popT = {
     textEyebrow: "سطر صغير فوق العنوان",
     textButton: "نص الزر (فارغ: بدون زر)",
     textLeads: "إلى أين يذهب الزر",
+    textPic: "صورة بجانب النص",
+    textPicHint: "اختياري. على الهاتف تظهر فوق النص.",
+    textPicSide: "جهة الصورة",
+    textPicStart: "قبل النص",
+    textPicEnd: "بعد النص",
     trustTitle: "وعود قصيرة تحت الزر",
     trustAdd: "إضافة وعد",
     trustRemove: "إزالة هذا الوعد",
@@ -770,6 +838,11 @@ const popT = {
     sizeUnlinked: "منفصلان: يتغير كل واحد وحده",
     sizeAuto: "الرجوع إلى المقاس التلقائي",
     heroFullWidth: "بعرض الصفحة كاملًا",
+    heroShade: "تظليل الصور",
+    heroShadeHint: "عند الإيقاف تظهر الصور والفيديو كما هي. اختر لونًا للنص يُقرأ عليها.",
+    heroOrbs: "دوائر خفيفة",
+    slidePos: "مكان النص لهذه",
+    slidePosSame: "مثل الغلاف",
     bannerCenter: "في الوسط",
     sampleMarks: { shop: "واجهة متجر", bag: "حقيبة تسوّق", star: "نجمة", heart: "قلب", leaf: "ورقة شجر", bolt: "برق" },
   },
@@ -1531,6 +1604,7 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
   if (type === "newsletter") return newNewsletter(newId("newsletter"));
   if (type === "contact") return newContact(newId("contact"));
   if (type === "video") return newVideo(newId("video"));
+  if (type === "faq") return newFaq(newId("faq"));
   const base = defaultConfig.sections.find((s) => s.type === type);
   const copy = base ? (JSON.parse(JSON.stringify(base)) as SectionConfig) : (null as never);
   copy.id = newId(type);
@@ -1804,6 +1878,7 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
   banners: { en: "Big promo pictures with a title and a button", ar: "صور ترويجية كبيرة بعنوان وزر", words: "promo banner ad advertisement campaign بنر بانر إعلان ترويج حملة" },
   ribbon: { en: "A dark strip of short words that scroll", ar: "شريط داكن بكلمات قصيرة متحركة", words: "marquee ticker strip band words scrolling شريط كلمات متحرك نوتات" },
   chips: { en: "Colored quick buttons for your categories", ar: "أزرار سريعة ملوّنة لأقسامك", words: "buttons tags pills categories quick links أزرار وسوم أقسام روابط سريعة" },
+  faq: { en: "Headings customers press to open their text: questions, details, care, delivery", ar: "عناوين يضغطها العميل لتفتح نصها: أسئلة، تفاصيل، عناية، توصيل", words: "faq questions answers accordion collapsible rows details care shipping delivery tabs open close أسئلة أجوبة شائعة صفوف تفاصيل عناية شحن توصيل يفتح يغلق" },
   video: { en: "A YouTube or Vimeo video, from its link", ar: "فيديو من يوتيوب أو فيميو، من رابطه", words: "video youtube vimeo movie clip film reel play فيديو يوتيوب فيميو مقطع فلم تشغيل ريلز" },
   contact: { en: "A form customers fill to send you a message", ar: "نموذج يملؤه العملاء ليرسلوا لك رسالة", words: "contact form message enquiry inquiry question email us get in touch تواصل اتصل نموذج رسالة استفسار سؤال راسلنا" },
   newsletter: { en: "An email box so customers can subscribe", ar: "خانة بريد ليشترك العملاء", words: "newsletter subscribe email signup mailing list نشرة اشتراك بريد إيميل قائمة بريدية" },
@@ -1833,6 +1908,7 @@ function BlockSketch({ type }: { type: SectionType }) {
     ribbon: <><rect x="0" y="16" width="80" height="16" className="fill-fg/80" />{[6, 30, 54].map((x) => <rect key={x} x={x} y="22" width="16" height="4" rx="2" className="fill-lavender" />)}{[25, 49].map((x) => <circle key={x} cx={x} cy="24" r="1.5" className="fill-lavender opacity-70" />)}</>,
     chips: <>{[[4, 14, "fill-pink-300"], [26, 18, "fill-violet-300"], [48, 12, "fill-amber-300"], [16, 16, "fill-emerald-300"], [38, 20, "fill-sky-300"]].map(([x, w, c], i) => <rect key={i} x={x as number} y={i < 3 ? 12 : 27} width={(w as number) + 6} height="10" rx="5" className={c as string} />)}</>,
     video: <><rect x="8" y="6" width="64" height="36" rx="5" className="fill-current opacity-20" /><path d="M35 16 48 24 35 32Z" className={accent} /></>,
+    faq: <>{[8, 20, 32].map((y, i) => <Fragment key={y}><rect x="8" y={y} width="64" height="9" rx="2" className={i === 0 ? mid : "fill-current opacity-20"} /><rect x="64" y={y + 3.5} width="5" height="2" rx="1" className={accent} /></Fragment>)}</>,
     contact: <><rect x="20" y="4" width="40" height="4" rx="2" className={accent} /><rect x="14" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="41" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="14" y="22" width="52" height="12" rx="2" className="fill-current opacity-20" /><rect x="14" y="37" width="18" height="7" rx="3.5" className={accent} /></>,
     newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={accent} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={accent} /></>,
   };
@@ -2123,6 +2199,17 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               <Blocked when={pop || orbit} why={why(lang, `لا يعمل مع «${pop ? pp.layoutPop : pp.layoutOrbit}» (من «${t.form.heroLayout}»).`, `Doesn\'t work with “${pop ? pp.layoutPop : pp.layoutOrbit}” (in “${t.form.heroLayout}”).`)}>
                 <Toggle on={full} onChange={(fullWidth) => set({ fullWidth })} label={pp.heroFullWidth} />
               </Blocked>
+              {/* the dark fade over the pictures, and the two soft circles of the usual cover (only a normal-height cover with
+                  its words at the side, not edge to edge: the same test as the storefront's Hero) */}
+              <Blocked when={notBanner} why={onlyBanner}>
+                <div>
+                  <Toggle on={s.settings.shade ?? true} onChange={(shade) => set({ shade })} label={pp.heroShade} />
+                  {!(s.settings.shade ?? true) && <p className="mt-1 text-xs leading-relaxed text-muted">{pp.heroShadeHint}</p>}
+                </div>
+              </Blocked>
+              <Blocked when={notBanner || s.settings.height === "tall" || full || (s.settings.textPos ?? "center") !== "center"} why={notBanner ? onlyBanner : why(lang, `يعمل فقط مع غلاف بارتفاع عادي، ليس بعرض الصفحة، والنص «${pp.textPosCenter}».`, `Works only on a normal-height cover, not full page width, with the text at “${pp.textPosCenter}”.`)}>
+                <Toggle on={s.settings.orbs ?? true} onChange={(orbs) => set({ orbs })} label={pp.heroOrbs} />
+              </Blocked>
               {/* the product cards show only on the plain banner with its words at the side (the same test as the storefront's Hero) */}
               <Blocked when={notBanner || bottomMid} why={cardsWhy}>
                 <Toggle on={s.settings.showCards ?? true} onChange={(showCards) => set({ showCards })} label={t.form.showCards} />
@@ -2175,6 +2262,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <>
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } }), t.form.title, false, "title", titleLook)}
         <GridProducts lang={lang} s={s} onChange={onChange} />
+        <GridTabs lang={lang} s={s} onChange={onChange} />
         <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => onChange({ ...s, settings: { ...s.settings, ...patch } } as SectionConfig)} />
         <Part lang={lang} label={t.luxe.limit}>
           <Seg value={String(s.settings.limit ?? 0)} cols={3} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={[0, 4, 8, 12, 18, 24].map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
@@ -2193,6 +2281,53 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     body = <ChipsForm lang={lang} s={s} onChange={onChange} />;
   } else if (s.type === "newsletter") {
     body = <NewsletterForm lang={lang} s={s} onChange={onChange} text={text} />;
+  } else if (s.type === "faq") {
+    /* «صفوف تُفتح وتُغلق» / "Rows that open and close": the rows fold up under their headings, in his language only */
+    const fw = faqT[lang];
+    const items = s.settings.items ?? [];
+    const setItems = (next: FaqRow[]) => onChange({ ...s, settings: { ...s.settings, items: next } });
+    const setRow = (i: number, k: "q" | "a", v: string) => setItems(items.map((r, j) => (j === i ? { ...r, [k]: { ...(r[k] ?? { en: "", ar: "" }), [lang]: v } } : r)));
+    const move = (i: number, d: -1 | 1) => { const next = [...items]; const [x] = next.splice(i, 1); next.splice(i + d, 0, x); setItems(next); };
+    body = (
+      <>
+        <p className="rounded-xl bg-soft px-4 py-3 text-xs leading-relaxed text-muted">{fw.hint}</p>
+        {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } }), fw.title, false, "title", titleLook)}
+        <Toggle on={!!s.settings.firstOpen} onChange={(firstOpen) => onChange({ ...s, settings: { ...s.settings, firstOpen } })} label={fw.firstOpen} />
+        <ItemList>
+          {items.map((r, i) => (
+            <ItemCard
+              key={i}
+              lang={lang}
+              name={r.q?.[lang] ?? ""}
+              empty={fw.newRow}
+              onRemove={() => setItems(items.filter((_, j) => j !== i))}
+              removeLabel={fw.remove}
+              note={!(r.q?.[lang]?.trim() && r.a?.[lang]?.trim()) ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{fw.notShown}</button> : undefined}
+            >
+              {items.length > 1 && (
+                <Field label={itemWords[lang].order}>
+                  <div className="flex gap-2">
+                    <button type="button" className={orderBtn} disabled={i === 0} onClick={() => move(i, -1)} aria-label={dc[lang].actions.up} title={dc[lang].actions.up}>{ic.up}{dc[lang].actions.up}</button>
+                    <button type="button" className={orderBtn} disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={dc[lang].actions.down} title={dc[lang].actions.down}>{ic.down}{dc[lang].actions.down}</button>
+                  </div>
+                </Field>
+              )}
+              <Field label={fw.q}>
+                <input value={r.q?.[lang] ?? ""} onChange={(e) => setRow(i, "q", e.target.value)} placeholder={fw.qPh} maxLength={200} className={`${input} h-10`} />
+                <CharCount value={r.q?.[lang] ?? ""} max={200} />
+                <RudeNote lang={lang} text={r.q?.[lang] ?? ""} />
+              </Field>
+              <Field label={fw.a}>
+                <textarea value={r.a?.[lang] ?? ""} onChange={(e) => setRow(i, "a", e.target.value)} placeholder={fw.aPh} rows={4} maxLength={2000} className={`${input} resize-y py-2.5`} />
+                <CharCount value={r.a?.[lang] ?? ""} max={2000} />
+                <RudeNote lang={lang} text={r.a?.[lang] ?? ""} />
+              </Field>
+            </ItemCard>
+          ))}
+        </ItemList>
+        <AddLimited count={items.length} filled={items.filter((r) => r.q?.[lang]?.trim() && r.a?.[lang]?.trim()).length} max={FAQ_ROWS_MAX} label={fw.add} words={limitWords[lang].items} onAdd={() => setItems([...items, { q: { en: "", ar: "" }, a: { en: "", ar: "" } }])} />
+      </>
+    );
   } else if (s.type === "video") {
     const set = (patch: Partial<Extract<SectionConfig, { type: "video" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
     const vw = videoT[lang];
@@ -2333,6 +2468,23 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             </Part>
           </>
         )}
+        {/* the plain look: a button under the words, and a picture beside them (none: words only) */}
+        {s.settings.style !== "statement" && (
+          <>
+            {text(s.settings.button ?? noText, (button) => set({ button }), popT[lang].textButton, false, "button", more("button"), <Leads lang={lang} label={popT[lang].textLeads} value={s.settings.link ?? ""} onChange={(link) => set({ link })} words={s.settings.button} />, hasWords(s.settings.button) && !s.settings.link?.trim() ? hiddenWords[lang] : undefined)}
+            <Part lang={lang} label={popT[lang].textPic} hint={popT[lang].textPicHint} field="image">
+              <div className="space-y-3">
+                <PhotoPicker lang={lang} value={s.settings.image ?? ""} onChange={(image) => set({ image: image || undefined, imagePos: undefined })} max={1600} />
+                <PictureMover lang={lang} image={s.settings.image ?? ""} value={s.settings.imagePos} onChange={(imagePos) => set({ imagePos })} fill ratio="4 / 3" radius="12px" />
+                {s.settings.image && (
+                  <Field label={popT[lang].textPicSide}>
+                    <Seg value={s.settings.imageSide ?? "start"} onChange={(imageSide) => set({ imageSide })} options={[{ key: "start", label: popT[lang].textPicStart }, { key: "end", label: popT[lang].textPicEnd }]} />
+                  </Field>
+                )}
+              </div>
+            </Part>
+          </>
+        )}
         <Blocked when={s.settings.style === "statement"} why={why(lang, `لا يعمل مع «${popT[lang].textStatement}» (من «${popT[lang].textStyle}»).`, `Doesn\'t work with “${popT[lang].textStatement}” (in “${popT[lang].textStyle}”).`)}>
           <Toggle on={s.settings.tint} onChange={(tint) => set({ tint })} label={t.form.tint} />
         </Blocked>
@@ -2379,13 +2531,13 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             >
               {/* the words first, each with its name and an example; the icon under them */}
               <Field label={t.form.title}>
-                <input value={p.title[lang]} onChange={(e) => setItem(i, { title: { ...p.title, [lang]: e.target.value } })} placeholder={popT[lang].perkTitlePh} aria-label={t.form.itemTitle} maxLength={40} className={`${input} h-10`} />
-                <CharCount value={p.title[lang] ?? ""} max={40} />
+                <input value={p.title[lang]} onChange={(e) => setItem(i, { title: { ...p.title, [lang]: e.target.value } })} placeholder={popT[lang].perkTitlePh} aria-label={t.form.itemTitle} maxLength={60} className={`${input} h-10`} />
+                <CharCount value={p.title[lang] ?? ""} max={60} />
                 <RudeNote lang={lang} text={p.title[lang]} />
               </Field>
               <Field label={t.form.subtitle}>
-                <input value={p.desc[lang]} onChange={(e) => setItem(i, { desc: { ...p.desc, [lang]: e.target.value } })} placeholder={popT[lang].perkSubPh} aria-label={t.form.subtitle} maxLength={60} className={`${input} h-10`} />
-                <CharCount value={p.desc[lang] ?? ""} max={60} />
+                <textarea value={p.desc[lang]} onChange={(e) => setItem(i, { desc: { ...p.desc, [lang]: e.target.value } })} placeholder={popT[lang].perkSubPh} aria-label={t.form.subtitle} maxLength={160} rows={2} className={`${input} resize-none py-2.5`} />
+                <CharCount value={p.desc[lang] ?? ""} max={160} />
                 <RudeNote lang={lang} text={p.desc[lang]} />
               </Field>
               <Field label={popT[lang].perkIcon}>
@@ -3015,7 +3167,7 @@ const pageWordKeys: Partial<Record<StorePage, TextKey[]>> = {
   thanks: ["doneTitle", "doneText"],
   notFound: ["notFound", "notFoundText", "back"],
 };
-const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
+const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | "few" | "fewHint" | "fewAt" | "after" | "afterBox" | "afterOpen" | "afterStay" | "afterHint" | "terms" | "termsHint" | "termsText" | "termsDefault" | "termsPage" | "termsNone" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
   en: {
     title: "This page's words",
     empty: "Leave a box empty to use your store's own words.",
@@ -3030,6 +3182,21 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     addToCart: "'Add to cart' button",
     checkout: "'Checkout' button",
     shows: "What this page shows",
+    share: "'Share' button",
+    few: "Say «Only a few left» when stock is low",
+    fewHint: "Shows «Only 3 left» under the price when this many or fewer are in stock. It uses the stock you keep on each product.",
+    fewAt: "Say it at this many or fewer",
+    after: "After «Add to cart»",
+    afterBox: "A small «Added to your cart» box",
+    afterOpen: "The cart opens",
+    afterStay: "Only the button changes",
+    afterHint: "When a customer adds a product from a product card or its page.",
+    terms: "«I agree to the terms» box",
+    termsHint: "Customers must tick it before they place the order.",
+    termsText: "Its words",
+    termsDefault: "I agree to the store's terms and policies",
+    termsPage: "Page it opens (optional)",
+    termsNone: "No link",
     ask: "'Ask about this product' button",
     perks: "Delivery and payment boxes",
     also: "'You may also like'",
@@ -3057,6 +3224,21 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     addToCart: "زر «أضف إلى السلة»",
     checkout: "زر «إتمام الطلب»",
     shows: "ما تعرضه هذه الصفحة",
+    share: "زر «مشاركة»",
+    few: "عرض «بقيت كمية قليلة» عند قلة المخزون",
+    fewHint: "تظهر «بقي 3 فقط» تحت السعر عندما يكون في المخزون هذا العدد أو أقل. تعتمد على المخزون الذي تحفظه لكل منتج.",
+    fewAt: "تظهر عند هذا العدد أو أقل",
+    after: "بعد «أضف إلى السلة»",
+    afterBox: "مربع صغير «أُضيف إلى سلتك»",
+    afterOpen: "تُفتح السلة",
+    afterStay: "يتغير الزر فقط",
+    afterHint: "عندما يضيف العميل منتجًا من بطاقته أو من صفحته.",
+    terms: "مربع «أوافق على الشروط»",
+    termsHint: "على العميل أن يحدده قبل إرسال الطلب.",
+    termsText: "كلماته",
+    termsDefault: "أوافق على شروط المتجر وسياساته",
+    termsPage: "الصفحة التي يفتحها (اختياري)",
+    termsNone: "بلا رابط",
     ask: "زر «اسأل عن هذا المنتج»",
     perks: "مربعات التوصيل والدفع",
     also: "«قد يعجبك أيضًا»",
@@ -3126,6 +3308,8 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
   const productOff = draft.config.productPage?.off ?? [];
   const cartOff = draft.config.cart?.off ?? [];
   const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; const { off: _was, ...rest } = d.config.productPage ?? { style: "classic" as const }; void _was; return { ...d, config: { ...d.config, productPage: { ...rest, style: rest.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
+  const setCart = (patch: Partial<NonNullable<StorefrontConfig["cart"]>>) => update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", ...patch } } }));
+  const setProductPage = (patch: Partial<NonNullable<StorefrontConfig["productPage"]>>) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", ...patch } } }));
   const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, cart: { style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
@@ -3194,7 +3378,47 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
           {page === "product"
             ? productPageParts.map((part) => <Toggle key={part} on={!productOff.includes(part)} onChange={(on) => setProductOff(part, on)} label={w[part]} />)
             : cartParts.map((part) => <Toggle key={part} on={!cartOff.includes(part)} onChange={(on) => setCartOff(part, on)} label={w[part]} />)}
+          {page === "product" && (
+            /* «بقي N فقط» / "Only N left": from the stock he keeps, said at his number or fewer (productPage.few) */
+            <div className="mt-2 space-y-2 border-t border-fg/10 pt-3">
+              <Toggle on={draft.config.productPage?.few !== 0} onChange={(on) => setProductPage({ few: on ? 5 : 0 })} label={w.few} />
+              <p className="text-xs text-muted">{w.fewHint}</p>
+              {draft.config.productPage?.few !== 0 && (
+                <Field label={w.fewAt}>
+                  <input type="number" inputMode="numeric" min={1} max={50} value={draft.config.productPage?.few ?? 5} onChange={(e) => { const n = Math.round(Number(latin(e.target.value))); if (n >= 1 && n <= 50) setProductPage({ few: n }); }} dir="ltr" className={`${input} h-11 w-28`} />
+                </Field>
+              )}
+            </div>
+          )}
+          {page === "cart" && (
+            <div className="mt-2 space-y-2 border-t border-fg/10 pt-3">
+              {/* «أوافق على الشروط» / "I agree to the terms": a tick box the customer must tick before placing the order */}
+              <Toggle on={!!draft.config.cart?.terms} onChange={(terms) => setCart({ terms })} label={w.terms} />
+              <p className="text-xs text-muted">{w.termsHint}</p>
+              {draft.config.cart?.terms && (
+                <>
+                  <Field label={w.termsText}>
+                    <input value={draft.config.cart?.termsText?.[lang] ?? ""} onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", termsText: { en: "", ar: "", ...d.config.cart?.termsText, [lang]: v } } } })); }} placeholder={w.termsDefault} maxLength={200} className={`${input} h-11`} />
+                    <CharCount value={draft.config.cart?.termsText?.[lang] ?? ""} max={200} />
+                  </Field>
+                  <Field label={w.termsPage}>
+                    <select value={draft.config.cart?.termsPage ?? ""} onChange={(e) => setCart({ termsPage: e.target.value ? Number(e.target.value) : undefined })} className={`${input} h-11`}>
+                      <option value="">{w.termsNone}</option>
+                      {(draft.pages ?? loadInfoPages()).filter((pg) => pg.published).map((pg) => (
+                        <option key={pg.id} value={pg.id}>{pg.title[lang] || pg.title[lang === "ar" ? "en" : "ar"]}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              )}
+            </div>
+          )}
         </div>
+      )}
+      {page === "cart" && (
+        <Part lang={lang} label={w.after} hint={w.afterHint}>
+          <Seg value={draft.config.cart?.after ?? "box"} cols={1} onChange={(after) => setCart({ after })} options={[{ key: "box", label: w.afterBox }, { key: "open", label: w.afterOpen }, { key: "stay", label: w.afterStay }]} />
+        </Part>
       )}
       {keys.length > 0 && (
         <div className="space-y-4">
@@ -3476,16 +3700,16 @@ const itemWords = {
 const arCount = (n: number, plural: string, one: string) => `${n} ${n >= 3 && n <= 10 ? plural : one}`;
 const enLimit = (counted: string, things: string): LimitText => ({ counted, full: (n) => `You can add up to ${n} ${things}` });
 const arLimit = (counted: string, plural: string, one: string): LimitText => ({ counted, full: (n) => `يمكنك إضافة ${arCount(n, plural, one)} كحد أقصى` });
-const limitWords: Record<Lang, Record<"messages" | "reviews" | "promises" | "items" | "links" | "pictures" | "backgrounds" | "banners" | "words" | "buttons" | "columns", LimitText>> = {
+const limitWords: Record<Lang, Record<"messages" | "reviews" | "promises" | "items" | "links" | "pictures" | "backgrounds" | "banners" | "words" | "buttons" | "columns" | "tabs", LimitText>> = {
   en: {
     messages: enLimit("Messages", "messages"), reviews: enLimit("Reviews", "reviews"), promises: enLimit("Promises", "promises"), items: enLimit("Items", "items"),
     links: enLimit("Links", "links"), pictures: enLimit("Pictures", "pictures"), backgrounds: enLimit("Backgrounds", "backgrounds"), banners: enLimit("Banners", "banners"),
-    words: enLimit("Words", "words"), buttons: enLimit("Buttons", "buttons"), columns: enLimit("Your columns", "columns of your own"),
+    words: enLimit("Words", "words"), buttons: enLimit("Buttons", "buttons"), columns: enLimit("Your columns", "columns of your own"), tabs: enLimit("More lists", "more lists"),
   },
   ar: {
     messages: arLimit("الرسائل", "رسائل", "رسالةً"), reviews: arLimit("الآراء", "آراء", "رأيًا"), promises: arLimit("الوعود", "وعود", "وعدًا"), items: arLimit("العناصر", "عناصر", "عنصرًا"),
     links: arLimit("الروابط", "روابط", "رابطًا"), pictures: arLimit("الصور", "صور", "صورةً"), backgrounds: arLimit("الخلفيات", "خلفيات", "خلفيةً"), banners: arLimit("البنرات", "بنرات", "بنرًا"),
-    words: arLimit("الكلمات", "كلمات", "كلمةً"), buttons: arLimit("الأزرار", "أزرار", "زرًّا"), columns: arLimit("أعمدتك", "أعمدة خاصة بك", "عمودًا خاصًا بك"),
+    words: arLimit("الكلمات", "كلمات", "كلمةً"), buttons: arLimit("الأزرار", "أزرار", "زرًّا"), columns: arLimit("أعمدتك", "أعمدة خاصة بك", "عمودًا خاصًا بك"), tabs: arLimit("القوائم الإضافية", "قوائم إضافية", "قائمةً إضافية"),
   },
 };
 /* said when pictures were picked past a list's limit: the ones that did not fit were not added */
@@ -3638,6 +3862,10 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                     );
                   })}
                   <Leads lang={lang} label={popT[lang].slideLeads} value={b.link ?? ""} onChange={(link) => edit(i, { link })} warn={false} />
+                  {/* where the words sit while this one shows (none: the cover's own spot) */}
+                  <Field label={popT[lang].slidePos}>
+                    <Seg value={b.textPos ?? "same"} cols={2} onChange={(v) => edit(i, { textPos: v === "same" ? undefined : v })} options={[{ key: "same", label: popT[lang].slidePosSame }, { key: "center", label: popT[lang].textPosCenter }, { key: "bottom-start", label: popT[lang].textPosBottomStart }, { key: "bottom-center", label: popT[lang].textPosBottomCenter }]} />
+                  </Field>
                 </div>
               </Part>
             )}
@@ -3761,6 +3989,54 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
             {limit > 0 && live > limit && <p className="text-xs font-semibold text-amber-700">{t.gridLimitNote(limit, live)}</p>}
           </>
         )}
+      </div>
+    </Part>
+  );
+}
+
+/* «تبويبات» / "Tabs" of a Product grid: the block's own list gets a tab name, and each more list has its name and its products
+   (picked the same way as the block's own, GridProducts) */
+const tabsT = {
+  en: { title: "Tabs (Optional)", hint: "Show more lists in this block, each behind its own tab (like “New” and “Best sellers”). Tabs show when two or more lists have a name; a list with an empty name has no tab.", first: "Tab name of the list above", name: "Tab name", newTab: "New list", add: "Add a list", remove: "Remove this list", products: "Its products" },
+  ar: { title: "تبويبات (اختياري)", hint: "اعرض قوائم أخرى في هذا القسم، لكل قائمة تبويب خاص (مثل «الجديد» و«الأكثر مبيعًا»). تظهر التبويبات عندما يكون لقائمتين أو أكثر اسم؛ القائمة بلا اسم لا تبويب لها.", first: "اسم تبويب القائمة أعلاه", name: "اسم التبويب", newTab: "قائمة جديدة", add: "إضافة قائمة", remove: "حذف هذه القائمة", products: "منتجاتها" },
+} as const;
+function GridTabs({ lang, s, onChange }: { lang: Lang; s: Extract<SectionConfig, { type: "products" }>; onChange: (s: SectionConfig) => void }) {
+  const w = tabsT[lang];
+  const tabs = s.settings.tabs ?? [];
+  const set = (patch: Partial<typeof s.settings>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const edit = (i: number, patch: Partial<ProductTab>) => set({ tabs: tabs.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const first = s.settings.tabName ?? { en: "", ar: "" };
+  return (
+    <Part lang={lang} label={w.title} hint={w.hint}>
+      <div className="space-y-3.5">
+        <Field label={w.first}>
+          <input value={first[lang] ?? ""} onChange={(e) => set({ tabName: { ...first, [lang]: e.target.value } })} maxLength={30} aria-label={w.first} className={`${input} h-10`} />
+          <CharCount value={first[lang] ?? ""} max={30} />
+          <RudeNote lang={lang} text={first[lang]} />
+        </Field>
+        {tabs.length > 0 && (
+          <ItemList>
+            {tabs.map((x, i) => (
+              <ItemCard key={x.key ?? i} lang={lang} name={x.label?.[lang]?.trim() || x.label?.[lang === "ar" ? "en" : "ar"]} empty={w.newTab} onRemove={() => set({ tabs: tabs.filter((_, j) => j !== i) })} removeLabel={w.remove}>
+                <Field label={w.name}>
+                  <input value={x.label?.[lang] ?? ""} onChange={(e) => edit(i, { label: { ...(x.label ?? { en: "", ar: "" }), [lang]: e.target.value } })} maxLength={30} aria-label={w.name} className={`${input} h-10`} />
+                  <CharCount value={x.label?.[lang] ?? ""} max={30} />
+                  <RudeNote lang={lang} text={x.label?.[lang]} />
+                </Field>
+                {/* the same choice as the block's own list: all, by category, or picked */}
+                <GridProducts
+                  lang={lang}
+                  s={{ ...s, settings: { ...s.settings, source: x.source ?? "all", categories: x.categories, productIds: x.productIds } }}
+                  onChange={(n) => {
+                    const ns = (n as typeof s).settings;
+                    edit(i, { source: ns.source, categories: ns.categories, productIds: ns.productIds });
+                  }}
+                />
+              </ItemCard>
+            ))}
+          </ItemList>
+        )}
+        <AddLimited compact count={tabs.length} max={4} label={w.add} words={limitWords[lang].tabs} onAdd={() => set({ tabs: [...tabs, { key: newKey(), label: { en: "", ar: "" }, source: "all" }] })} />
       </div>
     </Part>
   );
@@ -3906,8 +4182,8 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { 
 /* «عدد المنتجات في الصف»: the products a row of a product block holds on a computer and on a phone, and one sliding row or
    as many rows as they need. Shared by the product grid, the featured products, the deals and the pinned products. */
 const rowsT = {
-  ar: { computer: "على الكمبيوتر", phone: "على الجوال", arrange: "طريقة العرض", slide: "صف واحد يتحرك", rows: "صفوف تحت بعضها", slideHint: "المنتجات الزائدة عن الصف تظهر بالسحب أو بالأسهم.", rowsHint: "كل المنتجات تظهر في صفوف تحت بعضها." },
-  en: { computer: "On a computer", phone: "On a phone", arrange: "How they sit", slide: "One sliding row", rows: "Rows under each other", slideHint: "Products that don't fit in the row show with a swipe or the arrows.", rowsHint: "Every product shows, in rows under each other." },
+  ar: { edge: "حتى حافة الصفحة، مع عدّاد الصفحات", computer: "على الكمبيوتر", phone: "على الجوال", arrange: "طريقة العرض", slide: "صف واحد يتحرك", rows: "صفوف تحت بعضها", slideHint: "المنتجات الزائدة عن الصف تظهر بالسحب أو بالأسهم.", rowsHint: "كل المنتجات تظهر في صفوف تحت بعضها." },
+  en: { edge: "Run to the page edge, with a page count", computer: "On a computer", phone: "On a phone", arrange: "How they sit", slide: "One sliding row", rows: "Rows under each other", slideHint: "Products that don't fit in the row show with a swipe or the arrows.", rowsHint: "Every product shows, in rows under each other." },
 } as const;
 function ProductRowsFields({ lang, value, base = 4, onChange }: { lang: Lang; value: ProductRows; /* the block's own number when he chose none */ base?: number; onChange: (patch: ProductRows) => void }) {
   const w = rowsT[lang];
@@ -3936,6 +4212,10 @@ function ProductRowsFields({ lang, value, base = 4, onChange }: { lang: Lang; va
           <Seg value={arrange} onChange={(a) => onChange({ arrange: a })} options={[{ key: "slide", label: w.slide }, { key: "rows", label: w.rows }]} />
           <p className="mt-2 text-xs leading-relaxed text-muted">{arrange === "rows" ? w.rowsHint : w.slideHint}</p>
         </Field>
+        {/* the sliding row can run off the page's edge, with a page count instead of dots */}
+        <Blocked when={arrange === "rows"} why={why(lang, `يعمل فقط مع «${w.slide}».`, `Works only with “${w.slide}”.`)}>
+          <Toggle on={!!value.edge} onChange={(edge) => onChange({ edge })} label={w.edge} />
+        </Blocked>
       </div>
     </Part>
   );
@@ -5006,6 +5286,11 @@ function FooterLayoutForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefro
         <Seg value={style} onChange={(st) => setCfg((c) => ({ ...c, footer: { ...c.footer, style: st } }))} options={[{ key: "full", label: pp.footerFull }, { key: "simple", label: pp.footerSimple }]} />
       </Part>
       <FooterColumnsForm lang={lang} cfg={cfg} setCfg={setCfg} go={go} />
+      {/* «زر العودة للأعلى» / "Back to top button" (storefront BackToTop) */}
+      <div className="space-y-1">
+        <Toggle on={!!cfg.footer.backToTop} onChange={(backToTop) => setCfg((c) => ({ ...c, footer: { ...c.footer, backToTop } }))} label={lang === "ar" ? "زر «العودة للأعلى»" : "'Back to top' button"} />
+        <p className="text-xs text-muted">{lang === "ar" ? "سهم صغير في زاوية الصفحة يظهر بعد النزول، يعيد العميل إلى أعلى الصفحة." : "A small arrow in the corner of the page, shown once customers scroll down, that takes them back to the top."}</p>
+      </div>
     </>
   );
 }
@@ -5340,6 +5625,23 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
               <Field label={t.slideLink}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.slideLink} />
               </Field>
+              {/* words of its own on the picture (all optional: empty shows nothing); the button needs the link above */}
+              <Part lang={lang} label={popT[lang].slideOwnWords} hint={popT[lang].slideOwnWordsHint}>
+                <div className="space-y-3">
+                  {(["title", "text", "button"] as const).map((k) => {
+                    const name = k === "title" ? popT[lang].slideTitle : k === "text" ? popT[lang].slideLine : popT[lang].slideButton;
+                    const max = k === "text" ? 160 : 60;
+                    return (
+                      <Field key={k} label={name}>
+                        <input value={x[k]?.[lang] ?? ""} onChange={(e) => edit(i, { [k]: { ...(x[k] ?? { en: "", ar: "" }), [lang]: e.target.value } })} aria-label={name} maxLength={max} className={`${input} h-10`} />
+                        <CharCount value={x[k]?.[lang] ?? ""} max={max} />
+                        <RudeNote lang={lang} text={x[k]?.[lang]} />
+                        {k === "button" && !!x.button?.[lang]?.trim() && !x.link?.trim() && <p className="mt-1 text-xs text-amber-700">{hiddenWords[lang]}</p>}
+                      </Field>
+                    );
+                  })}
+                </div>
+              </Part>
               {cropping?.key !== x.key && (
                 <Field label={itemWords[lang].place}>
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.ratio === "standard" ? "2 / 1" : "3 / 1"} radius="10px" />
@@ -5540,7 +5842,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                   src={cropping.src}
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
-                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" ? ["original"] : ["tall"]}
+                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
                   out={900}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
@@ -5563,8 +5865,27 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
                 <NameOpensCategory lang={lang} labels={[x.label?.en, x.label?.ar]} link={x.link} onLink={(link) => edit(i, { link })} />
               </Field>
+              {/* its own short text and button (all optional: empty shows nothing); the button needs the link above */}
+              <Blocked when={s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${popT[lang].tilesLogos}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${popT[lang].tilesLogos}” (in “${lx.tilesStyle}”).`)}>
+              {(["text", "button"] as const).map((k) => {
+                const name = k === "text" ? popT[lang].slideLine : popT[lang].slideButton;
+                const max = k === "text" ? 120 : 40;
+                return (
+                  <Field key={k} label={`${name} (${popT[lang].optional})`}>
+                    <input value={x[k]?.[lang] ?? ""} onChange={(e) => edit(i, { [k]: { ...(x[k] ?? { en: "", ar: "" }), [lang]: e.target.value } })} aria-label={name} maxLength={max} className={`${input} h-10`} />
+                    <CharCount value={x[k]?.[lang] ?? ""} max={max} />
+                    <RudeNote lang={lang} text={x[k]?.[lang]} />
+                    {k === "button" && !!x.button?.[lang]?.trim() && !x.link?.trim() && <p className="mt-1 text-xs text-amber-700">{hiddenWords[lang]}</p>}
+                  </Field>
+                );
+              })}
+              </Blocked>
+              {/* «صورة كبيرة»: two columns and two rows, so big and small pictures mix */}
+              <Blocked when={s.settings.style === "circles" || s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
+                <Toggle on={!!x.big} onChange={(big) => edit(i, { big: big || undefined })} label={popT[lang].tileBig} />
+              </Blocked>
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
-              {cropping?.key !== x.key && (
+              {cropping?.key !== x.key && s.settings.style !== "logos" && (
                 <Field label={listB[lang].tilePic}>
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.style === "circles" ? "1 / 1" : s.settings.style === "editorial" ? "4 / 3" : "4 / 5"} radius={s.settings.style === "circles" ? "999px" : "12px"} />
                 </Field>
@@ -5587,8 +5908,15 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
       </p>
 
       <Part lang={lang} label={lx.tilesStyle}>
-        <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }]} cols={3} />
+        <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }, { key: "logos", label: popT[lang].tilesLogos }]} cols={2} />
+        {s.settings.style === "logos" && <p className="mt-2 text-xs leading-relaxed text-muted">{popT[lang].tilesLogosHint}</p>}
       </Part>
+      {/* where the names sit on the classic tiles: on a dark fade (as before), on a small white label, or under the picture */}
+      <Blocked when={(s.settings.style ?? "classic") !== "classic"} why={why(lang, `يعمل فقط مع «${lx.tilesClassic}» (من «${lx.tilesStyle}»).`, `Works only with “${lx.tilesClassic}” (in “${lx.tilesStyle}”).`)}>
+        <Part lang={lang} label={popT[lang].tileNameLook}>
+          <Seg value={s.settings.nameLook ?? "shade"} cols={3} onChange={(nameLook) => set({ nameLook })} options={[{ key: "shade", label: popT[lang].nameShade }, { key: "label", label: popT[lang].nameLabel }, { key: "under", label: popT[lang].nameUnder }]} />
+        </Part>
+      </Blocked>
       {/* the editorial look has a «عرض الكل» / "View all" beside the title: where it leads (none chosen: every product) */}
       <Blocked when={s.settings.style !== "editorial"} why={why(lang, `غير متاح لأن «${lx.tilesStyle}» ليس «${lx.tilesEditorial}».`, `Not available because “${lx.tilesStyle}” isn't “${lx.tilesEditorial}”.`)}>
         <Part lang={lang} label={popT[lang].viewAllLeads}>
@@ -5797,8 +6125,8 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         {items.map((w, i) => (
           <li key={i} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={40} className={`${input} h-10`} />
-              <CharCount value={w[lang] ?? ""} max={40} />
+              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={120} className={`${input} h-10`} />
+              <CharCount value={w[lang] ?? ""} max={120} />
               <RudeNote lang={lang} text={w[lang]} />
             </div>
             <button type="button" className={`${roundBtnSm} mt-1.5 hover:!text-rose-600`} onClick={() => set({ items: items.filter((_, j) => j !== i) })} aria-label={lx.ribbonRemove} title={lx.ribbonRemove}>{ic.trash}</button>
@@ -5951,8 +6279,8 @@ type NewsEl = Extract<SectionConfig, { type: "newsletter" }>;
 
 /* The newsletter block inside the footer */
 const footSignT = {
-  ar: { on: "داخل تذييل الصفحة", hint: "يظهر صندوق الاشتراك أعلى تذييل الصفحة في كل صفحات المتجر، بدل مكانه في الصفحة الرئيسية.", footerColors: "ألوان التذييل" },
-  en: { on: "Inside the footer", hint: "The sign-up box shows at the top of the footer on every page of the store, instead of its place on the home page.", footerColors: "The footer's colors" },
+  ar: { on: "داخل تذييل الصفحة", hint: "يظهر صندوق الاشتراك أعلى تذييل الصفحة في كل صفحات المتجر، بدل مكانه في الصفحة الرئيسية.", footerColors: "ألوان التذييل", welcome: "نافذة ترحيب عند أول زيارة", welcomeHint: "يظهر صندوق الاشتراك نافذةً منبثقة بعد ثوانٍ من أول زيارة للعميل (مرة واحدة)، بدل مكانه في الصفحة الرئيسية." },
+  en: { on: "Inside the footer", hint: "The sign-up box shows at the top of the footer on every page of the store, instead of its place on the home page.", footerColors: "The footer's colors", welcome: "Welcome pop-up on a first visit", welcomeHint: "The sign-up box pops up a few seconds into a customer's first visit (once), instead of its place on the home page." },
 } as const;
 function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const pp = popT[lang];
@@ -5963,8 +6291,13 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       <p className="text-xs leading-relaxed text-muted">{pp.nHint}</p>
       {/* «داخل تذييل الصفحة»: the block moves to the top of the footer, in the footer's colors at first */}
       <div>
-        <Toggle on={!!st.inFooter} onChange={(on) => set(on ? { inFooter: true, background: "" } : { inFooter: false, background: st.background || "#2b1b47" })} label={footSignT[lang].on} />
+        <Toggle on={!!st.inFooter} onChange={(on) => set(on ? { inFooter: true, welcome: false, background: "" } : { inFooter: false, background: st.background || "#2b1b47" })} label={footSignT[lang].on} />
         <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].hint}</p>
+      </div>
+      {/* «نافذة ترحيب»: the block pops up once on a shopper's first visit instead of sitting on the home page */}
+      <div>
+        <Toggle on={!!st.welcome} onChange={(on) => set(on ? { welcome: true, inFooter: false, background: st.background || "#2b1b47" } : { welcome: false })} label={footSignT[lang].welcome} />
+        <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].welcomeHint}</p>
       </div>
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
       {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent)}

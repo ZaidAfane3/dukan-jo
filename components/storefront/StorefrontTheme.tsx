@@ -4,10 +4,10 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
-import { copy, currency, icons, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
+import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
@@ -317,6 +317,55 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       return next;
     });
   }, []);
+  /* «بعد "أضف إلى السلة"» / "After 'Add to cart'" (designer: cart page, cart.after): a shopper's add from a product card
+     or a product page (not the cart's own buttons) opens the cart, shows a small "Added to your cart" box with "View
+     cart" (the default), or only changes the button. Only a real add counts: a new product (or size) going into the
+     basket, not one that needs its size first, one the basket has no room for, or one sold out. */
+  /* «أوافق على الشروط» / "I agree to the terms" in the checkout (cart.terms): his words in the visitor's language only
+     ("": the store's own), and the page it names when visitors can see it (the cart closes and the page opens) */
+  const termsPage = config.cart?.termsPage;
+  const cartTerms = config.cart?.terms
+    ? { text: inLang(config.cart.termsText, lang), onOpen: termsPage && data.pages.some((pg) => pg.id === termsPage) ? () => { setCartOpen(false); setQuick(null); openPageS(termsPage); } : undefined }
+    : undefined;
+  /* «نافذة ترحيب» / "Welcome pop-up" (a home page sign-up with newsletter.welcome): a few seconds into a shopper's first
+     visit to this store in this browser, once; not in the designer (it shows the block in its place, saying so) */
+  const welcomeOn = config.sections.some((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const welcomeKey = `bastah-welcome:${visitor?.setup.slug ?? "own"}`;
+  useEffect(() => {
+    if (design || !interactive || !welcomeOn) return;
+    try { if (localStorage.getItem(welcomeKey)) return; } catch { return; }
+    const t = setTimeout(() => {
+      setWelcomeOpen(true);
+      try { localStorage.setItem(welcomeKey, "1"); } catch { /* private browsing: it may show again */ }
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [design, interactive, welcomeOn, welcomeKey]);
+  useEffect(() => {
+    if (!welcomeOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setWelcomeOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [welcomeOpen]);
+  const [addedBox, setAddedBox] = useState<{ p: StoreProduct; at: number } | null>(null);
+  useEffect(() => {
+    if (!addedBox) return;
+    const t = setTimeout(() => setAddedBox(null), 5000);
+    return () => clearTimeout(t);
+  }, [addedBox]);
+  const afterAdd = config.cart?.after ?? "box";
+  const addQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
+    const needs = (p.sizes?.length && !size) || (p.colours?.length && !colour);
+    const key = basketKey(p.id, size, p.colours?.length ? colour : undefined);
+    const was = qtyNow.current[key] ?? 0;
+    const fits = was > 0 || Object.keys(qtyNow.current).length < ORDER_LIMITS.lines;
+    setQty(p, n, size, colour);
+    if (design || !interactive || needs || was > 0 || n <= 0 || !fits || cartQty(n, lineStock(p, size, colour)) <= 0) return;
+    if (afterAdd === "open") {
+      setQuick(null);
+      setCartOpen(true);
+    } else if (afterAdd === "box") setAddedBox({ p, at: Date.now() });
+  }, [setQty, design, interactive, afterAdd]);
   const openCart = (e?: React.MouseEvent) => {
     /* in the designer the cart button shows the cart page of the designer (instead of picking the header) */
     if (design) {
@@ -868,8 +917,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      and the product page then say why, never "free" while delivery is charged */
   const [freeMiss, setFreeMiss] = useState<FreeMiss>("");
   const ctx: Ctx = useMemo(
-    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, freeMiss, setQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
-    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, freeMiss, setQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
+    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, freeMiss, setQty: addQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
+    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, freeMiss, addQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
   );
 
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
@@ -1669,7 +1718,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} terms={cartTerms} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -1680,7 +1729,32 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             : `Your cart can hold up to ${ORDER_LIMITS.lines} different products. Place this order first, then add more in a new one.`}
         </p>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {welcomeOpen && !design && welcomeOn && (
+        <div className="fixed inset-0 z-[75] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={lang === "ar" ? "نافذة ترحيب" : "Welcome"} onMouseDown={(e) => e.target === e.currentTarget && setWelcomeOpen(false)}>
+          <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[var(--sf-r2)] bg-[var(--sf-bg)] text-[var(--sf-text)] shadow-2xl">
+            <button type="button" autoFocus onClick={() => setWelcomeOpen(false)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="absolute end-2 top-2 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-xl text-[#1c1a17] shadow">×</button>
+            {welcomeSignup(config.sections, ctx)}
+          </div>
+        </div>
+      )}
+      {addedBox && !design && !cartOpen && (
+        /* the small "Added to your cart" box (cart.after "box"), in the store's own colours and fonts, at the top on the
+           end side; it goes by itself after 5 seconds */
+        <div role="status" key={addedBox.at} className="fixed end-3 top-3 z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
+          <div className="flex items-center gap-3">
+            <ProductImage p={addedBox.p} className="h-14 w-14 shrink-0 overflow-hidden rounded-[min(var(--sf-r),10px)]" sizes="56px" />
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1.5 text-xs font-bold opacity-80"><span aria-hidden className="[&>svg]:h-4 [&>svg]:w-4">{icons.check}</span>{lang === "ar" ? "أُضيف إلى سلتك" : "Added to your cart"}</p>
+              <p className="truncate text-sm font-semibold">{addedBox.p.name}</p>
+            </div>
+            <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg opacity-60 transition hover:bg-black/[0.06] hover:opacity-100">×</button>
+          </div>
+          <button type="button" onClick={() => { setAddedBox(null); setQuick(null); setCartOpen(true); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-primarytext)] transition hover:opacity-90">
+            {lang === "ar" ? "عرض السلة" : "View cart"}
+          </button>
+        </div>
+      )}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} terms={cartTerms} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -1695,7 +1769,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <a href="/products" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="font-bold underline underline-offset-2" style={{ color: "color-mix(in srgb, var(--sf-primary) 50%, #111)" }}>{lang === "ar" ? "أضف منتجًا" : "Add a product"}</a>
             </p>
           )}
-          <ProductPage p={shownProduct} ctx={ctx} onBack={closePage} look={config.productPage?.style} hide={config.productPage?.off} buyNow={config.productPage?.buyNow ? config.productPage.buyNowText ?? { en: "", ar: "" } : undefined} fd={fd} pickup={data.pickup} sections={config.sections} ask={whatsappHref(config.footer.whatsapp?.trim() || data.whatsapp)} />
+          <ProductPage p={shownProduct} ctx={ctx} onBack={closePage} look={config.productPage?.style} hide={config.productPage?.off} few={config.productPage?.few} buyNow={config.productPage?.buyNow ? config.productPage.buyNowText ?? { en: "", ar: "" } : undefined} fd={fd} pickup={data.pickup} sections={config.sections} ask={whatsappHref(config.footer.whatsapp?.trim() || data.whatsapp)} />
           {/* the product page's own blocks (the designer's product page), under the product */}
           {(config.pageBlocks?.product ?? []).map((s) => renderSection(s, ctx))}
           </>
@@ -1762,6 +1836,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
       <Footer signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+
+      {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
       {menu && (
         /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there) */
@@ -2356,4 +2432,37 @@ function NotFoundView({ lang, compact, config, onBack }: { lang: "en" | "ar"; co
 function StoreTabTitle({ title }: { title: string }) {
   usePageTitle(title);
   return null;
+}
+
+/* «زر العودة للأعلى» / "Back to top" (footer.backToTop): a round arrow that stays at the bottom corner on the end side
+   while the page scrolls (sticky at the very end of the store, so it takes no room), shown once the shopper has scrolled
+   down a screen; in the designer it always shows where it will be, and pressing it does nothing there */
+function BackToTop({ lang, design }: { lang: "ar" | "en"; design: boolean }) {
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    if (design) return;
+    const on = () => setDown(window.scrollY > 600);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [design]);
+  const label = lang === "ar" ? "العودة إلى الأعلى" : "Back to top";
+  return (
+    <div className="pointer-events-none sticky bottom-0 z-40 h-0">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!design) window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        }}
+        aria-label={label}
+        title={label}
+        tabIndex={design || down ? 0 : -1}
+        aria-hidden={!design && !down}
+        className={`absolute bottom-4 end-4 grid h-11 w-11 place-items-center rounded-full border border-black/10 bg-[var(--sf-bg)] text-[var(--sf-text)] shadow-lg transition-opacity hover:opacity-90 ${design || down ? "pointer-events-auto opacity-100" : "opacity-0"}`}
+      >
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+      </button>
+    </div>
+  );
 }
