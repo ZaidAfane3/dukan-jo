@@ -18,7 +18,7 @@ import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeArabicOnly } from "@/components/storeEnglish";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
-import { cleanCategoryList } from "@/components/storefront/categories";
+import { cleanCategoryList, publicCategoryList } from "@/components/storefront/categories";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -306,8 +306,9 @@ export async function shapePublicStore(
     if (isObj(template)) template = withoutMegaMenu(template as Partial<StorefrontConfig>);
   }
 
-  /* his categories list (the Products page), checked: names and ids only */
-  const categories = cleanCategoryList(parse(data.get("seen-categories")));
+  /* his categories list (the Products page), checked: names and ids only, and only the categories customers can see
+     (made on purpose, a product on show is in it, or the main category of one kept: categories.ts publicCategoryList) */
+  const categories = publicCategoryList(cleanCategoryList(parse(data.get("seen-categories"))), shown);
 
   return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages, freeDelivery, discounts, arabicOnly };
 }
