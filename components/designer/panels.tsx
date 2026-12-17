@@ -1677,7 +1677,9 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   useEffect(() => {
     if (focus?.id === "header") {
       setOpen({ header: true, elements: false, footer: false });
-      setSub(null);
+      /* a press on the header while one of its screens is open (a header link pressed while he edits a link) keeps him
+         there, not back at the header's list (designer notes) */
+      setSub((cur) => (cur && cur !== "announcement" && cur !== "footerSettings" ? cur : null));
     }
     if (focus?.id === "announcement") {
       setOpen({ header: true, elements: false, footer: false });
@@ -4557,7 +4559,9 @@ function FontGrid({ lang, value, onChange, first, firstFamily, text }: { lang: L
   const pp = popT[lang];
   const choices: { key: HeroFont; name: string; arOnly?: boolean }[] = [
     ...(first !== undefined ? [{ key: "" as HeroFont, name: first }] : []),
-    ...fontChoices(lang, value, text).map((f) => ({ key: f.key, name: f.name[lang], arOnly: lang === "en" && !f.latin })),
+    /* with a first choice of its own (the small line's "Thin and slanted (default)"), that one is the default here: the store
+       font's own "(default)" is left off, so only one is called default (designer notes) */
+    ...fontChoices(lang, value, text).map((f) => ({ key: f.key, name: first !== undefined ? f.name[lang].replace(/\s*\((default|الافتراضي)\)/, "") : f.name[lang], arOnly: lang === "en" && !f.latin })),
   ];
   return (
     <div className="grid grid-cols-2 gap-2">
