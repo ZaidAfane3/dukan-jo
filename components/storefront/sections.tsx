@@ -627,7 +627,8 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
           <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ))}
         {!!p.colours?.length && (k.showColours ?? true) && <ColourDots p={p} ctx={ctx} on={dot} onPick={setDot} centered={centered} max={plus ? 3 : 5} />}
-        {/* the short line ("cotton · soft · light") is not on the card: it shows on the product page, under "Features" */}
+        {/* the short line ("cotton · soft · light") shows on the product page, under "Features", and here only when he turned on «سطر قصير» / "Short line" */}
+        {k.showShort && p.notes?.trim() && <p dir="auto" className={`mt-0.5 line-clamp-1 text-xs text-sf-text/75 ${centered ? "" : "ltr:text-left rtl:text-right"}`}><Say>{p.notes}</Say></p>}
         {atMost ? <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(p.quantity, ctx.lang)}</p> : low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
         </div>
         {k.showPrice && (

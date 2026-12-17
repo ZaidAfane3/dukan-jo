@@ -409,7 +409,7 @@ const top: Top = {
     text: messageText, link, color,
   }),
   cards: obj({
-    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool, hoverImage: bool, showBrand: bool, showColours: bool,
+    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool, showShort: bool, hoverImage: bool, showBrand: bool, showColours: bool,
     image: oneOf("portrait", "square", "wide"), style: oneOf("shadow", "outline", "flat", "pop"), info: oneOf("stack", "row", "center"), add: oneOf("wide", "plus"), priceColor: color, addColor: color,
   }),
   cart: obj({ style: oneOf(...cartStyles), off: list(oneOf(...cartParts), 5), after: oneOf(...cartAfters), terms: bool, termsText: bi(200), termsPage: num(1, Number.MAX_SAFE_INTEGER, true) }),

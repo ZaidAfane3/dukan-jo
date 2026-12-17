@@ -572,8 +572,11 @@ export type StorefrontConfig = {
     showAdd: boolean;
     /* Pressing a product opens its own page */
     openPage: boolean;
-    /* The product's notes line (for example "rose · musk · incense") */
+    /* The product's notes line (for example "rose · musk · incense"). Never drawn on a card (owner, 8 Nov): kept so saved designs read */
     showNotes: boolean;
+    /* «سطر قصير» / "Short line": the product's short description (its notes line) under its name on the card (none: off;
+       owner, decision #14, 17 Dec 2026). Its own switch, so a theme that saved showNotes on does not turn it on. */
+    showShort?: boolean;
     /* On a computer, the product's second picture shows while the mouse is over its card (a product with one picture keeps it) */
     hoverImage?: boolean;
     /* The product's brand, a small line above its name (a product with no brand shows none) */
