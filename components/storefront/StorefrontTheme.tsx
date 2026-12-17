@@ -17,6 +17,7 @@ import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
+import { isOther } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
@@ -1907,7 +1908,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           }))
                     : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
               /* the items he left out of this group in the designer */
-              const shown = rows.filter((r) => !(it.hidden ?? []).includes(String(r.key)));
+              /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
+              const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && isOther(h) && isOther(key)));
+              const shown = rows.filter((r) => !left(String(r.key)));
               if (!shown.length) return null;
               const heading = it.title?.[lang]?.trim() || drawerHeading(it.kind, lang);
               return (

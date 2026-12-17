@@ -636,6 +636,8 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
     announcement: cur.announcement,
     pageBackground: cur.pageBackground,
     texts: cur.texts,
+    /* his blocks on the product, category and search pages stay his (a theme build has none) */
+    ...(cur.pageBlocks ? { pageBlocks: cur.pageBlocks } : {}),
     /* the theme's product page look; his "Buy it now" button and its words stay his */
     productPage: { ...cur.productPage, style: b.productPage?.style ?? cur.productPage?.style ?? "classic" },
     /* the theme's basket look; his basket settings (terms tick box, parts switched off, after "Add to cart") stay his */

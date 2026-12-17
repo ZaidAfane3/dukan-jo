@@ -20,6 +20,7 @@ import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
 import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { isOther } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
@@ -6630,8 +6631,10 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   /* his own links have their own switch, so ticking one here is that switch; the other groups keep a list of what is left out */
   const include = (i: number, kind: (typeof items)[number]["kind"], key: string, on: boolean) => {
     if (kind === "custom") return setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: (c.drawer.custom ?? []).map((x) => (x.id === key ? { ...x, visible: on } : x)) } }));
-    set(items.map((x, j) => (j === i ? { ...x, hidden: on ? (x.hidden ?? []).filter((k) => k !== key) : [...(x.hidden ?? []), key] } : x)));
+    set(items.map((x, j) => (j === i ? { ...x, hidden: on ? (x.hidden ?? []).filter((k) => !sameRow(kind, k, key)) : [...(x.hidden ?? []), key] } : x)));
   };
+  /* the "Other" group is one group in both languages («أخرى» / "Other"), as on the store */
+  const sameRow = (kind: (typeof items)[number]["kind"], a: string, b: string) => a === b || (kind === "categories" && isOther(a) && isOther(b));
   const set = (next: typeof items) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, items: next } }));
   const move = (from: number, to: number) => {
     if (from === to) return;
@@ -6696,7 +6699,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
                 ) : (
                   <ul className="divide-y divide-fg/10 rounded-lg border border-fg/10">
                     {groupRows(it.kind).map((r) => {
-                      const on = it.kind === "custom" ? r.on : !(it.hidden ?? []).includes(r.key);
+                      const on = it.kind === "custom" ? r.on : !(it.hidden ?? []).some((h) => sameRow(it.kind, h, r.key));
                       return (
                         <li key={r.key}>
                           <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm">

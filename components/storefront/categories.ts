@@ -7,7 +7,8 @@ import type { Lang } from "../content";
 /** The group of products that have no category. A category the merchant named "Other" or "أخرى" himself is the
     same group, so the store never shows two of them. */
 export const OTHER_CATEGORY: Record<Lang, string> = { en: "Other", ar: "أخرى" };
-const isOther = (c: string) => {
+/** The "Other" group (no category), in either language: «أخرى» and "Other" are the same group */
+export const isOther = (c: string) => {
   const v = c.trim().toLowerCase();
   return !v || v === OTHER_CATEGORY.en.toLowerCase() || v === OTHER_CATEGORY.ar;
 };
