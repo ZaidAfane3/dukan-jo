@@ -44,7 +44,7 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 import { publicSettings, usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
-import { amountText, CategoryPicker, IC, Ico, Lbl, savedCategoryList, XIcon } from "./productFields";
+import { amountText, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
 import { storeArabicOnly } from "./storeEnglish";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
@@ -326,9 +326,9 @@ export function Products() {
   /* his store in both languages (its English on): each category gets an Arabic and an English name */
   const englishFeature = usePublicSettings().store_english.on;
   const catsBoth = useMemo(() => catsOpen && !storeArabicOnly(loadConfig(), englishFeature), [catsOpen, englishFeature]);
-  /* his list, so a product's categories are named in the page's language (read again when the products or the list change) */
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const catNames = useMemo(() => savedCategoryList(), [items, catsOpen]);
+  /* his list, so a product's categories are named in the page's language (read again whenever it changes, here or in
+     another tab) */
+  const catNames = useCategoryItems();
   /* the list as it is now, for an undo (it checks nothing changed since) and for changes made one after the other */
   const itemsNow = useRef<Product[]>([]);
   useEffect(() => {

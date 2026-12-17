@@ -34,7 +34,7 @@ import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
 import { safeStoredImage } from "./safe";
-import { loadCategoryList } from "./productFields";
+import { useCategoryItems } from "./productFields";
 import { categoryKey, categoryLabel, sameCategory } from "./storefront/categories";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
@@ -1009,9 +1009,10 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   /* a Bastah switch that is off hides its option, unless this discount already uses it (he can then take it out) */
   const shows = (k: DiscountFeature, uses: boolean) => features[k] !== false || uses;
 
-  /* his categories (the Products page's list, and any other a product has), each once, named in his language; a discount
+  /* his categories (the Products page's list, and any other a product has), each once, named in his language, read again
+     whenever the list changes (another tab, his categories window), so a renamed or deleted one is never offered; a discount
      keeps a category by the name products keep (categoryKey) and finds it by either of its names (sameCategory) */
-  const catList = useMemo(() => loadCategoryList(products), [products]);
+  const catList = useCategoryItems(products);
   const cats = useMemo(() => catList.map((c): [string, string] => [categoryKey(c), categoryLabel(c, lang)]), [catList, lang]);
   const sameCat = (a: string, b: string) => sameCategory(a, b, catList);
 

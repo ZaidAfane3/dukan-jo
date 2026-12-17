@@ -11,7 +11,7 @@
    by their words (categoryKey), and so do his discounts and his store design: a rename or a delete changes all of them
    at once on Save (applyCategoryChanges). */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { DashModal } from "./DashModal";
 import { StatefulButton, type SaveState } from "./StatefulButton";
@@ -19,8 +19,8 @@ import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
-import { arCount } from "./undo";
-import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
+import { arCount, sameJson } from "./undo";
+import { loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XIcon } from "./productFields";
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 import { announceCategoryRenames } from "./categoryChanges";
 
@@ -107,6 +107,30 @@ export const categoriesAsk = (lang: Lang) => ({ msg: words[lang].ask, yes: words
 /* one category as the window edits it; `gone`: deleted on Save; `made`: added in this window, on purpose (kept: the
    store lists it even with no product in it, categories.ts madeCategory) */
 type Row = { id: string; ar: string; en: string; main?: string; made?: true; gone?: boolean };
+/* a category as the window's row shows it, untouched */
+const rowOf = (c: CategoryItem): Row => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}), ...(c.made ? { made: true as const } : {}) });
+
+/** The window's rows once his list changed while it was open (`start`: the list it went by; `fresh`: the list now, renamed,
+    deleted or added to in another tab): a row he did not touch takes the list as it is now (renamed there: the new name;
+    deleted there: gone, never offered back with "Keep it"), a row whose names he changed stays as he typed it, and a row
+    he added stays too. In the order of the list now, his added rows last. The window then goes by `fresh`, so its Save
+    changes only what he changed, never putting an old name back. */
+export function rebaseCategoryRows(rows: Row[], start: CategoryItem[], fresh: CategoryItem[]): Row[] {
+  const was = new Map(start.map((c) => [c.id, c] as const));
+  const untouched = (r: Row) => {
+    const c = was.get(r.id);
+    return !!c && sameJson(r) === sameJson(rowOf(c));
+  };
+  const byId = new Map(rows.map((r) => [r.id, r] as const));
+  const out = fresh.map((c) => {
+    const r = byId.get(c.id);
+    return r && !untouched(r) ? r : rowOf(c);
+  });
+  const now = new Set(fresh.map((c) => c.id));
+  /* gone from the list now: kept only when he added it here or typed new names in it */
+  for (const r of rows) if (!now.has(r.id) && (!was.has(r.id) || (!r.gone && !untouched(r)))) out.push(r);
+  return out;
+}
 
 /** The products after the categories were renamed or deleted (`r`: categoryRenames): a renamed category takes its new
     name on each product, a deleted one leaves them, the rest stays (the same list when nothing changed) */
@@ -279,7 +303,18 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
      changes only what differs from it, so each rename or delete is made once: "Try again" after a failed send (or a
      second Save) renames nothing again, and only his new edits are changes */
   const [start, setStart] = useState(() => loadCategoryList(products));
-  const [rows, setRows] = useState<Row[]>(() => start.map((c) => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}), ...(c.made ? { made: true as const } : {}) })));
+  const [rows, setRows] = useState<Row[]>(() => start.map(rowOf));
+  /* his list changed while the window is open (another tab renamed, deleted or added one; its products changed): the
+     window goes on from the list as it is now, keeping what he typed (rebaseCategoryRows) */
+  const fresh = useCategoryItems(products);
+  const startNow = useRef(start);
+  startNow.current = start;
+  useEffect(() => {
+    const s = startNow.current;
+    if (sameJson(fresh) === sameJson(s)) return;
+    setRows((all) => rebaseCategoryRows(all, s, fresh));
+    setStart(fresh);
+  }, [fresh]);
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const live = rows.filter((r) => !r.gone);

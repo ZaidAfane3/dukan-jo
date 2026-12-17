@@ -13,6 +13,7 @@ import type { Lang } from "./content";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, keptInList, type CategoryItem } from "./storefront/categories";
 import { offerUndo } from "./undo";
 import { listOnlyCategories } from "./ProductCategories";
+import { onCategoryRenames } from "./categoryChanges";
 
 /* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
 export const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
@@ -77,6 +78,35 @@ export function saveCategoryList(list: CategoryItem[]) {
   } catch {
     /* storage unavailable */
   }
+  for (const fn of [...savedHere]) fn();
+}
+
+/* the pages of this tab showing his list (watchCategoryList), told when it is saved here */
+const savedHere = new Set<() => void>();
+
+/** Calls `fn` whenever his categories list may have changed: saved in this tab (a product form's picker, the categories
+    window), saved in another tab of this browser, or renamed or deleted by his categories window (categoryChanges.ts);
+    returns the way to stop. A page showing or picking from his list reads it again then (useCategoryItems), so it never
+    offers a category that was renamed or deleted, nor writes an old copy of the list back. */
+export function watchCategoryList(fn: () => void): () => void {
+  const onStorage = (e: StorageEvent) => (e.key === CATS || e.key === null) && fn();
+  savedHere.add(fn);
+  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
+  const stop = onCategoryRenames(fn);
+  return () => {
+    savedHere.delete(fn);
+    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
+    stop();
+  };
+}
+
+/** His categories list as it is now (with `products`: loadCategoryList, else as saved: savedCategoryList), read again
+    whenever it may have changed (watchCategoryList): the one way a page holds his list, never a copy read once */
+export function useCategoryItems(products?: Product[]): CategoryItem[] {
+  const [seen, setSeen] = useState(0);
+  useEffect(() => watchCategoryList(() => setSeen((n) => n + 1)), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (products ? loadCategoryList(products) : savedCategoryList()), [products, seen]);
 }
 
 /** His categories list as the Products page shows it: the saved list, then each category a product has that the list
@@ -101,9 +131,9 @@ export function loadCategoryList(products: Product[]): CategoryItem[] {
     when it closes unsaved; the Instagram import's editor closes with its product still waiting in the review (saved
     later), so the categories made there stay. */
 export function CategoryPicker({ lang, value, onChange, onTyped, products, words, forgetUnsaved = false }: { lang: Lang; value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string }; forgetUnsaved?: boolean }) {
-  const [list, setList] = useState<CategoryItem[]>([]);
+  /* his list as it is now: a rename or delete made meanwhile (another tab, the categories window) shows at once */
+  const list = useCategoryItems(products);
   const [typed, setTyped] = useState("");
-  useEffect(() => setList(loadCategoryList(products)), [products]);
   /* The categories made in this opening of the form: when it closes without a product keeping one (Cancel, or leaving
      without saving), that new category goes again, so the next new product's list doesn't offer a choice from a form he
      threw away (designer notes: categories picked in a cancelled form showed up again). Saved on a product, it stays. */
@@ -127,19 +157,20 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
     [],
   );
   const input = useRef<HTMLInputElement>(null);
-  const keep = (next: CategoryItem[]) => {
-    setList(next);
-    saveCategoryList(next);
-  };
+  /* a change to his list is made on the list as saved NOW, read again at that moment, never on a copy this form holds: a
+     rename, delete or new category made meanwhile in another tab stays (the list shown follows: useCategoryItems) */
+  const keep = (change: (now: CategoryItem[]) => CategoryItem[]) => saveCategoryList(change(loadCategoryList(products)));
   const isOn = (c: CategoryItem) => value.some((v) => !!categoryItemOf(v, [c]));
   const add = () => {
     const v = cleanLine(typed, NEW_CATEGORY_MAX);
     /* nothing typed: the box gets the keyboard, as in the mock-up */
     if (!v) return input.current?.focus();
-    let c = categoryItemOf(v, list);
-    if (!c && list.length < CATEGORY_LIST_MAX) {
-      c = categoryOfName(v, newCategoryId());
-      keep([...list, c]);
+    const now = loadCategoryList(products);
+    let c = categoryItemOf(v, now);
+    if (!c && now.length < CATEGORY_LIST_MAX) {
+      const made = categoryOfName(v, newCategoryId());
+      c = made;
+      keep((cur) => [...cur, made]);
       if (forgetUnsaved) madeHere.current = [...madeHere.current, c.id];
     }
     /* a new category is picked for this product, with the ones already picked */
@@ -157,7 +188,7 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
   /* a category no product uses goes at once, with an Undo that puts it back where it was (if it isn't back already) */
   const drop = (c: CategoryItem) => {
     const at = list.findIndex((x) => x.id === c.id);
-    keep(list.filter((x) => x.id !== c.id));
+    keep((cur) => cur.filter((x) => x.id !== c.id));
     offerUndo({
       scope: "products",
       label: (l) => productsCopy[l].undoCat(categoryLabel(c, l)),
@@ -165,7 +196,6 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
         const saved = savedCategoryList();
         if (saved.some((x) => x.id === c.id || [c.ar, c.en].some((n) => n && categoryItemOf(n, [x])))) return false;
         saveCategoryList([...saved.slice(0, at), c, ...saved.slice(at)]);
-        setList((cur) => (cur.some((x) => x.id === c.id) ? cur : [...cur.slice(0, at), c, ...cur.slice(at)]));
         return true;
       },
     });

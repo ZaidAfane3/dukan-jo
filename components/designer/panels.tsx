@@ -20,7 +20,7 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategoriesNow, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { categoriesOf, countDiscounted, matchCategory, readProducts, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { designerCategoryName, isOther, menuCategories, sameCategory, type CategoryItem } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, partLinkShows, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
@@ -4197,12 +4197,12 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const source = s.settings.source ?? "all";
   const chosen = (s.settings.categories ?? []).filter((c) => c.trim());
   const ids = s.settings.productIds ?? [];
-  const [cats, setCats] = useState<string[] | null>(null);
+  /* the store's categories as they are now (renamed or deleted in another tab: read again) */
+  const cats = useStoreCategories(lang);
   const [live, setLive] = useState(0);
   const idsKey = ids.join(",");
   useEffect(() => {
     const products = readProducts(true);
-    setCats(storeCategoriesNow(lang));
     setLive(ids.filter((id) => products.some((p) => p.id === id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang, idsKey]);
@@ -4210,7 +4210,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const catList = useCategoryList();
   const same = (a: string, b: string) => sameCategory(a, b, catList);
   /* a ticked category that no product has any more stays listed, so it can be unticked */
-  const offered = [...(cats ?? []), ...chosen.filter((c) => !(cats ?? []).some((x) => same(x, c)))];
+  const offered = [...cats, ...chosen.filter((c) => !cats.some((x) => same(x, c)))];
   const tick = (c: string) => set({ categories: chosen.some((x) => same(x, c)) ? chosen.filter((x) => !same(x, c)) : [...chosen, c] });
   const limit = s.settings.limit ?? 0;
   return (
@@ -4231,7 +4231,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
               <div className="mt-3 flex flex-wrap gap-2">
                 {offered.map((c) => {
                   const on = chosen.some((x) => same(x, c));
-                  const gone = !(cats ?? []).some((x) => same(x, c));
+                  const gone = !cats.some((x) => same(x, c));
                   return (
                     <button key={c} type="button" aria-pressed={on} onClick={() => tick(c)} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${on ? "border-ink bg-ink text-onink" : "border-fg/15 hover:bg-soft"} ${gone ? "line-through opacity-70" : ""}`}>
                       <bdi>{designerCategoryName(c, lang)}</bdi>
@@ -6851,8 +6851,8 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   const [handle, setHandle] = useState<number | null>(null);
   const names = { categories: pp.dCategories, pages: pp.dPages, links: pp.dLinks, custom: pp.dCustom };
   const storePages = useStorePages(useTextLang(lang));
-  const [cats, setCats] = useState<string[]>([]);
-  useEffect(() => setCats(storeCategoriesNow(lang)), [lang]);
+  /* the store's categories as they are now (renamed or deleted in another tab: read again) */
+  const cats = useStoreCategories(lang);
   const catList = useCategoryList();
   /* what each group would list in the store, with the key the store uses for it */
   const groupRows = (kind: (typeof items)[number]["kind"]): { key: string; title: string; on?: boolean }[] => {
