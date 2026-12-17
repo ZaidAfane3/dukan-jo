@@ -11,6 +11,7 @@
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINK_MAX, BAR_LINKS_MAX } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
+import { MAX_LICENSES } from "./storefront/config";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
@@ -425,6 +426,8 @@ const top: Top = {
     labels: obj({ pages: bi(80), contact: bi(80), follow: bi(80), licenses: bi(80) }, () => ({ pages: E(), contact: E(), follow: E(), licenses: E() })),
     style: oneOf("full", "simple"), background: color, text: color, about: para, email: text(160), address: bi(400), whatsapp: text(120), telegram: text(120),
     certificate: obj({ kind: oneOf("commercial", "license", "other"), number: text(80), url: link, logo: pic, label: text(120) }),
+    /* his other licenses (up to MAX_LICENSES with the first), each checked like the first */
+    moreCertificates: list(obj({ kind: oneOf("commercial", "license", "other"), number: text(80), url: link, logo: pic, label: text(120) }), MAX_LICENSES - 1),
     social: obj({ instagram: social, facebook: social, x: social, youtube: social, snapchat: social, tiktok: social }),
   }),
 };

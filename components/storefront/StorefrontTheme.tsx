@@ -2293,13 +2293,18 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   /* The about text: the footer's own words when it has some, otherwise the store's description (Store identity) */
   const aboutText = (f.about == null ? "" : bi(f.about)) || data.description;
 
-  const cert = f.certificate;
-  const certOther = cert.kind === "other" ? cert.label.trim() : "";
-  const hasCertificate = !!(cert.number.trim() || cert.logo || certOther);
-  /* The words of the badge show with a number or a name of his own; a logo alone is named for screen readers */
-  const certText = cert.number.trim() || certOther ? certOther || c.certificate[cert.kind] : "";
-  const certLink = resolveLink(cert.url);
-  const certUrl = certLink?.kind === "url" ? certLink : null;
+  /* His licenses: the first (certificate) and the others he added (moreCertificates, up to MAX_LICENSES in all), each its
+     own badge; one with nothing in it is not shown */
+  const certs = [f.certificate, ...(f.moreCertificates ?? [])].flatMap((cert) => {
+    const number = cert?.number?.trim() ?? "";
+    const other = cert?.kind === "other" ? cert.label?.trim() ?? "" : "";
+    if (!cert || !(number || cert.logo || other)) return [];
+    /* The words of the badge show with a number or a name of his own; a logo alone is named for screen readers */
+    const text = number || other ? other || c.certificate[cert.kind] || c.certificate.commercial : "";
+    const link = resolveLink(cert.url);
+    return [{ number, other, text, logo: cert.logo, url: link?.kind === "url" ? link : null }];
+  });
+  const hasCertificate = certs.length > 0;
 
   /* The links of each link column. A page is listed once in the whole footer: the first column (in his order) that shows it keeps
      it, and the others leave it out. A theme's link column can lead to his page (Founders' «Exchanges» goes to his return policy,
@@ -2407,18 +2412,18 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
         ))}
       </ul>
     );
-  const certBody = (
+  const certBody = (cert: (typeof certs)[number]) => (
     <>
       {cert.logo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={cert.logo} alt={certText ? "" : certOther || c.licenses} className={simple ? "h-8 w-auto max-w-[5rem] object-contain" : "h-9 w-auto max-w-[5.5rem] object-contain"} />
+        <img src={cert.logo} alt={cert.text ? "" : cert.other || c.licenses} className={simple ? "h-8 w-auto max-w-[5rem] object-contain" : "h-9 w-auto max-w-[5.5rem] object-contain"} />
       ) : (
         <span className="shrink-0 text-[var(--sf-primary)]">{icons.shield}</span>
       )}
-      {certText && (
+      {cert.text && (
         <span className="min-w-[7rem] flex-1">
-          {certText}
-          {cert.number.trim() && <> <span dir="ltr">{cert.number}</span></>}
+          {cert.text}
+          {cert.number && <> <span dir="ltr">{cert.number}</span></>}
         </span>
       )}
     </>
@@ -2427,10 +2432,10 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
      narrow column they go under the logo instead of being squeezed into a thin strip beside it */
   const certCls = simple ? "flex max-w-full flex-wrap items-center gap-2 font-semibold" : `inline-flex max-w-full flex-wrap items-center gap-3 rounded-2xl px-3.5 py-2.5 font-semibold ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
   const certSize = { fontSize: Math.round((sizeText * 6) / 7) };
-  const certBadge = certUrl ? (
-    <a href={certUrl.href} {...(certUrl.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}{certUrl.blank && newTab}</a>
+  const certBadge = (cert: (typeof certs)[number], i: number) => cert.url ? (
+    <a key={i} href={cert.url.href} {...(cert.url.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody(cert)}{cert.url.blank && newTab}</a>
   ) : (
-    <div onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}</div>
+    <div key={i} onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody(cert)}</div>
   );
 
   /* One column: its title and its content */
@@ -2482,7 +2487,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     return (
       <div key={col.id} data-spot={spot} onClick={edit("licenses")} className={cls}>
         {heading(word("licenses"))}
-        {certBadge}
+        {certs.length > 1 ? <div className="flex flex-col items-start gap-2">{certs.map(certBadge)}</div> : certs.map(certBadge)}
       </div>
     );
   };

@@ -43,6 +43,8 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
 
 /* The filters a shopper can use on a category page and the search results, and the ways to sort them (filters.ts) */
 export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
+/** The most licenses a store shows in its footer: the first (footer.certificate) and the others (footer.moreCertificates) */
+export const MAX_LICENSES = 3;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 /* "store": the store's own order (his products list); "newest": the products added last first */
 export const SORT_KEYS = ["store", "newest", "priceUp", "priceDown"] as const;
@@ -644,6 +646,9 @@ export type StorefrontConfig = {
     /* The store's registration, shown as a small badge. It is what the merchant writes; nothing checks it. */
     /* `label` is what he writes when the kind is "other": the name of that registration or license */
     certificate: { kind: "commercial" | "license" | "other"; number: string; url: string; logo: string; label: string };
+    /* his other licenses, shown after the first (certificate) in the same column: up to MAX_LICENSES in all (owner, 17 Dec
+       2026). Missing in designs saved before: none. */
+    moreCertificates?: { kind: "commercial" | "license" | "other"; number: string; url: string; logo: string; label: string }[];
     social: { instagram: string; facebook: string; x: string; youtube: string; snapchat: string; tiktok: string };
   };
 };

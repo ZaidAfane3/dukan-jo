@@ -108,7 +108,7 @@ export const dc = {
         motion: "How messages appear", fade: "One at a time", ticker: "Sliding ticker", fadeHint: "Messages change by themselves, one after the other.", tickerHint: "All messages slide across the bar, like a news ticker. It stops when the mouse is over it.", every: "Change every", sec: "seconds",
       },
       service: { whatsapp: "WhatsApp number", telegram: "Telegram username or number", hint: "These show under \"Contact us\" in the footer." },
-      certificate: { otherName: "Its name", otherNamePh: "", logo: "Upload the logo of the authority that issued the license (Optional)", logoSpec: "256 × 256 px or wider, PNG with a transparent background. Keep it simple and small.", kind: "Type", commercial: "Commercial registration", license: "Trade license", other: "Other", number: "Number", url: "Link to verify it (if any)", hint: "Shown as a small badge in your footer. Write only what is true. Bastah does not check it." },
+      certificate: { otherName: "Its name", otherNamePh: "", logo: "Upload the logo of the authority that issued the license (Optional)", logoSpec: "256 × 256 px or wider, PNG with a transparent background. Keep it simple and small.", kind: "Type", commercial: "Commercial registration", license: "Trade license", other: "Other", number: "Number", url: "Link to verify it (if any)", hint: "Shown as a small badge in your footer. Write only what is true. Bastah does not check it.", add: "Add a license", nth: "License", remove: "Remove this license" },
       social: { snapchat: "Snapchat", tiktok: "TikTok" },
     },
     sectionsInfo: {
@@ -299,7 +299,7 @@ export const dc = {
         motion: "طريقة ظهور الرسائل", fade: "واحدة تلو الأخرى", ticker: "شريط متحرك", fadeHint: "تتغير الرسائل تلقائيًا، واحدة بعد الأخرى.", tickerHint: "تنزلق كل الرسائل عبر الشريط كشريط الأخبار، وتتوقف عند مرور الفأرة عليها.", every: "التغيير كل", sec: "ثانية",
       },
       service: { whatsapp: "رقم واتساب", telegram: "معرّف أو رقم تيليجرام", hint: "تظهر تحت «تواصل معنا» في التذييل." },
-      certificate: { otherName: "اسمها", otherNamePh: "", logo: "ارفع صورة الجهة المعطية للرخصة (اختياري)", logoSpec: "256 × 256 بكسل أو أعرض، PNG بخلفية شفافة. يفضّل أن يكون بسيطًا وصغيرًا.", kind: "النوع", commercial: "سجل تجاري", license: "رخصة مهن", other: "أخرى", number: "الرقم", url: "رابط للتحقق منه (إن وجد)", hint: "يظهر كشارة صغيرة في تذييل متجرك. اكتب فقط ما هو صحيح، فبسطة لا تتحقق منه." },
+      certificate: { otherName: "اسمها", otherNamePh: "", logo: "ارفع صورة الجهة المعطية للرخصة (اختياري)", logoSpec: "256 × 256 بكسل أو أعرض، PNG بخلفية شفافة. يفضّل أن يكون بسيطًا وصغيرًا.", kind: "النوع", commercial: "سجل تجاري", license: "رخصة مهن", other: "أخرى", number: "الرقم", url: "رابط للتحقق منه (إن وجد)", hint: "يظهر كشارة صغيرة في تذييل متجرك. اكتب فقط ما هو صحيح، فبسطة لا تتحقق منه.", add: "أضف رخصة", nth: "الرخصة", remove: "احذف هذه الرخصة" },
       social: { snapchat: "سناب شات", tiktok: "تيك توك" },
     },
     sectionsInfo: {

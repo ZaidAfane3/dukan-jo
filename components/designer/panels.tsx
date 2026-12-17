@@ -6,6 +6,7 @@ import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
 import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
+import { MAX_LICENSES } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -5328,7 +5329,7 @@ function colTurn(f: FooterCfg, id: string, v: boolean): FooterCfg {
   return kind && hasFlag(kind) ? { ...f, columns, [colFlag[kind]]: v } : { ...f, columns };
 }
 const colOf = (f: FooterCfg, kind: FooterColumn["kind"]) => footerColumns(f).find((x) => x.kind === kind) as FooterColumn;
-const hasLicense = (f: FooterCfg) => !!(f.certificate.number.trim() || f.certificate.logo || (f.certificate.kind === "other" && f.certificate.label.trim()));
+const hasLicense = (f: FooterCfg) => [f.certificate, ...(f.moreCertificates ?? [])].some((c) => !!(c.number?.trim() || c.logo || (c.kind === "other" && c.label?.trim())));
 const reorder = <T,>(list: T[], from: number, to: number) => {
   if (from === to || to < 0 || to >= list.length) return list;
   const n = [...list];
@@ -5687,15 +5688,40 @@ function ServiceForm({ lang, draft, update, go }: { lang: Lang; draft: Draft; up
   );
 }
 
+type License = StorefrontConfig["footer"]["certificate"];
+
+/* The store's licenses: the first one's fields, then each other one (up to MAX_LICENSES in all) in its own card, added with
+   "Add a license" (owner, 17 Dec 2026) */
 function CertificateForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg; go: (b: FootBlock) => void }) {
   const t = dc[lang].sub.certificate;
-  const c = cfg.footer.certificate;
-  const set = (patch: Partial<typeof c>) => setCfg((x) => ({ ...x, footer: { ...x.footer, certificate: { ...x.footer.certificate, ...patch } } }));
+  const more = cfg.footer.moreCertificates ?? [];
+  const setFirst = (patch: Partial<License>) => setCfg((x) => ({ ...x, footer: { ...x.footer, certificate: { ...x.footer.certificate, ...patch } } }));
+  const setMore = (list: (now: License[]) => License[]) => setCfg((x) => ({ ...x, footer: { ...x.footer, moreCertificates: list(x.footer.moreCertificates ?? []).slice(0, MAX_LICENSES - 1) } }));
   return (
     <>
       <ColOff lang={lang} cfg={cfg} kind="licenses" go={go} />
       <ColTitle lang={lang} cfg={cfg} setCfg={setCfg} kind="licenses" />
       <p className="rounded-xl bg-soft px-4 py-3 text-xs leading-relaxed text-muted">{t.hint}</p>
+      <LicenseFields lang={lang} c={cfg.footer.certificate} set={setFirst} first />
+      {more.length > 0 && (
+        <ItemList>
+          {more.map((m, i) => (
+            <ItemCard key={i} lang={lang} name={(m.kind === "other" ? m.label?.trim() : "") || m.number?.trim() || undefined} empty={`${t.nth} ${i + 2}`} onRemove={() => setMore((now) => now.filter((_, j) => j !== i))} removeLabel={t.remove}>
+              <LicenseFields lang={lang} c={m} set={(patch) => setMore((now) => now.map((x, j) => (j === i ? { ...x, ...patch } : x)))} />
+            </ItemCard>
+          ))}
+        </ItemList>
+      )}
+      <AddLimited count={1 + more.length} max={MAX_LICENSES} label={t.add} words={lang === "ar" ? arLimit("الرخص", "رخص", "رخصةً") : enLimit("Licenses", "licenses")} onAdd={() => setMore((now) => [...now, { kind: "license", number: "", url: "", logo: "", label: "" }])} />
+    </>
+  );
+}
+
+/** One license's fields. The first one's number is the field the footer's badge opens (licenseNumber). */
+function LicenseFields({ lang, c, set, first = false }: { lang: Lang; c: License; set: (patch: Partial<License>) => void; first?: boolean }) {
+  const t = dc[lang].sub.certificate;
+  return (
+    <>
       <Part lang={lang} label={t.kind} preview={c.kind === "other" ? c.label || t.other : t[c.kind]}>
         <div className="grid grid-cols-3 gap-2">
           {(["commercial", "license", "other"] as const).map((k) => (
@@ -5713,8 +5739,8 @@ function CertificateForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefron
           <RudeNote lang={lang} text={c.label} />
         </Part>
       )}
-      <Part lang={lang} label={t.number} field="licenseNumber" preview={c.number}>
-        <input data-field="licenseNumber" dir="ltr" value={c.number} onChange={(e) => set({ number: latin(e.target.value).slice(0, 30) })} maxLength={30} className={`${input} h-11 text-start`} />
+      <Part lang={lang} label={t.number} field={first ? "licenseNumber" : undefined} preview={c.number}>
+        <input data-field={first ? "licenseNumber" : undefined} dir="ltr" value={c.number} onChange={(e) => set({ number: latin(e.target.value).slice(0, 30) })} maxLength={30} className={`${input} h-11 text-start`} />
         <CharCount value={c.number} max={30} />
       </Part>
       <Part lang={lang} label={t.logo}>
