@@ -4277,10 +4277,25 @@ const sectionNames = {
   ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات تختارها بنفسك", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
+/* the label over a block with nothing in it yet, in the designer only (renderSection) */
+const emptyTag = { en: "Empty – not shown in your store", ar: "فارغ – لا يظهر في متجرك" };
+
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
   if (!s.visible) return null;
+  /* a block with nothing in it yet (emptyForCustomers): the store leaves it out; the designer draws it with a label that
+     says so (decision #30) */
+  const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells);
+  if (empty && !ctx.design) return null;
+  if (empty) {
+    return (
+      <div key={s.id}>
+        <p className="mx-4 mt-3 w-fit rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{emptyTag[ctx.lang]}</p>
+        <SectionView s={s} ctx={ctx} first={first} />
+      </div>
+    );
+  }
   if (home && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome) return null;
   /* a welcome pop-up (welcomeSignup) is not drawn in its place on the store; the designer shows it there, saying so */
   if (home && s.type === "newsletter" && s.settings.welcome) {

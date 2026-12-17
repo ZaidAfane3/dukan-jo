@@ -1653,8 +1653,8 @@ const emptyReview = { en: "Customers don't see this review until you write it.",
 
 /* the row of a block with nothing in it yet: customers don't see it until it has something (emptyForCustomers) */
 const emptyRow = {
-  en: { hidden: "Hidden", tag: "Empty: customers don't see it", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
-  ar: { hidden: "مخفي", tag: "فارغ: لا يراه العملاء", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
+  en: { hidden: "Hidden", tag: "Empty – not shown in your store", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
+  ar: { hidden: "مخفي", tag: "فارغ – لا يظهر في متجرك", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
 };
 
 /* `shop`: the store's products part (see shopTarget), where a new block's buttons lead at first */
