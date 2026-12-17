@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { formProblems } from "@/server/forms";
 import { contactMessage } from "@/server/storeContact";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (tooMany(req, "store-contact", 5, 15)) return answer({ result: "slow-down" }, 429);
     const read = await readJsonOr(req, MAX_BODY);
     if (!("body" in read)) return unreadable(read.why);
+    const bad = formProblems("storeContact", read.body);
+    if (bad) return answer({ result: "invalid", fields: bad }, 400);
     /* the store first: nothing is counted for a link name no store has (server/auth.ts storeForLimits) */
     const shop = await storeForLimits(p.slug);
     if (!shop) return answer({ result: "none" }, 404);

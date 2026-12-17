@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable, visitorIp } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { cartFromLink, saveStoreCart, type CartSaveResult } from "@/server/storeCarts";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
     const read = await readJsonOr(req, MAX_BODY);
     if (!("body" in read)) return unreadable(read.why);
+    if (!formOk("storeCart", read.body)) return answer({ result: "invalid" }, 400);
     const body = read.body;
     if (body.restore !== undefined) {
       /* a reminder's link opened: a few per visitor, so links can't be tried one after another */

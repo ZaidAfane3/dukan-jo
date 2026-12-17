@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type { PoolClient } from "pg";
 import { latin } from "@/components/digits";
 import { answer, finishPendingSession, guarded, noteLogin, noteSigninPlace, pendingAccount, readJson, sameOrigin, tooMany, visitorIp } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { checkCodeFor, verifyLang } from "@/server/emailVerify";
 import { sendTwoStepCode, sendTwoStepCodeByEmail, twoStepDest } from "@/server/twoStep";
 import { useRecoveryCode } from "@/server/recovery";
@@ -56,6 +57,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await pendingAccount(req);
   /* no sign-in waiting (it ran out after 15 minutes): sign in again */
   if (!a) return answer({ result: "gone" }, 401);
+  if (body && !formOk("twoStep", body)) return answer({ result: "invalid" }, 400);
 
   if (body?.resend === true) {
     const lang = verifyLang(req, body.lang);

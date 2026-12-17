@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { inboxKey } from "@/components/safeOrder";
 import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { formProblems } from "@/server/forms";
 import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
 import { findStoreAttempt, placeStoreOrder, previousAttempts, type PlaceResult } from "@/server/storeOrders";
 import { couponTry } from "@/server/couponGuesses";
@@ -32,6 +33,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (tooMany(req, "store-order-lookup", 120, 15)) return answer({ result: "slow-down" }, 429);
     const read = await readJsonOr(req, MAX_BODY);
     if (!("body" in read)) return unreadable(read.why);
+    const bad = formProblems("storeOrder", read.body);
+    if (bad) return answer({ result: "invalid", fields: bad }, 400);
     const body = read.body;
     /* { lookup: <key> }: only asks whether the order sent with that key got in (a reloaded checkout), places nothing */
     if (typeof body.lookup === "string") {

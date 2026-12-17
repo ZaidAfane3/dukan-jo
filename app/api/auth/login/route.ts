@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { savedMobile } from "@/components/phone";
 import { answer, checkPassword, guarded, hashPassword, knownSigninPlace, noteLogin, noteSigninPlace, readJson, sameOrigin, signInTries, startSession, suspendedReply, tooMany } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { emailKey, phoneKey } from "@/server/crypto";
 import { db } from "@/server/db";
 import { dataKeyWorks } from "@/server/dataKey";
@@ -33,6 +34,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "login", 20, 15)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 2_000);
+  if (!formOk("login", body)) return answer({ result: "invalid" }, 400);
   const id = typeof body?.id === "string" ? body.id.trim().toLowerCase() : "";
   const password = body?.password;
   if (!id || typeof password !== "string" || password.length > 128) return answer({ result: "invalid" }, 400);

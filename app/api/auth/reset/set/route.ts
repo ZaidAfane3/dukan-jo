@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { passwordProblem } from "@/components/safe";
 import { answer, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { setNewPassword } from "@/server/passwordReset";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "reset-set", 10, 15)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 2_000);
+  if (!formOk("resetSet", body)) return answer({ result: "invalid" }, 400);
   const token = body?.token;
   const password = body?.password;
   if (typeof token !== "string" || token.length < 20 || token.length > 100 || typeof password !== "string" || passwordProblem(password)) {

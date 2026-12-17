@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { answer, sameOrigin, storeForLimits, tooMany, tooManyAtStore, readJsonOr, unreadable } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { checkStoreCoupon } from "@/server/storeOrders";
 import { couponTry } from "@/server/couponGuesses";
 
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (tooMany(req, "store-coupon-all", ALL_STORES.max, ALL_STORES.minutes)) return answer({ result: "slow-down" }, 429);
     const read = await readJsonOr(req, 500);
     if (!("body" in read)) return unreadable(read.why);
+    if (!formOk("storeCoupon", read.body)) return answer({ result: "invalid" }, 400);
     const body = read.body;
     const shop = await storeForLimits(p.slug);
     if (!shop) return answer({ result: "none" }, 404);

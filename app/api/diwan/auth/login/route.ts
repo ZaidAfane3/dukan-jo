@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { emailOf } from "@/components/safe";
 import { answer, checkPassword, guarded, hashPassword, knownSigninPlace, noteSigninPlace, readJson, sameOrigin, signInTries, tooMany } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { emailKey } from "@/server/crypto";
 import { db } from "@/server/db";
 import { dataKeyWorks } from "@/server/dataKey";
@@ -29,6 +30,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "diwan-login", 10, 15)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 2_000);
+  if (!formOk("staffLogin", body)) return answer({ result: "invalid" }, 400);
   const email = emailOf(body?.email);
   const password = body?.password;
   if (!email || typeof password !== "string" || !password || password.length > 128) return answer({ result: "invalid" }, 400);

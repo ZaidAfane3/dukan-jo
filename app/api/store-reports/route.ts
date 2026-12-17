@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { cleanLine, cleanLines, visibleLength } from "@/components/safe";
 import { REPORT_LIMITS, REPORT_REASONS, reportContact, type ReportReason } from "@/components/storeReports";
 import { answer, guarded, readJson, reserveTry, sameOrigin, tooMany } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { audit, ipOf } from "@/server/staff";
@@ -24,6 +25,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "store-report", 5, 60)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 6_000);
+  if (!formOk("storeReport", body)) return answer({ result: "invalid" }, 400);
   const slug = typeof body?.slug === "string" ? body.slug.trim().toLowerCase() : "";
   const reason = REPORT_REASONS.includes(body?.reason as ReportReason) ? (body!.reason as ReportReason) : null;
   const text = cleanLines(body?.body, REPORT_LIMITS.body);

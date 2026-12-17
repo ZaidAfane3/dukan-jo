@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { savedMobile } from "@/components/phone";
 import { answer, guarded, readJsonOr, sameOrigin, tooMany, tooManyFor, unreadable, visitorIp } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { RESEND_SECONDS, sendCodeTo, verifyLang } from "@/server/emailVerify";
 import { shopperByPhone, shopperKey, shopperRef } from "@/server/shoppers";
 import { phoneCodesPossible } from "@/server/whatsapp";
@@ -28,6 +29,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const read = await readJsonOr(req, 1_000);
   if (!("body" in read)) return unreadable(read.why);
   if (tooMany(req, "shopper-code", 10, 60)) return answer({ result: "slow-down" }, 429);
+  if (!formOk("shopperCode", read.body)) return answer({ result: "invalid" }, 400);
   const phone = typeof read.body.phone === "string" ? savedMobile(read.body.phone.slice(0, 30)) : "";
   if (!phone) return answer({ result: "invalid" }, 400);
   if (!phoneCodesPossible()) return answer({ result: "off" }, 503);
