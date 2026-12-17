@@ -17,7 +17,7 @@ import { DashModal } from "./DashModal";
 import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
 import { arCount } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
@@ -205,6 +205,23 @@ const CATEGORY_KEYS: [string, (v: unknown, r: CategoryRenames) => unknown][] = [
   /* the Instagram import's draft: finishing the import later gives its products their categories */
   [IMPORT_DRAFT_KEY, importDraftWithCategories],
 ];
+
+/** The ids of the categories of `cands` that only his list names: not made on purpose in this window (the store lists
+    those, so a menu can link to them) and named by no key of CATEGORY_KEYS (no discount, store design, saved theme or
+    Instagram import draft). Only such a category, with no product in it either, may go without this window (the × under
+    a product's categories, a product form closed unsaved: productFields.tsx): taking it out of the list loses nothing,
+    so there is nothing to warn about. Any other delete goes through this window, its warnings and applyCategoryChanges. */
+export function listOnlyCategories(cands: CategoryItem[]): Set<string> {
+  const out = new Set<string>();
+  const loose = cands.filter((c) => !madeCategory(c));
+  if (!loose.length) return out;
+  const kept = CATEGORY_KEYS.map(([k, fn]) => [readKey(k), fn] as const).filter(([v]) => v !== null);
+  for (const c of loose) {
+    const r = categoryRenames([c], []);
+    if (kept.every(([v, fn]) => fn(v, r) === v)) out.add(c.id);
+  }
+  return out;
+}
 
 /** His categories list saved from the window (`list`; `before`: as the window opened): the ONE place a rename or a delete
     reaches everything that keeps a category by its words, so nothing still names the old one: the list itself, his

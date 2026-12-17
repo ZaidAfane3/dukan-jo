@@ -5,13 +5,14 @@
    picker, the two-tone icons, and how a saved amount shows in a box. Their look is components/products.css (inside .pp
    or .pp-ov). */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { productsCopy } from "./productsContent";
 import { NEW_CATEGORY_MAX, PRODUCT_MAX, type Product } from "./records";
 import { cleanLine } from "./safe";
 import type { Lang } from "./content";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, keptInList, type CategoryItem } from "./storefront/categories";
 import { offerUndo } from "./undo";
+import { listOnlyCategories } from "./ProductCategories";
 
 /* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
 export const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
@@ -92,8 +93,9 @@ export function loadCategoryList(products: Product[]): CategoryItem[] {
 }
 
 /** The categories of a product: his categories as chips to pick (as many as he wants; a picked one is tinted with ✓), a
-    box to make a new one, and × only on the ones no product uses and that are not picked here, so a category in use can't
-    be deleted. None picked: the store shows the product under «أخرى». A category shows its name in `lang` (else its one
+    box to make a new one, and × only on the ones no product uses, not picked here and named only by his list (not made
+    in the categories window, in no discount or store design: listOnlyCategories), so deleting one loses nothing; any
+    other is deleted in the categories window, with its warnings. None picked: the store shows the product under «أخرى». A category shows its name in `lang` (else its one
     name); the product keeps the category's name (categoryKey), and a name it had before still counts as that category.
     `forgetUnsaved`: only the Products form, whose Cancel throws the product away, asks for its new categories to go again
     when it closes unsaved; the Instagram import's editor closes with its product still waiting in the review (saved
@@ -114,7 +116,9 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
         const kept = JSON.parse(localStorage.getItem("seen-products") ?? "[]") as { deletedAt?: unknown; categories?: unknown; category?: unknown }[];
         const used = (Array.isArray(kept) ? kept : []).filter((x) => x && !x.deletedAt).flatMap((x) => [...(Array.isArray(x.categories) ? x.categories : []), x.category]).filter((c): c is string => typeof c === "string");
         const saved = savedCategoryList();
-        const next = saved.filter((c) => !(made.includes(c.id) && !used.some((n) => categoryItemOf(n, [c]))));
+        /* only one nothing else names yet (listOnlyCategories): one a discount or his store design took meanwhile stays */
+        const loose = listOnlyCategories(saved.filter((c) => made.includes(c.id)));
+        const next = saved.filter((c) => !(loose.has(c.id) && !used.some((n) => categoryItemOf(n, [c]))));
         if (next.length !== saved.length) saveCategoryList(next);
       } catch {
         /* storage unavailable: it stays in the list, where × removes it */
@@ -146,6 +150,10 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
     input.current?.focus();
   };
   const used = (c: CategoryItem) => products.some((x) => !x.deletedAt && x.categories.some((n) => !!categoryItemOf(n, [c])));
+  /* the ones only his list names (ProductCategories.tsx listOnlyCategories): not made on purpose in the categories
+     window, and no discount or store design names them. Any other delete goes through that window, which says first
+     what the delete changes and puts it on everything (applyCategoryChanges): its × is not offered here */
+  const loose = useMemo(() => listOnlyCategories(list), [list]);
   /* a category no product uses goes at once, with an Undo that puts it back where it was (if it isn't back already) */
   const drop = (c: CategoryItem) => {
     const at = list.findIndex((x) => x.id === c.id);
@@ -178,7 +186,7 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
             return (
               <span key={c.id} data-cat={categoryKey(c)} className={`pp-cat ${on ? "on" : ""}`}>
                 <button type="button" aria-pressed={on} onClick={() => toggle(c)}>{on ? "✓ " : ""}{name}</button>
-                {!used(c) && !on && (
+                {!used(c) && !on && loose.has(c.id) && (
                   <button type="button" className="pp-catx" onClick={() => drop(c)} aria-label={`${words.catRemove}: ${name}`} title={words.catRemove}><XIcon /></button>
                 )}
               </span>
