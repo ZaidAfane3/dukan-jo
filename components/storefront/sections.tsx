@@ -1862,6 +1862,23 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const idx = shown % bgs.length;
   const seconds = Math.max(2, s.seconds || 5);
   const run = (s.autoplay ?? true) && bgs.length > 1;
+  /* Pictures with words of their own: the words' place keeps the height of the tallest words shown so far, so the cover
+     doesn't get shorter and taller again from one picture to the next (designer notes); it starts again when the words,
+     their sizes, the language or the screen change */
+  const wordsBox = useRef<HTMLDivElement>(null);
+  const steadySig = JSON.stringify([ctx.lang, ctx.compact, s.title, s.subtitle, s.button, s.eyebrow, s.sizes, s.height, s.textPos, bgs.map((b) => [b.title, b.subtitle, b.button, b.textPos])]);
+  const tallest = useRef({ sig: "", h: 0 });
+  if (tallest.current.sig !== steadySig) tallest.current = { sig: steadySig, h: 0 };
+  const [, grew] = useState(0);
+  useBeforePaint(() => {
+    const el = wordsBox.current;
+    if (!el || bgs.length < 2) return;
+    const h = el.offsetHeight;
+    if (h > tallest.current.h + 1) {
+      tallest.current.h = h;
+      grew((n) => n + 1);
+    }
+  });
   /* The size of a text of the hero: the one he set with + and -, or the theme's own */
   const sz = (key: "title" | "subtitle" | "eyebrow" | "price" | "detail" | "button", def: number) => scaled(s.sizes?.[key] ?? def, ctx.compact);
   /* His own color for one text, where it reads on what that text sits on (`on`: a color, a gradient, or "" for a picture);
@@ -2235,7 +2252,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           </>
         )}
 
-        <div className={`flex justify-between gap-8 ${low ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`}>
+        <div ref={wordsBox} className={`flex justify-between gap-8 ${low ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`} style={changes && tallest.current.h ? { minHeight: tallest.current.h } : undefined}>
           {/* when the pictures have words of their own, the words fade in again with each picture */}
           <div key={changes ? idx : "same"} className={`${ctx.compact ? "" : mid ? "mx-auto max-w-2xl" : tall || full ? "max-w-xl" : "max-w-md"} ${changes ? "animate-[fadeIn_0.6s_ease]" : ""}`}>
             {eyebrow && <Pick ctx={ctx} id={id} field="eyebrow" block><p className={`mb-3 font-bold opacity-90 ${/[؀-ۿ]/.test(eyebrow) ? "tracking-[0.04em]" : "uppercase tracking-[0.18em]"}`} style={{ fontSize: sz("eyebrow", 13), color: colorOn("eyebrow", slideBg) , ...tx(s.styles?.eyebrow) }}><Say>{eyebrow}</Say></p></Pick>}
