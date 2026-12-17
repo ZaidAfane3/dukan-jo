@@ -30,7 +30,7 @@ import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
-import { categoryRenames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { categoryRenames, matchCategory, renamedCategories, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { readCategoryList } from "./storefront/useStoreData";
 import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
@@ -46,6 +46,7 @@ import { publicSettings, usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, savedCategoryList, XIcon } from "./productFields";
 import { storeArabicOnly } from "./storeEnglish";
+import { onCategoryRenames } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
 
@@ -455,7 +456,25 @@ export function Products() {
     /* Another tab changed the products (or the store sold some): take its list, so this tab never writes back an old one */
     const onStorage = (e: StorageEvent) => e.key === KEY && read();
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    /* his categories window renamed or deleted categories (here or in another tab): the product open in the form takes
+       the same names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts) */
+    const stop = onCategoryRenames((r) => {
+      setDraft((d) => {
+        const categories = renamedCategories(d.categories, r);
+        return categories === d.categories ? d : { ...d, categories };
+      });
+      /* the form as opened takes them too: the renames alone are no unsaved change */
+      setClean((c) => {
+        if (!c) return c;
+        const [d, ...rest] = JSON.parse(c) as [Draft, ...unknown[]];
+        const categories = renamedCategories(d.categories, r);
+        return categories === d.categories ? c : JSON.stringify([{ ...d, categories }, ...rest]);
+      });
+    });
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      stop();
+    };
   }, []);
 
   /* A search result links here with ?open=ID. */

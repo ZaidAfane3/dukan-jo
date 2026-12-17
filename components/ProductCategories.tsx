@@ -22,6 +22,7 @@ import { designListsLosing, designWithCategoryRenames } from "./storefront/categ
 import { arCount } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
+import { announceCategoryRenames } from "./categoryChanges";
 
 const words = {
   en: {
@@ -256,6 +257,9 @@ export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[
     }
   }
   for (const [k, fn] of CATEGORY_KEYS) write(k, (v) => fn(v, r));
+  /* a page holding a copy in memory (the designer open in another tab, an open form) takes the same renames, so it never
+     writes the old names back (categoryChanges.ts) */
+  announceCategoryRenames(r);
   return after;
 }
 
