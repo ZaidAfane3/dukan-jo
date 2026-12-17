@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
@@ -1054,9 +1054,34 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* (on a phone a big logo beside the name is held to 48 px, so the name keeps room to show its start: b2 test #1) */
   const logoPx = config.identity.logoSize ? (compact ? Math.min(Math.round(config.identity.logoSize * 0.75), nameShown ? 48 : 90) : config.identity.logoSize) : 40;
   const nameSizeOwn = config.identity.nameSize ? (compact ? Math.round(config.identity.nameSize * 0.75) : config.identity.nameSize) : undefined;
+  /* «رأس شفاف فوق الغلاف» / "See-through over the cover" (header.overCover, owner's decision #15): on the home page, over an
+     edge-to-edge cover that is its first block (coverUnderHeader), the header has no bar of its own and white words with a
+     soft shadow; it turns solid once the shopper scrolls (or opens a dropdown, whose panel takes the header's colors). The
+     cover gets the header's height as extra room at its top (--sf-over, sections.tsx Hero), so nothing hides under it. The
+     designer draws the page from its top, so it shows the see-through look. */
+  const overCover = !!config.header.overCover && coverUnderHeader(config) && !(acct && routed && visitor) && !shownProduct && !shownPage && !notFoundShown && !shownCat && !searchQ;
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!overCover || design) return;
+    const on = () => setScrolled(window.scrollY > 8);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [overCover, design]);
+  const headEl = useRef<HTMLElement>(null);
+  const [headH, setHeadH] = useState(0);
+  useEffect(() => {
+    const el = headEl.current;
+    if (!overCover || !el) return;
+    const ro = new ResizeObserver(() => setHeadH(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [overCover]);
+  /* see-through right now (an open dropdown is checked where the header is drawn): his name and small line take the white */
+  const glassTop = overCover && (!!design || !scrolled);
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
-  const nameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
-  const taglineColor = (config.identity.taglineColor && readsOn(config.identity.taglineColor, headGround) && config.identity.taglineColor) || (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)");
+  const nameColor = glassTop ? undefined : (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
+  const taglineColor = glassTop ? "inherit" : (config.identity.taglineColor && readsOn(config.identity.taglineColor, headGround) && config.identity.taglineColor) || (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)");
   /* in the pill header the name sits on a pill of the text color: his name color there too, where it reads on that pill */
   const pillNameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, pageText) && config.identity.nameColor) || "var(--sf-bg)";
   /* a link's own color, where it reads on what the link sits on (the page, or a white pill); otherwise the usual color */
@@ -1599,6 +1624,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
     </div>
   );
+  /* the see-through header (glassTop), solid while one of its dropdowns is open: the dropdown's panel takes its colors */
+  const glass = glassTop && megaAt === null;
   /* the home page's first section shown: its pictures load first, the later sections' only near the screen */
   const firstShown = config.sections.find((s) => s.visible)?.id;
 
@@ -1643,7 +1670,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
+      {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
+          the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
+      <header ref={headEl} onClick={() => design?.select("header")} className={`group/sel z-20 ${glass ? "border-b border-transparent [&_.bg-white]:[text-shadow:none]" : pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${overCover ? "transition-[background-color,color] duration-300" : ""} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD, ...(overCover ? { marginBottom: -headH } : {}), ...(glass ? ({ background: "transparent", "--sf-text": "#ffffff", "--sf-title": "#ffffff", "--sf-primarytext": "#ffffff", "--sf-accenttext": "#ffffff", color: "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,.45)" } as React.CSSProperties) : {}) }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1817,7 +1846,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         </div>
       )}
       {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
-      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
+      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
         ) : shownProduct ? (

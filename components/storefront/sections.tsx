@@ -1840,6 +1840,8 @@ function FitTitle({ size, lines, className = "", style, children }: { size: numb
 
 function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { type: "hero" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
+  /* the page's first block: an edge-to-edge cover here gets extra room at its top under a see-through header (--sf-over) */
+  const firstBlock = useContext(FirstSection);
   /* the default cover line without its delivery promise, for a store that does not deliver (heroLine) */
   const delivers = ctx.sells.delivers;
   const s = useMemo(() => {
@@ -2197,7 +2199,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div
         className={`relative isolate flex flex-col overflow-hidden transition-colors duration-700 ${full ? "" : "rounded-[var(--sf-r)]"} ${low ? "justify-end" : "justify-center"} ${tall ? (ctx.compact ? "min-h-[520px]" : "min-h-[720px]") : low && !boxH ? (ctx.compact ? "min-h-[420px]" : "min-h-[580px]") : ""} ${ctx.compact ? "px-6 py-9" : tall || full ? "px-14 py-14" : "px-10 py-11"} ${bgs.length > 1 ? "pb-16" : ""}`}
-        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}) }}
+        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}), /* the see-through header sits over the cover's top (StorefrontTheme sets --sf-over to its height, decision #15): the words move down by as much, so nothing hides under it */ ...(full && firstBlock ? { paddingTop: `calc(${ctx.compact ? "2.25rem" : "3.5rem"} + var(--sf-over, 0px))` } : {}) }}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
