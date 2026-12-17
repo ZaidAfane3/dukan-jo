@@ -285,6 +285,129 @@ export function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]
   ];
 }
 
+/* ---------------- A theme's look put on a store design ---------------- */
+
+/** What a look brings when it is put on a store design: a theme used or tried, a saved look, or the free design a store's
+    public page is drawn with when its paid theme was not bought. A saved look made by an older version may miss the parts
+    after `cards`: the store keeps its own for those. */
+export type DesignLook = {
+  theme: StorefrontConfig["theme"];
+  nav: StorefrontConfig["nav"];
+  texture: StorefrontConfig["texture"];
+  sections: StorefrontConfig["sections"];
+  cards: StorefrontConfig["cards"];
+  cart?: StorefrontConfig["cart"];
+  productPage?: StorefrontConfig["productPage"];
+  categoryPage?: CategoryLook;
+  header?: Partial<StorefrontConfig["header"]>;
+  identity?: Partial<Pick<StorefrontConfig["identity"], "showLogo" | "align" | "nameFont" | "nameColor">>;
+  drawer?: { items: DrawerItem[] };
+};
+
+/* Every part of a store design, sorted once for putting a look on it (withThemeLook):
+   - "look": the look has a say in it. Each one is set in withThemeLook, and only its look is taken: his choices in it stay
+     (see there).
+   - "his": who the store is and what he wrote. It stays his, whole.
+   A part added to StorefrontConfig must be sorted here or the type check fails, and a "look" part must be set in
+   withThemeLook or it fails too, so no way of putting a look on (My themes, the designer's Try and Restore, the public
+   store's free look) can forget one and lose his work (review rounds 1 to 4 kept finding one forgotten in one of them). */
+const DESIGN_PARTS = {
+  theme: "look",
+  texture: "look",
+  sections: "look",
+  cards: "look",
+  nav: "look",
+  header: "look",
+  identity: "look",
+  cart: "look",
+  productPage: "look",
+  categoryPage: "look",
+  drawer: "look",
+  footer: "look",
+  announcement: "his",
+  pageBackground: "his",
+  texts: "his",
+  pageBlocks: "his",
+} as const satisfies Record<keyof StorefrontConfig, "look" | "his">;
+type LookPart = { [K in keyof typeof DESIGN_PARTS]: (typeof DESIGN_PARTS)[K] extends "look" ? K : never }[keyof typeof DESIGN_PARTS];
+
+/** His store design with a look put on it. It starts from HIS design: only the "look" parts (DESIGN_PARTS) change, and in
+    each only what is the look's; everything else stays exactly his. What depends on where it runs comes from the caller:
+    - `navLinks`: the header's links (the dashboard keeps his own and drops the ones a theme brought: themes.ts
+      mergeNavLinks), and `navGone`, the places of his links that went (the side menu forgets them: dropNavHidden);
+    - `footer`: his footer with the look's layout on it (his contact details, socials and links stay);
+    - `showLogo`: "Show the store logo" from the look's choice (none: his own).
+    Links to pages are not fixed here: the caller leads them to his pages (relinkPages). */
+export function withThemeLook(
+  cur: StorefrontConfig,
+  look: DesignLook,
+  his: { navLinks: NavLink[]; navGone?: number[]; footer: StorefrontConfig["footer"]; showLogo?: (theirs: boolean | undefined) => boolean },
+): StorefrontConfig {
+  const parts: { [K in LookPart]: StorefrontConfig[K] } = {
+    /* the colours, fonts and styles, the pattern, the home page's sections and the product cards: the look's, whole */
+    theme: look.theme,
+    texture: look.texture,
+    sections: look.sections,
+    cards: look.cards,
+    /* the menu's style and colours; the links are the caller's (his) */
+    nav: { ...look.nav, links: his.navLinks },
+    /* the header's switches and its own colours; the language button is his (it needs his words in both languages) */
+    header: headerWithLook(cur.header, look.header),
+    /* how the store name is drawn; his logo, its size, the tab icon, the name's size and the line under it stay his */
+    identity: identityWithLook(cur.identity, look.identity, his.showLogo),
+    /* the basket's style; his terms tick box, its words and page, the parts he switched off and "Add to cart" stay his */
+    cart: withCartLook(cur.cart, look.cart),
+    /* the product page's style; his "Buy it now" button and its words stay his */
+    productPage: look.productPage ? { ...cur.productPage, style: look.productPage.style } : cur.productPage,
+    /* the category title and rows; his filters and sorting stay his */
+    categoryPage: withCategoryLook(cur.categoryPage, look.categoryPage),
+    /* the side menu's order and switches; his headings, left-out items, switches he used and his own links stay his */
+    drawer: drawerWithLook(dropNavHidden(cur.drawer, his.navGone ?? []), look.drawer),
+    footer: his.footer,
+  };
+  return { ...cur, ...parts };
+}
+
+/* The header with a look's switches (only real ones, true or false) and its own background and text colours (a look with
+   none has the plain header). A look with no header at all (saved by an older version) leaves his. */
+function headerWithLook(cur: StorefrontConfig["header"], look: DesignLook["header"]): StorefrontConfig["header"] {
+  if (!look || typeof look !== "object") return cur;
+  const out: Record<string, unknown> = { ...cur };
+  for (const [k, v] of Object.entries(look)) if (k in defaultConfig.header && k !== "showLanguage" && typeof v === "boolean") out[k] = v;
+  for (const k of ["background", "text"] as const) {
+    const v = look[k];
+    if (typeof v === "string" && v) out[k] = v;
+    else delete out[k];
+  }
+  return out as StorefrontConfig["header"];
+}
+
+/* His identity with a look's way of drawing the store name: where it sits, its font and colour (a look with none draws the
+   name in the theme's usual font and colour, so his are taken off), and whether the logo shows (`showLogo`). */
+function identityWithLook(cur: StorefrontConfig["identity"], look: DesignLook["identity"], showLogo?: (theirs: boolean | undefined) => boolean): StorefrontConfig["identity"] {
+  if (!look || typeof look !== "object") return cur;
+  const { nameFont: _f, nameColor: _c, ...rest } = cur;
+  void _f;
+  void _c;
+  return {
+    ...rest,
+    showLogo: showLogo ? showLogo(look.showLogo) : typeof look.showLogo === "boolean" ? look.showLogo : cur.showLogo,
+    align: look.align === "start" || look.align === "center" || look.align === "end" ? look.align : cur.align,
+    ...(typeof look.nameFont === "string" && look.nameFont ? { nameFont: look.nameFont } : {}),
+    ...(typeof look.nameColor === "string" && look.nameColor ? { nameColor: look.nameColor } : {}),
+  };
+}
+
+/* The side menu with a look's order and switches (see withDrawerLook). A look saved by hand or by an older version can hold
+   anything: only the menu's known parts, each once, are taken; none: his menu stays as it is. */
+function drawerWithLook(cur: StorefrontConfig["drawer"], look: DesignLook["drawer"]): StorefrontConfig["drawer"] {
+  const known: DrawerItem["kind"][] = ["categories", "pages", "links", "custom"];
+  const items = Array.isArray(look?.items) ? look.items.filter((x) => x && known.includes(x.kind)) : [];
+  const theirs = items.filter((x, i, all) => all.findIndex((y) => y.kind === x.kind) === i);
+  if (!theirs.length) return cur;
+  return { ...cur, items: withDrawerLook(cur.items, theirs) };
+}
+
 /* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026): a header link that opens a panel under the header instead of
    leading somewhere. "categories": every category of the store, by itself (with the first product's picture and the
    number of products when he wants them); "links": the links he picked (categories, pages, parts of the page, web).

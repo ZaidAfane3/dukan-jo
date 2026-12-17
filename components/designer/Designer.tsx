@@ -8,8 +8,7 @@ import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
-import { load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
-import { sanitizePages } from "../safeDesign";
+import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
 import { storeArabicOnly } from "../storeEnglish";
@@ -314,18 +313,7 @@ function storedDraft(d: Draft) {
    changes, and none as deleted (a page added since it was kept stays). */
 function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[] | undefined {
   const saved = loadSavedPages();
-  const c = left.pageChanges as { put?: unknown; gone?: unknown; was?: unknown } | undefined;
-  const changes: PageChanges | null =
-    c && typeof c === "object"
-      ? {
-          put: (sanitizePages(c.put) ?? []) as InfoPage[],
-          gone: Array.isArray(c.gone) ? c.gone.filter((n): n is number => typeof n === "number" && Number.isFinite(n)) : [],
-          /* an older draft has none: his changed pages go on whole, as they did */
-          ...(Array.isArray(c.was) ? { was: (sanitizePages(c.was) ?? []) as InfoPage[] } : {}),
-        }
-      : Array.isArray(left.pages)
-        ? pageChanges((sanitizePages(left.pages) ?? []) as InfoPage[], saved, false)
-        : null;
+  const changes = keptPageChanges(left, saved);
   if (!changes) return undefined;
   const list = withPageChanges(saved, changes);
   if (JSON.stringify(list) === JSON.stringify(saved)) return undefined;

@@ -850,7 +850,7 @@ const asObject = <T,>(v: unknown): T | undefined => (v && typeof v === "object" 
 
 /* The design the browser sent when the server did not keep it because the store is not ready to sell: kept as the
    designer's draft (Designer.tsx loadDraft), so the work is not lost and the designer opens on it; once the store can
-   sell, its Save publishes it. Only the design: the designer fills the store's name and contact from the setup. */
+   sell, its Save publishes it. Only the design: the designer fills the store's name and contact from the setup (a draft's own stay). */
 const DESIGN_KEY = "seen-storefront";
 /** Fired on window (cancelable) when a save of the design was not kept because the design was saved from another window
     or device since this browser's copy was made (takeTheirs). This browser now has that newer design. The designer,
@@ -862,8 +862,16 @@ function keepRefusedDesign(design: string) {
   try {
     const config = JSON.parse(design) as unknown;
     if (!config || typeof config !== "object" || Array.isArray(config)) return;
-    /* written as the page writes it, so it is kept on the server too and opens on his other devices */
-    localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ config }));
+    /* written as the page writes it, so it is kept on the server too and opens on his other devices. Only the design is
+       replaced: what the draft keeps beside it (the store's name and contact, his unsaved page changes) stays */
+    let was: unknown = null;
+    try {
+      was = JSON.parse(localStorage.getItem(DESIGN_DRAFT_KEY) ?? "null");
+    } catch {
+      /* not a draft: only the design is kept */
+    }
+    const keep = was && typeof was === "object" && !Array.isArray(was) ? was : {};
+    localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ ...keep, config }));
   } catch {
     /* not a design, or storage full: the server's copy still comes back */
   }
