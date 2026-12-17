@@ -16,7 +16,7 @@ import { courierApproved } from "./courierProof";
 import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
-import { orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
+import { nextCodeSoon, orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
 import { findNextCode, giveNextCode, issuedCoupon, nextCodeFor, nextCodesFollowOrder, runningNextCoupon, useNextCode, type NextCode } from "./nextOrderCodes";
@@ -1055,6 +1055,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
 export async function confirmStoreOrderPayment(accountId: string, serverId: string): Promise<StatusResult> {
   if (!/^\d{1,18}$/.test(serverId)) return { result: "none" };
   const alerts: StockAlert[] = [];
+  let gaveCode = false;
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT status, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
@@ -1074,9 +1075,13 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
       `UPDATE store_orders SET payment_status = 'paid', stock_taken = true${items !== null ? ", items = $3" : ""}, updated_at = now() WHERE id = $1 AND account_id = $2`,
       items !== null ? [serverId, accountId, items] : [serverId, accountId],
     );
+    /* paid after it was marked delivered: the customer's next-order code is made only now (server/nextOrderCodes.ts
+       liveOrderSql), and emailed on its own once this is committed (its "delivered" email went without it) */
+    gaveCode = await giveNextCode(c, accountId, serverId);
     return { result: "ok", notBack: [], moved: !held };
   });
   if (done.result === "ok") emailStockNotices(accountId, alerts);
+  if (done.result === "ok" && gaveCode) nextCodeSoon(accountId, serverId);
   return done;
 }
 

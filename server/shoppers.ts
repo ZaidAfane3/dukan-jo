@@ -10,6 +10,7 @@ import { visitorEmail } from "@/components/safeOrder";
 import { secureCookies } from "./auth";
 import { blind, seal } from "./crypto";
 import { db } from "./db";
+import { liveOrderSql } from "./nextOrderCodes";
 import { SHOPPER_SCHEMA } from "./shopperSchema";
 
 /* Shoppers' accounts on Bastah stores (owner, 16 Dec 2026). The tables: server/shopperSchema.ts. The pages: the store's
@@ -440,7 +441,8 @@ export type ShopperOrder = {
   /** his rating of it (a delivered order: server/storeRatings.ts), when he gave one */
   rating?: { stars: number; text: string; show: boolean };
   /** the code for his next order at this store that this order gave him once it was delivered (server/nextOrderCodes.ts),
-      and its last day (YYYY-MM-DD): only while it can be used (the order delivered, the code not used, not past its day) */
+      and its last day (YYYY-MM-DD): only while it can be used (the order delivered and, by card or CliQ, paid: nextOrderCodes.ts liveOrderSql; the code
+      not used, not past its day) */
   nextCode?: { code: string; ends: string };
 };
 
@@ -478,7 +480,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
        JOIN shops s ON s.account_id = o.account_id
        LEFT JOIN store_data d ON d.account_id = o.account_id AND d.key = 'seen-setup'
        LEFT JOIN store_ratings r ON r.order_id = o.id
-       LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number AND o.status = 'delivered' AND n.used_order IS NULL AND n.ends >= $2::date
+       LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number AND ${liveOrderSql("o")} AND n.used_order IS NULL AND n.ends >= $2::date
       WHERE o.shopper_hash = $1
       ORDER BY o.created_at DESC
       LIMIT ${ORDERS_MAX}`,
