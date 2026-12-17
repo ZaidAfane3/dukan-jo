@@ -31,7 +31,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { DashModal } from "./DashModal";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { onServer } from "./merchantApi";
-import { demoActive } from "./demoSandbox";
+import { demoActive, demoOffText } from "./demoSandbox";
 import { isGuest } from "./guest";
 import { accountHeader, pullOnlineKeys, takeServerCopy } from "./serverSync";
 import { noteNoConnection } from "./connection";
@@ -42,7 +42,7 @@ import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
 import { DRAFT_KEY, editOf, itemOf, readDraft, withFreshPost, writeDraft, type DraftItem, type Post } from "./instagramDraft";
 import { PostPic, ReviewCard, ReviewEditor, Tick } from "./InstagramReview";
-import { CONNECT_PATH, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
+import { CONNECT_PATH, connectButton, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
 import type { Lang } from "./content";
 import { EmptyState } from "./dash/EmptyState";
 import { InstagramHowTo } from "./InstagramHowTo";
@@ -300,8 +300,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const cc = connectCopy[lang];
   /* Meta's sign-in came back without connecting: why (connected: the posts just load) */
   const [connectProblem] = useState<Exclude<ConnectReturn, "connected"> | null>(back && back !== "connected" ? back : null);
-  /* "Connect with Instagram" can be used: signed in, and the server has Meta's settings */
-  const oauth = !!status.login && onServer();
+  /* "Connect with Instagram": a live link, or switched off in the tour (it links nothing) or without Meta's settings */
+  const connect = connectButton({ tour: demoActive(), guest: guestMode(), signedIn: onServer(), login: !!status.login });
   const pc = productsCopy[lang];
   const [problem, setProblem] = useState<string | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -620,9 +620,9 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
               <p>{t.intro}</p>
               {/* Meta's own sign-in is the only way to link (owner, 16 Dec 2026: no pasted access token, anywhere): a normal
                   link (the server sends him there and back). Guest mode is only the owner's preview (deleted before launch),
-                  so it shows exactly what a signed-in merchant sees. Signed in but the server has no Meta settings: the
-                  button stays, off, with why */}
-              {oauth || !onServer() ? (
+                  so it shows exactly what a signed-in merchant sees. In the platform tour, or signed in while the server
+                  has no Meta settings: the button stays, off, with why (instagramConnect.ts connectButton) */}
+              {connect === "live" ? (
                 <>
                   <a href={CONNECT_PATH} data-autofocus className="ig-cta big mt-2">
                     <InstagramIcon />
@@ -636,7 +636,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
                     <InstagramIcon />
                     {cc.button}
                   </span>
-                  <p className="text-xs">{t.notReady}</p>
+                  <p className="text-xs">{connect === "tour" ? demoOffText(lang) : t.notReady}</p>
                 </>
               )}
               <button type="button" onClick={() => setHowShown(true)} className="mt-1 text-sm font-semibold text-primary underline underline-offset-2 hover:no-underline">

@@ -8,6 +8,18 @@ import type { Lang } from "./content";
 
 export const CONNECT_PATH = "/api/instagram/connect";
 
+/** How "Connect with Instagram" is drawn. "live": a link to CONNECT_PATH. "tour": switched off with the tour's line,
+    because the platform tour links nothing (a link to the server would use the real session of a merchant signed in
+    on this browser and link his real account, or tell a guest his session ended). "not-ready": switched off, signed
+    in but the server has no Meta settings. Guest mode (the owner's preview) shows what a signed-in merchant sees.
+    The only place a page of the merchant's dashboard opens a server route as a plain link: every other server call
+    goes through fetch, which the tour already stops (merchantApi.ts onServer, notifications.ts serverMode). */
+export function connectButton(w: { tour: boolean; guest: boolean; signedIn: boolean; login: boolean }): "live" | "tour" | "not-ready" {
+  if (w.tour) return "tour";
+  if (w.guest || (w.signedIn && w.login)) return "live";
+  return "not-ready";
+}
+
 /** What the callback can send back in ?instagram= */
 export type ConnectReturn =
   | "connected"
@@ -55,14 +67,13 @@ export function connectReturn(): ConnectReturn | null {
 
 export const connectCopy: Record<
   Lang,
-  { button: string; note: string; advanced: string; errors: Record<Exclude<ConnectReturn, "connected">, string> }
+  { button: string; note: string; errors: Record<Exclude<ConnectReturn, "connected">, string> }
 > = {
   ar: {
     button: "اربط حسابك على إنستغرام",
     /* Meta's "Get started with business tools" page offers three buttons (Continue with Facebook / with Instagram /
        Create new account), often in English: say which one */
     note: "في صفحة ميتا اضغط «Continue with Instagram» (أي المتابعة عبر إنستغرام)، ثم اختر حسابك التجاري.",
-    advanced: "متقدم: لصق رمز الوصول",
     errors: {
       cancelled: "لم يكتمل الربط لأنك أغلقت صفحة ميتا أو رفضت الإذن. حاول مرة أخرى متى شئت.",
       state: "انتهت صلاحية طلب الربط. اضغط «اربط حسابك على إنستغرام» مرة أخرى.",
@@ -81,7 +92,6 @@ export const connectCopy: Record<
   en: {
     button: "Connect with Instagram",
     note: "On Meta's page, press \"Continue with Instagram\", then choose your business account.",
-    advanced: "Advanced: paste a token",
     errors: {
       cancelled: "The connection wasn't finished because Meta's page was closed or permission was declined. Try again whenever you like.",
       state: "The connection request expired. Press \"Connect with Instagram\" again.",
