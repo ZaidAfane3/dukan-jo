@@ -7,9 +7,10 @@ import type { StoreProduct } from "./useStoreData";
 /* "Mada" (مَدى): Bastah's second free design, a clean fashion-chain look, written only with what the store designer offers
    (a tall full-width cover with the words at the bottom corner, round category pictures, photo cards, a sale banner, a trust row).
    White page, black text and buttons, a red for sales, square corners, flat cards, Noto Kufi for everything.
-   It is a free default design for every merchant, without photos: every picture place is there, empty, for his own (all of it
-   stays editable). With `samples` the photos, products and words of a made-up clothing store are filled in (Saad's showcase at
-   /saad/mada, and the view-only page /store?theme=mada).
+   It is a free default design for every merchant. Its photos (the cover, the photo cards, the sale banner) come with it on his
+   store too, as in the try-out (owner, 17 Dec 2026, decision #48): he replaces them with his own (all of it stays editable).
+   With `samples` the products, the category pictures and the words of a made-up clothing store are filled in too (Saad's
+   showcase at /saad/mada, and the view-only page /store?theme=mada).
    Every button leads to a part of the home page (by its id), so nothing is dead on any store. Without samples no words name
    clothes (Women, Men, Kids ...): a merchant's store may sell anything, so the menu, the buttons and the cards name the parts of
    the page they lead to (Shop, Sale): never «New in», which his customers only see once he picks its products. */
@@ -22,8 +23,8 @@ export const MADA_SALE = "#C8102E";
 export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;
   const S = o.samples;
-  /* the showcase's pictures (see public/demo/mada); a merchant's store starts without them */
-  const photo = (f: string) => (S ? `/demo/mada/${f}.jpg` : "");
+  /* the theme's pictures (see public/demo/mada): a merchant's store gets them too (decision #48) */
+  const photo = (f: string) => `/demo/mada/${f}.jpg`;
 
   /* Black is the store color here: the buttons, the filters and the price are black, whatever color the store was set up with */
   c.theme = { ...c.theme, primary: MADA_INK, background: "#ffffff", text: MADA_INK, titleColor: "", radius: "none", font: "kufi", headingFont: "kufi", accent: "#6B6B6B", titleStyle: "bold", titleAlign: "start", hairlines: true, spacing: "airy", saleColor: MADA_SALE };
@@ -103,7 +104,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
       link: S ? "collections" : "trending",
       button2: S ? bi("Shop men", "تسوّق الرجال") : bi("Sale", "التخفيضات"),
       link2: S ? "collections" : "sale",
-      backgrounds: [S ? { kind: "image", color: "", image: photo("hero"), pos: { x: 0, y: 0, zoom: 1 } } : { kind: "color", color: MADA_INK, image: "" }],
+      backgrounds: [{ kind: "image", color: "", image: photo("hero"), pos: { x: 0, y: 0, zoom: 1 } }],
       autoplay: false,
       seconds: 5,
       showCards: false,
