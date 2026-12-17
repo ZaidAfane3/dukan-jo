@@ -28,7 +28,7 @@ const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
 import { lightPage } from "../storefront/lightPage";
-import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen, type Update } from "./panels";
+import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, HomeShopNow, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen, type Update } from "./panels";
 import { hasStoreContact, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
@@ -2114,6 +2114,9 @@ export function Designer() {
           <StoreColorNow.Provider value={/^#[0-9a-f]{6}$/i.test(draft.identity.color) ? draft.identity.color : "#ae72ff"}>
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>
+          {/* the Shop now target, worked out once from the home design (draft, never viewDraft: the store's ctx.shop on every
+              page is the home page's products part) for every panel, a page's blocks included */}
+          <HomeShopNow cfg={draft.config} lang={lang}>
           <OpenPage.Provider value={(id) => { setOpenedPage(id); setSysView(null); setPanelOpen(true); }}>
           <NeedsTexts.Provider value={needsHere}>
           <TextLang.Provider value={textLang}>
@@ -2190,6 +2193,7 @@ export function Designer() {
           </TextLang.Provider>
           </NeedsTexts.Provider>
           </OpenPage.Provider>
+          </HomeShopNow>
           </PreviewProducts.Provider>
           </SampleProducts.Provider>
           </StoreColorNow.Provider>

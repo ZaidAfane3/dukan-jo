@@ -1286,6 +1286,20 @@ function MoreButton({ lang, value, onChange, onRemove, children }: { lang: Lang;
 /** Where the store's products are (its products part, see shopTarget): a hero button he never set leads there */
 const ShopNow = createContext("");
 
+/** The Shop now target for every panel, worked out ONCE from the home design (`cfg`: the home page's config, never a page's
+    own blocks): the store's ctx.shop on every page is the home page's products part (StorefrontTheme pageShop), so the
+    designer's notes, link lists and new buttons/chips use that same one while he edits an info page or a store page's
+    blocks too. The same rule as pageShop: never a block customers see empty (Featured with nothing picked, Deals with no
+    sale). Goes inside PreviewProducts (the preview's products). */
+export function HomeShopNow({ cfg, lang, children }: { cfg: StorefrontConfig; lang: Lang; children: React.ReactNode }) {
+  const previewOf = useContext(PreviewProducts);
+  const stored = useStoreData(lang, previewOf.sample);
+  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
+  const sells = sellsOf(usePublicSettings(), stored);
+  const shop = shopTarget(cfg, undefined, false, (x) => emptyForCustomers(x, partData, lang, sells, ""));
+  return <ShopNow.Provider value={shop}>{children}</ShopNow.Provider>;
+}
+
 /* A button (or link) with words and nowhere to go is not shown, to customers or in the preview: what its card and its
    destination say, and the note's look (it opens the place to choose a destination) */
 /* a button with words and nowhere to go: the store leaves the button out (the rest of the block stays) */
@@ -1788,9 +1802,8 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const stored = useStoreData(lang, previewOf.sample);
   const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
-  /* where a link that leads nowhere goes, as the store works it out: never a block customers see empty (Featured with nothing
-     picked, Deals with no sale), the same rule as StorefrontTheme's pageShop */
-  const shopNow = shopTarget(cfg, undefined, false, (x) => emptyForCustomers(x, partData, lang, sells, ""));
+  /* where a link that leads nowhere goes: the home design's products part (HomeShopNow), on a page's blocks too */
+  const shopNow = useContext(ShopNow);
   const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells, shopNow);
   const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
   const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
@@ -1831,7 +1844,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   if (editing) {
     const s = cfg.sections.find((x) => x.id === editing);
-    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ShopNow.Provider value={shopNow}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></ShopNow.Provider></LinkTargets.Provider>;
+    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></LinkTargets.Provider>;
   }
 
   if (sub) {
@@ -5191,7 +5204,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const stored = useStoreData(lang, previewOf.sample);
   const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
   const sells = sellsOf(usePublicSettings(), stored);
-  const shopNow = shopTarget(cfg, undefined, false, (x) => emptyForCustomers(x, partData, lang, sells, ""));
+  const shopNow = useContext(ShopNow);
   const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells, shopNow));
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
   const megaOn = usePublicSettings().mega_menu.on;
