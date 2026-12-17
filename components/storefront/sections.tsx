@@ -29,7 +29,7 @@ import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 
 /* Set only inside the store designer: clicking a part of the store selects it for editing. */
-export type Design = { selected: string | null; select: (id: string, field?: string) => void; /* clicking a product's picture opens its picture editor */ selectProduct?: (p: StoreProduct) => void; /* sliding a section's words or a picture sideways (null: back to its place) */ moveBit?: (sectionId: string, key: string, at: SectionMove | null) => void; /* a picture moved, stretched or turned inside its frame (null: as it was) */ editPic?: (sectionId: string, key: string, at: PicEdit | null) => void; /* dragging a colored button in the page moves it to another place in its row */ reorderChips?: (sectionId: string, from: number, to: number) => void; /* a button that leads to a page of the store shows that page in the preview (null: back to the home page) */ openPage?: (id: number | null) => void; /* the preview with sample products (only offered while the store has none; never saved) */ sampleProducts?: (on: boolean) => void };
+export type Design = { selected: string | null; select: (id: string, field?: string) => void; /* clicking a product's picture opens its picture editor */ selectProduct?: (p: StoreProduct) => void; /* sliding a section's words or a picture sideways (null: back to its place) */ moveBit?: (sectionId: string, key: string, at: SectionMove | null) => void; /* a picture moved, stretched or turned inside its frame (null: as it was) */ editPic?: (sectionId: string, key: string, at: PicEdit | null) => void; /* dragging a colored button in the page moves it to another place in its row */ reorderChips?: (sectionId: string, from: number, to: number) => void; /* a button that leads to a page of the store shows that page in the preview (null: back to the home page) */ openPage?: (id: number | null) => void; /* a product whose page must open (the cart's suggestion in sizes or colours, added with no choice yet): the preview shows its page, as the live store does */ openProduct?: (id: number) => void; /* the preview with sample products (only offered while the store has none; never saved) */ sampleProducts?: (on: boolean) => void };
 
 export type Ctx = {
   lang: Lang;
@@ -2590,6 +2590,9 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
           const btn = button ? (
             <span className={`mt-2 inline-flex items-center gap-1.5 bg-white px-3.5 py-1.5 font-extrabold text-black ${dense && !big ? "text-[11px]" : "text-xs"}`} style={{ borderRadius: "var(--sf-pill)" }}><Say>{button}</Say>{icons.arrow}</span>
           ) : null;
+          /* off the picture the button is words with an arrow: on the small white label in the label's dark ink, underlined (the
+             white pill above vanished on it), under the picture in the store color as the page shows it */
+          const textBtn = (onLabel: boolean) => button ? <span className={`mt-1.5 inline-flex items-center gap-1 ${onLabel ? "font-extrabold underline underline-offset-2" : "text-[var(--sf-primarytext,var(--sf-primary))]"} ${dense && !big ? "text-[11px]" : "text-xs"}`}><Say>{button}</Say>{icons.arrow}</span> : null;
           /* a big tile keeps the same shape, twice as big (the two rows beside it fill its height) */
           const frame = `group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? (big ? "h-[420px]" : "h-[200px]") : big ? "h-[540px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`;
           const words = (onPic: boolean) => (
@@ -2618,7 +2621,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
                   /* a small white label at the bottom of the picture */
                   <span className={`absolute bottom-3 start-3 max-w-[calc(100%-1.5rem)] rounded-[10px] bg-white text-black shadow-sm ${dense ? "px-2.5 py-1.5 text-xs" : "px-3.5 py-2 text-sm"} font-bold`}>
                     {words(false)}
-                    {btn}
+                    {textBtn(true)}
                   </span>
                 ) : (
                   <span className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent font-bold text-white ${dense ? "px-2 pb-2 pt-8 text-xs" : "px-4 pb-3 pt-10 text-sm"}`}>{words(true)}</span>
@@ -2631,7 +2634,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
               {pic}
               <div className={`${dense ? "mt-2 text-xs" : "mt-3 text-sm"} font-bold`}>
                 {words(false)}
-                {button && <span className={`mt-1.5 inline-flex items-center gap-1 text-[var(--sf-primarytext,var(--sf-primary))] ${dense ? "text-[11px]" : "text-xs"}`}><Say>{button}</Say>{icons.arrow}</span>}
+                {textBtn(false)}
               </div>
             </div>
           ) : pic;

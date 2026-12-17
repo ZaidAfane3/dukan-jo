@@ -423,10 +423,13 @@ const popT = {
     dEmptyLinks: "No header links yet. Add them in Navigation links.",
     menuLinkAdd: "Add a sidebar link",
     menuLinksTitle: "Side-menu-only links",
-    menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store, a part of the page or a web address. Each one has its own switch.",
+    /* the kinds of place the link picker offers (PageLink.tsx LinkPicker): a category only while Diwan's switch offers them */
+    menuLinksHint: (cats: boolean) => `Choose what else the sidebar has and where each link goes: a page of the store, a part of the page, ${cats ? "a category, " : ""}a product or a web address. Each one has its own switch.`,
     tabsTitle: "Your own footer links",
     tabsHint: "Add links like Contact us or Shipping. Each one leads where you choose and has its own switch. Use the arrows (or drag by the handle) to change its place.",
     tabLabel: "Link text",
+    /* the link picker's own name for screen readers (it had the words box's name, «نص الرابط» / "Link text", too) */
+    tabWhere: "Where the link goes",
     tabAdd: "Add a footer link",
     tabRemove: "Remove this link",
     tabDefault: "Contact us",
@@ -721,10 +724,11 @@ const popT = {
     dEmptyLinks: "لا روابط في الهيدر بعد. أضفها من «روابط التنقل».",
     menuLinkAdd: "إضافة رابط في القائمة الجانبية",
     menuLinksTitle: "روابط القائمة الجانبية فقط",
-    menuLinksHint: "اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة أو عنوان موقع. لكل واحد مفتاحه الخاص.",
+    menuLinksHint: (cats: boolean) => `اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة أو ${cats ? "تصنيف أو " : ""}منتج أو عنوان موقع. لكل واحد مفتاحه الخاص.`,
     tabsTitle: "روابطك الخاصة في التذييل",
     tabsHint: "أضف روابط مثل تواصل معنا أو الشحن. كل رابط يذهب إلى ما تختاره وله مفتاحه الخاص. غيّر مكانه بالأسهم (أو اسحبه من مقبضه).",
     tabLabel: "نص الرابط",
+    tabWhere: "إلى أين يذهب الرابط",
     tabAdd: "إضافة رابط في التذييل",
     tabRemove: "إزالة هذا الرابط",
     tabDefault: "تواصل معنا",
@@ -1465,6 +1469,27 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
 /** The list: clear room between its cards, so one ends where the next starts */
 function ItemList({ children }: { children: React.ReactNode }) {
   return <div className="space-y-3.5">{children}</div>;
+}
+
+/** Keys for the cards of a list whose items have no id of their own: each item keeps its key when it moves or another one is
+    removed, so a card that is open stays open on the same item, not on the same place. `carry(from, to)` gives an item's
+    changed copy its key (an edit makes a new object). */
+function useObjKeys<T extends object>() {
+  const keys = useRef(new WeakMap<T, number>());
+  const next = useRef(0);
+  const keyOf = (x: T) => {
+    let k = keys.current.get(x);
+    if (k === undefined) {
+      k = next.current++;
+      keys.current.set(x, k);
+    }
+    return k;
+  };
+  const carry = (from: T | undefined, to: T) => {
+    if (from) keys.current.set(to, keyOf(from));
+    return to;
+  };
+  return { keyOf, carry };
 }
 
 /** Under a field with a length limit: how much of it is used ("42/90"), amber near the end, so the text never stops without a word.
@@ -3797,14 +3822,19 @@ const coverPicsFull = { en: (n: number) => `Up to ${n} of the 6 backgrounds can 
 /* moving one up or down its list, inside its card */
 const orderBtn = "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fg/15 text-xs font-semibold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
 
+/* the one background a cover with none has (the store color): always the same object, so its card keeps its key */
+const NO_BG: HeroBg = { kind: "color", color: "", image: "" };
+
 function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: string; settings: HeroSettings; onChange: (s: HeroSettings) => void }) {
   const t = dc[lang].form;
-  const list: HeroBg[] = settings.backgrounds?.length ? settings.backgrounds : [{ kind: "color", color: "", image: "" }];
+  const list: HeroBg[] = settings.backgrounds?.length ? settings.backgrounds : [NO_BG];
   const [bad, setBad] = useState<PicNote>(null);
   const set = (backgrounds: HeroBg[]) => onChange({ ...settings, backgrounds });
+  /* each card keeps its own key, so the card that is open stays with its background when one is moved or removed */
+  const { keyOf, carry } = useObjKeys<HeroBg>();
   /* the slide he changes is the one the preview shows */
   const edit = (i: number, patch: Partial<HeroBg>) => {
-    set(list.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+    set(list.map((b, j) => (j === i ? carry(b, { ...b, ...patch }) : b)));
     showSlide(id, i);
   };
   const move = (i: number, dir: -1 | 1) => {
@@ -3837,9 +3867,9 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   };
   const takePhoto = (url: string, i: number) => {
     const now = latest.current;
-    const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [{ kind: "color", color: "", image: "" }];
+    const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [NO_BG];
     const old = cur[i];
-    const backgrounds: HeroBg[] = old ? cur.map((b, j) => (j === i ? { ...b, image: url, pos: undefined } : b)) : [...cur, { kind: "image", color: "", image: url }];
+    const backgrounds: HeroBg[] = old ? cur.map((b, j) => (j === i ? carry(b, { ...b, image: url, pos: undefined }) : b)) : [...cur, { kind: "image", color: "", image: url }];
     const next = { ...now, backgrounds };
     latest.current = next;
     onChange(next);
@@ -3855,7 +3885,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
       <ItemList>
         {list.map((b, i) => (
           /* touching a slide's card shows that slide in the preview */
-          <div key={i} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
+          <div key={keyOf(b)} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
             name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.kind === "video" ? heroVideoT[lang].name : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
@@ -6566,6 +6596,8 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
 
 function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const pp = popT[lang];
+  /* categories are a kind of link only while Diwan's switch offers them (the help names the kinds the picker has) */
+  const catsOn = usePublicSettings().mega_menu.on;
   const t = dc[lang];
   const items = cfg.drawer.items;
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -6669,7 +6701,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
       ))}
       </ItemList>
       <div className="pt-3">
-        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} />
+        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint(catsOn)} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} />
       </div>
     </div>
   );
@@ -6851,7 +6883,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
                 <RudeNote lang={lang} text={x.label?.[lang]} />
                 {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700">{ol.labelEmpty}</p>}
               </Field>
-              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabLabel} web={web} />
+              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabWhere} web={web} />
               {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}

@@ -320,7 +320,18 @@ export function Designer() {
   /* `key`: the field the last step is still typing in (null: the next change is a step of its own); `tick`: changes made by one click together */
   /* `el`: the box the last step was typed in (typing on in the same box stays that step, even when its first letter also
      made what it is written in, such as the first change to a page's text) */
-  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null }>({ past: [], future: [], key: null, tick: false });
+  /* `at`: when the last step was typed (typing again after a pause starts a step of its own) */
+  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null; at?: number }>({ past: [], future: [], key: null, tick: false });
+  /* Each edit of a box is its own Undo step: leaving the box ends the step it was typing (a number box changed, left, then
+     changed again was one step, so one Undo took back both) */
+  useEffect(() => {
+    const end = () => {
+      hist.current.key = null;
+      hist.current.el = null;
+    };
+    document.addEventListener("focusout", end);
+    return () => document.removeEventListener("focusout", end);
+  }, []);
   /* The last change was typing a text: the preview follows a moment later instead of on every key (see Preview) */
   const [typing, setTyping] = useState(false);
   const [saved, setSaved] = useState("");
@@ -927,6 +938,17 @@ export function Designer() {
     setEditing(id);
     if (id && draft && !(pageRec ? pageRec.sections ?? [] : blockPage ? draft.config.pageBlocks?.[blockPage] ?? [] : draft.config.sections).some((s) => s.id === id)) setReveal({ id, n: Date.now() });
   };
+  /* The home page's panel (shown over another page when that page's own panel is closed): a block it has just added is on the
+     home page, so the preview goes there first and then scrolls down to it (it stayed on the product page, the block unseen) */
+  const setEditingHome = (id: string | null) => {
+    setEditing(id);
+    if (!id || !draft || draft.config.sections.some((s) => s.id === id)) return;
+    if (openedPage !== null || sysView) {
+      setOpenedPage(null);
+      setSysView(null);
+    }
+    setReveal({ id, n: Date.now() });
+  };
 
   /* Clicking a part of the store in the preview opens its settings in the panel. */
   const select = (id: string, field?: string) => {
@@ -985,7 +1007,7 @@ export function Designer() {
 
   /* "Save and see it in the theme store" under a look of a theme he has not bought: his design is saved, then that theme opens */
   const saveRef = useRef<() => boolean>(() => false);
-  const acts = useRef<Acts>({ select: () => {}, selectProduct: () => {}, moveBit: () => {}, editPic: () => {}, reorderChips: () => {}, openPage: () => {}, sampleProducts: () => {} });
+  const acts = useRef<Acts>({ select: () => {}, selectProduct: () => {}, moveBit: () => {}, editPic: () => {}, reorderChips: () => {}, openPage: () => {}, openProduct: () => {}, sampleProducts: () => {} });
   /* A form of the footer is open in the side panel (its contact, social or licenses forms too): on a phone the preview zooms in on the footer */
   const [footerForm, setFooterForm] = useState(false);
   useEffect(() => {
@@ -1067,8 +1089,12 @@ export function Designer() {
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
     const key = typed ? changed.map((c) => c.path).join("|") : null;
     const el = typeof window !== "undefined" && window.event?.type === "input" ? window.event.target : null;
+    /* typing on after a pause of a few seconds in the same box is a new edit: a step of its own, as after leaving the box */
+    const now = Date.now();
+    const paused = h.at !== undefined && now - h.at > UNDO_PAUSE_MS;
+    h.at = now;
     /* Changes made by one click (several updates at once) are one step too */
-    if (!h.tick && !(key !== null && key === h.key) && !(el && el === h.el)) {
+    if (!h.tick && (paused || (!(key !== null && key === h.key) && !(el && el === h.el)))) {
       h.past.push(cur);
       if (h.past.length > 100) h.past.shift();
       h.future = [];
@@ -1467,7 +1493,7 @@ export function Designer() {
 
   saveRef.current = save;
   /* What a click in the preview does. The preview keeps one set of these (see Preview), and they always call the latest ones. */
-  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setSysView(null); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
+  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setSysView(null); if (id !== null) setPanelOpen(true); }, openProduct: (id) => { openStore("product"); setPreviewProduct(id); }, sampleProducts: setSample };
   /* the preview with sample products: offered while the store has no products of its own (a theme try-out and his own copy of a
      theme already show the theme's sample products, the starter template always shows them); it is only on screen, never saved */
   /* what the preview's products are, for the link list (it tells a link to a part customers see empty) */
@@ -2021,7 +2047,7 @@ export function Designer() {
               {!pic && openedPage === null && sysView && pagePanel && (
                 <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts(true)).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
               )}
-              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingHome} focus={focus} onSub={onSub} />}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id} ask={optionsAsk?.screen} openStorePage={openStore} />}
             </div>
@@ -2180,6 +2206,9 @@ function removedOf(a: StorefrontConfig, b: StorefrontConfig): "block" | "banner"
 
 type Acts = Required<Omit<Design, "selected">>;
 
+/* typing in the same box after this long a pause starts a new Undo step */
+const UNDO_PAUSE_MS = 2500;
+
 /**
  * The store in the canvas. It only draws again when what it shows changes, not on every change of the designer around it
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
@@ -2229,7 +2258,7 @@ const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, t
   const now = shown.current;
   const deviceSwitch = useMemo(() => ({ set: device }), [device]);
   const design = useMemo<Design>(
-    () => ({ selected, select: (id, field) => acts.current.select(id, field), selectProduct: (p) => acts.current.selectProduct(p), moveBit: (id, key, at) => acts.current.moveBit(id, key, at), editPic: (id, key, at) => acts.current.editPic(id, key, at), reorderChips: (id, from, to) => acts.current.reorderChips(id, from, to), openPage: (id) => acts.current.openPage(id), sampleProducts: (on) => acts.current.sampleProducts(on) }),
+    () => ({ selected, select: (id, field) => acts.current.select(id, field), selectProduct: (p) => acts.current.selectProduct(p), moveBit: (id, key, at) => acts.current.moveBit(id, key, at), editPic: (id, key, at) => acts.current.editPic(id, key, at), reorderChips: (id, from, to) => acts.current.reorderChips(id, from, to), openPage: (id) => acts.current.openPage(id), openProduct: (id) => acts.current.openProduct(id), sampleProducts: (on) => acts.current.sampleProducts(on) }),
     [selected, acts],
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
