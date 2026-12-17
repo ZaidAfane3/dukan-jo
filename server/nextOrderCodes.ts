@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { nextCouponOn } from "@/components/discounts";
+import { nextCodeTerms, nextCouponOn } from "@/components/discounts";
 import { cleanCoupon, parseList, storeToday, type Coupon } from "@/components/records";
 import type { DiscountFeatures } from "@/components/diwan/platformSettings";
 import { readSettings } from "./settings";
@@ -85,15 +85,18 @@ export async function findNextCode(q: Q, accountId: string, typed: string, lock 
     terms working on its own days. Else why not: "used" (by an order: said like a code that doesn't exist, as before),
     "offerEnded" (past its last day, or its coupon deleted, switched off, used up or not allowed by Bastah), "origin" (the
     order it came with is not live: no longer delivered, or its card/CliQ payment not confirmed). Who the coupon is for
-    (new or returning customers) is left out: the code is made for one customer with an order he already received, so
-    "new customers only" could never let him use it (the Discounts page doesn't ask it). */
+    (new or returning customers) and once per customer are left out (components/discounts.ts nextCodeTerms): the code is
+    made for one customer with an order he already received and works once, so neither could do anything but refuse a
+    code he was promised (the Discounts page doesn't ask them). What is kept works the same for everyone it is shown to:
+    its minimum (amount or pieces, which his cart can meet), its total limit (used up: "offerEnded" here, so his account
+    and its email stop showing it too) and what it combines with. */
 export type NextCodeUse = { ok: true; coupon: Coupon } | { ok: false; why: "used" | "offerEnded" | "origin" };
 export function usableNextCode(row: NextCode, list: Coupon[], features: DiscountFeatures, today = storeToday()): NextCodeUse {
   if (row.usedOrder !== null) return { ok: false, why: "used" };
   const parent = list.find((c) => c.id === row.couponId);
-  if (!nextCouponOn(parent, features) || (parent.limit > 0 && parent.used >= parent.limit) || row.ends < today) return { ok: false, why: "offerEnded" };
+  if (!nextCouponOn(parent, features) || usedUp(parent) || row.ends < today) return { ok: false, why: "offerEnded" };
   if (!row.live) return { ok: false, why: "origin" };
-  const { startT: _s, endT: _e, from: _f, who: _w, ...terms } = parent;
+  const { startT: _s, endT: _e, from: _f, ...terms } = nextCodeTerms(parent);
   return { ok: true, coupon: { ...terms, type: 0, code: row.code, start: row.starts, end: row.ends, validDays: 0 } };
 }
 
@@ -110,13 +113,19 @@ export async function nextCodeRules(q: Q, accountIds: string[]): Promise<{ lists
   return { lists, features: discount_features };
 }
 
-/** Whether an order placed while a next-order coupon ran (its `couponId`, store_orders.next_coupon) still gets its code
-    once delivered: that coupon still on (components/discounts.ts nextCouponOn, the rule giveNextCode makes codes by).
-    The thank-you shown again and the «وصلنا طلبك» email say a code comes only while this is true. */
+/* a coupon whose limit (its codes' uses, all customers together) is reached: its codes are refused until he raises it */
+const usedUp = (c: Coupon) => c.limit > 0 && c.used >= c.limit;
+
+/** Whether an order placed while a next-order coupon ran (its `couponId`, store_orders.next_coupon) still gets a code it
+    can use once delivered: that coupon still on (components/discounts.ts nextCouponOn, the rule giveNextCode makes codes
+    by) and not used up (the rule usableNextCode takes and shows codes by), so a code is never promised that his account,
+    its email and checkout would all refuse. The thank-you shown again and the «وصلنا طلبك» email say a code comes only
+    while this is true. */
 export async function nextCodeComes(q: Q, accountId: string, couponId: string | null): Promise<boolean> {
   if (!couponId) return false;
   const { lists, features } = await nextCodeRules(q, [accountId]);
-  return nextCouponOn(lists.get(accountId)?.find((c) => c.id === couponId), features);
+  const coupon = lists.get(accountId)?.find((c) => c.id === couponId);
+  return nextCouponOn(coupon, features) && !usedUp(coupon);
 }
 
 /** Whether the customer placing the order is the one the code was made for (his mobile or email at the store) */

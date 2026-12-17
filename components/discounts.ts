@@ -59,11 +59,23 @@ export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
   return true;
 }
 
+/** A next-order coupon's terms as every code made from it works (server/nextOrderCodes.ts usableNextCode) and as it is
+    allowed by Bastah (nextCouponOn): who the coupon is for (new or returning customers) and once per customer are left
+    out. Each code is made for one customer, who already received an order, and works once: "new customers only" could
+    never let him use it, and "once per customer" would refuse his second code because his first one (the same coupon)
+    was used, after he was promised it. The Discounts page doesn't ask either for a next-order coupon; one saved before
+    with them still works, without them (and Bastah switching those options off doesn't stop it). */
+export function nextCodeTerms(c: Coupon): Coupon {
+  const { who: _w, oneEach: _o, ...terms } = c;
+  return terms;
+}
+
 /** A next-order coupon («كوبون الطلب القادم», server/nextOrderCodes.ts) still on: kept as one, switched on, allowed by
-    Bastah. Its codes are made only while it is (giveNextCode), and they work only while it is and it isn't used up
-    (usableNextCode). Its own dates are not asked: they are for the orders placed while it runs (runningNextCoupon). */
+    Bastah (for the terms its codes have, nextCodeTerms). Its codes are made only while it is (giveNextCode), and they
+    work only while it is and it isn't used up (usableNextCode). Its own dates are not asked: they are for the orders
+    placed while it runs (runningNextCoupon). */
 export function nextCouponOn(c: Coupon | undefined, f: DiscountFeatures): c is Coupon {
-  return !!c && c.type === 3 && c.method !== "auto" && !!c.code && c.active && discountAllowed(c, f);
+  return !!c && c.type === 3 && c.method !== "auto" && !!c.code && c.active && discountAllowed(nextCodeTerms(c), f);
 }
 
 /** The next-order coupon an order placed now will get a code from once it is delivered: the first one running (on,

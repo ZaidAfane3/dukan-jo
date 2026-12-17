@@ -2,13 +2,16 @@
    how a typed code is looked up (never put into the SQL text), and the code made once an order is delivered. The
    database is a small stand-in that records each query; Diwan's switches are all on. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ALL_FEATURES } from "@/components/discounts";
-import type { Coupon } from "@/components/records";
+import { ALL_FEATURES, discountAllowed, priceDiscounts, runningNextCoupon } from "@/components/discounts";
+import { checkCoupon, type Coupon } from "@/components/records";
+import type { DiscountFeatures } from "@/components/diwan/platformSettings";
 
+/* Diwan's switches as the server reads them (all on unless a test turns some off) */
+const diwan = vi.hoisted(() => ({ features: null as DiscountFeatures | null }));
 vi.mock("./db", () => ({ db: async () => { throw new Error("no database in tests"); } }));
-vi.mock("./settings", () => ({ readSettings: async () => ({ discount_features: ALL_FEATURES }) }));
+vi.mock("./settings", () => ({ readSettings: async () => ({ discount_features: diwan.features ?? ALL_FEATURES }) }));
 
-const { findNextCode, giveNextCode, nextCodeFor, nextCodesFollowOrder, usableNextCode } = await import("./nextOrderCodes");
+const { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollowOrder, usableNextCode } = await import("./nextOrderCodes");
 type NextCode = Parameters<typeof usableNextCode>[0];
 
 const TODAY = "2026-12-17";
@@ -160,5 +163,63 @@ describe("nextCodesFollowOrder", () => {
     await nextCodesFollowOrder(q, "1", 7, "thanksab23cd", true);
     expect(q.asked[0].sql).toContain("used_order = NULL");
     expect(q.asked[1].values).toEqual(["1", "THANKSAB23CD", 7]);
+  });
+});
+
+/* "Once per customer" and "new customers only" on a next-order coupon (one saved before the Discounts page stopped
+   asking them): each code is made for one customer and works once, so they are left out of its codes everywhere
+   (components/discounts.ts nextCodeTerms). His second code (his first one, the same coupon, used on order 2) is
+   promised, shown and taken alike. */
+describe("a next-order coupon saved with once per customer or new customers only", () => {
+  afterEach(() => {
+    diwan.features = null;
+  });
+  const older = () => parent({ oneEach: true, who: "new" });
+  const off: DiscountFeatures = { ...ALL_FEATURES, oneEach: false, who: false };
+  const lines = [{ id: 1, qty: 1, price: 20 }];
+
+  it("its codes work without them, also with Bastah's switches for them off", () => {
+    for (const f of [ALL_FEATURES, off]) {
+      const r = usableNextCode(row(), [older()], f, TODAY);
+      expect(r.ok).toBe(true);
+      if (r.ok) {
+        expect(r.coupon).not.toHaveProperty("oneEach");
+        expect(r.coupon).not.toHaveProperty("who");
+      }
+    }
+  });
+
+  it("checkout takes his second code although his first one (the same coupon) was used, as the cart's box does", () => {
+    for (const f of [ALL_FEATURES, off]) {
+      const r = usableNextCode(row(), [older()], f, TODAY);
+      if (!r.ok) throw new Error("refused");
+      /* placing the order (server/storeOrders.ts placeStoreOrder): the code joins the store's list */
+      const dz = priceDiscounts({ list: [older(), r.coupon], code: "thanksab23cd", lines, delivery: false, fee: 0, customer: { orders: 1, used: ["n1"] }, features: f, placing: true, today: TODAY, now: "12:00" });
+      expect(dz.refusal).toBeNull();
+      expect(dz.discount).toBe(3);
+      /* the cart's coupon box (checkStoreCoupon) */
+      const cp = checkCoupon(r.coupon.code, [r.coupon], Number.MAX_SAFE_INTEGER, TODAY);
+      expect(cp.ok && discountAllowed(cp.coupon, f)).toBe(true);
+    }
+  });
+
+  it("an order placed while it runs gets its code on delivery and is told it comes, also with those switches off", async () => {
+    diwan.features = off;
+    expect(runningNextCoupon([older()], off)?.id).toBe("n1");
+    const saved = [{ account_id: "1", value: JSON.stringify([older()]) }];
+    expect(await nextCodeComes(fakeDb([saved]), "1", "n1")).toBe(true);
+    const q = fakeDb([[{ number: 7, next_coupon: "n1", customer_phone_hash: "ph", customer_email_hash: null }], saved, [{ code: "x" }]]);
+    expect(await giveNextCode(q, "1", "o1")).toBe(true);
+  });
+});
+
+describe("nextCodeComes agrees with usableNextCode", () => {
+  const saved = (c: Partial<Coupon>) => [{ account_id: "1", value: JSON.stringify([parent(c)]) }];
+  it("a code is promised only while one made now could be used: on, allowed and not used up", async () => {
+    expect(await nextCodeComes(fakeDb([saved({})]), "1", "n1")).toBe(true);
+    expect(await nextCodeComes(fakeDb([saved({ limit: 2, used: 2 })]), "1", "n1")).toBe(false);
+    expect(usableNextCode(row(), [parent({ limit: 2, used: 2 })], ALL_FEATURES, TODAY).ok).toBe(false);
+    expect(await nextCodeComes(fakeDb([saved({ active: false })]), "1", "n1")).toBe(false);
+    expect(await nextCodeComes(fakeDb([]), "1", null)).toBe(false);
   });
 });

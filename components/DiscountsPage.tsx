@@ -204,14 +204,15 @@ function toDraft(c: Coupon): Draft {
     cityPicks: c.cities ?? [],
     capOn: !!c.cap,
     cap: s(c.cap),
-    /* (a next-order coupon is for nobody but the customer its code is made for: server/nextOrderCodes.ts usableNextCode) */
+    /* (a next-order coupon is for nobody but the customer its code is made for, once: components/discounts.ts
+       nextCodeTerms; one saved before with these still reads, and saves, without them) */
     who: c.type === 3 ? "all" : c.who ?? "all",
     min: c.minQty ? "qty" : c.minOrder > 0 && t !== "bxgy" ? "amt" : "none",
     minAmt: s(c.minOrder),
     minQty: s(c.minQty),
     limOn: c.limit > 0,
     lim: s(c.limit),
-    oneEach: !!c.oneEach,
+    oneEach: c.type !== 3 && !!c.oneEach,
     comb: { prod: !!combOf(c).prod, order: !!combOf(c).order, ship: !!combOf(c).ship },
     /* a coupon saved with no start began when it was made: shown from today, as the mock-up's form always has a start */
     start: c.start || storeToday(),
@@ -277,7 +278,7 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
     ...(t === "ship" && d.capOn ? { cap: num(d.cap) } : {}),
     ...(d.who !== "all" && !d.next ? { who: d.who } : {}),
     ...(min.qty > 0 ? { minQty: Math.trunc(min.qty) } : {}),
-    ...(d.oneEach ? { oneEach: true } : {}),
+    ...(d.oneEach && !d.next ? { oneEach: true } : {}),
     ...(Object.keys(comb).length ? { comb } : {}),
     ...(d.startT ? { startT: d.startT } : {}),
     ...(d.endOn && d.endT ? { endT: d.endT } : {}),
@@ -1206,7 +1207,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             <Check on={d.limOn} onChange={(v) => set("limOn", v)} label={w.limOn}>
               <Count k="lim" />
             </Check>
-            {shows("oneEach", d.oneEach) && <Check on={d.oneEach} onChange={(v) => set("oneEach", v)} label={w.oneEach} hint={w.oneEachHint} />}
+            {/* (not for a next-order coupon: each code is made for one customer and works once, components/discounts.ts nextCodeTerms) */}
+            {!d.next && shows("oneEach", d.oneEach) && <Check on={d.oneEach} onChange={(v) => set("oneEach", v)} label={w.oneEach} hint={w.oneEachHint} />}
           </Panel>
 
           {shows("combine", combOn.length > 0) && (
