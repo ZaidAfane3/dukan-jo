@@ -994,6 +994,9 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
   const w = popT[lang ?? "ar"];
   const fromTheme = useContext(FromTheme);
   const vanishes = !!value && on !== undefined && !(Array.isArray(on) ? on : [on]).every((bg) => readsOn(value, bg));
+  /* the swatch opens the same color circles and code box as every other color setting, under the row (designer notes:
+     it opened the computer's own color window) */
+  const [picking, setPicking] = useState(false);
   return (
     <div>
     <div className="flex items-center justify-between gap-2">
@@ -1002,7 +1005,7 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
         {/* a chosen color can go back to the automatic one */}
         {value && onReset && <button type="button" onClick={onReset} className="me-1 text-xs font-semibold text-primary hover:underline">{w.colorReset}</button>}
         <span className="flex items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition focus-within:border-primary hover:bg-soft">
-          <input type="color" value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#1f0433"} onChange={(e) => onChange(e.target.value)} aria-label={label} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
+          <button type="button" onClick={() => setPicking((x) => !x)} aria-expanded={picking} aria-label={label} className="h-6 w-6 shrink-0 cursor-pointer rounded-full ring-1 ring-black/15" style={{ background: /^#[0-9a-f]{3,8}$/i.test(shown) ? shown : "#1f0433" }} />
           {/* the code can be typed too ("#abc", "abc"); a wrong one goes back to the color it has when he leaves the box */}
           <HexBox value={shown} onChange={onChange} label={label} />
           {/* nothing chosen yet: the color comes by itself */}
@@ -1010,6 +1013,11 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
         </span>
       </div>
     </div>
+    {picking && (
+      <div className="mt-2 rounded-xl bg-soft/70 p-2">
+        <ColorPicker value={normalizeHex(shown) ?? "#1f0433"} onChange={onChange} label={label} bad={dc[lang ?? "ar"].identity.hexBad} />
+      </div>
+    )}
     <Bad show={vanishes} text={w.lowContrast} />
     </div>
   );
