@@ -286,6 +286,12 @@ export const Say = ({ children }: { children: React.ReactNode }) => (blank(child
     count as empty) shows nothing, never the other language's words: a title he cleared is gone, and an Arabic store never
     shows the English sample words (owner, 17 Dec 2026). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an
     English page and the other way. */
+/** The store's own button color (theme.buttonColor, «لون الأزرار» / "Button color") for the big picture's and the banners'
+    buttons that are white otherwise: its fill and words that read on it; null while he has none */
+export const ownButton = (ctx: Ctx): { background: string; color: string } | null => {
+  const h = hex(ctx.config.theme.buttonColor);
+  return h ? { background: h, color: onColor(h) } : null;
+};
 export const inLang = (b: Partial<Record<Lang, string>> | undefined, lang: Lang): string => (b?.[lang]?.trim() ? b[lang] ?? "" : "");
 
 /** In the designer, a part of the store that can be clicked to edit it. Elsewhere it is just its children.
@@ -342,10 +348,14 @@ function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore 
   /* A title of only spaces: the store shows no heading, the designer a faint hint in its place (something to click) */
   const empty = isBlank(title);
   if (empty && !ctx.design && !more && !right) return null;
-  const words = empty ? ctx.design ? <span data-sf-empty className="opacity-40">{emptyHint.title[ctx.lang]}</span> : null : <Say>{title}</Say>;
+  /* his slanted words: the last word of the title (the one word of a one-word title), or the whole title (the h2's own class) */
+  const slant = ctx.config.theme.titleSlant ?? "none";
+  const lastAt = title.trimEnd().search(/\S+$/);
+  const words = empty ? ctx.design ? <span data-sf-empty className="opacity-40">{emptyHint.title[ctx.lang]}</span> : null : slant === "last" && lastAt >= 0 ? <bdi>{title.slice(0, lastAt)}<span className="italic">{title.trimEnd().slice(lastAt)}</span></bdi> : <Say>{title}</Say>;
+  const slantAll = slant === "all" ? "italic" : "";
   /* The ornament style: three small diamonds above a centered title; with "view all" the title sits at the start and the link at the end */
   if (ctx.config.theme.titleStyle === "ornament") {
-    const h2 = <h2 className="font-semibold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere]" style={lookStyle(ctx.config.theme.sectionTitleSize ?? 44)}>{words}</h2>;
+    const h2 = <h2 className={`font-semibold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${slantAll}`} style={lookStyle(ctx.config.theme.sectionTitleSize ?? 44)}>{words}</h2>;
     if (more) {
       const cls = "inline-flex min-h-[44px] items-center text-sm underline underline-offset-[6px] transition hover:opacity-70";
       return (
@@ -368,7 +378,7 @@ function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore 
   return (
     <div className={center ? "mb-5 flex flex-col items-center gap-2 text-center" : "mb-5 flex items-end justify-between gap-4"}>
       <h2
-        className={`tracking-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${light ? "font-light leading-tight" : pop ? "font-extrabold leading-tight" : "font-extrabold"}`}
+        className={`tracking-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${slantAll} ${light ? "font-light leading-tight" : pop ? "font-extrabold leading-tight" : "font-extrabold"}`}
         style={lookStyle(ctx.config.theme.sectionTitleSize ?? (light ? 34 : pop ? 44 : 24))}
       >
         {words}
@@ -1935,11 +1945,11 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             </Pick>
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
-                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 16), background: ink, borderColor: ink, color: colorOn("button", pageInk) || "var(--sf-bg)", boxShadow: `4px 4px 0 ${accentC}`, borderRadius: "var(--sf-pill)" }} className={btn}><Say>{button1}</Say></HeroBtn>}
+                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 16), background: ink, borderColor: ink, color: colorOn("button", pageInk) || "var(--sf-bg)", boxShadow: `4px 4px 0 ${accentC}`, borderRadius: "var(--sf-btn)" }} className={btn}><Say>{button1}</Say></HeroBtn>}
               </Pick>
               {button2 && (
                 <Pick ctx={ctx} id={id} field="button2">
-                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 16), background: "#ffffff", borderColor: ink, color: inkFor(ctx, "#ffffff"), borderRadius: "var(--sf-pill)" }} className={btn}><Say>{button2}</Say></HeroBtn>
+                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 16), background: "#ffffff", borderColor: ink, color: inkFor(ctx, "#ffffff"), borderRadius: "var(--sf-btn)" }} className={btn}><Say>{button2}</Say></HeroBtn>
                 </Pick>
               )}
             </div>
@@ -1988,7 +1998,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const accentWords = pick(s.accentWord).split(/\s+/).filter(Boolean);
     const lines = inLang(s.title, l).split("\n");
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
-    const btn = "inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90";
+    /* square, as this look draws them, until he picks a shape for the buttons */
+    const btn = `inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90 ${ctx.config.theme.buttonShape ? "rounded-[var(--sf-btn)]" : ""}`;
     return (
       <section className={ctx.compact ? "px-4 pt-10" : "px-8 pt-[72px]"}>
         <div className={`grid items-center ${ctx.compact ? "gap-14" : "gap-[72px] md:grid-cols-2"}`}>
@@ -2108,13 +2119,13 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             )}
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
-                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), color: colorOn("button", light ? primary : "#ffffff") }} className={`inline-flex items-center gap-2 rounded-full px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${solid}`}>
+                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), borderRadius: "var(--sf-btn)", ...(!light && ownButton(ctx) ? { background: ownButton(ctx)!.background, color: colorOn("button", ownButton(ctx)!.background) || ownButton(ctx)!.color } : { color: colorOn("button", light ? primary : "#ffffff") }) }} className={`inline-flex items-center gap-2 px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${!light && ownButton(ctx) ? "" : solid}`}>
                   <Say>{button1}</Say>
                 </HeroBtn>}
               </Pick>
               {button2 && (
                 <Pick ctx={ctx} id={id} field="button2">
-                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 15), color: colorOn("button", panel) }} className="inline-flex items-center gap-2 rounded-full border border-current px-[30px] py-[15px] font-medium transition hover:-translate-y-0.5">
+                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 15), color: colorOn("button", panel), borderRadius: "var(--sf-btn)" }} className="inline-flex items-center gap-2 border border-current px-[30px] py-[15px] font-medium transition hover:-translate-y-0.5">
                     <Say>{button2}</Say>
                   </HeroBtn>
                 </Pick>
@@ -2223,14 +2234,14 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             <Pick ctx={ctx} id={id} field="title" block><FitTitle size={sz("title", tall ? 56 : 36)} lines={titleLines} className="whitespace-pre-line font-extrabold leading-[1.1] tracking-tight" style={{ fontFamily: s.titleFont ? heroTitleFamily(s.titleFont) : "var(--sf-heading)", color: colorOn("title", slideBg) , ...tx(s.styles?.title) }}><Say>{words.title}</Say></FitTitle></Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block><p data-sub className="mt-4 whitespace-pre-line leading-relaxed opacity-85" style={{ fontSize: sz("subtitle", tall ? 17 : 15), color: colorOn("subtitle", slideBg) , ...tx(s.styles?.subtitle) }}><Say>{words.subtitle}</Say></p></Pick>
             <div className={`mt-7 flex flex-wrap items-center gap-3 ${ctx.compact || mid ? "justify-center" : ""}`}>
-              <Pick ctx={ctx} id={id} field="button">{words.button && <HeroBtn ctx={ctx} link={words.link} style={{ fontSize: sz("button", 14), color: colorOn("button", "#ffffff"), borderRadius: "var(--sf-pill)" }} className="inline-flex items-center gap-2 bg-white px-6 py-3 font-extrabold text-royal shadow-lg transition hover:-translate-y-0.5">
+              <Pick ctx={ctx} id={id} field="button">{words.button && <HeroBtn ctx={ctx} link={words.link} style={{ fontSize: sz("button", 14), borderRadius: "var(--sf-btn)", ...(ownButton(ctx) ? { background: ownButton(ctx)!.background, color: colorOn("button", ownButton(ctx)!.background) || ownButton(ctx)!.color } : { color: colorOn("button", "#ffffff") }) }} className={`inline-flex items-center gap-2 px-6 py-3 font-extrabold shadow-lg transition hover:-translate-y-0.5 ${ownButton(ctx) ? "" : "bg-white text-royal"}`}>
                 <Say>{words.button}</Say>
                 {icons.arrow}
               </HeroBtn>}</Pick>
               {/* a second button, outlined, next to the main one */}
               {button2 && (
                 <Pick ctx={ctx} id={id} field="button2">
-                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 14), color: colorOn("button", slideBg), borderRadius: "var(--sf-pill)" }} className="inline-flex items-center gap-2 border-2 border-current px-6 py-[10px] font-extrabold transition hover:-translate-y-0.5 hover:bg-white/10">
+                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 14), color: colorOn("button", slideBg), borderRadius: "var(--sf-btn)" }} className="inline-flex items-center gap-2 border-2 border-current px-6 py-[10px] font-extrabold transition hover:-translate-y-0.5 hover:bg-white/10">
                     <Say>{button2}</Say>
                   </HeroBtn>
                 </Pick>
@@ -2758,7 +2769,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             const small = displayFamily[b.textFont ?? "default"];
             const customPanel = !!b.panelColor && /^#[0-9a-f]{6}$/i.test(b.panelColor);
             const panelStyle = { ...(customPanel ? { background: `color-mix(in srgb, ${b.panelColor} 72%, transparent)` } : {}), color: words };
-            const btn = `mt-5 inline-flex w-fit items-center rounded-full px-6 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 ${b.buttonStyle === "outline" ? "border" : "text-white"}`;
+            const btn = `mt-5 inline-flex w-fit items-center rounded-[var(--sf-btn)] px-6 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 ${b.buttonStyle === "outline" ? "border" : "text-white"}`;
             /* an outline button in his color where it reads on the panel (else the panel's words color); a filled one keeps readable words */
             const accentHex = hex(b.accent) || hex(ctx.config.theme.accent || primary);
             const btnStyle = b.buttonStyle === "outline" ? (b.accent && !ownC(b.accent) ? { color: "inherit", borderColor: "currentColor" } : { color: accentWords, borderColor: accentWords }) : { background: accent, color: b.accent ? onBtn(b.accent) : accentHex ? onColor(accentHex) : "#ffffff" };
@@ -2795,8 +2806,10 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
              the button in the banner's own color (white when none is set); its corners follow the store's corner setting */
           const middle = b.position === "center";
           const own = middle && !!b.accent;
-          const plainBtn = `mt-4 inline-flex w-fit items-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-lg ${middle ? "" : "rounded-full"} ${own && b.buttonStyle === "outline" ? "border-2" : own ? "" : "bg-white text-royal"}`;
-          const plainBtnStyle: React.CSSProperties | undefined = !middle ? undefined : !own ? { borderRadius: "var(--sf-pill)" } : b.buttonStyle === "outline" ? (ownC(b.accent) ? { borderRadius: "var(--sf-pill)", borderColor: b.accent, color: b.accent } : { borderRadius: "var(--sf-pill)", borderColor: "currentColor" }) : { borderRadius: "var(--sf-pill)", background: b.accent, color: onColor(b.accent!) };
+          /* a white button takes the store's own button color when he set one (ownButton); every corner follows the buttons' shape */
+          const ob = own ? null : ownButton(ctx);
+          const plainBtn = `mt-4 inline-flex w-fit items-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-lg ${own && b.buttonStyle === "outline" ? "border-2" : own || ob ? "" : "bg-white text-royal"}`;
+          const plainBtnStyle: React.CSSProperties | undefined = !own ? { borderRadius: "var(--sf-btn)", ...(ob ?? {}) } : b.buttonStyle === "outline" ? (ownC(b.accent) ? { borderRadius: "var(--sf-btn)", borderColor: b.accent, color: b.accent } : { borderRadius: "var(--sf-btn)", borderColor: "currentColor" }) : { borderRadius: "var(--sf-btn)", background: b.accent, color: onColor(b.accent!) };
           return (
             <div key={n} className={shell} style={bg}>
               {photo}
@@ -3041,7 +3054,8 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
     /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the button) */
     const button = s.link?.trim() ? pick(s.button) : "";
     const trust = (s.trust ?? []).map(pick).filter(Boolean);
-    const btn = "inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90";
+    /* square, as this look draws them, until he picks a shape for the buttons */
+    const btn = `inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90 ${ctx.config.theme.buttonShape ? "rounded-[var(--sf-btn)]" : ""}`;
     const btnStyle = { background: "var(--sf-primary)", color: col("button") || "var(--sf-on)", fontSize: s.sizes?.button || undefined };
     return (
       <section className={ctx.compact ? "px-4 pt-16" : "px-8 pt-28"}>

@@ -8,7 +8,7 @@
 
    Plain TypeScript with no browser APIs, so the backend can run the very same rules on every design it receives. */
 
-import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
+import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINK_MAX, BAR_LINKS_MAX } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
@@ -383,7 +383,7 @@ const top: Top = {
   drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200), byHim: bool }), 8), custom: list(tab, 30) }),
   theme: obj({
     primary: color, background: pageBg, text: pageText, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
-    accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,
+    accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), titleSlant: oneOf("none", "last", "all"), buttonShape: oneOf("round", "soft", "square"), buttonColor: (v) => (typeof v === "string" && HEX.test(v) ? safeDesignColor(v) : undefined), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,
     titleAlign: oneOf("start", "center"), spacing: oneOf("normal", "airy"), saleColor: color,
   }),
   nav: obj({
@@ -401,7 +401,8 @@ const top: Top = {
   pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
   announcement: obj({
     show: bool, motion: oneOf("fade", "ticker"), seconds, speed: oneOf("slow", "normal", "fast"),
-    messages: list(obj({ text: messageText, link, color, textColor: color }, () => ({ text: E(), link: "", color: "#1f0433", textColor: "" })), ANNOUNCE_MESSAGES_MAX),
+    messages: list(obj({ text: messageText, link, color, textColor: color, lead: bi(ANNOUNCE_LEAD_MAX) }, () => ({ text: E(), link: "", color: "#1f0433", textColor: "" })), ANNOUNCE_MESSAGES_MAX),
+    arrows: bool, social: bool, links: list(obj({ text: bi(BAR_LINK_MAX), link }, () => ({ text: E(), link: "" })), BAR_LINKS_MAX),
     /* a bar saved by an older version had one message with its own link and color (see mergeAnnouncement) */
     text: messageText, link, color,
   }),
@@ -416,7 +417,7 @@ const top: Top = {
   /* shoppers' filters and sorting on the category page (storefront/filters.ts) */
   categoryPage: obj({ filters: bool, sort: bool, show: list(oneOf(...FILTER_KEYS), FILTER_KEYS.length), titleSize: num(CATEGORY_TITLE.min, CATEGORY_TITLE.max, true), titleAlign: oneOf("start", "center"), rows: oneOf("center", "start") }),
   footer: obj({
-    showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, backToTop: bool, tabs: list(tab, 30), columns: list(column, 12),
+    showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, backToTop: bool, showPays: bool, showLanguage: bool, tabs: list(tab, 30), columns: list(column, 12),
     /* an older save may have bigger sizes: they come down to FOOTER_SIZES */
     sizes: obj({ title: num(...FOOTER_SIZES.title), text: num(...FOOTER_SIZES.text), name: num(...FOOTER_SIZES.name) }),
     labels: obj({ pages: bi(80), contact: bi(80), follow: bi(80), licenses: bi(80) }, () => ({ pages: E(), contact: E(), follow: E(), licenses: E() })),

@@ -74,7 +74,10 @@ export type PerkIcon = "truck" | "shield" | "returns" | "gift" | "clock" | "chat
 export type Review = { name: string; text: string; stars: 1 | 2 | 3 | 4 | 5 };
 
 /* One message of the bar above the header. Each has its own colors: "" for the text color means automatic. */
-export type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string };
+/* lead: a few words in bold before the message ("Free delivery" | "on orders over 20 JOD"); empty: none */
+export type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string; lead?: Bi };
+/* A link at the side of the announcement bar («روابط على طرف الشريط» / "Links at the side of the bar"): its words and where it leads */
+export type BarLink = { text: Bi; link: string };
 
 export type Perk = { title: Bi; desc: Bi; icon: PerkIcon | "image"; image?: string };
 
@@ -111,6 +114,10 @@ export const FOOTER_SIZES = { title: [10, 24], text: [10, 20], name: [12, 40] } 
 /* The announcement bar: the longest a message can be (characters) and how many messages it can have. The designer shows both counts. */
 export const ANNOUNCE_TEXT_MAX = 90;
 export const ANNOUNCE_MESSAGES_MAX = 5;
+/* The bold words before a message, and the links at the side of the bar: the longest words and how many links */
+export const ANNOUNCE_LEAD_MAX = 30;
+export const BAR_LINKS_MAX = 4;
+export const BAR_LINK_MAX = 30;
 /* Written in a message of the announcement bar, this stands for the store's own "free delivery above" amount (Marketing >
    Free delivery), with its currency, so a message never names another amount than the cart and the product page use. While
    the offer is off, a message with it is not shown, as it would promise what the store doesn't give. */
@@ -343,6 +350,12 @@ export type StorefrontConfig = {
     accent: string;
     /* "pop": big heavy titles, and a colored line under "view all". "ornament": centered titles with three small diamonds above */
     titleStyle: "bold" | "light" | "pop" | "ornament";
+    /* Slanted words in the sections' titles («كلمات مائلة» / "Slanted words"): none (default), the last word only, or the whole title */
+    titleSlant?: "none" | "last" | "all";
+    /* The buttons on the big picture and the banners («الأزرار» / "Buttons"): their shape (none: the corners' choice) and the
+       color of the ones that are white otherwise (none: white) */
+    buttonShape?: "round" | "soft" | "square";
+    buttonColor?: string;
     /* hairlines: a thin line in the store color under the header and over the footer */
     hairlines?: boolean;
     /* The prices: like the page's language (default), always Arabic (٢٤ د.أ) or always English (24 JOD) */
@@ -388,7 +401,11 @@ export type StorefrontConfig = {
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */
   pageBackground: { kind: "none" | "image" | "video"; media: string; name: string; size: number; veil: number; /* the part of the picture or video that stays in view */ pos?: PicPos };
   /* A thin bar above the header with a short message */
-  announcement: { show: boolean; messages: AnnouncementMessage[]; motion: "fade" | "ticker"; seconds: number; /* how fast the ticker slides (none: normal) */ speed?: "slow" | "normal" | "fast" };
+  announcement: { show: boolean; messages: AnnouncementMessage[]; motion: "fade" | "ticker"; seconds: number; /* how fast the ticker slides (none: normal) */ speed?: "slow" | "normal" | "fast";
+    /* arrows: ‹ › buttons at the ends of the message, so a visitor can go to the next or the last one (one at a time, 2 messages or more).
+       links: up to BAR_LINKS_MAX links at the start side of the bar (a computer only; a phone has no room). social: the store's
+       social accounts (from the footer's) at the other side. The bar shows with only links or accounts too. */
+    arrows?: boolean; links?: BarLink[]; social?: boolean };
   /* What each product card shows */
   cards: {
     showName: boolean;
@@ -457,6 +474,10 @@ export type StorefrontConfig = {
     sizes?: { title?: number; text?: number; name?: number };
     /* The titles of the footer's columns. A title left empty shows the default word. */
     labels?: { pages: Bi; contact: Bi; follow: Bi; licenses: Bi };
+    /* In the footer's bottom row: the marks of the ways to pay the store takes now (its checkout's: never one that is only
+       "coming soon"), and a button that switches the store between Arabic and English (a store with English only). Off by default. */
+    showPays?: boolean;
+    showLanguage?: boolean;
     /* "simple": one row with the name, the links and the copyright line */
     style: "full" | "simple";
     /* Footer colors ("" means a soft tint of the store color) */
