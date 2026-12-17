@@ -308,6 +308,17 @@ export function newPageId(...lists: { id: number }[][]): number {
   return Math.max(most, 3, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000)) + 1;
 }
 
+/** Whether another page already has this title in this language. Two pages may share a name: he is told, never stopped
+    (owner, 17 Dec 2026, decision #31). `id`: the page being written ("new" or null for one not made yet). */
+export function sameNamePage(list: { id: number; title: Bi }[], id: number | string | null, lang: Lang, title: string): boolean {
+  const t = title.trim().replace(/\s+/g, " ").toLowerCase();
+  return !!t && list.some((p) => p.id !== id && (p.title[lang] ?? "").trim().replace(/\s+/g, " ").toLowerCase() === t);
+}
+export const SAME_NAME_WORDS = {
+  en: "Another page already has this name. You can still save, but customers may mix them up.",
+  ar: "توجد صفحة أخرى بهذا الاسم. يمكنك الحفظ، لكن قد يخلط العملاء بينهما.",
+};
+
 /* Ready pages a merchant can start a new page from. The text is a starting point he can edit. It never repeats the page's
    name: the page shows its title above it, and a renamed page kept the old name in its first line (designer notes) */
 export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] = [
@@ -1081,6 +1092,7 @@ function Editor({
                 className={`${field} h-[46px] text-sm ${lock ? "!bg-dk-cream text-dk-ink-2" : ""} ${errors.title ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
               />
               <AnimatePresence>{errors.title && <motion.p key="t" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.title}</motion.p>}</AnimatePresence>
+              {!errors.title && !lock && sameNamePage(pagesNow.current, draft.id, lang, draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
             </div>
 
             <div>

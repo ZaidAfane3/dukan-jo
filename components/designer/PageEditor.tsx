@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
-import { formattedIn, load as loadPages, savePages, type InfoPage } from "../InfoPages";
+import { formattedIn, load as loadPages, SAME_NAME_WORDS, sameNamePage, savePages, type InfoPage } from "../InfoPages";
 import { Field, input, Toggle } from "./controls";
 import { pageLinksNote } from "./PageLink";
 
@@ -75,6 +75,7 @@ export function PageEditor({ lang, id, version, links, onBack, onChanged, onDele
                 <input disabled={locked} value={page.title[lang]} onChange={(e) => save({ title: { ...page.title, [lang]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
                 {/* a page with no title in this language has no link in the store in it (useStoreData), never the other language's */}
                 {!page.title[lang]?.trim() && <span className="mt-1 block text-xs font-semibold text-rose-600">{w.noTitle}</span>}
+                {sameNamePage(loadPages(), page.id, lang, page.title[lang] ?? "") && <span role="status" className="mt-1 block text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</span>}
               </Field>
               <Field label={w.content}>
                 <textarea disabled={locked} value={page.content[lang]} onChange={(e) => save({ content: { ...page.content, [lang]: e.target.value } })} rows={12} maxLength={4000} className={`${input} resize-y py-3`} />

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
 import { picFill } from "../storefront/parts";
-import { load as loadPages, loadSaved as loadSavedPages, newPageId, pageTemplates, savePages } from "../InfoPages";
+import { load as loadPages, loadSaved as loadSavedPages, newPageId, pageTemplates, SAME_NAME_WORDS, sameNamePage, savePages } from "../InfoPages";
 import { input } from "./controls";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
@@ -342,6 +342,7 @@ export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClos
           {w.pageTitle}
           <input value={title} onChange={(e) => { setTitle(e.target.value); setError(""); }} maxLength={60} className={`${input} mt-1.5 h-11`} />
         </label>
+        {sameNamePage(loadPages(), null, lang, title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
 
         {error && <p role="alert" className="mt-3 text-sm font-semibold text-rose-600">{error}</p>}
         <div className="mt-5 flex gap-2">
