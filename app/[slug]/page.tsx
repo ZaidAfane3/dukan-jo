@@ -56,15 +56,17 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
 /* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>) or a category
    (?category=<name>) the store really shows is its own address; anything else (a search, a cart link, made-up or old
    parts) is the store's home. The store's link name as saved, so /My-Store and /my-store count as one, and a category
-   in the store's own spelling. */
+   in the store's own spelling. A page drawn in English keeps ?lang=en (the address without it is the Arabic page), so a
+   search engine and a shared link both get the English one. */
 function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar"): string {
   const home = `/${encodeURIComponent(store.setup.slug)}`;
+  const inLang = (u: string) => (lang === "en" ? `${u}${u.includes("?") ? "&" : "?"}lang=en` : u);
   const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
-  if (typeof q.p === "string" && has(store.products, q.p)) return `${home}?p=${encodeURIComponent(q.p)}`;
-  if (typeof q.page === "string" && has(store.pages, q.page)) return `${home}?page=${encodeURIComponent(q.page)}`;
+  if (typeof q.p === "string" && has(store.products, q.p)) return inLang(`${home}?p=${encodeURIComponent(q.p)}`);
+  if (typeof q.page === "string" && has(store.pages, q.page)) return inLang(`${home}?page=${encodeURIComponent(q.page)}`);
   const cat = storeCategory(store.products, q.category, lang);
-  if (cat) return `${home}?category=${encodeURIComponent(cat)}`;
-  return home;
+  if (cat) return inLang(`${home}?category=${encodeURIComponent(cat)}`);
+  return inLang(home);
 }
 
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
@@ -141,7 +143,8 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
     title: product && typeof product.name === "string" && product.name ? `${product.name} · ${storeName}` : cat ? `${cat} · ${storeName}` : storeName,
     description: (cat ? description : storeDesc.slice(0, 160)) || undefined,
     alternates: { canonical },
-    ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName }),
+    /* the shared card says which language the page is in (an English page: en_US) */
+    ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName, locale: lang === "en" ? "en_US" : "ar_JO" }),
   };
 }
 

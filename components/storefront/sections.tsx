@@ -2656,9 +2656,18 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
 const fitTitle = (px: number, share: number, title = "") => `min(${px}px, ${+(share * Math.min(1, Math.sqrt(24 / Math.max(1, title.length)))).toFixed(2)}cqi)`;
 const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "normal", hyphens: "manual" };
 
+/** Whether a promo banner shows anything in this language: a picture, or words (its button only with somewhere to go).
+    One with neither (its words written in the other language only) is left out for customers, and a block with none
+    that shows is empty for them (emptyForCustomers uses this too, so the header drops its link to the block) */
+function bannerShows(b: Settings<"banners">["items"][number], lang: Lang): boolean {
+  const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
+  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || (!!b.link?.trim() && said(b.button));
+}
+
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
-  const list = s.items ?? [];
+  /* the designer keeps every banner, so he can click one to fill it in */
+  const list = (s.items ?? []).filter((b) => ctx.design || bannerShows(b, ctx.lang));
   if (!list.length) {
     if (!ctx.design) return null;
     return (
@@ -3360,7 +3369,7 @@ export function SearchResults({ query, items, ctx, onClear, tools, perRow }: { q
       {items.length ? (
         /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
            row, like every short row of cards */
-        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow}>
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
           {(shown, n) => (
             <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
@@ -3421,7 +3430,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools, perRow }: { name
       </h1>
       {items.length ? (
         /* a new category (or language) starts with nothing picked */
-        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow}>
+        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
           {(shown, cols) => (
             <div {...shopRows(cp.rows, shown.length, cols, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
@@ -4232,7 +4241,7 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "tiles":
       return !(sec.settings.items ?? []).some((x) => x.image && !tileGone(x.link, data));
     case "banners":
-      return !(sec.settings.items ?? []).length;
+      return !(sec.settings.items ?? []).some((b) => bannerShows(b, lang));
     case "reviews":
       return !data.isDemo && !(sec.settings.items ?? []).some((r) => r.text.trim());
     case "text":

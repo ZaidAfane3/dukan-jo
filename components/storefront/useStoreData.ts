@@ -6,7 +6,7 @@ import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
 import { publicSettings, usePublicSettings } from "../platformPublic";
 import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
-import type { RichBi, RichDoc } from "../richDoc";
+import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import { useProofs } from "../proofStatus";
@@ -80,7 +80,8 @@ export type StoreData = {
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[] }[];
-  hiddenPages?: StoreData["pages"];
+  /* `blank`: a published page with nothing to show in this language (pageShows): customers have no link to it */
+  hiddenPages?: (StoreData["pages"][number] & { blank?: true })[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -126,6 +127,17 @@ const demo: { name: Bi; category: Bi; price: number; sale: number | null; featur
   { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: WARM_HUE.cream },
   { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: WARM_HUE.espresso },
 ];
+
+/** Whether a page has something to show in the language shown: its title, its text, or a block customers see there.
+    The one rule for every way to a page (the footer, the header's links, buttons, tiles, the side menu, the checkout's
+    terms link): the store's page list (StoreData.pages) holds only these, so no link anywhere opens a blank page; a link
+    to one left out leads to the products instead (StorefrontTheme openPage). A policy Bastah writes for him (`auto`)
+    already carries the other language's words where Bastah wrote only one (build). `blockShows`: whether a block of the
+    page shows anything to customers (StorefrontTheme passes the parts' own check, emptyForCustomers); left out, any block
+    that is on counts. */
+export function pageShows(pg: StoreData["pages"][number], blockShows: (s: SectionConfig) => boolean = (s) => s.visible): boolean {
+  return !!pg.title.trim() || !!pg.content.trim() || !richEmpty(pg.rich) || pg.sections.some(blockShows);
+}
 
 /** The sample products the designer can show (a preview only: never saved, never in the store) */
 export function sampleProducts(lang: Lang): StoreProduct[] {
@@ -242,7 +254,9 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
     return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
   };
+  /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked */
   const pageList = allPages.map(pageOf);
+  const shownPages = pageList.filter((pg) => pageShows(pg));
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
@@ -261,9 +275,10 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     products,
     categories: storeCategories(products, lang),
     links: pages,
-    pages: pageList,
-    /* the merchant's own pages he turned off (never a visitor's): the designer still shows one he is editing */
-    hiddenPages: visitor ? [] : everyPage.filter((p) => !p.published).map(pageOf),
+    pages: shownPages,
+    /* the merchant's own pages he turned off, or with nothing in this language (never a visitor's): the designer still
+       shows one he is editing */
+    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.filter((pg) => !pageShows(pg)).map((pg) => ({ ...pg, blank: true as const }))],
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
