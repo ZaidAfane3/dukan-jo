@@ -18,16 +18,22 @@ import { db } from "./db";
 /** The first word of a name, short: all of his name a rating ever shows */
 const firstName = (name: string) => cleanLine(name, 80).trim().split(/\s+/)[0]?.slice(0, 20) ?? "";
 
+/** What rating an order answers: `result` "ok" (rated as sent, or deleted), "shown-only" (the order is no longer
+    delivered: only `show` was saved, his stars and words stayed as they were), "not-delivered" (not delivered and never
+    rated: nothing saved), or a refusal; with the order's `status` now and its `rating` as saved (null: none), so his
+    account shows what really happened and never says "sent" for stars or words that were not saved. */
+export type RateAnswer = { result: "ok" | "shown-only" | "not-delivered" | "invalid" | "none"; status?: string; rating?: { stars: number; text: string; show: boolean } | null };
+
 /** Rates (or rates again) one of his delivered orders. `key`: the order's key on his orders page ("<slug>-<number>").
     `remove: true` deletes his rating of it instead, and an order no longer delivered (refunded, cancelled, moved back)
     only takes `show` for the rating he gave: whatever its status, he can always hide or delete it. */
-export async function rateOrder(me: { hash: string }, body: Record<string, unknown>): Promise<"ok" | "invalid" | "none" | "not-delivered"> {
+export async function rateOrder(me: { hash: string }, body: Record<string, unknown>): Promise<RateAnswer> {
   const key = typeof body.key === "string" ? body.key : "";
   const m = /^([a-z0-9-]{1,60})-(\d{1,9})$/i.exec(key);
   const stars = Number(body.stars);
   const remove = body.remove === true;
-  if (!m || (!remove && (!Number.isInteger(stars) || stars < 1 || stars > 5 || typeof body.show !== "boolean"))) return "invalid";
-  if (body.text !== undefined && typeof body.text !== "string") return "invalid";
+  if (!m || (!remove && (!Number.isInteger(stars) || stars < 1 || stars > 5 || typeof body.show !== "boolean"))) return { result: "invalid" };
+  if (body.text !== undefined && typeof body.text !== "string") return { result: "invalid" };
   const text = cleanLines(body.text ?? "", RATING_TEXT_MAX).trim();
   const pool = await db();
   /* only an order of his own (found by his mobile's fingerprint, never by what the page sends) */
@@ -38,14 +44,18 @@ export async function rateOrder(me: { hash: string }, body: Record<string, unkno
     [me.hash, m[1], Number(m[2])],
   );
   const o = rows[0] as { id: string; account_id: string; status: string; customer_name: string | null; city: string | null } | undefined;
-  if (!o) return "none";
+  if (!o) return { result: "none" };
+  const status = o.status;
   if (remove) {
     await pool.query(`DELETE FROM store_ratings WHERE order_id = $1`, [o.id]);
-    return "ok";
+    return { result: "ok", status, rating: null };
   }
-  if (o.status !== "delivered") {
-    const { rowCount } = await pool.query(`UPDATE store_ratings SET show_on_store = $2, updated_at = now() WHERE order_id = $1`, [o.id, body.show]);
-    return rowCount ? "ok" : "not-delivered";
+  if (status !== "delivered") {
+    /* only whether it shows: his stars and words stay as he gave them while the order was delivered */
+    const { rows: kept } = await pool.query(`UPDATE store_ratings SET show_on_store = $2, updated_at = now() WHERE order_id = $1 RETURNING stars, text, show_on_store`, [o.id, body.show]);
+    const r = kept[0] as { stars: number; text: string | null; show_on_store: boolean } | undefined;
+    if (!r) return { result: "not-delivered", status, rating: null };
+    return { result: "shown-only", status, rating: { stars: Number(r.stars), text: cleanLines(r.text ?? "", RATING_TEXT_MAX), show: r.show_on_store === true } };
   }
   const city = o.city && isKnownCity(o.city) ? o.city : "";
   await pool.query(
@@ -55,7 +65,7 @@ export async function rateOrder(me: { hash: string }, body: Record<string, unkno
        name = EXCLUDED.name, city = EXCLUDED.city, updated_at = now()`,
     [o.id, o.account_id, stars, seal(text), body.show, seal(firstName(o.customer_name ?? "")) || null, plainText(city) || null],
   );
-  return "ok";
+  return { result: "ok", status, rating: { stars, text, show: body.show === true } };
 }
 
 /** The ratings a store's page may show: the ones their customers allowed, with words, of orders delivered now, newest first */

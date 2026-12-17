@@ -152,9 +152,11 @@ export type DiscountFeatures = Record<DiscountFeature, boolean>;
 export type CommissionObjection = { on: boolean; reviewDays: number };
 /* The limit on guessing a store's discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only
    wrong codes count, and a right code is never refused for anyone else's guesses.
-   - visitor: wrong codes one visitor (network address) may type in `blockHours`, at every store together;
-   - visitorStore: the same at one store;
-   - blockHours: past either, that visitor can't try a code (there, or anywhere) for this many hours;
+   - visitorStore: wrong codes one visitor (network address) may type in `blockHours` at one store, counted per store
+     only (owner, 17 Dec 2026: "count per stores": mobile carriers put many customers behind one address);
+   - visitor: the older count at every store together, no longer used (owner, 17 Dec 2026); still read and saved so
+     settings saved before keep working;
+   - blockHours: past visitorStore, that visitor can't try a code at that store for this many hours;
    - store: wrong codes at one store from every visitor together in 15 minutes, much higher: past it, a visitor's next
      wrong code there blocks him at that store at once (many addresses can't share out the guessing), while right codes
      still go through.

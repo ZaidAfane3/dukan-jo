@@ -5,9 +5,11 @@ import { readSetting } from "./settings";
    a code exists: the cart's coupon box (app/api/public/store/<slug>/coupon) and placing an order with a code (…/orders).
    Only wrong codes count, and a right code is never refused because of what others typed (before, 300 wrong codes from a
    few addresses switched every code of a store off for 15 minutes):
-   - each visitor (network address) may type Diwan's `visitor` wrong codes in `blockHours`, at every store together, and
-     `visitorStore` at one store; with the last one he is blocked from trying codes for `blockHours` (everywhere, or at
-     that store), and starts again with his full allowance after it;
+   - each visitor (network address) may type Diwan's `visitorStore` wrong codes in `blockHours` at one store; with the
+     last one he is blocked from trying codes at that store for `blockHours`, and starts again with his full allowance
+     after it. Counted per store only (owner, 17 Dec 2026: "count per stores"): mobile carriers (Zain, Orange, Umniah)
+     put many customers behind one address, so wrong codes at other stores never block anyone here. Diwan's older
+     `visitor` number (all stores together) is still read and saved but no longer used;
    - a store's wrong codes from every visitor together are counted too, against a much higher ceiling (`store` in 15
      minutes): past it, a visitor's next wrong code there blocks him at that store at once, so many addresses can't share
      out the guessing; right codes still go through.
@@ -44,10 +46,8 @@ export async function couponTry(req: { headers: Pick<Headers, "get"> }, slug: un
   const ip = visitorIp(req);
   const shop = String(slug ?? "").toLowerCase().slice(0, 64);
   const now = Date.now();
-  const mine = countOf(`coupon-wrong:${ip}`, ms, now);
   const here = countOf(`coupon-wrong-shop:${shop}@${ip}`, ms, now);
-  if (mine.until > now || here.until > now || mine.n >= limits.visitor || here.n >= limits.visitorStore) return null;
-  mine.n++;
+  if (here.until > now || here.n >= limits.visitorStore) return null;
   here.n++;
   const shopKey = `coupon-wrong-store:${shop}`;
   /* the store was over its ceiling before this code was checked */
@@ -57,7 +57,6 @@ export async function couponTry(req: { headers: Pick<Headers, "get"> }, slug: un
     if (done) return;
     done = true;
     if (!wrong) {
-      mine.n = Math.max(0, mine.n - 1);
       here.n = Math.max(0, here.n - 1);
       return;
     }
@@ -65,7 +64,6 @@ export async function couponTry(req: { headers: Pick<Headers, "get"> }, slug: un
     countTry(shopKey, STORE_MINUTES);
     /* his last wrong code allowed: blocked for the whole time from now, then a fresh allowance */
     const stop = (c: Count) => Object.assign(c, { n: 0, start: at, until: at + ms });
-    if (mine.n >= limits.visitor) stop(mine);
     if (flooded || here.n >= limits.visitorStore) stop(here);
   };
 }

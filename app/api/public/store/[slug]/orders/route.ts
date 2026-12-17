@@ -62,12 +62,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const mailKey = mail ? `${shopKey}:@${mail}` : null;
     /* each allowance is taken before the order is placed, so orders sent at the same moment can't all pass the look while
        the first ones are still being written, and given back below when the order didn't go in. A coupon code also
-       takes one try of the visitor's allowance for wrong codes, the same one as the cart's coupon box
-       (server/couponGuesses.ts): placing orders can't be used to go on guessing codes once he is blocked. */
+       takes one try of the visitor's allowance for wrong codes at this store, the same one as the cart's coupon
+       box (server/couponGuesses.ts, counted per store only): placing orders can't be used to go on guessing codes once he
+       is blocked. */
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
     const codeTry = hasCoupon ? await couponTry(req, p.slug) : nothing;
-    /* blocked from trying codes (others' wrong codes on a shared network may have done it): only the code is refused, never
+    /* blocked from trying codes at this store (others' wrong codes there on a shared network may have done it): only the code is refused, never
        the order, so the cart takes the code off and he places it without */
     if (!codeTry) return answer({ result: "coupon", why: "slow" }, 409);
     /* 1,000 orders an hour per store (owner decision, 4 Dec): far above a real store's busiest hour, still a ceiling for a flood */
