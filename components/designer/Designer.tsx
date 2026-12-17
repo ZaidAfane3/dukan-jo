@@ -1619,7 +1619,7 @@ export function Designer() {
   /* what the Preview tab shows: the design as it is here now, saved or not (see showNowInPreview) */
   designNow.current = {
     config: draft.config,
-    store: { name: draft.identity.name, description: (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "", color: colorOk, phone: draft.identity.phone },
+    store: { name: draft.identity.name, description: draft.identity.description, descriptionEn: draft.identity.descriptionEn ?? "", color: colorOk, phone: draft.identity.phone },
     ...(draft.pages ? { pages: draft.pages } : {}),
     sample,
   };

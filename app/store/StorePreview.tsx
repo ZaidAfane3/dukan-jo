@@ -103,6 +103,10 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
      designs (original, starter, demo), which follow the page's language */
   const englishFeature = usePublicSettings().store_english.on;
   const arabicOnly = !demo && storeArabicOnly(config, englishFeature);
+  /* the designer's store as typed there, with its line in the language this preview shows (the designer sends both, so
+     switching the language here never shows the other language's line) */
+  const shownLang = arabicOnly ? "ar" : lang;
+  const storeNow = now ? { ...now.store, description: shownLang === "en" ? now.store.descriptionEn : now.store.description } : undefined;
   /* the loading screen's store, when the address names one the server knows (see PreviewAddress) */
   const early = useMemo(() => {
     const shown = findTheme(address?.theme);
@@ -246,7 +250,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
           <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
           /* his store in Arabic only (English off) shows here as his customers see it (components/storeEnglish.ts) */
-          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} store={now?.store} />
+          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} store={storeNow} />
         )}
       </div>
     </div>

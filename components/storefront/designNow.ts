@@ -8,11 +8,12 @@ import { designFrom } from "./storage";
    it: customers still see the saved store until he presses Save. A preview opened any other way (or when the designer's
    window is gone) shows the saved store, as before. */
 
-/** The design as the designer shows it now: its look, the store's name, line, colour and phone as typed there, its pages
-    (when he changed them), and whether it shows sample products */
+/** The design as the designer shows it now: its look, the store's name, line (in Arabic and in English: the preview shows
+    the one of its own language), colour and phone as typed there, its pages (when he changed them), and whether it shows
+    sample products */
 export type DesignNow = {
   config: StorefrontConfig;
-  store: { name?: string; description?: string; color?: string; phone?: string };
+  store: { name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string };
   pages?: InfoPage[];
   sample: boolean;
 };
@@ -49,7 +50,7 @@ export function designFromOpener(): DesignNow | null {
     const str = (v: unknown) => (typeof v === "string" ? v : undefined);
     return {
       config: designFrom(now.config),
-      store: { name: str(now.store?.name), description: str(now.store?.description), color: str(now.store?.color), phone: str(now.store?.phone) },
+      store: { name: str(now.store?.name), description: str(now.store?.description), descriptionEn: str(now.store?.descriptionEn), color: str(now.store?.color), phone: str(now.store?.phone) },
       ...(Array.isArray(now.pages) ? { pages: (sanitizePages(now.pages) ?? []) as InfoPage[] } : {}),
       sample: now.sample === true,
     };
