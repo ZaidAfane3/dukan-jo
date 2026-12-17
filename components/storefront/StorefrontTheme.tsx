@@ -2056,7 +2056,9 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
       </div>
     );
   };
-  if (!list.length) return frame(a.messages[0] ?? { color: "#1f0433", textColor: "" }, <div className="py-2">&nbsp;</div>);
+  /* no message in this language, only his links or accounts: those show on a computer only, so on a phone there is no
+     bar at all (never an empty coloured strip) */
+  if (!list.length) return frame(a.messages[0] ?? { color: "#1f0433", textColor: "" }, <div className="py-2">&nbsp;</div>, { className: `${wrap} hidden md:block` });
 
   /* A ticker: every message slides across, over and over, and stops while the mouse is over it */
   if (a.motion === "ticker" && !reduceMotion) {
