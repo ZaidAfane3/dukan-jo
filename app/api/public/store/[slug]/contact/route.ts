@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable } from "@/server/auth";
 import { contactMessage } from "@/server/storeContact";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +24,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (tooMany(req, "store-contact", 5, 15)) return answer({ result: "slow-down" }, 429);
     const read = await readJsonOr(req, MAX_BODY);
     if (!("body" in read)) return unreadable(read.why);
+    /* the store first: nothing is counted for a link name no store has (server/auth.ts storeForLimits) */
+    const shop = await storeForLimits(p.slug);
+    if (!shop) return answer({ result: "none" }, 404);
     /* per store, from every visitor together: only messages that were kept count (given back otherwise) */
-    const back = reserveTry(`store-contact-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`, 60, 60);
+    const back = reserveTry(storeKey("store-contact-shop", shop), 60, 60);
     if (!back) return answer({ result: "slow-down" }, 429);
     /* every store together: each kept message sends an email at once (unpaced), and Resend takes only a few a second, so
        a flood across many stores could hold up sign-in codes (server/resendPace.ts). Past this ceiling the message is

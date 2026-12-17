@@ -1,4 +1,4 @@
-import { countTry, limitReached, visitorIp } from "./auth";
+import { countTry, limitReached, storeKey, visitorIp, type FoundStore } from "./auth";
 import { readSetting } from "./settings";
 
 /* The limit on guessing a store's discount codes (owner, decision #36, 17 Dec 2026), for the two places that tell whether
@@ -13,11 +13,14 @@ import { readSetting } from "./settings";
    - a store's wrong codes from every visitor together are counted too, against a much higher ceiling (`store` in 15
      minutes): past it, a visitor's next wrong code there blocks him at that store at once, so many addresses can't share
      out the guessing; right codes still go through.
-   The numbers are Diwan's (platform setting coupon_guesses). Kept in this server's memory, like every limit on tries. */
+   The numbers are Diwan's (platform setting coupon_guesses). Kept in this server's memory, like every limit on tries.
+   Only for a store that exists (server/auth.ts storeForLimits, looked up before anything is counted): made-up store
+   names make no keys, so they can't push a visitor's block out of the list below. */
 
 const STORE_MINUTES = 15;
-/* each visitor's wrong codes (`n`, counted from `start`) and the end of his block (`until`); at most KEYS_MAX keys, the
-   least recently used dropped first, and ended ones swept as the list fills */
+/* each visitor's wrong codes (`n`, counted from `start`) and the end of his block (`until`); a key is kept only while it
+   holds a wrong code or a block. At most KEYS_MAX keys: as the list fills, ended ones are swept, then the least recently
+   used counts that block nothing yet, and a block only if the list is still full of blocks */
 type Count = { n: number; start: number; until: number };
 const counts = new Map<string, Count>();
 const KEYS_MAX = 50_000;
@@ -30,8 +33,13 @@ function countOf(key: string, ms: number, now: number): Count {
   counts.set(key, c);
   if (counts.size > KEYS_MAX) {
     for (const [k, v] of counts) if (v.until ? v.until <= now : now - v.start >= ms) counts.delete(k);
-    const drop = counts.size - Math.floor(KEYS_MAX * 0.9);
-    if (drop > 0) Array.from(counts.keys()).slice(0, drop).forEach((k) => counts.delete(k));
+    const keep = Math.floor(KEYS_MAX * 0.9);
+    for (const blocks of [false, true]) {
+      for (const [k, v] of counts) {
+        if (counts.size <= keep) break;
+        if (k !== key && (v.until > now) === blocks) counts.delete(k);
+      }
+    }
   }
   return c;
 }
@@ -40,16 +48,16 @@ function countOf(key: string, ms: number, now: number): Count {
     call once the answer is known, with whether the code was a wrong one. His try is taken before the code is checked,
     so guesses sent at the same moment can't all pass while the first ones are still being checked; it is given back
     when the code was not a wrong one. */
-export async function couponTry(req: { headers: Pick<Headers, "get"> }, slug: unknown): Promise<((wrong: boolean) => void) | null> {
+export async function couponTry(req: { headers: Pick<Headers, "get"> }, shop: FoundStore): Promise<((wrong: boolean) => void) | null> {
   const limits = await readSetting("coupon_guesses");
   const ms = limits.blockHours * 3_600_000;
   const ip = visitorIp(req);
-  const shop = String(slug ?? "").toLowerCase().slice(0, 64);
   const now = Date.now();
-  const here = countOf(`coupon-wrong-shop:${shop}@${ip}`, ms, now);
+  const mine = `coupon-wrong-shop:${shop}@${ip}`;
+  const here = countOf(mine, ms, now);
   if (here.until > now || here.n >= limits.visitorStore) return null;
   here.n++;
-  const shopKey = `coupon-wrong-store:${shop}`;
+  const shopKey = storeKey("coupon-wrong-store", shop);
   /* the store was over its ceiling before this code was checked */
   const flooded = limitReached(shopKey, limits.store, STORE_MINUTES);
   let done = false;
@@ -58,6 +66,8 @@ export async function couponTry(req: { headers: Pick<Headers, "get"> }, slug: un
     done = true;
     if (!wrong) {
       here.n = Math.max(0, here.n - 1);
+      /* nothing left to remember: no key kept for right codes */
+      if (!here.n && !here.until && counts.get(mine) === here) counts.delete(mine);
       return;
     }
     const at = Date.now();

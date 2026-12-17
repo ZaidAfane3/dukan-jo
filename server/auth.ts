@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { PoolClient } from "pg";
+import { SLUG_RULE } from "@/components/safe";
 import { SITE_HOST } from "@/components/siteAddress";
 import { blind } from "./crypto";
 import { db } from "./db";
@@ -406,12 +407,30 @@ export function tooMany(req: NextRequest, what: string, max: number, minutes: nu
   return tooManyFor(`${what}@visitor:${visitorIp(req)}`, max, minutes);
 }
 
-/** A limit per visitor at one store (`slug`, its link name): this try counts, and true when it is over `max` tries in
+/* Every limit counted per store (a store's public forms, its wrong coupon codes) is keyed by a store that exists: its
+   account, found by its link name before anything is counted. A made-up link name counts nothing and makes no key, so
+   random names sent by one address can't fill the lists above and push out the counts (and blocks) of real stores, and
+   two spellings of one store's link share one count. */
+declare const storeFound: unique symbol;
+/** A store that exists, as the limits count it (its account id): only from storeForLimits */
+export type FoundStore = string & { readonly [storeFound]: true };
+
+/** The store at this link name, for its limits; null when no store has it (answer "none" without counting anything) */
+export async function storeForLimits(slug: unknown): Promise<FoundStore | null> {
+  const name = String(slug ?? "").toLowerCase();
+  if (!SLUG_RULE.test(name)) return null;
+  const { rows } = await (await db()).query(`SELECT account_id FROM shops WHERE lower(slug) = $1 LIMIT 1`, [name]);
+  return rows[0] ? (String(rows[0].account_id) as FoundStore) : null;
+}
+
+/** The key of a limit for one store (from every visitor together, or with more after it) */
+export const storeKey = (what: string, shop: FoundStore) => `${what}:${shop}`;
+
+/** A limit per visitor at one store (found by storeForLimits): this try counts, and true when it is over `max` tries in
     `minutes` at that store. For a store's public forms whose limit is counted per store (owner, 17 Dec 2026: "count per
     stores"): mobile carriers (Zain, Orange, Umniah) put many customers behind one address, so tries at other stores never
     slow anyone down here. */
-export function tooManyAtStore(req: NextRequest, what: string, slug: unknown, max: number, minutes: number): boolean {
-  const shop = String(slug ?? "").toLowerCase().slice(0, 64);
+export function tooManyAtStore(req: NextRequest, what: string, shop: FoundStore, max: number, minutes: number): boolean {
   return tooManyFor(`${what}@store-visitor:${shop}|${visitorIp(req)}`, max, minutes);
 }
 

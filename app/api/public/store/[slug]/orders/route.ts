@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { inboxKey } from "@/components/safeOrder";
-import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable } from "@/server/auth";
 import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
 import { findStoreAttempt, placeStoreOrder, previousAttempts, type PlaceResult } from "@/server/storeOrders";
 import { couponTry } from "@/server/couponGuesses";
@@ -47,19 +47,25 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     }
     /* per visitor, for placing an order: enough for a team testing from one office, too few to empty a store */
     if (tooMany(req, "store-order", 20, 15)) return answer({ result: "slow-down" }, 429);
+    /* the store first: nothing below is counted for a link name no store has (server/auth.ts storeForLimits) */
+    const shop = await storeForLimits(p.slug);
+    if (!shop) return answer({ result: "none" }, 404);
     /* per store, from every visitor together, per customer mobile and per customer email (a pickup or not-delivered
        order may have no mobile: owner, 15 Dec 2026): only orders that went in count, so a stranger sending empty or
        broken orders can't use up a store's allowance and lock its real customers out. The email counts even when a
        mobile is given: else a script giving one person's email and a new mobile each time could send him «وصلنا طلبك»
        without end under the store's name. */
-    const shopKey = `store-order-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`;
+    const shopKey = storeKey("store-order-shop", shop);
     const customer = body.customer && typeof body.customer === "object" ? (body.customer as Record<string, unknown>) : {};
     const mobile = typeof customer.phone === "string" ? latin(customer.phone).replace(/\D/g, "").slice(-9) : "";
     /* by the inbox it lands in (components/safeOrder.ts inboxKey): name+1@gmail.com and n.ame@gmail.com count as
        name@gmail.com, so a new "+tag" or dot each time doesn't make a new allowance for the same person */
     const mail = typeof customer.email === "string" ? inboxKey(customer.email.slice(0, 254)) : "";
-    const phoneKey = mobile ? `${shopKey}:${mobile}` : null;
-    const mailKey = mail ? `${shopKey}:@${mail}` : null;
+    /* a list of their own (server/auth.ts: each kind of key is kept apart), so many customers' keys never push out the
+       store's own count */
+    const contactKey = storeKey("store-order-contact", shop);
+    const phoneKey = mobile ? `${contactKey}:${mobile}` : null;
+    const mailKey = mail ? `${contactKey}:@${mail}` : null;
     /* each allowance is taken before the order is placed, so orders sent at the same moment can't all pass the look while
        the first ones are still being written, and given back below when the order didn't go in. A coupon code also
        takes one try of the visitor's allowance for wrong codes at this store, the same one as the cart's coupon
@@ -67,7 +73,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
        is blocked. */
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
-    const codeTry = hasCoupon ? await couponTry(req, p.slug) : nothing;
+    const codeTry = hasCoupon ? await couponTry(req, shop) : nothing;
     /* blocked from trying codes at this store (others' wrong codes there on a shared network may have done it): only the code is refused, never
        the order, so the cart takes the code off and he places it without */
     if (!codeTry) return answer({ result: "coupon", why: "slow" }, 409);
