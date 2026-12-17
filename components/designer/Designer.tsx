@@ -329,10 +329,21 @@ function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[]
 }
 
 /* "Leave without saving": the draft goes back to the one he last saved. A store not live yet keeps the Store identity its
-   draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none */
+   draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none. His
+   pages stay as that draft keeps them (his changes, with the pages he deleted): `d` is a copy read back from text, whose
+   pages no longer know the saved pages they were made from, so a deleted page would come back. */
 function keepSavedDraft(d: Draft | null) {
-  const left = d && !storeIsLive() && loadSetup() ? loadDraft() : null;
-  return keepDraft(d && left?.identity ? { ...d, identity: left.identity } : d);
+  const stored = d ? (loadDraft() as (ReturnType<typeof loadDraft> & { pageChanges?: unknown; pages?: unknown }) | null) : null;
+  const left = d && !storeIsLive() && loadSetup() ? stored : null;
+  const next = d && left?.identity ? { ...d, identity: left.identity } : d;
+  if (!next?.pages || !stored || (stored.pageChanges === undefined && stored.pages === undefined)) return keepDraft(next);
+  const { pages: _pages, ...rest } = next;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, ...(stored.pageChanges !== undefined ? { pageChanges: stored.pageChanges } : { pages: stored.pages }) }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function Designer() {
