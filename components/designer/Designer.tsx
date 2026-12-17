@@ -312,7 +312,9 @@ export function Designer() {
     return () => setDesignerPages(null, null);
   }, []);
   /* `key`: the field the last step is still typing in (null: the next change is a step of its own); `tick`: changes made by one click together */
-  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean }>({ past: [], future: [], key: null, tick: false });
+  /* `el`: the box the last step was typed in (typing on in the same box stays that step, even when its first letter also
+     made what it is written in, such as the first change to a page's text) */
+  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null }>({ past: [], future: [], key: null, tick: false });
   /* The last change was typing a text: the preview follows a moment later instead of on every key (see Preview) */
   const [typing, setTyping] = useState(false);
   const [saved, setSaved] = useState("");
@@ -774,6 +776,7 @@ export function Designer() {
     if (!target) return;
     (redo ? h.past : h.future).push(cur);
     h.key = null;
+    h.el = null;
     draftRef.current = target;
     setTyping(false);
     setDraft(target);
@@ -1048,13 +1051,15 @@ export function Designer() {
     const changed = changedPaths(cur, next);
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
     const key = typed ? changed.map((c) => c.path).join("|") : null;
+    const el = typeof window !== "undefined" && window.event?.type === "input" ? window.event.target : null;
     /* Changes made by one click (several updates at once) are one step too */
-    if (!h.tick && !(key !== null && key === h.key)) {
+    if (!h.tick && !(key !== null && key === h.key) && !(el && el === h.el)) {
       h.past.push(cur);
       if (h.past.length > 100) h.past.shift();
       h.future = [];
     }
     h.key = key;
+    h.el = el;
     if (!h.tick) {
       h.tick = true;
       Promise.resolve().then(() => (hist.current.tick = false));
@@ -1654,6 +1659,7 @@ export function Designer() {
                   hist.current.past.push(cur);
                   hist.current.future = [];
                   hist.current.key = null;
+                  hist.current.el = null;
                 }
                 /* The newest design is the store's own, not the theme being tried (?theme=): it is no longer tried, or the next
                    Save would name that theme as the one in use (markThemeInUse) for a design that is not it, in My themes,
