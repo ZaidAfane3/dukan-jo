@@ -48,7 +48,9 @@ async function hasContactForm(slug: string): Promise<boolean> {
   return (store.pages ?? []).some((pg) => isObj(pg) && showsContact(pg.sections));
 }
 
-export async function contactMessage(slug: unknown, body: Record<string, unknown>): Promise<ContactResult> {
+/** `o.email` false: the message goes to his bell only, with no email (all stores together sent their share of contact
+    emails for now: the route) */
+export async function contactMessage(slug: unknown, body: Record<string, unknown>, o: { email?: boolean } = {}): Promise<ContactResult> {
   const name = cleanLine(body.name, CONTACT_LIMITS.name);
   const emailIn = typeof body.email === "string" ? body.email.trim() : "";
   const email = emailIn ? visitorEmail(emailIn.slice(0, CONTACT_LIMITS.email)) : "";
@@ -71,6 +73,6 @@ export async function contactMessage(slug: unknown, body: Record<string, unknown
   /* the notice's sealed free-text keys (server/crypto.ts PRIVATE_PARAMS: name, subject, note) carry the visitor's name, how
      to reach him and his message, so nothing private is stored plain */
   const contact = [email, phone].filter(Boolean).join(" · ");
-  await notify(shop.account_id, "contactMessage", { name, subject: contact, note: message });
+  await notify(shop.account_id, "contactMessage", { name, subject: contact, note: message }, undefined, { email: o.email !== false });
   return { status: 200, body: { result: "ok" }, kept: true };
 }

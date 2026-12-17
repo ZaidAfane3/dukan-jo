@@ -64,10 +64,11 @@ const sealParams = (p: Record<string, string | number>) =>
 
 /** `q`: a client inside a transaction, so the message is kept only if the change it tells about is (the pool otherwise).
     Some kinds are emailed to the account's owner too (see below), only once the message is really kept: right after the
-    pool's insert; with `q`, never from here: the caller calls emailNotice() after its own COMMIT. */
-export async function notify(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, q?: { query: (sql: string, values: unknown[]) => Promise<unknown> }): Promise<void> {
+    pool's insert; with `q`, never from here: the caller calls emailNotice() after its own COMMIT. `o.email` false: the
+    bell only, no email (a store's contact form once all stores together sent their share of emails: the route). */
+export async function notify(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, q?: { query: (sql: string, values: unknown[]) => Promise<unknown> }, o: { email?: boolean } = {}): Promise<void> {
   await (q ?? (await db())).query(`INSERT INTO notifications (account_id, kind, params) VALUES ($1, $2, $3)`, [accountId, kind, JSON.stringify(sealParams(params))]);
-  if (!q) emailNotice(accountId, kind, params);
+  if (!q && o.email !== false) emailNotice(accountId, kind, params);
 }
 
 /** The email of a notice (for the kinds that have one), for a caller that wrote it inside its own transaction: call it
