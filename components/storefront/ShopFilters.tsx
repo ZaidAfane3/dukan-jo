@@ -72,11 +72,13 @@ type Props = {
   count?: boolean;
   /* the page's name for keeping what was picked ("cat:<name>", "q:<words>"); none: nothing is kept */
   keepAs?: string;
+  /* the products a row holds, as the store's product grid has them («عدد المنتجات في الصف», gridPerRow); none: 4 and 2 */
+  perRow?: { columns: number; phone: number };
   /* the grid of the products shown (sorted and filtered), with the number of columns it has room for */
   children: (shown: StoreProduct[], cols: number) => React.ReactNode;
 };
 
-export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, keepAs, children }: Props) {
+export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, keepAs, perRow, children }: Props) {
   const t = words[lang];
   const set = categoryPageOf(cfg);
   const was = keepAs ? kept.get(keepAs) : undefined;
@@ -123,7 +125,9 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
 
   const tools = offered.length > 0;
   const side = tools && !compact;
-  const cols = compact ? 2 : side ? 3 : 4;
+  /* the product grid's own number; beside the filters column, one fewer (never under 2) so the cards keep their size */
+  const wide = perRow?.columns ?? 4;
+  const cols = compact ? perRow?.phone ?? 2 : side ? Math.max(2, wide - 1) : wide;
 
   const group = (k: FilterKey) => {
     const title = <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wide opacity-70">{t.titles[k]}</p>;

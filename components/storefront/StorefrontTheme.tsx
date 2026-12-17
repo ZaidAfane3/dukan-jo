@@ -7,7 +7,7 @@ import { defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SA
 import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
@@ -1833,7 +1833,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           <NotFoundView lang={lang} compact={compact} config={config} onBack={closePage} />
         ) : shownCat && !searchQ ? (
           <>
-            <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} tools={config.categoryPage} />
+            <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} tools={config.categoryPage} perRow={gridPerRow(config.sections)} />
             {(config.pageBlocks?.category ?? []).map((s) => renderSection(s, ctx))}
           </>
         ) : design && !config.sections.length ? (
@@ -1843,7 +1843,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </p>
         ) : (
           <>
-            {searchQ && <SearchResults query={searchQ} items={found} ctx={ctx} onClear={clearFromResults} tools={config.categoryPage} />}
+            {searchQ && <SearchResults query={searchQ} items={found} ctx={ctx} onClear={clearFromResults} tools={config.categoryPage} perRow={gridPerRow(config.sections)} />}
             {/* the search page's own blocks, under the results */}
             {searchQ && (config.pageBlocks?.search ?? []).map((s) => renderSection(s, ctx))}
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}

@@ -3339,7 +3339,7 @@ export const ownWords = (ctx: Ctx, k: TextKey) => ctx.config.texts[k]?.[ctx.lang
 
 /** What a search found, at the top of the store in place of its home page: a title with the search, how many products,
     every product found in a grid, and a way to clear it (the home page comes back as it was). */
-export function SearchResults({ query, items, ctx, onClear, tools }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void; tools?: CategoryPageConfig }) {
+export function SearchResults({ query, items, ctx, onClear, tools, perRow }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void; tools?: CategoryPageConfig; perRow?: PerRow }) {
   const t = searchCopy[ctx.lang];
   const q = query.trim();
   /* nothing found: the merchant's own words (the designer's search page), else the store's */
@@ -3362,7 +3362,7 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
       {items.length ? (
         /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
            row, like every short row of cards */
-        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`}>
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow}>
           {(shown, n) => (
             <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
@@ -3386,6 +3386,18 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
   );
 }
 
+/** The products a row of the category pages and the search results holds: the store's product grid's «عدد المنتجات في
+    الصف» (the block "products", else the first product block on the home page), on a computer and on a phone */
+export type PerRow = { columns: number; phone: number };
+export function gridPerRow(sections: SectionConfig[]): PerRow | undefined {
+  const all = sections.filter((s): s is Extract<SectionConfig, { type: "products" }> => s.type === "products" && s.visible);
+  const grid = all.find((s) => s.id === "products") ?? all[0];
+  if (!grid) return undefined;
+  const c = Number(grid.settings.columns);
+  const p = Number(grid.settings.phoneColumns);
+  return { columns: c >= 2 && c <= 6 ? c : 4, phone: p >= 1 && p <= 3 ? p : 2 };
+}
+
 /* The products of a category page or of the search: a short row in the middle (cardRows), or from the start when the
    merchant chose so (Category page in the designer) */
 const shopRows = (rows: "center" | "start", count: number, cols: number, gap: number) =>
@@ -3394,7 +3406,7 @@ const shopRows = (rows: "center" | "start", count: number, cols: number, gap: nu
 /** A category of the store on its own page (its address: ?category=<name>): the way back to the store, the category's
     name as the heading, how many products it has, and its products (every product in it, in the store's order), with
     the shopper's filters and sorting the merchant turned on (ShopFilters.tsx; `tools`: the design's categoryPage). */
-export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void; tools?: CategoryPageConfig }) {
+export function CategoryPage({ name, items, ctx, onBack, tools, perRow }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void; tools?: CategoryPageConfig; perRow?: PerRow }) {
   const cp = categoryPageOf(tools);
   return (
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
@@ -3411,7 +3423,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string
       </h1>
       {items.length ? (
         /* a new category (or language) starts with nothing picked */
-        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`}>
+        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow}>
           {(shown, cols) => (
             <div {...shopRows(cp.rows, shown.length, cols, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
