@@ -64,13 +64,14 @@ export async function findNextCode(q: Q, accountId: string, typed: string, lock 
     when it can't be used at all (used, or its coupon deleted), which reads as a code that doesn't exist; "origin" while
     the order it came with is not live (waiting for its card or CliQ payment, cancelled or refunded): the cart says so
     (CouponRefusal "origin"). Its coupon switched off, used up or not allowed by Bastah is refused by the checkout's own
-    rules. */
+    rules. Who the coupon is for (new or returning customers) is left out: the code is made for one customer with an order
+    he already placed, so "new customers only" could never let him use it (the Discounts page doesn't ask it). */
 export function issuedCoupon(row: NextCode, list: Coupon[]): Coupon | "origin" | null {
   if (row.usedOrder !== null) return null;
   const parent = list.find((c) => c.id === row.couponId && c.type === 3 && c.method !== "auto");
   if (!parent) return null;
   if (!row.live || row.off) return "origin";
-  const { startT: _s, endT: _e, from: _f, ...terms } = parent;
+  const { startT: _s, endT: _e, from: _f, who: _w, ...terms } = parent;
   return { ...terms, type: 0, code: row.code, start: row.starts, end: row.ends, validDays: 0 };
 }
 

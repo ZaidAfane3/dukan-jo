@@ -201,7 +201,8 @@ function toDraft(c: Coupon): Draft {
     cityPicks: c.cities ?? [],
     capOn: !!c.cap,
     cap: s(c.cap),
-    who: c.who ?? "all",
+    /* (a next-order coupon is for nobody but the customer its code is made for: server/nextOrderCodes.ts issuedCoupon) */
+    who: c.type === 3 ? "all" : c.who ?? "all",
     min: c.minQty ? "qty" : c.minOrder > 0 && t !== "bxgy" ? "amt" : "none",
     minAmt: s(c.minOrder),
     minQty: s(c.minQty),
@@ -271,7 +272,7 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
       : {}),
     ...(t === "ship" && d.cities === "some" ? { cities: d.cityPicks } : {}),
     ...(t === "ship" && d.capOn ? { cap: num(d.cap) } : {}),
-    ...(d.who !== "all" ? { who: d.who } : {}),
+    ...(d.who !== "all" && !d.next ? { who: d.who } : {}),
     ...(min.qty > 0 ? { minQty: Math.trunc(min.qty) } : {}),
     ...(d.oneEach ? { oneEach: true } : {}),
     ...(Object.keys(comb).length ? { comb } : {}),
@@ -1160,7 +1161,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             </Panel>
           )}
 
-          {shows("who", d.who !== "all") && (
+          {/* (not for a next-order coupon: each code is made for the customer of one order, who has ordered already) */}
+          {!d.next && shows("who", d.who !== "all") && (
             <Panel title={w.who}>
               <Select<"all" | "new" | "back"> label={w.who} value={d.who} onChange={(v) => set("who", v)} options={[["all", w.whoAll], ["new", w.whoNew], ["back", w.whoBack]]} />
             </Panel>
