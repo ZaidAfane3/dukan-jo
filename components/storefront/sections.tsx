@@ -600,7 +600,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
       <div className={`relative px-1.5 pb-1.5 ${centered ? "pt-4 text-center" : "pt-3"}`}>
        <div className={`${row ? "flex items-start justify-between gap-3" : ""} ${plus ? (inBasket > 0 && !out ? "pe-[6.75rem]" : "pe-11") : ""}`}>
         <div className="min-w-0">
-        {k.showBrand && p.brand?.trim() && <p dir="auto" className="line-clamp-1 text-[11px] font-bold uppercase tracking-wide text-sf-text/75">{p.brand}</p>}
+        {k.showBrand && p.brand?.trim() && <p className="line-clamp-1 text-[11px] font-bold uppercase tracking-wide text-sf-text/75"><bdi>{p.brand}</bdi></p>}
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
         {k.showName && (centered ? (
           <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
