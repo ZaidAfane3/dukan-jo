@@ -3939,7 +3939,9 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
   };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (ctx.design || !ctx.interactive || sending) return;
+    /* the designer's preview answers as the store does (its checks, then the thank-you with "preview only"): nothing is sent,
+       it has no store address to send to (signupTo) */
+    if ((!ctx.design && !ctx.interactive) || sending) return;
     const email = form.email.trim() ? visitorEmail(form.email) : "";
     const phone = askPhone ? form.phone.trim() : "";
     const bad: typeof errs = {};
