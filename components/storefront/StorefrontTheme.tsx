@@ -3,11 +3,11 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
@@ -393,7 +393,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     : undefined;
   /* «نافذة ترحيب» / "Welcome pop-up" (a home page sign-up with newsletter.welcome): a few seconds into a shopper's first
      visit to this store in this browser, once; not in the designer (it shows the block in its place, saying so) */
-  const welcomeOn = config.sections.some((x) => drawnAt(x, compact) && x.type === "newsletter" && x.settings.welcome);
+  const welcomeOn = config.sections.some((x) => drawnAt(x, compact) && drawnWhere(x) === "popup");
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const welcomeKey = `bastah-welcome:${visitor?.setup.slug ?? "own"}`;
   /* only over the home page, and never over what he is doing (the cart, "Buy it now", the menu): it waits until the
@@ -1506,7 +1506,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   useEffect(() => {
     const home = design ? null : root.current?.querySelector("[data-sf-home]");
     if (!home) return;
-    const empty = config.sections.filter((s) => !home.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
+    /* each block where it is drawn (config.ts drawnWhere): a sign-up he put inside the footer in the footer (footerSignups),
+       which is drawn with the home page, so "empty" means customers see nothing of it wherever it is (round 10: a footer
+       sign-up measured in the home blocks was always "empty", and every link to it was taken away) */
+    const foot = root.current?.querySelector('[data-sf="footer"]');
+    const empty = config.sections.filter((s) => !(drawnWhere(s) === "footer" ? foot : home)?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });
 
@@ -1520,7 +1524,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The live store asks the same question from its first drawing too, before the home page has been measured: a link to an
      empty part never shows for a moment and then goes (the bar jumping) */
   /* a part not drawn at this screen size (shown only on the other: drawnAt) is one they do not see either */
-  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && (!drawnAt(s, compact, designing) || emptyForCustomers(s, data, lang, sells, shop))) || (!design && emptyParts.includes(to));
+  /* (and one drawn only as the welcome pop-up, which has no place on the page to scroll to: sections.tsx partUnseen, the
+     designer's link notes ask it too) */
+  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && (!drawnAt(s, compact, designing) || partUnseen(s, data, lang, sells, shop))) || (!design && emptyParts.includes(to));
   /* The header, the side menu (its own links too) and the footer all keep or drop a link to a block by this one rule
      (categoryLinks.ts partLinkShows): gone when customers don't see the block, unless its words name a category (it
      opens that category's page). The designer's notes beside those links ask the same rule (panels.tsx useLinkUnseen). */
@@ -1569,7 +1575,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             return it ? [it] : [];
           });
     const cards: MegaCard[] = (m.cards ?? []).filter((k) => k.image && !linkGone(k.link) && partShows(k.link, [k.label.en, k.label.ar])).map((k) => ({ key: k.id, title: words(k.label), image: k.image, link: k.link.trim() ? linkProps(k.link, ctx, [k.label.en, k.label.ar]) : {} }));
-    const own = to?.trim() || "";
+    /* its "View all" follows the one rule too (partShows; its words are the store's "View all", which name no category):
+       where he set it, while customers see that; else a dropdown of categories leads to all the products, and one of his
+       links has none (round 10: a "View all" to a hidden or empty block did nothing). The designer says so by its "View
+       all" picker (panels.tsx NavigationForm, viewAllUnseen). */
+    const own = ((x) => (x && partShows(x, []) ? x : ""))(to?.trim() || "");
     const where = own || (m.kind === "categories" ? shop : "");
     const viewAll = where ? { key: "all", title: own ? config.texts.viewAll[lang]?.trim() || c.viewAll : lang === "ar" ? "كل المنتجات" : "All products", link: linkProps(where, ctx) } : null;
     return { items, viewAll, cards };
@@ -1880,7 +1890,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the see-through header (glassTop), solid while one of its dropdowns is open: the dropdown's panel takes its colors */
   const glass = glassTop && megaAt === null;
   /* the home page's first section shown: its pictures load first, the later sections' only near the screen */
-  const firstShown = config.sections.find((s) => drawnAt(s, compact, designing))?.id;
+  /* (a sign-up inside the footer is not in the home page's run of blocks; the pop-up is only in the designer: config.ts drawnWhere) */
+  const firstShown = config.sections.find((s) => drawnAt(s, compact, designing) && (drawnWhere(s) === "home" || (designing && drawnWhere(s) === "popup")))?.id;
 
   return (
     <StoreToneContext.Provider value={true}>

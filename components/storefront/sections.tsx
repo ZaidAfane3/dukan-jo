@@ -10,7 +10,7 @@ import type { Lang } from "../content";
 import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, drawnAt, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, drawnAt, drawnWhere, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -4291,6 +4291,15 @@ const sectionNames = {
   ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات مميزة", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
+/** Whether customers miss a link to this block of the home page, before the store measures what it drew: it is switched off
+    or has nothing in it (emptyForCustomers), or it is drawn only as the welcome pop-up (nothing on the page to scroll to:
+    config.ts drawnWhere). A sign-up inside the footer is drawn there, so a link to it leads there. The store (StorefrontTheme
+    hiddenPart, with the screen size and what it measured) and the designer's link notes (panels.tsx LinkTargets) both ask
+    this, then the one rule for the link itself (categoryLinks.ts partLinkShows). */
+export function partUnseen(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, shop: string): boolean {
+  return drawnWhere(sec) === "popup" || emptyForCustomers(sec, data, lang, sells, shop);
+}
+
 /* the label over a block with nothing in it yet, in the designer only (renderSection) */
 const emptyTag = { en: "Empty – not shown in your store", ar: "فارغ – لا يظهر في متجرك" };
 /** «يظهر على» / "Show on": the marker of a block shown on one screen size only (the designer's preview and its block list) */
@@ -4303,6 +4312,8 @@ const shownHere = (s: SectionConfig, ctx: Ctx) => drawnAt(s, ctx.compact, !!ctx.
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
   if (!shownHere(s, ctx)) return null;
+  /* a sign-up he put inside the footer is drawn there (footerSignups), not in its place, in the designer too (config.ts drawnWhere) */
+  if (home && drawnWhere(s) === "footer") return null;
   /* a block with nothing in it yet (emptyForCustomers): the store leaves it out; the designer draws it with a label that
      says so (decision #30) */
   const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells, ctx.shop ?? "");
@@ -4320,9 +4331,8 @@ export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the 
       </div>
     );
   }
-  if (home && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome) return null;
   /* a welcome pop-up (welcomeSignup) is not drawn in its place on the store; the designer shows it there, saying so */
-  if (home && s.type === "newsletter" && s.settings.welcome) {
+  if (home && drawnWhere(s) === "popup") {
     if (!ctx.design) return null;
     return (
       <div key={s.id}>
@@ -4339,7 +4349,7 @@ export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the 
 /** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
     store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
 export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const s = sections.find((x) => shownHere(x, ctx) && x.type === "newsletter" && x.settings.welcome);
+  const s = sections.find((x) => shownHere(x, ctx) && drawnWhere(x) === "popup");
   return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
 }
 
@@ -4347,7 +4357,7 @@ export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactN
 const InFooter = createContext(false);
 /** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
 export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const list = sections.filter((s) => shownHere(s, ctx) && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome);
+  const list = sections.filter((s) => shownHere(s, ctx) && drawnWhere(s) === "footer");
   if (!list.length) return null;
   return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
