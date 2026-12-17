@@ -18,7 +18,8 @@ import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
-import { designWithCategoryRenames } from "./storefront/categoryLinks";
+import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
+import { arCount } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 
@@ -50,6 +51,14 @@ const words = {
     ask: "Save these categories?",
     askYes: "Save anyway",
     discountsLose: (names: string[], count: number) => `${count === 1 ? "A discount" : `${count} discounts`} on a deleted category will no longer cover it${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}.`,
+    listsLose: (names: string[], count: number, emptied: number) =>
+      `${count === 1 ? "A product list of your store design (a Product grid or one of its tabs) shows" : `${count} product lists of your store design (Product grids and their tabs) show`} a deleted category${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}. ${
+        emptied === 0
+          ? `${count === 1 ? "It" : "They"} will stop showing its products.`
+          : emptied === count
+            ? `With no category left, ${count === 1 ? "it" : "they"} will show all your products.`
+            : `${emptied === 1 ? "One of them has" : `${emptied} of them have`} no category left and will show all your products.`
+      } Change ${count === 1 ? "it" : "them"} in the store designer.`,
   },
   ar: {
     open: "التصنيفات",
@@ -78,6 +87,14 @@ const words = {
     ask: "حفظ هذه التصنيفات؟",
     askYes: "احفظ على أي حال",
     discountsLose: (names: string[], count: number) => `${count === 1 ? "خصم" : count === 2 ? "خصمان" : `${count} خصومات`} على تصنيف محذوف لن ${count === 1 ? "يشمله" : "تشمله"} بعد الآن${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}.`,
+    listsLose: (names: string[], count: number, emptied: number) =>
+      `${count === 1 ? "في تصميم متجرك قائمة منتجات (شبكة منتجات أو أحد تبويباتها) تعرض" : `في تصميم متجرك ${arCount(count, { one: "قائمة منتجات واحدة", two: "قائمتا منتجات", few: "قوائم منتجات", many: "قائمة منتجات" })} (شبكات منتجات وتبويباتها) ${count === 2 ? "تعرضان" : "تعرض"}`} تصنيفًا محذوفًا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}. ${
+        emptied === 0
+          ? `لن ${count === 2 ? "تعرضا" : "تعرض"} منتجاته بعد الآن.`
+          : emptied === count
+            ? `ولن يبقى ${count === 2 ? "فيهما" : "فيها"} تصنيف، ${count === 2 ? "فستعرضان" : "فستعرض"} كل منتجاتك.`
+            : `${emptied === 1 ? "واحدة منها لن يبقى فيها تصنيف، فستعرض" : emptied === 2 ? "اثنتان منها لن يبقى فيهما تصنيف، فستعرضان" : `${emptied} منها لن يبقى فيها تصنيف، فستعرض`} كل منتجاتك.`
+      } ${count === 2 ? "غيّرهما" : "غيّرها"} من مصمم المتجر.`,
   },
 } satisfies Record<Lang, unknown>;
 
@@ -146,6 +163,18 @@ export function discountsLosing(r: CategoryRenames, lang: Lang): string {
   return words[lang].discountsLose(Array.from(new Set(names)).slice(0, 5), hit.length);
 }
 
+/* the keys that keep his store design as the store shows it or will (the designer's draft, his pages) */
+const DESIGN_KEYS = ["seen-storefront", "seen-design-draft", "seen-pages"];
+
+/** What his store design's product lists lose when the categories window deletes categories, said in one sentence (""
+    when none): each Product grid (or tab) showing a deleted category, by its title, and whether it is left with none,
+    which shows all the products (categoryLinks.ts designListsLosing) */
+export function listsLosing(r: CategoryRenames, lang: Lang): string {
+  if (![...r.values()].includes(null)) return "";
+  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, lang);
+  return count ? words[lang].listsLose(names.slice(0, 5), count, emptied) : "";
+}
+
 /* the Instagram import's waiting draft (instagramDraft.ts) with each product's categories renamed (a deleted one left
    out); the same value when none changed */
 function importDraftWithCategories(v: unknown, r: CategoryRenames): unknown {
@@ -170,9 +199,7 @@ const CATEGORY_KEYS: [string, (v: unknown, r: CategoryRenames) => unknown][] = [
   /* his discounts on categories */
   [COUPONS, discountsWithCategories],
   /* his store design: the store's, the designer's draft (its design and its unsaved pages) and his pages (their blocks) */
-  ["seen-storefront", designWithCategoryRenames],
-  ["seen-design-draft", designWithCategoryRenames],
-  ["seen-pages", designWithCategoryRenames],
+  ...DESIGN_KEYS.map((k): [string, typeof designWithCategoryRenames] => [k, designWithCategoryRenames]),
   /* his saved themes (My themes): each look is a whole design, put on the store again later */
   ["seen-themes", designWithCategoryRenames],
   /* the Instagram import's draft: finishing the import later gives its products their categories */

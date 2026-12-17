@@ -3295,7 +3295,9 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
     cur.source === "picked" ? (cur.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
     : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x, ctx.data.catList)))
     : null;
-  const narrowed = cur.source === "picked" || (cur.source === "categories" && cats.length > 0);
+  /* "categories" with none left (his categories window deleted the last one, which it warned of first, or none picked
+     yet) is still his choice: the designer says customers see all the products, never silently */
+  const narrowed = cur.source === "picked" || cur.source === "categories";
   const all = chosen?.length ? chosen : ctx.data.products;
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   const items = s.limit ? all.slice(0, s.limit) : all;
@@ -3304,6 +3306,8 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   /* in the designer only: why the grid shows something else than his choice */
   const note = !ctx.design || !narrowed || !ctx.data.products.length ? "" : ctx.data.isDemo
     ? (ctx.lang === "ar" ? "تظهر منتجات تجريبية الآن، واختيارك للمنتجات ينطبق على منتجاتك الحقيقية." : "Sample products are showing now. Your choice of products applies to your real products.")
+    : cur.source === "categories" && !cats.length
+      ? (ctx.lang === "ar" ? "لا تصنيف مختار هنا، فيرى العملاء كل منتجاتك. اختر تصنيفًا من إعدادات هذا القسم." : "No category is chosen here, so customers see all your products. Choose one in this section's settings.")
     : !chosen?.length
       ? (ctx.lang === "ar" ? "لا يطابق اختيارك أي منتج، فيرى العملاء كل منتجاتك. غيّر الاختيار من إعدادات هذا القسم." : "Your choice matches no product, so customers see all your products. Change it in this section's settings.")
       : "";

@@ -136,6 +136,52 @@ export function designWithCategoryRenames<T>(cfg: T, r: CategoryRenames): T {
   return changed ? (next as T) : cfg;
 }
 
+/** The product lists of designs (`designs`: the design, its draft, his pages, as saved; each Product grid's own list and
+    each of its tabs) that show a category his categories window is deleting (`r`: categoryRenames, a deleted one is
+    null), named as he sees them: the grid's title, with the tab's name ("New in › Women"), else nothing. `count`: every
+    such list once (the same grid in the design and its draft is one); `emptied`: those left with no category at all,
+    which then show all the products (sections.tsx Products), so he is told before he saves. */
+export function designListsLosing(designs: unknown[], r: CategoryRenames, lang: "en" | "ar"): { names: string[]; count: number; emptied: number } {
+  const other = lang === "ar" ? "en" : "ar";
+  const say = (b: unknown): string => {
+    if (!b || typeof b !== "object") return "";
+    const o = b as Record<string, unknown>;
+    return (typeof o[lang] === "string" && (o[lang] as string).trim()) || (typeof o[other] === "string" && (o[other] as string).trim()) || "";
+  };
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let count = 0;
+  let emptied = 0;
+  const check = (key: string, name: string, l: Record<string, unknown>) => {
+    const cats = l.categories;
+    if (l.source !== "categories" || !Array.isArray(cats) || !cats.every((c) => typeof c === "string")) return;
+    if (!(cats as string[]).some((c) => c.trim() && renamedCategory(c, r) === null)) return;
+    if (seen.has(key)) return;
+    seen.add(key);
+    count++;
+    if (!renamedCategories(cats as string[], r).some((c) => c.trim())) emptied++;
+    if (name && !names.includes(name)) names.push(name);
+  };
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    const st = o.settings;
+    if (o.type === "products" && st && typeof st === "object") {
+      const s = st as Record<string, unknown>;
+      const tabs = Array.isArray(s.tabs) ? s.tabs.filter((t): t is Record<string, unknown> => !!t && typeof t === "object") : [];
+      const title = say(s.title);
+      const id = typeof o.id === "string" ? o.id : JSON.stringify(s.title ?? "");
+      check(`${id}:0`, tabs.length ? [title, say(s.tabName)].filter(Boolean).join(" › ") : title, s);
+      tabs.forEach((t, i) => check(`${id}:${typeof t.key === "string" ? t.key : i + 1}`, [title, say(t.label)].filter(Boolean).join(" › "), t));
+      return;
+    }
+    for (const x of Object.values(o)) walk(x);
+  };
+  designs.forEach(walk);
+  return { names, count, emptied };
+}
+
 /** The links of a design that lead to one of `gone` (a category or a product the store is about to lose: menu test #5),
     named as he sees them: the link's own words where it has some (the header's "Menswear › Old Collection", a footer
     link's name), else nothing. `count`: every such link, named or not (buttons, tiles, pictures). */
