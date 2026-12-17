@@ -1498,12 +1498,15 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
 
   /* The parts of the home page that show nothing to customers (an empty part draws no element), found after each drawing of the
-     home page; kept while a page, a product or a category is open, since the home page is not drawn then (measuring
-     then would find every part missing and take every menu link to a part away) */
+     home page, and only then: measured inside the home page's own blocks (data-sf-home), so while anything else is shown in
+     its place (a page, a product, a category, his account, "page not found", whatever is added later) nothing is measured
+     and the last home measurement stays (measuring then would find every part missing and take every link to a part away
+     from the header, the side menu and the footer) */
   const [emptyParts, setEmptyParts] = useState<string[]>([]);
   useEffect(() => {
-    if (design || pageId !== null || productId !== null || (shownCat && !searchQ) || !root.current) return;
-    const empty = config.sections.filter((s) => !root.current?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
+    const home = design ? null : root.current?.querySelector("[data-sf-home]");
+    if (!home) return;
+    const empty = config.sections.filter((s) => !home.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });
 
@@ -2172,7 +2175,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             {searchQ && (config.pageBlocks?.search ?? []).map((s) => renderSection(s, ctx))}
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}
             {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sections.tsx) */}
-            <div style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
+            {/* data-sf-home: the home page's blocks are drawn (the empty-parts measurement reads them only here) */}
+            <div data-sf-home="" style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
           </>
         )}
       </main>
