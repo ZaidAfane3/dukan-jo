@@ -69,6 +69,8 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 ## 2. Files with the demo address written in them
 
 - [ ] public/llms.txt: the key links name dukkan-demo.afaneh.dev. Replace with the final domain.
+- [ ] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) still names the demo address:
+      change it when Zaid moves the server to a Bastah domain (owner, 17 Dec 2026).
 - [ ] public/opengraph-image.png: the card shows "dukkan-demo.afaneh.dev" in its corner. Edit docs/share-card/dukkan-card.html
       (the domain line near the end) and render it again at 1200 x 630 (open it in Chrome at that size and screenshot, or
       use Playwright), then compress (sharp, palette PNG) to keep it under ~300 KB for WhatsApp.
@@ -90,6 +92,8 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       with real merchants (name, store, link) or remove the section before launch.
 - [ ] Demo store name: the demo store is called متجر عطور (perfume store) but its theme shows clothing.
 - [ ] Privacy policy and terms (/privacy, /terms) are a starting version: have them checked by a lawyer before launch.
+- [ ] Staff-typed Diwan text that still says Dukkan (for example the "Store rules" page summary): staff fix it in
+      Diwan > Pages, and check the other staff-written text on the live server (owner, 17 Dec 2026).
 
 ## Sign in with Google (owner, 16 Dec 2026)
 
@@ -195,6 +199,10 @@ www.example.com open the store: **the root is served and www.example.com is sent
       that don't run JavaScript. Same for an English /en/signup.
 - [ ] Store pages in a second language, and readable product addresses (/store/product-name instead of ?p=).
 
+- [ ] Later, decided 17 Dec 2026 (owner): a "Messages" page in the dashboard for contact-form messages (they go to the bell
+      and his email until then); a full cart page as one more "Cart design" choice; uploading video files (links only until
+      storage is decided); ordering many kinds at once (when there are wholesale merchants); pre-orders; a country/currency
+      picker (when stores can sell outside Jordan).
 - [ ] Hide the "Continue without an account" button (kept for testing, owner decision 4 Dec) and make middleware ignore the `dukkan-guest` cookie (components/guest.ts), so signed-out visitors always go to sign-in.
 
 ## Orders and customer data (owner, 10 Dec 2026)
