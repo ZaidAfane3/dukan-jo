@@ -170,6 +170,9 @@ const words = {
     coupon: "Coupon code",
     apply: "Apply",
     couponOn: "{code} applied",
+    /* the typed code always wins (owner, decision #35): what it took off, said beside it */
+    couponGot: "{code} applied: you got {amount} off",
+    couponGotShip: "{code} applied: you got free delivery",
     /* a free delivery code taken that takes nothing off this order, and why (said under the total until it fits) */
     shipCodePickup: "{code} is for free delivery, so it takes nothing off an order you pick up.",
     shipCodeCity: "{code} is for delivery to {cities} only.",
@@ -320,6 +323,8 @@ const words = {
     coupon: "كود الخصم",
     apply: "تطبيق",
     couponOn: "تم تطبيق {code}",
+    couponGot: "تم تطبيق {code}: حصلت على خصم {amount}",
+    couponGotShip: "تم تطبيق {code}: حصلت على توصيل مجاني",
     shipCodePickup: "{code} للتوصيل المجاني، فلا يخصم شيئًا من طلب تستلمه بنفسك.",
     shipCodeCity: "{code} للتوصيل إلى {cities} فقط.",
     shipCodeSpeed: "{code} لا يشمل سرعة التوصيل التي اخترتها.",
@@ -1585,12 +1590,19 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* A code refused now, or a code taken earlier that no longer fits the basket */
   const why = couponErr ?? (couponFail ? null : cp && !cp.ok ? cp.why : null);
   const couponMsg = couponFail && !couponErr ? w.couponFail : why ? (why === "min" && minText()) || w.refused[why] : "";
+  /* the code taken and what it took off this order (owner, decision #35: "you got … off"); a free delivery code that
+     waits for the cart (pickup, another city) only says it is applied, its note says why */
+  const codeOn = (c: Coupon): string => {
+    const got = dz.applied.find((a) => a.id === c.id);
+    const t = (got && got.dtype === "ship" && freeNow ? w.couponGotShip : got && got.amount > 0 ? w.couponGot : w.couponOn).replace("{code}", c.code);
+    return got ? t.replace("{amount}", amount(got.amount)) : t;
+  };
   /* (none in "Buy it now": one typed there would replace the basket's; the basket's code it carries shows as quickCode) */
   const couponBox = hide.includes("coupon") || quick ? null : (
     <div>
       {cp?.ok ? (
         <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
-          <span className="flex items-center gap-1.5">{svg("m5 12 4 4 10-10", 2.4)}{w.couponOn.replace("{code}", cp.coupon.code)}</span>
+          <span className="flex items-center gap-1.5">{svg("m5 12 4 4 10-10", 2.4)}{codeOn(cp.coupon)}</span>
           <button type="button" onClick={() => { setCoupon(""); setCouponErr(null); }} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
         </div>
       ) : (
@@ -1617,7 +1629,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const quickCode = quick && coupon && !quickDrop && !hide.includes("coupon") ? (
     <div>
       <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
-        <span className="flex items-center gap-1.5">{cp?.ok ? <>{svg("m5 12 4 4 10-10", 2.4)}{w.couponOn.replace("{code}", cp.coupon.code)}</> : <span dir="ltr">{coupon}</span>}</span>
+        <span className="flex items-center gap-1.5">{cp?.ok ? <>{svg("m5 12 4 4 10-10", 2.4)}{codeOn(cp.coupon)}</> : <span dir="ltr">{coupon}</span>}</span>
         <button type="button" onClick={() => setQuickDrop(true)} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
       </div>
       {couponMsg && <p role="alert" className="mt-1.5 text-xs text-rose-600">{couponMsg}</p>}
