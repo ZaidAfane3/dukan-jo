@@ -16,7 +16,7 @@ import { courierApproved } from "./courierProof";
 import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
-import { nextCodeSoon, orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
+import { orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
 import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollowOrder, usableNextCode, useNextCode, type NextCode } from "./nextOrderCodes";
@@ -992,8 +992,6 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   const alerts: StockAlert[] = [];
   /* the status the order had: a step's email goes to the customer only when the status really changed */
   let before = "";
-  /* a next-order code made by this change (server/nextOrderCodes.ts giveNextCode): sent once it is committed */
-  let gaveCode = false;
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT number, status, items, coupon, discounts, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
@@ -1038,18 +1036,16 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     /* a delivered order moved back (refunded, cancelled, not delivered after all) may take his card below Silver: CliQ
        closes then, unless it was open and is his only way to pay (server/commission.ts keepCliqIfOnlyWay) */
     if (undelivered) await keepCliqAfterUndelivered(c, accountId, cliqWasOpen);
-    /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts), before the
-       "delivered" email below tells him it */
-    if (status === "delivered") gaveCode = await giveNextCode(c, accountId, serverId);
+    /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts); it works at once,
+       and its own email goes within the hour (server/nextCodeEmails.ts) */
+    if (status === "delivered") await giveNextCode(c, accountId, serverId);
     return { result: "ok", notBack, moved: held !== holds };
   });
   if (done.result === "ok") {
     emailStockNotices(accountId, alerts);
-    /* the customer's email for the step this status starts (server/orderNotices.ts), once it is committed: "delivered"
-       carries a next-order code made now (or sends it alone), once per order; a code made with no new status (the
-       coupon on again at a repeat delivered mark) goes alone */
+    /* the customer's email for the step this status starts (server/orderNotices.ts), once it is committed (a next-order
+       code made now goes in an email of its own: server/nextCodeEmails.ts) */
     if (before !== status) orderNoticeSoon(accountId, serverId, status as string);
-    else if (gaveCode) nextCodeSoon(accountId, serverId);
     /* and his invoice, once the order reaches (or passes) the stage the store sends it at, once per order (server/invoiceEmails.ts) */
     if (before !== status) invoiceEmailSoon(accountId, serverId, status as string);
   }
@@ -1065,7 +1061,6 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
 export async function confirmStoreOrderPayment(accountId: string, serverId: string): Promise<StatusResult> {
   if (!/^\d{1,18}$/.test(serverId)) return { result: "none" };
   const alerts: StockAlert[] = [];
-  let gaveCode = false;
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT status, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
@@ -1086,12 +1081,11 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
       items !== null ? [serverId, accountId, items] : [serverId, accountId],
     );
     /* paid after it was marked delivered: the customer's next-order code is made only now (server/nextOrderCodes.ts
-       liveOrderSql), and emailed on its own once this is committed (its "delivered" email went without it) */
-    gaveCode = await giveNextCode(c, accountId, serverId);
+       liveOrderSql), and emailed within the hour like any other (server/nextCodeEmails.ts) */
+    await giveNextCode(c, accountId, serverId);
     return { result: "ok", notBack: [], moved: !held };
   });
   if (done.result === "ok") emailStockNotices(accountId, alerts);
-  if (done.result === "ok" && gaveCode) nextCodeSoon(accountId, serverId);
   return done;
 }
 

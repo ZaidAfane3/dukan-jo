@@ -8,8 +8,8 @@ import { shopOf } from "./campaigns";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { nextCodeEmail, nextCodeLine, nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
-import { nextCodeComes, nextCodeOfOrder } from "./nextOrderCodes";
+import { nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
+import { nextCodeComes } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
 
@@ -38,17 +38,8 @@ import { readSetting } from "./settings";
 
    Next-order codes (server/nextOrderCodes.ts; owner, 17 Dec 2026): an order placed while a next-order coupon ran gets
    its code once it is delivered. The «وصلنا طلبك» email of such an order says a code comes on delivery (while its coupon
-   is still on: nextCodeComes); the "delivered" email gives the code. The code is sent ONCE per order, whatever email
-   carries it: every email with the code claims "next-code" in store_order_notices_sent (the "delivered" email with it
-   claims both). It goes only while it can be used (nextOrderCodes.ts usableNextCode, through nextCodeOfOrder). When no
-   "delivered" email carries it (that step off, or already sent before the code was made: a card or CliQ order paid
-   after delivery, or delivered again later), it goes alone, in a short email of its own (emailWords.ts nextCodeEmail)
-   under the same daily number: right after the delivered mark (orderNoticeSoon), or after a code made without one
-   (nextCodeSoon: confirmStoreOrderPayment, a repeat delivered mark). */
-
-/* OWNER DECISION PENDING (17 Dec 2026): whether the next-order code still goes, in its short email of its own, when the
-   store (or Diwan) has the "delivered" email off. Today it goes (true). This is the one place that decides it. */
-const CODE_GOES_WITH_DELIVERED_OFF = true;
+   is still on: nextCodeComes). The code itself is never in these emails: it goes in an email of its own, within the
+   hour after delivery, whether the "delivered" email is on or off (owner, 17 Dec 2026: server/nextCodeEmails.ts). */
 
 type Saved = { on: boolean; text: NoticeText | null };
 export type NoticeView = { step: NoticeStep; on: boolean; text: NoticeText };
@@ -149,37 +140,19 @@ export function orderReceivedSoon(accountId: string | number, orderId: string | 
   void sendOrderNotice(String(accountId), String(orderId), "received").catch((e) => console.error("[order notices] received could not be sent:", (e as Error)?.message ?? e));
 }
 
-/** Sends the customer the next-order code an order just got when no new "delivered" status goes with it (a card or CliQ
-    order whose payment was confirmed after delivery: server/storeOrders.ts confirmStoreOrderPayment; a repeat delivered
-    mark), in the short email of its own, once per order ("next-code", shared with the "delivered" email that carries
-    it). Never throws and never waits: call it once the change is committed. */
-export function nextCodeSoon(accountId: string | number, orderId: string | number): void {
-  void sendOrderNotice(String(accountId), String(orderId), "delivered", true).catch((e) => console.error("[order notices] next-order code could not be sent:", (e as Error)?.message ?? e));
-}
-
-/* `codeOnly`: only the next-order code (nextCodeSoon), never the step's own email */
-async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep, codeOnly = false): Promise<void> {
+async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep): Promise<void> {
   if (!emailOn() && !isDev()) return;
   const { steps, perDay } = await allowedSteps();
   const saved = (await savedOf(accountId)).get(step);
   /* the step's own email is on (Diwan and the merchant) */
   const on = steps.includes(step) && (saved ? saved.on : NOTICE_ON_DEFAULT[step]);
-  const stepOn = !codeOnly && on;
-  /* only "delivered" carries the next-order code; alone (no "delivered" email with it) while that email is on, or by
-     the owner's choice above while it is off */
-  const carries = step === "delivered";
-  const codeAlone = carries && (on || CODE_GOES_WITH_DELIVERED_OFF);
-  if (!stepOn && !codeAlone) return;
+  if (!on) return;
   const pool = await db();
   const shop = await shopOf(pool, accountId);
   if (!shop || shop.status === "suspended") return;
   const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store);
   const to = o?.email ?? "";
   if (!o || !to) return;
-  /* the code for his next order, made as this order became delivered (server/nextOrderCodes.ts giveNextCode), only while
-     it can be used (usableNextCode) */
-  const next = carries ? await nextCodeOfOrder(pool, accountId, Number(o.number)) : null;
-  if (!stepOn && !next) return;
   /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */
   if (step === "shipping" && (o.fulfil === "pickup" || o.shipBy === "pickup" || o.shipBy === "none")) return;
 
@@ -188,18 +161,13 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
      store's page, so a flood of those can't use up the one the later steps and the invoice share. */
   const back = reserveTry(step === "received" ? `order-received-shop:${accountId}` : `order-notice-shop:${accountId}`, perDay, 24 * 60);
   if (!back) return void console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`);
-  const claim = async (k: string) => (await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, k])).rows.length > 0;
   /* the step's own email, once per order */
-  const tookStep = stepOn && (await claim(step));
-  /* the code, once per order under "next-code" whichever email carries it: with the step's email, or alone */
-  const tookCode = !!next && (tookStep || codeAlone) && (await claim("next-code"));
-  if (!tookStep && !tookCode) return back();
-  const claimed = [...(tookStep ? [step] : []), ...(tookCode ? ["next-code"] : [])];
-  const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = ANY($2::text[])`, [orderId, claimed]).catch(() => {});
+  const took = (await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, step])).rows.length > 0;
+  if (!took) return back();
+  const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, step]).catch(() => {});
 
   const lang = o.lang === "en" ? "en" : "ar";
-  /* no step email this time: only the code, in words of its own */
-  const words = tookStep ? noticeWordsFor(step, saved?.text ?? null, lang) : nextCodeEmail(lang);
+  const words = noticeWordsFor(step, saved?.text ?? null, lang);
   const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
   /* the number kept left to right, so an Arabic sentence shows "#1042" and not "1042#" */
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });
@@ -212,7 +180,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
     lang,
     subject,
     heading: frame.heading ?? subject,
-    text: fill(words.body) + (tookCode && next ? `\n\n${nextCodeLine(lang, next.code, next.ends)}` : later ? `\n\n${nextLaterLine(lang)}` : ""),
+    text: fill(words.body) + (later ? `\n\n${nextLaterLine(lang)}` : ""),
     receipt: frame.receipt,
     sender: shop.store,
     contact: storeHome(shop.slug),
@@ -222,7 +190,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   if (!emailOn()) {
     /* development without email: the claim stays (as if it went), so the once-per-step rule can be tried */
     back();
-    console.info(`[dev] order email "${tookStep ? step : "next-code"}" for order #${o.number} to ${masked(to)} in ${lang} (email is off, nothing was sent): ${subject}`);
+    console.info(`[dev] order email "${step}" for order #${o.number} to ${masked(to)} in ${lang} (email is off, nothing was sent): ${subject}`);
     return;
   }
   try {

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
 import { db } from "./db";
-import { nextCodeSoon, orderNoticeSoon } from "./orderNotices";
+import { orderNoticeSoon } from "./orderNotices";
 import { giveNextCode } from "./nextOrderCodes";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
@@ -223,18 +223,16 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     );
     /* an undone delivery may take the store below Silver: CliQ stays when it was open and is its only way to pay */
     if (undelivered) await keepCliqAfterUndelivered(c, o.account_id, cliqWasOpen);
-    /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts), before the
-       "delivered" email below tells him it */
-    const gaveCode = status === "delivered" && (await giveNextCode(c, String(o.account_id), id));
+    /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts); it works at once,
+       and its own email goes within the hour (server/nextCodeEmails.ts) */
+    if (status === "delivered") await giveNextCode(c, String(o.account_id), id);
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);
     if (state === "failed") await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
     await c.query("COMMIT");
     if (state === "failed") emailNotice(o.account_id, "shipFailed", { number: o.number, note });
     emailStockNotices(o.account_id, alerts);
     /* Bastah delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
-    /* (it carries a next-order code made now, or sends it alone, once per order; a code made with no new status goes alone) */
     if (status === "delivered" && o.status !== "delivered") orderNoticeSoon(o.account_id, id, status);
-    else if (gaveCode) nextCodeSoon(o.account_id, id);
     /* and his invoice, when the store sends it at delivery or an earlier stage this jump passed (server/invoiceEmails.ts) */
     if (status === "delivered" && o.status !== "delivered") invoiceEmailSoon(o.account_id, id, status);
     done = { account: o.account_id, number: Number(o.number), from: o.ship_state };

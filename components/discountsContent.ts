@@ -116,7 +116,7 @@ const en = {
   /* next-order coupons (see nextType): their own fields */
   prefix: "Code prefix",
   validDays: "Valid for (days after delivery)",
-  nextNote: "Each order placed while this coupon runs gets a unique code for the customer's next order, made from this prefix when the order is delivered. It's sent to him then, in his delivery email and his account, and works from that day. Only he can use it, once.",
+  nextNote: "Each order placed while this coupon runs gets a unique code for the customer's next order, made from this prefix when the order is delivered. It shows in his account right away and works from that day, and he gets it by email within an hour of delivery. Only he can use it, once.",
   errPrefix: "Up to 14 letters or digits, so each code made from it fits.",
 
   /* the summary beside the form */
@@ -291,7 +291,7 @@ const ar: Words = {
   more: "زِد",
   prefix: "بادئة الرمز",
   validDays: "صالح لمدة (أيام بعد التوصيل)",
-  nextNote: "كل طلب يُقدَّم أثناء سريان هذا الكوبون يحصل صاحبه على رمز فريد لطلبه القادم، يُنشأ من هذه البادئة حين يُوصَّل الطلب. يُرسَل إليه حينها في إيميل التوصيل وفي حسابه، ويعمل من يومها. يستخدمه هو وحده، ولمرة واحدة.",
+  nextNote: "كل طلب يُقدَّم أثناء سريان هذا الكوبون يحصل صاحبه على رمز فريد لطلبه القادم، يُنشأ من هذه البادئة حين يُوصَّل الطلب. يظهر في حسابه فورًا ويعمل من يومها، ويصله بالإيميل خلال ساعة من توصيل طلبه. يستخدمه هو وحده، ولمرة واحدة.",
   errPrefix: "حتى 14 حرفًا أو رقمًا، حتى تتّسع لها كل الرموز المنشأة منها.",
 
   defName: "كوبون خصم ",
