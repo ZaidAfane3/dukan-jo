@@ -1467,6 +1467,27 @@ function ItemList({ children }: { children: React.ReactNode }) {
   return <div className="space-y-3.5">{children}</div>;
 }
 
+/** Keys for the cards of a list whose items have no id of their own: each item keeps its key when it moves or another one is
+    removed, so a card that is open stays open on the same item, not on the same place. `carry(from, to)` gives an item's
+    changed copy its key (an edit makes a new object). */
+function useObjKeys<T extends object>() {
+  const keys = useRef(new WeakMap<T, number>());
+  const next = useRef(0);
+  const keyOf = (x: T) => {
+    let k = keys.current.get(x);
+    if (k === undefined) {
+      k = next.current++;
+      keys.current.set(x, k);
+    }
+    return k;
+  };
+  const carry = (from: T | undefined, to: T) => {
+    if (from) keys.current.set(to, keyOf(from));
+    return to;
+  };
+  return { keyOf, carry };
+}
+
 /** Under a field with a length limit: how much of it is used ("42/90"), amber near the end, so the text never stops without a word.
     It shows once the text gets past 60% of the limit (`always`: from the first letter). */
 /** A one-line text of a block. A line written on two lines (a theme's "Style / every day" title) gets a two-line box: a
@@ -3797,14 +3818,19 @@ const coverPicsFull = { en: (n: number) => `Up to ${n} of the 6 backgrounds can 
 /* moving one up or down its list, inside its card */
 const orderBtn = "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fg/15 text-xs font-semibold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
 
+/* the one background a cover with none has (the store color): always the same object, so its card keeps its key */
+const NO_BG: HeroBg = { kind: "color", color: "", image: "" };
+
 function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: string; settings: HeroSettings; onChange: (s: HeroSettings) => void }) {
   const t = dc[lang].form;
-  const list: HeroBg[] = settings.backgrounds?.length ? settings.backgrounds : [{ kind: "color", color: "", image: "" }];
+  const list: HeroBg[] = settings.backgrounds?.length ? settings.backgrounds : [NO_BG];
   const [bad, setBad] = useState<PicNote>(null);
   const set = (backgrounds: HeroBg[]) => onChange({ ...settings, backgrounds });
+  /* each card keeps its own key, so the card that is open stays with its background when one is moved or removed */
+  const { keyOf, carry } = useObjKeys<HeroBg>();
   /* the slide he changes is the one the preview shows */
   const edit = (i: number, patch: Partial<HeroBg>) => {
-    set(list.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+    set(list.map((b, j) => (j === i ? carry(b, { ...b, ...patch }) : b)));
     showSlide(id, i);
   };
   const move = (i: number, dir: -1 | 1) => {
@@ -3837,9 +3863,9 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   };
   const takePhoto = (url: string, i: number) => {
     const now = latest.current;
-    const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [{ kind: "color", color: "", image: "" }];
+    const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [NO_BG];
     const old = cur[i];
-    const backgrounds: HeroBg[] = old ? cur.map((b, j) => (j === i ? { ...b, image: url, pos: undefined } : b)) : [...cur, { kind: "image", color: "", image: url }];
+    const backgrounds: HeroBg[] = old ? cur.map((b, j) => (j === i ? carry(b, { ...b, image: url, pos: undefined }) : b)) : [...cur, { kind: "image", color: "", image: url }];
     const next = { ...now, backgrounds };
     latest.current = next;
     onChange(next);
@@ -3855,7 +3881,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
       <ItemList>
         {list.map((b, i) => (
           /* touching a slide's card shows that slide in the preview */
-          <div key={i} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
+          <div key={keyOf(b)} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
             name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.kind === "video" ? heroVideoT[lang].name : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
