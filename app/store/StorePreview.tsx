@@ -69,6 +69,9 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   const [live, setLive] = useState(false);
   /* the designer's phone view (a frame inside it): the store alone, as a customer's phone shows it, following each change */
   const [framed, setFramed] = useState(false);
+  /* the designer's pages this page shows in place of the saved ones (InfoPages.tsx setDesignerPages, read-only here): only
+     while this page is open, so a page opened from here by a link (the Info pages dashboard) reads and saves the real ones */
+  useEffect(() => () => setDesignerPages(null, null), []);
   useEffect(() => {
     if (!preview || !inDesignerFrame()) return;
     setFramed(true);
