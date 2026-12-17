@@ -12,6 +12,7 @@ import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, produc
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
 import { MAX_LICENSES } from "./storefront/config";
+import { isPageAddress } from "./pageAddress";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
@@ -456,6 +457,8 @@ export function sanitizeDesign(v: unknown): Partial<StorefrontConfig> {
     - pol: a policy of his own (listed under «السياسات», not «الصفحات») */
 export function sanitizePages(v: unknown): unknown[] | undefined {
   if (!Array.isArray(v)) return undefined;
+  /* a readable address (pageAddress.ts) is kept by the first page that has it: one page per address in a store */
+  const addresses = new Set<string>();
   return v.slice(0, 200).flatMap((p) => {
     if (!isObj(p)) return [];
     const pid = num(-1e12, 1e12, true)(p.id, 0);
@@ -463,6 +466,8 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
     const sections = sanitizeSections(p.sections);
     const rich = cleanRichBi(p.rich);
     const legal = oneOf("returns", "terms", "privacy")(p.legal, 0);
+    const address = isPageAddress(p.address) && !addresses.has(p.address) ? p.address : "";
+    if (address) addresses.add(address);
     return [{
       id: pid,
       type: oneOf(0, 1, 2)(p.type, 0) ?? 0,
@@ -476,6 +481,7 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
       ...(legal ? { legal } : {}),
       ...(p.auto === true ? { auto: true } : {}),
       ...(p.pol === true ? { pol: true } : {}),
+      ...(address ? { address } : {}),
     }];
   });
 }

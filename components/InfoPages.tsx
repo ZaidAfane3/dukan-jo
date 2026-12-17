@@ -18,6 +18,7 @@ import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
+import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { loadConfig, storeIsLive } from "./storefront/storage";
 import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
@@ -45,6 +46,8 @@ export type InfoPage = {
   auto?: boolean;
   /* a policy of his own («+ سياسة جديدة»), listed under «السياسات» */
   pol?: boolean;
+  /* its readable address in the store, /<store>?page=<address> (pageAddress.ts); none: its number */
+  address?: string;
 };
 
 const KEY = "seen-pages";
@@ -140,6 +143,10 @@ const copy = {
     linksHere: (names: string[], count: number) => `Your store design links to this page${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`}. After deleting it, change ${count === 1 ? "that link" : "those links"} in the store designer.`,
     deleteYes: "Yes, delete",
     errTitle: "Enter the page title",
+    /* the page's readable address (pageAddress.ts) */
+    addressL: "Page address (Optional)",
+    addressHint: "A short name in English letters for the page's link, like about. Empty: the link uses the page's number. Links with the number keep working.",
+    addressErr: { short: "Use at least 2 letters or digits.", digits: "Add at least one letter: numbers alone are page numbers.", reserved: "Your store uses this word itself. Choose another.", taken: "Another of your pages has this address." } as Record<PageAddressProblem, string>,
     errContent: "Write some content for the page",
     errLong: "The content is longer than 10,000 characters.",
     autoUse: "Use automated policy",
@@ -222,6 +229,9 @@ const copy = {
     linksHere: (names: string[], count: number) => `تصميم متجرك فيه روابط إلى هذه الصفحة${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`}. بعد حذفها غيّر ${count === 1 ? "هذا الرابط" : "هذه الروابط"} من مصمم المتجر.`,
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
+    addressL: "رابط الصفحة (اختياري)",
+    addressHint: "اسم قصير بأحرف إنجليزية لرابط الصفحة، مثل about. إن تركته فارغًا يستخدم الرابط رقم الصفحة، وتبقى الروابط التي فيها الرقم تعمل.",
+    addressErr: { short: "استخدم حرفين أو رقمين على الأقل.", digits: "أضف حرفًا واحدًا على الأقل، فالأرقام وحدها أرقام صفحات.", reserved: "يستخدم متجرك هذه الكلمة نفسها. اختر غيرها.", taken: "صفحة أخرى من صفحاتك تستخدم هذا الرابط." } as Record<PageAddressProblem, string>,
     errContent: "اكتب محتوى للصفحة",
     errLong: "المحتوى أطول من 10,000 حرف.",
     autoUse: "استخدم السياسة التلقائية",
@@ -452,6 +462,8 @@ type Draft = {
   published: boolean;
   footer: boolean;
   auto: boolean;
+  /* its readable address as he types it (pageAddress.ts; "" for none) */
+  address: string;
 };
 
 /** One of the two info-page screens: «السياسات» (/pages) or «الصفحات» (/pages/mine), each with its full-page editor */
@@ -559,17 +571,18 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       published: p.published,
       footer: p.footer,
       auto: !!legal && sw.auto && p.auto === true,
+      address: p.address ?? "",
     });
     window.scrollTo({ top: 0 });
   };
   /* an empty policy row: the editor opens with the template's title and no text (it is made when he saves) */
   const openEmptyPolicy = (k: LegalPage) => {
     const tpl = publicSettings().store_legal_templates[k];
-    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[lang] || tpl.title[other], published: true, footer: true, auto: false });
+    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[lang] || tpl.title[other], published: true, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
   const openNew = (pol: boolean) => {
-    setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: true, footer: true, auto: false });
+    setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: true, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
 
@@ -768,7 +781,8 @@ function Editor({
   const urlRef = useRef<HTMLInputElement>(null);
   /* the text being edited, as last read from the box */
   const [doc, setDoc] = useState<RichDoc>([]);
-  const [errors, setErrors] = useState<{ title?: string; content?: string; url?: string }>({});
+  const [errors, setErrors] = useState<{ title?: string; content?: string; url?: string; address?: string }>({});
+  const addressRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, block: "p" });
@@ -916,10 +930,14 @@ function Editor({
       if (n < 5) next.content = c.errContent;
       else if (!byOther && n > RICH_MAX) next.content = c.errLong;
     }
+    /* its readable address: unique among his pages, never a number alone or a word the store uses */
+    const address = keptPageAddress(draft.address);
+    const addrProblem = pageAddressProblem(address, pagesNow.current, draft.id);
+    if (addrProblem) next.address = c.addressErr[addrProblem];
     setErrors(next);
-    if (next.title || next.content) {
+    if (next.title || next.content || next.address) {
       /* the first wrong field takes the focus, in the middle of the screen */
-      const el = next.title ? titleRef.current : box.current;
+      const el = next.title ? titleRef.current : next.content ? box.current : addressRef.current;
       el?.focus({ preventScroll: true });
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
@@ -948,6 +966,7 @@ function Editor({
       ...(draft.legal ? { legal: draft.legal } : {}),
       ...(lock ? { auto: true } : {}),
       ...(!draft.legal && draft.pol && sw.ownPolicies ? { pol: true } : {}),
+      ...(address ? { address } : {}),
     };
     let list: InfoPage[];
     if (draft.id === "new") {
@@ -962,7 +981,7 @@ function Editor({
     } else {
       list = l.map((p) => {
         if (p.id !== draft.id) return p;
-        const { rich: _r, auto: _a, pol: _p, ...rest } = p;
+        const { rich: _r, auto: _a, pol: _p, address: _ad, ...rest } = p;
         return { ...rest, ...words(p), ...meta };
       });
     }
@@ -1025,7 +1044,7 @@ function Editor({
         right={
           isNew ? undefined : liveSlug && page?.published ? (
             /* the page at its own address in the live store (StorefrontTheme opens ?page=<id>) */
-            <a href={`${storeUrl(liveSlug)}?page=${page.id}`} target="_blank" rel="noopener noreferrer" className={`${btnGhost} h-10`}>
+            <a href={`${storeUrl(liveSlug)}?page=${encodeURIComponent(pageParam(page))}`} target="_blank" rel="noopener noreferrer" className={`${btnGhost} h-10`}>
               <svg {...s18} width={20} height={20}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
               {c.visit}
             </a>
@@ -1223,6 +1242,32 @@ function Editor({
                   </label>
                 ))}
               </div>
+            </section>
+            {/* its readable address (pageAddress.ts): /<store>?page=<address> */}
+            <section className="border-b border-dk-line py-4">
+              <label htmlFor="pg-address" className="mb-1.5 block text-sm font-semibold">{c.addressL}</label>
+              <input
+                id="pg-address"
+                ref={addressRef}
+                dir="ltr"
+                value={draft.address}
+                onChange={(e) => {
+                  setDraft({ ...draft, address: typedPageAddress(e.target.value) });
+                  if (errors.address) setErrors((x) => ({ ...x, address: undefined }));
+                }}
+                placeholder="about"
+                maxLength={PAGE_ADDRESS_MAX}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={!!errors.address}
+                aria-describedby="pg-address-h"
+                className={`${field} h-[42px] text-sm ${errors.address ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
+              />
+              {liveSlug && (
+                <p dir="ltr" className="mt-1.5 truncate text-start text-xs text-muted">{`${storeUrl(liveSlug)}?page=${keptPageAddress(draft.address) || (typeof draft.id === "number" ? draft.id : "…")}`}</p>
+              )}
+              <small id="pg-address-h" className="mt-1 block text-xs leading-relaxed text-muted">{c.addressHint}</small>
+              {errors.address && <p role="alert" className="mt-1.5 text-xs text-[#c0362c]">{errors.address}</p>}
             </section>
             {/* the footer link only means something for a visible page (owner, 9 Dec) */}
             {draft.published && (

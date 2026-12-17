@@ -14,6 +14,7 @@ import { matchCategory, storeCategories, withOtherCategory } from "@/components/
 import { LANG_COOKIE } from "@/server/lang";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
+import { pageIdOfParam, pageParam } from "@/components/pageAddress";
 
 /* Every store lives at Bastah's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
@@ -53,7 +54,8 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
   return matchCategory(name, storeCategories(withOtherCategory(shown, lang), lang));
 }
 
-/* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>) or a category
+/* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>, or its readable address when
+   it has one: pageAddress.ts, the number leading to the same canonical) or a category
    (?category=<name>) the store really shows is its own address; anything else (a search, a cart link, made-up or old
    parts) is the store's home. The store's link name as saved, so /My-Store and /my-store count as one, and a category
    in the store's own spelling. A page drawn in English keeps ?lang=en (the address without it is the Arabic page), so a
@@ -63,10 +65,18 @@ function storeCanonical(store: { setup: { slug: string }; products: Record<strin
   const inLang = (u: string) => (lang === "en" ? `${u}${u.includes("?") ? "&" : "?"}lang=en` : u);
   const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
   if (typeof q.p === "string" && has(store.products, q.p)) return inLang(`${home}?p=${encodeURIComponent(q.p)}`);
-  if (typeof q.page === "string" && has(store.pages, q.page)) return inLang(`${home}?page=${encodeURIComponent(q.page)}`);
+  const page = typeof q.page === "string" ? shownPage(store.pages, q.page) : null;
+  if (page) return inLang(`${home}?page=${encodeURIComponent(pageParam(page))}`);
   const cat = storeCategory(store.products, q.category, lang);
   if (cat) return inLang(`${home}?category=${encodeURIComponent(cat)}`);
   return inLang(home);
+}
+
+/** The store's page a ?page= value names (its number or its readable address), or null */
+function shownPage(pages: unknown[] | null, v: string): { id: number; address?: string } | null {
+  const list = (pages ?? []).flatMap((x) => (x && typeof x === "object" && typeof (x as { id?: unknown }).id === "number" ? [x as { id: number; address?: string }] : []));
+  const id = pageIdOfParam(v, list);
+  return list.find((p) => p.id === id) ?? null;
 }
 
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
@@ -74,7 +84,7 @@ function firstView(store: { products: Record<string, unknown>[]; pages: unknown[
   const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
   const has = (list: unknown[] | null, n: number | null) => n !== null && !!list?.some((x) => !!x && typeof x === "object" && Number((x as { id?: unknown }).id) === n);
   const product = has(store.products, id(q.p)) ? id(q.p) : null;
-  const page = product === null && has(store.pages, id(q.page)) ? id(q.page) : null;
+  const page = product === null && typeof q.page === "string" ? shownPage(store.pages, q.page)?.id ?? null : null;
   const cat = product === null && page === null ? storeCategory(store.products, q.category, lang) : null;
   return { product, page, cat };
 }
