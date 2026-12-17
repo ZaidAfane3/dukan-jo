@@ -4,8 +4,8 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { cleanToken } from "./instagram";
 
 /* «اربط حسابك على إنستغرام» / "Connect with Instagram" (owner, 16 Dec 2026): the merchant signs in to Meta and picks his
-   Instagram account there, so he never pastes a token (app/api/instagram/connect and /callback; the pasted token stays as
-   a fallback, and is the only way without an account: OAuth needs an account to keep the token in).
+   Instagram account there, so he never pastes a token (app/api/instagram/connect and /callback; the only way to connect,
+   and only with an account: it keeps the token in his account).
 
    Meta apps made from late 2026 on get "API setup with Unified login" only: Facebook Login for Business with a
    configuration (config_id) made in the App Dashboard. The configuration, not this code, decides what is asked: Bastah's

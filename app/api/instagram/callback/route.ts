@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /* GET (Meta sends him back here after "Connect with Instagram": app/api/instagram/connect; owner, 16 Dec 2026). Registered
    with Meta as exactly <site>/api/instagram/callback. Checks the state against the cookie the connect route gave this
    browser for this account (against cross-site requests), swaps the code for his token on the server
-   (server/instagramLogin.ts), finds his Instagram account and keeps the token sealed exactly as PUT /api/instagram does.
+   (server/instagramLogin.ts), finds his Instagram account and keeps the token sealed (server/instagram.ts saveLink).
    Always ends at /products with ?instagram=:
      connected  — kept; the import pop-up opens on his posts
      cancelled  — he closed Meta's sign-in or said no (error=access_denied)

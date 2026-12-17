@@ -118,15 +118,14 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       - set the server's environment variables `META_APP_ID`, `META_APP_SECRET` (secret: never in git or a log) and
         `META_LOGIN_CONFIG_ID` (the configuration with `instagram_basic` only); `META_REDIRECT_BASE=https://<real domain>`
         only if the server can't be reached at `https://<NEXT_PUBLIC_SITE_HOST>` (without it the live server uses
-        `https://<SITE_HOST>`). Missing any of the first three: the button is hidden and only the pasted token works.
+        `https://<SITE_HOST>`). Missing any of the first three: the button shows switched off («غير متاح الآن»).
       - register `https://<real domain>/api/instagram/callback` (exactly that, https) in the Meta app's redirect URLs
         (Facebook Login for Business > Settings > Valid OAuth Redirect URIs, and the Instagram API setup's "Redirect URL"),
         and remove the `http://localhost:3001/...` test address there before launch.
 - [ ] Meta business verification of Bastah's business portfolio, then App Review for `instagram_basic` (advanced access),
       so merchants who are not testers of the app can connect.
-- [ ] Remove the guest Instagram import (`app/api/instagram/guest`, `igGuestCall` in `app/api/instagram/guard.ts`,
-      `guestImport` in `server/instagram.ts`, the guest parts of `components/InstagramImport.tsx`) together with
-      "Continue without an account".
+- [ ] Remove the guest Instagram button check (`app/api/instagram/guest`, `igGuestCall` in `app/api/instagram/guard.ts`,
+      the guest parts of `components/InstagramImport.tsx`) together with "Continue without an account".
 
 ## Custom domains: «اربط نطاقك الخاص» (owner, 15-16 Dec 2026)
 
