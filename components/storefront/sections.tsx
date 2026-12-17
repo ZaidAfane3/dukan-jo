@@ -13,9 +13,9 @@ import type { StoreColour } from "./useStoreData";
 import { displayFamily, drawnAt, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
-import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
+import { categoriesOf, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink, productOfLink } from "./categoryLinks";
-import type { CategoryItem } from "./categories";
+import { chosenProducts, type CategoryItem } from "./categories";
 import { videoEmbed, videoOf } from "./video";
 import { sizeOrder } from "../sizeOrder";
 import { searchCopy } from "./search";
@@ -3291,10 +3291,8 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   const tabbed = named.length >= 2;
   const cur = tabbed ? named[Math.min(tabAt, named.length - 1)] : lists[0];
   const cats = (cur.categories ?? []).filter((x) => x.trim());
-  const chosen =
-    cur.source === "picked" ? (cur.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
-    : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x, ctx.data.catList)))
-    : null;
+  /* the one rule (categories.ts chosenProducts) the categories window's delete warning reads too */
+  const chosen = chosenProducts(cur, ctx.data.products, ctx.data.catList);
   /* "categories" with none left (his categories window deleted the last one, which it warned of first, or none picked
      yet) is still his choice: the designer says customers see all the products, never silently */
   const narrowed = cur.source === "picked" || cur.source === "categories";

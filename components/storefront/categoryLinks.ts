@@ -1,5 +1,5 @@
 import { shopTarget, type NavLink, type SectionConfig, type StorefrontConfig } from "./config";
-import { renamedCategories, renamedCategory, type CategoryRenames } from "./categories";
+import { listShowsAll, renamedCategories, renamedCategory, type CategoryItem, type CategoryRenames } from "./categories";
 
 /* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026).
 
@@ -153,9 +153,11 @@ const storeWords = (lang: "en" | "ar", arabicOnly: boolean) => {
 /** The product lists of designs (`designs`: the design, its draft, his pages, as saved; each Product grid's own list and
     each of its tabs) that show a category his categories window is deleting (`r`: categoryRenames, a deleted one is
     null), named as he sees them: the grid's title, with the tab's name ("New in › Women"), else nothing. `count`: every
-    such list once (the same grid in the design and its draft is one); `emptied`: those left with no category at all,
-    which then show all the products (sections.tsx Products), so he is told before he saves. */
-export function designListsLosing(designs: unknown[], r: CategoryRenames, lang: "en" | "ar", arabicOnly = false): { names: string[]; count: number; emptied: number } {
+    such list once (the same grid in the design and its draft is one); `emptied`: those that will show all the products
+    then, so he is told before he saves: by the store grid's own rule (categories.ts listShowsAll, sections.tsx
+    Products), with `products` (his products on show once saved, named as the store names them) and `list` (his
+    categories list once saved): no category left, or none left that a product on show is in. */
+export function designListsLosing(designs: unknown[], r: CategoryRenames, products: { id: number; category: string; categories?: string[] }[], list: CategoryItem[], lang: "en" | "ar", arabicOnly = false): { names: string[]; count: number; emptied: number } {
   const say = storeWords(lang, arabicOnly);
   const names: string[] = [];
   const seen = new Set<string>();
@@ -168,7 +170,7 @@ export function designListsLosing(designs: unknown[], r: CategoryRenames, lang: 
     if (seen.has(key)) return;
     seen.add(key);
     count++;
-    if (!renamedCategories(cats as string[], r).some((c) => c.trim())) emptied++;
+    if (listShowsAll({ source: "categories", categories: renamedCategories(cats as string[], r) }, products, list)) emptied++;
     if (name && !names.includes(name)) names.push(name);
   };
   const walk = (v: unknown) => {

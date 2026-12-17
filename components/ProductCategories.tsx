@@ -17,7 +17,7 @@ import { DashModal } from "./DashModal";
 import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
 import { arCount } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
@@ -56,8 +56,8 @@ const words = {
         emptied === 0
           ? `${count === 1 ? "It" : "They"} will stop showing its products.`
           : emptied === count
-            ? `With no category left, ${count === 1 ? "it" : "they"} will show all your products.`
-            : `${emptied === 1 ? "One of them has" : `${emptied} of them have`} no category left and will show all your products.`
+            ? `With no category left that has a product on show, ${count === 1 ? "it" : "they"} will show all your products.`
+            : `${emptied === 1 ? "One of them has" : `${emptied} of them have`} no category left with a product on show and will show all your products.`
       } Change ${count === 1 ? "it" : "them"} in the store designer.`,
   },
   ar: {
@@ -92,8 +92,8 @@ const words = {
         emptied === 0
           ? `لن ${count === 2 ? "تعرضا" : "تعرض"} منتجاته بعد الآن.`
           : emptied === count
-            ? `ولن يبقى ${count === 2 ? "فيهما" : "فيها"} تصنيف، ${count === 2 ? "فستعرضان" : "فستعرض"} كل منتجاتك.`
-            : `${emptied === 1 ? `${count === 2 ? "إحداهما" : "واحدة منها"} لن يبقى فيها تصنيف، فستعرض` : emptied === 2 ? "اثنتان منها لن يبقى فيهما تصنيف، فستعرضان" : `${emptied} منها لن يبقى فيها تصنيف، فستعرض`} كل منتجاتك.`
+            ? `ولن يبقى ${count === 2 ? "فيهما" : "فيها"} تصنيف فيه منتج معروض، ${count === 2 ? "فستعرضان" : "فستعرض"} كل منتجاتك.`
+            : `${emptied === 1 ? `${count === 2 ? "إحداهما" : "واحدة منها"} لن يبقى فيها تصنيف فيه منتج معروض، فستعرض` : emptied === 2 ? "اثنتان منها لن يبقى فيهما تصنيف فيه منتج معروض، فستعرضان" : `${emptied} منها لن يبقى فيها تصنيف فيه منتج معروض، فستعرض`} كل منتجاتك.`
       } ${count === 2 ? "غيّرهما" : "غيّرها"} من مصمم المتجر.`,
   },
 } satisfies Record<Lang, unknown>;
@@ -168,11 +168,13 @@ const DESIGN_KEYS = ["seen-storefront", "seen-design-draft", "seen-pages"];
 
 /** What his store design's product lists lose when the categories window deletes categories, said in one sentence (""
     when none): each Product grid (or tab) showing a deleted category, by its title as his store shows it (`arabicOnly`:
-    a store in Arabic only names it in Arabic), and whether it is left with none, which shows all the products
-    (categoryLinks.ts designListsLosing) */
-export function listsLosing(r: CategoryRenames, lang: Lang, arabicOnly: boolean): string {
+    a store in Arabic only names it in Arabic), and whether it will show all the products instead (categoryLinks.ts
+    designListsLosing: the store grid's own rule). `products`: his products once saved (productsWithCategories), `list`:
+    his categories list once saved; the ones on show are named as the store names them (useStoreData.ts). */
+export function listsLosing(r: CategoryRenames, lang: Lang, arabicOnly: boolean, products: Product[], list: CategoryItem[]): string {
   if (![...r.values()].includes(null)) return "";
-  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, lang, arabicOnly);
+  const shown = withCategoryNames(products.filter((x) => !x.deletedAt && !x.hidden).map((x) => { const c = productCategories(x); return { id: x.id, category: c[0] ?? "", categories: c }; }), list, lang);
+  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, shown, list, lang, arabicOnly);
   return count ? words[lang].listsLose(names.slice(0, 5), count, emptied) : "";
 }
 
@@ -311,7 +313,18 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
     if (live.some((r) => problem(r))) return;
     /* not again while it is sending or has just been saved (the window then closes) */
     if (state === "loading" || state === "success") return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, setStart);
+    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, applied);
+  };
+  /* The list his Save put on everything (`list`; the products, his discounts and his store design took it already, even
+     when sending it then fails): the window goes on from it, so it only offers what can still be undone. A category it
+     deleted is gone from the rows (no "Keep it": its products, discounts and lists lost it already, so keeping it would
+     bring it back empty, with no warning); the next Save changes only what differs from it. Any row he changed since stays
+     as he typed it. */
+  const applied = (list: CategoryItem[]) => {
+    const was = new Set(start.map((c) => c.id));
+    const now = new Set(list.map((c) => c.id));
+    setRows((all) => all.filter((r) => now.has(r.id) || !was.has(r.id)));
+    setStart(list);
   };
   const footer = (
     <>

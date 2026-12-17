@@ -42,6 +42,23 @@ export const inCategory = (p: { category: string; categories?: string[] }, c: st
   return categoriesOf(p).some((x) => (isOther(k) ? isOther(x) : sameCategory(x, k, list)));
 };
 
+/** One product list of his store design: a Product grid's own list, or one of its tabs (config.ts) */
+export type ProductListChoice = { source?: string; categories?: string[]; productIds?: number[] };
+/** The products a product list holds by his choice (`products`: the store's products on show, named as the store names
+    them; `list`: his categories list): the ones he picked (in his order), or the ones in any of his chosen categories;
+    null when it holds them all ("all", or "categories" with none chosen). An empty result is a choice that matches no
+    product. Either way the store's grid shows ALL his products there instead (sections.tsx Products: it is where the
+    store's links lead, so it never goes empty), and the categories window says so before a delete leaves a list so
+    (categoryLinks.ts designListsLosing): the ONE rule both read, so the warning and the store never disagree. */
+export function chosenProducts<P extends { id: number; category: string; categories?: string[] }>(l: ProductListChoice, products: P[], list: CategoryItem[] = []): P[] | null {
+  if (l.source === "picked") return (l.productIds ?? []).map((id) => products.find((p) => p.id === id)).filter((p): p is P => !!p);
+  const cats = (l.categories ?? []).filter((x) => x.trim());
+  if (l.source === "categories" && cats.length) return products.filter((p) => cats.some((x) => inCategory(p, x, list)));
+  return null;
+}
+/** Whether a product list shows all his products in place of his choice (chosenProducts: none chosen, or it matches none) */
+export const listShowsAll = (l: ProductListChoice, products: { id: number; category: string; categories?: string[] }[], list: CategoryItem[] = []) => !chosenProducts(l, products, list)?.length;
+
 /** The store's own spelling of a category a link or an address names (any case, spaces around it, or its name in the
     other language when `list`, his categories list, has both), or null when the store has no such category. "Other" and
     "أخرى" both name the group of products with none. `list` has to be given (undefined only where the store has none:
