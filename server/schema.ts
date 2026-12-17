@@ -1508,8 +1508,8 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, step)
   );
   /* store_order_notices_sent: which step's email an order already got (claimed before it is sent, given back when it
-     could not go), so moving an order back and forth never emails the customer twice for one step; "next-code": the
-     order's next-order code was emailed (server/nextCodeEmails.ts) */
+     could not go), so moving an order back and forth never emails the customer twice for one step. (The next-order
+     code's own email keeps its record on its code: store_next_codes.email_state.) */
   /* 'received' (owner, 15 Dec 2026: the «وصلنا طلبك» email when the order is placed): a database made before it gets it once */
   DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_order_notices_step_check' AND pg_get_constraintdef(oid) NOT LIKE '%received%') THEN
@@ -1739,8 +1739,21 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, code)
   );
   CREATE INDEX IF NOT EXISTS store_next_codes_order ON store_next_codes (account_id, order_number);
-  /* the codes not used yet, newest first: what the code emails' sweep reads every minute (server/nextCodeEmails.ts) */
-  CREATE INDEX IF NOT EXISTS store_next_codes_unused ON store_next_codes (created_at DESC) WHERE used_order IS NULL;
+  /* the code's own email (server/nextCodeEmails.ts; 17 Dec 2026, its record moved here from store_order_notices_sent's
+     "next-code" rows): email_state NULL not sent yet, 'sending' claimed by a sweep (or its outcome unknown), 'done' sent
+     or it can never go; email_at: for NULL, when it is looked at again (a code turned down for now steps aside), for
+     'sending', its last try; email_key_at: the first try under its Resend Idempotency-Key, which Resend keeps 24 hours */
+  ALTER TABLE store_next_codes ADD COLUMN IF NOT EXISTS email_state TEXT CHECK (email_state IN ('sending', 'done'));
+  ALTER TABLE store_next_codes ADD COLUMN IF NOT EXISTS email_at TIMESTAMPTZ;
+  ALTER TABLE store_next_codes ADD COLUMN IF NOT EXISTS email_key_at TIMESTAMPTZ;
+  UPDATE store_next_codes n SET email_state = 'done'
+    FROM store_orders o JOIN store_order_notices_sent s ON s.order_id = o.id AND s.step = 'next-code'
+   WHERE o.account_id = n.account_id AND o.number = n.order_number AND n.email_state IS NULL;
+  DELETE FROM store_order_notices_sent WHERE step = 'next-code';
+  /* the codes whose email is not done: what the code emails' sweep reads every minute */
+  DROP INDEX IF EXISTS store_next_codes_unused;
+  CREATE INDEX IF NOT EXISTS store_next_codes_unsent ON store_next_codes (created_at)
+    WHERE used_order IS NULL AND (email_state IS NULL OR email_state = 'sending');
   /* (made on delivery now, owner 17 Dec 2026 later: whether a code works is read from its order, so the old "off" mark
      of a cancelled order is gone) */
   ALTER TABLE store_next_codes DROP COLUMN IF EXISTS off;
