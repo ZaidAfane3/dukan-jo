@@ -18,6 +18,7 @@ import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeArabicOnly } from "@/components/storeEnglish";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
+import { cleanCategoryList } from "@/components/storefront/categories";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -36,7 +37,7 @@ import { shownRatings } from "./storeRatings";
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
-const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons"];
+const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const parse = (v: string | undefined): unknown => {
@@ -305,5 +306,8 @@ export async function shapePublicStore(
     if (isObj(template)) template = withoutMegaMenu(template as Partial<StorefrontConfig>);
   }
 
-  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery, discounts, arabicOnly };
+  /* his categories list (the Products page), checked: names and ids only */
+  const categories = cleanCategoryList(parse(data.get("seen-categories")));
+
+  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages, freeDelivery, discounts, arabicOnly };
 }

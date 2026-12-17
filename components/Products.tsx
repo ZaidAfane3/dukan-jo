@@ -30,7 +30,8 @@ import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
-import { matchCategory, storeCategories } from "./storefront/categories";
+import { matchCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem } from "./storefront/categories";
+import { readCategoryList } from "./storefront/useStoreData";
 import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
 import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
@@ -43,7 +44,9 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
-import { amountText, CategoryPicker, IC, Ico, Lbl, XIcon } from "./productFields";
+import { amountText, CategoryPicker, IC, Ico, Lbl, saveCategoryList, savedCategoryList, XIcon } from "./productFields";
+import { storeArabicOnly } from "./storeEnglish";
+import { categoriesAsk, categoriesButtonWords, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
 
 type Draft = {
@@ -249,19 +252,24 @@ type Ask = { msg: string; yes: string; danger: boolean; then: () => void; note?:
 
 /** What the store design loses when the products become `after` (menu test #5): the links to a category no product
     shows any more, or to a product that is deleted or hidden, said in one sentence; "" when nothing links there */
-function linksLost(before: Product[], after: Product[], lang: "en" | "ar"): string {
+function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listBefore: CategoryItem[] = readCategoryList(), listAfter: CategoryItem[] = listBefore): string {
   const shown = (list: Product[]) => list.filter((x) => !x.deletedAt && !x.hidden);
-  const cats = (list: Product[]) => storeCategories(shown(list).map((x) => { const c = productCategories(x); return { category: c[0] ?? "", categories: c }; }), lang);
-  const now = cats(after);
-  const lostCats = cats(before).filter((c) => !matchCategory(c, now));
+  /* his categories list's categories stay in the store with no product in them (storeCategories), named as the store
+     names them (a link may name one in either language) */
+  const cats = (list: Product[], catList: CategoryItem[]) => storeCategories(withCategoryNames(shown(list).map((x) => { const c = productCategories(x); return { category: c[0] ?? "", categories: c }; }), catList, lang), lang, catList);
+  const was = cats(before, listBefore);
+  const now = cats(after, listAfter);
+  /* a category link that leads somewhere now and would lead nowhere then */
+  const lostCat = (c: string) => !!matchCategory(c, was, listBefore) && !matchCategory(c, now, listAfter);
+  const lostCats = was.filter(lostCat);
   const ids = new Set(shown(after).map((x) => x.id));
   const lostIds = shown(before).map((x) => x.id).filter((id) => !ids.has(id));
-  if (!lostCats.length && !lostIds.length) return "";
+  if (!lostCats.length && !lostIds.length && listBefore === listAfter) return "";
   let uses: { names: string[]; count: number };
   try {
     uses = designLinksTo(loadConfig(), (l) => {
       const c = categoryOfLink(l);
-      if (c !== null) return !!matchCategory(c, lostCats);
+      if (c !== null) return lostCat(c);
       const id = productOfLink(l);
       return id !== null && lostIds.includes(id);
     }, lang);
@@ -303,6 +311,15 @@ export function Products() {
   /* the small box that asks first (delete, delete for good, leave without saving): never the browser's own windows */
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askShown, askOn] = useLinger(ask);
+  /* «التصنيفات»: his categories list in its window (ProductCategories.tsx), and its Save */
+  const [catsOpen, setCatsOpen] = useState(false);
+  const catSaving = useSaveState();
+  /* his store in both languages (its English on): each category gets an Arabic and an English name */
+  const englishFeature = usePublicSettings().store_english.on;
+  const catsBoth = useMemo(() => catsOpen && !storeArabicOnly(loadConfig(), englishFeature), [catsOpen, englishFeature]);
+  /* his list, so a product's categories are named in the page's language (read again when the products or the list change) */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const catNames = useMemo(() => savedCategoryList(), [items, catsOpen]);
   /* the list as it is now, for an undo (it checks nothing changed since) and for changes made one after the other */
   const itemsNow = useRef<Product[]>([]);
   useEffect(() => {
@@ -501,7 +518,7 @@ export function Products() {
   }, [ask]);
 
   const openEdit = (x: Product) => {
-    /* number sizes biggest first, as the editor lists them (a product saved before that rule opens in that order) */
+    /* known sizes smallest first, as the editor lists them (a product saved in another order opens in this one) */
     const sizesD = sortSizes((x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })));
     const d: Draft = {
       kind: x.kind ?? "standard",
@@ -856,6 +873,31 @@ export function Products() {
     });
   };
 
+  /* His categories list saved (ProductCategories.tsx): the list, and each product in a category he renamed or deleted;
+     links of his store design that would lead nowhere then are said first (linksLost) */
+  const saveCategories = (list: CategoryItem[], before: CategoryItem[]) => {
+    const was = itemsNow.current;
+    const after = productsWithCategories(was, before, list);
+    const go = () => {
+      saveCategoryList(list);
+      if (after !== was) {
+        itemsNow.current = after;
+        try {
+          localStorage.setItem(KEY, JSON.stringify(after));
+        } catch {
+          /* storage unavailable: kept when the list is saved below */
+        }
+        setItems(after);
+      }
+      void catSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
+        if (ok) catSaving.afterSaved(() => setCatsOpen(false));
+      });
+    };
+    const note = linksLost(was, after, lang, before, list);
+    if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
+    else go();
+  };
+
   /* Deleting moves to "Deleted products" (nothing is lost, it can be restored from there), after he says yes */
   const trash = (ids: number[]) => {
     const list = itemsNow.current;
@@ -1011,6 +1053,8 @@ export function Products() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
+            {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
+            <button type="button" onClick={() => leave(() => { setEditing(null); setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
             <InstagramImport lang={lang} onImported={read} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
             {/* with no product at all, «+ منتج جديد» is in the empty card instead (as Discounts) */}
             {!(noProducts && editing === null) && <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>}
@@ -1135,7 +1179,7 @@ export function Products() {
                             {!!x.deletedAt && <span className="pp-tag bad">{p.deletedTag}</span>}
                           </span>
                           <span className="pp-rmeta">
-                            {x.categories.join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
+                            {x.categories.map((n) => shownCategory(n, catNames, lang)).join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
                             {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? <b className="pp-out">{p.soldOut}</b> : <><span dir="ltr">{x.quantity.toLocaleString("en")}</span> {p.piece}</>}
                           </span>
                           {/* its colours: a small swatch of each (the merchant's own colours), six at most then +N */}
@@ -1317,7 +1361,7 @@ export function Products() {
                   <section className="pp-card pp-sec">
                     <h3>{p.category} <span className="pp-opt">{p.optional}</span></h3>
                     <p className="pp-hint">{p.catHint}</p>
-                    <CategoryPicker key={opening} forgetUnsaved value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+                    <CategoryPicker key={opening} forgetUnsaved lang={lang} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
                     <RudeNote lang={lang} text={draft.categories.join(" ")} />
                     <div className="pp-f">
                       <Lbl id="p-brand">{p.brand}</Lbl>
@@ -1502,6 +1546,7 @@ export function Products() {
           </section>
         </div>
         )}
+        {catsOpen && <ProductCategories lang={lang} both={catsBoth} products={items} state={catSaving.state} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}

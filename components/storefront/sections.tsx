@@ -39,7 +39,7 @@ export type Ctx = {
   lang: Lang;
   compact: boolean;
   /* Only what the sections use, so that a change elsewhere (the name, the footer, another section) does not draw every section again */
-  data: Pick<StoreData, "products" | "categories" | "color" | "isDemo">;
+  data: Pick<StoreData, "products" | "categories" | "catList" | "color" | "isDemo">;
   config: Pick<StorefrontConfig, "theme" | "texts" | "cards">;
   /* the products part of the page (see shopTarget): where a hero button he never set leads */
   shop?: string;
@@ -167,7 +167,7 @@ export function linkCategory(labels: (string | undefined)[] | undefined, link: s
   const l = (link ?? "").trim();
   /* a link to a category he picked ("cat:Women", categoryLinks.ts): that category, while the store still has it */
   const named = categoryOfLink(l);
-  if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories);
+  if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories, ctx.data.catList);
   if (ctx.design || !ctx.openCategory) return null;
   return nameOpensCategory(labels, l, ctx.data.categories);
 }
@@ -1318,8 +1318,8 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
         )}
       </div>
       {/* the sizes read small to big from the left (XS → XL, 38 → 46), in Arabic too (owner, 16 Dec 2026: they showed XL → XS).
-          A product keeps its number and letter sizes biggest first (SizesEditor sortSizes, the dashboard's list), so the
-          shop puts those smallest first (sizeOrder); a size with no measure («صغير»، "One size") stays where the merchant
+          The dashboard's list keeps them smallest first too (sizeOrder, owner 17 Dec 2026), and an older product saved
+          biggest first is put in that order here; a size with no measure («صغير»، "One size") stays where the merchant
           put it. In Arabic the row still starts at the right edge */}
       <div role="radiogroup" aria-label={w.size} dir="ltr" className={`flex flex-wrap gap-2 ${luxe ? "justify-center" : "rtl:justify-end"}`}>
         {sizeOrder(p.sizes ?? [], true).map((j) => (p.sizes ?? [])[j]).map((z) => {
@@ -3289,7 +3289,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   const cats = (cur.categories ?? []).filter((x) => x.trim());
   const chosen =
     cur.source === "picked" ? (cur.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
-    : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x)))
+    : cur.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x, ctx.data.catList)))
     : null;
   const narrowed = cur.source === "picked" || (cur.source === "categories" && cats.length > 0);
   const all = chosen?.length ? chosen : ctx.data.products;
@@ -3399,7 +3399,7 @@ export function SearchResults({ query, items, ctx, onClear, tools, perRow }: { q
       {items.length ? (
         /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
            row, like every short row of cards */
-        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow} catOrder={ctx.data.categories} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
           {(shown, n) => (
             <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
@@ -3460,7 +3460,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools, perRow }: { name
       </h1>
       {items.length ? (
         /* a new category (or language) starts with nothing picked */
-        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
+        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow} catOrder={ctx.data.categories} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
           {(shown, cols) => (
             <div {...shopRows(cp.rows, shown.length, cols, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
@@ -4216,12 +4216,12 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
 
 /* ---------------- What a part holds ---------------- */
 /* Shared by each part and by emptyForCustomers, so "it shows nothing" is worked out one way only */
-type PartData = Pick<StoreData, "products" | "categories" | "isDemo" | "ratings">;
+type PartData = Pick<StoreData, "products" | "categories" | "catList" | "isDemo" | "ratings">;
 /** Whether a picture tile leads to a category or a product the store no longer has (renamed, deleted or hidden): customers
     don't see such a tile, like the header's links to one */
-function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories">): boolean {
+function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories" | "catList">): boolean {
   const named = categoryOfLink(l);
-  if (named !== null) return !matchCategory(named, data.categories);
+  if (named !== null) return !matchCategory(named, data.categories, data.catList);
   const pid = productOfLink(l);
   return pid !== null && !data.products.some((p) => p.id === pid);
 }

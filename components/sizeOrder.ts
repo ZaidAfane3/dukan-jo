@@ -2,8 +2,9 @@
    reads it without the dashboard's upload code. */
 import { latin } from "./digits";
 
-/* Sizes are listed biggest first (owner, 15 Dec: "45, 44 … 38, biggest on top"; letter sizes too: 3XL, 2XL, XL, L, M, S,
-   XS). A size written only in digits (40, 42.5, Arabic digits too) is a number size; XXS…4XL (XXL and 2XL alike, any
+/* Sizes are listed smallest first, everywhere (owner, 17 Dec 2026, decisions #12/#53/#63: XS → XL, 36 → 46; this replaces
+   the 15 Dec "biggest on top"): the product form lists them top to bottom and its quick sizes left to right in both
+   languages, and the store's product page left to right, so the dashboard and the store agree. A size written only in digits (40, 42.5, Arabic digits too) is a number size; XXS…4XL (XXL and 2XL alike, any
    capitals or spaces) is a letter size. Number sizes move only among the places number sizes hold, letter sizes among the
    places letter sizes hold, and any other size («مقاس واحد», "One size") stays where he put it. */
 const sizeNumber = (name: string): number | null => {
@@ -19,9 +20,9 @@ const letterRank = (name: string): number | null => {
   const xs = m[1] ? Number(m[1]) : m[2].length;
   return m[3] === "S" ? 2 - xs : 4 + xs;
 };
-/** The order the sizes go in (indexes into `list`): number sizes and letter sizes each biggest first, the others where they
-    are. `smallFirst`: each smallest first instead (the store's product page reads them small to big: storefront/sections.tsx). */
-export function sizeOrder(list: { name: string }[], smallFirst = false): number[] {
+/** The order the sizes go in (indexes into `list`): number sizes and letter sizes each smallest first, the others where
+    they are (a size he named himself keeps the order he typed). `smallFirst` false: each biggest first instead. */
+export function sizeOrder(list: { name: string }[], smallFirst = true): number[] {
   const order = list.map((_, i) => i);
   for (const measure of [sizeNumber, letterRank]) {
     const at = list.map((z, i) => (measure(z.name) === null ? -1 : i)).filter((i) => i >= 0);

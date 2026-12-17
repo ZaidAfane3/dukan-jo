@@ -39,6 +39,8 @@ export type PublicStoreOpen = {
   template: unknown;
   /* the products customers can see (not in the bin, not hidden), with only the parts the storefront shows */
   products: Record<string, unknown>[];
+  /* his categories list (the Products page's, storefront/categories.ts cleanCategoryList); left out: none */
+  categories?: unknown[];
   /* the store's published pages, checked; null when it never saved its pages (then it has the starting ones) */
   pages: unknown[] | null;
   freeDelivery: { on: boolean; min: number };

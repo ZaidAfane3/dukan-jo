@@ -20,8 +20,8 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
-import { isOther } from "../storefront/categories";
+import { categoriesOf, countDiscounted, matchCategory, readProducts, storeCategoriesNow, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { designerCategoryName, isOther, menuCategories, sameCategory, type CategoryItem } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
@@ -37,7 +37,7 @@ import { videoOf } from "../storefront/video";
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
-import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
+import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { NEEDS_WORDS, NeedsWords } from "./translations";
 import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
@@ -4192,11 +4192,13 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const idsKey = ids.join(",");
   useEffect(() => {
     const products = readProducts(true);
-    setCats(storeCategories(products, lang));
+    setCats(storeCategoriesNow(lang));
     setLive(ids.filter((id) => products.some((p) => p.id === id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang, idsKey]);
-  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  /* one category, also when ticked while the designer was in the other language (his list's two names) */
+  const catList = useCategoryList();
+  const same = (a: string, b: string) => sameCategory(a, b, catList);
   /* a ticked category that no product has any more stays listed, so it can be unticked */
   const offered = [...(cats ?? []), ...chosen.filter((c) => !(cats ?? []).some((x) => same(x, c)))];
   const tick = (c: string) => set({ categories: chosen.some((x) => same(x, c)) ? chosen.filter((x) => !same(x, c)) : [...chosen, c] });
@@ -4222,7 +4224,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
                   const gone = !(cats ?? []).some((x) => same(x, c));
                   return (
                     <button key={c} type="button" aria-pressed={on} onClick={() => tick(c)} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${on ? "border-ink bg-ink text-onink" : "border-fg/15 hover:bg-soft"} ${gone ? "line-through opacity-70" : ""}`}>
-                      <bdi>{c}</bdi>
+                      <bdi>{designerCategoryName(c, lang)}</bdi>
                     </button>
                   );
                 })}
@@ -4426,7 +4428,8 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { 
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{p.name}</span>
-                        {p.category && <span className="block truncate text-xs text-muted">{p.category}</span>}
+                        {/* a product with no category says so («بلا تصنيف»), never «أخرى» */}
+                        <span className="block truncate text-xs text-muted">{designerCategoryName(p.category, lang)}</span>
                       </span>
                     </label>
                     {order >= 0 && live.length > 1 && (
@@ -5029,7 +5032,9 @@ const megaWords = {
 const newMenuId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; onChange: (menu: NavMenu | undefined) => void }) {
   const w = megaWords[lang];
-  const cats = useStoreCategories(lang);
+  /* the categories the dropdown lists: never the "Other" group, as on the store (menuCategories) */
+  const cats = menuCategories(useStoreCategories(lang));
+  const catList = useCategoryList();
   const m = link.menu;
   const kids = m?.links ?? [];
   const setKids = (links: NavMenuLink[]) => m && onChange({ ...m, links });
@@ -5044,7 +5049,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
   const cards = m?.cards ?? [];
   const setCards = (list: NavMenuCard[]) => m && onChange({ ...m, cards: list });
   /* the categories he left out of "All categories" (matched like the store matches them) */
-  const hidden = (c: string) => (m?.hide ?? []).some((h) => matchCategory(h, [c]));
+  const hidden = (c: string) => (m?.hide ?? []).some((h) => matchCategory(h, [c], catList));
   const x = (onClick: () => void, label: string) => (
     <button type="button" onClick={onClick} aria-label={label} title={label} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-50 hover:text-rose-600">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -5079,7 +5084,7 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
                       {cats.map((c) => (
                         <li key={c}>
                           <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm">
-                            <input type="checkbox" checked={!hidden(c)} onChange={(e) => onChange({ ...m, hide: e.target.checked ? (m.hide ?? []).filter((h) => !matchCategory(h, [c])) : [...(m.hide ?? []), c] })} className="h-4 w-4 accent-[rgb(var(--primary))]" />
+                            <input type="checkbox" checked={!hidden(c)} onChange={(e) => onChange({ ...m, hide: e.target.checked ? (m.hide ?? []).filter((h) => !matchCategory(h, [c], catList)) : [...(m.hide ?? []), c] })} className="h-4 w-4 accent-[rgb(var(--primary))]" />
                             <span className={`min-w-0 truncate ${hidden(c) ? "text-muted line-through" : ""}`}>{c}</span>
                           </label>
                         </li>
@@ -5162,11 +5167,11 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
 }
 
 /** Whether a dropdown has something to show customers (the store's rule: StorefrontTheme navOwn) */
-const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang) => {
+const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang, list: CategoryItem[] = []) => {
   const named = (x: { label: { en: string; ar: string } }) => !!x.label[lang]?.trim();
   if ((m.cards ?? []).some((k) => k.image)) return true;
   return m.kind === "categories"
-    ? cats.some((c) => !(m.hide ?? []).some((h) => matchCategory(h, [c])))
+    ? menuCategories(cats).some((c) => !(m.hide ?? []).some((h) => matchCategory(h, [c], list)))
     : (m.links ?? []).some((x) => named(x) && (x.links?.length ? x.links.some((k) => named(k) && k.link.trim()) : !!x.link.trim()));
 };
 
@@ -5181,6 +5186,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
   const megaOn = usePublicSettings().mega_menu.on;
   const navCats = useStoreCategories(lang);
+  const navList = useCategoryList();
   const navProducts = useStoreProducts();
   /* the header link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<number | null>(null);
@@ -5251,7 +5257,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   /* a part of the page this design no longer has (another theme was put on since) */
                   const to = l.to?.trim() ?? "";
                   const partGone = !!to && to !== "footer" && !isPhoneLink(to) && /^[\w-]{1,60}$/.test(to) && gone === null && goneProduct === null && !cfg.sections.some((x) => x.id === to);
-                  if (!noName && !l.menu && ((gone !== null && !matchCategory(gone, navCats)) || (goneProduct !== null && !navProducts.some((p) => p.id === goneProduct)) || partGone))
+                  if (!noName && !l.menu && ((gone !== null && !matchCategory(gone, navCats, navList)) || (goneProduct !== null && !navProducts.some((p) => p.id === goneProduct)) || partGone))
                     return (
                       <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
                         <span aria-hidden>⚠</span>
@@ -5259,7 +5265,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                       </button>
                     );
                   /* a dropdown with nothing in it yet (no categories, or no finished link) */
-                  if (!noName && l.menu && !dropdownFilled(l.menu, navCats, lang))
+                  if (!noName && l.menu && !dropdownFilled(l.menu, navCats, lang, navList))
                     return (
                       <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800">
                         <span aria-hidden>⚠</span>
@@ -6202,10 +6208,11 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
   const [bad, setBad] = useState<PicNote>(null);
   /* a tile leading to a category or product the store no longer has is hidden from customers (Tiles in sections.tsx) */
   const tileCats = useStoreCategories(lang);
+  const tileList = useCategoryList();
   const tileProducts = useStoreProducts();
   const tileGone = (l?: string) => {
     const named = categoryOfLink(l);
-    if (named !== null) return !matchCategory(named, tileCats);
+    if (named !== null) return !matchCategory(named, tileCats, tileList);
     const pid = productOfLink(l);
     return pid !== null && !tileProducts.some((p) => p.id === pid);
   };
@@ -6813,10 +6820,11 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   const names = { categories: pp.dCategories, pages: pp.dPages, links: pp.dLinks, custom: pp.dCustom };
   const storePages = useStorePages(lang);
   const [cats, setCats] = useState<string[]>([]);
-  useEffect(() => setCats(storeCategories(readProducts(true), lang)), [lang]);
+  useEffect(() => setCats(storeCategoriesNow(lang)), [lang]);
+  const catList = useCategoryList();
   /* what each group would list in the store, with the key the store uses for it */
   const groupRows = (kind: (typeof items)[number]["kind"]): { key: string; title: string; on?: boolean }[] => {
-    if (kind === "categories") return cats.map((c) => ({ key: c, title: c }));
+    if (kind === "categories") return menuCategories(cats).map((c) => ({ key: c, title: c }));
     if (kind === "pages") return storePages.map((p) => ({ key: String(p.id), title: p.title }));
     if (kind === "links") return cfg.nav.links.map((l, i) => ({ key: String(i), title: l[lang]?.trim() || l[lang === "ar" ? "en" : "ar"]?.trim() || `#${i + 1}` }));
     return (cfg.drawer.custom ?? []).map((x) => ({ key: x.id, title: x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim() || "…", on: x.visible }));
@@ -6827,7 +6835,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
     set(items.map((x, j) => (j === i ? { ...x, hidden: on ? (x.hidden ?? []).filter((k) => !sameRow(kind, k, key)) : [...(x.hidden ?? []), key] } : x)));
   };
   /* the "Other" group is one group in both languages («أخرى» / "Other"), as on the store */
-  const sameRow = (kind: (typeof items)[number]["kind"], a: string, b: string) => a === b || (kind === "categories" && isOther(a) && isOther(b));
+  const sameRow = (kind: (typeof items)[number]["kind"], a: string, b: string) => a === b || (kind === "categories" && ((isOther(a) && isOther(b)) || sameCategory(a, b, catList)));
   const set = (next: typeof items) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, items: next } }));
   const move = (from: number, to: number) => {
     if (from === to) return;

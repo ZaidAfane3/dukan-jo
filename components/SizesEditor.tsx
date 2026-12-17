@@ -46,7 +46,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
   const keys = useRef<number[]>([]);
   const lastKey = useRef(0);
   if (keys.current.length !== sizes.length) keys.current = sizes.map(() => ++lastKey.current);
-  /* a change, its rows' keys, and the number sizes put in order (biggest first) */
+  /* a change, its rows' keys, and the known sizes put in order (smallest first: sizeOrder) */
   const change = (list: { name: string; quantity: string }[], rowKeys: number[]) => {
     const order = sizeOrder(list);
     keys.current = order.map((j) => rowKeys[j]);
@@ -74,6 +74,8 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
       {!lockedSizes && (
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <span className="me-1 text-xs text-dk-muted">{w.quick}</span>
+        {/* smallest on the left in both languages, as the store's product page shows them (owner, 17 Dec 2026) */}
+        <span dir="ltr" className="flex flex-wrap items-center gap-1.5">
         {presets.map((n) => {
           const used = has(n);
           return (
@@ -90,6 +92,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
             </button>
           );
         })}
+        </span>
       </div>
       )}
       {sizes.length > 0 && (

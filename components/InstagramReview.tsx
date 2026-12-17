@@ -385,7 +385,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
             </div>
             <div className="pp-f">
               <span className="pp-lb">{p.category} <span className="pp-opt">{p.optional}</span></span>
-              <CategoryPicker value={f.categories} products={products} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+              <CategoryPicker lang={lang} value={f.categories} products={products} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
               <RudeNote lang={lang} text={f.categories.join(" ")} />
             </div>
             <div className="pp-f">

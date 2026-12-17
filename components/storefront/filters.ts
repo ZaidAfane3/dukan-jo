@@ -96,7 +96,7 @@ export function sortProducts(items: StoreProduct[], by: SortKey): StoreProduct[]
 export type Choice = { key: string; label: string; hex?: string };
 /** What can be picked among these products: their sizes, colours and categories (beside the one the page is about),
     and the lowest and highest price. `useful`: whether a list of choices could narrow these products at all (a filter that could not is not offered). */
-export function choicesOf(items: StoreProduct[], lang: Lang, pageCat: string | null) {
+export function choicesOf(items: StoreProduct[], lang: Lang, pageCat: string | null, catOrder?: string[]) {
   const sizes = new Map<string, Choice>();
   const colours = new Map<string, Choice>();
   const cats = new Map<string, Choice>();
@@ -128,7 +128,12 @@ export function choicesOf(items: StoreProduct[], lang: Lang, pageCat: string | n
   /* a list of choices narrows the products when it has two or more, or one that not every product has */
   const narrows = (field: "sizes" | "colours" | "cats", list: Choice[]) =>
     list.length > 1 || (list.length === 1 && filterProducts(items, { ...NOTHING_PICKED, [field]: [list[0].key] }, lang).length < items.length);
-  const catList = [...cats.values()];
+  /* in the store's order when given (a sub-category right after its main one: decision #18), the rest after them */
+  const place = (c: Choice) => {
+    const i = catOrder?.findIndex((x) => x.trim().toLowerCase() === c.key.trim().toLowerCase()) ?? -1;
+    return i < 0 ? Infinity : i;
+  };
+  const catList = catOrder ? [...cats.values()].sort((a, b) => place(a) - place(b)) : [...cats.values()];
   const colourList = [...colours.values()];
   return {
     useful: { size: narrows("sizes", sizeList), colour: narrows("colours", colourList), category: narrows("cats", catList) },

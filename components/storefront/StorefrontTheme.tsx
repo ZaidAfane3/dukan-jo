@@ -17,7 +17,7 @@ import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
-import { isOther } from "./categories";
+import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
@@ -549,7 +549,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* A category of the store: its own address, its products only. Not in the designer (its preview shows the home page). */
   const openCategory = (name: string) => {
     if (design) return;
-    const cat = matchCategory(name, data.categories);
+    const cat = matchCategory(name, data.categories, data.catList);
     if (!cat) return;
     /* the search box empties (Back still comes back to the results) */
     if (queryNow.current) endSearch(false);
@@ -604,10 +604,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const linkCategory = (labels: (string | undefined)[], to?: string): string | null => {
     /* a link to a category he picked ("cat:Women"): that category while the store has it (else all the products: goTo) */
     const named = categoryOfLink(to);
-    if (named !== null) return design ? null : matchCategory(named, data.categories);
+    if (named !== null) return design ? null : matchCategory(named, data.categories, data.catList);
     if (design || !to || resolveLink(to)?.kind !== "section") return null;
     for (const l of labels) {
-      const c = matchCategory(l, data.categories);
+      const c = matchCategory(l, data.categories, data.catList);
       if (c) return c;
     }
     return null;
@@ -625,7 +625,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const product = v.product !== null && data.products.some((p) => p.id === v.product) ? v.product : null;
     const page = product === null && v.page !== null && data.pages.some((p) => p.id === v.page) ? v.page : null;
     /* a category the store has, in the store's own spelling */
-    const cat = product === null && page === null ? matchCategory(v.cat, data.categories) : null;
+    const cat = product === null && page === null ? matchCategory(v.cat, data.categories, data.catList) : null;
     /* a search in the address (only on the home page) is typed back into the box and its results shown */
     const q = product === null && page === null && !cat ? v.q : "";
     setOwnProduct(product);
@@ -718,7 +718,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       const v = viewInAddress(d.pages);
       const product = v.product !== null && d.products.some((p) => p.id === v.product) ? v.product : null;
       const page = product === null && v.page !== null && d.pages.some((p) => p.id === v.page) ? v.page : null;
-      const cat = product === null && page === null ? matchCategory(v.cat, d.categories) : null;
+      const cat = product === null && page === null ? matchCategory(v.cat, d.categories, d.catList) : null;
       setOwnProduct(product);
       setPageId(page);
       setLost((v.product !== null && product === null) || (v.page !== null && page === null));
@@ -776,7 +776,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the category open (never in the designer), in the store's own spelling, and its products */
   /* the designer's category page: the store's first category (none yet: a sample name, and the words for a category with no products) */
   const designCat = design && showView === "category" ? data.categories[0] ?? (lang === "ar" ? "تصنيف" : "A category") : null;
-  const shownCat = design ? designCat : ownCat ? matchCategory(ownCat, data.categories) : null;
+  const shownCat = design ? designCat : ownCat ? matchCategory(ownCat, data.categories, data.catList) : null;
   const catItems = useMemo(() => (shownCat ? data.products.filter((p) => inCategory(p, shownCat)) : []), [shownCat, data.products]);
 
   /* The search. While the box holds words, the home page gives way to one block of results at the top of the store
@@ -1021,7 +1021,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (!latest.current.design) latest.current.showSection(id);
   }, []);
   const look = useMemo(() => ({ theme: config.theme, texts: config.texts, cards: config.cards }), [config.theme, config.texts, config.cards]);
-  const goods = useMemo(() => ({ products: data.products, categories: data.categories, color: data.color, isDemo: data.isDemo }), [data.products, data.categories, data.color, data.isDemo]);
+  const goods = useMemo(() => ({ products: data.products, categories: data.categories, catList: data.catList, color: data.color, isDemo: data.isDemo }), [data.products, data.categories, data.catList, data.color, data.isDemo]);
   const shop = shopTarget(config);
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
@@ -1462,14 +1462,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       const title = words(x.label);
       if (!title || !x.link.trim() || linkGone(x.link)) return null;
       const named = categoryOfLink(x.link);
-      const cat = named !== null ? matchCategory(named, data.categories) : null;
+      const cat = named !== null ? matchCategory(named, data.categories, data.catList) : null;
       const pid = productOfLink(x.link);
       const prod = pid !== null ? data.products.find((p) => p.id === pid) : undefined;
       return { key: x.id, title, link: linkProps(x.link, ctx, [x.label.en, x.label.ar]), ...(cat ? catPick(cat) : prod ? { pic: prod } : {}), ...(x.image ? { image: x.image } : {}) };
     };
     const items: MegaItem[] =
       m.kind === "categories"
-        ? data.categories.filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name]))).map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
+        ? /* never the "Other" group (products with no category: owner, 17 Dec 2026); the grid filters still offer it */
+          /* each sub-category under its main category (his categories list: decision #18), as a column's heading and its links */
+          nestCategories(menuCategories(data.categories).filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name], data.catList))), data.catList ?? []).map((g) => {
+            const item = (name: string): MegaItem => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) });
+            return g.subs.length ? { ...item(g.name), children: g.subs.map(item) } : item(g.name);
+          })
         : (m.links ?? []).flatMap((x) => {
             /* a heading: the links under it (it shows while one of them does), itself a link when it has one */
             const kids = (x.links ?? []).map(one).filter((k): k is MegaItem => !!k);
@@ -2108,7 +2113,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               /* page: the store page the row opens (a page shows once in the side menu, see sidePageListed) */
               const rows: { key: string | number; title: string; on: () => void; color?: string; page?: number; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
-                  ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
+                  ? /* a main category with sub-categories opens in place to them, with a link to all of it (decision #18) */
+                    nestCategories(menuCategories(data.categories), data.catList ?? []).map((g) => {
+                      const subs = g.subs.filter((name) => !(it.hidden ?? []).some((h) => h === name || sameCategory(h, name, data.catList)));
+                      const sub = (name: string, title = name): MegaItem => ({ key: name, title, link: { href: categoryHref(name), onClick: (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); setMenu(false); openCategory(name); } } });
+                      return { key: g.name, title: g.name, href: categoryHref(g.name), on: () => { setMenu(false); openCategory(g.name); }, ...(subs.length ? { sub: { items: subs.map((n) => sub(n)), viewAll: sub(g.name, c.viewAll), cards: [] } } : {}) };
+                    })
                   : it.kind === "pages"
                     ? data.links.map((l) => ({ key: l.id, title: l.title, page: l.id, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"
@@ -2136,7 +2146,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                     : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, page: l.menu || l.cat ? undefined : sidePageOf(l.to ?? ""), href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
               /* the items he left out of this group in the designer */
               /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
-              const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && isOther(h) && isOther(key)));
+              const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && ((isOther(h) && isOther(key)) || sameCategory(h, key, data.catList))));
               const shown = rows.filter((r) => !left(String(r.key))).filter(sideFirstTime);
               if (!shown.length) return null;
               const heading = it.title?.[lang]?.trim() || drawerHeading(it.kind, lang);
@@ -2359,14 +2369,14 @@ function sampleLine(p: StoreProduct): { p: StoreProduct; qty: number; size?: str
 /** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
     of the home page the design no longer has: the menus, the header, the footer and the sidebar leave such a link out
     (menu test #5, #12; the designer marks it in red) */
-function linkGoneIn(l: string | undefined, data: { categories: string[]; products: { id: number }[] }, sections?: { id: string }[]): boolean {
+function linkGoneIn(l: string | undefined, data: { categories: string[]; catList?: CategoryItem[]; products: { id: number }[] }, sections?: { id: string }[]): boolean {
   /* a part of the home page this design does not have (another theme was put on since: menu test #12) */
   if (sections && resolveLink(l ?? "")?.kind === "section") {
     const id = (l ?? "").trim();
     return id !== "footer" && !sections.some((s) => s.id === id);
   }
   const named = categoryOfLink(l);
-  if (named !== null) return !matchCategory(named, data.categories);
+  if (named !== null) return !matchCategory(named, data.categories, data.catList);
   const pid = productOfLink(l);
   return pid !== null && !data.products.some((p) => p.id === pid);
 }
