@@ -1605,18 +1605,25 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   return (
     <StoreToneContext.Provider value={true}>
     {/* a very long word with no spaces breaks onto the next line instead of running out of its column (designer notes) */}
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-hidden text-[var(--sf-text)] [overflow-wrap:break-word]" style={vars} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
+    {/* overflow-clip, not overflow-hidden: it cuts what spills out the same way, but is no scroll box of its own, so the
+        header, the page background picture and Back to top can stay in view while the page scrolls (decision #22) */}
+    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={vars} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
       {/* the public store's tab says what is open: the product or the page, then the store (the home page: the store) */}
       {routed && visitor && settled && <StoreTabTitle title={[shownProduct?.name ?? (pageId !== null ? shownPage?.title : shownCat ?? ""), data.name].map((x) => x?.trim()).filter(Boolean).join(" · ") || data.name} />}
-      {/* The page background: behind the banners, products and everything else */}
+      {/* The page background: behind the banners, products and everything else. The picture is the size of the screen and
+          stays behind the page while it scrolls (owner's decision #22: sized to the whole page's height it was blown up and
+          only a slice of it showed). In the designer, where the whole page is drawn at once, it fills the first screen. */}
       {bgUrl && (
         <div aria-hidden data-sf-backdrop className="pointer-events-none absolute inset-0 -z-10">
-          {bg.kind === "video" ? (
-            <video src={bgUrl} autoPlay={!reduceMotion} muted loop playsInline preload="auto" className="h-full w-full object-cover" style={picFill(bg.pos)} />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={bgUrl} alt="" className="h-full w-full object-cover" style={picFill(bg.pos)} />
-          )}
+          {/* (marked as the backdrop too: the loading look leaves its picture's box alone, globals.css) */}
+          <div data-sf-backdrop className="sticky top-0 h-screen w-full overflow-hidden">
+            {bg.kind === "video" ? (
+              <video src={bgUrl} autoPlay={!reduceMotion} muted loop playsInline preload="auto" className="h-full w-full object-cover" style={picFill(bg.pos)} />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={bgUrl} alt="" className="h-full w-full object-cover" style={picFill(bg.pos)} />
+            )}
+          </div>
           <div className="absolute inset-0" style={{ background: config.theme.background, opacity: bg.veil / 100 }} />
         </div>
       )}
