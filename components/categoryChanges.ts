@@ -1,5 +1,6 @@
 import { demoActive, signedInAs } from "./demoSandbox";
 import { renamedCategories, type CategoryRenames } from "./storefront/categories";
+import { dropAllUndos } from "./undo";
 
 /* His categories window (ProductCategories.tsx applyCategoryChanges) renames and deletes categories in everything this
    browser keeps (his products, discounts, store design, the designer's draft, saved themes, the Instagram import's
@@ -71,7 +72,11 @@ function quietStorage(fn: () => void) {
   }
 }
 
-const tell = (r: CategoryRenames) =>
+/* Each tab hearing a change (this one and the others keeping the same store) first ends every undo it still keeps: an
+   undo made before the change would put its old names back (undo.ts dropAllUndos). Out of quietStorage, so an undo that
+   settles (a partner proof sent) keeps what it writes. */
+const tell = (r: CategoryRenames) => {
+  dropAllUndos();
   quietStorage(() => {
     for (const fn of [...here]) {
       try {
@@ -81,6 +86,7 @@ const tell = (r: CategoryRenames) =>
       }
     }
   });
+};
 
 function open(): BroadcastChannel | null {
   if (channel || typeof BroadcastChannel !== "function") return channel;
