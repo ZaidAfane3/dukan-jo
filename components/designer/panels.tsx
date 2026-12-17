@@ -2802,6 +2802,8 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           setPending(null);
           setLiveMedia(id, null);
           void deleteMedia(id);
+          /* the picture was not taken: its warning goes with it */
+          setSmall("");
           set({ ...old });
         }}
         onDone={async (url) => {
@@ -2820,6 +2822,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
   const remove = () => {
     if (editLocked()) return;
     if (bg.media) void deleteMedia(bg.media);
+    setSmall("");
     set({ kind: "none", media: "", name: "", size: 0 });
   };
 
@@ -5893,10 +5896,10 @@ function PhotoPicker({ lang, value, onChange, max = 1200 }: { lang: Lang; value:
       setPending(url);
     };
   };
-  if (pending) return <div className="space-y-2"><PicNoteLine note={bad} /><ImageCropper lang={lang} scan src={pending} shapes={["original", "square", "tall", "wide"]} out={max} type="image/jpeg" onLive={onChange} onCancel={() => { setPending(""); onChange(before.current); }} onDone={(url) => { setPending(""); onChange(url); }} /></div>;
+  if (pending) return <div className="space-y-2"><PicNoteLine note={bad} /><ImageCropper lang={lang} scan src={pending} shapes={["original", "square", "tall", "wide"]} out={max} type="image/jpeg" onLive={onChange} onCancel={() => { setPending(""); /* the picture was not taken: its warning goes with it */ setBad(null); onChange(before.current); }} onDone={(url) => { setPending(""); onChange(url); }} /></div>;
   return (
     <div className="space-y-2">
-      <DitherPicture lang={lang} bare compact scanHere={false} accept={PICTURE_ACCEPT} value={value} label={t.pic} onFile={pick} onRemove={() => onChange("")} />
+      <DitherPicture lang={lang} bare compact scanHere={false} accept={PICTURE_ACCEPT} value={value} label={t.pic} onFile={pick} onRemove={() => { setBad(null); onChange(""); }} />
       <PicNoteLine note={bad} />
     </div>
   );
