@@ -320,7 +320,18 @@ export function Designer() {
   /* `key`: the field the last step is still typing in (null: the next change is a step of its own); `tick`: changes made by one click together */
   /* `el`: the box the last step was typed in (typing on in the same box stays that step, even when its first letter also
      made what it is written in, such as the first change to a page's text) */
-  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null }>({ past: [], future: [], key: null, tick: false });
+  /* `at`: when the last step was typed (typing again after a pause starts a step of its own) */
+  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null; at?: number }>({ past: [], future: [], key: null, tick: false });
+  /* Each edit of a box is its own Undo step: leaving the box ends the step it was typing (a number box changed, left, then
+     changed again was one step, so one Undo took back both) */
+  useEffect(() => {
+    const end = () => {
+      hist.current.key = null;
+      hist.current.el = null;
+    };
+    document.addEventListener("focusout", end);
+    return () => document.removeEventListener("focusout", end);
+  }, []);
   /* The last change was typing a text: the preview follows a moment later instead of on every key (see Preview) */
   const [typing, setTyping] = useState(false);
   const [saved, setSaved] = useState("");
@@ -1078,8 +1089,12 @@ export function Designer() {
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
     const key = typed ? changed.map((c) => c.path).join("|") : null;
     const el = typeof window !== "undefined" && window.event?.type === "input" ? window.event.target : null;
+    /* typing on after a pause of a few seconds in the same box is a new edit: a step of its own, as after leaving the box */
+    const now = Date.now();
+    const paused = h.at !== undefined && now - h.at > UNDO_PAUSE_MS;
+    h.at = now;
     /* Changes made by one click (several updates at once) are one step too */
-    if (!h.tick && !(key !== null && key === h.key) && !(el && el === h.el)) {
+    if (!h.tick && (paused || (!(key !== null && key === h.key) && !(el && el === h.el)))) {
       h.past.push(cur);
       if (h.past.length > 100) h.past.shift();
       h.future = [];
@@ -2190,6 +2205,9 @@ function removedOf(a: StorefrontConfig, b: StorefrontConfig): "block" | "banner"
 }
 
 type Acts = Required<Omit<Design, "selected">>;
+
+/* typing in the same box after this long a pause starts a new Undo step */
+const UNDO_PAUSE_MS = 2500;
 
 /**
  * The store in the canvas. It only draws again when what it shows changes, not on every change of the designer around it
