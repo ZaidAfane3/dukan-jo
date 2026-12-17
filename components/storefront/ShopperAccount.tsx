@@ -7,6 +7,7 @@ import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import { currency, moneyIn } from "./parts";
+import { RATING_TEXT_MAX } from "./ratingRules";
 
 /* A shopper's account on Bastah stores (owner, 16 Dec 2026; the server side: server/shoppers.ts, app/api/shopper/*).
    One account across every Bastah store, by his mobile: made by his first order, signed in with his mobile and a 6-digit
@@ -116,6 +117,18 @@ const W = {
     cancel: "إلغاء",
     removing: "جارٍ الحذف…",
     hello: "أهلًا {name}",
+    rate: "قيّم طلبك",
+    rateHint: "كيف كانت تجربتك مع هذا المتجر؟",
+    rateStars: "{n} من 5",
+    rateText: "اكتب رأيك (اختياري)",
+    rateShow: "اعرض تقييمي في صفحة المتجر",
+    rateShowHint: "يظهر باسمك الأول ومدينتك فقط، ولا يظهر التقييم الذي ليس فيه كلمات.",
+    rateSend: "أرسل التقييم",
+    rateUpdate: "حدّث التقييم",
+    rateSending: "جارٍ الإرسال…",
+    rateSent: "شكرًا، وصل تقييمك.",
+    rateNoStars: "اختر عدد النجوم أولًا.",
+    rateFailed: "تعذّر إرسال التقييم. حاول مرة أخرى.",
   },
   en: {
     together: "Your details across Bastah stores are kept together in one account, easy to manage.",
@@ -203,6 +216,18 @@ const W = {
     cancel: "Cancel",
     removing: "Deleting…",
     hello: "Hello {name}",
+    rate: "Rate your order",
+    rateHint: "How was your experience with this store?",
+    rateStars: "{n} of 5",
+    rateText: "Write what you think (optional)",
+    rateShow: "Show my rating on the store's page",
+    rateShowHint: "It shows with your first name and city only. A rating with no words is not shown.",
+    rateSend: "Send the rating",
+    rateUpdate: "Update the rating",
+    rateSending: "Sending…",
+    rateSent: "Thank you, your rating was sent.",
+    rateNoStars: "Choose the number of stars first.",
+    rateFailed: "Your rating couldn't be sent. Please try again.",
   },
 };
 
@@ -443,6 +468,8 @@ type Order = {
   pay: "cliq" | "cash" | "card";
   paid: boolean;
   awaitingPayment: boolean;
+  /* his rating of it, when he gave one (a delivered order: RateOrder) */
+  rating?: { stars: number; text: string; show: boolean };
 };
 
 const card = "bg-white ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
@@ -714,7 +741,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
   return (
     <section aria-labelledby="shopper-orders-h">
       <h1 id="shopper-orders-h" className="mb-3 text-2xl font-extrabold text-[var(--sf-title,var(--sf-text))]" style={{ fontFamily: "var(--sf-heading)" }}>{pending ? w.pending : w.orders}</h1>
-      {/* the filter: «الكل» only (no reviews by customers yet, so no «بانتظار تقييمك») */}
+      {/* the filter: «الكل» only (a delivered order is rated from its details: RateOrder) */}
       {!pending && (
         <div className="mb-5 flex gap-2">
           <span aria-current="true" className="px-4 py-1.5 text-xs font-bold ring-1 ring-[var(--sf-text)]" style={{ borderRadius: "var(--sf-pill)" }}>{w.all}</span>
@@ -767,7 +794,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
                     {!compact && <span className={`justify-self-end transition-transform ${isOpen ? "rotate-90" : ""}`}>{I.chevron}</span>}
                   </button>
                   {pending && <HowToPay pay={o.pay} lang={lang} />}
-                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} />}
+                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating) => setOrders((l) => l?.map((x) => (x.key === o.key ? { ...x, rating } : x)) ?? l)} />}
                 </li>
               );
             })}
@@ -805,7 +832,7 @@ function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
   );
 }
 
-function OrderDetails({ id, o, lang, money }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode }) {
+function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: (r: NonNullable<Order["rating"]>) => void }) {
   const w = W[lang];
   const row = (k: string, v: ReactNode, strong = false) => (
     <div className={`flex items-center justify-between gap-4 ${strong ? "pt-2 text-base font-extrabold" : ""}`}>
@@ -856,6 +883,82 @@ function OrderDetails({ id, o, lang, money }: { id: string; o: Order; lang: Lang
             {I.chevron}
           </a>
         )}
+      </div>
+      {o.status === "delivered" && <RateOrder o={o} lang={lang} onRated={onRated} />}
+    </div>
+  );
+}
+
+/* «قيّم طلبك» / "Rate your order": a delivered order's stars, his words and whether the store's page may show it (with his
+   first name and city only: server/storeRatings.ts). He can change it later; it is sent to POST /api/shopper/rating. */
+function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: NonNullable<Order["rating"]>) => void }) {
+  const w = W[lang];
+  const uid = useId();
+  const [stars, setStars] = useState(o.rating?.stars ?? 0);
+  const [text, setText] = useState(o.rating?.text ?? "");
+  const [show, setShow] = useState(o.rating?.show ?? false);
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [problem, setProblem] = useState("");
+  const send = async () => {
+    if (!stars) return setProblem(w.rateNoStars);
+    setProblem("");
+    setState("sending");
+    try {
+      const r = await post("/api/shopper/rating", { key: o.key, stars, text: text.trim(), show });
+      if (r.status === 401) return void refreshShopper(true);
+      if (r.status !== 200) throw new Error("refused");
+      onRated({ stars, text: text.trim(), show });
+      setState("sent");
+    } catch {
+      setState("idle");
+      setProblem(w.rateFailed);
+    }
+  };
+  /* a change after it was sent offers to send again */
+  const edit = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    if (state === "sent") setState("idle");
+  };
+  return (
+    <div className="mt-5 border-t border-black/[0.06] pt-4">
+      <h3 className="font-bold">{w.rate}</h3>
+      <p className="mt-0.5 text-xs opacity-65">{w.rateHint}</p>
+      <div className="mt-3 flex items-center gap-1" role="radiogroup" aria-label={w.rate}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={w.rateStars.replace("{n}", String(n))} onClick={() => edit(setStars)(n)} className="p-0.5 transition hover:scale-110">
+            {/* the same star as the store's reviews block (sections.tsx Reviews) */}
+            <svg viewBox="0 0 24 24" className="h-7 w-7" fill={n <= stars ? "#f5b301" : "#d1d5db"} aria-hidden>
+              <path d="m12 3 2.600 5.400 5.900.8-4.300 4.100 1 5.800L12 16.300 6.800 19.100l1-5.800L3.500 9.200l5.900-.8L12 3Z" />
+            </svg>
+          </button>
+        ))}
+      </div>
+      <label htmlFor={`${uid}-t`} className="mt-3 block text-xs font-bold opacity-75">{w.rateText}</label>
+      <textarea id={`${uid}-t`} dir="auto" rows={3} maxLength={RATING_TEXT_MAX} value={text} onChange={(e) => edit(setText)(e.target.value)} className={`${field} mt-1 h-auto resize-none py-3`} style={fieldRadius} />
+      <div className="mt-3 flex items-start gap-3">
+        {/* a switch, like «الرسائل الترويجية»: the store's colour when on, a white knob */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={show}
+          aria-labelledby={`${uid}-s`}
+          aria-describedby={`${uid}-sh`}
+          onClick={() => edit(setShow)(!show)}
+          className="relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]"
+          style={{ background: show ? "var(--sf-primary)" : "rgba(0,0,0,0.22)" }}
+        >
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${show ? "start-6" : "start-1"}`} />
+        </button>
+        <div className="min-w-0">
+          <p id={`${uid}-s`} className="font-semibold">{w.rateShow}</p>
+          <p id={`${uid}-sh`} className="mt-0.5 text-xs opacity-65">{w.rateShowHint}</p>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" disabled={state === "sending"} onClick={() => void send()} className={`${primaryBtn} min-w-[160px]`} style={primaryStyle}>
+          {state === "sending" ? w.rateSending : state === "sent" ? `✓ ${w.rateSent}` : o.rating ? w.rateUpdate : w.rateSend}
+        </button>
+        {problem && <p role="alert" className="text-sm font-semibold" style={{ color: RED }}>{problem}</p>}
       </div>
     </div>
   );

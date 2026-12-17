@@ -17,6 +17,7 @@ import { noPhotoHue, WARM_HUE } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
 import { storeCategories, withOtherCategory } from "./categories";
+import { cleanRatings, type ShownRating } from "./ratingRules";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -101,6 +102,9 @@ export type StoreData = {
   ownOptions?: OwnSpeed[];
   /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Bastah has on */
   pays?: Payment[];
+  /* The public store: its customers' ratings they allowed on its page (ratingRules.ts). Left out in his own preview, which
+     asks the server for them itself (ratings.ts useShownRatings) */
+  ratings?: ShownRating[];
   isDemo: boolean;
 };
 
@@ -295,6 +299,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
       const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
       return pays ? { pays } : {};
     })(),
+    ...(visitor ? { ratings: cleanRatings(visitor.ratings) } : {}),
     isDemo,
   };
 }

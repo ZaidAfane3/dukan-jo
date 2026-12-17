@@ -17,6 +17,7 @@ import { pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeArabicOnly } from "@/components/storeEnglish";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
+import { shownRatings } from "./storeRatings";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -170,6 +171,11 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
   if (shaped.status === "open" && shaped.pages) {
     const s = await readSettings(["store_legal_templates", "info_pages"]);
     shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
+  }
+  /* the ratings its customers allowed on its page (its reviews block shows them): a failure here never stops the store */
+  if (shaped.status === "open") {
+    const ratings = await shownRatings(shop.account_id).catch((e) => (console.error("[ratings]", shop.account_id, e), []));
+    if (ratings.length) shaped.ratings = ratings;
   }
   return shaped;
 }

@@ -6,7 +6,7 @@ import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
 import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
-import { MAX_LICENSES } from "../storefront/config";
+import { MAX_LICENSES, showsRatings } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -2445,10 +2445,16 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
   } else if (s.type === "reviews") {
     const items = s.settings.items ?? [];
     const setItem = (i: number, patch: Partial<Review>) => onChange({ ...s, settings: { ...s.settings, items: items.map((r, j) => (j === i ? { ...r, ...patch } : r)) } });
+    /* his customers' real ratings, or reviews he types (his typed ones are kept while the ratings show) */
+    const real = showsRatings(s.settings);
     body = (
       <>
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } }), t.form.title, false, "title", titleLook)}
-        <p className="rounded-xl bg-soft px-4 py-3 text-xs leading-relaxed text-muted">{t.form.reviewsHint}</p>
+        <Part lang={lang} label={t.form.reviewsFrom}>
+          <Seg lang={lang} value={real ? "ratings" : "typed"} onChange={(source) => onChange({ ...s, settings: { ...s.settings, source } })} options={[{ key: "ratings", label: t.form.reviewsRatings }, { key: "typed", label: t.form.reviewsTyped }]} />
+        </Part>
+        <p className="rounded-xl bg-soft px-4 py-3 text-xs leading-relaxed text-muted">{real ? t.form.reviewsRatingsHint : t.form.reviewsHint}</p>
+        {!real && (<>
         {/* each review folds up under the customer's name, with its stars beside it */}
         <ItemList>
           {items.map((r, i) => (
@@ -2487,6 +2493,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
           ))}
         </ItemList>
         <AddLimited count={items.length} filled={items.filter((r) => r.text.trim()).length} max={12} label={t.form.addReview} words={limitWords[lang].reviews} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, { name: "", text: "", stars: 5 }] } })} />
+        </>)}
       </>
     );
   } else if (s.type === "text") {

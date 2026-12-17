@@ -4,6 +4,7 @@
    storage for them. Plain types only, so the server and the browser share them. */
 
 import type { OwnSpeed } from "./safeOrder";
+import type { ShownRating } from "./storefront/ratingRules";
 
 /** The parts of the store's setup a visitor sees: its name, words, colour, logo, contact numbers it shows, and how it
     delivers. Never the courier's phone, the pickup address, the setup steps or anything about the account. */
@@ -46,6 +47,9 @@ export type PublicStoreOpen = {
   /* the store is in Arabic only (its English is off: components/storeEnglish.ts): no language button, every visitor in
      Arabic. Left out (an older answer): both languages. */
   arabicOnly?: boolean;
+  /* its customers' ratings they allowed on its page, newest first (server/storeRatings.ts; the reviews block shows them).
+     Left out: none. */
+  ratings?: ShownRating[];
 };
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */
