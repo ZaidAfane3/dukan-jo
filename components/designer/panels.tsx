@@ -3784,11 +3784,19 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   /* the cover as it is now: a picture is read for a moment, and what he changed meanwhile must stay (see SlidesForm) */
   const latest = useRef(settings);
   latest.current = settings;
+  /* a picture so small it would look blurry on the cover waits for him to say he wants it anyway (designer notes: a 20 × 20
+     picture was used at once) */
+  const [held, setHeld] = useState<{ url: string; i: number } | null>(null);
   const pickPhoto = async (file: File | undefined, i: number) => {
     if (!file) return;
     const { url, note } = await readPicture(file, lang);
     setBad(note);
+    setHeld(null);
     if (!url) return;
+    if (note?.tone === "warn") return setHeld({ url, i });
+    takePhoto(url, i);
+  };
+  const takePhoto = (url: string, i: number) => {
     const now = latest.current;
     const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [{ kind: "color", color: "", image: "" }];
     const old = cur[i];
@@ -3937,6 +3945,12 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
         <LimitLine count={list.length} max={6} words={limitWords[lang].backgrounds} note={photos >= 4 ? coverPicsFull[lang](4) : undefined} />
       </div>
       <PicNoteLine note={bad} />
+      {held && (
+        <div className="-mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+          <button type="button" onClick={() => { takePhoto(held.url, held.i); setHeld(null); setBad(null); }} className="text-primary underline underline-offset-2 hover:no-underline">{lang === "ar" ? "استخدمها رغم ذلك" : "Use it anyway"}</button>
+          <button type="button" onClick={() => { setHeld(null); setBad(null); }} className="text-muted underline underline-offset-2 hover:no-underline">{lang === "ar" ? "لا، سأختار صورة أخرى" : "No, I'll pick another"}</button>
+        </div>
+      )}
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.sizes.banner}</span>
