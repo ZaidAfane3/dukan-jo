@@ -1674,13 +1674,14 @@ const showOnMenu = {
   ar: { label: "يظهر على:", both: "كلاهما", phone: "الجوال", computer: "الكمبيوتر" },
 };
 
-/* `shop`: the store's products part (see shopTarget), where a new block's buttons lead at first */
+/* `shop`: the store's products part customers see (see shopTarget), where new coloured buttons lead at first (a chip with
+   no link is hidden from customers; a banner button with none already leads to the products, so a new banner has none) */
 function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig {
   if (type === "text") return newTextSection(newId("text"));
   if (type === "collection") return newCollection(newId("collection"));
   if (type === "slides") return newSlides(newId("slides"));
   if (type === "tiles") return newTiles(newId("tiles"));
-  if (type === "banners") return newBanners(newId("banners"), shop);
+  if (type === "banners") return newBanners(newId("banners"));
   if (type === "perks") return newPerks(newId("perks"));
   if (type === "ribbon") return newRibbon(newId("ribbon"));
   if (type === "chips") return newChips(newId("chips"), shop);
@@ -6545,7 +6546,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
       </ItemList>
 
       {/* up to 12 (what a saved design keeps); three sit in a row and the rest go on the next rows */}
-      <AddLimited count={items.length} max={12} label={t.addBanner} words={limitWords[lang].banners} onAdd={() => set([...items, { ...newBanner(shopNow), variant: items[items.length - 1]?.variant }])} />
+      <AddLimited count={items.length} max={12} label={t.addBanner} words={limitWords[lang].banners} onAdd={() => set([...items, { ...newBanner(), variant: items[items.length - 1]?.variant }])} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.bannersSpec}</span>

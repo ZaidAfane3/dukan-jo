@@ -857,8 +857,10 @@ export function newPerks(id: string): SectionConfig {
 /** A perk added to the list: sample words in both languages, so it shows at once (he writes his own over them) */
 export const newPerk = (): Perk => ({ icon: "chat", title: { en: "Here to help", ar: "نحن هنا لمساعدتك" }, desc: { en: "Ask us about any product", ar: "اسألنا عن أي منتج" } });
 
-/** A banner added to the list: the same sample words as the first one, its button leading to the store's products (`to`) */
-export const newBanner = (to = ""): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: to });
+/** A banner added to the list: the same sample words as the first one, its button with no link of its own: a banner button
+    with none leads to the products drawn at that moment (decision #39, sections.tsx ctx.shop), so it never keeps the id of
+    a block he later switches off or shows at one size only */
+export const newBanner = (): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: "" });
 
 /** The words and colors new colored buttons take in turn ("New", "Best sellers", "Offers", "Gifts") */
 const CHIP_SAMPLES: { label: Bi; color: string }[] = [
@@ -871,13 +873,13 @@ const CHIP_SAMPLES: { label: Bi; color: string }[] = [
 export const newChip = (n: number, key: string, to = "") => ({ key, label: { ...CHIP_SAMPLES[n % CHIP_SAMPLES.length].label }, color: CHIP_SAMPLES[n % CHIP_SAMPLES.length].color, link: to });
 
 /* A new promo-banners element starts with one banner he can fill in. */
-export function newBanners(id: string, /* where its button leads at first: the store's products (see shopTarget) */ to = ""): SectionConfig {
+export function newBanners(id: string): SectionConfig {
   return {
     id,
     type: "banners",
     visible: true,
     settings: {
-      items: [newBanner(to)],
+      items: [newBanner()],
     },
   };
 }
@@ -1041,10 +1043,14 @@ export function matchPage(words: string[], live: PageRef[]): { page: PageRef; ne
   return near ? { page: near, near: true } : undefined;
 }
 
-/** Where a link that led nowhere goes instead: the products of the home page (the grid, then any block of products), else nowhere */
-export function shopTarget(cfg: StorefrontConfig, /* the store as drawn now: only a block drawn at this size (drawnAt) */ compact?: boolean, design = false): string {
-  const s = compact === undefined ? cfg.sections : cfg.sections.filter((x) => drawnAt(x, compact, design));
-  return (s.find((x) => x.type === "products") ?? s.find((x) => x.type === "featured" || x.type === "collection" || x.type === "discounts" || x.type === "tiles"))?.id ?? "";
+/** Where a link that led nowhere goes instead: the products of the home page (the grid, then any block of products), else nowhere.
+    Only a block customers see is ever it: one he switched off never is, at any size. `compact` given: the store as drawn
+    now (only a block drawn at this size, drawnAt). None given (the designer's panels, a link written into the design): a
+    block drawn at both sizes first, else one drawn at either. */
+export function shopTarget(cfg: StorefrontConfig, compact?: boolean, design = false): string {
+  const pick = (s: SectionConfig[]) => (s.find((x) => x.type === "products") ?? s.find((x) => x.type === "featured" || x.type === "collection" || x.type === "discounts" || x.type === "tiles"))?.id;
+  const shown = cfg.sections.filter((x) => drawnAt(x, compact, design));
+  return (compact === undefined ? pick(shown.filter((x) => !x.showOn)) ?? pick(shown) : pick(shown)) ?? "";
 }
 
 /** The menu, the header's links, the bar above the header and every block of the page, with each link to a page the store does not
