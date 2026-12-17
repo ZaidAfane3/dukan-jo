@@ -77,11 +77,14 @@ type Props = {
   /* the language the store's prices are in (parts.tsx priceLang: the merchant can set it apart from the page's): the
      price box's currency word follows it, like the product cards; none: the page's language */
   priceLanguage?: Lang;
+  /* the store's categories in its order (each sub-category right after its main: storeCategories), for the order of
+     the category filters; none: the order the products have them */
+  catOrder?: string[];
   /* the grid of the products shown (sorted and filtered), with the number of columns it has room for */
   children: (shown: StoreProduct[], cols: number) => React.ReactNode;
 };
 
-export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, keepAs, perRow, priceLanguage, children }: Props) {
+export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, keepAs, perRow, priceLanguage, catOrder, children }: Props) {
   const t = words[lang];
   const set = categoryPageOf(cfg);
   const was = keepAs ? kept.get(keepAs) : undefined;
@@ -98,7 +101,7 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
   const [open, setOpen] = useState(false);
   const sortId = useId();
 
-  const ch = useMemo(() => choicesOf(items, lang, pageCat), [items, lang, pageCat]);
+  const ch = useMemo(() => choicesOf(items, lang, pageCat, catOrder), [items, lang, pageCat, catOrder]);
   /* the filters he offers that could narrow these products (one product alone has nothing to narrow) */
   const offered = set.filters && items.length > 1
     ? set.show.filter((k) => (k === "price" ? !!ch.price : k === "stock" ? ch.stock : ch.useful[k]))

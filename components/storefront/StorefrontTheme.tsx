@@ -17,7 +17,7 @@ import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
-import { isOther, menuCategories, sameCategory, type CategoryItem } from "./categories";
+import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
@@ -1288,7 +1288,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const items: MegaItem[] =
       m.kind === "categories"
         ? /* never the "Other" group (products with no category: owner, 17 Dec 2026); the grid filters still offer it */
-          menuCategories(data.categories).filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name], data.catList))).map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
+          /* each sub-category under its main category (his categories list: decision #18), as a column's heading and its links */
+          nestCategories(menuCategories(data.categories).filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name], data.catList))), data.catList ?? []).map((g) => {
+            const item = (name: string): MegaItem => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) });
+            return g.subs.length ? { ...item(g.name), children: g.subs.map(item) } : item(g.name);
+          })
         : (m.links ?? []).flatMap((x) => {
             /* a heading: the links under it (it shows while one of them does), itself a link when it has one */
             const kids = (x.links ?? []).map(one).filter((k): k is MegaItem => !!k);
@@ -1897,7 +1901,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
               const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
-                  ? menuCategories(data.categories).map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
+                  ? /* a main category with sub-categories opens in place to them, with a link to all of it (decision #18) */
+                    nestCategories(menuCategories(data.categories), data.catList ?? []).map((g) => {
+                      const subs = g.subs.filter((name) => !(it.hidden ?? []).some((h) => h === name || sameCategory(h, name, data.catList)));
+                      const sub = (name: string, title = name): MegaItem => ({ key: name, title, link: { href: categoryHref(name), onClick: (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); setMenu(false); openCategory(name); } } });
+                      return { key: g.name, title: g.name, href: categoryHref(g.name), on: () => { setMenu(false); openCategory(g.name); }, ...(subs.length ? { sub: { items: subs.map((n) => sub(n)), viewAll: sub(g.name, c.viewAll), cards: [] } } : {}) };
+                    })
                   : it.kind === "pages"
                     ? data.links.map((l) => ({ key: l.id, title: l.title, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"

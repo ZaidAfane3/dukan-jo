@@ -5,6 +5,8 @@
    every product in it) or delete one (its products lose it). Nothing changes until Save; Cancel leaves it as it was.
    A store in both languages gets an Arabic and an English name for each (decision #19); the store shows the one of the
    shopper's language, or the one name he wrote when he wrote only one. A store in Arabic only gets one name.
+   Each category can sit under a main category (decision #18): the store's menus, side menu and filters show it there,
+   and the main category's page shows its products too. One level: a main category is under none.
    The list is kept as "seen-categories" (storefront/categories.ts CategoryItem); products keep naming their categories
    by their words (productFields.tsx categoryKey). */
 
@@ -27,6 +29,9 @@ const words = {
     nameAr: "Arabic name",
     nameEn: "English name",
     oneEnough: "One name is enough: the store shows it in both languages until you write the other.",
+    main: "Main category",
+    mainNone: "None (it is a main category)",
+    hasSubs: "Other categories are under it, so it stays a main category.",
     newPh: "e.g. Men, Women, Boys, Girls",
     add: "Add",
     count: (n: number) => (n === 0 ? "No products yet" : n === 1 ? "1 product" : `${n} products`),
@@ -51,6 +56,9 @@ const words = {
     nameAr: "الاسم بالعربية",
     nameEn: "الاسم بالإنجليزية",
     oneEnough: "يكفي اسم واحد: يعرضه المتجر باللغتين حتى تكتب الآخر.",
+    main: "التصنيف الرئيسي",
+    mainNone: "لا شيء (هو تصنيف رئيسي)",
+    hasSubs: "تحته تصنيفات أخرى، لذا يبقى تصنيفًا رئيسيًا.",
     newPh: "مثال: رجالي، نسائي، أولاد، بنات",
     add: "إضافة",
     count: (n: number) => (n === 0 ? "لا منتجات فيه بعد" : n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : n <= 10 ? `${n} منتجات` : `${n} منتجًا`),
@@ -74,7 +82,7 @@ export const categoriesButtonWords = (lang: Lang) => words[lang].open;
 export const categoriesAsk = (lang: Lang) => ({ msg: words[lang].ask, yes: words[lang].askYes });
 
 /* one category as the window edits it; `gone`: deleted on Save */
-type Row = { id: string; ar: string; en: string; gone?: boolean };
+type Row = { id: string; ar: string; en: string; main?: string; gone?: boolean };
 
 /** The products after the list changed from `before` to `after`: a renamed category takes its new name on each product,
     a deleted one leaves them, the rest stays (the same list when nothing changed) */
@@ -112,7 +120,7 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
 }) {
   const w = words[lang];
   const [start] = useState(() => loadCategoryList(products));
-  const [rows, setRows] = useState<Row[]>(() => start.map((c) => ({ id: c.id, ar: c.ar, en: c.en })));
+  const [rows, setRows] = useState<Row[]>(() => start.map((c) => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}) })));
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const live = rows.filter((r) => !r.gone);
@@ -125,6 +133,13 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
   const problem = (r: Row) => (r.gone ? "" : !namesOf(r).length ? w.empty : twice(r) ? w.twice : "");
   /* the one name of a store in Arabic only: the name he has (an older category may have only an English one) */
   const oneField = (r: Row): "ar" | "en" => (r.ar || !r.en ? "ar" : "en");
+  /* its main category while that one stays (deleted, or under another itself: none) */
+  const mainOf = (r: Row) => {
+    const m = r.main ? live.find((o) => o.id === r.main) : undefined;
+    return m && !m.main ? m.id : "";
+  };
+  /* the categories under it: it can't go under another (one level) */
+  const hasSubs = (r: Row) => live.some((o) => o.id !== r.id && mainOf(o) === r.id);
   const count = (id: string) => {
     const c = start.find((x) => x.id === id);
     return c ? products.filter((x) => !x.deletedAt && x.categories.some((n) => !!categoryItemOf(n, [c]))).length : 0;
@@ -141,7 +156,7 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
   const save = () => {
     setTried(true);
     if (live.some((r) => problem(r))) return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en) })), start);
+    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}) })), start);
   };
   const footer = (
     <>
@@ -189,6 +204,19 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
                         <label className="block">
                           <span className="sr-only">{w.name}</span>
                           <input value={r[oneField(r)]} onChange={(e) => edit(r.id, { [oneField(r)]: e.target.value })} maxLength={NEW_CATEGORY_MAX} aria-label={w.name} aria-invalid={!!bad} dir="auto" className={`pp-field ${bad ? "bad" : ""}`} />
+                        </label>
+                      )}
+                      {/* the main category it sits under (the ones that are under none, never itself) */}
+                      {live.length > 1 && (
+                        <label className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="text-[12px] text-dk-muted">{w.main}</span>
+                          <select value={mainOf(r)} disabled={hasSubs(r)} onChange={(e) => edit(r.id, { main: e.target.value || undefined })} className="pp-field h-9 min-w-0 flex-1 py-1 text-[13px] disabled:opacity-60">
+                            <option value="">{w.mainNone}</option>
+                            {live.filter((o) => o.id !== r.id && !mainOf(o) && nameOf(o)).map((o) => (
+                              <option key={o.id} value={o.id}>{nameOf(o)}</option>
+                            ))}
+                          </select>
+                          {hasSubs(r) && <span className="w-full text-[12px] text-dk-muted">{w.hasSubs}</span>}
                         </label>
                       )}
                       <span className="mt-1 block text-[12px] text-dk-muted">{w.count(n)}</span>

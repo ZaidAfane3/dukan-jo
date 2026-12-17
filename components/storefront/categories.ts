@@ -69,7 +69,9 @@ export function storeCategories(products: { category: string; categories?: strin
     seen.add(k);
     named.push(c);
   }
-  return [...named, ...(products.some((p) => isOther(p.category)) ? [OTHER_CATEGORY[lang]] : [])];
+  /* each sub-category right after its main category */
+  const nested = nestCategories(named, list).flatMap((g) => [g.name, ...g.subs]);
+  return [...nested, ...(products.some((p) => isOther(p.category)) ? [OTHER_CATEGORY[lang]] : [])];
 }
 
 /* ---------------- his categories list (the Products page) ----------------
@@ -79,8 +81,10 @@ export function storeCategories(products: { category: string; categories?: strin
    category, a name not in it is a category of its own, as before. An older list was only names: each becomes a
    category of the list with that one name. */
 
-/** One category of his list: its name in Arabic and in English (one of them may be empty, never both) */
-export type CategoryItem = { id: string; ar: string; en: string };
+/** One category of his list: its name in Arabic and in English (one of them may be empty, never both), and the main
+    category it sits under (`main`: that one's id; owner, 17 Dec 2026, decision #18). One level only: a main category
+    is never under another. */
+export type CategoryItem = { id: string; ar: string; en: string; main?: string };
 /** The most categories his list keeps */
 export const CATEGORY_LIST_MAX = 100;
 const ARABIC = /[\u0600-\u06FF]/;
@@ -105,7 +109,8 @@ export function cleanCategoryList(v: unknown): CategoryItem[] {
     } else if (x && typeof x === "object" && !Array.isArray(x)) {
       const o = x as Record<string, unknown>;
       const id = cleanLine(o.id, 60);
-      if (id) item = { id, ar: cleanCategory(o.ar), en: cleanCategory(o.en) };
+      const main = cleanLine(o.main, 60);
+      if (id) item = { id, ar: cleanCategory(o.ar), en: cleanCategory(o.en), ...(main && main !== id ? { main } : {}) };
     }
     if (!item || ids.has(item.id)) continue;
     /* a name another category of the list already has is not kept on this one */
@@ -116,7 +121,41 @@ export function cleanCategoryList(v: unknown): CategoryItem[] {
     [item.ar, item.en].filter(Boolean).forEach((n) => names.add(fold(n)));
     out.push(item);
   }
-  return out;
+  /* a main category is one of the list that is not under another itself */
+  const tops = new Set(out.filter((c) => !c.main).map((c) => c.id));
+  return out.map((c) => {
+    if (!c.main || tops.has(c.main)) return c;
+    const { main: _gone, ...rest } = c;
+    void _gone;
+    return rest;
+  });
+}
+
+/** The main category of a category of his list, or null */
+export const mainCategoryOf = (c: CategoryItem, list: CategoryItem[]) => (c.main ? list.find((x) => x.id === c.main) ?? null : null);
+
+/** The categories (as the store names them) in groups: each main category with its sub-categories under it, in the
+    order given (decision #18: the menus, the side menu and the filters nest them); a category under none, or whose main
+    category is not among them, stands alone */
+export function nestCategories(cats: string[], list: CategoryItem[]): { name: string; subs: string[] }[] {
+  const mainName = (c: string) => {
+    const it = list.length ? categoryItemOf(c, list) : null;
+    const m = it ? mainCategoryOf(it, list) : null;
+    return m ? cats.find((x) => categoryItemOf(x, list) === m) ?? null : null;
+  };
+  const groups: { name: string; subs: string[] }[] = [];
+  const at = new Map<string, { name: string; subs: string[] }>();
+  for (const c of cats) {
+    if (mainName(c)) continue;
+    const g = { name: c, subs: [] as string[] };
+    groups.push(g);
+    at.set(c, g);
+  }
+  for (const c of cats) {
+    const m = mainName(c);
+    if (m) at.get(m)?.subs.push(c);
+  }
+  return groups;
 }
 
 /** The category of his list a name belongs to (either of its names, any case), or null */
@@ -143,7 +182,13 @@ export function withCategoryNames<T extends { category: string; categories?: str
   if (!list.length) return products;
   return products.map((p) => {
     const own = categoriesOf(p);
-    const all = Array.from(new Set(own.map((c) => (isOther(c) ? c : shownCategory(c, list, lang)))));
+    /* a product in a sub-category is in its main category too (that category's page and filters show it) */
+    const mains = own.flatMap((c) => {
+      const it = categoryItemOf(c, list);
+      const m = it ? mainCategoryOf(it, list) : null;
+      return m ? [categoryLabel(m, lang)] : [];
+    });
+    const all = Array.from(new Set([...own.map((c) => (isOther(c) ? c : shownCategory(c, list, lang))), ...mains]));
     if (all.length === own.length && all.every((c, i) => c === own[i])) return p;
     const { categories: _was, ...rest } = p;
     void _was;
