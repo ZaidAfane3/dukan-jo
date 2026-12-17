@@ -255,7 +255,7 @@ const shapes: Shapes = {
   text: {
     title: bi(), body: para, align: oneOf("start", "center"), tint: bool, style: oneOf("plain", "statement"), eyebrow: bi(), button: bi(), link, trust: list((v) => bi()(v ?? "", 0), 8),
     sizes: sizesOf("title", "body", "eyebrow", "button"), colors: colorsOf("title", "body", "eyebrow", "button"), styles: stylesOf("title", "body", "eyebrow"),
-    image: pic, imagePos: pos, imageSide: oneOf("start", "end"),
+    image: pic, imagePos: pos, imageSide: oneOf("start", "end"), width: oneOf("narrow", "full"),
   },
   products: { title: bi(), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, showFilters: bool, limit: num(0, 500, true), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100),
     tabName: bi(), tabs: list(obj({ key: itemKey, label: bi(), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100) }, () => ({ label: E() })), 5) },
@@ -330,7 +330,9 @@ export function sanitizeSection(v: unknown, i = 0): SectionConfig | undefined {
   const pics = sanitizePics(v.pics);
   const subFont = heroFont(v.subFont, i);
   const bg = safeDesignColor(v.bg);
-  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
+  /* «يظهر على»: only on a phone or only on a computer; anything else is both */
+  const showOn = v.showOn === "phone" || v.showOn === "computer" ? v.showOn : undefined;
+  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(showOn ? { showOn } : {}), ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
 }
 
 /** The sections of a page: known kinds only, at most 60, each id once. */

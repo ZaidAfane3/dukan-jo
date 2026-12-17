@@ -37,7 +37,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
-import { emptyForCustomers, perkHiddenBy, sellsOf } from "../storefront/sections";
+import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
@@ -343,6 +343,9 @@ const popT = {
     textPicSide: "Picture side",
     textPicStart: "Before the text",
     textPicEnd: "After the text",
+    textWidth: "Text width",
+    textNarrow: "Narrow",
+    textFull: "Full",
     trustTitle: "Short promises under the button",
     trustAdd: "Add a promise",
     trustRemove: "Remove this promise",
@@ -455,6 +458,7 @@ const popT = {
     autoColorNow: "Automatic: the color the theme picks",
     pickColor: "Choose a color",
     lowContrast: "Hard to read on this background. The store will use automatic text.",
+    lowContrastKept: "Hard to read on part of this gradient. The store keeps your color, so check that it still reads well.",
     lowContrastText: "Your text color is hard to read on this background. The store will use automatic text.",
     lowContrastIn: (places: string) => `Hard to read in these places: ${places}. The store will use automatic text there.`,
     placeHeader: "the page header",
@@ -646,6 +650,9 @@ const popT = {
     textPicSide: "جهة الصورة",
     textPicStart: "قبل النص",
     textPicEnd: "بعد النص",
+    textWidth: "عرض النص",
+    textNarrow: "ضيّق",
+    textFull: "كامل",
     trustTitle: "وعود قصيرة تحت الزر",
     trustAdd: "إضافة وعد",
     trustRemove: "إزالة هذا الوعد",
@@ -755,6 +762,7 @@ const popT = {
     autoColorNow: "تلقائي: اللون الذي يختاره الثيم",
     pickColor: "اختيار لون",
     lowContrast: "يصعب قراءته على هذه الخلفية. سيستخدم المتجر لون نص تلقائيًا.",
+    lowContrastKept: "يصعب قراءته على جزء من هذا التدرّج. سيُبقي المتجر لونك، فتأكّد أنه ما زال مقروءًا.",
     lowContrastText: "يصعب قراءة لون النص على هذه الخلفية. سيستخدم المتجر لون نص تلقائيًا.",
     lowContrastIn: (places: string) => `يصعب قراءته في الأماكن التالية: ${places}. سيستخدم المتجر هناك لون نص تلقائيًا.`,
     placeHeader: "رأس الصفحة",
@@ -995,13 +1003,14 @@ function HexBox({ value, onChange, label }: { value: string; onChange: (v: strin
 /** The color of one text: a swatch that opens the color picker and shows the color it has now.
     `auto` is the color the preview draws when nothing is chosen (white on a banner); without it, the store's text color.
     `on` is what the text sits on (one background, or each of the cover's): a chosen color that vanishes there is warned about,
-    and the store draws the automatic one instead. */
+    and the store draws the automatic one instead; on a gradient the store keeps his color and the note says so (decision #23). */
 function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?: Lang; label: string; value: string | undefined; auto?: string; onChange: (v: string) => void; onReset?: () => void; on?: string | string[] }) {
   const now = useContext(TextColorNow);
   const shown = value || auto || now;
   const w = popT[lang ?? "ar"];
   const fromTheme = useContext(FromTheme);
-  const vanishes = !!value && on !== undefined && !(Array.isArray(on) ? on : [on]).every((bg) => readsOn(value, bg));
+  const fails = value && on !== undefined ? (Array.isArray(on) ? on : [on]).filter((bg) => !readsOn(value, bg)) : [];
+  const vanishes = fails.length > 0;
   /* the swatch opens the same color circles and code box as every other color setting, under the row (designer notes:
      it opened the computer's own color window) */
   const [picking, setPicking] = useState(false);
@@ -1026,7 +1035,7 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
         <ColorPicker value={normalizeHex(shown) ?? "#1f0433"} onChange={onChange} label={label} bad={dc[lang ?? "ar"].identity.hexBad} />
       </div>
     )}
-    <Bad show={vanishes} text={w.lowContrast} />
+    <Bad show={vanishes} text={fails.every((bg) => isGradient(bg)) ? w.lowContrastKept : w.lowContrast} />
     </div>
   );
 }
@@ -1644,8 +1653,14 @@ const emptyReview = { en: "Customers don't see this review until you write it.",
 
 /* the row of a block with nothing in it yet: customers don't see it until it has something (emptyForCustomers) */
 const emptyRow = {
-  en: { hidden: "Hidden", tag: "Empty: customers don't see it", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
-  ar: { hidden: "مخفي", tag: "فارغ: لا يراه العملاء", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
+  en: { hidden: "Hidden", tag: "Empty – not shown in your store", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
+  ar: { hidden: "مخفي", tag: "فارغ – لا يظهر في متجرك", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
+};
+
+/* «يظهر على» / "Show on" in a block's ⋯ menu: both screen sizes (default), only a phone or only a computer (decision #64) */
+const showOnMenu = {
+  en: { label: "Show on:", both: "Both", phone: "Phone", computer: "Computer" },
+  ar: { label: "يظهر على:", both: "كلاهما", phone: "الجوال", computer: "الكمبيوتر" },
 };
 
 /* `shop`: the store's products part (see shopTarget), where a new block's buttons lead at first */
@@ -1871,6 +1886,8 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                     {blockTitle(s, lang) && <span className="line-clamp-2 break-words text-[11px] font-medium text-muted" title={blockTitle(s, lang)}>{blockTitle(s, lang)}</span>}
                     {/* nothing in it yet: the store leaves it out (designer notes: empty blocks showed only in the designer) */}
                     {s.visible && unseen(s) && <span title={emptyRow[lang].why} className="mt-0.5 w-fit rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{emptyRow[lang].tag}</span>}
+                    {/* shown on one screen size only («يظهر على» in its ⋯ menu) */}
+                    {s.showOn && <span className="mt-0.5 w-fit rounded-full bg-soft px-2 py-0.5 text-[10px] font-bold text-fg">{showOnWords[lang][s.showOn]}</span>}
                   </span>
                 </button>
                 {/* hidden: said in words, and a press shows it again (designer notes: only a faint eye that couldn't be clicked) */}
@@ -1891,6 +1908,18 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                   <button type="button" onClick={() => { setSections((all) => all.map((x) => (x.id === s.id ? ({ ...x, visible: !x.visible } as SectionConfig) : x))); setMenuId(null); }} className={menuBtn}>{s.visible ? ic.eyeOff : ic.eye}{s.visible ? t.actions.hide : t.actions.show}</button>
                   <button type="button" onClick={() => { setSections((all) => { const n = [...all]; n.splice(i + 1, 0, { ...(JSON.parse(JSON.stringify(s)) as SectionConfig), id: newId(s.type) }); return n; }); setMenuId(null); }} className={menuBtn}>{ic.copy}{t.actions.duplicate}</button>
                   <button type="button" onClick={() => { setConfirm(s.id); setMenuId(null); }} className={`${menuBtn} hover:!text-rose-600`}>{ic.trash}{t.actions.delete}</button>
+                  {/* «يظهر على»: the live store leaves the block out on the other screen size; the designer keeps it, marked */}
+                  <div role="group" aria-label={showOnMenu[lang].label} className="flex w-full flex-wrap items-center gap-1 pt-1">
+                    <span className="text-[11px] font-semibold text-muted">{showOnMenu[lang].label}</span>
+                    {(["both", "phone", "computer"] as const).map((k) => {
+                      const on = (s.showOn ?? "both") === k;
+                      return (
+                        <button key={k} type="button" aria-pressed={on} onClick={() => setSections((all) => all.map((x) => (x.id === s.id ? ({ ...x, showOn: k === "both" ? undefined : k } as SectionConfig) : x)))} className={`${menuBtn} ${on ? "!border-ink bg-ink !text-onink hover:bg-deep" : ""}`}>
+                          {showOnMenu[lang][k]}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -2561,6 +2590,13 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
                 )}
               </div>
             </Part>
+            {/* «عرض النص»: the words in a narrow column (easier to read, as before) or across the whole block; with a picture
+                beside them they take their half, so there is no choice to make (decision #60) */}
+            {!s.settings.image && (
+              <Part lang={lang} label={popT[lang].textWidth}>
+                <Seg value={s.settings.width ?? "narrow"} onChange={(width) => set({ width })} options={[{ key: "narrow", label: popT[lang].textNarrow }, { key: "full", label: popT[lang].textFull }]} />
+              </Part>
+            )}
           </>
         )}
         <Blocked when={s.settings.style === "statement"} why={why(lang, `لا يعمل مع «${popT[lang].textStatement}» (من «${popT[lang].textStyle}»).`, `Doesn\'t work with “${popT[lang].textStatement}” (in “${popT[lang].textStyle}”).`)}>
@@ -6229,7 +6265,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
           onRemove={() => set(items.filter((_, j) => j !== i))}
           removeLabel={t.removeBanner}
-          note={hasWords(x.button) && !x.link?.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
+          note={hasWords(x.button) && !x.link?.trim() && !shopNow ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
         >
           <Part lang={lang} label={popT[lang].bannerVariant}>
             <Seg lang={lang} value={x.variant ?? "photo"} onChange={(variant) => edit(i, { variant })} options={[{ key: "photo", label: popT[lang].variantPhoto }, { key: "card", label: popT[lang].variantCard, theme: "lamma" }]} />
@@ -6303,7 +6339,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <CharCount value={x.eyebrow?.[lang] ?? ""} max={40} />
               <RudeNote lang={lang} text={x.eyebrow?.[lang]} />
             </Part>
-            <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() ? hiddenWords[lang] : undefined} more={
+            <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() && !shopNow ? hiddenWords[lang] : undefined} more={
               <>
                 <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
                   <Field label={lx.bannerButtonStyle}>
@@ -6316,7 +6352,8 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <input value={x.button?.[lang] ?? ""} onChange={(e) => bi(i, "button", e.target.value)} placeholder={listB[lang].bannerButtonPh} aria-label={t.bannerButton} maxLength={30} className={`${input} h-10`} />
               <CharCount value={x.button?.[lang] ?? ""} max={30} />
               <RudeNote lang={lang} text={x.button?.[lang]} />
-              <Leads lang={lang} label={t.bannerLink} value={x.link} onChange={(link) => edit(i, { link })} words={x.button} />
+              {/* no link of his: all the products, as the cover's button (decision #39), and the picker says so */}
+              <Leads lang={lang} label={t.bannerLink} value={x.link?.trim() || shopNow} onChange={(link) => edit(i, { link })} words={x.button} />
             </Part>
             <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
               <div className="space-y-3">
@@ -6400,6 +6437,8 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
       </Part>
       <Part lang={lang} label={lx.ribbonText}>
         <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#dcc6ff", "#ae72ff", "#ffffff", "#c9a46a", "#1f0433"]} />
+        {/* hard to read on his band: one color gives way to an automatic one, a gradient keeps his (decision #23) */}
+        <Bad show={!!s.settings.color && !!s.settings.background && !readsOn(s.settings.color, s.settings.background)} text={isGradient(s.settings.background) ? popT[lang].lowContrastKept : popT[lang].lowContrast} />
       </Part>
     </>
   );
@@ -6499,7 +6538,6 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
             <Part lang={lang} label={pp.chipLink} flag={hasWords(x.label) && !x.link?.trim() ? hiddenWords[lang] : undefined}>
               <div data-leads={hasWords(x.label) && !x.link?.trim() ? "hidden" : undefined}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={pp.chipLink} />
-                <NameOpensCategory lang={lang} labels={[x.label?.en, x.label?.ar]} link={x.link} onLink={(link) => edit(i, { link })} />
               </div>
             </Part>
           </ItemCard>
@@ -6568,6 +6606,8 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
         <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />
+        {/* hard to read on his band: one color gives way to an automatic one, a gradient keeps his (decision #23) */}
+        <Bad show={!!st.accent && !!st.background && !readsOn(st.accent, st.background)} text={isGradient(st.background) ? popT[lang].lowContrastKept : popT[lang].lowContrast} />
       </Part>
       <Part lang={lang} label={pp.nAfter}>
         <Seg value={st.after ?? "message"} onChange={(after) => set({ after })} options={[{ key: "message", label: pp.nAfterMsg }, { key: "link", label: pp.nAfterLink }, { key: "popup", label: pp.nAfterPop }]} cols={1} />

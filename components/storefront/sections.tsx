@@ -11,7 +11,7 @@ import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
 import { displayFamily, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
-import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
+import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink, productOfLink } from "./categoryLinks";
@@ -413,6 +413,9 @@ function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore 
 
 /* ---------------- Product card ---------------- */
 
+/* His own color for words on a background of a block (decision #23): on a gradient it is kept as he chose it, whatever its
+   stops (the designer warns when it is hard to read on part of it, ColorChip); on one color only where it reads there */
+const ownKept = (c: string, on: string) => isGradient(on) || readsOn(c, on);
 /* The page text where it reads on `on` (the card or the page), else a soft dark or light */
 const inkFor = (ctx: Pick<Ctx, "config">, on: string) => legibleOn(ctx.config.theme.text || "#1c1a17", on);
 /* The store's title color, and an accent (his accent, or the store color, or `color`), on `on` with the same rule */
@@ -1886,7 +1889,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      one that vanishes there (the same color as the cover, or too close) gives way to the automatic color */
   const colorOn = (key: keyof NonNullable<typeof s.colors>, on: string) => {
     const c = s.colors?.[key];
-    return c && readsOn(c, on) ? c : undefined;
+    return c && ownKept(c, on) ? c : undefined;
   };
   const pageBg = ctx.config.theme.background;
   /* the page's text color as the store draws it (an automatic one where his vanishes on the background) */
@@ -2484,7 +2487,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
   /* A band of its own color across the whole width: its text, titles and buttons take the band's text color */
   if (s.background) {
     /* his words color where it reads on the band, else the page text's rule picks one */
-    const ink = legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
+    const ink = s.color && isGradient(s.background) ? s.color : legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
     return (
       <section className={ctx.compact ? "my-10 px-4 py-12" : "my-16 px-8 py-24"} style={{ ...(ctx.compact ? {} : bleed("2rem")), background: s.background, color: ink, ["--sf-text" as string]: ink, ["--sf-title" as string]: ink, ["--sf-primary" as string]: ink, ["--sf-on" as string]: s.background }}>
         {inner}
@@ -2661,7 +2664,8 @@ const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "nor
     that shows is empty for them (emptyForCustomers uses this too, so the header drops its link to the block) */
 function bannerShows(b: Settings<"banners">["items"][number], lang: Lang): boolean {
   const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
-  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || (!!b.link?.trim() && said(b.button));
+  /* a button with no link of his leads to all the products (Banners), so its words alone show it */
+  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || said(b.button);
 }
 
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
@@ -2696,11 +2700,15 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const pickText = (v?: { en: string; ar: string }) => inLang(v, ctx.lang);
           const title = pickText(b.title);
           const text = pickText(b.text);
-          /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the banner) */
-          const button = b.link?.trim() ? pickText(b.button) : "";
+          /* a button he gave no link leads to all the products, as the cover's does (decision #39); only a store with no
+             products part has nowhere for it, and leaves it out (the designer says so on the banner) */
+          const link = b.link?.trim() || ctx.shop || "";
+          /* its words pick a category only for a link he chose (linkCategory), never for the products it falls back to */
+          const named = b.link?.trim() ? [b.title?.en, b.title?.ar] : undefined;
+          const button = link ? pickText(b.button) : "";
           const eyebrow = pickText(b.eyebrow);
-          const go = b.link && !ctx.design;
-          const dgo = ctx.design && pageOf(b.link ?? "") !== null ? (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey) ctx.design?.openPage?.(pageOf(b.link)!); } : undefined;
+          const go = link && !ctx.design;
+          const dgo = ctx.design && pageOf(link) !== null ? (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey) ctx.design?.openPage?.(pageOf(link)!); } : undefined;
           const rich = b.panel === "light" || b.panel === "dark";
           const accent = b.accent || "var(--sf-accent)";
           const sizeClass = tall ? (ctx.compact ? "h-[420px]" : "h-[600px]") : ctx.compact ? "aspect-[4/3]" : ratio;
@@ -2719,7 +2727,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const words = bannerInk(b, primary, ctx.data.color);
           /* the store's accent as words on a frosted panel: kept where it reads on what the panel really shows, else the page text's rule */
           const accentWords = b.accent || !rich ? accent : accentFor(ctx, surface);
-          const ownC = (c?: string) => (c && readsOn(c, surface) ? c : undefined);
+          const ownC = (c?: string) => (c && ownKept(c, surface) ? c : undefined);
           /* a filled button keeps white words unless they vanish on his button color */
           const onBtn = (c?: string) => (c && !readsOn("#ffffff", c) ? onColor(c) : "#ffffff");
 
@@ -2753,7 +2761,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                       {text && <p className="mt-2 leading-relaxed" style={{ color: ownC(b.textColor) || ink, fontSize: b.textSize ?? 15, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                       {button &&
                         (go ? (
-                          <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
+                          <a {...linkProps(link, ctx, named)} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
                         ) : (
                           <span className={pill} style={pillStyle} onClick={dgo}><Say>{button}</Say> {arrow}</span>
                         ))}
@@ -2836,7 +2844,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                   {text && <p className="mt-2 leading-relaxed" style={{ fontFamily: small, color: ownC(b.textColor), fontSize: b.textSize ?? (b.textFont && b.textFont !== "default" ? 20 : 15) , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                   {button &&
                     (go ? (
-                      <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={btn} style={btnStyle}>
+                      <a {...linkProps(link, ctx, named)} className={btn} style={btnStyle}>
                         <Say>{button}</Say>
                       </a>
                     ) : (
@@ -2870,7 +2878,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 {text && <p className={`mt-1.5 max-w-[85%] leading-relaxed ${b.textSize ? "" : "text-sm"} ${ownC(b.textColor) ? "" : "opacity-90"} ${middle ? "drop-shadow" : ""}`} style={{ color: ownC(b.textColor), fontSize: b.textSize, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
-                    <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
+                    <a {...linkProps(link, ctx, named)} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
                       <Say>{button}</Say>
                       {icons.arrow}
                     </a>
@@ -3139,7 +3147,9 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
   /* the column of text sits where its texts point: in the middle, at the far side, or (as usual) at the start */
   const rtl = ctx.lang === "ar";
   const far = rtl ? "left" : "right";
-  const box = aligns.includes("center") ? "mx-auto max-w-2xl" : aligns.includes(far) ? "ms-auto max-w-2xl" : "max-w-2xl";
+  /* «عرض النص» "Full": across the whole block; else (as before) a narrow column of about 42rem */
+  const narrow = s.width === "full" ? "" : "max-w-2xl";
+  const box = aligns.includes("center") ? `mx-auto ${narrow}` : aligns.includes(far) ? `ms-auto ${narrow}` : narrow;
   /* «صورة بجانب النص»: a picture on one side and the words with their button on the other; on a phone the picture sits on top */
   const pic = s.image?.trim() ? s.image : "";
   /* the button shows only when it has words and somewhere to lead (the designer says so on the button) */
@@ -3477,7 +3487,7 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
   const pad = ctx.compact ? "px-4 py-3" : size > 40 ? "px-8 py-7" : "px-8 py-5";
   const moving = s.motion !== "still" && !still;
   /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-  const color = legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
+  const color = s.color && isGradient(s.background) ? s.color : legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
   const look: React.CSSProperties = { fontFamily: "var(--sf-heading)", fontSize: size, lineHeight: 1.25 };
   if (moving) {
     const chars = words.reduce((n, w) => n + w.length + 3, 0);
@@ -3552,7 +3562,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     lg: ctx.compact ? "px-6 py-2.5 text-base" : "px-9 py-4 text-xl",
   }[s.size ?? "md"];
   /* A link is a link to another site, or the name of a part of this page */
-  const go = (e: React.MouseEvent, link: string, label?: { en: string; ar: string }) => {
+  const go = (e: React.MouseEvent, link: string) => {
     if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
     if (ctx.design) {
       e.preventDefault();
@@ -3561,8 +3571,9 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
       return;
     }
     if (!link.trim()) { e.preventDefault(); return; }
-    /* a chip that names a category (the menu's rule) opens the category's own page */
-    const cat = linkCategory([label?.en, label?.ar], link, ctx);
+    /* a chip leads where he chose: a category he picked opens its own page; its words never pick a category for it
+       (decision #21: the chosen link always wins) */
+    const cat = linkCategory(undefined, link, ctx);
     if (cat) return inPlace(e, () => ctx.openCategory?.(cat), !!ctx.hrefs?.category(cat));
     /* a category the store no longer has: all the products instead */
     if (categoryOfLink(link) !== null) {
@@ -3585,7 +3596,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
           <a
             key={i}
             href={(() => {
-              const cat = linkCategory([x.label.en, x.label.ar], x.link, ctx);
+              const cat = linkCategory(undefined, x.link, ctx);
               if (cat) return ctx.hrefs?.category(cat) ?? "#";
               const out = x.link.trim() ? outsideLink(x.link) : "never";
               return out === "never" ? "#" : out ? out.href : `#${x.link.trim()}`;
@@ -3595,7 +3606,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
               return out && out !== "never" && out.blank && !ctx.design ? "_blank" : undefined;
             })()}
             rel="noreferrer"
-            onClick={(e) => go(e, x.link, x.label)}
+            onClick={(e) => go(e, x.link)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
             /* dragged to another place in its row, never moved freely (that left it lying on top of another button) */
@@ -3721,7 +3732,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const bare = inFooter && !s.background;
   const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : bare ? "var(--sf-text)" : inkFor(ctx, nlBg);
   /* his accent where it reads on the band (or the page), else the words' color */
-  const accentInk = s.accent ? (bare ? "var(--sf-primary)" : legibleOn(s.accent, nlBg, on)) : undefined;
+  const accentInk = s.accent ? (bare ? "var(--sf-primary)" : ownKept(s.accent, nlBg) ? s.accent : legibleOn(s.accent, nlBg, on)) : undefined;
   /* the text on a button: white on a dark button color, dark otherwise (and when the color is not one we can read) */
   const textOn = (fill?: string) => (fill && /#[0-9a-f]{6}/i.test(fill) && onColor(fill) === "#ffffff" ? "#ffffff" : "#1c1a17");
   return (
@@ -4265,10 +4276,35 @@ const sectionNames = {
   ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات تختارها بنفسك", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
+/* the label over a block with nothing in it yet, in the designer only (renderSection) */
+const emptyTag = { en: "Empty – not shown in your store", ar: "فارغ – لا يظهر في متجرك" };
+/** «يظهر على» / "Show on": the marker of a block shown on one screen size only (the designer's preview and its block list) */
+export const showOnWords = { en: { phone: "Phone only", computer: "Computer only" }, ar: { phone: "على الجوال فقط", computer: "على الكمبيوتر فقط" } };
+/** Whether a block is drawn at this screen size: one he set to show only on a phone (or only on a computer) is left out on
+    the other, as the store lays itself out (ctx.compact); the designer draws every block, marked */
+const shownHere = (s: SectionConfig, ctx: Ctx) => !!ctx.design || !s.showOn || (s.showOn === "phone") === ctx.compact;
+
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
-  if (!s.visible) return null;
+  if (!s.visible || !shownHere(s, ctx)) return null;
+  /* a block with nothing in it yet (emptyForCustomers): the store leaves it out; the designer draws it with a label that
+     says so (decision #30) */
+  const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells);
+  if (empty && !ctx.design) return null;
+  /* a block shown only on a phone or only on a computer: the designer marks it (decision #64) */
+  const showOn = ctx.design && s.showOn ? showOnWords[ctx.lang][s.showOn] : "";
+  if (empty || showOn) {
+    return (
+      <div key={s.id}>
+        <div className="mx-4 mt-3 flex flex-wrap gap-1.5">
+          {empty && <p className="w-fit rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{emptyTag[ctx.lang]}</p>}
+          {showOn && <p className="w-fit rounded-full bg-ink px-2.5 py-1 text-[11px] font-bold text-onink">{showOn}</p>}
+        </div>
+        <SectionView s={s} ctx={ctx} first={first} />
+      </div>
+    );
+  }
   if (home && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome) return null;
   /* a welcome pop-up (welcomeSignup) is not drawn in its place on the store; the designer shows it there, saying so */
   if (home && s.type === "newsletter" && s.settings.welcome) {
@@ -4288,7 +4324,7 @@ export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the 
 /** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
     store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
 export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const s = sections.find((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
+  const s = sections.find((x) => x.visible && x.type === "newsletter" && x.settings.welcome && shownHere(x, ctx));
   return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
 }
 
@@ -4296,7 +4332,7 @@ export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactN
 const InFooter = createContext(false);
 /** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
 export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome);
+  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome && shownHere(s, ctx));
   if (!list.length) return null;
   return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
