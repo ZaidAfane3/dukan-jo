@@ -486,6 +486,17 @@ type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtot
 /* how long one send of an order may take before it is given up (and sent once more with the same key) */
 const SEND_TIMEOUT = 20_000;
 
+/* the order a checkout placed, for its thank-you */
+type Placed = { number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; /* the discounts that took something off, each named (its code, or the name customers saw) */ named: Named[]; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean };
+/* the cart had to change at checkout: he sees what changed before ordering. "items": stock or a product's price,
+   "delivery": the delivery price (to `fee`), "both", or "total": something else in the total (a coupon's terms)
+   (`gone`: the automatic discounts the server found aren't for this customer, each named with why) */
+type ChangedNote = false | true | { why: "items" | "delivery" | "both" | "total"; fee?: number; ask?: boolean; gone?: Gone[] };
+type Step = "cart" | "details" | "done";
+/* one checkout's own view (CartPanel `views`): its step, its stock notes, what changed, why its last press stopped, its thank-you */
+type CheckoutView = { step: Step; lost: LostLine[]; changed: ChangedNote; sendErr: string; placed: Placed | null };
+const freshView = (step: Step): CheckoutView => ({ step, lost: [], changed: false, sendErr: "", placed: null });
+
 /* The checkout's key in this tab's storage while the order is on its way (one per store), with the order it was made
    for, so a reload in the middle finds both again: the checkout takes back the details, the way to pay and the coupon
    of that order, and the same order sent again after the reload gets the order already placed, not a second one.
@@ -553,8 +564,23 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
-  /* the lines the server (or the catalog) could not keep as they were at the last try, named for him */
-  const [lost, setLost] = useState<LostLine[]>([]);
+  /* Each checkout's own view: the step it is on, the lines the server (or the catalog) could not keep as they were at
+     its last try (named for him), what changed, what stopped its last press and its thank-you. The basket's and "Buy it
+     now"'s are kept apart (`which`), so nothing one does (a switch, an answer that comes back late) touches the other's.
+     The setters below write to the checkout of the render they come from: an order's answer goes to the checkout that
+     sent it, whichever is open by then. */
+  const which: Checkout = quick ? "quick" : "basket";
+  const [views, setViews] = useState<Record<Checkout, CheckoutView>>(() => ({ basket: freshView(contained && showStep ? showStep : "cart"), quick: freshView("details") }));
+  const view = views[which];
+  const setView = (c: Checkout, v: Partial<CheckoutView> | ((x: CheckoutView) => Partial<CheckoutView>)) => setViews((m) => ({ ...m, [c]: { ...m[c], ...(typeof v === "function" ? v(m[c]) : v) } }));
+  const { lost, step, sendErr, placed } = view;
+  const setLost = (v: LostLine[]) => setView(which, { lost: v });
+  const setStep = (v: Step | ((x: Step) => Step)) => setView(which, (x) => ({ step: typeof v === "function" ? v(x.step) : v }));
+  const setSendErr = (v: string) => setView(which, { sendErr: v });
+  const setChanged = (v: ChangedNote) => setView(which, { changed: v });
+  /* "Buy it now" starts again each time it opens and is gone once closed: an answer to one that is no longer open (or
+     to an earlier one) shows nothing and changes nothing but its thank-you (see placeRemote) */
+  const runs = useRef<Record<Checkout, number>>({ basket: 0, quick: 0 });
   const lostShown = [...(notice ?? []), ...lost];
   const lostWords = (l: LostLine) => {
     if (!l.name) return w.lostUnknown;
@@ -599,11 +625,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const id = window.setTimeout(() => setSlowSend(true), 3000);
     return () => window.clearTimeout(id);
   }, [sending]);
-  const [sendErr, setSendErr] = useState("");
   const [agreed, setAgreed] = useState(false);
   /* (the receipt's lines as the server worked them out: the subtotal, the coupon's discount and the delivery, so they add
      up to the total; `feeOpen`: his own courier with no fee set, the store confirms it) */
-  const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; /* the discounts that took something off, each named (its code, or the name customers saw) */ named: Named[]; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean } | null>(null);
   /* the public store: the delivery fee and free delivery offer as the server answered them, when they changed since the
      page opened (the cart then works its total out from these, as the server does) */
   /* (`fee` null: his own courier with no fee set, the store confirms it) */
@@ -621,7 +645,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      checkout and "Buy it now" each have their own (`attempt` and `previous` below, per Checkout), so a "Buy it now" that
      got no answer never answers the basket's order, nor the other way round. */
   const memory = useRef<Record<Checkout, { attempt: { key: string; fp: string } | null; previous: string[] }>>({ basket: { attempt: null, previous: [] }, quick: { attempt: null, previous: [] } });
-  const which: Checkout = quick ? "quick" : "basket";
   /* the keys of the earlier sends of this checkout that got no answer: the order that was on its way when the page was
      reloaded, and a send that timed out (both tries) before he changed something small and pressed Place again. Sent
      along (`previous`) until an order is in, so if one of them got in it is the answer even when the order changed
@@ -697,7 +720,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderTo]);
-  const [step, setStep] = useState<"cart" | "details" | "done">(contained && showStep ? showStep : "cart");
   /* a computer-wide screen: the large-window look (Misk) keeps its summary beside the products; narrower, the total and
      the next step stay at the bottom like the other looks instead of after every product (designer notes: hidden on a phone) */
   const [wideCart, setWideCart] = useState(true);
@@ -712,15 +734,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (contained && showStep) setStep(showStep);
   }, [contained, showStep]);
-  /* "Buy it now" opens straight on the details; the basket opens on the basket again (a thank-you waits to be seen).
-     The stock notes of one checkout ("only 1 left", what went) are never shown on the other: they go as it switches */
+  /* "Buy it now" opens straight on the details, a new checkout each time (its own notes, none of an earlier one), and
+     is gone once closed; the basket's view stays as it was, with its own notes (its thank-you waits to be seen) */
   const quickNow = useRef(quick);
   quickNow.current = quick;
+  const quickWas = useRef(quick);
   useEffect(() => {
-    setLost([]);
-    setChanged(false);
-    if (contained && showStep) return;
-    setStep((x) => (x === "done" ? x : quick ? "details" : "cart"));
+    if (quickWas.current === quick) return;
+    quickWas.current = quick;
+    runs.current.quick++;
+    setView("quick", freshView("details"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick]);
   const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" });
@@ -805,11 +828,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const pay: Pay | null = pays.includes(payPicked) ? payPicked : pays[0] ?? null;
   const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "email" | "city" | "address", string>>>({});
   const [doneId, setDoneId] = useState(0);
-  /* the cart had to change at checkout: he sees what changed before ordering. "items": stock or a product's price,
-     "delivery": the delivery price (to `fee`), "both", or "total": something else in the total (a coupon's terms) */
-  /* (`gone`: the automatic discounts the server found aren't for this customer, each named with why) */
-  const [changedRaw, setChanged] = useState<false | true | { why: "items" | "delivery" | "both" | "total"; fee?: number; ask?: boolean; gone?: Gone[] }>(false);
-  const changed = changedRaw === true ? { why: "items" as const } : changedRaw || null;
+  const changed = view.changed === true ? { why: "items" as const } : view.changed || null;
   /* one order per press, even when the button is pressed again before the page updates */
   const placing = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -826,12 +845,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* the thank-you goes once he has seen it: closed after it showed, the cart opens on the basket again. An order
      that came in while the cart was closed (he closed it while it was being sent) keeps its thank-you for when he
      opens it again. */
-  const doneSeen = useRef(false);
+  const doneSeen = useRef<Checkout | null>(null);
   useEffect(() => {
-    if (step !== "done") doneSeen.current = false;
-    else if (open) doneSeen.current = true;
-    else if (doneSeen.current) setStep("cart");
-  }, [open, step]);
+    if (step !== "done") doneSeen.current = null;
+    else if (open) doneSeen.current = which;
+    else if (doneSeen.current === which) setStep("cart");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, step, which]);
 
   /* The coupon: what he types, the code taken, and why a code was refused */
   const [couponText, setCouponText] = useState("");
@@ -980,8 +1000,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* the order is in: its thank-you, and the next checkout is a new one */
   /* `whole`: the basket is the order just sent, so all of it goes; a reloaded page's order found later (lookedUp) takes
      out only what that order holds, so products added while it was being looked for stay. `done`: the checkout the order
-     came from: a "Buy it now" order never takes anything out of the basket nor ends its cart on the server. */
-  function shownPlaced(got: PlacedAnswer, phoneIn: string, emailIn: string, payIn: Pay | null, whole = true, done: Checkout = which) {
+     came from: a "Buy it now" order never takes anything out of the basket nor ends its cart on the server. `live`: that
+     checkout is still the one it was sent from (a "Buy it now" closed since, or a reloaded page's, is not). */
+  function shownPlaced(got: PlacedAnswer, phoneIn: string, emailIn: string, payIn: Pay | null, whole = true, done: Checkout = which, live = true) {
     const mobile = jordanMobile(phoneIn);
     const items = got.items ?? [];
     const num = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
@@ -989,7 +1010,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const nm = got.speedName && typeof got.speedName === "object" ? (got.speedName as Record<string, unknown>) : null;
     const gotName = nm && typeof nm.en === "string" && typeof nm.ar === "string" ? { en: nm.en.slice(0, 60), ar: nm.ar.slice(0, 60) } : null;
     /* an older answer without the lines: what this cart showed */
-    setPlaced({
+    const order: Placed = {
       number: got.number,
       items,
       subtotal: num(got.subtotal, toFils(items.reduce((n, it) => n + it.qty * it.price, 0))),
@@ -1012,16 +1033,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       speedName: gotName ? gotName[lang] : SHIP_LEVELS.includes(got.speed as ShipLevel) ? LEVEL_NAMES[got.speed as ShipLevel][lang] : "",
       /* the time the speed showed when it was picked (a reloaded page's order: the time offered now) */
       speedTime: speeds.find((x) => speedKey(x) === got.speed)?.time[lang] ?? "",
-    });
+    };
+    /* its thank-you shows in the checkout it came from, which starts again (its notes go). A "Buy it now" no longer open
+       shows its thank-you the next time the cart opens, over the basket, whose own notes and lines stay as they are */
+    const shownIn: Checkout = done === "quick" && !live ? "basket" : done;
+    setView(shownIn, shownIn === done ? { placed: order, step: "done", sendErr: "", lost: [], changed: false } : { placed: order, step: "done" });
     memory.current[done] = { attempt: null, previous: [] };
     keepAttempt(orderTo ?? "", done, null);
     /* the order ended this basket's cart on the server: the next basket is a new one ("Buy it now" leaves the basket's) */
     if (done === "basket") serverCart.restart();
     setTermsFix(null);
-    setStep("done");
-    setChanged(false);
-    /* (the stock notes go either way: "Buy it now"'s were about its own product, never the basket's) */
-    setLost([]);
     /* "Buy it now" leaves the basket's own state alone: its price notes, the discounts it can't have and its code (unless
        this order used that same code, which may be used up now) */
     const basketKept = done === "quick" && !(got.coupon && coupon.trim() && got.coupon.toUpperCase() === coupon.trim().toUpperCase());
@@ -1032,7 +1053,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       setCouponErr(null);
       setPriceFix({});
     }
-    if (whole) onCleared();
+    /* (a "Buy it now" no longer open has nothing left to empty: it never comes back) */
+    if (whole && live) onCleared();
     /* (only the basket's own order, while the basket is what this panel holds) */
     else if (done === "basket" && !quick)
       for (const it of got.items ?? []) {
@@ -1045,7 +1067,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (!lookedUp) return;
     setLookedUp(null);
-    shownPlaced(lookedUp.order, lookedUp.phone, lookedUp.email, lookedUp.pay, false, lookedUp.which);
+    shownPlaced(lookedUp.order, lookedUp.phone, lookedUp.email, lookedUp.pay, false, lookedUp.which, lookedUp.which === "basket");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookedUp]);
 
@@ -1066,6 +1088,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const fp = JSON.stringify(order);
     /* this checkout's own memory (the basket's, or "Buy it now"'s): the other's keys are never sent */
     const mine = which;
+    const run = runs.current[mine];
     const m = memory.current[mine];
     if (m.attempt?.fp !== fp) m.attempt = { key: checkoutKey(), fp };
     const attempt = m.attempt;
@@ -1109,16 +1132,19 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
        the same, so its key goes along with the next send even if he changes something before it (a new key then) */
     const m2 = memory.current[mine];
     if ((!status || status >= 500) && !m2.previous.includes(attempt.key)) m2.previous = [...m2.previous, attempt.key].slice(-5);
+    /* the answer belongs to the checkout that sent it (the setters here write to its own view). A "Buy it now" closed
+       while it was being sent (or one opened since in its place) is gone: only its order's thank-you is shown, nothing
+       else of its answer, and it never comes back */
+    const live = mine === "basket" || (quickNow.current && runs.current.quick === run);
     if (j.result === "ok" && j.order) {
-      shownPlaced(j.order, sent.phone, sent.email, pay, true, mine);
+      shownPlaced(j.order, sent.phone, sent.email, pay, true, mine, live);
       return;
     }
+    if (!live) return;
     if (j.result === "changed" && Array.isArray(j.items)) {
       /* the cart as the store can sell it now: quantities cut to the stock, sold out products out, today's prices */
       const fresh = new Map(j.items.map((it) => [lineId(it), it.qty]));
-      /* (a "Buy it now" closed while it was being sent: its notes would show on the basket, so they are left out) */
-      const shownHere = mine === (quickNow.current ? "quick" : "basket");
-      if (shownHere) setLost(lostOf(fresh));
+      setLost(lostOf(fresh));
       lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
       /* and the store's products read again: sold out ones show as sold out on the page too */
       void refreshStore?.();
@@ -1171,7 +1197,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         return why ? [{ name: appliedLabel(a), why }] : [];
       });
       const was = goods && shipping ? { why: "both" as const } : shipping ? { why: "delivery" as const, fee: feeNow ?? 0, ask: askNow } : goods ? { why: "items" as const } : { why: "total" as const };
-      if (shownHere) setChanged(gone.length ? { ...was, gone } : was);
+      setChanged(gone.length ? { ...was, gone } : was);
       setStep("cart");
       return;
     }
@@ -1351,8 +1377,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       return setSendErr(w.errSave);
     }
     pushNotification("orderCreated", { id: String(id), name: checked.value.customer, total: amount(sum) });
-    /* the same thank-you as on the public store */
-    setPlaced({
+    /* the same thank-you as on the public store (this checkout starts again: its notes go) */
+    setView(which, { step: "done", changed: false, lost: [], sendErr: "", placed: {
       number: id,
       items: priced.items,
       subtotal: priced.subtotal,
@@ -1371,11 +1397,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       email: checked.value.email,
       pay,
       ships,
-    });
+    } });
     setDoneId(id);
-    setStep("done");
-    setChanged(false);
-    setLost([]);
     /* (a "Buy it now" order used no code: the basket keeps its own) */
     if (!quick) {
       setCoupon("");
