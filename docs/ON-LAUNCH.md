@@ -109,7 +109,7 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       data deletion (the site's privacy page / a deletion instructions page) and Category. Rename the business portfolio
       from "Bastah Test" to the company's legal name too: business verification shows it.
 
-- [ ] Replace "paste an access token" with a "Connect with Instagram" button (Meta app with Instagram login, the server's
+- [x] Replace "paste an access token" with a "Connect with Instagram" button (Meta app with Instagram login, the server's
       app keys from whoever runs the server). It must ask the merchant for `instagram_basic` ONLY (profile and posts):
       never messages, comments, publishing or ads, so Bastah can never read a merchant's chats. A pasted token can carry
       more than that (Meta's template asks for messages too), another reason to drop pasting.

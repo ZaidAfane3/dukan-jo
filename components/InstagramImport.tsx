@@ -138,7 +138,7 @@ const copy = {
     backToDraft: "رجوع إلى المسودة",
     retry: "حاول مجددًا",
     errors: {
-      expired: "لم يعد إنستغرام يقبل الرمز المحفوظ، ربما انتهت صلاحيته. احصل على رمز جديد والصقه.",
+      expired: "لم يعد إنستغرام يقبل الرمز المحفوظ، ربما انتهت صلاحيته. اربط حسابك مجددًا.",
       limit: "يطلب إنستغرام الانتظار قليلًا. حاول مجددًا بعد بضع دقائق.",
       down: "تعذّر الوصول إلى إنستغرام. حاول مجددًا بعد قليل.",
       "slow-down": "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
@@ -209,7 +209,7 @@ const copy = {
     backToDraft: "Back to the draft",
     retry: "Try again",
     errors: {
-      expired: "Instagram no longer accepts the saved token; it may have expired. Get a new token and paste it.",
+      expired: "Instagram no longer accepts the saved token; it may have expired. Connect your account again.",
       limit: "Instagram asks to wait a little. Try again in a few minutes.",
       down: "Instagram couldn't be reached. Try again in a moment.",
       "slow-down": "Too many tries. Wait a few minutes and try again.",
