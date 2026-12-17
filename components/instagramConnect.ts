@@ -3,9 +3,8 @@ import type { Lang } from "./content";
 /* "Connect with Instagram" for the import pop-up (components/InstagramImport.tsx; owner, 16 Dec 2026). The page opens
    CONNECT_PATH as a normal link (not fetch): the server sends him to Meta's sign-in and back to
    /products?instagram=<result> (app/api/instagram/connect and /callback, server/instagramLogin.ts). Offered only when
-   GET /api/instagram answers login: true (the server has its Meta settings) and he has an account: without one (guest
-   mode) there is nowhere to keep the token, so the pasted token stays the only way there. The pasted token stays for
-   everyone as a fallback under "Advanced: paste a token". */
+   GET /api/instagram answers login: true (the server has its Meta settings) and he has an account. It is the only way
+   to connect: there is no pasted token (owner, 16-17 Dec 2026). */
 
 export const CONNECT_PATH = "/api/instagram/connect";
 

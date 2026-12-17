@@ -1,8 +1,9 @@
 "use client";
 
-/* «استيراد من إنستغرام» / "Import from Instagram" on the Products page (owner, 15 Dec 2026). The merchant pastes his
-   Instagram access token once (business or creator account: an Instagram Login "IGAA…" token or a Unified Login
-   "EAA…" one, server/instagram.ts), then sees his newest posts, all picked; then reviews what will be made (owner, 16
+/* «استيراد من إنستغرام» / "Import from Instagram" on the Products page (owner, 15 Dec 2026). The merchant connects his
+   Instagram business or creator account once with "Connect with Instagram" (Meta's sign-in, components/instagramConnect.ts,
+   app/api/instagram/connect; owner, 16 Dec 2026: no pasted access token, anywhere), then sees his newest posts, all
+   picked; then reviews what will be made (owner, 16
    Dec 2026: each picked post as the product it becomes, components/InstagramReview.tsx; pressing one opens it big to
    change its pictures, name, prices, stock, description and categories), and adds them in one go as hidden products:
    the caption's first line the name, the rest the description, a clear price in it the price, the post's pictures the
@@ -12,16 +13,14 @@
    each post shown becoming a product, and ends with what was added, skipped and failed (the failed ones stay in the
    draft).
 
-   The token goes to the server only (app/api/instagram), never back: the page shows only «مربوط بـ @username» and a way
-   to disconnect. Diwan can switch the whole import off (platform setting instagram_import): the button is then gone.
-   In the platform tour the button and its pop-up show, but nothing is linked, imported or kept («tour» message).
+   The token stays on the server (app/api/instagram), never comes to the page: the page shows only «مربوط بـ @username»
+   and a way to disconnect. Diwan can switch the whole import off (platform setting instagram_import): the button is
+   then gone. In the platform tour the button and its pop-up show, but nothing is linked, imported or kept.
 
-   Without an account ("Continue without an account", components/guest.ts; owner, 16 Dec 2026): the token is kept only
-   in this page's memory (guestLink, gone on reload) and sent with each call to app/api/instagram/guest, which keeps
-   nothing; the import gives the products back with their pictures, and they are shrunk and kept in this browser like
-   every guest product (keepGuestProducts), hidden, with his changes from the review; the posts imported are remembered
-   here (GUEST_IMPORTED) so none is imported twice. His draft stays in this browser, so after a reload he pastes the
-   token again and goes on. Removed together with guest mode before launch (docs/ON-LAUNCH.md).
+   Without an account ("Continue without an account", components/guest.ts, the owner's preview, deleted before launch):
+   the button follows Diwan's switch (app/api/instagram/guest) and the pop-up shows what a signed-in merchant sees
+   before connecting; Meta's sign-in needs an account, so nothing is linked or imported there. Removed together with
+   guest mode before launch (docs/ON-LAUNCH.md).
 
    Motion (owner, 16 Dec 2026: "the design seems static and dry"): components/instagramImport.css, the app's own
    fadeIn, the stateful save button, the scan line of a picture on its way (products.css); all of it still for reduced
@@ -34,10 +33,6 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { onServer } from "./merchantApi";
 import { demoActive } from "./demoSandbox";
 import { isGuest } from "./guest";
-import { readPhoto } from "./designer/image";
-import { dataUrlBlob } from "./media";
-import { nextProductId } from "./productIds";
-import { cleanProduct, parseList } from "./records";
 import { accountHeader, pullOnlineKeys, takeServerCopy } from "./serverSync";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
@@ -45,12 +40,10 @@ import { merchantMoney } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
-import { editedFields, IMPORTED_QUANTITY, type ImportEdit } from "./instagramEdits";
 import { DRAFT_KEY, editOf, itemOf, readDraft, withFreshPost, writeDraft, type DraftItem, type Post } from "./instagramDraft";
 import { PostPic, ReviewCard, ReviewEditor, Tick } from "./InstagramReview";
 import { CONNECT_PATH, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
 import type { Lang } from "./content";
-import { checkProductStep } from "./setup";
 import { EmptyState } from "./dash/EmptyState";
 import { InstagramHowTo } from "./InstagramHowTo";
 
@@ -87,21 +80,13 @@ const copy = {
       ["اختر منشوراتك", "كل منشور تختاره يصبح منتجًا."],
       ["راجع وعدّل ثم استورد", "اضغط أي منتج لتعدّله، وتُحفظ تعديلاتك مسودةً."],
     ],
-    loginStep: "سجّل الدخول عبر ميتا واختر حسابك.",
-    /* without an account only (guest mode): the pasted token */
+    /* signed in, but the server has no Meta settings: the button shows switched off */
     notReady: "ربط إنستغرام غير متاح الآن. حاول لاحقًا.",
-    tokenLabel: "رمز الوصول (Access token)",
-    tokenPh: "الصق الرمز هنا",
     /* «لا تعرف كيف؟»: the how-to video (switching to a business account and linking), then a way to ask us (owner, 16 Dec
        2026); in the dashboard's plain Arabic, not dialect */
     howOpen: "لا تعرف كيف؟",
     howTitle: "كيف تحوّل حسابك إلى حساب تجاري",
     howContact: "تواصل معنا إن احتجت مساعدة",
-    helpTitle: "كيف أحصل على الرمز؟",
-    help: "يعمل مع حساب إنستغرام تجاري أو حساب صانع محتوى. للحصول على الرمز: افتح developers.facebook.com وأنشئ تطبيقًا بحالة الاستخدام «Manage messaging & content on Instagram»، ثم في إعداد الـAPI أضف حساب إنستغرام واضغط «Generate token». انسخ الرمز والصقه هنا.",
-    connect: "ربط الحساب",
-    connecting: "جارٍ الربط",
-    connected: "تم الربط",
     connectedAs: "مربوط بـ",
     disconnect: "إلغاء الربط",
     loading: "جارٍ جلب منشوراتك…",
@@ -153,15 +138,11 @@ const copy = {
     backToDraft: "رجوع إلى المسودة",
     retry: "حاول مجددًا",
     errors: {
-      invalid: "هذا لا يبدو رمز وصول. انسخ الرمز كاملًا والصقه مرة أخرى.",
-      token: "لم يقبل إنستغرام هذا الرمز. ربما انتهت صلاحيته، أو أن الحساب ليس تجاريًا ولا حساب صانع محتوى. احصل على رمز جديد والصقه.",
       expired: "لم يعد إنستغرام يقبل الرمز المحفوظ، ربما انتهت صلاحيته. احصل على رمز جديد والصقه.",
       limit: "يطلب إنستغرام الانتظار قليلًا. حاول مجددًا بعد بضع دقائق.",
       down: "تعذّر الوصول إلى إنستغرام. حاول مجددًا بعد قليل.",
       "slow-down": "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
       offline: "تعذّر الاتصال. تحقّق من الإنترنت وحاول مجددًا.",
-      tour: "هذه تجربة المنصة، فلا يُربط حساب ولا يُستورد شيء. أنشئ حسابك لتستورد منشوراتك.",
-      guest: "لا يُحفظ شيء في هذا العرض. سجّل الدخول لتستورد منشوراتك.",
       other: "حدث خطأ. حاول مجددًا.",
     } as Record<string, string>,
   },
@@ -176,18 +157,10 @@ const copy = {
       ["Pick your posts", "Every post you pick becomes a product."],
       ["Review, edit, import", "Press any product to edit it; your changes are kept as a draft."],
     ],
-    loginStep: "Sign in with Meta and choose your account.",
     notReady: "Connecting Instagram isn't available right now. Try again later.",
-    tokenLabel: "Access token",
-    tokenPh: "Paste the token here",
     howOpen: "Not sure how?",
     howTitle: "How to switch to a business account",
     howContact: "Contact us if you need help",
-    helpTitle: "How do I get the token?",
-    help: "Works with an Instagram business or creator account. To get the token: open developers.facebook.com and create an app with the use case \"Manage messaging & content on Instagram\", then in its API setup add your Instagram account and press \"Generate token\". Copy the token and paste it here.",
-    connect: "Connect",
-    connecting: "Connecting",
-    connected: "Connected",
     connectedAs: "Connected as",
     disconnect: "Disconnect",
     loading: "Getting your posts…",
@@ -236,15 +209,11 @@ const copy = {
     backToDraft: "Back to the draft",
     retry: "Try again",
     errors: {
-      invalid: "That doesn't look like an access token. Copy the whole token and paste it again.",
-      token: "Instagram didn't accept this token. It may have expired, or the account isn't a business or creator account. Get a new token and paste it.",
       expired: "Instagram no longer accepts the saved token; it may have expired. Get a new token and paste it.",
       limit: "Instagram asks to wait a little. Try again in a few minutes.",
       down: "Instagram couldn't be reached. Try again in a moment.",
       "slow-down": "Too many tries. Wait a few minutes and try again.",
       offline: "Couldn't connect. Check your internet and try again.",
-      tour: "This is the platform tour, so no account is linked and nothing is imported. Create your account to import your posts.",
-      guest: "Nothing is saved in this view. Sign in to import your posts.",
       other: "Something went wrong. Try again.",
     } as Record<string, string>,
   },
@@ -269,97 +238,8 @@ async function call(path: string, method: "GET" | "PUT" | "POST" | "DELETE", bod
 }
 /* ---------------- without an account ---------------- */
 
-/* "continue without an account", not the tour: the import works with a token kept on this page only */
+/* "continue without an account" (the owner's preview), not the tour: the button follows Diwan's switch, nothing is linked */
 const guestMode = () => !onServer() && !demoActive() && isGuest();
-/* the guest's token and the account it reads, in this page's memory only (never saved: a reload forgets it) */
-let guestLink: { token: string; username: string } | null = null;
-const guestCall = (body: Record<string, unknown>) => call("/api/instagram/guest", "POST", body);
-/* the posts a guest imported, in this browser (not a "seen-" key: never sent anywhere) */
-const GUEST_IMPORTED = "bastah-ig-guest-imported";
-const PRODUCTS = "seen-products";
-type GuestProduct = { post: string; name: string; description: string; price: number | null; pictures: string[] };
-
-/** The posts imported in this browser: the ones remembered, and any product that came from a post */
-function guestImported(): Set<string> {
-  const out = new Set<string>();
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(GUEST_IMPORTED) ?? "[]");
-    if (Array.isArray(saved)) saved.forEach((x) => typeof x === "string" && out.add(x));
-    for (const p of parseList(localStorage.getItem(PRODUCTS), cleanProduct)) if (p.instagram) out.add(p.instagram);
-  } catch {
-    /* storage blocked: none */
-  }
-  return out;
-}
-
-/** A guest's imported products, kept in this browser as every guest product is: each picture shrunk as a photo he picks
-    (Products.tsx onePhoto: readPhoto), the product hidden, newest post first, in front of his products, with his changes
-    from the review (`edits`: the same fields the server gives a signed-in merchant's, components/instagramEdits.ts; the
-    pictures came back already as he ordered them). */
-async function keepGuestProducts(list: GuestProduct[], created: (id: string) => number, edits: Map<string, ImportEdit>): Promise<{ added: string[]; skipped: string[]; failed: { id: string; why: Fail }[] }> {
-  const r = { added: [] as string[], skipped: [] as string[], failed: [] as { id: string; why: Fail }[] };
-  const ready: { g: GuestProduct; images: string[] }[] = [];
-  for (const g of list) {
-    const images: string[] = [];
-    for (const url of g.pictures.slice(0, 6)) {
-      const blob = dataUrlBlob(url);
-      const small = blob && (await readPhoto(new File([blob], "instagram", { type: blob.type }), 900).catch(() => null));
-      if (small) images.push(small);
-    }
-    if (images.length) ready.push({ g, images });
-    else r.failed.push({ id: g.post, why: "pictures" });
-  }
-  if (!ready.length) return r;
-  const done = guestImported();
-  const items = parseList(localStorage.getItem(PRODUCTS), cleanProduct);
-  const fresh = ready.filter((x) => {
-    if (!done.has(x.g.post)) return true;
-    r.skipped.push(x.g.post);
-    return false;
-  });
-  const made = fresh.flatMap(({ g, images }) => {
-    const e = edits.get(g.post);
-    const p = cleanProduct({
-      id: nextProductId(items),
-      images,
-      name: g.name,
-      price: g.price,
-      sale: null,
-      cost: null,
-      categories: [],
-      brand: "",
-      description: g.description,
-      notes: "",
-      badge: "",
-      quantity: IMPORTED_QUANTITY,
-      unlimited: false,
-      hidden: true,
-      featured: false,
-      shipping: true,
-      lowAt: 3,
-      restockMin: 15,
-      restockPct: 100,
-      lowBy: "whatsapp",
-      restockBy: "email",
-      created: created(g.post),
-      instagram: g.post,
-      ...(e ? editedFields(e, g.name) : {}),
-    });
-    if (p) items.unshift(p);
-    return p ? [{ post: g.post, p }] : [];
-  });
-  try {
-    localStorage.setItem(PRODUCTS, JSON.stringify(items));
-    localStorage.setItem(GUEST_IMPORTED, JSON.stringify([...done, ...made.map((m) => m.post)]));
-    /* an imported product is his own: it finishes the setup's product step (setup.ts) */
-    checkProductStep();
-    r.added.push(...made.map((m) => m.post));
-  } catch {
-    /* the browser's storage is full */
-    r.failed.push(...made.map((m) => ({ id: m.post, why: "full" as const })));
-  }
-  return r;
-}
 
 const problemOf = (r: { data: Record<string, any> } | null) => (r === null ? "offline" : typeof r.data.result === "string" ? r.data.result : "other");
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
@@ -386,10 +266,10 @@ export function InstagramImport({ lang, onImported, onShowHidden, onShowImported
     /* the platform tour shows the button and its pop-up (owner, 16 Dec 2026), but links and imports nothing */
     if (!onServer() && !guestMode()) return setStatus({ on: true, maxPosts: 200, connected: false });
     let live = true;
-    /* without an account: Diwan's switch from the guest route, and the token this page holds (if any) */
+    /* without an account: Diwan's switch from the guest route (never connected: Meta's sign-in needs an account) */
     if (guestMode()) {
       void call("/api/instagram/guest", "GET").then((r) => {
-        if (live && r?.status === 200 && r.data.result === "ok") setStatus({ on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: !!guestLink, username: guestLink?.username });
+        if (live && r?.status === 200 && r.data.result === "ok") setStatus({ on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: false });
       });
       return () => {
         live = false;
@@ -419,14 +299,11 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const t = copy[lang];
   const cc = connectCopy[lang];
   /* Meta's sign-in came back without connecting: why (connected: the posts just load) */
-  const [connectProblem, setConnectProblem] = useState<Exclude<ConnectReturn, "connected"> | null>(back && back !== "connected" ? back : null);
-  /* "Connect with Instagram" first, the pasted token under "Advanced" (signed in, and the server has Meta's settings);
-     without an account or in the tour the pasted token as before */
+  const [connectProblem] = useState<Exclude<ConnectReturn, "connected"> | null>(back && back !== "connected" ? back : null);
+  /* "Connect with Instagram" can be used: signed in, and the server has Meta's settings */
   const oauth = !!status.login && onServer();
   const pc = productsCopy[lang];
-  const [token, setToken] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const connecting = useSaveState();
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -443,7 +320,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const [items, setItems] = useState<DraftItem[]>(() => (keepsDraft ? readDraft(DRAFT_KEY) : []));
   const itemsNow = useRef(items);
   const [view, setView] = useState<"pick" | "review">("pick");
-  /* in the review without a connection (a guest after a reload, a token that stopped working): connecting first */
+  /* in the review without a connection (not connected yet, or a token that stopped working): connecting first */
   const [needConnect, setNeedConnect] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
@@ -468,9 +345,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
 
   /* a list of posts as the server gave it: shown; the draft takes their fresh picture addresses and drops the posts
      made into products meanwhile; picked are the draft's posts, or (no draft) every post not imported before */
-  const showPosts = (list: Post[], moreToo: boolean) => {
-    const done = guestMode() ? guestImported() : null;
-    const shown = list.map((p) => (done?.has(p.id) ? { ...p, imported: true } : p));
+  const showPosts = (shown: Post[], moreToo: boolean) => {
     const byId = new Map(shown.map((p) => [p.id, p]));
     updateItems((cur) => {
       const next = cur.filter((x) => !byId.get(x.id)?.imported).map((x) => (byId.has(x.id) ? withFreshPost(x, byId.get(x.id)!) : x));
@@ -485,18 +360,12 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const load = async () => {
     setLoading(true);
     setProblem(null);
-    const guest = guestMode();
-    if (guest && !guestLink) {
-      setLoading(false);
-      return setStatus({ ...status, connected: false, username: undefined });
-    }
-    const r = guest ? await guestCall({ step: "posts", token: guestLink!.token, lang }) : await call(`/api/instagram/posts?lang=${lang}`, "GET");
+    const r = await call(`/api/instagram/posts?lang=${lang}`, "GET");
     setLoading(false);
     if (r?.status === 200 && Array.isArray(r.data.posts)) return showPosts(postsOf(r.data), r.data.more === true);
     const why = problemOf(r);
-    /* the saved token stopped working (expired or taken back): he pastes a new one */
+    /* the saved token stopped working (expired or taken back): he connects again */
     if (why === "token" || why === "not-connected") {
-      if (guest) guestLink = null;
       setStatus({ ...status, connected: false, username: undefined });
       setProblem(why === "token" ? "expired" : null);
       return;
@@ -509,44 +378,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status.connected]);
 
-  const connect = async () => {
-    setProblem(null);
-    setConnectProblem(null);
-    if (!onServer() && !guestMode()) return setProblem(demoActive() ? "tour" : "guest");
-    if (guestMode()) {
-      /* without an account: the token is checked by reading his posts, and kept on this page only */
-      connecting.start();
-      const t0 = token.trim();
-      const r = await guestCall({ step: "posts", token: t0, lang });
-      const ok = r?.status === 200 && r.data.result === "ok" && Array.isArray(r.data.posts);
-      connecting.finish(ok);
-      if (!ok) return setProblem(problemOf(r));
-      guestLink = { token: t0, username: String(r!.data.username ?? "") };
-      setToken("");
-      showPosts(postsOf(r!.data), r!.data.more === true);
-      setNeedConnect(false);
-      setStatus({ ...status, connected: true, username: guestLink.username });
-      return;
-    }
-    connecting.start();
-    const r = await call("/api/instagram", "PUT", { token: token.trim() });
-    const ok = r?.status === 200 && r.data.result === "ok";
-    connecting.finish(ok);
-    if (!ok) return setProblem(problemOf(r));
-    setToken("");
-    setPosts(null);
-    setNeedConnect(false);
-    setStatus({ ...status, connected: true, username: String(r!.data.username ?? "") });
-  };
-
   const disconnect = async () => {
     setProblem(null);
-    if (guestMode()) {
-      guestLink = null;
-      setPosts(null);
-      setSummary(null);
-      return setStatus({ ...status, connected: false, username: undefined });
-    }
     const r = await call("/api/instagram", "DELETE");
     if (r?.status !== 200) return setProblem(problemOf(r));
     setPosts(null);
@@ -628,7 +461,6 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     const start = Date.now();
     const s: Summary = { added: 0, skipped: 0, failed: 0, why: [], stopped: null, left: 0, landed: [] };
     const done = new Set<string>();
-    const guest = guestMode();
     const fly = reducedMotion() ? 0 : FLY_MS;
     setCards(Object.fromEntries(ids.map((id) => [id, "wait" as const])));
     setProgress({ done: 0, total: ids.length });
@@ -638,21 +470,12 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       setCards((cur) => ({ ...cur, ...Object.fromEntries(batch.map((id) => [id, "work" as const])) }));
       let r: Awaited<ReturnType<typeof call>> = null;
       for (let tries = 0; tries < 4; tries++) {
-        r = guest
-          ? guestLink
-            ? await guestCall({ step: "import", token: guestLink.token, ids: batch, lang, pick: Object.fromEntries(batch.map((id) => [id, edits.get(id)!.pictures])) })
-            : { status: 400, data: { result: "token" } }
-          : await call("/api/instagram/import", "POST", { ids: batch, lang, start, ranks: Object.fromEntries(batch.map((id) => [id, rank.get(id) ?? 0])), edits: Object.fromEntries(edits) });
+        r = await call("/api/instagram/import", "POST", { ids: batch, lang, start, ranks: Object.fromEntries(batch.map((id) => [id, rank.get(id) ?? 0])), edits: Object.fromEntries(edits) });
         if (r && r.status === 429 && (r.data.result === "busy" || r.data.result === "slow-down" || r.data.result === "limit")) {
           await wait(5_000 * (tries + 1));
           continue;
         }
         break;
-      }
-      /* without an account: the products came back, and are kept in this browser with his changes */
-      if (guest && r?.status === 200 && r.data.result === "ok") {
-        const kept = await keepGuestProducts(Array.isArray(r.data.products) ? (r.data.products as GuestProduct[]) : [], (id) => start - (rank.get(id) ?? 0), edits);
-        r = { status: 200, data: { result: "ok", added: kept.added, skipped: kept.skipped, failed: [...((r.data.failed ?? []) as { id: string; why: Fail }[]), ...kept.failed] } };
       }
       if (r?.status === 200 && r.data.result === "ok") {
         const added = (r.data.added ?? []) as string[];
@@ -676,7 +499,6 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         /* Instagram no longer takes the token, or Diwan switched the import off: the rest can't go either */
         s.failed += ids.length - i;
         s.stopped = why === "token" ? "expired" : why;
-        if (guest && why === "token") guestLink = null;
         setCards((cur) => ({ ...cur, ...Object.fromEntries(ids.slice(i).map((id) => [id, "fail" as const])) }));
         setProgress({ done: ids.length, total: ids.length });
         break;
@@ -688,9 +510,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     setPosts((cur) => (cur ?? []).map((p) => (done.has(p.id) ? { ...p, imported: true } : p)));
     setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
     /* a call with no answer (cut off, no connection) may still have added its products on the server: fetched too */
-    if (guest) {
-      if (s.added) onImported();
-    } else if (s.added || s.stopped === "offline") {
+    if (s.added || s.stopped === "offline") {
       /* the new products onto this browser: fetched as the server has them (a browser with no products yet takes the
          server's copy), then the page reads them */
       await pullOnlineKeys();
@@ -736,32 +556,6 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       </div>
       <button type="button" onClick={() => { setSummary(null); setView("review"); }} className="ig-cta">{t.draftContinue}</button>
       <button type="button" onClick={() => setAskDelete(true)} className="pp-link pp-danger">{t.draftDiscard}</button>
-    </div>
-  );
-
-  const connectButton = (
-    <StatefulButton type="button" onClick={() => void connect()} state={connecting.state} disabled={!token.trim()} loadingText={t.connecting} successText={t.connected} className={oauth ? ghost : ink}>
-      {t.connect}
-    </StatefulButton>
-  );
-  const tokenBox = (
-    <div>
-      <label htmlFor="ig-token" className="mb-1 block text-sm font-semibold">{t.tokenLabel}</label>
-      <input
-        id="ig-token"
-        data-autofocus={oauth ? undefined : true}
-        type="password"
-        dir="ltr"
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={1100}
-        value={token}
-        placeholder={t.tokenPh}
-        onChange={(e) => setToken(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && token.trim() && void connect()}
-        aria-invalid={problem === "invalid" || problem === "token"}
-        className="h-11 w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25"
-      />
     </div>
   );
 
@@ -819,7 +613,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
           <>
             {inReview && <p className="rounded-xl bg-dk-tint px-4 py-3 text-sm font-semibold text-dk-brand-ink">{t.reconnect}</p>}
             {!inReview && draftOffer}
-            {/* a friendly start: what happens, in three steps, then the token */}
+            {/* a friendly start: what happens, the way to connect, then the three steps */}
             <div className="ig-hero">
               <ConnectArt />
               <h3>{t.heroTitle}</h3>

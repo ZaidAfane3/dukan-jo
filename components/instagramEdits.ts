@@ -1,6 +1,6 @@
 /* «استيراد من إنستغرام»: what the merchant changed on a post's product in the review step before importing it
    (components/InstagramImport.tsx, owner 16 Dec 2026: "he press on each and it shows as a big product to edit them").
-   Shared by the page (which sends it, and applies it itself without an account) and the server (app/api/instagram/import,
+   Shared by the page (which sends it) and the server (app/api/instagram/import,
    server/instagram.ts), which checks it here and then makes the product through records.ts cleanProduct, the same rules
    as every saved product. No React and no browser APIs. */
 
@@ -9,7 +9,7 @@ import { LIMITED_STOCK_MAX } from "./safeOrder";
 import { cleanLine, cleanLines, visibleLength } from "./safe";
 
 /** The stock an imported product starts with (owner, 16 Dec 2026: "by default the quantity should be 100"): the review's
-    starting quantity, the server's import (server/instagram.ts) and the import without an account */
+    starting quantity and the server's import (server/instagram.ts) */
 export const IMPORTED_QUANTITY = 100;
 
 /** The most pictures a product has (records.ts cleanProduct keeps 6) */

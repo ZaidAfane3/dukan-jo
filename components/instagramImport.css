@@ -38,12 +38,6 @@
 .ig-steps li::before { counter-increment: igstep; content: counter(igstep); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(var(--lavender)); color: rgb(var(--dark)); font: 700 12.5px/1 var(--display); margin-bottom: 4px; }
 .ig-steps b { font: 600 13.5px/1.35 var(--display); }
 .ig-steps small { font-size: 12px; line-height: 1.6; color: rgb(var(--muted-text)); }
-.ig-help { border-radius: 14px; background: rgb(var(--neutral)); padding: 2px 14px; }
-.ig-help summary { cursor: pointer; padding: 10px 0; font: 600 13px var(--display); color: rgb(var(--purple-text)); list-style: none; display: flex; align-items: center; gap: 8px; }
-.ig-help summary::-webkit-details-marker { display: none; }
-.ig-help summary::after { content: ""; width: 7px; height: 7px; border-inline-end: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-inline-start: auto; transition: transform 0.3s var(--ease); }
-.ig-help[open] summary::after { transform: rotate(225deg); }
-.ig-help p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.75; color: rgb(var(--muted-text)); }
 
 /* the account it is connected to */
 .ig-acct { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; background: rgb(var(--lavender-wash)); padding: 6px 12px 6px 6px; font: 600 13px var(--display); }

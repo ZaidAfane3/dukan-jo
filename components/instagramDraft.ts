@@ -20,7 +20,7 @@ import { EDIT_PICTURES, IMPORTED_QUANTITY, pictureOrder, type ImportEdit } from 
 import { INSTAGRAM_ID, PRODUCT_MAX, money } from "./records";
 import { cleanLine, cleanLines } from "./safe";
 
-/** A post as the list gives it (app/api/instagram/posts, app/api/instagram/guest) */
+/** A post as the list gives it (app/api/instagram/posts) */
 export type Post = { id: string; thumb: string; urls: string[]; type: string; pictures: number; at: number; link: string; name: string; description: string; price: number | null; imported: boolean };
 
 /** One product in the review, as the fields show it (typed amounts are strings, as in the product form) */
