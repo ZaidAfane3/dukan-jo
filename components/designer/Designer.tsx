@@ -1585,9 +1585,9 @@ export function Designer() {
                 <li key={p.id}>
                   {delAsk === p.id ? (
                     <div className="flex items-center gap-2 rounded-xl bg-rose-500/10 px-3 py-2">
-                      <span className="flex-1 text-xs text-rose-700">{lang === "ar" ? "حذف هذه الصفحة؟" : "Delete this page?"}{linksTo(p.id).length > 0 && <span className="mt-0.5 block">{pageLinksNote(lang, linksTo(p.id))}</span>}</span>
-                      <button type="button" disabled={readOnly} onClick={() => { removePage(p.id); setDelAsk(null); }} className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">{lang === "ar" ? "نعم" : "Yes"}</button>
-                      <button type="button" onClick={() => setDelAsk(null)} className="rounded-md border border-fg/20 px-2.5 py-1 text-xs font-semibold">{lang === "ar" ? "لا" : "No"}</button>
+                      <span className="flex-1 text-xs text-rose-700">{/* the same question as the page's own «حذف هذه الصفحة» button (PageEditor) */}{lang === "ar" ? "هل تريد حذف هذه الصفحة؟ تُحذف من متجرك عند الحفظ." : "Delete this page? It leaves your store when you save."}{linksTo(p.id).length > 0 && <span className="mt-0.5 block">{pageLinksNote(lang, linksTo(p.id))}</span>}</span>
+                      <button type="button" disabled={readOnly} onClick={() => { removePage(p.id); setDelAsk(null); }} className="shrink-0 rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">{lang === "ar" ? "نعم، احذف" : "Yes, delete"}</button>
+                      <button type="button" onClick={() => setDelAsk(null)} className="shrink-0 rounded-md border border-fg/20 px-2.5 py-1 text-xs font-semibold">{lang === "ar" ? "إلغاء" : "Cancel"}</button>
                     </div>
                   ) : (
                     <div className={`flex items-center rounded-xl transition hover:bg-soft ${openedPage === p.id ? "bg-primary/15" : ""}`}>
