@@ -8,8 +8,10 @@ export const dynamic = "force-dynamic";
 /* «قيّم طلبك» / "Rate your order": POST /api/shopper/rating { key, stars, text, show } rates one of the signed-in shopper's
    delivered orders, or rates it again (server/storeRatings.ts rateOrder: the order is found among his own, by his
    mobile's fingerprint). `show`: he allows it on the store's page, with his first name and city only. { key, remove: true }
-   deletes his rating; an order no longer delivered takes only `show` for the rating he gave (he can always hide it). 401
-   without a session, 404 "none" for an order that is not his, 409 "not-delivered" before it was delivered. */
+   deletes his rating; an order no longer delivered takes only `show` for the rating he gave (he can always hide it):
+   "shown-only". Every answer about his order carries its `status` now and its `rating` as saved (server/storeRatings.ts
+   RateAnswer), so his account shows what was really kept. 401 without a session, 404 "none" for an order that is not his,
+   409 "not-delivered" for an order not delivered that he never rated. */
 
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
@@ -19,5 +21,5 @@ export const POST = guarded(async (req: NextRequest) => {
   const me = await currentShopper(req);
   if (!me) return answer({ result: "signed-out" }, 401);
   const r = await rateOrder(me, read.body);
-  return answer({ result: r }, r === "ok" ? 200 : r === "invalid" ? 400 : r === "none" ? 404 : 409);
+  return answer(r, r.result === "ok" || r.result === "shown-only" ? 200 : r.result === "invalid" ? 400 : r.result === "none" ? 404 : 409);
 });

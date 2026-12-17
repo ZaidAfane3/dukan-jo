@@ -130,6 +130,7 @@ const W = {
     rateNoStars: "اختر عدد النجوم أولًا.",
     rateFailed: "تعذّر إرسال التقييم. حاول مرة أخرى.",
     rateNotNow: "هذا الطلب لم يعد «تم التوصيل»، فلا يظهر تقييمك في صفحة المتجر. يمكنك إخفاؤه أو حذفه في أي وقت.",
+    rateKept: "هذا الطلب لم يعد «تم التوصيل»، فبقيت نجومك وكلماتك كما كانت.",
     rateDelete: "احذف تقييمي",
     rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
   },
@@ -232,6 +233,8 @@ const W = {
     rateNoStars: "Choose the number of stars first.",
     rateFailed: "Your rating couldn't be sent. Please try again.",
     rateNotNow: "This order is no longer marked delivered, so your rating doesn't show on the store's page. You can hide it or delete it at any time.",
+    /* he changed his stars or words while the page still showed the order as delivered: the store kept the old ones */
+    rateKept: "This order is no longer marked delivered, so your stars and words stay as they were.",
     rateDelete: "Delete my rating",
     rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
   },
@@ -478,6 +481,8 @@ type Order = {
   rating?: { stars: number; text: string; show: boolean };
 };
 type Rating = NonNullable<Order["rating"]>;
+/* the rating as the server saved it (null: none) and the order's status now, when the answer said it */
+type Rated = (r: Rating | null, status?: Order["status"]) => void;
 
 const card = "bg-white ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
 const cardRadius: CSSProperties = { borderRadius: "min(var(--sf-r2), 18px)" };
@@ -801,7 +806,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
                     {!compact && <span className={`justify-self-end transition-transform ${isOpen ? "rotate-90" : ""}`}>{I.chevron}</span>}
                   </button>
                   {pending && <HowToPay pay={o.pay} lang={lang} />}
-                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating) => setOrders((l) => l?.map((x) => (x.key === o.key ? (rating ? { ...x, rating } : { ...x, rating: undefined }) : x)) ?? l)} />}
+                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating, status) => setOrders((l) => l?.map((x) => (x.key === o.key ? { ...x, rating: rating ?? undefined, ...(status ? { status } : {}) } : x)) ?? l)} />}
                 </li>
               );
             })}
@@ -839,7 +844,7 @@ function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
   );
 }
 
-function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: (r: Rating | null) => void }) {
+function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: Rated }) {
   const w = W[lang];
   const row = (k: string, v: ReactNode, strong = false) => (
     <div className={`flex items-center justify-between gap-4 ${strong ? "pt-2 text-base font-extrabold" : ""}`}>
@@ -901,7 +906,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
    first name and city only: server/storeRatings.ts). He can change it later; it is sent to POST /api/shopper/rating.
    He can delete it too, and once the order is no longer delivered (refunded, cancelled) his stars and words stay as they
    are while he can still hide or delete it (the store's page shows only delivered orders' ratings). */
-function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: Rating | null) => void }) {
+function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated }) {
   const w = W[lang];
   const uid = useId();
   const [stars, setStars] = useState(o.rating?.stars ?? 0);
@@ -911,16 +916,37 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: Ra
   const [problem, setProblem] = useState("");
   /* no longer delivered: only whether it shows, or deleting it */
   const notNow = o.status !== "delivered";
+  /* The server's answer (server/storeRatings.ts RateAnswer): the order's status now and its rating as saved, put on the
+     order in his list, so the page follows what was really kept (an order refunded since the page opened: only `show`
+     was saved, or nothing when he never rated it, and the form then closes). Answers whether what he sent is what was
+     saved. */
+  const settle = (json: Record<string, unknown> | null, sentStars: number, sentText: string): boolean => {
+    const st = typeof json?.status === "string" && json.status in W.en.statuses ? (json.status as Order["status"]) : undefined;
+    const r = json?.rating && typeof json.rating === "object" ? (json.rating as Record<string, unknown>) : null;
+    const saved: Rating | null = r && typeof r.stars === "number" && typeof r.text === "string" ? { stars: r.stars, text: r.text, show: r.show === true } : null;
+    onRated(saved, st);
+    setStars(saved?.stars ?? 0);
+    setText(saved?.text ?? "");
+    setShow(saved?.show ?? false);
+    return json?.result === "ok" || (json?.result === "shown-only" && !!saved && saved.stars === sentStars && saved.text === sentText);
+  };
   const send = async () => {
     if (!stars) return setProblem(w.rateNoStars);
     setProblem("");
     setState("sending");
     try {
-      const r = await post("/api/shopper/rating", { key: o.key, stars, text: text.trim(), show });
+      const sentText = text.trim();
+      const r = await post("/api/shopper/rating", { key: o.key, stars, text: sentText, show });
       if (r.status === 401) return void refreshShopper(true);
-      if (r.status !== 200) throw new Error("refused");
-      onRated(notNow && o.rating ? { ...o.rating, show } : { stars, text: text.trim(), show });
-      setState("sent");
+      const known = r.json?.result === "ok" || r.json?.result === "shown-only" || r.json?.result === "not-delivered";
+      if (!known) throw new Error("refused");
+      if (settle(r.json, stars, sentText)) setState("sent");
+      else {
+        /* his stars or words were not kept (the order is no longer delivered): said, never "sent". The form now shows
+           what was kept, read-only, so a press again only saves whether it shows, never another refusal */
+        setState("idle");
+        setProblem(w.rateKept);
+      }
     } catch {
       setState("idle");
       setProblem(w.rateFailed);
@@ -933,11 +959,8 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: Ra
       const r = await post("/api/shopper/rating", { key: o.key, remove: true });
       if (r.status === 401) return void refreshShopper(true);
       if (r.status !== 200) throw new Error("refused");
-      setStars(0);
-      setText("");
-      setShow(false);
       setState("idle");
-      onRated(null);
+      settle(r.json && { ...r.json, rating: null }, 0, "");
     } catch {
       setState("idle");
       setProblem(w.rateDeleteFailed);
