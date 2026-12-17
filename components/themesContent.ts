@@ -75,6 +75,8 @@ export const themeWords = {
       defaultTag: "Default design",
       freeTag: "Free design",
       defaultNote: "Free and always here. Go back to it whenever you want.",
+      /* under the default design's picture, which shows his own store in it (ThemePreview), not Bastah's sample (decision #67) */
+      defaultShows: "Your store with this design",
       savedOn: "Saved on",
       delete: "Delete",
       deleteAsk: "Delete this saved theme? Your store design does not change.",
@@ -172,6 +174,7 @@ export const themeWords = {
       defaultTag: "التصميم الأساسي",
       freeTag: "تصميم مجاني",
       defaultNote: "مجاني ومتاح دائمًا. ارجع إليه متى شئت.",
+      defaultShows: "متجرك بهذا التصميم",
       savedOn: "تاريخ الحفظ",
       delete: "حذف",
       deleteAsk: "هل تريد حذف هذا الثيم المحفوظ؟ لن يتغير تصميم متجرك.",

@@ -358,6 +358,8 @@ export function MyThemes() {
                   />
                 )}
                 <ThemePreview theme={t} height={230} still onOpen={() => setPreviewing(t)} label={themeWords[lang].store.preview} />
+                {/* the default design's picture is his own store in it: said, so it isn't taken for Bastah's sample (decision #67) */}
+                {t.id === DEFAULT_THEME_ID && <p className="px-2 pt-2 text-xs font-semibold text-muted">{w.defaultShows}</p>}
                 <div className="flex flex-1 flex-col px-2 pb-1 pt-3.5">
                   {editing ? (
                     <RenameForm
