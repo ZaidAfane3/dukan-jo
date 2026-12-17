@@ -228,7 +228,7 @@ export function looksLikeSvg(b: Uint8Array): boolean {
   return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(head);
 }
 
-export type ImageRule = UploadRule & { /* an SVG is accepted and turned into a PNG */ svg?: boolean; /* a picture smaller than this on its shorter side is taken, with a warning that it may look blurry */ minSide?: number; /* the browser redraws a still picture smaller before keeping it: any still photo up to STILL_MAX is taken (a GIF keeps its own limit) */ shrink?: boolean };
+export type ImageRule = UploadRule & { /* an SVG is accepted and turned into a PNG */ svg?: boolean; /* a picture smaller than this on its shorter side is taken, with a warning that it may look blurry */ minSide?: number; /* the browser redraws a still picture smaller before keeping it: any still photo up to STILL_MAX is taken (a GIF keeps its own limit) */ shrink?: boolean; /* the biggest moving WebP kept moving here (none: a GIF's limit, GIF_MAX); a bigger one is drawn as its first frame */ movingMax?: number };
 export type UploadProblem = "empty" | "type" | "size" | "dimensions" | "broken";
 export type ImageCheck = { kind: FileKind | "svg"; /* kept as it is so it keeps moving (a GIF, or a moving WebP small enough) */ animated: boolean; /* a moving WebP too big to keep moving: it is drawn as its first frame (shrink rules only) */ stilled?: boolean; /* its size in pixels (none for an SVG, a PDF or a video) */ w?: number; h?: number } | { problem: UploadProblem };
 
@@ -240,6 +240,8 @@ export const PICTURE_KINDS: FileKind[] = ["png", "jpeg", "webp", "gif"];
 export const PICTURE_MAX = 10 * MB;
 export const PICTURE_GIF_MAX = GIF_MAX;
 export const PICTURE_VIDEO_MAX = 25 * MB;
+/** The biggest picture a ticket, a bug report or a Diwan reply sends (server/tickets.ts checkPictures refuses a bigger one) */
+export const TICKET_PICTURE_BYTES = 1_500_000;
 export const PICTURE_MIN_SIDE = 64;
 /** The `accept` of every picture input of the designer (what the file picker offers; the bytes are still checked) */
 export const PICTURE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
@@ -257,6 +259,10 @@ export const imageRules = {
   /* the invoice's watermark and stamp: a PNG or JPG, as the page says (owner's mock-up, 13 Dec 2026) */
   invoice: { ...rules.invoice, shrink: true },
   proof: rules.proof,
+  /* a picture sent with a ticket, a bug report or a Diwan reply: what the server takes (a JPEG, PNG or WebP of at most
+     TICKET_PICTURE_BYTES); a still one is drawn smaller, and a moving WebP stays moving only that big, else its first frame
+     is sent (never a picture the server refuses after it was taken) */
+  ticket: { kinds: ["png", "jpeg", "webp"], max: rules.photo.max, shrink: true, movingMax: TICKET_PICTURE_BYTES },
   /* A store's picture kept on Bastah's server (server/media.ts, POST /api/media): what any picker above can end up sending,
      after the browser shrank it. Never an SVG here: the browser has already drawn an SVG into a PNG or WebP. The page
      background alone may also be a video. */
@@ -298,7 +304,7 @@ export function checkImageBytes(b: Uint8Array, rule: ImageRule): ImageCheck {
   if (!(still ? fits(STILL_MAX_SIDE, STILL_MAX_PIXELS) : fits(MAX_SIDE, MAX_PIXELS))) return { problem: "dimensions" };
   const moving = kind === "gif" || (kind === "webp" && isAnimatedWebp(b));
   /* a moving WebP is kept as it is only within a GIF's limits; past them it is drawn as its first frame (said, not done quietly) */
-  const keepsMoving = moving && (!still || (b.length <= GIF_MAX && fits(MAX_SIDE, MAX_PIXELS)));
+  const keepsMoving = moving && (!still || (b.length <= (rule.movingMax ?? GIF_MAX) && fits(MAX_SIDE, MAX_PIXELS)));
   return { kind, animated: keepsMoving, ...(moving && !keepsMoving ? { stilled: true } : {}), w: dim.w, h: dim.h };
 }
 

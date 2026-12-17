@@ -113,7 +113,7 @@ export type PicNote = { tone: "error" | "warn"; text: string } | null;
 export function pickedNote(p: Picked, rule: ImageRule, lang: "en" | "ar"): PicNote {
   if ("problem" in p) return { tone: "error", text: uploadProblemFor(p.problem, rule, lang) };
   if (p.still) {
-    const mb = Number((MAX_GIF / 1_000_000).toFixed(1));
+    const mb = Number(((rule.movingMax ?? MAX_GIF) / 1_000_000).toFixed(1));
     return {
       tone: "warn",
       text: lang === "ar" ? `هذه الصورة المتحركة أكبر من ${mb} ميغابايت، فحُفظت صورة ثابتة. صغّرها لتبقى متحركة.` : `This moving picture is over ${mb} MB, so it was kept as a still picture. Make it smaller to keep it moving.`,
