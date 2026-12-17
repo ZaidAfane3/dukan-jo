@@ -927,6 +927,17 @@ export function Designer() {
     setEditing(id);
     if (id && draft && !(pageRec ? pageRec.sections ?? [] : blockPage ? draft.config.pageBlocks?.[blockPage] ?? [] : draft.config.sections).some((s) => s.id === id)) setReveal({ id, n: Date.now() });
   };
+  /* The home page's panel (shown over another page when that page's own panel is closed): a block it has just added is on the
+     home page, so the preview goes there first and then scrolls down to it (it stayed on the product page, the block unseen) */
+  const setEditingHome = (id: string | null) => {
+    setEditing(id);
+    if (!id || !draft || draft.config.sections.some((s) => s.id === id)) return;
+    if (openedPage !== null || sysView) {
+      setOpenedPage(null);
+      setSysView(null);
+    }
+    setReveal({ id, n: Date.now() });
+  };
 
   /* Clicking a part of the store in the preview opens its settings in the panel. */
   const select = (id: string, field?: string) => {
@@ -2021,7 +2032,7 @@ export function Designer() {
               {!pic && openedPage === null && sysView && pagePanel && (
                 <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts(true)).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
               )}
-              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingHome} focus={focus} onSub={onSub} />}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
               {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id} ask={optionsAsk?.screen} openStorePage={openStore} />}
             </div>
