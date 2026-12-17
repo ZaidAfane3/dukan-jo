@@ -3,7 +3,7 @@
    the design's links to a category. */
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LIST_MAX, categoryRenames, cleanCategoryList, matchCategory, renamedCategories, renamedCategory, storeCategories, type CategoryItem } from "./categories";
-import { categoryLink, categoryOfLink, designListsLosing, designWithCategoryRenames, productOfLink } from "./categoryLinks";
+import { categoryLink, categoryOfLink, designListsLosing, designWithCategoryRenames, partLinkShows, productOfLink } from "./categoryLinks";
 
 describe("cleanCategoryList", () => {
   it("anything that is not a list is an empty list", () => {
@@ -130,5 +130,26 @@ describe("links to a category or a product", () => {
     const list: CategoryItem[] = [{ id: "a", ar: "نسائي", en: "Women", made: true }, { id: "n:x", ar: "", en: "Leftover" }];
     expect(storeCategories([{ category: "Men" }, { category: "" }], "en", list)).toEqual(["Women", "Men", "Other"]);
     expect(storeCategories([], "ar", [])).toEqual([]);
+  });
+});
+
+/* the one rule the header, the side menu, the footer and the designer's notes share for a link to a block of the home page */
+describe("partLinkShows", () => {
+  const hidden = (id: string) => id === "products" || id === "reviews";
+  const cats = ["Women", "Men"];
+  const list: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Women" }];
+  it("a link to a block customers see shows, whatever its words", () => {
+    expect(partLinkShows("hero", ["Sale", "تخفيضات"], hidden, cats, list)).toBe(true);
+  });
+  it("a link to a block customers don't see is left out when its words name no category", () => {
+    expect(partLinkShows("reviews", ["Reviews", "آراء"], hidden, cats, list)).toBe(false);
+    expect(partLinkShows(" products ", ["Shop", ""], hidden, cats, list)).toBe(false);
+  });
+  it("one whose words name a category stays (it opens that category's page), in either language", () => {
+    expect(partLinkShows("products", ["women", undefined], hidden, cats, list)).toBe(true);
+    expect(partLinkShows("products", ["", "نسائي"], hidden, cats, list)).toBe(true);
+  });
+  it("links that are not to a block are not this rule's business", () => {
+    for (const l of ["page:3", "cat:Women", "product:4", "https://a.com", "", undefined]) expect(partLinkShows(l, [], hidden, cats, list)).toBe(true);
   });
 });

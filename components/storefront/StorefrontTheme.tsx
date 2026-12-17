@@ -9,7 +9,7 @@ import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import { CategoryPage, emptyForCustomers, footerSignups, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
-import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
+import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
@@ -1498,12 +1498,15 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
 
   /* The parts of the home page that show nothing to customers (an empty part draws no element), found after each drawing of the
-     home page; kept while a page, a product or a category is open, since the home page is not drawn then (measuring
-     then would find every part missing and take every menu link to a part away) */
+     home page, and only then: measured inside the home page's own blocks (data-sf-home), so while anything else is shown in
+     its place (a page, a product, a category, his account, "page not found", whatever is added later) nothing is measured
+     and the last home measurement stays (measuring then would find every part missing and take every link to a part away
+     from the header, the side menu and the footer) */
   const [emptyParts, setEmptyParts] = useState<string[]>([]);
   useEffect(() => {
-    if (design || pageId !== null || productId !== null || (shownCat && !searchQ) || !root.current) return;
-    const empty = config.sections.filter((s) => !root.current?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
+    const home = design ? null : root.current?.querySelector("[data-sf-home]");
+    if (!home) return;
+    const empty = config.sections.filter((s) => !home.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });
 
@@ -1518,6 +1521,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      empty part never shows for a moment and then goes (the bar jumping) */
   /* a part not drawn at this screen size (shown only on the other: drawnAt) is one they do not see either */
   const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && (!drawnAt(s, compact, designing) || emptyForCustomers(s, data, lang, sells, shop))) || (!design && emptyParts.includes(to));
+  /* The header, the side menu (its own links too) and the footer all keep or drop a link to a block by this one rule
+     (categoryLinks.ts partLinkShows): gone when customers don't see the block, unless its words name a category (it
+     opens that category's page). The designer's notes beside those links ask the same rule (panels.tsx useLinkUnseen). */
+  const partShows = (link: string | undefined, labels: (string | undefined)[]) => partLinkShows(link, labels, hiddenPart, data.categories, data.catList);
   /* A dropdown's links (categoryLinks.ts, MegaMenu.tsx): every category of the store (its first product's picture and how many
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
   /* a link to a category or a product the store no longer has (renamed, deleted or hidden): the menus leave it out (a
@@ -1533,7 +1540,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        menu test #5; the designer marks it), with the picture of its category or product, or his own */
     const one = (x: { id: string; label: { en: string; ar: string }; link: string; image?: string }): MegaItem | null => {
       const title = words(x.label);
-      if (!title || !x.link.trim() || linkGone(x.link)) return null;
+      /* nor one to a block customers don't see whose words name no category (the one rule: partShows) */
+      if (!title || !x.link.trim() || linkGone(x.link) || !partShows(x.link, [x.label.en, x.label.ar])) return null;
       const named = categoryOfLink(x.link);
       const cat = named !== null ? matchCategory(named, data.categories, data.catList) : null;
       const pid = productOfLink(x.link);
@@ -1560,20 +1568,20 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             const it = one(x);
             return it ? [it] : [];
           });
-    const cards: MegaCard[] = (m.cards ?? []).filter((k) => k.image && !linkGone(k.link)).map((k) => ({ key: k.id, title: words(k.label), image: k.image, link: k.link.trim() ? linkProps(k.link, ctx, [k.label.en, k.label.ar]) : {} }));
+    const cards: MegaCard[] = (m.cards ?? []).filter((k) => k.image && !linkGone(k.link) && partShows(k.link, [k.label.en, k.label.ar])).map((k) => ({ key: k.id, title: words(k.label), image: k.image, link: k.link.trim() ? linkProps(k.link, ctx, [k.label.en, k.label.ar]) : {} }));
     const own = to?.trim() || "";
     const where = own || (m.kind === "categories" ? shop : "");
     const viewAll = where ? { key: "all", title: own ? config.texts.viewAll[lang]?.trim() || c.viewAll : lang === "ar" ? "كل المنتجات" : "All products", link: linkProps(where, ctx) } : null;
     return { items, viewAll, cards };
   };
   /* whether a link of the side menu leads somewhere (see the side menu below) */
-  const sideLinkGoes = (raw: string) => {
+  const sideLinkGoes = (raw: string, labels: (string | undefined)[]) => {
     const l = (raw ?? "").trim();
     if (!l) return false;
     const to = resolveLink(l, { pages: data.pages.map((p) => p.id), sections: [...config.sections.map((x) => x.id), "footer"] });
     if (!to) return false;
     if (design || to.kind === "url") return true;
-    return to.kind !== "dead" && !(to.kind === "section" && hiddenPart(l));
+    return to.kind !== "dead" && partShows(l, labels);
   };
   /* A store page shows once in the side menu (owner's decisions #46, #70): «من نحن» as a header link and as one of the
      store's pages was listed twice. The first group (in his order) that shows it keeps it, like the footer's columns. Done
@@ -1594,7 +1602,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
        shows while it has something in it. */
-    .filter((l) => !!l.name && (l.menu ? ((x) => x.items.length > 0 || x.cards.length > 0)(megaOf(l.menu, l.to)) : !!l.to && !linkGone(l.to) && (!!l.cat || !hiddenPart(l.to))));
+    .filter((l) => !!l.name && (l.menu ? ((x) => x.items.length > 0 || x.cards.length > 0)(megaOf(l.menu, l.to)) : !!l.to && !linkGone(l.to) && partShows(l.to, [config.nav.links[l.at].en, config.nav.links[l.at].ar])));
   /* in the designer, his navigation settings open with no links yet: the header is drawn as it will be, with one link that
      says where his links will show */
   const navLinks = navOwn.length || !spotted("nav") ? navOwn : [{ at: -1, name: holeWords[lang].links, to: undefined, color: undefined, hole: true, cat: null, menu: undefined }];
@@ -1913,7 +1921,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} spotted={spotted("announcement")} />
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
@@ -2168,13 +2176,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             {searchQ && (config.pageBlocks?.search ?? []).map((s) => renderSection(s, ctx))}
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}
             {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sections.tsx) */}
-            <div style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
+            {/* data-sf-home: the home page's blocks are drawn (the empty-parts measurement reads them only here) */}
+            <div data-sf-home="" style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
           </>
         )}
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} hiddenPart={hiddenPart} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} partShows={partShows} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
@@ -2213,7 +2222,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           /* a link that leads nowhere is not shown, like the header's: no destination picked (anywhere), and for
                              customers a page the store no longer has or a part of the page that is not there or shows nothing
                              (the designer still lists those, and its panel marks them) */
-                          .filter((x) => x.visible && inLang(x.label, lang).trim() && sideLinkGoes(x.link) && !linkGone(x.link))
+                          .filter((x) => x.visible && inLang(x.label, lang).trim() && sideLinkGoes(x.link, [x.label.en, x.label.ar]) && !linkGone(x.link))
                           .map((x) => ({
                             key: x.id,
                             title: inLang(x.label, lang).trim(),
@@ -2288,7 +2297,7 @@ function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, pr
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 
-function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; linkFor: (link: string) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
+function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
   const a = config.announcement;
   /* only what he wrote in this language: an empty message is skipped (never the other language's words in its place) */
   const written = a.show ? a.messages.map((m) => ({ ...m, label: m.text[lang] ?? "", bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || m.bold) : [];
@@ -2302,7 +2311,8 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   const showOffer = !!offer && !(basketEmpty && kept.some(namesFree));
   const list = showOffer ? [...own, { text: { en: offer, ar: offer }, link: "", color: offerColor, textColor: "", label: offer, bold: "" }] : own;
   /* the links at the side of the bar (his words in this language only) and his social accounts at the other side: a computer only */
-  const sideLinks = a.show ? (a.links ?? []).map((l) => ({ label: inLang(l.text, lang), link: l.link })).filter((l) => l.label) : [];
+  /* for customers, never one to a block they don't see (the one rule of the header, side menu and footer: linkShows) */
+  const sideLinks = a.show ? (a.links ?? []).map((l) => ({ label: inLang(l.text, lang), link: l.link, labels: [l.text.en, l.text.ar] })).filter((l) => l.label && (design || linkShows(l.link, l.labels))) : [];
   const sideSocial = a.show && a.social ? barNetworks.flatMap((key, k) => {
     const to = resolveLink(config.footer.social[key] ?? "", { social: key });
     return to?.kind === "url" ? [{ key, href: to.href, blank: to.blank, icon: icons.social[k] }] : [];
@@ -2334,12 +2344,13 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   const item = (m: (typeof list)[number], key: string, extra = "") => {
     /* his text color, unless it vanishes on the bar's color: then the automatic one */
     const color = inkOn(m);
-    const lead = m.link && m.link.trim() && !design;
+    /* a message whose link goes to a block customers don't see (the one rule: linkShows) shows as plain words */
+    const lead = m.link && m.link.trim() && !design && linkShows(m.link, [m.text.en, m.text.ar]);
     /* <bdi>: his words keep their own direction ("خصم 20%" in an English store, or inside the left-to-right ticker).
        The bold words first, then the message in a lighter weight. */
     const words = m.bold ? <><bdi className="font-extrabold">{m.bold}</bdi>{m.label.trim() && <> <bdi className="font-normal">{m.label}</bdi></>}</> : <bdi>{m.label}</bdi>;
     return lead ? (
-      <a key={key} {...linkFor(m.link)} className={`underline-offset-2 hover:underline ${extra}`} style={{ color }}>{words}</a>
+      <a key={key} {...linkFor(m.link, [m.text.en, m.text.ar])} className={`underline-offset-2 hover:underline ${extra}`} style={{ color }}>{words}</a>
     ) : (
       <span key={key} className={extra} style={{ color }}>{words}</span>
     );
@@ -2356,7 +2367,7 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
             <ul className="hidden min-w-0 flex-1 basis-0 items-center gap-4 text-xs font-medium md:flex">
               {sideLinks.map((l, k) => (
                 <li key={k} className="truncate">
-                  {design || !l.link.trim() ? <span style={{ color: ink }}><bdi>{l.label}</bdi></span> : <a {...linkFor(l.link)} className="underline-offset-2 hover:underline" style={{ color: ink }}><bdi>{l.label}</bdi></a>}
+                  {design || !l.link.trim() ? <span style={{ color: ink }}><bdi>{l.label}</bdi></span> : <a {...linkFor(l.link, l.labels)} className="underline-offset-2 hover:underline" style={{ color: ink }}><bdi>{l.label}</bdi></a>}
                 </li>
               ))}
             </ul>
@@ -2517,7 +2528,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, hiddenPart, reportSlug = "", signup, pays = [], langSwitch = null }: { /* a part of the home page customers don't see (hidden, empty, or drawn only at the other screen size): the header's and side menu's rule */ hiddenPart?: (id: string) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
+function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, partShows, reportSlug = "", signup, pays = [], langSwitch = null }: { /* whether a link to a block of the home page shows (partLinkShows: the header's and side menu's one rule) */ partShows?: (link: string, labels: (string | undefined)[]) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2555,11 +2566,12 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
   type Item = { key: string; title: string; to: Resolved; cat?: string | null };
   const items = (list: { id: string; label: { en: string; ar: string }; link: string; visible: boolean }[] | undefined): Item[] =>
     (list ?? [])
-      .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data, config.sections))
+      /* for customers, never a link to a part of the page they don't see (it would do nothing): the header's and the side
+         menu's one rule (partShows), so one whose words name a category still goes to its page. The designer keeps it,
+         and its link list says so. */
+      .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data, config.sections) && (design || !partShows || partShows(x.link, [x.label.en, x.label.ar])))
       .map((x) => ({ key: x.id, title: bi(x.label), to: resolveLink(x.link, { pages: pageIds, sections: sectionIds }), cat: toCategory?.of([x.label.en, x.label.ar], x.link) }))
-      /* for customers, never a link to a part of the page they don't see (it would do nothing), as in the header and the
-         side menu; one that opens a category still goes to its page. The designer keeps it, and its link list says so. */
-      .filter((x) => design || (x.to?.kind !== "dead" && !(x.to?.kind === "section" && !x.cat && hiddenPart?.(x.to.id))));
+      .filter((x) => design || x.to?.kind !== "dead");
   /* The pages column: the pages of the store, then the merchant's own links. Its switch hides all of it. */
   const pageItems: Item[] = f.showLinks ? [...data.links.map((l) => ({ key: `p${l.id}`, title: l.title, to: { kind: "page", id: l.id } as Resolved })), ...items(f.tabs)] : [];
   const aProps = (to: Resolved, cat?: string | null): React.AnchorHTMLAttributes<HTMLAnchorElement> | null => {

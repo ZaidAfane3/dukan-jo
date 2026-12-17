@@ -1,5 +1,5 @@
 import { shopTarget, type SectionConfig, type StorefrontConfig } from "./config";
-import { listShowsAll, renamedCategories, renamedCategory, type CategoryItem, type CategoryRenames } from "./categories";
+import { listShowsAll, matchCategory, renamedCategories, renamedCategory, type CategoryItem, type CategoryRenames } from "./categories";
 
 /* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026).
 
@@ -49,6 +49,19 @@ export const isPhoneLink = (link: string | null | undefined): boolean => {
   const l = (link ?? "").trim();
   return /^\+?[\d\s\-().]+$/.test(l) && l.replace(/\D/g, "").length >= 7;
 };
+
+/** THE one rule for a link to a block of the home page, read by every list of links customers see (the header, the side
+    menu with its own links, the footer: StorefrontTheme partShows) and by the designer's notes beside those links
+    (panels.tsx useLinkUnseen), so they can never say different things again. Such a link shows unless the block is one
+    customers don't see (`partHidden`: switched off, nothing in it, or drawn only at the other screen size) AND its words
+    name none of the store's categories: a link whose words name one ("Women" to the products) opens that category's
+    own page instead (sections.tsx nameOpensCategory, StorefrontTheme linkCategory), so customers do see it. Any other
+    link (a page, a category, a product, a web address) is not about a block: `partHidden` says no for it. */
+export function partLinkShows(link: string | null | undefined, labels: (string | undefined)[], partHidden: (id: string) => boolean, categories: string[], list: CategoryItem[] | undefined): boolean {
+  const l = (link ?? "").trim();
+  if (!l || !partHidden(l)) return true;
+  return labels.some((x) => !!matchCategory(x, categories, list));
+}
 
 /** The design as the store draws it with Diwan's switch off: every dropdown is a plain link again (to its "View all"
     place, or the products), and every link to a category leads to the products instead. Unchanged (the same object)
