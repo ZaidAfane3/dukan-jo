@@ -2,6 +2,7 @@
 
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
+import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
 import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
@@ -1464,9 +1465,18 @@ function LineBox({ field, value, onChange }: { field?: string; value: string; on
 }
 
 function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
-  if (!always && value.length < max * 0.6) return null;
+  const { lang } = usePrefs();
+  /* from the first letter, so he sees the room left before the box stops him (designer notes: the count came too late and a
+     long text stopped mid-word); at the limit a line says the box takes no more, so he can end on a whole word */
+  if (!always && !value.length) return null;
   const near = value.length >= max - Math.max(3, Math.round(max * 0.1));
-  return <p dir="ltr" aria-live="polite" className={`mt-1 text-end text-[11px] tabular-nums ${near ? "font-semibold text-amber-600" : "text-muted"}`}>{value.length}/{max}</p>;
+  const full = value.length >= max;
+  return (
+    <p aria-live="polite" className={`mt-1 flex justify-end gap-2 text-[11px] ${near ? "font-semibold text-amber-600" : "text-muted"}`}>
+      {full && <span>{lang === "ar" ? "وصلت إلى الحد: اختصر النص حتى لا تُقطع كلمة." : "Limit reached: shorten it so no word is cut."}</span>}
+      <span dir="ltr" className="tabular-nums">{value.length}/{max}</span>
+    </p>
+  );
 }
 
 /** What a list with a limit is called: "Links" beside its count, and the sentence said when it is full (see limitWords) */
