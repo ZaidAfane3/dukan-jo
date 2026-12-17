@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import { EMPTY_POLICIES_SINCE, starterLegalPages } from "@/components/diwan/platformSettings";
 import { seal } from "./crypto";
 import { readSetting } from "./settings";
@@ -9,7 +10,7 @@ import { readSetting } from "./settings";
    the store's customers saw whatever the templates said that day, as each visitor's browser built them. The text comes
    from the server's settings, never from what a browser sends. A store that already has its pages is never touched. */
 
-type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> };
+type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** Keeps the starting legal pages for this account when it has no saved pages: the saved value now (the copy just made,
     or the one it had), or null when it could not be read */

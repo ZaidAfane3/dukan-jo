@@ -1,4 +1,4 @@
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
 import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
@@ -699,7 +699,7 @@ function appliedOf(v: unknown): AppliedDiscount[] {
     return [{ id: d.id.slice(0, 60), code: typeof d.code === "string" ? d.code.slice(0, 20) : "", name: typeof d.name === "string" ? d.name.slice(0, 80) : "", dtype: d.dtype, amount: Number.isFinite(amount) && amount > 0 ? amount : 0 }];
   });
 }
-function merchantRow(r: Record<string, any>): MerchantStoreOrder {
+function merchantRow(r: QueryResultRow): MerchantStoreOrder {
   return {
     serverId: String(r.id),
     id: Number(r.number),
@@ -867,7 +867,7 @@ export async function findStoreOrders(accountId: string, query: string, status: 
   if (text) {
     /* the matches among the newest 5,000, opened; the page is cut from them */
     const { rows } = await pool.query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${inStatus} ORDER BY id DESC LIMIT 5000`, args);
-    const hits = rows.map((r: Record<string, any>) => ({ id: BigInt(r.id), row: merchantRow(r) })).filter((x: { row: MerchantStoreOrder }) => orderMatches(x.row, text));
+    const hits = rows.map((r: QueryResultRow) => ({ id: BigInt(r.id), row: merchantRow(r) })).filter((x: { row: MerchantStoreOrder }) => orderMatches(x.row, text));
     const left = older === null ? hits : hits.filter((x: { id: bigint }) => x.id < older);
     const page = left.slice(0, ORDERS_PAGE);
     return { orders: page.map((x: { row: MerchantStoreOrder }) => x.row), next: left.length > ORDERS_PAGE ? String(page[page.length - 1].id) : null, ...(older === null ? { total: hits.length } : {}) };

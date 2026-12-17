@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { Pool, PoolClient } from "pg";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { checkImageBytes } from "@/components/safe";
 import { dataUrlBytes, isMovablePicture, MEDIA_ID, MEDIA_LIMITS, mediaIdsIn, mediaRule, mediaUrl, PICTURE_KEYS, swapInSaved, type MediaKind } from "@/components/mediaRules";
 import { MEDIA_WIDTHS } from "@/components/picture";
@@ -24,7 +24,7 @@ import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaByte
    Every function takes the pool (server/db.ts db()), so db.ts can start the move of old pictures (moveOldPictures)
    without this file importing it back. */
 
-type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> };
+type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** The part of a file asked for: bytes start to end, both included (an HTTP Range) */
 export type ByteRange = { start: number; end: number };
@@ -431,7 +431,7 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
         AND unused_since < now() - make_interval(hours => $2::int) AND NOT (id = ANY($3::text[])) RETURNING id, backend`,
     [accountId, hours, ids],
   );
-  return gone.rows;
+  return gone.rows as { id: string; backend: string }[];
 }
 
 /* ---------------- files the platform owns ---------------- */

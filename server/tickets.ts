@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE, TICKET_PICTURE_BYTES } from "@/components/safe";
 import { answer, currentAccount, guarded, sameOrigin, tooManyFor } from "./auth";
@@ -86,7 +87,7 @@ const PICTURE_DAYS = 30;
     room left). Run inside the transaction that adds them (client), which it holds on the account so two messages sent
     together can't both slip under the ceiling. */
 export async function pictureRoom(
-  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> },
+  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> },
   accountId: string,
   pictures: Picture[],
 ): Promise<"ok" | "full" | "space"> {
@@ -147,7 +148,7 @@ export async function sendPicture(
 
 /** Adds one message (and its pictures) to a ticket. Run inside the caller's transaction (client). */
 export async function addMessage(
-  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> },
+  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> },
   ticketId: string,
   m: { author: "merchant" | "staff" | "system"; staffId?: string | null; internal?: boolean; body: string; pictures?: Picture[] },
 ): Promise<string> {
@@ -163,7 +164,7 @@ export async function addMessage(
 }
 
 /** Runs fn in one transaction */
-export async function inTransaction<T>(fn: (client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> }) => Promise<T>): Promise<T> {
+export async function inTransaction<T>(fn: (client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }) => Promise<T>): Promise<T> {
   const pool = await db();
   const client = await pool.connect();
   try {

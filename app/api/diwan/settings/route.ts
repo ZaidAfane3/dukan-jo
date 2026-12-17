@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import { revalidatePath } from "next/cache";
 import { enPath, SITE_PAGES } from "@/components/site/sitePages";
 import type { NextRequest } from "next/server";
@@ -223,7 +224,7 @@ async function tellCityGone(before: DukkanShip, moves: { from: Bi; to: Bi | null
 /* The published stores that can take a way to pay now (their own choice of the ways Bastah has on: safeOrder orderPays;
    shops.store_pays null: never chosen, every way; CliQ only while it is open to the store: its Silver card or kept,
    server/commission.ts) and could take none after this change */
-async function storesLeftWithoutPay(c: { query: (sql: string, values?: unknown[]) => Promise<{ rows: any[] }> }, before: PaymentMethods, after: PaymentMethods): Promise<string[]> {
+async function storesLeftWithoutPay(c: { query: (sql: string, values?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }, before: PaymentMethods, after: PaymentMethods): Promise<string[]> {
   const was = storePaysFrom(before);
   const will = storePaysFrom(after);
   const { commission } = await readSettings(["commission"] as const);

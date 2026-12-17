@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, QueryResultRow } from "pg";
 import { FREE_THEME_IDS } from "@/components/platformDefaults";
 import { THEME_ID } from "@/components/themeListing";
 import { THEME_PRICES } from "@/components/themePrices";
@@ -12,7 +12,7 @@ import { THEME_PRICES } from "@/components/themePrices";
    (the same rule as server/catalog.ts livePrice). The free themes every store has, and a theme taken out of the store
    (whoever bought it keeps it, and its looks are open to everyone), never need one. */
 
-type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> };
+type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** The themes for sale at a price now */
 export async function paidThemes(q: Query): Promise<Set<string>> {

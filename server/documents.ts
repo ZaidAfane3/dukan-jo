@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkImageBytes, cleanFileName, cleanLine, imageRules, type FileKind } from "@/components/safe";
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
@@ -78,7 +79,7 @@ export const documentName = (v: unknown) => cleanFileName(typeof v === "string" 
 export const documentId = (v: string | undefined) => (/^[0-9a-f]{64}$/.test(v ?? "") ? (v as string) : null);
 
 /** What a merchant's page sees of one of their documents (never the file itself: that has its own route) */
-export function merchantDocument(r: Record<string, any>) {
+export function merchantDocument(r: QueryResultRow) {
   return {
     id: String(r.public_id),
     kind: r.kind as string,
