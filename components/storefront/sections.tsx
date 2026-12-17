@@ -1734,7 +1734,7 @@ function DesignEmpty({ ctx, hint, add, quote }: { ctx: Ctx; hint: string; add?: 
           target="_blank"
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
+          className="mt-5 inline-flex items-center gap-2 rounded-[var(--sf-btn)] bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
         >
           {icons.plus}
           {copy[ctx.lang].addHere}
@@ -1862,6 +1862,23 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const idx = shown % bgs.length;
   const seconds = Math.max(2, s.seconds || 5);
   const run = (s.autoplay ?? true) && bgs.length > 1;
+  /* Pictures with words of their own: the words' place keeps the height of the tallest words shown so far, so the cover
+     doesn't get shorter and taller again from one picture to the next (designer notes); it starts again when the words,
+     their sizes, the language or the screen change */
+  const wordsBox = useRef<HTMLDivElement>(null);
+  const steadySig = JSON.stringify([ctx.lang, ctx.compact, s.title, s.subtitle, s.button, s.eyebrow, s.sizes, s.height, s.textPos, bgs.map((b) => [b.title, b.subtitle, b.button, b.textPos])]);
+  const tallest = useRef({ sig: "", h: 0 });
+  if (tallest.current.sig !== steadySig) tallest.current = { sig: steadySig, h: 0 };
+  const [, grew] = useState(0);
+  useBeforePaint(() => {
+    const el = wordsBox.current;
+    if (!el || bgs.length < 2) return;
+    const h = el.offsetHeight;
+    if (h > tallest.current.h + 1) {
+      tallest.current.h = h;
+      grew((n) => n + 1);
+    }
+  });
   /* The size of a text of the hero: the one he set with + and -, or the theme's own */
   const sz = (key: "title" | "subtitle" | "eyebrow" | "price" | "detail" | "button", def: number) => scaled(s.sizes?.[key] ?? def, ctx.compact);
   /* His own color for one text, where it reads on what that text sits on (`on`: a color, a gradient, or "" for a picture);
@@ -2235,7 +2252,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           </>
         )}
 
-        <div className={`flex justify-between gap-8 ${low ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`}>
+        <div ref={wordsBox} className={`flex justify-between gap-8 ${low ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`} style={changes && tallest.current.h ? { minHeight: tallest.current.h } : undefined}>
           {/* when the pictures have words of their own, the words fade in again with each picture */}
           <div key={changes ? idx : "same"} className={`${ctx.compact ? "" : mid ? "mx-auto max-w-2xl" : tall || full ? "max-w-xl" : "max-w-md"} ${changes ? "animate-[fadeIn_0.6s_ease]" : ""}`}>
             {eyebrow && <Pick ctx={ctx} id={id} field="eyebrow" block><p className={`mb-3 font-bold opacity-90 ${/[؀-ۿ]/.test(eyebrow) ? "tracking-[0.04em]" : "uppercase tracking-[0.18em]"}`} style={{ fontSize: sz("eyebrow", 13), color: colorOn("eyebrow", slideBg) , ...tx(s.styles?.eyebrow) }}><Say>{eyebrow}</Say></p></Pick>}
@@ -2490,7 +2507,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
     return (
       <section className={section(ctx.compact)}>
         <div className="grid aspect-[4/1] place-items-center rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-          {ctx.lang === "ar" ? "معرض صور: أضف صورك من القائمة الجانبية" : "Picture tiles: add your pictures from the side panel"}
+          {ctx.lang === "ar" ? "مربعات الصور: أضف صورك من القائمة الجانبية" : "Picture tiles: add your pictures from the side panel"}
         </div>
       </section>
     );
@@ -3291,7 +3308,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
               target={ctx.design ? "_blank" : undefined}
               rel="noreferrer"
               onClick={(e) => ctx.design && e.stopPropagation()}
-              className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
+              className="mt-5 inline-flex items-center gap-2 rounded-[var(--sf-btn)] bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
             >
               {icons.plus}
               {c.addHere}
@@ -3422,7 +3439,7 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
     return (
       <section className={section(ctx.compact)}>
         <div className="grid h-16 place-items-center rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-          {ctx.lang === "ar" ? "شريط الكلمات: أضف كلمات من القائمة الجانبية" : "Words ribbon: add words from the side panel"}
+          {ctx.lang === "ar" ? "شريط الكلمات: أضف كلمات من القائمة الجانبية" : "Words strip: add words from the side panel"}
         </div>
       </section>
     );
@@ -3495,7 +3512,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     return (
       <section className={section(ctx.compact)}>
         <div className="grid h-16 place-items-center rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-          {ctx.lang === "ar" ? "أزرار ملوّنة: أضف أزرارًا من القائمة الجانبية" : "Colored chips: add chips from the side panel"}
+          {ctx.lang === "ar" ? "أزرار ملوّنة: أضف أزرارًا من القائمة الجانبية" : "Colored buttons: add buttons from the side panel"}
         </div>
       </section>
     );
@@ -4201,8 +4218,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
 }
 
 const sectionNames = {
-  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form", video: "Video", faq: "Rows that open and close" },
-  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
+  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Hand-picked products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words strip", chips: "Colored buttons", newsletter: "Newsletter", contact: "Contact form", video: "Video", faq: "Rows that open and close" },
+  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات تختارها بنفسك", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and

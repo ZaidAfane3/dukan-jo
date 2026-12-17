@@ -1146,7 +1146,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             enterKeyHint="search"
             placeholder={config.texts.search[lang] || c.search}
             aria-label={config.texts.search[lang] || c.search}
-            className="h-10 w-full rounded-full bg-white ps-4 pe-10 text-sm leading-[2] text-[#1c1a17] shadow-lg outline-none ring-1 ring-black/[0.12] transition placeholder:text-black/50 focus:ring-2 focus:ring-[var(--sf-primary)]"
+            className="h-10 w-full rounded-[var(--sf-pill)] bg-white ps-4 pe-10 text-sm leading-[2] text-[#1c1a17] shadow-lg outline-none ring-1 ring-black/[0.12] transition placeholder:text-black/50 focus:ring-2 focus:ring-[var(--sf-primary)]"
           />
           {clearX("absolute end-1.5 top-1/2 -translate-y-1/2 !text-black/60")}
         </span>
@@ -1165,7 +1165,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         enterKeyHint="search"
         placeholder={config.texts.search[lang] || c.search}
         aria-label={config.texts.search[lang] || c.search}
-        className="h-11 w-full rounded-full bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
+        className="h-11 w-full rounded-[var(--sf-pill)] bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
       />
       {clearX("absolute end-2 top-1/2 -translate-y-1/2")}
     </label>
@@ -1391,7 +1391,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const pillHeader = config.nav.style === "pill";
   const linksHeader = config.nav.style === "links";
   /* the pill of links, or the search in its place while it is open (nothing at all with no links and no search) */
-  const pillMiddle = searchOpen && h.showSearch ? "search" : navLinks.length ? "links" : null;
+  /* an always-open search bar is already there: opening the search never adds a second box over the links (in the designer
+     the search settings keep the search open: designer notes, two boxes and no links in the preview) */
+  const pillMiddle = searchOpen && h.showSearch && !(!compact && config.nav.style !== "button" && config.nav.searchLook === "bar") ? "search" : navLinks.length ? "links" : null;
   /* The link lit in the chosen color is the one for where the shopper is: the category or the page open, or the product's
      own link; on the home page none, until he presses a link to one of its parts (it then stays lit while he is on the
      home page). In the designer the same; only with his header settings open and no link for the page shown, the first
@@ -1587,7 +1589,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
+      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1977,7 +1979,10 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
     if (!design || !a.show) return null;
     return (
       <button type="button" data-spot="announcement" onClick={() => design.select("announcement")} className="block w-full border-y border-dashed border-fg/25 bg-fg/[0.03] py-2 text-center text-xs font-semibold text-sf-text/55">
-        {lang === "ar" ? "اكتب رسالة الشريط الإعلاني في الإعدادات لتظهر هنا" : "Write the announcement bar's message in its settings to show it here"}
+        {/* messages written in the other language only: the bar is not empty, it has no words in this language yet (designer notes) */}
+        {a.messages.some((m) => (m.text[lang === "ar" ? "en" : "ar"] ?? "").trim())
+          ? lang === "ar" ? "رسائل الشريط مكتوبة بالإنجليزية فقط: اكتبها بالعربية في الإعدادات لتظهر هنا" : "The bar's messages are written in Arabic only: write them in English in its settings to show them here"
+          : lang === "ar" ? "اكتب رسالة الشريط الإعلاني في الإعدادات لتظهر هنا" : "Write the announcement bar's message in its settings to show it here"}
       </button>
     );
   }
@@ -2462,7 +2467,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   /* The simple footer: the columns in one row that wraps, then the copyright line */
   if (simple)
     return (
-      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
         {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
         <div className={`flex flex-wrap items-start justify-between gap-x-10 gap-y-5 ${compact ? "px-4 py-6" : "px-8 py-8"}`} style={{ fontSize: sizeText }}>
           {shown.map(column)}
@@ -2473,7 +2478,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     );
   /* The full footer: columns that wrap onto more rows (the about column twice as wide), one under the other on a phone */
   return (
-    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
       {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
       <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
         {shown.map(column)}
