@@ -1311,8 +1311,8 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
         )}
       </div>
       {/* the sizes read small to big from the left (XS → XL, 38 → 46), in Arabic too (owner, 16 Dec 2026: they showed XL → XS).
-          A product keeps its number and letter sizes biggest first (SizesEditor sortSizes, the dashboard's list), so the
-          shop puts those smallest first (sizeOrder); a size with no measure («صغير»، "One size") stays where the merchant
+          The dashboard's list keeps them smallest first too (sizeOrder, owner 17 Dec 2026), and an older product saved
+          biggest first is put in that order here; a size with no measure («صغير»، "One size") stays where the merchant
           put it. In Arabic the row still starts at the right edge */}
       <div role="radiogroup" aria-label={w.size} dir="ltr" className={`flex flex-wrap gap-2 ${luxe ? "justify-center" : "rtl:justify-end"}`}>
         {sizeOrder(p.sizes ?? [], true).map((j) => (p.sizes ?? [])[j]).map((z) => {

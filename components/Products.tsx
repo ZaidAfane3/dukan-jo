@@ -501,7 +501,7 @@ export function Products() {
   }, [ask]);
 
   const openEdit = (x: Product) => {
-    /* number sizes biggest first, as the editor lists them (a product saved before that rule opens in that order) */
+    /* known sizes smallest first, as the editor lists them (a product saved in another order opens in this one) */
     const sizesD = sortSizes((x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })));
     const d: Draft = {
       kind: x.kind ?? "standard",

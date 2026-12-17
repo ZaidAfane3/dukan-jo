@@ -581,7 +581,7 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
 };
 /* the usual sizes, one press each */
 export const sizePresets: Partial<Record<ProductKind, string[]>> = {
-  /* biggest first, the order the sizes are listed in (owner, 15 Dec: SizesEditor sortSizes) */
-  clothing: ["3XL", "XXL", "XL", "L", "M", "S", "XS"],
-  shoes: ["46", "45", "44", "43", "42", "41", "40", "39", "38", "37", "36"],
+  /* smallest first, the order the sizes are listed in (owner, 17 Dec 2026: sizeOrder) */
+  clothing: ["XS", "S", "M", "L", "XL", "XXL", "3XL"],
+  shoes: ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46"],
 };
