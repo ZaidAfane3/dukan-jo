@@ -20,6 +20,7 @@ import { cleanLine } from "./safe";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, renamedCategories, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designWithCategoryRenames } from "./storefront/categoryLinks";
 import { loadCategoryList, newCategoryId, saveCategoryList, XIcon } from "./productFields";
+import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 
 const words = {
   en: {
@@ -144,16 +145,45 @@ export function discountsLosing(r: CategoryRenames, lang: Lang): string {
   return words[lang].discountsLose(Array.from(new Set(names)).slice(0, 5), hit.length);
 }
 
-/* the keys that keep his store design: the store's, the designer's draft (its design and its unsaved pages) and his
-   pages (their blocks) */
-const DESIGN_KEYS = ["seen-storefront", "seen-design-draft", "seen-pages"];
+/* the Instagram import's waiting draft (instagramDraft.ts) with each product's categories renamed (a deleted one left
+   out); the same value when none changed */
+function importDraftWithCategories(v: unknown, r: CategoryRenames): unknown {
+  const items = v && typeof v === "object" ? (v as { items?: unknown }).items : null;
+  if (!Array.isArray(items)) return v;
+  let changed = false;
+  const next = items.map((x) => {
+    const cats = x && typeof x === "object" ? (x as { categories?: unknown }).categories : null;
+    if (!Array.isArray(cats) || !cats.every((c) => typeof c === "string")) return x;
+    const now = renamedCategories(cats as string[], r);
+    if (now === cats) return x;
+    changed = true;
+    return { ...(x as object), categories: now };
+  });
+  return changed ? { ...(v as object), items: next } : v;
+}
+
+/** EVERY key of this browser (each sent to the server with the next save: serverSync) that keeps a category by its
+    words, besides his products, with how it takes a rename or a delete. The one list: a new place that keeps a category
+    name goes here, so the categories window reaches it too and nothing brings an old name back later. */
+const CATEGORY_KEYS: [string, (v: unknown, r: CategoryRenames) => unknown][] = [
+  /* his discounts on categories */
+  [COUPONS, discountsWithCategories],
+  /* his store design: the store's, the designer's draft (its design and its unsaved pages) and his pages (their blocks) */
+  ["seen-storefront", designWithCategoryRenames],
+  ["seen-design-draft", designWithCategoryRenames],
+  ["seen-pages", designWithCategoryRenames],
+  /* his saved themes (My themes): each look is a whole design, put on the store again later */
+  ["seen-themes", designWithCategoryRenames],
+  /* the Instagram import's draft: finishing the import later gives its products their categories */
+  [IMPORT_DRAFT_KEY, importDraftWithCategories],
+];
 
 /** His categories list saved from the window (`list`; `before`: as the window opened): the ONE place a rename or a delete
     reaches everything that keeps a category by its words, so nothing still names the old one: the list itself, his
-    products (returned, for the Products page to show), his discounts on categories, and his store design, saved and in
-    the designer's draft (links to a category, product blocks and their tabs, the menus' left-out categories:
-    categoryLinks.ts designWithCategoryRenames). Each is written to this browser's storage, which sends it with the next
-    save (serverSync). */
+    products (returned, for the Products page to show) and every key of CATEGORY_KEYS (his discounts on categories, his
+    store design saved and in the designer's draft: links to a category, product blocks and their tabs, the menus'
+    left-out categories, categoryLinks.ts designWithCategoryRenames; his saved themes; the Instagram import's draft).
+    Each is written to this browser's storage, which sends it with the next save (serverSync). */
 export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[], products: Product[]): Product[] {
   const r = categoryRenames(before, list);
   saveCategoryList(list);
@@ -177,8 +207,7 @@ export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[
       /* storage unavailable: the Products page still shows them, and keeps them with its next save */
     }
   }
-  write(COUPONS, (v) => discountsWithCategories(v, r));
-  for (const k of DESIGN_KEYS) write(k, (v) => designWithCategoryRenames(v, r));
+  for (const [k, fn] of CATEGORY_KEYS) write(k, (v) => fn(v, r));
   return after;
 }
 
