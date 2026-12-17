@@ -590,12 +590,16 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setOwnProduct(product);
     setPageId(page);
     putCat(cat);
-    setLost((v.product !== null && product === null) || (v.page !== null && page === null));
+    const gone = (v.product !== null && product === null) || (v.page !== null && page === null);
+    setLost(gone);
     if (q) {
       queryNow.current = q;
       setQuery(q);
     }
-    if (product !== v.product || page !== v.page || (cat ?? "") !== v.cat || q !== v.q) {
+    /* an address that leads nowhere keeps its ?p= / ?page=: the store's "page not found" belongs to it, and the page's
+       first (streamed-in) look and the full store that replaces it both read it the same way (rewriting it to the home
+       address here made the second one show the home page instead) */
+    if (!gone && (product !== v.product || page !== v.page || (cat ?? "") !== v.cat || q !== v.q)) {
       try {
         window.history.replaceState(window.history.state, "", addressOf({ product, page, cat, q }));
       } catch {
