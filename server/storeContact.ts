@@ -1,4 +1,4 @@
-import { latin } from "@/components/digits";
+import { ANY_PHONE_MAX, anyPhone } from "@/components/phone";
 import { cleanLine, cleanLines } from "@/components/safe";
 import { visitorEmail } from "@/components/safeOrder";
 import { db } from "./db";
@@ -18,7 +18,7 @@ import { findShop, isOpen } from "./storeOrders";
    Spam: a hidden field people never fill ("website") and a form sent less than 3 seconds after it showed are answered
    "ok" and dropped, so a script learns nothing; the route limits how many come from one visitor and to one store. */
 
-export const CONTACT_LIMITS = { name: 80, email: 120, phone: 24, message: 1500 } as const;
+export const CONTACT_LIMITS = { name: 80, email: 120, phone: ANY_PHONE_MAX, message: 1500 } as const;
 /* faster than this from showing the form to sending it is a script (ms) */
 const HUMAN_MS = 3000;
 
@@ -28,12 +28,12 @@ export type ContactResult =
   | { status: 404; body: { result: "none" }; kept: false }
   | { status: 409; body: { result: "closed" }; kept: false };
 
-/* (Arabic digits «٠٧٩…» are read, and kept, as Latin ones, as at checkout: components/phone.ts) */
+/* read, checked and kept by the one rule the store's form uses (components/phone.ts anyPhone): Arabic digits «٠٧٩…» as
+   Latin ones and invisible direction marks dropped, as at checkout; "!": not a phone number */
 const phoneOf = (v: unknown): string => {
-  const t = latin(cleanLine(v, CONTACT_LIMITS.phone));
-  if (!t) return "";
-  const digits = t.match(/\d/g)?.length ?? 0;
-  return /^\+?[\d\s\-()]+$/.test(t) && digits >= 7 && digits <= 15 ? t : "!";
+  if (typeof v !== "string") return "";
+  const t = anyPhone(v.slice(0, CONTACT_LIMITS.phone * 4));
+  return t === null ? "!" : t;
 };
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);

@@ -1,7 +1,7 @@
 "use client";
 
 import { colourName, orderPays, storeDelivery, toFils, UNLIMITED_STOCK, visitorEmail } from "../safeOrder";
-import { latin } from "../digits";
+import { ANY_PHONE_MAX, anyPhone } from "../phone";
 import { timeoutSignal } from "../timeoutSignal";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -3964,7 +3964,7 @@ const contactWords = {
   en: {
     title: "Contact us", text: "", button: "Send", thanks: "Thank you! Your message was sent.",
     name: "Your name", email: "Email", phone: "Phone (optional)", phoneOr: "Phone", message: "Your message",
-    needName: "Write your name.", needWay: "Write your email or your phone, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
+    needName: "Write your name.", needWay: "Write your email or your phone, so the store can reply.", needEmail: "Write your email, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
     badPhone: "Enter a valid phone number.", needMessage: "Write your message.", sending: "Sending…",
     error: "Your message couldn't be sent. Check your connection and try again.", slow: "Too many messages. Wait a few minutes and try again.",
     closed: "This store isn't taking messages right now.", preview: "Preview only: on your live store, this message would come to your notifications and your email.",
@@ -3973,7 +3973,7 @@ const contactWords = {
   ar: {
     title: "تواصل معنا", text: "", button: "إرسال", thanks: "شكرًا! وصلتنا رسالتك.",
     name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", phoneOr: "الهاتف", message: "رسالتك",
-    needName: "اكتب اسمك.", needWay: "اكتب بريدك أو هاتفك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
+    needName: "اكتب اسمك.", needWay: "اكتب بريدك أو هاتفك ليرد عليك المتجر.", needEmail: "اكتب بريدك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
     badPhone: "اكتب رقم هاتف صحيحًا.", needMessage: "اكتب رسالتك.", sending: "جارٍ الإرسال…",
     error: "تعذّر إرسال رسالتك. تأكّد من اتصالك وحاول مرة أخرى.", slow: "رسائل كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل رسائل حاليًا.", preview: "معاينة فقط: في متجرك المنشور تصلك هذه الرسالة في الإشعارات وعلى بريدك.",
@@ -3981,15 +3981,14 @@ const contactWords = {
   },
 };
 
-/* a phone as it may be typed: digits, spaces, dashes, brackets and one + at the start; 7 to 15 digits */
-const phoneLike = (v: string) => /^\+?[\d\s\-()]{7,24}$/.test(v.trim()) && (v.match(/\d/g)?.length ?? 0) >= 7 && (v.match(/\d/g)?.length ?? 0) <= 15;
-
 function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "contact" }>["settings"]; ctx: Ctx }) {
   const l = ctx.lang;
   const w = contactWords[l];
   /* his words in the page's language; empty: the store's own (never the other language's) */
   const own = (b: Bi | undefined, def: string) => inLang(b, l) || def;
   const askPhone = s.phone !== false;
+  /* with the phone box off, the email is the only way back to him: the message asks for it alone */
+  const needWay = askPhone ? w.needWay : w.needEmail;
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
   /* a field no person sees or fills: a script that fills every field is answered as if sent, and nothing goes */
   const [trap, setTrap] = useState("");
@@ -4012,13 +4011,14 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
        it has no store address to send to (signupTo) */
     if ((!ctx.design && !ctx.interactive) || sending) return;
     const email = form.email.trim() ? visitorEmail(form.email) : "";
-    /* (Arabic digits «٠٧٩…» are read, and sent, as Latin ones, as at checkout) */
-    const phone = askPhone ? latin(form.phone).trim() : "";
+    /* read, checked and sent the one way the server reads it (components/phone.ts anyPhone): Arabic digits «٠٧٩…» as Latin
+       ones and a pasted number's invisible direction marks dropped, as at checkout; null: not a phone number */
+    const phone = askPhone ? anyPhone(form.phone) : "";
     const bad: typeof errs = {};
     if (!form.name.trim()) bad.name = w.needName;
     if (form.email.trim() && !email) bad.email = w.badEmail;
-    if (phone && !phoneLike(phone)) bad.phone = w.badPhone;
-    if (!form.email.trim() && !phone) bad.way = w.needWay;
+    if (phone === null) bad.phone = w.badPhone;
+    if (!form.email.trim() && phone === "") bad.way = needWay;
     if (!form.message.trim()) bad.message = w.needMessage;
     setErrs(bad);
     setNote("");
@@ -4037,14 +4037,14 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
       cache: "no-store",
       signal: timeoutSignal(SIGNUP_TIMEOUT),
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: form.name.trim(), email, phone, message: form.message.trim(), lang: l, website: trap, took: Date.now() - opened.current, ...(to.page !== null ? { page: to.page } : {}) }),
+      body: JSON.stringify({ name: form.name.trim(), email, phone: phone ?? "", message: form.message.trim(), lang: l, website: trap, took: Date.now() - opened.current, ...(to.page !== null ? { page: to.page } : {}) }),
     })
       .then(async (r) => {
         const j = (await r.json().catch(() => null)) as { result?: string; fields?: string[] } | null;
         if (r.ok && j?.result === "ok") return finish();
         if (r.status === 400 && j?.result === "invalid") {
           const f = j.fields ?? [];
-          return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { way: w.needWay } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
+          return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { way: needWay } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
         }
         setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
       })
@@ -4091,7 +4091,7 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
               {askPhone && (
                 <div>
                   <label className={label} htmlFor={`${id}-phone`}>{w.phoneOr}</label>
-                  <input id={`${id}-phone`} type="tel" dir="ltr" value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={24} autoComplete="tel" aria-invalid={!!errs.phone || !!errs.way} className={`${field} h-12 rtl:text-right`} />
+                  <input id={`${id}-phone`} type="tel" dir="ltr" value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={ANY_PHONE_MAX * 2} autoComplete="tel" aria-invalid={!!errs.phone || !!errs.way} className={`${field} h-12 rtl:text-right`} />
                   {err(errs.phone)}
                 </div>
               )}
