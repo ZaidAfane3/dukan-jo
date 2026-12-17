@@ -1349,7 +1349,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
           </div>
         ) : (
-          <p id={`${suggestId}-${key}`} role="status" className="px-4 py-3 text-sm opacity-70">{w.none(query.trim())}</p>
+          <p id={`${suggestId}-${key}`} role="status" className="px-4 py-3 text-sm opacity-70">{/* his own "nothing found" words, as the results page says them (sections.tsx SearchResults) */}{config.texts.searchNone?.[lang]?.trim() || w.none(query.trim())}</p>
         )}
       </div>
     );
