@@ -287,10 +287,15 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The store's width is measured before it is first shown, not only when the observer below first answers: that came a
      frame later, so a phone first showed the computer's layout (its tall cover and wide header) and then jumped to the
      phone's, which moved the whole page (layout shift 0.25 on a phone). */
+  /* measured: the width is the store's own, not the first guess, so which blocks show at this size (drawnAt) is known;
+     the public store reads its address only then (the settle below), so a page whose blocks are all for the size the
+     guess was wrong about is not taken for "page not found" */
+  const [measured, setMeasured] = useState(false);
   useLayoutEffect(() => {
     /* its layout width, like the observer's (a scaled preview in the designer is not measured smaller) */
     const w = root.current?.clientWidth;
     if (w) setWidth(w);
+    setMeasured(true);
   }, []);
   useEffect(() => {
     const el = root.current;
@@ -628,7 +633,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      address. One the store does not have (any more) shows the store, and the address becomes the store's own. Before
      the first paint, so neither the empty basket nor the home page flashes first. */
   useLayoutEffect(() => {
-    if (settled || !storeDataReady(saved)) return;
+    if (settled || !measured || !storeDataReady(saved)) return;
     const kept = readBasket(basketStore, data.products);
     setQtyMap(kept.qty);
     /* what the kept basket lost since he was last here (sold out, gone, fewer left): the cart names it */
@@ -663,7 +668,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     /* the shopper's account (?account=<tab>) on the store's home address */
     if (visitor && product === null && page === null && !cat && !q) setAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")));
     setSettled(true);
-  }, [settled, saved, basketStore, data.products, data.pages, data.categories]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settled, measured, saved, basketStore, data.products, data.pages, data.categories]); // eslint-disable-line react-hooks/exhaustive-deps
   /* the basket is kept on every change (an order placed empties it, so it is removed) */
   useEffect(() => {
     if (settled && basketStore) writeBasket(basketStore, qty);
