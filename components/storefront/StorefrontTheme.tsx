@@ -76,6 +76,11 @@ function viewInAddress(pages: Paged = []): View & { q: string; cat: string } {
     return { product: null, page: null, cat: "", q: "" };
   }
 }
+/* the home page's address with his account page open (?account=<tab>) */
+function accountAddress(tab: string): string {
+  const base = addressOf({ product: null, page: null });
+  return `${base}${base.includes("?") ? "&" : "?"}account=${tab}`;
+}
 function addressOf(v: View, pages: Paged = []): string {
   const u = new URL(window.location.href);
   u.searchParams.delete("p");
@@ -515,9 +520,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [acct, setAcct] = useState<AccountTab | null>(null);
   const acctNow = useRef(acct);
   acctNow.current = acct;
+  /* opened or closed: known at once to what runs before the next draw (the address a search writes, markQuery) */
+  const putAcct = (tab: AccountTab | null) => {
+    acctNow.current = tab;
+    setAcct(tab);
+  };
   /* the public store: a new address for what opens (Back comes back here, to where he was on the page) */
   const moveTo = (v: View) => {
-    setAcct(null);
+    putAcct(null);
     setLost(false);
     if (!routed) return;
     try {
@@ -589,10 +599,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setOwnProduct(null);
     setPageId(null);
     putCat(null);
-    setAcct(tab);
+    putAcct(tab);
     try {
-      const base = addressOf({ product: null, page: null });
-      const url = `${base}${base.includes("?") ? "&" : "?"}account=${tab}`;
+      const url = accountAddress(tab);
       if (url !== window.location.pathname + window.location.search) {
         window.history.replaceState({ ...window.history.state, sfY: window.scrollY }, "", window.location.href);
         window.history.pushState({ sfY: 0 }, "", url);
@@ -670,7 +679,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       }
     }
     /* the shopper's account (?account=<tab>) on the store's home address */
-    if (visitor && product === null && page === null && !cat && !q) setAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")));
+    if (visitor && product === null && page === null && !cat && !q) putAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")));
     setSettled(true);
   }, [settled, measured, saved, basketStore, data.products, data.pages, data.categories]); // eslint-disable-line react-hooks/exhaustive-deps
   /* the basket is kept on every change (an order placed empties it, so it is removed) */
@@ -753,7 +762,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       clearTimeout(searchTimers.current.leave);
       clearTimeout(searchTimers.current.url);
       const q = product === null && page === null && !cat ? v.q : "";
-      setAcct(product === null && page === null && !cat && !q ? accountTabOf(new URLSearchParams(window.location.search).get("account")) : null);
+      putAcct(product === null && page === null && !cat && !q ? accountTabOf(new URLSearchParams(window.location.search).get("account")) : null);
       queryNow.current = q;
       homeY.current = null;
       setQuery(q);
@@ -837,10 +846,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* only while the home page is open (a product opened meanwhile has its own address) */
         const v = viewInAddress(dataNow.current.pages);
         if (v.product !== null || v.page !== null || v.cat) return;
-        /* the address already says this search (or none): left as it is, so what else it holds (his account page open,
-           ?account=orders) and its place in Back stay */
-        if ((new URLSearchParams(window.location.search).get("q") ?? "").trim() === q.trim()) return;
-        const url = addressOf({ product: null, page: null, q });
+        /* the whole address the home page shows now: his account page while it is still open (a suggestion picked on it),
+           else the search (or none), with no ?account once the account page closed. Left as it is when it already says
+           that, so its place in Back stays */
+        const tab = acctNow.current;
+        const url = tab && !q.trim() ? accountAddress(tab) : addressOf({ product: null, page: null, q });
         if (url === window.location.pathname + window.location.search) return;
         if (searchPush.current && q) {
           searchPush.current = false;
@@ -890,7 +900,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       return;
     }
     /* a search leaves his account pages (as every other way out does, moveTo): the results show in their place */
-    setAcct(null);
+    putAcct(null);
     if (design) return;
     if (awayNow()) {
       /* on a product or a page: the results open after a short pause in typing (or at once with Enter) */
@@ -928,7 +938,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const q = queryNow.current.trim();
     if (!q) return;
     setSuggestShut(true);
-    setAcct(null);
+    putAcct(null);
     if (design) return setResultsQ(q);
     if (awayNow()) {
       setResultsQ(q);
