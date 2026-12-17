@@ -679,6 +679,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderTo]);
   const [step, setStep] = useState<"cart" | "details" | "done">(contained && showStep ? showStep : "cart");
+  /* a computer-wide screen: the large-window look (Misk) keeps its summary beside the products; narrower, the total and
+     the next step stay at the bottom like the other looks instead of after every product (designer notes: hidden on a phone) */
+  const [wideCart, setWideCart] = useState(true);
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 768px)");
+    const on = () => setWideCart(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
   /* the designer's page menu picks the step shown */
   useEffect(() => {
     if (contained && showStep) setStep(showStep);
@@ -1919,6 +1929,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
               <div>{step === "details" ? detailsView : cartView}</div>
               {/* the summary stays beside the products (under them on a phone) */}
+              {(wideCart || step === "details" || !!freeLine || !!couponBox) && (
               <aside className="self-start rounded-[var(--sf-r2,16px)] border border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] bg-sf-text/[0.03] p-5 md:sticky md:top-0">
                 <h3 className="text-lg" style={heading}>{w.summary}</h3>
                 {step === "details" && (
@@ -1934,9 +1945,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                 )}
                 {freeLine && <div className="mt-3">{freeLine}</div>}
                 {couponBox && <div className="mt-3">{couponBox}</div>}
-                <div className="mt-3">{sums}</div>
-                <div className="mt-4">{cta}</div>
+                {wideCart && <div className="mt-3">{sums}</div>}
+                {wideCart && <div className="mt-4">{cta}</div>}
               </aside>
+              )}
             </div>
           ) : step === "details" ? (
             detailsView
@@ -1945,7 +1957,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           )}
           </div>
           {/* the sums and the next step follow the products (no empty gap), and stay in view when the list is long */}
-          {!luxe && step !== "done" && lines.length > 0 && (
+          {(!luxe || !wideCart) && step !== "done" && lines.length > 0 && (
             <div className={`sticky bottom-0 bg-[var(--sf-bg)] ${s.foot}`}>
               {sums}
               {cta}
@@ -2120,7 +2132,8 @@ const skins: Record<CartStyle, Skin> = {
     sTitle: "mb-3 text-[12px] font-bold uppercase tracking-[0.18em]",
     sCard: "min-w-0",
     sImg: "aspect-[3/4] rounded-[var(--sf-ri,0px)]",
-    sName: "mt-2 line-clamp-1 text-[11px] font-semibold uppercase tracking-wide",
+    /* two lines: capitals in a narrow column cut most names after one word on a phone («LEATHER…») */
+    sName: "mt-2 line-clamp-2 text-[11px] font-semibold uppercase tracking-wide",
     sPrice: "text-[12px]",
     sPlus: "",
     sAdd: "mt-1 self-start text-[11px] font-bold uppercase tracking-[0.12em] underline underline-offset-4 hover:opacity-60",
@@ -2182,7 +2195,8 @@ const skins: Record<CartStyle, Skin> = {
     totalRow: "flex justify-between gap-3 border-t border-sf-text/10 pt-3 text-lg font-semibold",
     cta: "flex h-12 w-full items-center justify-center gap-2 rounded-[var(--sf-pill,999px)] text-sm font-semibold tracking-wide transition hover:opacity-90",
     ctaStyle: onPrimary,
-    foot: "",
+    /* only on a phone (the summary sits beside the products on a computer): the total and the next step at the bottom */
+    foot: "space-y-3 border-t border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] px-5 py-4",
     form: "space-y-5",
     formTitle: "text-xl",
     label: "mb-1.5 block text-sm",
