@@ -193,6 +193,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [width, setWidth] = useState(firstWidth ?? 1100);
   const compact = device === "mobile" || (device === "auto" && width < 720);
   const designing = !!design;
+  /* where a button with no link leads (a word, so the store data below is not worked out again on every key) */
+  const pageShop = shopTarget(config, compact, designing);
   const data = useMemo(() => {
     const goods = products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo };
     /* a page whose only content is blocks shows only when one of them shows customers something in this language, by the
@@ -200,8 +202,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        so no link leads to a blank page; the designer still shows him the page, marked */
     /* a block shown only on the other screen size (drawnAt) shows nothing here either */
     const sells = sellsOf(platform, saved);
-    const shop = shopTarget(config, compact, designing);
-    const shows = (pg: StoreData["pages"][number]) => pageShows(pg, (s) => drawnAt(s, compact, designing) && !emptyForCustomers(s, goods, lang, sells, shop));
+    const shows = (pg: StoreData["pages"][number]) => pageShows(pg, (s) => drawnAt(s, compact, designing) && !emptyForCustomers(s, goods, lang, sells, pageShop));
     const blank = saved.pages.filter((pg) => !shows(pg));
     return {
       ...saved,
@@ -214,7 +215,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
       whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
     };
-  }, [saved, products, sName, sDescription, sColor, sPhone, platform, lang, config, compact, designing]);
+  }, [saved, products, sName, sDescription, sColor, sPhone, platform, lang, pageShop, compact, designing]);
 
   const root = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
