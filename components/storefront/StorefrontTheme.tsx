@@ -1391,7 +1391,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const pillHeader = config.nav.style === "pill";
   const linksHeader = config.nav.style === "links";
   /* the pill of links, or the search in its place while it is open (nothing at all with no links and no search) */
-  const pillMiddle = searchOpen && h.showSearch ? "search" : navLinks.length ? "links" : null;
+  /* an always-open search bar is already there: opening the search never adds a second box over the links (in the designer
+     the search settings keep the search open: designer notes, two boxes and no links in the preview) */
+  const pillMiddle = searchOpen && h.showSearch && !(!compact && config.nav.style !== "button" && config.nav.searchLook === "bar") ? "search" : navLinks.length ? "links" : null;
   /* The link lit in the chosen color is the one for where the shopper is: the category or the page open, or the product's
      own link; on the home page none, until he presses a link to one of its parts (it then stays lit while he is on the
      home page). In the designer the same; only with his header settings open and no link for the page shown, the first
@@ -1977,7 +1979,10 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
     if (!design || !a.show) return null;
     return (
       <button type="button" data-spot="announcement" onClick={() => design.select("announcement")} className="block w-full border-y border-dashed border-fg/25 bg-fg/[0.03] py-2 text-center text-xs font-semibold text-sf-text/55">
-        {lang === "ar" ? "اكتب رسالة الشريط الإعلاني في الإعدادات لتظهر هنا" : "Write the announcement bar's message in its settings to show it here"}
+        {/* messages written in the other language only: the bar is not empty, it has no words in this language yet (designer notes) */}
+        {a.messages.some((m) => (m.text[lang === "ar" ? "en" : "ar"] ?? "").trim())
+          ? lang === "ar" ? "رسائل الشريط مكتوبة بالإنجليزية فقط: اكتبها بالعربية في الإعدادات لتظهر هنا" : "The bar's messages are written in Arabic only: write them in English in its settings to show them here"
+          : lang === "ar" ? "اكتب رسالة الشريط الإعلاني في الإعدادات لتظهر هنا" : "Write the announcement bar's message in its settings to show it here"}
       </button>
     );
   }
