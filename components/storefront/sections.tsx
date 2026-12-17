@@ -4005,7 +4005,7 @@ export const CONTACT_MESSAGE_MAX = 1500;
 const contactWords = {
   en: {
     title: "Contact us", text: "", button: "Send", thanks: "We got your email! We'll be in touch soon.",
-    name: "Your name", email: "Email", phone: "Phone (optional)", phoneOr: "Phone", message: "Your message",
+    name: "Your name", email: "Email", phone: "Phone (optional)", message: "Your message",
     needName: "Write your name.", needEmail: "Write your email, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
     badPhone: "Enter a valid phone number.", needMessage: "Write your message.", sending: "Sending…",
     error: "Your message couldn't be sent. Check your connection and try again.", slow: "Too many messages. Wait a few minutes and try again.",
@@ -4014,7 +4014,7 @@ const contactWords = {
   },
   ar: {
     title: "تواصل معنا", text: "", button: "إرسال", thanks: "وصلنا ايميلك بنتواصل معك قريبا!",
-    name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", phoneOr: "الهاتف", message: "رسالتك",
+    name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", message: "رسالتك",
     needName: "اكتب اسمك.", needEmail: "اكتب بريدك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
     badPhone: "اكتب رقم هاتف صحيحًا.", needMessage: "اكتب رسالتك.", sending: "جارٍ الإرسال…",
     error: "تعذّر إرسال رسالتك. تأكّد من اتصالك وحاول مرة أخرى.", slow: "رسائل كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
@@ -4131,7 +4131,7 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
               </div>
               {askPhone && (
                 <div>
-                  <label className={label} htmlFor={`${id}-phone`}>{w.phoneOr}</label>
+                  <label className={label} htmlFor={`${id}-phone`}>{w.phone}</label>
                   <input id={`${id}-phone`} type="tel" dir="ltr" value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={ANY_PHONE_MAX * 2} autoComplete="tel" aria-invalid={!!errs.phone || !!errs.way} className={`${field} h-12 rtl:text-right`} />
                   {err(errs.phone)}
                 </div>
