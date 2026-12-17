@@ -46,6 +46,8 @@ type Copy = {
   empty: string;
   emptyHint: string;
   noMatch: string;
+  /* nothing searched, but the filter picked has no product */
+  noneInFilter: string;
   pickOne: string;
   sort: string;
   sorts: string[];
@@ -214,6 +216,7 @@ export const productsCopy: Record<Lang, Copy> = {
     empty: "No products yet",
     emptyHint: "Add your first product and it will show up in your store.",
     noMatch: "No products match your search",
+    noneInFilter: "No products in this filter",
     pickOne: "Select a product to edit it, or add a new one",
     sort: "Sort",
     sorts: ["Newest first", "Name", "Price: low to high", "Price: high to low"],
@@ -366,6 +369,7 @@ export const productsCopy: Record<Lang, Copy> = {
     empty: "لا توجد منتجات بعد",
     emptyHint: "أضف أول منتج لك وسيظهر في متجرك.",
     noMatch: "لا توجد منتجات مطابقة لبحثك",
+    noneInFilter: "لا توجد منتجات في هذا الفلتر",
     pickOne: "اختر منتجًا لتعديله، أو أضف منتجًا جديدًا",
     sort: "ترتيب",
     sorts: ["الأحدث أولًا", "الاسم", "السعر: من الأقل", "السعر: من الأعلى"],

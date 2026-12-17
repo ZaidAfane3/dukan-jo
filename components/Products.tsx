@@ -1105,11 +1105,12 @@ export function Products() {
               <ul className="pp-rows">
                 {shown.length === 0 ? (
                   <li className="pp-none">
-                    {/* no product at all (nothing searched, all products): how to start; anything else: nothing matches */}
+                    {/* no product at all (nothing searched, all products): how to start; a search: nothing matches it; only a
+                        filter: none in that filter */}
                     {!anyProducts && filter === "all" && !query.trim() ? (
                       <EmptyState compact icon={<Ico {...IC.box} size={32} />} title={p.empty} hint={p.emptyHint} action={{ label: <>+ {p.newProduct}</>, onClick: () => leave(openNew) }} />
                     ) : (
-                      <EmptyState compact live icon={<Ico {...IC.box} size={32} />} title={p.noMatch} />
+                      <EmptyState compact live icon={<Ico {...IC.box} size={32} />} title={query.trim() ? p.noMatch : p.noneInFilter} />
                     )}
                   </li>
                 ) : (
