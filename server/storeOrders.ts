@@ -446,6 +446,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       nextRow = await findNextCode(c, id, typedCode, true);
       const issued = nextRow ? issuedCoupon(nextRow, discountList) : null;
       if (issued && nextRow && !nextCodeFor(nextRow, phoneHash, emailHash)) return { status: 409, body: { result: "coupon", why: "customer" } };
+      /* the order it came with is not live (waiting for its payment, cancelled or refunded): said as it is */
+      if (issued === "origin") return { status: 409, body: { result: "coupon", why: "origin" } };
       if (issued) discountList.push(issued);
       else nextRow = null;
     }
@@ -593,7 +595,7 @@ async function writeKey(c: PoolClient, accountId: string, key: string, value: st
 function publicRefusal(why: CouponRefusal): CouponRefusal {
   /* (a discount's products not in the cart, or this customer not one it is for: said only for a code that exists and
      runs, after it was typed with a cart or the customer's details, as "min" is) */
-  return why === "min" || why === "items" || why === "customer" ? why : "unknown";
+  return why === "min" || why === "items" || why === "customer" || why === "origin" ? why : "unknown";
 }
 
 /* (wrong coupon codes are limited per visitor, with a store-wide ceiling that never refuses a right code:
@@ -615,6 +617,7 @@ export async function checkStoreCoupon(slug: unknown, code: unknown): Promise<{ 
   if (!cp.ok && cp.why === "unknown" && typeof code === "string") {
     const row = await findNextCode(pool, shop.account_id, latin(code));
     const issued = row ? issuedCoupon(row, coupons) : null;
+    if (issued === "origin") return { status: 200, body: { result: "refused", why: "origin" } };
     if (issued) cp = checkCoupon(issued.code, [issued], Number.MAX_SAFE_INTEGER);
   }
   if (!cp.ok) return { status: 200, body: { result: "refused", why: publicRefusal(cp.why) } };

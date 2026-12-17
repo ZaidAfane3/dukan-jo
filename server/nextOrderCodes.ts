@@ -9,8 +9,9 @@ import type { DiscountFeatures } from "@/components/diwan/platformSettings";
    it runs (switched on, inside its dates, not used up, allowed by Bastah) gets one unique code made from that prefix
    (PREFIX + 6 letters/digits), kept in store_next_codes for that customer only (his mobile or email at the store), for
    his next order, working from that order's day for the coupon's days. The thank-you page and the «وصلنا طلبك» email
-   tell him the code. It works once; an order cancelled or refunded gives it back, and the code an order came with stops
-   while that order is cancelled or refunded.
+   tell him the code. It works once; an order cancelled or refunded gives it back, and the code an order came with works
+   only while that order is live (liveOrderSql: not cancelled or refunded, and paid when it is paid by card or CliQ), read
+   from the order itself each time the code is typed, so an unpaid order can't hand out a discount.
 
    A code typed at checkout that is not one of the store's own is looked up here (issuedCoupon): it reads as an ordinary
    code (type 0) with the next-order coupon's terms and id (so its uses count on that coupon and its limit applies), its
@@ -18,7 +19,12 @@ import type { DiscountFeatures } from "@/components/diwan/platformSettings";
 
 type Q = { query: (sql: string, values: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
-export type NextCode = { code: string; couponId: string; orderNumber: number; phoneHash: string | null; emailHash: string | null; starts: string; ends: string; usedOrder: number | null; off: boolean };
+/* `live`: the order it came with is live now (liveOrderSql) */
+export type NextCode = { code: string; couponId: string; orderNumber: number; phoneHash: string | null; emailHash: string | null; starts: string; ends: string; usedOrder: number | null; off: boolean; live: boolean };
+
+/** Whether the order a code came with (`o`, a store_orders row) is live: not cancelled or refunded, and a card or CliQ
+    order only once its payment is confirmed (a cash order is a real order from the start: it is paid on delivery) */
+const liveOrderSql = (o: string) => `(${o}.status NOT IN ('cancelled', 'refunded') AND (${o}.payment_method = 'cash' OR ${o}.payment_status = 'paid'))`;
 
 /* letters and digits that can't be mistaken for each other (no 0/O, 1/I) */
 const CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -34,25 +40,36 @@ const rowOf = (r: Record<string, unknown>): NextCode => ({
   ends: String(r.ends),
   usedOrder: r.used_order == null ? null : Number(r.used_order),
   off: r.off === true,
+  live: r.live === true,
 });
-const COLS = `code, coupon_id, order_number, phone_hash, email_hash, to_char(starts, 'YYYY-MM-DD') AS starts, to_char(ends, 'YYYY-MM-DD') AS ends, used_order, off`;
+/* (`t`: the table's name in the query, so a join can't make a column ambiguous) */
+const cols = (t = "store_next_codes") =>
+  `${t}.code, ${t}.coupon_id, ${t}.order_number, ${t}.phone_hash, ${t}.email_hash, to_char(${t}.starts, 'YYYY-MM-DD') AS starts, to_char(${t}.ends, 'YYYY-MM-DD') AS ends, ${t}.used_order, ${t}.off`;
 
 /** The next-order code typed (any case, spaces left out) at this store, or null. `lock`: inside the order's transaction,
     so two orders can't both use it. */
 export async function findNextCode(q: Q, accountId: string, typed: string, lock = false): Promise<NextCode | null> {
   const code = typed.replace(/\s+/g, "").toUpperCase();
   if (!/^[A-Z0-9]{7,20}$/.test(code)) return null;
-  const { rows } = await q.query(`SELECT ${COLS} FROM store_next_codes WHERE account_id = $1 AND code = $2${lock ? " FOR UPDATE" : ""}`, [accountId, code]);
+  const { rows } = await q.query(
+    `SELECT ${cols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
+       FROM store_next_codes n LEFT JOIN store_orders o ON o.account_id = n.account_id AND o.number = n.order_number
+      WHERE n.account_id = $1 AND n.code = $2${lock ? " FOR UPDATE OF n" : ""}`,
+    [accountId, code],
+  );
   return rows[0] ? rowOf(rows[0]) : null;
 }
 
 /** The code as the checkout takes it: an ordinary code with its next-order coupon's terms, working on its own days. null
-    when it can't be used at all (used, its order cancelled, or its coupon deleted), which reads as a code that doesn't
-    exist. Its coupon switched off, used up or not allowed by Bastah is refused by the checkout's own rules. */
-export function issuedCoupon(row: NextCode, list: Coupon[]): Coupon | null {
-  if (row.usedOrder !== null || row.off) return null;
+    when it can't be used at all (used, or its coupon deleted), which reads as a code that doesn't exist; "origin" while
+    the order it came with is not live (waiting for its card or CliQ payment, cancelled or refunded): the cart says so
+    (CouponRefusal "origin"). Its coupon switched off, used up or not allowed by Bastah is refused by the checkout's own
+    rules. */
+export function issuedCoupon(row: NextCode, list: Coupon[]): Coupon | "origin" | null {
+  if (row.usedOrder !== null) return null;
   const parent = list.find((c) => c.id === row.couponId && c.type === 3 && c.method !== "auto");
   if (!parent) return null;
+  if (!row.live || row.off) return "origin";
   const { startT: _s, endT: _e, from: _f, ...terms } = parent;
   return { ...terms, type: 0, code: row.code, start: row.starts, end: row.ends, validDays: 0 };
 }
@@ -90,7 +107,7 @@ export async function makeNextCode(q: Q, accountId: string, coupon: Coupon, o: {
 
 /** The code an order came with (for its thank-you again, and its «وصلنا طلبك» email), or null */
 export async function nextCodeOfOrder(q: Q, accountId: string, number: number): Promise<{ code: string; ends: string } | null> {
-  const { rows } = await q.query(`SELECT ${COLS} FROM store_next_codes WHERE account_id = $1 AND order_number = $2 AND NOT off LIMIT 1`, [accountId, number]);
+  const { rows } = await q.query(`SELECT ${cols()} FROM store_next_codes WHERE account_id = $1 AND order_number = $2 AND NOT off LIMIT 1`, [accountId, number]);
   return rows[0] ? { code: String(rows[0].code), ends: rowOf(rows[0]).ends } : null;
 }
 

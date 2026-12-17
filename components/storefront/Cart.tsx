@@ -205,6 +205,8 @@ const words = {
       /* (Discounts: said only for a code that exists and runs, see server/storeOrders.ts publicRefusal) */
       items: "This code isn't for the products in your cart.",
       customer: "This code isn't available for you.",
+      /* a next-order code whose order is waiting for its payment, or was cancelled or refunded (server/nextOrderCodes.ts) */
+      origin: "This code works once the order it came with is paid. It stops if that order is cancelled or refunded.",
     },
   },
   ar: {
@@ -355,6 +357,7 @@ const words = {
       min: "طلبك أقل من الحد الأدنى لهذا الكود.",
       items: "هذا الكود لا يشمل المنتجات في سلتك.",
       customer: "هذا الكود غير متاح لك.",
+      origin: "يعمل هذا الكود بعد دفع الطلب الذي جاء معه، ويتوقف إذا أُلغي ذلك الطلب أو استُرد.",
     },
   },
 };
