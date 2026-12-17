@@ -6,7 +6,7 @@ import { brandName, content, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { AnimatedNumber, RefreshButton, mulberry32 } from "./reportBits";
-import { demoActive } from "./demoSandbox";
+import { demoActive, storageEventIs } from "./demoSandbox";
 import { ordersCopy, type StatusKey } from "./ordersContent";
 import { defaultStoreName, loadSetup } from "./setup";
 import { rowIcons } from "./setupIcons";
@@ -362,7 +362,7 @@ export function Dashboard() {
       setReady(storeIsLive() && m.on && m.ready === true);
     };
     read();
-    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
     window.addEventListener(STORE_STATUS_EVENT, read);
     window.addEventListener("storage", onStorage);
     return () => {

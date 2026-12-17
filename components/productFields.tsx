@@ -14,6 +14,7 @@ import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, category
 import { offerUndo } from "./undo";
 import { listOnlyCategories } from "./ProductCategories";
 import { onCategoryRenames } from "./categoryChanges";
+import { storageEventIs } from "./demoSandbox";
 
 /* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
 export const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
@@ -89,7 +90,7 @@ const savedHere = new Set<() => void>();
     returns the way to stop. A page showing or picking from his list reads it again then (useCategoryItems), so it never
     offers a category that was renamed or deleted, nor writes an old copy of the list back. */
 export function watchCategoryList(fn: () => void): () => void {
-  const onStorage = (e: StorageEvent) => (e.key === CATS || e.key === null) && fn();
+  const onStorage = (e: StorageEvent) => (e.key === null || storageEventIs(e, CATS)) && fn();
   savedHere.add(fn);
   if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
   const stop = onCategoryRenames(fn);

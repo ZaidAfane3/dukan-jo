@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import { brandName } from "../content";
 import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
-import { demoActive, setOwnCopy } from "../demoSandbox";
+import { demoActive, setOwnCopy, storageEventIs } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
@@ -596,7 +596,7 @@ export function Designer() {
       setClosed(!m.on ? null : m.ready ? "ready" : "paused");
     };
     read();
-    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
     window.addEventListener(STORE_STATUS_EVENT, read);
     window.addEventListener("storage", onStorage);
     return () => {
@@ -612,7 +612,7 @@ export function Designer() {
   useEffect(() => {
     const again = (e: Event) => {
       const key = e instanceof StorageEvent ? e.key : null;
-      if (e.type === SAVE_REFUSED || key === null || key === "seen-storefront" || key.endsWith(":seen-storefront")) setIsOpen(storeIsLive());
+      if (e.type === SAVE_REFUSED || key === null || storageEventIs(e, "seen-storefront")) setIsOpen(storeIsLive());
     };
     window.addEventListener("storage", again);
     window.addEventListener(SAVE_REFUSED, again);

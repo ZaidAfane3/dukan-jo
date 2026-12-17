@@ -11,6 +11,7 @@ import { cleanLine, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { usePageTitle } from "./pageTitle";
 import { EmptyState } from "./dash/EmptyState";
+import { storageEventIs } from "./demoSandbox";
 
 
 const KEYS = { abandoned: "seen-reminders", repurchase: "seen-repurchase" };
@@ -252,7 +253,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     setReady(true);
     /* His save was merged with another device's reminders (serverSync.ts mergeStale), or another tab changed them: take
        that list, so this page never writes its older one back over it */
-    const onStorage = (e: StorageEvent) => e.key === KEY && read();
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [KEY]);

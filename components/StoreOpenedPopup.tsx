@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { CopyButton } from "./CopyButton";
 import { DashModal } from "./DashModal";
-import { demoActive, signedInAs } from "./demoSandbox";
+import { demoActive, signedInAs, storageEventIs } from "./demoSandbox";
 import { MAINTENANCE_KEY } from "./maintenance";
 import { onServer } from "./merchantApi";
 import { pageIsCalm, popupSlot, popupSlotChanged } from "./MerchantPopup";
@@ -133,7 +133,7 @@ export function StoreOpenedGreeting() {
     void check();
     const onEvent = () => void check();
     /* opened in another tab of his (that tab's copy changed this browser's) */
-    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && void check();
+    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && void check();
     window.addEventListener(STORE_STATUS_EVENT, onEvent);
     window.addEventListener("storage", onStorage);
     return () => {

@@ -107,28 +107,44 @@ export const categoriesAsk = (lang: Lang) => ({ msg: words[lang].ask, yes: words
 /* one category as the window edits it; `gone`: deleted on Save; `made`: added in this window, on purpose (kept: the
    store lists it even with no product in it, categories.ts madeCategory) */
 type Row = { id: string; ar: string; en: string; main?: string; made?: true; gone?: boolean };
+/* a row kept after all ("Keep it"): as it was before he marked it, so it is not a change of its own */
+const withoutGone = ({ gone: _gone, ...r }: Row): Row => r;
 /* a category as the window's row shows it, untouched */
 const rowOf = (c: CategoryItem): Row => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}), ...(c.made ? { made: true as const } : {}) });
 
+/* what he can change on a row: its Arabic name, its English name, its main category (`gone`, his delete, is not a change
+   of the category: it is kept as he marked it) */
+const ROW_FIELDS = ["ar", "en", "main"] as const;
+const fieldOf = (x: Row | CategoryItem, f: (typeof ROW_FIELDS)[number]) => x[f] ?? "";
+
 /** The window's rows once his list changed while it was open (`start`: the list it went by; `fresh`: the list now, renamed,
-    deleted or added to in another tab): a row he did not touch takes the list as it is now (renamed there: the new name;
-    deleted there: gone, never offered back with "Keep it"), a row whose names he changed stays as he typed it, and a row
-    he added stays too. In the order of the list now, his added rows last. The window then goes by `fresh`, so its Save
-    changes only what he changed, never putting an old name back. */
+    deleted or added to in another tab), field by field: each name (and the main category) he changed stays as he typed
+    it, every other takes the list as it is now (renamed there: the new name; so editing only the English name keeps the
+    other tab's new Arabic name), and his delete mark stays. A row deleted there is gone, never offered back with "Keep
+    it", unless he typed in it; a row he added stays. In the order of the list now, his added rows last. The window then
+    goes by `fresh`, so its Save changes only what he changed, never putting an old name back. */
 export function rebaseCategoryRows(rows: Row[], start: CategoryItem[], fresh: CategoryItem[]): Row[] {
   const was = new Map(start.map((c) => [c.id, c] as const));
-  const untouched = (r: Row) => {
+  /* the fields he changed on a row of the list he went by */
+  const edited = (r: Row) => {
     const c = was.get(r.id);
-    return !!c && sameJson(r) === sameJson(rowOf(c));
+    return c ? ROW_FIELDS.filter((f) => fieldOf(r, f) !== fieldOf(c, f)) : [];
   };
   const byId = new Map(rows.map((r) => [r.id, r] as const));
   const out = fresh.map((c) => {
     const r = byId.get(c.id);
-    return r && !untouched(r) ? r : rowOf(c);
+    const row = rowOf(c);
+    if (!r || !was.has(r.id)) return row;
+    for (const f of edited(r)) {
+      if (f !== "main") row[f] = r[f];
+      else if (r.main) row.main = r.main;
+      else delete row.main;
+    }
+    return r.gone ? { ...row, gone: true } : row;
   });
   const now = new Set(fresh.map((c) => c.id));
   /* gone from the list now: kept only when he added it here or typed new names in it */
-  for (const r of rows) if (!now.has(r.id) && (!was.has(r.id) || (!r.gone && !untouched(r)))) out.push(r);
+  for (const r of rows) if (!now.has(r.id) && (!was.has(r.id) || (!r.gone && edited(r).length > 0))) out.push(r);
   return out;
 }
 
@@ -390,7 +406,7 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
                       <b dir="auto" className="font-semibold text-dk-muted line-through">{nameOf(r)}</b>
                       <span className="ms-2 text-[12.5px] text-dk-muted">{w.removed(n)}</span>
                     </span>
-                    <button type="button" onClick={() => edit(r.id, { gone: false })} className="pp-btn pp-btn--ghost pp-btn--sm">{w.keep}</button>
+                    <button type="button" onClick={() => setRows((all) => all.map((x) => (x.id === r.id ? withoutGone(x) : x)))} className="pp-btn pp-btn--ghost pp-btn--sm">{w.keep}</button>
                   </div>
                 ) : (
                   <div className="flex items-start gap-2">

@@ -45,6 +45,7 @@ import { jod, usePublicSettings } from "./platformPublic";
 import { EmptyState } from "./dash/EmptyState";
 import { StackToast } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
+import { storageEventIs } from "./demoSandbox";
 
 const KEY = "seen-coupons";
 /* every key a change on this page writes, for its undo (storageUndo) */
@@ -437,7 +438,7 @@ export function Discounts() {
     /* orders on the public store counted uses on the server since this browser last looked: bring them in */
     void pullOnlineKeys().then(() => setList(loadList()));
     /* another tab changed them, or the server counted uses from his public store: take that list */
-    const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === FD_KEY || e.key === "seen-products") && read();
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY, FD_KEY, "seen-products") && read();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -904,13 +905,17 @@ function Count({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" 
   );
 }
 /* chips that tick on and off (categories, cities). `same`: whether a saved value is this chip's (a category saved with
-   its name in the other language is still that category's chip) */
-function Chips({ k, items, same = (a, b) => a === b }: { k: "cats" | "cityPicks"; items: [string, string][]; same?: (a: string, b: string) => boolean }) {
+   its name in the other language is still that category's chip). `keepPicked`: a value picked here always shows, ticked,
+   so it can be unticked, even when it is no longer one of `items` (a category deleted or renamed in another tab, or the
+   browser's list was cleared), as the product form's category picker does: a pick nobody sees is never saved unseen */
+function Chips({ k, items, same = (a, b) => a === b, keepPicked = false }: { k: "cats" | "cityPicks"; items: [string, string][]; same?: (a: string, b: string) => boolean; keepPicked?: boolean }) {
   const { d, set } = useForm();
+  const off = keepPicked ? d[k].filter((x, i) => !items.some(([v]) => same(x, v)) && d[k].findIndex((y) => same(y, x)) === i) : [];
+  const all: [string, string][] = [...items, ...off.map((x): [string, string] => [x, x])];
   return (
     <>
       <div role="group" id={`dz-${k}`} className="mt-2 flex flex-wrap gap-2">
-        {items.map(([v, label]) => {
+        {all.map(([v, label]) => {
           const on = d[k].some((x) => same(x, v));
           return (
             <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => !same(x, v)) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-dk-ink transition-colors duration-200 ${on ? "border-dk-ink font-semibold shadow-[inset_0_0_0_1px_rgb(var(--dark))]" : tone.line}`}>
@@ -1118,7 +1123,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                 <>
                   <L>{w.appliesTo}</L>
                   <Select<"prods" | "cats"> label={w.appliesTo} value={d.applies} onChange={(v) => set("applies", v)} options={[["prods", w.prods], ["cats", w.cats]]} />
-                  {d.applies === "cats" ? (cats.length ? <Chips k="cats" items={cats} same={sameCat} /> : <><Hint>{w.noCats}</Hint><Err k="cats" /></>) : <Browse k="picks" />}
+                  {d.applies === "cats" ? (cats.length || d.cats.length ? <Chips k="cats" items={cats} same={sameCat} keepPicked /> : <><Hint>{w.noCats}</Hint><Err k="cats" /></>) : <Browse k="picks" />}
                 </>
               )}
             </Panel>

@@ -98,7 +98,9 @@ export async function pullOnlineKeys(): Promise<void> {
 
 /* The pages that show the products or coupons (Products, Coupons, the store preview) read them again: the same event a
    change made in another tab sends. Called once this browser holds the server's kept copy, so a page left open never
-   saves its older list over it. */
+   saves its older list over it. Sent with no storageArea, it names the key as the pages do (demoSandbox.ts
+   storageEventKey); another tab's change names it with the account in front, and every page hears both through
+   storageEventIs. */
 const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage", { key: k }));
 
 /* The keys an open page can take from the server while it stays open: the products and coupons (every page showing
@@ -116,20 +118,6 @@ export function takeLive(changed: Record<string, string | null>, was: Record<str
   if (!keys.every((k) => LIVE_KEYS.has(k))) return false;
   for (const k of keys) if (restoreAccountValue(k, changed[k], was[k] ?? null) && ONLINE_KEYS.includes(k)) showAgain(k);
   return true;
-}
-
-/* Another tab of this browser changed them (its event names the key as stored, with the account in front): the pages
-   here read them again too */
-let relaying = false;
-function relayOtherTabs() {
-  if (relaying || typeof window === "undefined") return;
-  relaying = true;
-  window.addEventListener("storage", (e) => {
-    const me = signedInAs();
-    if (!me || !e.key) return;
-    const k = ONLINE_KEYS.find((x) => e.key === `acct:${me}:${x}`);
-    if (k) showAgain(k);
-  });
 }
 
 /* key -> new value, or null when it was removed */
@@ -365,7 +353,6 @@ export function queueSave(key: string, value: string | null) {
     marks.set(key, mark);
     editOutbox(owner, (o) => (o[key] = mark));
   }
-  relayOtherTabs();
   listen();
   schedule(800);
   /* no connection: said now (a save already on its way when the connection dropped can take long to fail) */

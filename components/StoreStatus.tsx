@@ -10,6 +10,7 @@ import { liveMissing, sellLines, SellNeeds, sellWords, setupComesFirst, useSellR
 import { cleanWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
 import { SETUP_STEPS, type SellNeed } from "./safeOrder";
+import { storageEventIs } from "./demoSandbox";
 
 const words = {
   /* his store is "live" or "not live": never "maintenance" (that is the visitors' page, MaintenancePage.tsx) */
@@ -140,7 +141,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
       setSaving(!!inFlight);
     };
     /* opened from the store's own page in another tab (OpenStoreButton): this browser's copy changed there */
-    const fromTab = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && again();
+    const fromTab = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && again();
     window.addEventListener(SHOWN, again);
     window.addEventListener("storage", fromTab);
     return () => {

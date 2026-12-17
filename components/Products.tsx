@@ -15,7 +15,7 @@ import { SizesEditor, sortSizes } from "./SizesEditor";
 import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } from "./ColoursEditor";
 import { usePrefs } from "./Prefs";
 import { keptInBrowser, readPhoto } from "./designer/image";
-import { demoActive } from "./demoSandbox";
+import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
 import { checkProductStep } from "./setup";
 import { FocusPicker } from "./FocusPicker";
@@ -454,7 +454,7 @@ export function Products() {
     /* orders on the public store took stock on the server since this browser last looked: bring its count in */
     void pullOnlineKeys();
     /* Another tab changed the products (or the store sold some): take its list, so this tab never writes back an old one */
-    const onStorage = (e: StorageEvent) => e.key === KEY && read();
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
     window.addEventListener("storage", onStorage);
     /* his categories window renamed or deleted categories (here or in another tab): the product open in the form takes
        the same names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts) */
