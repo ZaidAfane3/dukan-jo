@@ -2537,7 +2537,10 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     body = <CollectionForm lang={lang} s={s} onChange={onChange} text={text} />;
   } else if (s.type === "reviews") {
     const items = s.settings.items ?? [];
-    const setItem = (i: number, patch: Partial<Review>) => onChange({ ...s, settings: { ...s.settings, items: items.map((r, j) => (j === i ? { ...r, ...patch } : r)) } });
+    /* any change to his typed reviews saves that the block shows them (source "typed"): a block saved before he could choose
+       has no source, and its guess (showsRatings) would turn it to the real ratings the moment its last review is emptied */
+    const setItems = (next: Review[]) => onChange({ ...s, settings: { ...s.settings, items: next, source: "typed" } });
+    const setItem = (i: number, patch: Partial<Review>) => setItems(items.map((r, j) => (j === i ? { ...r, ...patch } : r)));
     /* his customers' real ratings, or reviews he types (his typed ones are kept while the ratings show) */
     const real = showsRatings(s.settings);
     body = (
@@ -2557,7 +2560,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               name={r.name}
               empty={itemWords[lang].newReview}
               icon={<span aria-hidden className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-lavender-wash px-1.5 text-xs font-bold text-primary">★{r.stars}</span>}
-              onRemove={() => onChange({ ...s, settings: { ...s.settings, items: items.filter((_, j) => j !== i) } })}
+              onRemove={() => setItems(items.filter((_, j) => j !== i))}
               removeLabel={t.form.removeReview}
               note={!r.text.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{emptyReview[lang]}</button> : undefined}
             >
@@ -2585,7 +2588,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             </ItemCard>
           ))}
         </ItemList>
-        <AddLimited count={items.length} filled={items.filter((r) => r.text.trim()).length} max={12} label={t.form.addReview} words={limitWords[lang].reviews} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, { name: "", text: "", stars: 5 }] } })} />
+        <AddLimited count={items.length} filled={items.filter((r) => r.text.trim()).length} max={12} label={t.form.addReview} words={limitWords[lang].reviews} onAdd={() => setItems([...items, { name: "", text: "", stars: 5 }])} />
         </>)}
       </>
     );
