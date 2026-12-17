@@ -883,13 +883,15 @@ export function Products() {
 
   /* His categories list saved (ProductCategories.tsx): the list, and each product in a category he renamed or deleted;
      links of his store design that would lead nowhere then are said first (linksLost) */
-  const saveCategories = (list: CategoryItem[], before: CategoryItem[]) => {
+  const saveCategories = (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => {
     const was = itemsNow.current;
     const renames = categoryRenames(before, list);
     const after = productsWithCategories(was, renames);
     const go = () => {
-      /* the list, the products, his discounts and his store design (saved and draft) all take the new names at once */
+      /* the list, the products, his discounts and his store design (saved and draft) all take the new names at once,
+         once: the window's next Save (a "Try again" too) starts from this list */
       const now = applyCategoryChanges(list, before, itemsNow.current);
+      applied(list);
       if (now !== itemsNow.current) {
         itemsNow.current = now;
         setItems(now);

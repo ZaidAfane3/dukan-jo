@@ -245,12 +245,16 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
   both: boolean;
   products: Product[];
   onClose: () => void;
-  /* the list and the products as they are once saved (Products.tsx keeps both and sends them) */
-  onSave: (list: CategoryItem[], before: CategoryItem[]) => void;
+  /* the list and the products as they are once saved (Products.tsx keeps both and sends them); `applied`: called once
+     the list was put on everything (applyCategoryChanges), with that list */
+  onSave: (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => void;
   state: SaveState;
 }) {
   const w = words[lang];
-  const [start] = useState(() => loadCategoryList(products));
+  /* the list as everything names it now: as the window opened, then the list its last Save put on everything. A Save
+     changes only what differs from it, so each rename or delete is made once: "Try again" after a failed send (or a
+     second Save) renames nothing again, and only his new edits are changes */
+  const [start, setStart] = useState(() => loadCategoryList(products));
   const [rows, setRows] = useState<Row[]>(() => start.map((c) => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}), ...(c.made ? { made: true as const } : {}) })));
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
@@ -287,11 +291,13 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
   const save = () => {
     setTried(true);
     if (live.some((r) => problem(r))) return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start);
+    /* not again while it is sending or has just been saved (the window then closes) */
+    if (state === "loading" || state === "success") return;
+    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, setStart);
   };
   const footer = (
     <>
-      <StatefulButton type="button" state={state} onClick={save} className="pp-btn pp-btn--ink">{w.save}</StatefulButton>
+      <StatefulButton type="button" state={state} disabled={state === "success"} onClick={save} className="pp-btn pp-btn--ink">{w.save}</StatefulButton>
       <button type="button" onClick={onClose} className="pp-btn pp-btn--ghost">{w.cancel}</button>
     </>
   );
