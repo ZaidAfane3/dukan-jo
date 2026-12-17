@@ -65,6 +65,11 @@ export function withCategoryLook(cur: CategoryPageConfig | undefined, look: Cate
   const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
   return { ...own, ...categoryLook(look) };
 }
+/** The store's basket with a theme's basket look on it: only the look (style) is the theme's; his terms tick box, its
+    words and page, the parts he switched off and what "Add to cart" does stay his (none of his: the side panel). */
+export function withCartLook(cur: StorefrontConfig["cart"], look: StorefrontConfig["cart"]): NonNullable<StorefrontConfig["cart"]> {
+  return { ...cur, style: look?.style ?? cur?.style ?? "drawer" };
+}
 /* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
 export const CATEGORY_TITLE = { min: 20, max: 140 };
 
