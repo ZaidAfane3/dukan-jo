@@ -4730,6 +4730,9 @@ const scT = {
     barOff: "تظهر أيقونة بحث، وتفتح الخانة عند الضغط عليها.",
     bar: "ظاهر دائمًا",
     icon: "أيقونة تفتح عند الضغط",
+    suggest: "اقتراحات أثناء الكتابة",
+    suggestOn: "أثناء كتابة العميل تظهر تحت خانة البحث حتى 5 منتجات مطابقة، مع «عرض كل النتائج». وتظهر النتائج كلها عند الضغط على Enter.",
+    suggestOff: "تظهر النتائج كلها أثناء الكتابة، بلا قائمة تحت الخانة.",
     size: "عرض خانة البحث",
     sizeIcon: "عرض الخانة عندما تُفتح بالضغط على الأيقونة.",
     small: "صغير",
@@ -4760,6 +4763,9 @@ const scT = {
     barOff: "A search icon shows, and the box opens when it is pressed.",
     bar: "Always open",
     icon: "Icon that opens when pressed",
+    suggest: "Suggestions while typing",
+    suggestOn: "As customers type, up to 5 matching products show under the search box, with “See all results”. All the results show when they press Enter.",
+    suggestOff: "All the results show as customers type, with no list under the box.",
     size: "Search width",
     sizeIcon: "How wide the field is when it opens from the icon.",
     small: "Small",
@@ -4820,6 +4826,11 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
           </Part>
           </Blocked>
         )}
+        {/* «اقتراحات أثناء الكتابة» (decision #25): on unless he turns it off */}
+        <div>
+          <Toggle on={nav.suggest !== false} onChange={(suggest) => setNav({ suggest })} label={w.suggest} />
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">{nav.suggest !== false ? w.suggestOn : w.suggestOff}</p>
+        </div>
         <Part lang={lang} label={w.words} preview={words || storeCopy[lang].search}>
           <input value={words} onChange={(e) => { const v = e.target.value; setCfg((c) => ({ ...c, texts: { ...c.texts, search: { ...c.texts.search, [lang]: v } } })); }} placeholder={storeCopy[lang].search} maxLength={60} className={`${input} h-11`} />
           <CharCount value={words} max={60} />
