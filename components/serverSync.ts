@@ -414,6 +414,10 @@ export function holdPictureSaves(): () => void {
 
 /** True while a picture is being cut (see holdPictureSaves) */
 export const pictureSavesHeld = () => holds > 0;
+/* while a Save he pressed is sending (sendNow): a picture still being cut does not hold it up. The preview already shows
+   each cut as he moves it, and that is what Save keeps (a later cut is saved by the next Save); waiting for the crop box
+   instead left the button saying «جارٍ الحفظ» for a minute and a half with nothing sent (tester b5) */
+let saveNowPressed = 0;
 
 /** Fired on window when the server refused a save for good; detail is its answer ("slug-taken", "suspended", "not-ready", "too-big",
     "invalid", or "media-full" when the store's space for pictures is full) */
@@ -510,6 +514,7 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
   let no = false;
   const hear = () => (no = true);
   window.addEventListener(SAVE_REFUSED, hear);
+  saveNowPressed++;
   try {
     await flushSaves();
     /* A key put back to wait for its pictures (one still being cut, or still too big until its pictures have gone as
@@ -518,11 +523,12 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
        tiles reached the live store about 2 minutes after the button said saved). */
     const until = Date.now() + 90_000;
     while (pending.size && !no && !halted && !paused && !waitingNow && gate() && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, holds ? 500 : 1_500));
-      if (!pending.size || holds) continue;
+      await new Promise((r) => setTimeout(r, 1_500));
+      if (!pending.size) continue;
       await flushSaves();
     }
   } finally {
+    saveNowPressed--;
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
@@ -1034,7 +1040,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
 
   if (!quick) {
     /* a picture being cut: its key waits until the cut is done */
-    if (holds) {
+    if (holds && !saveNowPressed) {
       const { holdsPictures } = await import("./media");
       batch.forEach((v, k) => {
         if (v !== null && holdsPictures(k, v)) {
