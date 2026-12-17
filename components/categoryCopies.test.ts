@@ -176,4 +176,26 @@ describe("the categories window open while the list changes elsewhere", () => {
     const rows = [{ ...row(start[0]), en: "Womenswear" }, row(start[1]), row(start[2])];
     expect(rebaseCategoryRows(rows, start, fresh).map((r) => r.en)).toEqual(["Womenswear", "Kids", "Men"]);
   });
+
+  it("field by field: his new English name stays, the other tab's new Arabic name and main category come in", () => {
+    const fresh: CategoryItem[] = [{ id: "w", ar: "نسائيات", en: "Women", made: true }, { ...start[1], main: "w" }, start[2]];
+    const rows = [{ ...row(start[0]), en: "Womenswear" }, row(start[1]), row(start[2])];
+    const out = rebaseCategoryRows(rows, start, fresh);
+    expect(out[0]).toEqual({ id: "w", ar: "نسائيات", en: "Womenswear", made: true });
+    expect(out[1]).toEqual({ id: "k", ar: "", en: "Kids", main: "w", made: true });
+  });
+
+  it("a row he marked to go and then kept (\"Keep it\") is not a change: the other tab's rename and delete stand", () => {
+    /* another tab renamed Women -> Ladies and deleted Kids */
+    const fresh: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Ladies", made: true }, start[2]];
+    /* an older window put gone: false on a kept row: still no change of its own */
+    const rows = [{ ...row(start[0]), gone: false }, { ...row(start[1]), gone: false }, row(start[2])];
+    expect(rebaseCategoryRows(rows, start, fresh)).toEqual([{ id: "w", ar: "نسائي", en: "Ladies", made: true }, row(start[2])]);
+  });
+
+  it("his delete mark stays on a row another tab renamed, with its new name", () => {
+    const fresh: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Ladies", made: true }, start[1], start[2]];
+    const rows = [{ ...row(start[0]), gone: true }, row(start[1]), row(start[2])];
+    expect(rebaseCategoryRows(rows, start, fresh)[0]).toEqual({ id: "w", ar: "نسائي", en: "Ladies", made: true, gone: true });
+  });
 });
