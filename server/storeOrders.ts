@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
 import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
-import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
+import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { latin } from "@/components/digits";
 import { cleanCategoryList } from "@/components/storefront/categories";
@@ -19,7 +19,7 @@ import { emailNotice, emailStockNotices, notify } from "./notify";
 import { nextCodeSoon, orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
-import { findNextCode, giveNextCode, issuedCoupon, nextCodeFor, nextCodesFollowOrder, runningNextCoupon, useNextCode, type NextCode } from "./nextOrderCodes";
+import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollowOrder, usableNextCode, useNextCode, type NextCode } from "./nextOrderCodes";
 import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
 import { customerLang } from "./storeEnglish";
@@ -272,7 +272,9 @@ async function orderByAttempt(c: PoolClient, account: string, key: string): Prom
   const o = done.rows[0];
   if (!o) return null;
   const items = (Array.isArray(o.items) ? o.items : []).map((it: Record<string, unknown>) => ({ id: Number(it.id), name: String(it.name ?? ""), qty: Number(it.qty), price: Number(it.price), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(lineColour(it.colour) ? { colour: lineColour(it.colour) as LineColour } : {}) }));
-  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, ...(o.status === "review" ? { review: true } : {}), ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(o.next_coupon ? { nextLater: true } : {}) };
+  /* its code still comes on delivery: its next-order coupon is still on (server/nextOrderCodes.ts nextCodeComes) */
+  const later = await nextCodeComes(c, account, typeof o.next_coupon === "string" ? o.next_coupon : null);
+  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, ...(o.status === "review" ? { review: true } : {}), ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(later ? { nextLater: true } : {}) };
 }
 
 /** His own courier's option kept on an order (ship_speed): its id and name, or nothing (standard, or not his courier) */
@@ -444,13 +446,15 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     let nextRow: NextCode | null = null;
     if (typedCode && !discountList.some((d) => d.method !== "auto" && d.type !== 3 && d.code === typedCode)) {
       nextRow = await findNextCode(c, id, typedCode, true);
-      const issued = nextRow ? issuedCoupon(nextRow, discountList) : null;
-      /* another customer's code is "not for you" whether it works now or waits on its order ("origin" too): he is never
-         told to wait for an order that isn't his, nor anything about it */
-      if (issued !== null && nextRow && !nextCodeFor(nextRow, phoneHash, emailHash)) return { status: 409, body: { result: "coupon", why: "customer" } };
-      /* his own code, the order it came with not live (waiting for its payment, cancelled or refunded): said as it is */
-      if (issued === "origin") return { status: 409, body: { result: "coupon", why: "origin" } };
-      if (issued) discountList.push(issued);
+      /* the one rule for whether it can be used now (server/nextOrderCodes.ts usableNextCode) */
+      const use = nextRow ? usableNextCode(nextRow, discountList, features) : null;
+      /* another customer's code (not used) is "not for you" whether it works now, its offer ended or it waits on its
+         order: he is never told anything about an order that isn't his */
+      if (use && !(!use.ok && use.why === "used") && nextRow && !nextCodeFor(nextRow, phoneHash, emailHash)) return { status: 409, body: { result: "coupon", why: "customer" } };
+      /* his own code: its order not live (waiting for its payment, cancelled or refunded), or its offer ended (its days
+         over, or the coupon deleted, switched off, used up or not allowed): said as it is, never as a wrong code */
+      if (use && !use.ok && use.why !== "used") return { status: 409, body: { result: "coupon", why: use.why } };
+      if (use?.ok) discountList.push(use.coupon);
       else nextRow = null;
     }
     const asks = discountList.some((d) => d.who || d.oneEach);
@@ -602,7 +606,7 @@ async function writeKey(c: PoolClient, accountId: string, key: string, value: st
 function publicRefusal(why: CouponRefusal): CouponRefusal {
   /* (a discount's products not in the cart, or this customer not one it is for: said only for a code that exists and
      runs, after it was typed with a cart or the customer's details, as "min" is) */
-  return why === "min" || why === "items" || why === "customer" || why === "origin" ? why : "unknown";
+  return why === "min" || why === "items" || why === "customer" || why === "origin" || why === "offerEnded" ? why : "unknown";
 }
 
 /* (wrong coupon codes are limited per visitor at each store, with a store-wide ceiling that never refuses a right code:
@@ -618,18 +622,19 @@ export async function checkStoreCoupon(slug: unknown, code: unknown): Promise<{ 
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
   const { rows } = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [shop.account_id]);
   const coupons = parseList((rows[0]?.value as string | undefined) ?? null, cleanCoupon);
+  const { discount_features } = await readSettings(["discount_features"] as const);
   let cp = checkCoupon(code, coupons, Number.MAX_SAFE_INTEGER);
-  /* not one of the store's own codes: a code made for a customer's next order (server/nextOrderCodes.ts), with its
-     coupon's terms (who may use it is checked when the order is placed: only the customer it was made for) */
+  /* not one of the store's own codes: a code made for a customer's next order (server/nextOrderCodes.ts usableNextCode,
+     the one rule), with its coupon's terms (who may use it is checked when the order is placed: only the customer it was
+     made for). Its order not live, or its offer ended, is said as it is ("origin", "offerEnded"): never a wrong code. */
   if (!cp.ok && cp.why === "unknown" && typeof code === "string") {
     const row = await findNextCode(pool, shop.account_id, latin(code));
-    const issued = row ? issuedCoupon(row, coupons) : null;
-    if (issued === "origin") return { status: 200, body: { result: "refused", why: "origin" } };
-    if (issued) cp = checkCoupon(issued.code, [issued], Number.MAX_SAFE_INTEGER);
+    const use = row ? usableNextCode(row, coupons, discount_features) : null;
+    if (use && !use.ok && use.why !== "used") return { status: 200, body: { result: "refused", why: use.why } };
+    if (use?.ok) cp = checkCoupon(use.coupon.code, [use.coupon], Number.MAX_SAFE_INTEGER);
   }
   if (!cp.ok) return { status: 200, body: { result: "refused", why: publicRefusal(cp.why) } };
   /* a kind or option Bastah switched off (Diwan > Platform settings > Discounts): as if the code did not exist */
-  const { discount_features } = await readSettings(["discount_features"] as const);
   if (!discountAllowed(cp.coupon, discount_features)) return { status: 200, body: { result: "refused", why: "unknown" } };
   /* only the terms the cart works the discount out from */
   return { status: 200, body: { result: "ok", coupon: couponTerms(cp.coupon) } };
@@ -987,6 +992,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   const alerts: StockAlert[] = [];
   /* the status the order had: a step's email goes to the customer only when the status really changed */
   let before = "";
+  /* a next-order code made by this change (server/nextOrderCodes.ts giveNextCode): sent once it is committed */
+  let gaveCode = false;
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT number, status, items, coupon, discounts, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
@@ -1033,13 +1040,16 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     if (undelivered) await keepCliqAfterUndelivered(c, accountId, cliqWasOpen);
     /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts), before the
        "delivered" email below tells him it */
-    if (status === "delivered") await giveNextCode(c, accountId, serverId);
+    if (status === "delivered") gaveCode = await giveNextCode(c, accountId, serverId);
     return { result: "ok", notBack, moved: held !== holds };
   });
   if (done.result === "ok") {
     emailStockNotices(accountId, alerts);
-    /* the customer's email for the step this status starts (server/orderNotices.ts), once it is committed */
+    /* the customer's email for the step this status starts (server/orderNotices.ts), once it is committed: "delivered"
+       carries a next-order code made now (or sends it alone), once per order; a code made with no new status (the
+       coupon on again at a repeat delivered mark) goes alone */
     if (before !== status) orderNoticeSoon(accountId, serverId, status as string);
+    else if (gaveCode) nextCodeSoon(accountId, serverId);
     /* and his invoice, once the order reaches (or passes) the stage the store sends it at, once per order (server/invoiceEmails.ts) */
     if (before !== status) invoiceEmailSoon(accountId, serverId, status as string);
   }

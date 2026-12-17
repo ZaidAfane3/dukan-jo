@@ -59,6 +59,20 @@ export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
   return true;
 }
 
+/** A next-order coupon («كوبون الطلب القادم», server/nextOrderCodes.ts) still on: kept as one, switched on, allowed by
+    Bastah. Its codes are made only while it is (giveNextCode), and they work only while it is and it isn't used up
+    (usableNextCode). Its own dates are not asked: they are for the orders placed while it runs (runningNextCoupon). */
+export function nextCouponOn(c: Coupon | undefined, f: DiscountFeatures): c is Coupon {
+  return !!c && c.type === 3 && c.method !== "auto" && !!c.code && c.active && discountAllowed(c, f);
+}
+
+/** The next-order coupon an order placed now will get a code from once it is delivered: the first one running (on,
+    inside its dates, not used up), or none. The one rule for the server (server/storeOrders.ts placeStoreOrder), the
+    merchant's own preview and the designer's sample thank-you (components/storefront/Cart.tsx). */
+export function runningNextCoupon(list: Coupon[], f: DiscountFeatures): Coupon | null {
+  return list.find((c) => nextCouponOn(c, f) && couponDates(c) === "now" && !(c.limit > 0 && c.used >= c.limit)) ?? null;
+}
+
 /** The free delivery offer the old Free delivery page saved ("seen-freedelivery"), as the automatic discount it is now.
     null when it is off, was never saved, or was moved into the discounts list (`moved`, see DiscountsPage.tsx). */
 export const LEGACY_FD_ID = "free-delivery";

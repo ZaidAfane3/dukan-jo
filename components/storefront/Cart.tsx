@@ -210,6 +210,8 @@ const words = {
       customer: "This code isn't available for you.",
       /* a next-order code whose order is waiting for its payment, or was cancelled or refunded (server/nextOrderCodes.ts) */
       origin: "This code works only while the order it came with is marked delivered, and that order no longer is.",
+      /* a next-order code past its days, or the store ended its offer (server/nextOrderCodes.ts usableNextCode) */
+      offerEnded: "This offer has ended.",
     },
   },
   ar: {
@@ -361,6 +363,7 @@ const words = {
       items: "هذا الكود لا يشمل المنتجات في سلتك.",
       customer: "هذا الكود غير متاح لك.",
       origin: "يعمل هذا الكود ما دام الطلب الذي جاء معه «تم التوصيل»، وهذا الطلب لم يعد كذلك.",
+      offerEnded: "انتهى هذا العرض.",
     },
   },
 };

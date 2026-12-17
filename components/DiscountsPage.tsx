@@ -203,7 +203,7 @@ function toDraft(c: Coupon): Draft {
     cityPicks: c.cities ?? [],
     capOn: !!c.cap,
     cap: s(c.cap),
-    /* (a next-order coupon is for nobody but the customer its code is made for: server/nextOrderCodes.ts issuedCoupon) */
+    /* (a next-order coupon is for nobody but the customer its code is made for: server/nextOrderCodes.ts usableNextCode) */
     who: c.type === 3 ? "all" : c.who ?? "all",
     min: c.minQty ? "qty" : c.minOrder > 0 && t !== "bxgy" ? "amt" : "none",
     minAmt: s(c.minOrder),
