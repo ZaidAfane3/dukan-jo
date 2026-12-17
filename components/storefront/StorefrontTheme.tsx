@@ -221,7 +221,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* «اقتراحات أثناء الكتابة» (decision #25, the designer's Search switch, on unless he turned it off): the words whose full
      results show. While he types, up to 5 products drop under the box instead (suggestList), and Enter or "See all
      results" shows them all (showResults). Off: the results follow the box as he types, as before. */
-  const [resultsQ, setResultsQ] = useState("");
+  const [resultsQ, setResultsState] = useState("");
+  /* the same words, read by the handlers: one handler can clear them (endSearch) and then read them (closePage) before the
+     store draws again, when the state would still hold the old words (the address kept ?q= after leaving the results) */
+  const resultsNow = useRef("");
+  const setResultsQ = (q: string) => {
+    resultsNow.current = q;
+    setResultsState(q);
+  };
   /* the search box the list drops under (the one with the cursor), the option chosen with the arrow keys (-1: none), and
      whether he closed the list (Escape, a pick) until he types again */
   const [suggestIn, setSuggestIn] = useState<string | null>(null);
@@ -547,7 +554,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       const cat = productId !== null ? catNow.current : null;
       if (cat) return moveTo({ product: null, page: null, cat });
       putCat(null);
-      moveTo({ product: null, page: null, q: suggestOn ? resultsQ : queryNow.current });
+      moveTo({ product: null, page: null, q: suggestOn ? resultsNow.current : queryNow.current });
     }
   };
   /* A category of the store: its own address, its products only. Not in the designer (its preview shows the home page). */
@@ -859,7 +866,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (suggestOn) {
       setSuggestShut(false);
       setSuggestAt(-1);
-      if (!now && resultsQ) {
+      if (!now && resultsNow.current) {
         setResultsQ("");
         if (design || awayNow()) return;
         searchPush.current = false;
@@ -896,7 +903,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const endSearch = (address: boolean) => {
     clearTimeout(searchTimers.current.leave);
     /* (with suggestions, the words whose results show, never words only typed) */
-    markQuery(address ? "" : (suggestOn ? resultsQ : queryNow.current).trim(), true);
+    markQuery(address ? "" : (suggestOn ? resultsNow.current : queryNow.current).trim(), true);
     queryNow.current = "";
     homeY.current = null;
     setQuery("");
@@ -914,8 +921,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       setResultsQ(q);
       return leaveToResults();
     }
-    if (q === resultsQ.trim()) return root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
-    if (!resultsQ.trim()) {
+    if (q === resultsNow.current.trim()) return root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+    if (!resultsNow.current.trim()) {
       homeY.current = window.scrollY;
       searchPush.current = true;
     }
