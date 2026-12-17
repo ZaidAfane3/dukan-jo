@@ -17,7 +17,8 @@ import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
-import { cartQty, ORDER_LIMITS, productId, toFils } from "../safeOrder";
+import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
+import { PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
@@ -943,6 +944,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     "--sf-r2": { none: "0px", md: "16px", xl: "28px" }[config.theme.radius],
     "--sf-ri": { none: "0px", md: "8px", xl: "20px" }[config.theme.radius],
     "--sf-pill": { none: "0px", md: "12px", xl: "999px" }[config.theme.radius],
+    /* the buttons on the big picture and the banners: his own shape, or the corners' choice */
+    "--sf-btn": config.theme.buttonShape ? { round: "999px", soft: "10px", square: "0px" }[config.theme.buttonShape] : { none: "0px", md: "12px", xl: "999px" }[config.theme.radius],
     "--sf-accent": config.theme.accent || primary,
     /* The sale badges, sale prices and the basket count: his sale color, or the store color */
     "--sf-sale": config.theme.saleColor || primary,
@@ -974,6 +977,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      English for this visitor, and on the public store it is remembered for this store, so he finds it in his language
      when he comes back. A text he wrote in one language only shows in that language only (sections.tsx inLang). In
      the designer it shows where it goes, and a click picks the header as anywhere else. */
+  /* the footer's own language button (footer.showLanguage): a store with English only, like the header's */
+  const footLang = !!config.footer.showLanguage && !onlyArabic;
   const langStore = routed && visitor ? `dukkan-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
   const switchLang = (e: React.MouseEvent) => {
     if (design) return;
@@ -990,7 +995,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const langPicked = useRef(false);
   useEffect(() => {
-    if (!langStore || !h.showLanguage || langPicked.current) return;
+    if (!langStore || !(h.showLanguage || footLang) || langPicked.current) return;
     langPicked.current = true;
     try {
       const kept = localStorage.getItem(langStore);
@@ -998,7 +1003,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     } catch {
       /* storage turned off: the visitor's own language */
     }
-  }, [langStore, h.showLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [langStore, h.showLanguage, footLang]); // eslint-disable-line react-hooks/exhaustive-deps
   const langLabel = lang === "ar" ? "Switch to English" : "التبديل إلى العربية";
   const langButton = (className: string, style?: React.CSSProperties) =>
     h.showLanguage ? (
@@ -1142,7 +1147,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             enterKeyHint="search"
             placeholder={config.texts.search[lang] || c.search}
             aria-label={config.texts.search[lang] || c.search}
-            className="h-10 w-full rounded-full bg-white ps-4 pe-10 text-sm leading-[2] text-[#1c1a17] shadow-lg outline-none ring-1 ring-black/[0.12] transition placeholder:text-black/50 focus:ring-2 focus:ring-[var(--sf-primary)]"
+            className="h-10 w-full rounded-[var(--sf-pill)] bg-white ps-4 pe-10 text-sm leading-[2] text-[#1c1a17] shadow-lg outline-none ring-1 ring-black/[0.12] transition placeholder:text-black/50 focus:ring-2 focus:ring-[var(--sf-primary)]"
           />
           {clearX("absolute end-1.5 top-1/2 -translate-y-1/2 !text-black/60")}
         </span>
@@ -1161,7 +1166,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         enterKeyHint="search"
         placeholder={config.texts.search[lang] || c.search}
         aria-label={config.texts.search[lang] || c.search}
-        className="h-11 w-full rounded-full bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
+        className="h-11 w-full rounded-[var(--sf-pill)] bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
       />
       {clearX("absolute end-2 top-1/2 -translate-y-1/2")}
     </label>
@@ -1387,7 +1392,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const pillHeader = config.nav.style === "pill";
   const linksHeader = config.nav.style === "links";
   /* the pill of links, or the search in its place while it is open (nothing at all with no links and no search) */
-  const pillMiddle = searchOpen && h.showSearch ? "search" : navLinks.length ? "links" : null;
+  /* an always-open search bar is already there: opening the search never adds a second box over the links (in the designer
+     the search settings keep the search open: designer notes, two boxes and no links in the preview) */
+  const pillMiddle = searchOpen && h.showSearch && !(!compact && config.nav.style !== "button" && config.nav.searchLook === "bar") ? "search" : navLinks.length ? "links" : null;
   /* The link lit in the chosen color is the one for where the shopper is: the category or the page open, or the product's
      own link; on the home page none, until he presses a link to one of its parts (it then stays lit while he is on the
      home page). In the designer the same; only with his header settings open and no link for the page shown, the first
@@ -1583,7 +1590,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
+      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1836,7 +1843,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
@@ -1941,16 +1948,23 @@ function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, pr
 function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; linkFor: (link: string) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
   const a = config.announcement;
   /* only what he wrote in this language: an empty message is skipped (never the other language's words in its place) */
-  const written = a.show ? a.messages.map((m) => ({ ...m, label: m.text[lang] ?? "" })).filter((m) => m.label.trim()) : [];
+  const written = a.show ? a.messages.map((m) => ({ ...m, label: m.text[lang] ?? "", bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || m.bold) : [];
   /* a message naming the free delivery amount (FREE_DELIVERY_AMOUNT) gets the store's own amount, the one the cart and the
      product page use; while the offer is off it is left out, so it never promises what the store doesn't give */
-  const namesFree = (m: { label: string }) => m.label.includes(FREE_DELIVERY_AMOUNT);
+  const namesFree = (m: { label: string; bold: string }) => m.label.includes(FREE_DELIVERY_AMOUNT) || m.bold.includes(FREE_DELIVERY_AMOUNT);
   const kept = written.filter((m) => !namesFree(m) || freeAmount);
-  const own = kept.map((m) => (namesFree(m) ? { ...m, label: m.label.split(FREE_DELIVERY_AMOUNT).join(freeAmount) } : m));
+  const own = kept.map((m) => (namesFree(m) ? { ...m, label: m.label.split(FREE_DELIVERY_AMOUNT).join(freeAmount), bold: m.bold.split(FREE_DELIVERY_AMOUNT).join(freeAmount) } : m));
   /* The free delivery offer is one more message of the same bar, so there is never a second bar. With the basket empty it
      only repeats the amount, so it is left out when a message of his already names it. */
   const showOffer = !!offer && !(basketEmpty && kept.some(namesFree));
-  const list = showOffer ? [...own, { text: { en: offer, ar: offer }, link: "", color: offerColor, textColor: "", label: offer }] : own;
+  const list = showOffer ? [...own, { text: { en: offer, ar: offer }, link: "", color: offerColor, textColor: "", label: offer, bold: "" }] : own;
+  /* the links at the side of the bar (his words in this language only) and his social accounts at the other side: a computer only */
+  const sideLinks = a.show ? (a.links ?? []).map((l) => ({ label: inLang(l.text, lang), link: l.link })).filter((l) => l.label) : [];
+  const sideSocial = a.show && a.social ? barNetworks.flatMap((key, k) => {
+    const to = resolveLink(config.footer.social[key] ?? "", { social: key });
+    return to?.kind === "url" ? [{ key, href: to.href, blank: to.blank, icon: icons.social[k] }] : [];
+  }) : [];
+  const sides = sideLinks.length > 0 || sideSocial.length > 0;
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const rotate = a.motion === "fade" && list.length > 1 && !reduceMotion;
@@ -1960,71 +1974,123 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
     return () => clearInterval(id);
   }, [rotate, paused, a.seconds]);
 
-  if (!list.length) {
+  if (!list.length && !sides) {
     /* turned on with nothing written yet: customers see no bar; the designer shows a dashed place that opens its settings */
     if (design && !a.show && spotted) return <div className="flex justify-center px-4 py-1.5"><SpotHole spot="announcement" text={holeWords[lang].bar} className="w-full" /></div>;
     if (!design || !a.show) return null;
     return (
       <button type="button" data-spot="announcement" onClick={() => design.select("announcement")} className="block w-full border-y border-dashed border-fg/25 bg-fg/[0.03] py-2 text-center text-xs font-semibold text-sf-text/55">
-        {lang === "ar" ? "اكتب رسالة الشريط الإعلاني في الإعدادات لتظهر هنا" : "Write the announcement bar's message in its settings to show it here"}
+        {/* messages written in the other language only: the bar is not empty, it has no words in this language yet (designer notes) */}
+        {a.messages.some((m) => (m.text[lang === "ar" ? "en" : "ar"] ?? "").trim())
+          ? lang === "ar" ? "رسائل الشريط مكتوبة بالإنجليزية فقط: اكتبها بالعربية في الإعدادات لتظهر هنا" : "The bar's messages are written in Arabic only: write them in English in its settings to show them here"
+          : lang === "ar" ? "اكتب رسالة الشريط الإعلاني في الإعدادات لتظهر هنا" : "Write the announcement bar's message in its settings to show it here"}
       </button>
     );
   }
+  const inkOn = (m: { color: string; textColor: string }) => legibleOn(m.textColor || onColor(m.color), m.color, onColor(m.color));
   const item = (m: (typeof list)[number], key: string, extra = "") => {
     /* his text color, unless it vanishes on the bar's color: then the automatic one */
-    const color = legibleOn(m.textColor || onColor(m.color), m.color, onColor(m.color));
+    const color = inkOn(m);
     const lead = m.link && m.link.trim() && !design;
-    /* <bdi>: his words keep their own direction ("خصم 20%" in an English store, or inside the left-to-right ticker) */
+    /* <bdi>: his words keep their own direction ("خصم 20%" in an English store, or inside the left-to-right ticker).
+       The bold words first, then the message in a lighter weight. */
+    const words = m.bold ? <><bdi className="font-extrabold">{m.bold}</bdi>{m.label.trim() && <> <bdi className="font-normal">{m.label}</bdi></>}</> : <bdi>{m.label}</bdi>;
     return lead ? (
-      <a key={key} {...linkFor(m.link)} className={`underline-offset-2 hover:underline ${extra}`} style={{ color }}><bdi>{m.label}</bdi></a>
+      <a key={key} {...linkFor(m.link)} className={`underline-offset-2 hover:underline ${extra}`} style={{ color }}>{words}</a>
     ) : (
-      <span key={key} className={extra} style={{ color }}><bdi>{m.label}</bdi></span>
+      <span key={key} className={extra} style={{ color }}>{words}</span>
     );
   };
 
   const wrap = `overflow-hidden text-sm font-semibold transition-colors duration-500 ${design ? "cursor-pointer" : ""}`;
+  /* the bar with its side parts: his links at the start, his accounts at the end, the messages in the middle */
+  const frame = (bar: { color: string; textColor: string }, middle: React.ReactNode, extra: React.HTMLAttributes<HTMLDivElement> = {}) => {
+    const ink = inkOn(bar);
+    return (
+      <div role="note" data-spot="announcement" onClick={() => design?.select("announcement")} className={wrap} style={{ background: bar.color }} {...extra}>
+        <div className={sides ? "flex items-center gap-3 px-4" : ""}>
+          {sides && (
+            <ul className="hidden min-w-0 flex-1 basis-0 items-center gap-4 text-xs font-medium md:flex">
+              {sideLinks.map((l, k) => (
+                <li key={k} className="truncate">
+                  {design || !l.link.trim() ? <span style={{ color: ink }}><bdi>{l.label}</bdi></span> : <a {...linkFor(l.link)} className="underline-offset-2 hover:underline" style={{ color: ink }}><bdi>{l.label}</bdi></a>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={sides ? "min-w-0 flex-[2] basis-0" : ""}>{middle}</div>
+          {sides && (
+            <ul className="hidden min-w-0 flex-1 basis-0 items-center justify-end gap-1 md:flex">
+              {sideSocial.map((x) => (
+                <li key={x.key}>
+                  <a href={x.href} {...(x.blank ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={copy[lang].networks[x.key]} onClick={design ? (e) => e.preventDefault() : undefined} className="grid h-7 w-7 place-items-center transition hover:opacity-70 [&_svg]:h-4 [&_svg]:w-4" style={{ color: ink }}>{x.icon}</a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  };
+  if (!list.length) return frame(a.messages[0] ?? { color: "#1f0433", textColor: "" }, <div className="py-2">&nbsp;</div>);
 
   /* A ticker: every message slides across, over and over, and stops while the mouse is over it */
   if (a.motion === "ticker" && !reduceMotion) {
-    const chars = list.reduce((n, m) => n + m.label.length, 0);
+    const chars = list.reduce((n, m) => n + m.label.length + m.bold.length, 0);
     /* one bar: every message in the colors of the first one (the free delivery offer too) */
     const bar = { color: list[0].color, textColor: list[0].textColor };
     const pace = { slow: 1.6, normal: 1, fast: 0.6 }[a.speed ?? "normal"];
-    const copy = (k: string) => (
+    const copies = (k: string) => (
       <div key={k} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
         {[0, 1, 2].map((r) => list.map((m, n) => (
           <span key={`${r}-${n}`} className="flex items-center">
             {item({ ...m, ...bar }, `${k}${r}${n}`, "px-8")}
-            <span aria-hidden className="opacity-50" style={{ color: legibleOn(bar.textColor || onColor(bar.color), bar.color, onColor(bar.color)) }}>•</span>
+            <span aria-hidden className="opacity-50" style={{ color: inkOn(bar) }}>•</span>
           </span>
         )))}
       </div>
     );
-    return (
-      <div role="note" data-spot="announcement" dir="ltr" onClick={() => design?.select("announcement")} className={`dk-ticker py-2 ${wrap}`} style={{ background: list[0].color }}>
+    return frame(bar, (
+      <div dir="ltr" className="dk-ticker overflow-hidden py-2">
         <div className={`dk-marquee flex w-max ${lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(20, chars * 0.9 * 3 / 2) * pace)}s` } as React.CSSProperties}>
-          {copy("a")}
-          {copy("b")}
+          {copies("a")}
+          {copies("b")}
         </div>
       </div>
-    );
+    ));
   }
 
-  const m = list[(rotate ? i : 0) % list.length];
-  return (
-    <div
-      role="note"
-      data-spot="announcement"
-      onClick={() => design?.select("announcement")}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      className={`px-4 py-2 text-center ${wrap}`}
-      style={{ background: m.color }}
+  const at = (((rotate || a.arrows ? i : 0) % list.length) + list.length) % list.length;
+  const m = list[at];
+  /* ‹ › to the last and the next message (one at a time, two messages or more, when he turned them on) */
+  const arrows = !!a.arrows && a.motion === "fade" && list.length > 1;
+  const arrow = (step: 1 | -1) => (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); setI(at + step); }}
+      aria-label={step > 0 ? (lang === "ar" ? "الرسالة التالية" : "Next message") : (lang === "ar" ? "الرسالة السابقة" : "Previous message")}
+      className="grid h-7 w-7 shrink-0 place-items-center rounded-full transition hover:bg-black/10"
+      style={{ color: inkOn(m) }}
     >
-      <div key={rotate ? i : 0} className={rotate ? "dk-ann-in" : ""}>{item(m, "m")}</div>
-    </div>
+      <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" style={(step > 0) === (lang === "ar") ? undefined : { transform: "rotate(180deg)" }} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6" /></svg>
+    </button>
   );
+  return frame(m, (
+    <div className={`flex items-center justify-center gap-2 py-2 text-center ${sides ? "" : "px-4"}`}>
+      {arrows && arrow(-1)}
+      <div key={rotate || arrows ? at : 0} className={`min-w-0 ${rotate || arrows ? "dk-ann-in" : ""}`}>{item(m, "m")}</div>
+      {arrows && arrow(1)}
+    </div>
+  ), { onMouseEnter: () => setPaused(true), onMouseLeave: () => setPaused(false) });
 }
+
+/* the ways to pay as the footer's marks name them (the checkout's words, Cart.tsx) */
+const payWords: Record<"en" | "ar", Record<Payment, string>> = {
+  en: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
+  ar: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
+};
+
+const barNetworks: Network[] = ["instagram", "facebook", "x", "youtube", "snapchat", "tiktok"];
 
 /** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
     of the home page the design no longer has: the menus, the header, the footer and the sidebar leave such a link out
@@ -2093,7 +2159,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup }: { /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
+function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup, pays = [], langSwitch = null }: { /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2376,6 +2442,22 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   const bottom = (
     <div className={`flex flex-wrap items-center justify-between gap-2 border-t text-xs ${simple ? "border-sf-text/10" : fc.dark ? "border-white/10" : "border-black/[0.06]"} ${compact ? "px-4 py-4" : "px-8 py-5"}`} style={{ color: dim(55) }}>
       <span>© {new Date().getFullYear()} <bdi>{data.name}</bdi>. {c.rights}</span>
+      {(pays.length > 0 || langSwitch) && (
+        <span className="flex flex-wrap items-center gap-2">
+          {/* the marks of the ways to pay the store takes now, each named for screen readers (CliQ's logo says its name) */}
+          {pays.length > 0 && (
+            <ul className="flex flex-wrap items-center gap-1.5" aria-label={lang === "ar" ? "طرق الدفع" : "Ways to pay"}>
+              {pays.map((k) => (
+                <li key={k} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-2 text-[11px] font-semibold text-[#1f0433] ring-1 ring-black/[0.08]">
+                  <PaymentMethodIcon method={k === "cash" ? "cod" : k} size={18} />
+                  {k === "cliq" ? <span className="sr-only">{payWords[lang].cliq}</span> : <span>{payWords[lang][k]}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {langSwitch}
+        </span>
+      )}
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>{c.made}</span>
         {reportSlug && <ReportStore slug={reportSlug} lang={lang} />}
@@ -2386,7 +2468,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   /* The simple footer: the columns in one row that wraps, then the copyright line */
   if (simple)
     return (
-      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
         {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
         <div className={`flex flex-wrap items-start justify-between gap-x-10 gap-y-5 ${compact ? "px-4 py-6" : "px-8 py-8"}`} style={{ fontSize: sizeText }}>
           {shown.map(column)}
@@ -2397,7 +2479,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     );
   /* The full footer: columns that wrap onto more rows (the about column twice as wide), one under the other on a phone */
   return (
-    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_60%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
       {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
       <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
         {shown.map(column)}

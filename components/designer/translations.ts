@@ -116,6 +116,9 @@ export const TRANSLATE_WORDS = {
     there: (n: number) => `Your store has two languages. You changed ${n === 1 ? "1 text" : `${n} texts`} in Arabic only. Write ${n === 1 ? "it" : "them"} here in English too, so English visitors see ${n === 1 ? "it" : "them"}.`,
     go: "Open the Arabic version",
     ignore: "Ignore",
+    /* said once the note's button put the designer in this language: what happened, and a way back in the language he left */
+    nowIn: "The designer is now in English, to write the texts in English. Nothing you changed is lost.",
+    back: "العودة إلى العربية",
     menu: "العربية",
     /* his store is in Arabic only (English off: components/storeEnglish.ts), and the designer is in English. (Only shown in
        English: in Arabic he writes the texts his customers read.) */
@@ -126,6 +129,8 @@ export const TRANSLATE_WORDS = {
     there: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالإنجليزية فقط، ف${n === 1 ? "اكتبه" : n === 2 ? "اكتبهما" : "اكتبها"} هنا بالعربية أيضًا ليراه الزوار بالعربية.`,
     go: "افتح النسخة الإنجليزية",
     ignore: "تجاهل",
+    nowIn: "المصمّم الآن بالعربية لتكتب النصوص بها. لم يضِع شيء من تعديلاتك.",
+    back: "Back to English",
     menu: "English",
   },
 };

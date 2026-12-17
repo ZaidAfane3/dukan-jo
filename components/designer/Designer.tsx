@@ -1007,6 +1007,31 @@ export function Designer() {
 
   if (!draft) return <DesignerSkeleton />;
 
+  /* The language notes' button puts the whole designer in the other language (where those texts are written). A press by
+     mistake mid-edit is easy to miss, so it is said in a toast, with a way back in the language he left (nothing is lost:
+     the draft is the same in both) */
+  const switchFromNote = (to: Lang) => {
+    const from = lang;
+    setLang(to);
+    toast({
+      key: "designer-lang-note",
+      title: TRANSLATE_WORDS[to].nowIn,
+      tone: "info",
+      action: (
+        <button
+          type="button"
+          onClick={() => {
+            dismissToast("designer-lang-note");
+            setLang(from);
+          }}
+          className="rounded-md px-2 py-1 text-sm font-bold text-primary hover:bg-primary/10"
+        >
+          {TRANSLATE_WORDS[to].back}
+        </button>
+      ),
+    });
+  };
+
   /* The one way the panels change the design. In the tour it changes nothing and says why. */
   const update = (fn: (d: Draft) => Draft) => {
     if (readOnly) {
@@ -1403,6 +1428,20 @@ export function Designer() {
       return ok;
     });
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
+    /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
+       only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
+    if (!templateMode && ((firstSave && !autoOpen) || closed === "ready")) {
+      toast({
+        key: "designer-not-open",
+        title: t.closedHint,
+        tone: "info",
+        action: (
+          <a href="/dashboard" className="rounded-md px-2 py-1 text-sm font-bold text-primary hover:bg-primary/10">
+            {lang === "ar" ? "افتح متجرك" : "Open your store"}
+          </a>
+        ),
+      });
+    }
     return true;
   };
 
@@ -1475,7 +1514,7 @@ export function Designer() {
     <div ref={root} className="dash relative flex h-screen flex-col overflow-hidden bg-page">
       {/* Top bar */}
       {/* On a phone the bar takes two rows: the buttons above, the theme's name, its badge and the page being edited below */}
-      <div ref={bar} className="relative z-30 flex shrink-0 flex-wrap items-center gap-1 border-b border-fg/10 bg-card px-2 py-1.5 sm:gap-2 sm:px-4 lg:h-12 lg:flex-nowrap lg:gap-3 lg:py-0">
+      <div ref={bar} className="relative z-40 flex shrink-0 flex-wrap items-center gap-1 border-b border-fg/10 bg-card px-2 py-1.5 sm:gap-2 sm:px-4 lg:h-12 lg:flex-nowrap lg:gap-3 lg:py-0">
         {/* the way to other themes: the theme store (it asks first when there are changes not saved). Dark with a Lavender icon, so
             the one Lavender button of the bar stays Save (it was a gold gradient) */}
         <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-btn-ink px-2 py-2 text-sm font-bold text-white shadow-sm transition hover:-translate-y-px hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:px-3">
@@ -1941,7 +1980,7 @@ export function Designer() {
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   <p>{TRANSLATE_WORDS.en.arabicOnly}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <button type="button" onClick={() => setLang("ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS.en.go}</button>
+                    <button type="button" onClick={() => switchFromNote("ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS.en.go}</button>
                     <button type="button" onClick={() => setArabicOnlySeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS.en.ignore}</button>
                   </div>
                 </div>
@@ -1956,7 +1995,7 @@ export function Designer() {
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {changedIn[lang] > 0 && <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS[lang].go}</button>}
+                    {changedIn[lang] > 0 && <button type="button" onClick={() => switchFromNote(lang === "ar" ? "en" : "ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS[lang].go}</button>}
                     <button type="button" onClick={() => setIgnored(changedIn)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS[lang].ignore}</button>
                   </div>
                 </div>

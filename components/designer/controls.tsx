@@ -174,13 +174,15 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
               const v = `#${e.target.value.replace(/\s/g, "").replace(/^#+/, "")}`.slice(0, 7);
               setTyped(v);
               setUndone("");
-              const full = normalizeHex(v);
+              /* only a whole six-digit code is used while typing: "#123" on the way to "#123456" (or to a mistaken "#12345")
+                 would otherwise paint the store #112233 (designer notes); the short "#abc" is used when he leaves the box */
+              const full = /^#[0-9a-f]{6}$/i.test(v) ? normalizeHex(v) : null;
               if (full && takes(full)) onChange(full);
             }}
             /* leaving the box: "#abc" is written out in full; a code that is not a color puts the last good color back (what shows
                is what gets saved) and the note stays, so the change back is never silent */
             onBlur={() => {
-              if (good && !refused) { if (good !== typed.toLowerCase()) setTyped(good); return; }
+              if (good && !refused) { if (good !== typed.toLowerCase()) { setTyped(good); if (good !== normalizeHex(latest.current)) onChange(good); } return; }
               /* (leaving it by picking a swatch is not a change back: that new color is shown, with no note) */
               const before = latest.current;
               const why = refused ? "refused" : "bad";

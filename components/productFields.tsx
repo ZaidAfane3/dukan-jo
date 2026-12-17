@@ -70,6 +70,29 @@ export function CategoryPicker({ value, onChange, onTyped, products, words }: { 
   const [list, setList] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
   useEffect(() => setList(loadCategories(products)), [products]);
+  /* The categories made in this opening of the form: when it closes without a product keeping one (Cancel, or leaving
+     without saving), that new category goes again, so the next new product's list doesn't offer a choice from a form he
+     threw away (designer notes: categories picked in a cancelled form showed up again). Saved on a product, it stays. */
+  const madeHere = useRef<string[]>([]);
+  useEffect(
+    () => () => {
+      const made = madeHere.current;
+      if (!made.length) return;
+      try {
+        const kept = JSON.parse(localStorage.getItem("seen-products") ?? "[]") as { deletedAt?: unknown; categories?: unknown; category?: unknown }[];
+        const used = new Set(
+          (Array.isArray(kept) ? kept : []).filter((x) => x && !x.deletedAt).flatMap((x) => [...(Array.isArray(x.categories) ? x.categories : []), x.category]).filter((c): c is string => typeof c === "string"),
+        );
+        const raw = JSON.parse(localStorage.getItem(CATS) ?? "[]");
+        if (!Array.isArray(raw)) return;
+        const next = raw.filter((c) => !(typeof c === "string" && made.includes(c) && !used.has(c)));
+        if (next.length !== raw.length) localStorage.setItem(CATS, JSON.stringify(next));
+      } catch {
+        /* storage unavailable: it stays in the list, where × removes it */
+      }
+    },
+    [],
+  );
   const input = useRef<HTMLInputElement>(null);
   const keep = (next: string[]) => {
     setList(next);
@@ -83,7 +106,10 @@ export function CategoryPicker({ value, onChange, onTyped, products, words }: { 
     const v = cleanLine(typed, NEW_CATEGORY_MAX);
     /* nothing typed: the box gets the keyboard, as in the mock-up */
     if (!v) return input.current?.focus();
-    if (!list.includes(v)) keep([...list, v]);
+    if (!list.includes(v)) {
+      keep([...list, v]);
+      madeHere.current = [...madeHere.current, v];
+    }
     /* a new category is picked for this product, with the ones already picked */
     if (!value.includes(v) && value.length < PRODUCT_MAX.categories) onChange([...value, v]);
     setTyped("");
