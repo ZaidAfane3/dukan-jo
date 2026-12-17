@@ -386,7 +386,7 @@ const popT = {
     nAfterMsg: "Show the thank-you message",
     nAfterLink: "Show it, then go to...",
     nSubs: "Subscribers",
-    nSubsOpen: "See the emails",
+    nSubsOpen: "See subscribers",
     nSubsHint: "The emails visitors leave on your live store are saved for you in Marketing > Customer notifications. Nothing is sent to them automatically.",
     colHidden: "This column is hidden, so customers don't see what you fill in here. Show it with its switch in Footer columns.",
     colHiddenOpen: "Open Footer columns",
@@ -684,7 +684,7 @@ const popT = {
     nAfterMsg: "إظهار رسالة الشكر",
     nAfterLink: "إظهارها ثم الذهاب إلى...",
     nSubs: "المشتركون",
-    nSubsOpen: "عرض الإيميلات",
+    nSubsOpen: "عرض المشتركين",
     nSubsHint: "الإيميلات التي يتركها الزوّار في متجرك المنشور تُحفظ لك في التسويق > إشعارات العملاء. لا يُرسل إليهم شيء تلقائيًا.",
     colHidden: "هذا العمود مخفي، فلا يرى العملاء ما تكتبه هنا. أظهره من مفتاحه في «أعمدة التذييل».",
     colHiddenOpen: "فتح أعمدة التذييل",
@@ -1875,7 +1875,7 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
   text: { en: "A title and a paragraph: about you, a welcome…", ar: "عنوان وفقرة: من أنتم، رسالة ترحيب…", words: "about paragraph story text words content نص فقرة من نحن قصة كلام محتوى" },
   reviews: { en: "What your customers say about you", ar: "ما يقوله عملاؤك عنك", words: "testimonials reviews ratings stars feedback quotes آراء تقييمات نجوم شهادات مراجعات" },
   collection: { en: "A few products you pick by hand", ar: "منتجات قليلة تختارها بنفسك", words: "pinned picked selection collection handpicked مثبتة مختارة مجموعة تشكيلة" },
-  slides: { en: "Pictures that slide one after another", ar: "صور تتحرك واحدة بعد الأخرى", words: "slider slideshow carousel gallery animated rotating سلايدر عرض شرائح شرائح كاروسيل متحركة صور" },
+  slides: { en: "Pictures that slide one after another", ar: "صور تتحرك واحدة بعد الأخرى", words: "slider slideshow carousel gallery animated rotating gif gifs جيف صور متحركة سلايدر عرض شرائح شرائح كاروسيل متحركة صور" },
   tiles: { en: "A row of pictures, each with a name and a link", ar: "صف صور، لكل صورة اسم ورابط", words: "gallery images categories photos grid tiles معرض صور أقسام فئات" },
   banners: { en: "Big promo pictures with a title and a button", ar: "صور ترويجية كبيرة بعنوان وزر", words: "promo banner ad advertisement campaign بنر بانر إعلان ترويج حملة" },
   ribbon: { en: "A dark strip of short words that scroll", ar: "شريط داكن بكلمات قصيرة متحركة", words: "marquee ticker strip band words scrolling شريط كلمات متحرك نوتات" },
@@ -6399,7 +6399,10 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
         <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].welcomeHint}</p>
       </div>
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
-      {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent)}
+      {/* the store colours the word only where the title has it as typed: say so when it doesn't (designer notes) */}
+      {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent, false, undefined, (st.accentWord?.[lang] ?? "").trim() && !(st.title?.[lang] ?? "").includes((st.accentWord?.[lang] ?? "").trim()) ? (
+        <p role="status" className="text-xs font-semibold text-amber-700">{lang === "ar" ? "هذه الكلمة ليست في العنوان، فلا يتلوّن شيء. اكتبها كما هي في العنوان." : "This word isn't in the title, so nothing is coloured. Type it as it is in the title."}</p>
+      ) : undefined)}
       {/* a sentence, not a name: a text box like the other paragraphs (the 60-letter line cut it mid-word: "...special of") */}
       {text(st.text, (t) => set({ text: t }), pp.nText, true, "text", <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />)}
       {text(st.button, (button) => set({ button }), pp.nButton)}

@@ -3,7 +3,7 @@ import { MyThemes } from "@/components/MyThemes";
 
 export const metadata: Metadata = {
   title: "بسطة | ثيماتي",
-  description: "The themes you bought.",
+  description: "Your free, bought and saved designs.",
 };
 
 export default function MyThemesPage() {

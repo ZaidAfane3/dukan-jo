@@ -3664,7 +3664,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const popText = pick(pp?.text) || pick(s.thanks);
   const popButton = pick(pp?.button) || (l === "ar" ? "تمام" : "Great");
   const title = pick(s.title);
-  const accent = pick(s.accentWord);
+  const accent = pick(s.accentWord).trim();
   /* The accent word is shown in the accent color wherever it appears in the title */
   const at = accent ? title.indexOf(accent) : -1;
   /* its words: white or dark for his band color; with no band color they sit on the page, in the page's text color */
