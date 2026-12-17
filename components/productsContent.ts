@@ -172,6 +172,9 @@ type Copy = {
   linksLost: (names: string[], count: number) => string;
   linksAsk: string;
   saveAnyway: string;
+  /* the bulk «إخفاء» when the store design links to what it hides */
+  hideAsk: (n: number) => string;
+  hideAnyway: string;
   foreverYes: string;
   unsavedPhoto: string;
   /* the note at the bottom after a change (UndoToast.tsx), in the mock-up's words */
@@ -329,6 +332,8 @@ export const productsCopy: Record<Lang, Copy> = {
     linksLost: (names, count) => `Your store design links here${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}${count > names.length ? (names.length ? ` and ${count - names.length} more` : ` (${count === 1 ? "1 link" : `${count} links`})`) : ""}. Customers won't see ${count === 1 ? "that link" : "those links"} in the menus any more, and buttons will show all the products. Change them in the store designer.`,
     linksAsk: "Save this product?",
     saveAnyway: "Save anyway",
+    hideAsk: (n) => (n === 1 ? "Hide this product?" : `Hide ${n} products?`),
+    hideAnyway: "Hide anyway",
     foreverYes: "Yes, delete for good",
     unsavedPhoto: "Photos are not saved with the product in this prototype",
     undoBin: (n) => (n === 1 ? "Product deleted" : `${n} products deleted`),
@@ -482,6 +487,8 @@ export const productsCopy: Record<Lang, Copy> = {
     linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${count === 1 ? "رابط واحد" : `${count} روابط`})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمم المتجر.`,
     linksAsk: "هل تريد حفظ هذا المنتج؟",
     saveAnyway: "احفظ على أي حال",
+    hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${n} من المنتجات؟`),
+    hideAnyway: "أخفِ على أي حال",
     foreverYes: "نعم، احذف نهائيًا",
     unsavedPhoto: "لا تُحفظ الصور مع المنتج في هذه النسخة التجريبية",
     undoBin: (n) => (n === 1 ? "حُذف المنتج" : `حُذف ${n} من المنتجات`),

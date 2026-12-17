@@ -923,6 +923,12 @@ export function Products() {
   /* the links of his store design that lead to what goes: said under the question */
   const lostBy = (ids: number[]) => linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, deletedAt: x.deletedAt ?? 1 } : x)), lang);
   const askTrash = (ids: number[]) => setAsk({ msg: ids.length > 1 ? p.bulkAsk(ids.length) : p.deleteAsk, yes: p.deleteYes, danger: true, then: () => trash(ids), note: lostBy(ids) || undefined });
+  /* the bulk «إخفاء»: asked first only when the store design links to what it hides (as saving a hidden product does) */
+  const askHide = (ids: number[]) => {
+    const note = linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, hidden: true } : x)), lang);
+    if (!note) return setShown(ids, false);
+    setAsk({ msg: p.hideAsk(ids.length), yes: p.hideAnyway, danger: false, then: () => setShown(ids, false), note });
+  };
   const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk, yes: p.foreverYes, danger: true, then: () => remove(ids) });
 
   /* Refresh: the list read again (another tab may have changed it) and the store's online sales brought in */
@@ -1084,7 +1090,7 @@ export function Products() {
                       return (
                         <>
                           {hid.length > 0 && <button type="button" onClick={() => setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
-                          {vis.length > 0 && <button type="button" onClick={() => setShown(vis, false)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
+                          {vis.length > 0 && <button type="button" onClick={() => askHide(vis)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
                           {unpriced > 0 && <span className="text-xs text-muted">{p.noPriceStaysHidden(unpriced)}</span>}
                         </>
                       );
@@ -1501,9 +1507,9 @@ export function Products() {
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}
       {askShown && (
         <div className={`pp-ov ${askOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setAsk(null)}>
-          <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" className="pp-askb">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" aria-describedby={askShown.note ? "pp-ask-note" : undefined} className="pp-askb">
             <p id="pp-ask">{askShown.msg}</p>
-            {askShown.note && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-relaxed text-amber-800">{askShown.note}</p>}
+            {askShown.note && <p id="pp-ask-note" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-relaxed text-amber-800">{askShown.note}</p>}
             <div className="pp-acts">
               <button type="button" onClick={() => setAsk(null)} className="pp-btn pp-btn--ghost">{p.cancel}</button>
               <button
