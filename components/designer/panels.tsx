@@ -3946,6 +3946,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                   <ImageCropper
                     lang={lang}
                     src={crop.src}
+                    zoom={false}
                     shapes={["wide", "original"]}
                     out={1600}
                     type="image/jpeg"
@@ -5837,6 +5838,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
+                  zoom={false}
                   shapes={["wide", "original"]}
                   out={1600}
                   type="image/jpeg"
@@ -6088,6 +6090,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
+                  zoom={false}
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
                   shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
