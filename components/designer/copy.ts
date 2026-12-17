@@ -36,7 +36,7 @@ export const dc = {
       spacing: "Space between sections", spaceNormal: "Normal", spaceAiry: "Airy",
       cardInfo: "Name and price", infoStack: "Stacked", infoRow: "Side by side", showNotes: "Description",
       texture: "Patterns", pattern: "Faint star pattern behind the page", patternTitle: "Pattern behind the page", patNone: "None", patStars: "Stars", patDots: "Dots", patLines: "Lines", patDiamonds: "Diamonds", patWaves: "Waves", watermark: "Big word behind the tiles (Optional)", watermarkPh: "",
-      navStyle: "Navigation style", navButton: "Bar under the header", navLinks: "Links inside the header", navLink: "Link name", navAdd: "Add a link", navRemove: "Remove this link", navHint: "Each link takes the visitor where you choose.", navTarget: "Goes to", navNone: "Nowhere", navFooter: "Contact (the footer)",
+      navStyle: "Navigation style", navButton: "Bar under the header", navLinks: "Links inside the header", navLink: "Link name", navAdd: "Add a link", navRemove: "Remove this link", navHint: "Each link takes the visitor where you choose.", navTarget: "Goes to", navNone: "None", navFooter: "Contact (the footer)",
       langOk: "Got it", langButton: "Language button in the store header", langHint: "Visitors can switch your store between Arabic and English. You must write your titles and texts in the new language yourself: switch the language at the top of this page and fill them in.", langMissing: "{n} texts have no Arabic version yet. Switch the language at the top and write them.",
       footerColors: "Footer colors", footerBg: "Background", footerText: "Text", footerAuto: "Automatic (tap to choose a color)", footerAutoBack: "Back to automatic",
     },

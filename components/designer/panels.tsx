@@ -921,9 +921,18 @@ function FillPicker({ lang, value, fallback, onChange, label, list }: { lang: La
   /* a moving gradient stays moving when its colors change */
   const flow = isFlowing(value);
   const make = (x: string, y: string) => (flow ? flowingOf(x, y) : gradientOf(x, y));
+  /* the last gradient he made: back on «تدرّج» / "Gradient" it comes back (its second color, moving or not) instead of the
+     default (designer notes: switching to one color and back forgot it) */
+  const lastGrad = useRef(grad ? value : "");
+  if (grad) lastGrad.current = value;
+  const regrad = () => {
+    const was = lastGrad.current;
+    const to = was ? fillColors(was)[1] ?? "#dcc6ff" : "#dcc6ff";
+    return was && isFlowing(was) ? flowingOf(a, to) : gradientOf(a, to);
+  };
   return (
     <div className="space-y-3">
-      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#dcc6ff") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
+      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? regrad() : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
       {grad ? (
         <>
           {/* how the gradient looks */}
