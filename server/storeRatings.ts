@@ -8,7 +8,8 @@ import { db } from "./db";
 
    A shopper rates an order of his from his account on the store («الطلبات», components/storefront/ShopperAccount.tsx,
    POST /api/shopper/rating), once it was delivered, and can change his rating later. He chooses whether it may be shown
-   on the store's page; only then does the store's reviews block show it (GET /api/public/store/<slug> carries the
+   on the store's page; only then, and only while the order is delivered (one refunded or cancelled since is not), does
+   the store's reviews block show it. Whatever the order's status now, he can always hide his rating or delete it (GET /api/public/store/<slug> carries the
    newest RATINGS_SHOWN of them, the designer's preview gets the same list from GET /api/store-ratings), with nothing
    about him but the first word of his order's name and his order's city when it is one of Jordan's cities. His mobile,
    full name, address and the order itself never leave the server. The name and the words are sealed. Deleting his
@@ -17,12 +18,15 @@ import { db } from "./db";
 /** The first word of a name, short: all of his name a rating ever shows */
 const firstName = (name: string) => cleanLine(name, 80).trim().split(/\s+/)[0]?.slice(0, 20) ?? "";
 
-/** Rates (or rates again) one of his delivered orders. `key`: the order's key on his orders page ("<slug>-<number>"). */
+/** Rates (or rates again) one of his delivered orders. `key`: the order's key on his orders page ("<slug>-<number>").
+    `remove: true` deletes his rating of it instead, and an order no longer delivered (refunded, cancelled, moved back)
+    only takes `show` for the rating he gave: whatever its status, he can always hide or delete it. */
 export async function rateOrder(me: { hash: string }, body: Record<string, unknown>): Promise<"ok" | "invalid" | "none" | "not-delivered"> {
   const key = typeof body.key === "string" ? body.key : "";
   const m = /^([a-z0-9-]{1,60})-(\d{1,9})$/i.exec(key);
   const stars = Number(body.stars);
-  if (!m || !Number.isInteger(stars) || stars < 1 || stars > 5 || typeof body.show !== "boolean") return "invalid";
+  const remove = body.remove === true;
+  if (!m || (!remove && (!Number.isInteger(stars) || stars < 1 || stars > 5 || typeof body.show !== "boolean"))) return "invalid";
   if (body.text !== undefined && typeof body.text !== "string") return "invalid";
   const text = cleanLines(body.text ?? "", RATING_TEXT_MAX).trim();
   const pool = await db();
@@ -35,7 +39,14 @@ export async function rateOrder(me: { hash: string }, body: Record<string, unkno
   );
   const o = rows[0] as { id: string; account_id: string; status: string; customer_name: string | null; city: string | null } | undefined;
   if (!o) return "none";
-  if (o.status !== "delivered") return "not-delivered";
+  if (remove) {
+    await pool.query(`DELETE FROM store_ratings WHERE order_id = $1`, [o.id]);
+    return "ok";
+  }
+  if (o.status !== "delivered") {
+    const { rowCount } = await pool.query(`UPDATE store_ratings SET show_on_store = $2, updated_at = now() WHERE order_id = $1`, [o.id, body.show]);
+    return rowCount ? "ok" : "not-delivered";
+  }
   const city = o.city && isKnownCity(o.city) ? o.city : "";
   await pool.query(
     `INSERT INTO store_ratings (order_id, account_id, stars, text, show_on_store, name, city)
@@ -47,12 +58,13 @@ export async function rateOrder(me: { hash: string }, body: Record<string, unkno
   return "ok";
 }
 
-/** The ratings a store's page may show: the ones their customers allowed, with words, newest first */
+/** The ratings a store's page may show: the ones their customers allowed, with words, of orders delivered now, newest first */
 export async function shownRatings(accountId: string | number): Promise<ShownRating[]> {
   const { rows } = await (await db()).query(
-    `SELECT stars, text, name, city FROM store_ratings
-      WHERE account_id = $1 AND show_on_store AND text <> ''
-      ORDER BY updated_at DESC LIMIT ${RATINGS_SHOWN}`,
+    `SELECT r.stars, r.text, r.name, r.city FROM store_ratings r
+       JOIN store_orders o ON o.id = r.order_id AND o.account_id = r.account_id AND o.status = 'delivered'
+      WHERE r.account_id = $1 AND r.show_on_store AND r.text <> ''
+      ORDER BY r.updated_at DESC LIMIT ${RATINGS_SHOWN}`,
     [accountId],
   );
   return (rows as { stars: number; text: string | null; name: string | null; city: string | null }[]).flatMap((r) => {

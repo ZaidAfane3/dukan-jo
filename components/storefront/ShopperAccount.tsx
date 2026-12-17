@@ -129,6 +129,9 @@ const W = {
     rateSent: "شكرًا، وصل تقييمك.",
     rateNoStars: "اختر عدد النجوم أولًا.",
     rateFailed: "تعذّر إرسال التقييم. حاول مرة أخرى.",
+    rateNotNow: "هذا الطلب لم يعد «تم التوصيل»، فلا يظهر تقييمك في صفحة المتجر. يمكنك إخفاؤه أو حذفه في أي وقت.",
+    rateDelete: "احذف تقييمي",
+    rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
   },
   en: {
     together: "Your details across Bastah stores are kept together in one account, easy to manage.",
@@ -228,6 +231,9 @@ const W = {
     rateSent: "Thank you, your rating was sent.",
     rateNoStars: "Choose the number of stars first.",
     rateFailed: "Your rating couldn't be sent. Please try again.",
+    rateNotNow: "This order is no longer marked delivered, so your rating doesn't show on the store's page. You can hide it or delete it at any time.",
+    rateDelete: "Delete my rating",
+    rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
   },
 };
 
@@ -468,9 +474,10 @@ type Order = {
   pay: "cliq" | "cash" | "card";
   paid: boolean;
   awaitingPayment: boolean;
-  /* his rating of it, when he gave one (a delivered order: RateOrder) */
+  /* his rating of it, when he gave one (rated once it was delivered: RateOrder) */
   rating?: { stars: number; text: string; show: boolean };
 };
+type Rating = NonNullable<Order["rating"]>;
 
 const card = "bg-white ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
 const cardRadius: CSSProperties = { borderRadius: "min(var(--sf-r2), 18px)" };
@@ -794,7 +801,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
                     {!compact && <span className={`justify-self-end transition-transform ${isOpen ? "rotate-90" : ""}`}>{I.chevron}</span>}
                   </button>
                   {pending && <HowToPay pay={o.pay} lang={lang} />}
-                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating) => setOrders((l) => l?.map((x) => (x.key === o.key ? { ...x, rating } : x)) ?? l)} />}
+                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating) => setOrders((l) => l?.map((x) => (x.key === o.key ? (rating ? { ...x, rating } : { ...x, rating: undefined }) : x)) ?? l)} />}
                 </li>
               );
             })}
@@ -832,7 +839,7 @@ function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
   );
 }
 
-function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: (r: NonNullable<Order["rating"]>) => void }) {
+function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: (r: Rating | null) => void }) {
   const w = W[lang];
   const row = (k: string, v: ReactNode, strong = false) => (
     <div className={`flex items-center justify-between gap-4 ${strong ? "pt-2 text-base font-extrabold" : ""}`}>
@@ -884,21 +891,26 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
           </a>
         )}
       </div>
-      {o.status === "delivered" && <RateOrder o={o} lang={lang} onRated={onRated} />}
+      {/* rated once it was delivered: his rating stays his to hide or delete whatever the order's status now */}
+      {(o.status === "delivered" || o.rating) && <RateOrder o={o} lang={lang} onRated={onRated} />}
     </div>
   );
 }
 
 /* «قيّم طلبك» / "Rate your order": a delivered order's stars, his words and whether the store's page may show it (with his
-   first name and city only: server/storeRatings.ts). He can change it later; it is sent to POST /api/shopper/rating. */
-function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: NonNullable<Order["rating"]>) => void }) {
+   first name and city only: server/storeRatings.ts). He can change it later; it is sent to POST /api/shopper/rating.
+   He can delete it too, and once the order is no longer delivered (refunded, cancelled) his stars and words stay as they
+   are while he can still hide or delete it (the store's page shows only delivered orders' ratings). */
+function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: Rating | null) => void }) {
   const w = W[lang];
   const uid = useId();
   const [stars, setStars] = useState(o.rating?.stars ?? 0);
   const [text, setText] = useState(o.rating?.text ?? "");
   const [show, setShow] = useState(o.rating?.show ?? false);
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "deleting">("idle");
   const [problem, setProblem] = useState("");
+  /* no longer delivered: only whether it shows, or deleting it */
+  const notNow = o.status !== "delivered";
   const send = async () => {
     if (!stars) return setProblem(w.rateNoStars);
     setProblem("");
@@ -907,11 +919,28 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: No
       const r = await post("/api/shopper/rating", { key: o.key, stars, text: text.trim(), show });
       if (r.status === 401) return void refreshShopper(true);
       if (r.status !== 200) throw new Error("refused");
-      onRated({ stars, text: text.trim(), show });
+      onRated(notNow && o.rating ? { ...o.rating, show } : { stars, text: text.trim(), show });
       setState("sent");
     } catch {
       setState("idle");
       setProblem(w.rateFailed);
+    }
+  };
+  const remove = async () => {
+    setProblem("");
+    setState("deleting");
+    try {
+      const r = await post("/api/shopper/rating", { key: o.key, remove: true });
+      if (r.status === 401) return void refreshShopper(true);
+      if (r.status !== 200) throw new Error("refused");
+      setStars(0);
+      setText("");
+      setShow(false);
+      setState("idle");
+      onRated(null);
+    } catch {
+      setState("idle");
+      setProblem(w.rateDeleteFailed);
     }
   };
   /* a change after it was sent offers to send again */
@@ -922,10 +951,10 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: No
   return (
     <div className="mt-5 border-t border-black/[0.06] pt-4">
       <h3 className="font-bold">{w.rate}</h3>
-      <p className="mt-0.5 text-xs opacity-65">{w.rateHint}</p>
+      <p className="mt-0.5 text-xs opacity-65">{notNow ? w.rateNotNow : w.rateHint}</p>
       <div className="mt-3 flex items-center gap-1" role="radiogroup" aria-label={w.rate}>
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={w.rateStars.replace("{n}", String(n))} onClick={() => edit(setStars)(n)} className="p-0.5 transition hover:scale-110">
+          <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={w.rateStars.replace("{n}", String(n))} disabled={notNow} onClick={() => edit(setStars)(n)} className="p-0.5 transition enabled:hover:scale-110">
             {/* the same star as the store's reviews block (sections.tsx Reviews) */}
             <svg viewBox="0 0 24 24" className="h-7 w-7" fill={n <= stars ? "#f5b301" : "#d1d5db"} aria-hidden>
               <path d="m12 3 2.600 5.400 5.900.8-4.300 4.100 1 5.800L12 16.300 6.800 19.100l1-5.800L3.500 9.200l5.900-.8L12 3Z" />
@@ -934,7 +963,7 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: No
         ))}
       </div>
       <label htmlFor={`${uid}-t`} className="mt-3 block text-xs font-bold opacity-75">{w.rateText}</label>
-      <textarea id={`${uid}-t`} dir="auto" rows={3} maxLength={RATING_TEXT_MAX} value={text} onChange={(e) => edit(setText)(e.target.value)} className={`${field} mt-1 h-auto resize-none py-3`} style={fieldRadius} />
+      <textarea id={`${uid}-t`} dir="auto" rows={3} maxLength={RATING_TEXT_MAX} value={text} readOnly={notNow} onChange={(e) => edit(setText)(e.target.value)} className={`${field} mt-1 h-auto resize-none py-3 read-only:opacity-70`} style={fieldRadius} />
       <div className="mt-3 flex items-start gap-3">
         {/* a switch, like «الرسائل الترويجية»: the store's colour when on, a white knob */}
         <button
@@ -955,9 +984,14 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: (r: No
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" disabled={state === "sending"} onClick={() => void send()} className={`${primaryBtn} min-w-[160px]`} style={primaryStyle}>
+        <button type="button" disabled={state === "sending" || state === "deleting"} onClick={() => void send()} className={`${primaryBtn} min-w-[160px]`} style={primaryStyle}>
           {state === "sending" ? w.rateSending : state === "sent" ? `✓ ${w.rateSent}` : o.rating ? w.rateUpdate : w.rateSend}
         </button>
+        {o.rating && (
+          <button type="button" disabled={state === "sending" || state === "deleting"} onClick={() => void remove()} className="text-sm font-bold underline-offset-4 hover:underline disabled:opacity-50" style={{ color: RED }}>
+            {state === "deleting" ? w.removing : w.rateDelete}
+          </button>
+        )}
         {problem && <p role="alert" className="text-sm font-semibold" style={{ color: RED }}>{problem}</p>}
       </div>
     </div>

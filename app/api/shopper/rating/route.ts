@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 
 /* «قيّم طلبك» / "Rate your order": POST /api/shopper/rating { key, stars, text, show } rates one of the signed-in shopper's
    delivered orders, or rates it again (server/storeRatings.ts rateOrder: the order is found among his own, by his
-   mobile's fingerprint). `show`: he allows it on the store's page, with his first name and city only. 401 without a
-   session, 404 "none" for an order that is not his, 409 "not-delivered" before it was delivered. */
+   mobile's fingerprint). `show`: he allows it on the store's page, with his first name and city only. { key, remove: true }
+   deletes his rating; an order no longer delivered takes only `show` for the rating he gave (he can always hide it). 401
+   without a session, 404 "none" for an order that is not his, 409 "not-delivered" before it was delivered. */
 
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
