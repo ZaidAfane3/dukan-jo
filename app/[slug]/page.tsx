@@ -76,9 +76,13 @@ function firstView(store: { products: Record<string, unknown>[]; pages: unknown[
   return { product, page, cat };
 }
 
-/* The store is drawn on the server in the visitor's language: the one their browser keeps in its cookie
-   (components/Prefs.tsx, server/lang.ts), Arabic when they never chose one (the site's first language) */
-async function visitorLang(): Promise<"en" | "ar"> {
+/* The store is drawn on the server in the visitor's language: the one the address asks (?lang=en or ?lang=ar, a shared
+   link: the page shows it in that language too, components/Prefs.tsx), else the one their browser keeps in its cookie
+   (server/lang.ts), Arabic when they never chose one (the site's first language). Its title, description and shared
+   card go by the same language. */
+async function visitorLang(q: Record<string, string | string[] | undefined>): Promise<"en" | "ar"> {
+  const asked = Array.isArray(q.lang) ? q.lang[0] : q.lang;
+  if (asked === "en" || asked === "ar") return asked;
   return (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "ar";
 }
 
@@ -113,7 +117,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
     return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · بسطة" : "بسطة"), robots: { index: false, follow: false } };
   }
   /* the category's name as the page draws it: the "Other" group is named in the visitor's language */
-  const lang = store.arabicOnly ? "ar" : await visitorLang();
+  const lang = store.arabicOnly ? "ar" : await visitorLang(await props.searchParams);
   const canonical = storeCanonical(store, await props.searchParams, lang);
   /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
@@ -151,7 +155,7 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
   if (early?.status !== "open") return <StoreBody slug={params.slug} searchParams={props.searchParams} />;
   const q = await props.searchParams;
   /* the language and the view the store itself will be drawn with (StoreBody works them out the same way) */
-  const lang = !early.arabicOnly ? await visitorLang() : "ar";
+  const lang = !early.arabicOnly ? await visitorLang(q) : "ar";
   return (
     <>
       {showScript(lang, !!early.arabicOnly) && <script dangerouslySetInnerHTML={{ __html: showScript(lang, !!early.arabicOnly)! }} />}
@@ -183,7 +187,7 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
   const q = await searchParams;
   /* a store in Arabic only (its English off: components/storeEnglish.ts) is Arabic for everyone, whatever the visitor's
      language or the address (?lang=en) asks */
-  const lang = store.status === "open" && !store.arabicOnly ? await visitorLang() : "ar";
+  const lang = store.status === "open" && !store.arabicOnly ? await visitorLang(q) : "ar";
   const view = store.status === "open" ? firstView(store, q, lang) : undefined;
   const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
   const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
