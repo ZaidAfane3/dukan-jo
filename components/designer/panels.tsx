@@ -1663,6 +1663,15 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const [menuId, setMenuId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  /* the block just moved (arrows or dragging): the preview brings it into view for a moment, outlined (designer notes: after
+     a move the preview stayed put or jumped to another block) */
+  const [moved, setMoved] = useState<{ id: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!moved) return;
+    const tm = setTimeout(() => setMoved((m) => (m === moved ? null : m)), 1800);
+    return () => clearTimeout(tm);
+  }, [moved]);
+  useSpotWhile(moved ? { key: `sec:${moved.id}`, label: "", ring: false } : null);
   const [sub, setSub] = useState<SubKey | null>(null);
   useEffect(() => {
     onSub?.(sub);
@@ -1706,14 +1715,22 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
   const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
 
-  const move = (i: number, dir: -1 | 1) =>
+  /* a move goes past the blocks customers don't see next to it, so every press changes the store (moving past a hidden
+     block alone looked like the arrow did nothing); with only hidden ones left on that side it moves one step */
+  const move = (i: number, dir: -1 | 1) => {
+    const id = cfg.sections[i]?.id;
     setSections((s) => {
-      const j = i + dir;
-      if (j < 0 || j >= s.length) return s;
+      if (i + dir < 0 || i + dir >= s.length) return s;
+      let j = i + dir;
+      while (j >= 0 && j < s.length && unseen(s[j])) j += dir;
+      if (j < 0 || j >= s.length) j = i + dir;
       const n = [...s];
-      [n[i], n[j]] = [n[j], n[i]];
+      const [x] = n.splice(i, 1);
+      n.splice(j, 0, x);
       return n;
     });
+    if (id) setMoved({ id, n: Date.now() });
+  };
 
   const dropOn = (targetId: string) => {
     if (dragId && dragId !== targetId) {
@@ -1726,6 +1743,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         n.splice(to, 0, item);
         return n;
       });
+      setMoved({ id: dragId, n: Date.now() });
     }
     setDragId(null);
     setOverId(null);
