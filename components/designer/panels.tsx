@@ -4,7 +4,7 @@ import { createContext, Fragment, useContext, useEffect, useId, useRef, useState
 import { latin } from "../digits";
 import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
-import { coverUnderHeader, drawnWhere, cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, type FeaturedSource } from "../storefront/config";
+import { drawnWhere, cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, type FeaturedSource } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { MAX_LICENSES, showsRatings } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
@@ -39,7 +39,8 @@ import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
-import { emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
+import { coverFirstAnywhere, emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, shopAt, showOnWords, type PartData, type Sells } from "../storefront/sections";
+import { useShownRatings } from "../storefront/ratings";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
@@ -1281,22 +1282,21 @@ const ShopNow = createContext("");
     blocks too. The same rule as pageShop: never a block customers see empty (Featured with nothing picked, Deals with no
     sale). Goes inside PreviewProducts (the preview's products). */
 export function HomeShopNow({ cfg, lang, children }: { cfg: StorefrontConfig; lang: Lang; children: React.ReactNode }) {
-  const previewOf = useContext(PreviewProducts);
-  const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
-  const sells = sellsOf(usePublicSettings(), stored);
-  const shop = shopTarget(cfg, undefined, false, (x) => emptyForCustomers(x, partData, lang, sells, ""));
+  const { partData, sells } = usePartData(lang);
+  const shop = shopAt(cfg, partData, lang, sells);
   return <ShopNow.Provider value={shop}>{children}</ShopNow.Provider>;
 }
-/** Whether customers see a block as showing nothing, with the preview's products and the store's Shop now target (the
-    store's own check, emptyForCustomers): for the panels that ask what the store draws first (HeaderLookForm) */
-function usePartEmpty(lang: Lang): (s: SectionConfig) => boolean {
+/** What the panels' checks of what customers see read: the preview's products (the store's, or his own list while he
+    edits) and the store's ratings (ratings.ts, the same ones its preview reads: StorefrontTheme), and what the store
+    offers (sellsOf). The same input as the store's own empty check (sections.tsx emptyForCustomers), so a block (an empty
+    reviews block of real ratings too) is empty in the designer exactly when it is on the store. */
+function usePartData(lang: Lang): { partData: PartData; sells: Sells } {
   const previewOf = useContext(PreviewProducts);
   const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
+  const ratings = useShownRatings();
+  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), catList: stored.catList, isDemo: false, ratings } : { ...stored, ratings };
   const sells = sellsOf(usePublicSettings(), stored);
-  const shop = useContext(ShopNow);
-  return (x) => emptyForCustomers(x, partData, lang, sells, shop);
+  return { partData, sells };
 }
 
 /* A button (or link) with words and nowhere to go is not shown, to customers or in the preview: what its card and its
@@ -1797,10 +1797,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const setSections = (fn: (s: SectionConfig[]) => SectionConfig[]) => setCfg((c) => ({ ...c, sections: fn(c.sections) }));
   /* a block customers don't see (hidden, or nothing in it yet: the same check as the store's, emptyForCustomers): its row
      says so, and the link lists mark it (designer notes: empty blocks showed in the designer but not on the live store) */
-  const previewOf = useContext(PreviewProducts);
-  const stored = useStoreData(lang, previewOf.sample);
-  const partData = previewOf.products ? { products: previewOf.products, categories: previewCategories(previewOf.products), isDemo: false } : stored;
-  const sells = sellsOf(usePublicSettings(), stored);
+  const { partData, sells } = usePartData(lang);
   /* where a link that leads nowhere goes: the home design's products part (HomeShopNow), on a page's blocks too */
   const shopNow = useContext(ShopNow);
   const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells, shopNow);
@@ -5759,8 +5756,13 @@ const headerLookT = {
 } as const;
 function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const w = headerLookT[lang];
-  /* the store's first block skips one showing nothing (config.ts firstDrawn) */
-  const partEmpty = usePartEmpty(lang);
+  /* the store's first block skips one showing nothing (config.ts firstDrawn), which can differ by language (a text block
+     with words in one only) and by screen size: offered when the store puts the header over the cover in ANY language it
+     shows, at either size (sections.tsx coverFirstAnywhere). An Arabic-only store shows only its Arabic, which is in the
+     boxes' language here (translations.ts TextLang: the designer in English writes its Arabic in the English places) */
+  const { partData, sells } = usePartData(lang);
+  const arabicIn: Lang = useTextLang(lang) === lang ? "ar" : lang;
+  const storeLangs: Lang[] = storeArabicOnly(cfg, usePublicSettings().store_english.on) ? [arabicIn] : ["ar", "en"];
   const pp = popT[lang];
   const hd = cfg.header;
   const set = (patch: Partial<StorefrontConfig["header"]>) => setCfg((c) => ({ ...c, header: { ...c.header, ...patch } }));
@@ -5777,7 +5779,7 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       </Part>
       <ColorChip lang={lang} label={w.text} value={hd.text || undefined} auto={autoInk} on={ground} onChange={(text) => set({ text })} onReset={() => set({ text: "" })} />
       {/* offered only when the home page starts with an edge-to-edge cover (owner's decision #15; storefront/config.ts coverUnderHeader) */}
-      {coverUnderHeader(cfg, undefined, partEmpty) && (
+      {coverFirstAnywhere(cfg, partData, storeLangs, sells) && (
         <div>
           <Toggle on={!!hd.overCover} onChange={(overCover) => set({ overCover })} label={w.over} />
           <p className="mt-1.5 text-xs leading-relaxed text-muted">{w.overHint}</p>

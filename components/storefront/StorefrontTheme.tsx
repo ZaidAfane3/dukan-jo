@@ -3,11 +3,11 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type SectionConfig, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
@@ -32,6 +32,7 @@ import { AccountButton, AccountButtonLook, AccountView, accountTabOf, type Accou
    sections use it too) */
 const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
 import { useVisitorStore } from "./visitorStore";
+import { useShownRatings } from "./ratings";
 import { sendVisit } from "../storeVisits";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
@@ -198,12 +199,16 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [width, setWidth] = useState(firstWidth ?? 1100);
   const compact = device === "mobile" || (device === "auto" && width < 720);
   const designing = !!design;
-  /* the products drawn here (the designer's own list while he edits, else the store's) */
-  const storeGoods = useMemo(() => (products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo }), [products, saved]);
+  /* the store's customers' ratings its reviews block shows (ratings.ts: the ones the server sent the public store, his own
+     in his preview and the designer): asked once here, so the block and every check of what is empty read the same ones */
+  const ratings = useShownRatings();
+  /* the products drawn here (the designer's own list while he edits, else the store's), and those ratings */
+  const storeGoods = useMemo(() => (products ? { products, categories: Array.from(new Set(products.flatMap(categoriesOf).filter(Boolean))), isDemo: false, ratings } : { products: saved.products, categories: saved.categories, isDemo: saved.isDemo, ratings }), [products, saved, ratings]);
   const storeSells = useMemo(() => sellsOf(platform, saved), [platform, saved]);
-  /* where a button with no link leads: a products block customers see with something in it (a word, so the store data
-     below is not worked out again on every key) */
-  const pageShop = shopTarget(config, compact, designing, (s) => emptyForCustomers(s, { ...saved, ...storeGoods }, lang, storeSells, ""));
+  /* where a button with no link leads: a products block customers see with something in it at this size, in the designer's
+     preview too (sections.tsx shopAt, the designer's panels' rule; a word, so the store data below is not worked out
+     again on every key) */
+  const pageShop = shopAt(config, { ...saved, ...storeGoods }, lang, storeSells, compact);
   const data = useMemo(() => {
     const goods = storeGoods;
     /* a page whose only content is blocks shows only when one of them shows customers something in this language, by the
@@ -216,6 +221,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     return {
       ...saved,
       ...(products ? goods : {}),
+      ratings,
       ...(blank.length ? { pages: saved.pages.filter(shows), hiddenPages: [...(saved.hiddenPages ?? []), ...blank.map((pg) => ({ ...pg, blank: true as const }))] } : {}),
       name: sName?.trim() || saved.name,
       description: sDescription ?? saved.description,
@@ -224,7 +230,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       /* the designer (it passes the store) shows only the design's own WhatsApp, which it fills from setup when it opens */
       whatsapp: sPhone !== undefined ? "" : saved.whatsapp,
     };
-  }, [saved, storeGoods, storeSells, products, sName, sDescription, sColor, sPhone, lang, pageShop, compact, designing]);
+  }, [saved, storeGoods, storeSells, products, ratings, sName, sDescription, sColor, sPhone, lang, pageShop, compact, designing]);
 
   const root = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -1056,7 +1062,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (!latest.current.design) latest.current.showSection(id);
   }, []);
   const look = useMemo(() => ({ theme: config.theme, texts: config.texts, cards: config.cards }), [config.theme, config.texts, config.cards]);
-  const goods = useMemo(() => ({ products: data.products, categories: data.categories, catList: data.catList, color: data.color, isDemo: data.isDemo }), [data.products, data.categories, data.catList, data.color, data.isDemo]);
+  const goods = useMemo(() => ({ products: data.products, categories: data.categories, catList: data.catList, color: data.color, isDemo: data.isDemo, ratings: data.ratings }), [data.products, data.categories, data.catList, data.color, data.isDemo, data.ratings]);
   const shop = pageShop;
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
@@ -1193,7 +1199,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the home page's first block as the store draws it (config.ts firstDrawn: at this size, in its place, not empty), in the
      designer too, which draws its stand-ins (the welcome pop-up, an empty block, one of the other screen size) after it
      (homeOrder): its pictures load first, the see-through header sits over it and it gets the room under it */
-  const emptyHere = (s: SectionConfig) => emptyForCustomers(s, ctx.data, lang, ctx.sells, ctx.shop ?? "");
+  /* (the store's one emptiness: sections.tsx partEmptyAt, with the sections' own data, ratings included, and this size's Shop now) */
+  const emptyHere = partEmptyAt(config, ctx.data, lang, ctx.sells, compact);
   const firstShown = firstDrawn(config.sections, compact, emptyHere)?.id;
   const overCover = !!config.header.overCover && coverUnderHeader(config, compact, emptyHere) && !(acct && routed && visitor) && !shownProduct && !shownPage && !notFoundShown && !shownCat && !searchQ;
   const [scrolled, setScrolled] = useState(false);
