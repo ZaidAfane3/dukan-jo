@@ -1012,12 +1012,17 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setTermsFix(null);
     setStep("done");
     setChanged(false);
-    setLost([]);
-    setCoupon("");
-    setRemoteCoupon(null);
-    setNotFor([]);
-    setCouponErr(null);
-    setPriceFix({});
+    /* "Buy it now" leaves the basket's own state alone: its price notes, missing items and its code (unless this order
+       used that same code, which may be used up now) */
+    const basketKept = done === "quick" && !(got.coupon && coupon.trim() && got.coupon.toUpperCase() === coupon.trim().toUpperCase());
+    if (!basketKept) {
+      setLost([]);
+      setCoupon("");
+      setRemoteCoupon(null);
+      setNotFor([]);
+      setCouponErr(null);
+      setPriceFix({});
+    }
     if (whole) onCleared();
     /* (only the basket's own order, while the basket is what this panel holds) */
     else if (done === "basket" && !quick)
