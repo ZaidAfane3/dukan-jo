@@ -744,6 +744,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     quickWas.current = quick;
     runs.current.quick++;
     setView("quick", freshView("details"));
+    setQuickDrop(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick]);
   const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" });
@@ -857,9 +858,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [couponText, setCouponText] = useState("");
   const [coupon, setCoupon] = useState("");
   const [couponErr, setCouponErr] = useState<CouponRefusal | null>(null);
-  /* the code this checkout uses: "Buy it now" uses none (the basket's code stays the basket's, so a one-use code is never
-     used up by a small Buy it now order unseen); automatic discounts still apply, as the server decides */
-  const code = quick ? "" : coupon;
+  /* the code this checkout uses: "Buy it now" carries the basket's code (owner, decision #1, 17 Dec 2026), shown there
+     with a Remove that leaves it out of that order only (`quickDrop`, back each time Buy it now opens): the basket keeps
+     it. The server checks it as it checks the basket's. */
+  const [quickDrop, setQuickDrop] = useState(false);
+  const code = quick && quickDrop ? "" : coupon;
   /* the public store: the code taken is kept for the visit (keptCoupon); removed, used by an order, or refused when it
      was checked again after a reload, it goes */
   const keptCode = useRef("");
@@ -1582,7 +1585,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* A code refused now, or a code taken earlier that no longer fits the basket */
   const why = couponErr ?? (couponFail ? null : cp && !cp.ok ? cp.why : null);
   const couponMsg = couponFail && !couponErr ? w.couponFail : why ? (why === "min" && minText()) || w.refused[why] : "";
-  /* (none in "Buy it now": it uses no code, and one typed there would replace the basket's) */
+  /* (none in "Buy it now": one typed there would replace the basket's; the basket's code it carries shows as quickCode) */
   const couponBox = hide.includes("coupon") || quick ? null : (
     <div>
       {cp?.ok ? (
@@ -1608,6 +1611,18 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       {couponMsg && <p role="alert" className="mt-1.5 text-xs text-rose-600">{couponMsg}</p>}
     </div>
   );
+
+  /* "Buy it now": the basket's code it carries (see `code`), with Remove for this order only; why it takes nothing off
+     this product, when so */
+  const quickCode = quick && coupon && !quickDrop && !hide.includes("coupon") ? (
+    <div>
+      <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
+        <span className="flex items-center gap-1.5">{cp?.ok ? <>{svg("m5 12 4 4 10-10", 2.4)}{w.couponOn.replace("{code}", cp.coupon.code)}</> : <span dir="ltr">{coupon}</span>}</span>
+        <button type="button" onClick={() => setQuickDrop(true)} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
+      </div>
+      {couponMsg && <p role="alert" className="mt-1.5 text-xs text-rose-600">{couponMsg}</p>}
+    </div>
+  ) : null;
 
   const cartView = (
     <div className={s.stack}>
@@ -1676,6 +1691,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             </ul>
           )}
           <p className="text-xs opacity-60">{w.quickKept}</p>
+          {quickCode}
         </div>
       )}
       <div className={luxe ? "grid gap-3 sm:grid-cols-2" : "space-y-3"}>
