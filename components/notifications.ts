@@ -138,26 +138,29 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
   return loading;
 }
 
+/* (in parts of up to 100 ids, what the server takes at once: "mark all as read" may hold more) */
 function markServer(body: { ids: string[] }) {
-  fetch("/api/notifications/read", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).catch(() => {
-    /* offline: it shows as unread again on the next fetch */
-  });
+  for (let i = 0; i < body.ids.length; i += 100)
+    fetch("/api/notifications/read", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: body.ids.slice(i, i + 100) }),
+    }).catch(() => {
+      /* offline: it shows as unread again on the next fetch */
+    });
 }
 
 /* ---------------- the list ---------------- */
 
-/** Everything the bell shows, newest first: the newest 80 notices, and every live announcement however many notices
-    came after it (the server sends them all) */
+/** Everything the bell shows, newest first: every notice the server sent (it bounds them: at most 130, its unread
+    contact messages among them, which must not drop out unseen) with this tab's own (at most 50), and every live
+    announcement however many notices came after it (the server sends them all) */
 export function getNotifications(): AppNotification[] {
   const local = localList();
   if (!serverList.length) return local;
   const all = [...local, ...serverList].sort((a, b) => b.ts - a.ts);
-  const notices = all.filter((n) => n.kind !== "announcement").slice(0, 80);
+  const notices = all.filter((n) => n.kind !== "announcement").slice(0, 180);
   return [...all.filter((n) => n.kind === "announcement"), ...notices].sort((a, b) => b.ts - a.ts);
 }
 

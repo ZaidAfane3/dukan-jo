@@ -5,7 +5,7 @@ import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/** Marks bell items as read: { ids: [...] }. "Mark all as read" sends the ids the bell showed (at most 70 notices and the announcements), never a
+/** Marks bell items as read: { ids: [...] }, up to 100 at a time. "Mark all as read" sends the ids the bell showed (the bell sends them in parts of 100), never a
     blanket "all", so a notice or announcement that came in after the bell last loaded stays unread until it is seen.
     Only the shop's own notifications and the live announcements meant for it can be marked (an announcement read here
     counts in Diwan's "read by"). */
