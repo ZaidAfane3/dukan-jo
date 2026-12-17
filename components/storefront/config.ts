@@ -628,7 +628,9 @@ export type StorefrontConfig = {
     /* The titles of the footer's columns. A title left empty shows the default word. */
     labels?: { pages: Bi; contact: Bi; follow: Bi; licenses: Bi };
     /* In the footer's bottom row: the marks of the ways to pay the store takes now (its checkout's: never one that is only
-       "coming soon"), and a button that switches the store between Arabic and English (a store with English only). Off by default. */
+       "coming soon"), and a button that switches the store between Arabic and English (a store with English only). The marks are
+       on by default (owner's decision #58: a store shows the ways to pay it takes, until he turns them off); the language
+       button is off by default. */
     showPays?: boolean;
     showLanguage?: boolean;
     /* "simple": one row with the name, the links and the copyright line */
@@ -711,6 +713,7 @@ export const defaultConfig: StorefrontConfig = {
     showLinks: true,
     showContact: true,
     showSocial: true,
+    showPays: true,
     style: "full",
     background: "",
     text: "",
