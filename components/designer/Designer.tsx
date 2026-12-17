@@ -10,7 +10,7 @@ import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThe
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
-import { oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
+import { arabicUpdate, arabicView, markNeeds, NeedsWords, needsWords, oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
 import { storeArabicOnly } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
@@ -28,7 +28,7 @@ const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
 import { lightPage } from "../storefront/lightPage";
-import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen } from "./panels";
+import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen, type Update } from "./panels";
 import { hasStoreContact, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
@@ -838,6 +838,17 @@ export function Designer() {
      write both languages, and in English a note that his customers read the Arabic texts */
   const englishFeature = usePublicSettings().store_english.on;
   const arabicOnly = !!draft && storeArabicOnly(draft.config, englishFeature);
+  /* and the designer in English: the preview shows the store in Arabic as his customers see it, and the boxes write its Arabic
+     texts under their English names (owner, 17 Dec 2026, decision #10; translations.ts arabicView). A theme of the theme store
+     or Bastah's template is written in both languages, as before. */
+  const arabicText = arabicOnly && lang === "en" && !catalogTheme && !templateMode;
+  /* what the side panel is given: the design, or its Arabic-boxes view */
+  const forPanels = (d: Draft, u: Update): [Draft, Update] => (arabicText ? [arabicView(d), arabicUpdate(u)] : [d, u]);
+  /* the words of the boxes that carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none while the boxes
+     write the Arabic of an Arabic-only store) */
+  const needsHere = useMemo(() => (draft && !arabicText ? needsWords(draft.config, lang) : new Set<string>()), [draft, lang, arabicText]);
+  /* the tagged texts he started writing since the designer opened (markNeeds) */
+  const answered = useRef(new Set<string>());
 
   /* One step back (or forward again), from the keys or from the arrows next to the save button */
   const travel = (redo: boolean) => {
@@ -1131,11 +1142,14 @@ export function Designer() {
     }
     const cur = draftRef.current;
     if (!cur) return;
-    const next = fn(cur);
-    if (next === cur) return;
+    const made = fn(cur);
+    if (made === cur) return;
+    /* a text changed in one language only: the other one, written before, is tagged until he writes it (decisions #11, #66) */
+    const marked = markNeeds(cur.config, made.config, answered.current);
+    const next = marked === made.config ? made : { ...made, config: marked };
     const h = hist.current;
     /* What changed: typing (or a slider) in fields gives their paths; a click, a toggle or a list that grew or shrank gives none */
-    const changed = changedPaths(cur, next);
+    const changed = changedPaths(cur, made);
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
     const key = typed ? changed.map((c) => c.path).join("|") : null;
     const el = typeof window !== "undefined" && window.event?.type === "input" ? window.event.target : null;
@@ -2090,6 +2104,7 @@ export function Designer() {
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>
           <OpenPage.Provider value={(id) => { setOpenedPage(id); setSysView(null); setPanelOpen(true); }}>
+          <NeedsWords.Provider value={needsHere}>
           {/* --sf-heading: the store's titles font, so the font pickers' "like the titles" choice writes in it */}
           <aside ref={panelAside} className={`relative flex min-h-0 flex-1 flex-col bg-card ${phoneStore ? "max-lg:hidden" : ""} lg:w-[var(--panel-w)] lg:flex-none lg:shrink-0 lg:border-e lg:border-fg/10`} style={{ "--sf-heading": headingFamily(draft.config.theme), "--panel-w": `${panelW}px` } as React.CSSProperties}>
             {/* its edge: drag (or arrow keys) to make the panel wider or narrower, double-click for its usual size. The
@@ -2120,17 +2135,17 @@ export function Designer() {
             <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto">
               {!pic && openedPage !== null && pagePanel && (
                 <>
-                  {editing === null && <PageEditor lang={lang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
-                  <PagesPanel lang={lang} draft={viewDraft} update={viewUpdate} editing={editing} setEditing={setEditingView} focus={focus} onlyElements emptyNote={pageRec && (pageRec.rich?.[lang] || pageRec.content[lang]?.trim()) ? (lang === "ar" ? { title: "لا توجد عناصر إضافية بعد", text: "يرى عملاؤك عنوان الصفحة ونصها. أضف عنصرًا ليظهر تحت نص الصفحة." } : { title: "No extra blocks yet", text: "Customers see the page's title and text. Add a block to show it under the page text." }) : undefined} />
+                  {editing === null && <PageEditor lang={lang} textLang={arabicText ? "ar" : lang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
+                  <PagesPanel lang={lang} draft={forPanels(viewDraft, viewUpdate)[0]} update={forPanels(viewDraft, viewUpdate)[1]} editing={editing} setEditing={setEditingView} focus={focus} onlyElements emptyNote={pageRec && (pageRec.rich?.[lang] || pageRec.content[lang]?.trim()) ? (lang === "ar" ? { title: "لا توجد عناصر إضافية بعد", text: "يرى عملاؤك عنوان الصفحة ونصها. أضف عنصرًا ليظهر تحت نص الصفحة." } : { title: "No extra blocks yet", text: "Customers see the page's title and text. Add a block to show it under the page text." }) : undefined} />
                 </>
               )}
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
               {!pic && openedPage === null && sysView && pagePanel && (
-                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts(true)).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
+                <StorePagePanel lang={lang} page={sysView} draft={forPanels(draft, update)[0]} update={forPanels(draft, update)[1]} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts(true)).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: forPanels(viewDraft, viewUpdate)[0], update: forPanels(viewDraft, viewUpdate)[1], editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
               )}
-              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingHome} focus={focus} onSub={onSub} />}
-              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
-              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id} ask={optionsAsk?.screen} openStorePage={openStore} />}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={forPanels(draft, update)[0]} update={forPanels(draft, update)[1]} editing={editing} setEditing={setEditingHome} focus={focus} onSub={onSub} />}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={forPanels(draft, update)[0]} update={forPanels(draft, update)[1]} />}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={forPanels(draft, update)[0]} update={forPanels(draft, update)[1]} attn={attnNow?.id} ask={optionsAsk?.screen} openStorePage={openStore} />}
             </div>
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
@@ -2160,6 +2175,7 @@ export function Designer() {
               <p className="text-xs text-muted">{catalogTheme ? t.catalogNote : templateMode ? t.templateNote : live ? t.note : t.noteMine}</p>
             </div>
           </aside>
+          </NeedsWords.Provider>
           </OpenPage.Provider>
           </PreviewProducts.Provider>
           </SampleProducts.Provider>
@@ -2183,7 +2199,8 @@ export function Designer() {
           config={draft.config}
           typing={typing}
           name={draft.identity.name}
-          description={(lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
+          description={(lang === "en" && !arabicText ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
+          onlyArabic={arabicText}
           color={colorOk}
           phone={draft.identity.phone}
           selected={selected}
@@ -2295,8 +2312,10 @@ const UNDO_PAUSE_MS = 2500;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts }: {
+const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts, onlyArabic = false }: {
   lang: Lang;
+  /* the store drawn in Arabic whatever the designer's language (an Arabic-only store in the English designer: decision #10) */
+  onlyArabic?: boolean;
   reveal: { id: string; n: number } | null;
   /* shows the store as a phone shows it (the canvas's computer / phone switch) */
   device: (phone: boolean) => void;
@@ -2344,8 +2363,8 @@ const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, t
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
   const store = useMemo(
-    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
-    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design],
+    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} onlyArabic={onlyArabic} />,
+    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design, onlyArabic],
   );
   return (
     <Canvas lang={lang} reveal={reveal} frameOn={frameOn} device={deviceSwitch}>

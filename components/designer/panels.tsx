@@ -37,6 +37,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
+import { NEEDS_WORDS, NeedsWords } from "./translations";
 import { emptyForCustomers, perkHiddenBy, sellsOf, showOnWords } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
@@ -907,12 +908,25 @@ function ThemeMark({ lang, theme, on = false }: { lang?: Lang; theme?: string; o
 /* the theme the page uses (or is built over), from the designer: a theme's own options are offered only while it is used */
 export const UsingTheme = createContext("");
 
-/** A row of choices. An option with a `theme` is a look of that theme: offered only while the page uses that theme and he owns it. */
-function Seg<T extends string>({ value, options: all, onChange, cols = 2, lang }: { value: T; options: { key: T; label: string; theme?: string }[]; onChange: (v: T) => void; cols?: number; lang?: Lang }) {
-  /* a look of a theme he does not own is never shown (no lock, no note: nothing about a theme he has not bought). One he owns is
-     offered while the page uses that theme, and still shows when his design already uses it. */
+/* a look of a theme he does not own is never shown (no lock, no note: nothing about a theme he has not bought). One he owns is
+   offered while the page uses that theme, and still shows when his design already uses it. */
+const segShown = <T extends string, O extends { key: T; theme?: string }>(all: O[], value: T, using: string) => all.filter((o) => !o.theme || isOwnCopy() || (!lockedBy(o.theme) && (o.theme === using || o.key === value)));
+/* nothing to choose: no choice left, or only the one already chosen (owner, 17 Dec 2026, decision #61: a setting that offers
+   one choice is hidden) */
+const oneChoice = (shown: { key: string }[], value: string) => shown.length === 0 || (shown.length === 1 && shown[0].key === value);
+
+/** What holds a row of choices (its Part, with its name): hidden whole while the row has only one choice to offer (decision #61) */
+function IfChoices<T extends string>({ value, options, children }: { value: T; options: { key: T; theme?: string }[]; children: React.ReactNode }) {
   const using = useContext(UsingTheme);
-  const options = all.filter((o) => !o.theme || isOwnCopy() || (!lockedBy(o.theme) && (o.theme === using || o.key === value)));
+  return oneChoice(segShown(options, value, using), value) ? null : <>{children}</>;
+}
+
+/** A row of choices. An option with a `theme` is a look of that theme: offered only while the page uses that theme and he owns it.
+    With only one choice to offer it is not shown (decision #61). */
+function Seg<T extends string>({ value, options: all, onChange, cols = 2, lang }: { value: T; options: { key: T; label: string; theme?: string }[]; onChange: (v: T) => void; cols?: number; lang?: Lang }) {
+  const using = useContext(UsingTheme);
+  const options = segShown(all, value, using);
+  if (oneChoice(options, value)) return null;
   return (
     <div>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(cols, Math.max(1, options.length))}, minmax(0, 1fr))` }}>
@@ -1520,6 +1534,8 @@ function LineBox({ field, value, onChange }: { field?: string; value: string; on
 
 function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
   const { lang } = usePrefs();
+  /* the text's other language changed since these words were written: "Needs English" / «يحتاج ترجمة» (decisions #11, #66) */
+  const needs = useContext(NeedsWords).has(value);
   /* from the first letter, so he sees the room left before the box stops him (designer notes: the count came too late and a
      long text stopped mid-word); at the limit a line says the box takes no more, so he can end on a whole word */
   if (!always && !value.length) return null;
@@ -1527,6 +1543,7 @@ function CharCount({ value, max, always }: { value: string; max: number; always?
   const full = value.length >= max;
   return (
     <p aria-live="polite" className={`mt-1 flex justify-end gap-2 text-[11px] ${near ? "font-semibold text-amber-600" : "text-muted"}`}>
+      {needs && <span title={NEEDS_WORDS[lang].why} className="me-auto shrink-0 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{NEEDS_WORDS[lang].tag}<span className="sr-only">: {NEEDS_WORDS[lang].why}</span></span>}
       {full && <span>{lang === "ar" ? "وصلت إلى الحد: اختصر النص حتى لا تُقطع كلمة." : "Limit reached: shorten it so no word is cut."}</span>}
       <span dir="ltr" className="tabular-nums">{value.length}/{max}</span>
     </p>
@@ -2022,9 +2039,20 @@ function BlockSketch({ type }: { type: SectionType }) {
   return <svg viewBox="0 0 80 48" className="h-full w-full rtl:-scale-x-100" aria-hidden>{shapes[type]}</svg>;
 }
 
+/* The add-element list's groups, in this order (owner, 17 Dec 2026, decision #65). A kind of block not named here goes with Text. */
+const pickerGroups: { en: string; ar: string; types: SectionType[] }[] = [
+  { en: "Products", ar: "منتجات", types: ["featured", "products", "collection", "discounts"] },
+  { en: "Pictures", ar: "صور", types: ["hero", "slides", "tiles", "video"] },
+  { en: "Text", ar: "نصوص", types: ["text", "faq", "reviews", "perks", "ribbon"] },
+  { en: "Marketing", ar: "تسويق", types: ["banners", "chips", "newsletter", "contact"] },
+];
+const pickerPeek = { en: "Point at a block to see it bigger here.", ar: "مرّر المؤشر على عنصر لتراه هنا بحجم أكبر." };
+
 function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; onPick: (t: SectionType) => void }) {
   const t = dc[lang];
   const [q, setQ] = useState("");
+  /* the block the pointer (or the keyboard) is on: shown bigger beside the list */
+  const [peek, setPeek] = useState<SectionType | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -2049,9 +2077,27 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
     .map((k, i) => ({ k, i, r: words.length ? rank(k) : 0 }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.k);
+  /* with nothing typed the blocks come in their groups; a search lists what it found, best first */
+  const grouped = words.length === 0;
+  const groupOf = (k: SectionType) => pickerGroups.find((g) => g.types.includes(k)) ?? pickerGroups[2];
+  const item = (k: SectionType) => (
+    <li key={k}>
+      <button type="button" onClick={() => onPick(k)} onMouseEnter={() => setPeek(k)} onFocus={() => setPeek(k)} className="group flex h-full w-full flex-col gap-2 rounded-2xl border border-fg/15 p-2.5 text-start transition hover:border-primary hover:bg-primary/5 sm:p-3">
+        <span className="block aspect-[5/3] w-full rounded-xl bg-soft p-1.5 text-primary transition group-hover:bg-primary/10">
+          <BlockSketch type={k} />
+        </span>
+        <span className="flex items-center gap-1.5 text-sm font-bold leading-tight">
+          <span className="shrink-0 text-primary [&_svg]:h-4 [&_svg]:w-4">{ic.types[k]}</span>
+          {t.elements[k]}
+        </span>
+        <span className="text-[11px] leading-snug text-muted">{blockInfo[k][lang]}</span>
+      </button>
+    </li>
+  );
+  const grid = "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3";
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-3 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={t.picker.title} className="dash flex max-h-[min(44rem,92vh)] w-full max-w-2xl flex-col rounded-3xl bg-card p-4 text-fg shadow-2xl ring-1 ring-fg/10 sm:p-6">
+      <div role="dialog" aria-modal="true" aria-label={t.picker.title} className="dash flex max-h-[min(44rem,92vh)] w-full max-w-2xl flex-col rounded-3xl bg-card p-4 text-fg shadow-2xl ring-1 ring-fg/10 sm:p-6 lg:max-w-4xl">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">{t.picker.title}</h2>
           <button type="button" onClick={onClose} aria-label={t.picker.close} className={roundBtn}>{ic.close}</button>
@@ -2067,22 +2113,40 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
             <button type="button" onClick={() => setQ("")} className="mt-3 text-sm font-bold text-primary hover:underline">{lang === "ar" ? "عرض كل العناصر" : "Show all elements"}</button>
           </div>
         ) : (
-          <ul className="-mx-1 mt-4 grid min-h-0 grid-cols-2 gap-2.5 overflow-y-auto px-1 pb-1 sm:grid-cols-3 sm:gap-3">
-            {types.map((k) => (
-              <li key={k}>
-                <button type="button" onClick={() => onPick(k)} className="group flex h-full w-full flex-col gap-2 rounded-2xl border border-fg/15 p-2.5 text-start transition hover:border-primary hover:bg-primary/5 sm:p-3">
-                  <span className="block aspect-[5/3] w-full rounded-xl bg-soft p-1.5 text-primary transition group-hover:bg-primary/10">
-                    <BlockSketch type={k} />
+          <div className="mt-4 flex min-h-0 gap-5">
+            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1" onMouseLeave={() => setPeek(null)}>
+              {grouped ? (
+                pickerGroups.map((g) => {
+                  const list = types.filter((k) => groupOf(k) === g);
+                  return list.length === 0 ? null : (
+                    <section key={g.en} className="mb-4 last:mb-0">
+                      <h3 className="mb-2 text-xs font-bold text-muted">{g[lang]}</h3>
+                      <ul className={grid}>{list.map(item)}</ul>
+                    </section>
+                  );
+                })
+              ) : (
+                <ul className={grid}>{types.map(item)}</ul>
+              )}
+            </div>
+            {/* the block under the pointer, bigger (on a wide screen, where there is a pointer to point with) */}
+            <aside aria-hidden className="hidden w-72 shrink-0 flex-col gap-3 lg:flex">
+              {peek ? (
+                <>
+                  <span className="block aspect-[5/3] w-full rounded-2xl bg-primary/10 p-3 text-primary">
+                    <BlockSketch type={peek} />
                   </span>
-                  <span className="flex items-center gap-1.5 text-sm font-bold leading-tight">
-                    <span className="shrink-0 text-primary [&_svg]:h-4 [&_svg]:w-4">{ic.types[k]}</span>
-                    {t.elements[k]}
-                  </span>
-                  <span className="text-[11px] leading-snug text-muted">{blockInfo[k][lang]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  <p className="flex items-center gap-1.5 text-base font-bold leading-tight">
+                    <span className="shrink-0 text-primary [&_svg]:h-5 [&_svg]:w-5">{ic.types[peek]}</span>
+                    {t.elements[peek]}
+                  </p>
+                  <p className="text-sm leading-relaxed text-muted">{blockInfo[peek][lang]}</p>
+                </>
+              ) : (
+                <p className="grid aspect-[5/3] w-full place-items-center rounded-2xl border border-dashed border-fg/20 p-4 text-center text-xs leading-relaxed text-muted">{pickerPeek[lang]}</p>
+              )}
+            </aside>
+          </div>
         )}
       </div>
     </div>
@@ -3989,6 +4053,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                   <ImageCropper
                     lang={lang}
                     src={crop.src}
+                    zoom={false}
                     shapes={["wide", "original"]}
                     out={1600}
                     type="image/jpeg"
@@ -5922,6 +5987,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
+                  zoom={false}
                   shapes={["wide", "original"]}
                   out={1600}
                   type="image/jpeg"
@@ -6173,6 +6239,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
+                  zoom={false}
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
                   shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
@@ -6294,6 +6361,8 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   /* The "color card" look has no frosted panel, outline button or fixed height: those fields belong to the photo look only */
   const anyPhoto = items.some((x) => x.variant !== "card");
   const bi = (i: number, k: "title" | "text" | "button" | "eyebrow", v: string) => edit(i, { [k]: { ...(items[i][k] ?? { en: "", ar: "" }), [lang]: v } } as Partial<Banner>);
+  /* the photo look, and the color card of the Lamma theme */
+  const variants = [{ key: "photo" as const, label: popT[lang].variantPhoto }, { key: "card" as const, label: popT[lang].variantCard, theme: "lamma" }];
 
   return (
     <>
@@ -6316,9 +6385,11 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           removeLabel={t.removeBanner}
           note={hasWords(x.button) && !x.link?.trim() && !shopNow ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
         >
-          <Part lang={lang} label={popT[lang].bannerVariant}>
-            <Seg lang={lang} value={x.variant ?? "photo"} onChange={(variant) => edit(i, { variant })} options={[{ key: "photo", label: popT[lang].variantPhoto }, { key: "card", label: popT[lang].variantCard, theme: "lamma" }]} />
-          </Part>
+          <IfChoices value={x.variant ?? "photo"} options={variants}>
+            <Part lang={lang} label={popT[lang].bannerVariant}>
+              <Seg lang={lang} value={x.variant ?? "photo"} onChange={(variant) => edit(i, { variant })} options={variants} />
+            </Part>
+          </IfChoices>
           {x.variant === "card" && (
             <FromTheme.Provider value="lamma">
               <Part lang={lang} label={popT[lang].cardColor}>

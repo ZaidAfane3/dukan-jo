@@ -46,6 +46,9 @@ export function withoutTags(s: string): string {
 }
 
 const text = (max: number): Spec => (v) => cleanWords(v, max);
+/* a text's place in the design and a fingerprint of its words ("sections[#hero].settings.title~1a2b3c4d"): names, ids, dots,
+   brackets, # and ~, nothing else */
+const textPlace: Spec = (v) => (typeof v === "string" && /^[\w#.\[\]:~-]{1,300}$/.test(v) ? v : undefined);
 
 const E = () => ({ en: "", ar: "" });
 /** A text in both languages. A plain string counts for both; anything else that is there becomes empty words. */
@@ -418,6 +421,8 @@ const top: Top = {
   productPage: obj({ style: oneOf(...productPageStyles), off: list(oneOf(...productPageParts), 6), buyNow: bool, buyNowText: bi(40), few: num(0, 50, true) }),
   texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200), back: bi(80), catEmpty: bi(200), searchNone: bi(200), notFound: bi(120), notFoundText: bi(300), doneTitle: bi(120), doneText: bi(300), addToCart: bi(40), checkout: bi(40) }),
   pageBlocks: obj({ product: sanitizeSections, category: sanitizeSections, search: sanitizeSections }),
+  /* the designer's "Needs English" tags: places of texts, as designer/translations.ts storeTexts names them */
+  needsLang: obj({ en: list(textPlace, 600), ar: list(textPlace, 600) }),
   /* shoppers' filters and sorting on the category page (storefront/filters.ts) */
   categoryPage: obj({ filters: bool, sort: bool, show: list(oneOf(...FILTER_KEYS), FILTER_KEYS.length), titleSize: num(CATEGORY_TITLE.min, CATEGORY_TITLE.max, true), titleAlign: oneOf("start", "center"), rows: oneOf("center", "start") }),
   footer: obj({

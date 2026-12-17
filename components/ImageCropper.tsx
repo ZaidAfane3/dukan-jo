@@ -16,8 +16,8 @@ type Lang = "en" | "ar";
 export type CropShape = "square" | "wide" | "tall" | "original";
 
 const words = {
-  en: { hint: "Drag the picture to move it, zoom to cut closer, and turn it. Your store shows it as you go.", zoom: "Zoom", turn: "Turn", turn90: "Turn a quarter", use: "Use this picture", done: "Done", cancel: "Cancel", reset: "Reset", shape: "Shape", square: "Square", wide: "Wide", tall: "Tall", original: "As uploaded" },
-  ar: { hint: "اسحب الصورة لتحريكها، وكبّر لقصّها أقرب، ودوّرها. متجرك يعرضها وأنت تعدّل.", zoom: "تكبير", turn: "تدوير", turn90: "تدوير ربع دورة", use: "استخدم هذه الصورة", done: "تم", cancel: "إلغاء", reset: "إعادة", shape: "الشكل", square: "مربع", wide: "عريض", tall: "طولي", original: "كما رُفعت" },
+  en: { hint: "Drag the picture to move it, zoom to cut closer, and turn it. Your store shows it as you go.", hintMove: "Drag the picture to move it, and turn it. Your store shows it as you go. Zoom with the slider under the picture once you're done.", zoom: "Zoom", turn: "Turn", turn90: "Turn a quarter", use: "Use this picture", done: "Done", cancel: "Cancel", reset: "Reset", shape: "Shape", square: "Square", wide: "Wide", tall: "Tall", original: "As uploaded" },
+  ar: { hint: "اسحب الصورة لتحريكها، وكبّر لقصّها أقرب، ودوّرها. متجرك يعرضها وأنت تعدّل.", hintMove: "اسحب الصورة لتحريكها، ودوّرها. متجرك يعرضها وأنت تعدّل. كبّرها بالشريط تحت الصورة بعد أن تنتهي.", zoom: "تكبير", turn: "تدوير", turn90: "تدوير ربع دورة", use: "استخدم هذه الصورة", done: "تم", cancel: "إلغاء", reset: "إعادة", shape: "الشكل", square: "مربع", wide: "عريض", tall: "طولي", original: "كما رُفعت" },
 };
 
 const RATIO: Record<Exclude<CropShape, "original">, number> = { square: 1, wide: 3, tall: 4 / 5 };
@@ -51,6 +51,7 @@ export function ImageCropper({
   scan = false,
   popup = false,
   start,
+  zoom = true,
 }: {
   lang: Lang;
   /* the picture, already checked and redrawn (a data URL) */
@@ -74,8 +75,12 @@ export function ImageCropper({
   popup?: boolean;
   /* the shape chosen at the start when it is not the first one (the product pop-up lists «طولي» first but starts on «مربع») */
   start?: CropShape;
+  /* false: he moves and turns the picture here but does not zoom: the picture's own "Zoom" slider under it (PictureMover) is
+     its one zoom (the cover, slides and tile pictures: owner, 17 Dec 2026, decision #62) */
+  zoom?: boolean;
 }) {
   const w = words[lang];
+  const hint = zoom ? w.hint : w.hintMove;
   /* a picture cut here before: start again from its original, as it was cut */
   const [before] = useState(() => cuts.get(given));
   const src = before?.src ?? given;
@@ -84,7 +89,7 @@ export function ImageCropper({
   /* a photo (JPEG) always fills its frame: zoomed out, the empty room around it would be saved as white bars. A PNG (a logo)
      may be smaller than its frame, the room around it stays see-through. */
   const fills = type === "image/jpeg";
-  const [crop, setCrop] = useState<Crop>(() => (before ? { ...before.crop, zoom: fills ? Math.max(1, before.crop.zoom) : before.crop.zoom } : { x: 0, y: 0, zoom: 1 }));
+  const [crop, setCrop] = useState<Crop>(() => (before ? { ...before.crop, zoom: !zoom ? 1 : fills ? Math.max(1, before.crop.zoom) : before.crop.zoom } : { x: 0, y: 0, zoom: 1 }));
   const [busy, setBusy] = useState(false);
   /* while a just-chosen picture arrives as a dither scan, nothing can be moved, zoomed, turned or used yet (only Cancel) */
   const [scanning, setScanning] = useState(() => scan && !before);
@@ -208,7 +213,7 @@ export function ImageCropper({
         set({ ...crop, x: box.x + m[0], y: box.y + m[1] });
       }}
       tabIndex={0}
-      aria-label={w.hint}
+      aria-label={hint}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%`, rotate: `${r}deg` }} />
@@ -219,7 +224,7 @@ export function ImageCropper({
   if (popup)
     return (
       <div className="min-w-0 max-w-full" data-cropper>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{w.hint}</p>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{hint}</p>
         {/* PARITY: use Pill (the gliding pill between the shapes) */}
         <div role="radiogroup" aria-label={w.shape} className="mt-3 inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
           {shapes.map((s) => (
@@ -230,10 +235,12 @@ export function ImageCropper({
         </div>
         <div className="mt-3 grid min-h-[250px] place-items-center rounded-[18px] p-[18px]" style={{ background: "repeating-conic-gradient(rgb(var(--dk-soft)) 0 25%, #fff 0 50%) 0 0 / 18px 18px" }}>{frame}</div>
         <div className={`mt-3.5 flex flex-wrap items-center gap-3 ${scanning ? "opacity-50" : ""}`}>
-          <label className="flex min-w-[180px] flex-1 items-center gap-2 text-[12.5px] font-semibold">
-            {w.zoom}
-            <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} disabled={scanning} aria-label={w.zoom} className="min-w-0 flex-1 accent-ink" />
-          </label>
+          {zoom && (
+            <label className="flex min-w-[180px] flex-1 items-center gap-2 text-[12.5px] font-semibold">
+              {w.zoom}
+              <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} disabled={scanning} aria-label={w.zoom} className="min-w-0 flex-1 accent-ink" />
+            </label>
+          )}
           <button type="button" disabled={scanning} onClick={() => turn(r + 90)} className="inline-flex items-center gap-1.5 rounded-full border border-dk-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:border-dk-ink-2">
             {/* the turn icon, two-tone (the icon rule) */}
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -254,7 +261,7 @@ export function ImageCropper({
 
   return (
     <div className="min-w-0 max-w-full space-y-3 rounded-xl border border-primary/40 bg-card p-3" data-cropper>
-      <p className="text-xs leading-relaxed text-muted">{w.hint}</p>
+      <p className="text-xs leading-relaxed text-muted">{hint}</p>
       {shapes.length > 1 && (
         <div role="radiogroup" aria-label={w.shape} className="flex flex-wrap gap-1.5">
           {shapes.map((s) => (
@@ -265,11 +272,13 @@ export function ImageCropper({
         </div>
       )}
       {frame}
-      <label className={`flex items-center gap-3 text-xs font-semibold text-fg/80 transition-opacity ${scanning ? "opacity-50" : ""}`}>
-        {w.zoom}
-        <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} disabled={scanning} aria-label={w.zoom} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
-        <span className="w-10 text-end tabular-nums" dir="ltr">{Math.round(crop.zoom * 100)}%</span>
-      </label>
+      {zoom && (
+        <label className={`flex items-center gap-3 text-xs font-semibold text-fg/80 transition-opacity ${scanning ? "opacity-50" : ""}`}>
+          {w.zoom}
+          <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} disabled={scanning} aria-label={w.zoom} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
+          <span className="w-10 text-end tabular-nums" dir="ltr">{Math.round(crop.zoom * 100)}%</span>
+        </label>
+      )}
       {/* the turn: a slider, the degrees to type, and a quarter turn at a press */}
       <div className={`flex items-center gap-3 text-xs font-semibold text-fg/80 transition-opacity ${scanning ? "opacity-50" : ""}`}>
         <span>{w.turn}</span>
