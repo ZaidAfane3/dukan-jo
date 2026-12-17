@@ -113,6 +113,9 @@ const barText = {
     elsewhere: "Not saved: this store design was changed in another window or device after you opened it here. Your changes are still here.",
     loadNewest: "Load the newest design",
     keepMine: "Save mine over it",
+    restored: "We brought back changes you didn't save. Your store still shows the saved design until you save.",
+    restoredKeep: "Keep them",
+    restoredDrop: "Throw them away",
   },
   ar: {
     undo: "تراجع (Ctrl+Z)",
@@ -121,6 +124,9 @@ const barText = {
     elsewhere: "لم يُحفظ: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد أن فتحته هنا. تعديلاتك ما زالت هنا.",
     loadNewest: "اعرض أحدث تصميم",
     keepMine: "احفظ تصميمي فوقه",
+    restored: "رجّعنا تعديلات لم تحفظها. متجرك يعرض التصميم المحفوظ حتى تحفظ.",
+    restoredKeep: "أبقِها",
+    restoredDrop: "تجاهلها",
   },
 };
 
@@ -568,6 +574,9 @@ export function Designer() {
      now; his work stays on screen, counted as not saved (and kept as the draft, should he leave), and the bar says so
      and lets him choose: load the newest design (Undo brings his back), or save his own over it on purpose. */
   const [elsewhere, setElsewhere] = useState(false);
+  /* A live store's designer opened on changes he left unsaved last time (the draft, loadDraft): the bar says so, so they
+     never go live with his next Save by accident. Holds the saved design that "Throw them away" goes back to. */
+  const [restored, setRestored] = useState<Draft | null>(null);
   useEffect(() => {
     const on = (e: Event) => {
       /* the starter template or a Diwan theme is not the store's design: the general note says it */
@@ -692,6 +701,7 @@ export function Designer() {
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
+        if (!draftBase.current && designText(back) !== designText(d)) setRestored(d);
         return;
       }
       setDraft(d);
@@ -1688,6 +1698,38 @@ export function Designer() {
             {/* saved now, it names the newest version, so the server keeps it (unless it changed yet again: then this says so again) */}
             <button type="button" onClick={() => void save()} className="shrink-0 rounded-lg px-2.5 py-1 font-bold underline underline-offset-2 transition hover:bg-amber-500/15">
               {tb.keepMine}
+            </button>
+          </div>
+        )}
+
+        {/* the designer opened on changes he did not save last time (see `restored`) */}
+        {restored && dirty && !elsewhere && (
+          <div role="status" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
+            <span className="min-w-0 flex-1 basis-60">{tb.restored}</span>
+            <button type="button" onClick={() => setRestored(null)} className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30">
+              {tb.restoredKeep}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                /* back to the design the store has; his unsaved changes stay one Undo away */
+                const cur = draftRef.current;
+                if (cur) {
+                  hist.current.past.push(cur);
+                  hist.current.future = [];
+                  hist.current.key = null;
+                  hist.current.el = null;
+                }
+                draftRef.current = restored;
+                keepDraft(null);
+                setDraft(restored);
+                setSaved(JSON.stringify(restored));
+                setRestored(null);
+                setPagesVersion((v) => v + 1);
+              }}
+              className="shrink-0 rounded-lg px-2.5 py-1 font-bold underline underline-offset-2 transition hover:bg-amber-500/15"
+            >
+              {tb.restoredDrop}
             </button>
           </div>
         )}
