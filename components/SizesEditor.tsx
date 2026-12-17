@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { latin } from "./digits";
-import { readPhoto } from "./designer/image";
+import { keptInBrowser, readPhoto } from "./designer/image";
+import { imageRules, mostBytes } from "./safe";
 import { keepPicture } from "./media";
 import { DitherPicture } from "./DitherUpload";
 import { kindWords, productsCopy, sizePresets } from "./productsContent";
@@ -26,9 +27,11 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
      The form hears it is busy (onBusy) from the pick until the chart is in place, so Save waits for it. */
   const pickChart = async (f: File) => {
     setChartBad(false);
-    const read = f.size <= 8_000_000 ? await readPhoto(f, 1400) : null;
+    const read = f.size <= mostBytes(imageRules.photo) ? await readPhoto(f, 1400) : null;
     /* a signed-in store keeps it on the server (components/media.ts); otherwise, or if it can't be sent now, it stays here */
-    const url = read ? await keepPicture(read, "product") : null;
+    const sent = read ? await keepPicture(read, "product") : null;
+    /* kept in this browser (not sent): a big moving picture as its first frame, so the product can still be kept */
+    const url = sent && sent === read ? await keptInBrowser(sent, { max: 1400 }) : sent;
     setChartBad(!url);
     if (!url) return;
     return () => onChart?.(url);
@@ -45,7 +48,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
   const keys = useRef<number[]>([]);
   const lastKey = useRef(0);
   if (keys.current.length !== sizes.length) keys.current = sizes.map(() => ++lastKey.current);
-  /* a change, its rows' keys, and the number sizes put in order (biggest first) */
+  /* a change, its rows' keys, and the known sizes put in order (smallest first: sizeOrder) */
   const change = (list: { name: string; quantity: string }[], rowKeys: number[]) => {
     const order = sizeOrder(list);
     keys.current = order.map((j) => rowKeys[j]);
@@ -73,6 +76,8 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
       {!lockedSizes && (
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <span className="me-1 text-xs text-dk-muted">{w.quick}</span>
+        {/* smallest on the left in both languages, as the store's product page shows them (owner, 17 Dec 2026) */}
+        <span dir="ltr" className="flex flex-wrap items-center gap-1.5">
         {presets.map((n) => {
           const used = has(n);
           return (
@@ -89,6 +94,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
             </button>
           );
         })}
+        </span>
       </div>
       )}
       {sizes.length > 0 && (

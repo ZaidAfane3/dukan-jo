@@ -7,6 +7,7 @@ import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import { currency, moneyIn } from "./parts";
+import { RATING_TEXT_MAX } from "./ratingRules";
 
 /* A shopper's account on Bastah stores (owner, 16 Dec 2026; the server side: server/shoppers.ts, app/api/shopper/*).
    One account across every Bastah store, by his mobile: made by his first order, signed in with his mobile and a 6-digit
@@ -116,6 +117,26 @@ const W = {
     cancel: "إلغاء",
     removing: "جارٍ الحذف…",
     hello: "أهلًا {name}",
+    rate: "قيّم طلبك",
+    rateHint: "كيف كانت تجربتك مع هذا المتجر؟",
+    rateStars: "{n} من 5",
+    rateText: "اكتب رأيك (اختياري)",
+    rateShow: "اعرض تقييمي في صفحة المتجر",
+    rateShowHint: "يظهر باسمك الأول ومدينتك فقط، ولا يظهر التقييم الذي ليس فيه كلمات.",
+    rateSend: "أرسل التقييم",
+    rateUpdate: "حدّث التقييم",
+    rateSending: "جارٍ الإرسال…",
+    rateSent: "شكرًا، وصل تقييمك.",
+    rateNoStars: "اختر عدد النجوم أولًا.",
+    rateFailed: "تعذّر إرسال التقييم. حاول مرة أخرى.",
+    rateNotNow: "هذا الطلب لم يعد «تم التوصيل»، فلا يظهر تقييمك في صفحة المتجر. يمكنك إخفاؤه أو حذفه في أي وقت.",
+    rateKept: "هذا الطلب لم يعد «تم التوصيل»، فبقيت نجومك وكلماتك كما كانت.",
+    rateClosed: "هذا الطلب لم يعد «تم التوصيل»، فلا يمكن تقييمه الآن.",
+    rateDelete: "احذف تقييمي",
+    rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
+    /* the code for his next order this delivered order gave him (server/nextOrderCodes.ts) */
+    nextCode: "كود خصم لطلبك القادم من هذا المتجر:",
+    nextCodeUntil: "صالح حتى {date}، لك وحدك ولمرة واحدة.",
   },
   en: {
     together: "Your details across Bastah stores are kept together in one account, easy to manage.",
@@ -203,6 +224,27 @@ const W = {
     cancel: "Cancel",
     removing: "Deleting…",
     hello: "Hello {name}",
+    rate: "Rate your order",
+    rateHint: "How was your experience with this store?",
+    rateStars: "{n} of 5",
+    rateText: "Write what you think (optional)",
+    rateShow: "Show my rating on the store's page",
+    rateShowHint: "It shows with your first name and city only. A rating with no words is not shown.",
+    rateSend: "Send the rating",
+    rateUpdate: "Update the rating",
+    rateSending: "Sending…",
+    rateSent: "Thank you, your rating was sent.",
+    rateNoStars: "Choose the number of stars first.",
+    rateFailed: "Your rating couldn't be sent. Please try again.",
+    rateNotNow: "This order is no longer marked delivered, so your rating doesn't show on the store's page. You can hide it or delete it at any time.",
+    /* he changed his stars or words while the page still showed the order as delivered: the store kept the old ones */
+    rateKept: "This order is no longer marked delivered, so your stars and words stay as they were.",
+    /* he was rating an order that stopped being delivered before any rating of his was kept: where the form was */
+    rateClosed: "This order is no longer marked delivered, so it can't be rated now.",
+    rateDelete: "Delete my rating",
+    rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
+    nextCode: "A discount code for your next order at this store:",
+    nextCodeUntil: "Valid until {date}, for you only, once.",
   },
 };
 
@@ -289,6 +331,16 @@ const RED = "#c0262d"; /* sign-out and delete: the error red (not a store colour
 
 /** The account icon of the store's header, drawn like the buttons beside it (`className`, `style`). `word`: a text
     header shows the word «حسابي» instead of the icon. */
+/** The account button as the live store draws it, for the designer's preview (which has no shoppers): the same look in the
+    same place, so what he designs matches his store; pressing it does nothing there */
+export function AccountButtonLook({ lang, className, style, word = false }: { lang: Lang; className: string; style?: CSSProperties; word?: boolean }) {
+  return (
+    <span aria-hidden data-account-button="" className={`${className} pointer-events-none`} style={style}>
+      {word ? W[lang].account : I.user}
+    </span>
+  );
+}
+
 export function AccountButton({ lang, className, style, word = false, onOpen, onSignOut }: { lang: Lang; className: string; style?: CSSProperties; word?: boolean; onOpen: (tab: AccountTab) => void; /* signed out from the menu: the account's pages, if open, give way to the store */ onSignOut: () => void }) {
   const w = W[lang];
   const who = useShopper(true);
@@ -433,7 +485,15 @@ type Order = {
   pay: "cliq" | "cash" | "card";
   paid: boolean;
   awaitingPayment: boolean;
+  /* his rating of it, when he gave one (rated once it was delivered: RateOrder) */
+  rating?: { stars: number; text: string; show: boolean };
+  /* the code for his next order at this store it gave him once delivered, and its last day (YYYY-MM-DD): only while it
+     can be used (server/shoppers.ts) */
+  nextCode?: { code: string; ends: string };
 };
+type Rating = NonNullable<Order["rating"]>;
+/* the rating as the server saved it (null: none) and the order's status now, when the answer said it */
+type Rated = (r: Rating | null, status?: Order["status"]) => void;
 
 const card = "bg-white ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
 const cardRadius: CSSProperties = { borderRadius: "min(var(--sf-r2), 18px)" };
@@ -457,12 +517,12 @@ export function AccountView({ tab, lang, prices, compact, onTab, onClose }: { ta
 
   if (who.status === "unknown") return <div ref={top} className={`${compact ? "px-4 py-16" : "px-8 py-24"} text-center text-sm opacity-60`} role="status">{w.loading}</div>;
   return (
-    <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-28`}>
+    <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-[calc(var(--sf-head,0px)+1rem)]`}>
       {shown === "signin" ? (
         <SignIn lang={lang} onDone={() => onTab(after)} onClose={onClose} />
       ) : (
         <div className={compact ? "" : "grid grid-cols-[240px_minmax(0,1fr)] items-start gap-8"}>
-          <nav aria-label={w.menu} className={compact ? `-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]` : `${card} sticky top-28 p-2`} style={compact ? undefined : cardRadius}>
+          <nav aria-label={w.menu} className={compact ? `-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]` : `${card} sticky top-[calc(var(--sf-head,0px)+1.5rem)] p-2`} style={compact ? undefined : cardRadius}>
             {!compact && who.name && <p className="truncate px-3 pb-2 pt-2 text-sm font-bold" style={{ fontFamily: "var(--sf-heading)" }}>{hello(w.hello, who.name)}</p>}
             {MENU.map((m) => {
               const on = m.tab === shown;
@@ -704,7 +764,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
   return (
     <section aria-labelledby="shopper-orders-h">
       <h1 id="shopper-orders-h" className="mb-3 text-2xl font-extrabold text-[var(--sf-title,var(--sf-text))]" style={{ fontFamily: "var(--sf-heading)" }}>{pending ? w.pending : w.orders}</h1>
-      {/* the filter: «الكل» only (no reviews by customers yet, so no «بانتظار تقييمك») */}
+      {/* the filter: «الكل» only (a delivered order is rated from its details: RateOrder) */}
       {!pending && (
         <div className="mb-5 flex gap-2">
           <span aria-current="true" className="px-4 py-1.5 text-xs font-bold ring-1 ring-[var(--sf-text)]" style={{ borderRadius: "var(--sf-pill)" }}>{w.all}</span>
@@ -757,7 +817,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
                     {!compact && <span className={`justify-self-end transition-transform ${isOpen ? "rotate-90" : ""}`}>{I.chevron}</span>}
                   </button>
                   {pending && <HowToPay pay={o.pay} lang={lang} />}
-                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} />}
+                  {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating, status) => setOrders((l) => l?.map((x) => (x.key === o.key ? { ...x, rating: rating ?? undefined, ...(status ? { status } : {}) } : x)) ?? l)} />}
                 </li>
               );
             })}
@@ -795,8 +855,15 @@ function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
   );
 }
 
-function OrderDetails({ id, o, lang, money }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode }) {
+function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: Rated }) {
   const w = W[lang];
+  /* the rating form was here and the server said the order is no longer delivered, with no rating of his kept (never
+     rated, or just deleted): the form goes and a note says why in its place, never nothing */
+  const [rateClosed, setRateClosed] = useState(false);
+  const rated: Rated = (rating, status) => {
+    onRated(rating, status);
+    if (!rating && status && status !== "delivered") setRateClosed(true);
+  };
   const row = (k: string, v: ReactNode, strong = false) => (
     <div className={`flex items-center justify-between gap-4 ${strong ? "pt-2 text-base font-extrabold" : ""}`}>
       <span className={strong ? "" : "opacity-70"}>{k}</span>
@@ -846,6 +913,144 @@ function OrderDetails({ id, o, lang, money }: { id: string; o: Order; lang: Lang
             {I.chevron}
           </a>
         )}
+      </div>
+      {o.nextCode && (
+        <div className="mt-4 px-4 py-3 text-sm" style={{ background: TINT, borderRadius: "var(--sf-ri)" }}>
+          <p className="font-bold">
+            {w.nextCode} <bdi dir="ltr" className="select-all">{o.nextCode.code}</bdi>
+          </p>
+          <p className="mt-0.5 text-xs opacity-80">{w.nextCodeUntil.replace("{date}", new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${o.nextCode.ends}T00:00:00Z`)))}</p>
+        </div>
+      )}
+      {/* rated once it was delivered: his rating stays his to hide or delete whatever the order's status now */}
+      {o.status === "delivered" || o.rating ? (
+        <RateOrder o={o} lang={lang} onRated={rated} />
+      ) : (
+        rateClosed && (
+          <div className="mt-5 border-t border-black/[0.06] pt-4">
+            <h3 className="font-bold">{w.rate}</h3>
+            <p role="status" className="mt-0.5 text-xs opacity-65">{w.rateClosed}</p>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+/* «قيّم طلبك» / "Rate your order": a delivered order's stars, his words and whether the store's page may show it (with his
+   first name and city only: server/storeRatings.ts). He can change it later; it is sent to POST /api/shopper/rating.
+   He can delete it too, and once the order is no longer delivered (refunded, cancelled) his stars and words stay as they
+   are while he can still hide or delete it (the store's page shows only delivered orders' ratings). */
+function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated }) {
+  const w = W[lang];
+  const uid = useId();
+  const [stars, setStars] = useState(o.rating?.stars ?? 0);
+  const [text, setText] = useState(o.rating?.text ?? "");
+  const [show, setShow] = useState(o.rating?.show ?? false);
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "deleting">("idle");
+  const [problem, setProblem] = useState("");
+  /* no longer delivered: only whether it shows, or deleting it */
+  const notNow = o.status !== "delivered";
+  /* The server's answer (server/storeRatings.ts RateAnswer): the order's status now and its rating as saved, put on the
+     order in his list, so the page follows what was really kept (an order refunded since the page opened: only `show`
+     was saved, or nothing when he never rated it, and the form then closes). Answers whether what he sent is what was
+     saved. */
+  const settle = (json: Record<string, unknown> | null, sentStars: number, sentText: string): boolean => {
+    const st = typeof json?.status === "string" && json.status in W.en.statuses ? (json.status as Order["status"]) : undefined;
+    const r = json?.rating && typeof json.rating === "object" ? (json.rating as Record<string, unknown>) : null;
+    const saved: Rating | null = r && typeof r.stars === "number" && typeof r.text === "string" ? { stars: r.stars, text: r.text, show: r.show === true } : null;
+    onRated(saved, st);
+    setStars(saved?.stars ?? 0);
+    setText(saved?.text ?? "");
+    setShow(saved?.show ?? false);
+    return json?.result === "ok" || (json?.result === "shown-only" && !!saved && saved.stars === sentStars && saved.text === sentText);
+  };
+  const send = async () => {
+    if (!stars) return setProblem(w.rateNoStars);
+    setProblem("");
+    setState("sending");
+    try {
+      const sentText = text.trim();
+      const r = await post("/api/shopper/rating", { key: o.key, stars, text: sentText, show });
+      if (r.status === 401) return void refreshShopper(true);
+      const known = r.json?.result === "ok" || r.json?.result === "shown-only" || r.json?.result === "not-delivered";
+      if (!known) throw new Error("refused");
+      if (settle(r.json, stars, sentText)) setState("sent");
+      else {
+        /* his stars or words were not kept (the order is no longer delivered): said, never "sent". The form now shows
+           what was kept, read-only, so a press again only saves whether it shows, never another refusal */
+        setState("idle");
+        setProblem(w.rateKept);
+      }
+    } catch {
+      setState("idle");
+      setProblem(w.rateFailed);
+    }
+  };
+  const remove = async () => {
+    setProblem("");
+    setState("deleting");
+    try {
+      const r = await post("/api/shopper/rating", { key: o.key, remove: true });
+      if (r.status === 401) return void refreshShopper(true);
+      if (r.status !== 200) throw new Error("refused");
+      setState("idle");
+      settle(r.json && { ...r.json, rating: null }, 0, "");
+    } catch {
+      setState("idle");
+      setProblem(w.rateDeleteFailed);
+    }
+  };
+  /* a change after it was sent offers to send again */
+  const edit = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    if (state === "sent") setState("idle");
+  };
+  return (
+    <div className="mt-5 border-t border-black/[0.06] pt-4">
+      <h3 className="font-bold">{w.rate}</h3>
+      <p className="mt-0.5 text-xs opacity-65">{notNow ? w.rateNotNow : w.rateHint}</p>
+      <div className="mt-3 flex items-center gap-1" role="radiogroup" aria-label={w.rate}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={w.rateStars.replace("{n}", String(n))} disabled={notNow} onClick={() => edit(setStars)(n)} className="p-0.5 transition enabled:hover:scale-110">
+            {/* the same star as the store's reviews block (sections.tsx Reviews) */}
+            <svg viewBox="0 0 24 24" className="h-7 w-7" fill={n <= stars ? "#f5b301" : "#d1d5db"} aria-hidden>
+              <path d="m12 3 2.600 5.400 5.900.8-4.300 4.100 1 5.800L12 16.300 6.800 19.100l1-5.800L3.500 9.200l5.900-.8L12 3Z" />
+            </svg>
+          </button>
+        ))}
+      </div>
+      <label htmlFor={`${uid}-t`} className="mt-3 block text-xs font-bold opacity-75">{w.rateText}</label>
+      <textarea id={`${uid}-t`} dir="auto" rows={3} maxLength={RATING_TEXT_MAX} value={text} readOnly={notNow} onChange={(e) => edit(setText)(e.target.value)} className={`${field} mt-1 h-auto resize-none py-3 read-only:opacity-70`} style={fieldRadius} />
+      <div className="mt-3 flex items-start gap-3">
+        {/* a switch, like «الرسائل الترويجية»: the store's colour when on, a white knob */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={show}
+          aria-labelledby={`${uid}-s`}
+          aria-describedby={`${uid}-sh`}
+          onClick={() => edit(setShow)(!show)}
+          className="relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]"
+          style={{ background: show ? "var(--sf-primary)" : "rgba(0,0,0,0.22)" }}
+        >
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${show ? "start-6" : "start-1"}`} />
+        </button>
+        <div className="min-w-0">
+          <p id={`${uid}-s`} className="font-semibold">{w.rateShow}</p>
+          <p id={`${uid}-sh`} className="mt-0.5 text-xs opacity-65">{w.rateShowHint}</p>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" disabled={state === "sending" || state === "deleting"} onClick={() => void send()} className={`${primaryBtn} min-w-[160px]`} style={primaryStyle}>
+          {state === "sending" ? w.rateSending : state === "sent" ? `✓ ${w.rateSent}` : o.rating ? w.rateUpdate : w.rateSend}
+        </button>
+        {o.rating && (
+          <button type="button" disabled={state === "sending" || state === "deleting"} onClick={() => void remove()} className="text-sm font-bold underline-offset-4 hover:underline disabled:opacity-50" style={{ color: RED }}>
+            {state === "deleting" ? w.removing : w.rateDelete}
+          </button>
+        )}
+        {problem && <p role="alert" className="text-sm font-semibold" style={{ color: RED }}>{problem}</p>}
       </div>
     </div>
   );

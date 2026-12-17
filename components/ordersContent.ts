@@ -22,16 +22,6 @@ export const STATUS_PILL: Record<StatusKey, string> = {
   refunded: "bg-silver text-dk-ink-2",
 };
 
-export const STATUS_DOT: Record<StatusKey, string> = {
-  pending: "bg-amber-500",
-  review: "bg-zinc-400",
-  processing: "bg-sky-500",
-  shipping: "bg-lavender", /* the shipping pill's purple, not a lone blue (16 Dec 2026) */
-  delivered: "bg-success",
-  cancelled: "bg-rose-500",
-  refunded: "bg-rose-500",
-};
-
 type OrdersCopy = {
   menu: string[];
   sourceLabel: string;

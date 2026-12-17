@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { answer, guarded, readJson, sameOrigin } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { db } from "@/server/db";
 import { checkCodeFor, codeRouteBusy, endCodes, sendCodeEmail, verifyLang } from "@/server/emailVerify";
 import { clearPendingCookie, currentPending, makeAccount, signInMade } from "@/server/signup";
@@ -30,6 +31,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (codeRouteBusy(req, "signup")) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 1_000);
   if (!body) return answer({ result: "invalid" }, 400);
+  if (!formOk("signupCode", body)) return answer({ result: "invalid" }, 400);
   const p = await currentPending(req);
 
   if (body.cancel === true) {

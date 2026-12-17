@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "@/components/Prefs";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
@@ -19,10 +19,18 @@ import { StoreOpenedGreeting } from "@/components/StoreOpenedPopup";
 import { demoActive } from "@/components/demoSandbox";
 import { usePublicSettings } from "@/components/platformPublic";
 import { storeArabicOnly } from "@/components/storeEnglish";
+import { DESIGN_NOW_CHANGED, designFromOpener, inDesignerFrame, type DesignNow } from "@/components/storefront/designNow";
+import { setDesignerPages } from "@/components/InfoPages";
 
 const banner = {
   en: { title: "Your store is under construction", body: "All you have to do is finish the launch steps today to start your journey with Bastah.", button: "Finish the launch steps", preview: "Preview" },
   ar: { title: "متجرك حاليًا قيد الإنشاء", body: "كل ما عليك هو إتمام خطوات التدشين اليوم لبدء رحلتك في التجارة مع بسطة.", button: "استكمل خطوات التدشين", preview: "معاينة" },
+};
+const openingWords = { en: "Opening the preview…", ar: "جارٍ فتح المعاينة…" };
+/* the line over a preview opened from the designer: what it shows is not on the store yet */
+const nowWords = {
+  en: "A preview of your design as it is in the designer, unsaved changes included. Your customers see them once you press Save changes.",
+  ar: "معاينة لتصميمك كما هو في المصمم، مع التعديلات غير المحفوظة. يراها زبائنك بعد أن تضغط «حفظ التغييرات».",
 };
 
 /* The merchant's store as visitors see it: his saved design with the products he has added. Like the public store, the
@@ -53,12 +61,52 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   /* closed since its setup ended and never opened yet (maintenance.ts `ready`): visitors get "coming soon", not the
      maintenance page (server/publicStore.ts) */
   const [soon, setSoon] = useState(false);
+  /* opened by the designer's Preview button: the design as it is there now, unsaved changes too (designNow.ts), read once
+     as the page opens (undefined: not read yet) */
+  const fromDesigner = useRef<DesignNow | null | undefined>(undefined);
+  const [now, setNow] = useState<DesignNow | null>(null);
+  /* the store is live: "under construction" is no longer true, so its bar goes */
+  const [live, setLive] = useState(false);
+  /* the designer's phone view (a frame inside it): the store alone, as a customer's phone shows it, following each change */
+  const [framed, setFramed] = useState(false);
+  /* the designer's pages this page shows in place of the saved ones (InfoPages.tsx setDesignerPages, read-only here): only
+     while this page is open, so a page opened from here by a link (the Info pages dashboard) reads and saves the real ones */
+  const ownPages = useRef(false);
+  useEffect(() => () => setDesignerPages(null, null), []);
+  useEffect(() => {
+    if (!preview || !inDesignerFrame()) return;
+    setFramed(true);
+    const changed = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.origin !== window.location.origin || e.data !== DESIGN_NOW_CHANGED) return;
+      const drawn = designFromOpener();
+      if (!drawn) return;
+      fromDesigner.current = drawn;
+      /* his pages as the designer has them now; none there any more (taken back, Undo, thrown away): the saved ones */
+      if (drawn.pages || ownPages.current) {
+        const pages = drawn.pages;
+        if (pages) setDesignerPages(() => pages, () => {});
+        else setDesignerPages(null, null);
+        ownPages.current = !!pages;
+        /* the store reads its pages again (useStoreData listens for it) */
+        window.dispatchEvent(new Event("storage"));
+      }
+      setConfig(drawn.config);
+      setNow(drawn);
+      setDemo(drawn.sample);
+    };
+    window.addEventListener("message", changed);
+    return () => window.removeEventListener("message", changed);
+  }, [preview]);
   /* he opened his store here («افتح متجرك الآن»): the congratulations, if it is the first time (StoreOpenedPopup.tsx) */
   const [opened, setOpened] = useState(false);
   /* his own store with English off (Diwan's store_english on): Arabic only, as his customers see it; never the sample
      designs (original, starter, demo), which follow the page's language */
   const englishFeature = usePublicSettings().store_english.on;
   const arabicOnly = !demo && storeArabicOnly(config, englishFeature);
+  /* the designer's store as typed there, with its line in the language this preview shows (the designer sends both, so
+     switching the language here never shows the other language's line) */
+  const shownLang = arabicOnly ? "ar" : lang;
+  const storeNow = now ? { ...now.store, description: shownLang === "en" ? now.store.descriptionEn : now.store.description } : undefined;
   /* the loading screen's store, when the address names one the server knows (see PreviewAddress) */
   const early = useMemo(() => {
     const shown = findTheme(address?.theme);
@@ -112,6 +160,24 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       setReady(true);
       return;
     }
+    if (fromDesigner.current === undefined) fromDesigner.current = preview ? designFromOpener() : null;
+    const drawn = fromDesigner.current;
+    setLive(storeIsLive());
+    if (drawn) {
+      /* his pages as the designer has them (never saved from here: this tab writes nothing) */
+      if (drawn.pages) {
+        const pages = drawn.pages;
+        setDesignerPages(() => pages, () => {});
+        ownPages.current = true;
+      }
+      setConfig(drawn.config);
+      setNow(drawn);
+      setDemo(drawn.sample);
+      setPaused(null);
+      setSoon(false);
+      setReady(true);
+      return;
+    }
     setConfig(original ? defaultConfig : starter ? loadTemplate() ?? defaultConfig : loadConfig());
     /* /store?demo=1 shows the store with sample products, for screenshots. Nothing is saved. */
     setDemo(original || starter || q.get("demo") === "1");
@@ -152,7 +218,6 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   if (!ready) {
     return (
       <div role="status" aria-label="Loading" className="min-h-screen bg-white">
-        {preview && <PreviewBanner b={b} />}
         {early && <StorefrontTheme skeleton config={early.config} products={early.products} store={early.store} />}
       </div>
     );
@@ -172,7 +237,12 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   return (
     <div className="min-h-screen bg-white">
       {opened && <StoreOpenedGreeting />}
-      {preview && <PreviewBanner b={b} />}
+      {preview && !live && !framed && <PreviewBanner b={b} />}
+      {now && !framed && (
+        <p role="status" className="bg-brand-dark px-5 py-2.5 text-center text-sm font-semibold text-white">
+          {nowWords[lang]}
+        </p>
+      )}
       {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
           (StorefrontTheme STORE_COLUMN) */}
       <div className="bg-white">
@@ -180,7 +250,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
           <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
           /* his store in Arabic only (English off) shows here as his customers see it (components/storeEnglish.ts) */
-          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} />
+          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} store={storeNow} />
         )}
       </div>
     </div>
@@ -216,12 +286,16 @@ function PreviewBanner({ b }: { b: (typeof banner)["ar"] }) {
   );
 }
 
-/** The preview's loading screen before its page is in (app/preview/loading.tsx): its bar, and nothing in place of the store */
+/** The preview's loading screen before its page is in (app/preview/loading.tsx): a spinner that says it is opening (the
+    "under construction" bar shows only for a store not live yet, which is known only once the page is in) */
 export function StorePreviewLoading() {
   const { lang } = usePrefs();
   return (
-    <div role="status" aria-label="Loading" className="min-h-screen bg-white">
-      <PreviewBanner b={banner[lang]} />
+    <div role="status" className="grid min-h-screen place-items-center bg-white">
+      <span className="flex flex-col items-center gap-3 text-sm font-semibold text-muted">
+        <span aria-hidden className="h-8 w-8 animate-spin rounded-full border-[3px] border-silver border-t-primary" />
+        {openingWords[lang]}
+      </span>
     </div>
   );
 }

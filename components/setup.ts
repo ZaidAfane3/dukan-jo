@@ -10,7 +10,10 @@ import { demoActive } from "./demoSandbox";
 
 export type SavedSetup = {
   name: string;
+  /* the store's description in Arabic, and in English (`descriptionEn`, left out: none). Each language keeps its own, so
+     writing one never replaces the other; the store shows the one of the visitor's language, or none (owner, 17 Dec 2026) */
   description: string;
+  descriptionEn?: string;
   color: string;
   phone: string;
   /* The store's WhatsApp number from setup (+9627XXXXXXXX), or "" for none. The footer shows it until the design has its own. */

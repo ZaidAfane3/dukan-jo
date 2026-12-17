@@ -150,6 +150,19 @@ export type DiscountFeatures = Record<DiscountFeature, boolean>;
    answer them); reviewDays = the working days Bastah's team usually takes to answer, told to the merchant on his case
    stub. Both sample values (owner, 13 Dec 2026). */
 export type CommissionObjection = { on: boolean; reviewDays: number };
+/* The limit on guessing a store's discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only
+   wrong codes count, and a right code is never refused for anyone else's guesses.
+   - visitorStore: wrong codes one visitor (network address) may type in `blockHours` at one store, counted per store
+     only (owner, 17 Dec 2026: "count per stores": mobile carriers put many customers behind one address);
+   - visitor: the older count at every store together, no longer used (owner, 17 Dec 2026); still read and saved so
+     settings saved before keep working;
+   - blockHours: past visitorStore, that visitor can't try a code at that store for this many hours;
+   - store: wrong codes at one store from every visitor together in 15 minutes, much higher: past it, a visitor's next
+     wrong code there blocks him at that store at once (many addresses can't share out the guessing), while right codes
+     still go through.
+   10 wrong codes and 2 hours are the owner's numbers; the store ceiling (300, the old store-wide allowance) is a sample. */
+export type CouponGuesses = { visitor: number; visitorStore: number; blockHours: number; store: number };
+export const COUPON_GUESS_DEFAULTS: CouponGuesses = { visitor: 10, visitorStore: 10, blockHours: 2, store: 300 };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -170,6 +183,7 @@ export type PlatformSettings = {
   order_archive: ArchiveSetting;
   discount_features: DiscountFeatures;
   commission_objection: CommissionObjection;
+  coupon_guesses: CouponGuesses;
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
@@ -260,6 +274,11 @@ export type PlatformSettings = {
      the design can lead to a category. Off: the designer hides both, and every store draws such links as plain ones
      (server/publicStore.ts sends the design without them: categoryLinks.ts withoutMegaMenu); nothing saved is changed. Starts on. */
   mega_menu: { on: boolean };
+  /* «الأكثر مبيعًا» / "Best selling" sort of a store's category pages and search results (owner, decision #24, 17 Dec 2026):
+     the server sends each product only its place in the store's sales (1 = sold the most; server/publicStore.ts, from the
+     online sales counted on each product), never how many sold, and the store reads no orders. Off: no places are sent
+     and shoppers are not offered the sort. On by default (the owner chose to have it). */
+  best_selling: { on: boolean };
 };
 /** One answer of the "How did you hear about Bastah?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
 export type HeardChoice = { id: string; en: string; ar: string };
@@ -274,7 +293,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -285,7 +304,7 @@ export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "st
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
    its orders, GET /api/orders). Nor is the custom domains switch: the Store link page hides its card with it, nor the
    stores' English switch (the designer shows it or the header's language button by it). */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -349,10 +368,10 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   commission: { rateBp: 250, payHours: 72, graceDays: 7, silver: 5, gold: 75, black: 100 },
   /* SAMPLE account details, not a real account: staff write the real ones in Diwan before launch */
   commission_payee: {
-    cliqAlias: "DUKKAN",
-    cliqName: "DUKAN LLC",
+    cliqAlias: "BASTAH",
+    cliqName: "BASTAH LLC",
     bank: { en: "Arab Bank", ar: "البنك العربي" },
-    accountName: "DUKAN LLC",
+    accountName: "BASTAH LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
   /* SAMPLE default: the editor as the mock-up has it, every part on; staff can switch each off */
@@ -383,6 +402,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   /* SAMPLE starting values (16 Dec 2026), not decided: on; 3 reminders a cart at most, a day apart; 100 a store and 3 an
      address in 24 hours (the numbers the manual reminders had) */
   cart_reminders: CART_REMINDER_DEFAULTS,
+  /* 10 wrong codes, then 2 hours (owner, 17 Dec 2026); the store ceiling is a SAMPLE */
+  coupon_guesses: COUPON_GUESS_DEFAULTS,
   /* SAMPLE default: on, as the mock-up shows it (13 Dec 2026) */
   store_qr: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on */
@@ -416,6 +437,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   product_colours: { on: true },
   /* on (owner, 16 Dec 2026): header dropdowns and links to categories */
   mega_menu: { on: true },
+  /* on (owner, decision #24, 17 Dec 2026): shoppers can sort by best selling */
+  best_selling: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -509,6 +532,8 @@ export const LIMITS = {
   /* cart reminders: at most 3 a cart (the merchant's page has three steps), 24 hours to 7 days apart (the page's later
      steps start at 1 day), up to 10,000 a store and 20 an address in 24 hours */
   cartRemindMax: 3, cartGapHoursMin: 24, cartGapHoursMax: 168, cartStoreDayMax: 10_000, cartAddressDayMax: 20,
+  /* coupon guessing: 1 to 1,000 wrong codes a visitor, 1 to 72 hours blocked, 1 to 100,000 a store in 15 minutes */
+  couponWrongMax: 1_000, couponBlockHoursMax: 72, couponStoreMax: 100_000,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -877,6 +902,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     case "store_english":
     case "product_colours":
     case "mega_menu":
+    case "best_selling":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
     case "heard_about": {
       /* the switch, 1 to 12 choices each with its own id and both languages, and the «أخرى» switch; a choice with one
@@ -897,6 +923,17 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       /* two on/off switches; anything that is not true or false is refused */
       if (!isObj(v) || typeof v.goalColor !== "boolean" || typeof v.changeBadges !== "boolean") return null;
       return { goalColor: v.goalColor, changeBadges: v.changeBadges };
+    }
+    case "coupon_guesses": {
+      /* four whole numbers; one left out takes its starting value, one sent and wrong is refused, never rounded */
+      if (!isObj(v)) return null;
+      const num = (k: keyof CouponGuesses, max: number) => (v[k] === undefined ? COUPON_GUESS_DEFAULTS[k] : wholeIn(v[k], 1, max));
+      const visitor = num("visitor", LIMITS.couponWrongMax);
+      const visitorStore = num("visitorStore", LIMITS.couponWrongMax);
+      const blockHours = num("blockHours", LIMITS.couponBlockHoursMax);
+      const store = num("store", LIMITS.couponStoreMax);
+      if (visitor === null || visitorStore === null || blockHours === null || store === null) return null;
+      return { visitor, visitorStore, blockHours, store };
     }
     case "cart_reminders": {
       if (!isObj(v) || typeof v.on !== "boolean") return null;

@@ -1,38 +1,45 @@
 "use client";
 
 import { colourName, orderPays, storeDelivery, toFils, UNLIMITED_STOCK, visitorEmail } from "../safeOrder";
+import { ANY_PHONE_MAX, anyPhone } from "../phone";
 import { timeoutSignal } from "../timeoutSignal";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Lang } from "../content";
-import { suggestFor } from "./Cart";
+import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
-import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
+import { coverUnderHeader, displayFamily, drawnAt, drawnWhere, heroTitleFamily, shopTarget, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
-import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
-import { categoryOfLink } from "./categoryLinks";
+import { categoriesOf, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
+import { categoryOfLink, productOfLink } from "./categoryLinks";
+import { chosenProducts, type CategoryItem } from "./categories";
+import { videoEmbed, videoOf } from "./video";
 import { sizeOrder } from "../sizeOrder";
-import { productCount, searchCopy } from "./search";
+import { searchCopy } from "./search";
+import { ShopTools } from "./ShopFilters";
+import { categoryPageOf } from "./filters";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
 import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
-import { cardSizes, pictureProps, PIC_SIZES } from "../picture";
+import { inLang as cityIn, KNOWN_CITIES } from "../safeOrder";
+import { showsRatings } from "./config";
+import { cardSizes, gridSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 
 /* Set only inside the store designer: clicking a part of the store selects it for editing. */
-export type Design = { selected: string | null; select: (id: string, field?: string) => void; /* clicking a product's picture opens its picture editor */ selectProduct?: (p: StoreProduct) => void; /* sliding a section's words or a picture sideways (null: back to its place) */ moveBit?: (sectionId: string, key: string, at: SectionMove | null) => void; /* a picture moved, stretched or turned inside its frame (null: as it was) */ editPic?: (sectionId: string, key: string, at: PicEdit | null) => void; /* dragging a colored button in the page moves it to another place in its row */ reorderChips?: (sectionId: string, from: number, to: number) => void; /* a button that leads to a page of the store shows that page in the preview (null: back to the home page) */ openPage?: (id: number | null) => void; /* the preview with sample products (only offered while the store has none; never saved) */ sampleProducts?: (on: boolean) => void };
+export type Design = { selected: string | null; select: (id: string, field?: string) => void; /* clicking a product's picture opens its picture editor */ selectProduct?: (p: StoreProduct) => void; /* sliding a section's words or a picture sideways (null: back to its place) */ moveBit?: (sectionId: string, key: string, at: SectionMove | null) => void; /* a picture moved, stretched or turned inside its frame (null: as it was) */ editPic?: (sectionId: string, key: string, at: PicEdit | null) => void; /* dragging a colored button in the page moves it to another place in its row */ reorderChips?: (sectionId: string, from: number, to: number) => void; /* a button that leads to a page of the store shows that page in the preview (null: back to the home page) */ openPage?: (id: number | null) => void; /* a product whose page must open (the cart's suggestion in sizes or colours, added with no choice yet): the preview shows its page, as the live store does */ openProduct?: (id: number) => void; /* the preview with sample products (only offered while the store has none; never saved) */ sampleProducts?: (on: boolean) => void };
 
 export type Ctx = {
   lang: Lang;
   compact: boolean;
   /* Only what the sections use, so that a change elsewhere (the name, the footer, another section) does not draw every section again */
-  data: Pick<StoreData, "products" | "categories" | "color" | "isDemo">;
+  data: Pick<StoreData, "products" | "categories" | "catList" | "color" | "isDemo" | "ratings">;
   config: Pick<StorefrontConfig, "theme" | "texts" | "cards">;
   /* the products part of the page (see shopTarget): where a hero button he never set leads */
   shop?: string;
@@ -50,8 +57,13 @@ export type Ctx = {
   qty: Record<string, number>;
   /* the coupon's discount in the cart: free delivery counts the products after it */
   off?: number;
+  /* why the cart charges delivery although the order may reach the free delivery amount (CartPanel onFreeMiss) */
+  freeMiss?: FreeMiss;
   /* a product in sizes is added with its size, one in colours with its colour (its id); without it its page opens to choose it */
   setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
+  /* «اشترِ الآن» / "Buy it now": checks out this product alone (its size, colour and how many), the basket left as it is;
+     not in the designer */
+  buyNow?: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
   /* Opens a page of the store (an info page the merchant wrote) in place of the home page */
   openPage?: (id: number) => void;
   /* Shows a part of the home page (from a page of the store, it goes back home first) */
@@ -155,10 +167,19 @@ export function linkCategory(labels: (string | undefined)[] | undefined, link: s
   const l = (link ?? "").trim();
   /* a link to a category he picked ("cat:Women", categoryLinks.ts): that category, while the store still has it */
   const named = categoryOfLink(l);
-  if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories);
-  if (!labels || !l || ctx.design || !ctx.openCategory || pageOf(l) !== null || outsideLink(l) !== null) return null;
+  if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories, ctx.data.catList);
+  if (ctx.design || !ctx.openCategory) return null;
+  return nameOpensCategory(labels, l, ctx.data.categories, ctx.data.catList);
+}
+/** The rule above for a link to a part of the page (or a product) whose words name one of `categories`: that category, which
+    the live store opens instead. The designer says it beside the link, so its setting never says one thing while the store
+    does another (designer notes: tiles set to "Product grid" opened the category page). `list`: his categories list, so
+    words naming a category in its other language count too, as in the header (matchCategory). */
+export function nameOpensCategory(labels: (string | undefined)[] | undefined, link: string | undefined, categories: string[], list: CategoryItem[] | undefined): string | null {
+  const l = (link ?? "").trim();
+  if (!labels || !l || categoryOfLink(l) !== null || pageOf(l) !== null || outsideLink(l) !== null) return null;
   for (const x of labels) {
-    const c = matchCategory(x, ctx.data.categories);
+    const c = matchCategory(x, categories, list);
     if (c) return c;
   }
   return null;
@@ -179,6 +200,17 @@ export function linkProps(l: string, ctx: Ctx, labels?: (string | undefined)[]) 
   }
   /* a category the store no longer has (renamed or removed): all the products instead */
   if (categoryOfLink(l) !== null) {
+    const shop = ctx.shop;
+    return { href: shop ? `#${shop}` : "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); if (shop) ctx.showSection?.(shop); } };
+  }
+  /* a product of the store ("product:12"): its own page (a real address where the store has one); one he deleted or
+     hid since: all the products instead, like a category that is gone */
+  const pid = productOfLink(l);
+  if (pid !== null) {
+    if (ctx.data.products.some((p) => p.id === pid)) {
+      const href = ctx.hrefs?.product(pid);
+      return { href: href ?? "#", onClick: (e: React.MouseEvent) => inPlace(e, () => ctx.openProduct?.(pid), !!href) };
+    }
     const shop = ctx.shop;
     return { href: shop ? `#${shop}` : "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); if (shop) ctx.showSection?.(shop); } };
   }
@@ -263,10 +295,17 @@ const emptyHint: Record<string, { en: string; ar: string }> = {
     while the line keeps the page's side and alignment. Never his HTML: "<b>" shows as typed. */
 export const Say = ({ children }: { children: React.ReactNode }) => (blank(children) ? <>{children}</> : <bdi>{children}</bdi>);
 
-/** A text he writes in both languages, as every block shows it: the visitor's language, else the other one (only spaces
-    count as empty). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an English page and the other way. */
-export const inLang = (b: { en?: string; ar?: string } | undefined, lang: Lang): string =>
-  b?.[lang]?.trim() ? b[lang] ?? "" : b?.[lang === "ar" ? "en" : "ar"]?.trim() ? b[lang === "ar" ? "en" : "ar"] ?? "" : "";
+/** A text he writes in both languages, as every block shows it: the visitor's language only. An empty one (only spaces
+    count as empty) shows nothing, never the other language's words: a title he cleared is gone, and an Arabic store never
+    shows the English sample words (owner, 17 Dec 2026). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an
+    English page and the other way. */
+/** The store's own button color (theme.buttonColor, «لون الأزرار» / "Button color") for the big picture's and the banners'
+    buttons that are white otherwise: its fill and words that read on it; null while he has none */
+export const ownButton = (ctx: Ctx): { background: string; color: string } | null => {
+  const h = hex(ctx.config.theme.buttonColor);
+  return h ? { background: h, color: onColor(h) } : null;
+};
+export const inLang = (b: Partial<Record<Lang, string>> | undefined, lang: Lang): string => (b?.[lang]?.trim() ? b[lang] ?? "" : "");
 
 /** In the designer, a part of the store that can be clicked to edit it. Elsewhere it is just its children.
     In the designer an emptied text keeps its place with a faint hint in its own font and size; the store itself shows nothing. */
@@ -306,10 +345,13 @@ export function Pick({ ctx, id, field, children, block = false }: { ctx: Ctx; id
 /* the title look of the section being drawn, for its Heading */
 const SectionTitleLook = createContext<TitleLook | undefined>(undefined);
 
-function Heading({ title, ctx, more: moreOn, right, link, moreHole, onMore }: { title: string; ctx: Ctx; more?: boolean; right?: React.ReactNode; /* where "view all" leads */ link?: string; /* a section with no products yet: its "view all" shows in the designer while the merchant edits that wording, to see where it goes */ moreHole?: boolean; /* "view all" with no link: it shows every product of the section in place (Featured, Deals) */ onMore?: () => void }) {
+function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore }: { title: string; ctx: Ctx; more?: boolean; right?: React.ReactNode; /* where "view all" leads */ link?: string; /* a section with no products yet: its "view all" shows in the designer while the merchant edits that wording, to see where it goes */ moreHole?: boolean; /* "view all" with no link: it shows every product of the section in place (Featured, Deals) */ onMore?: () => void }) {
   const c = copy[ctx.lang];
   const spots = useSpots();
-  const more = moreOn || (!!moreHole && !!ctx.design && spots.some((x) => x.key === "viewall"));
+  /* "view all" always leads somewhere on the store: where he set, else every product of the store (designer notes: it
+     showed as plain words that did nothing); a store with no products part has no "view all" to give */
+  const link = own?.trim() || (onMore ? undefined : moreOn ? ctx.shop || undefined : undefined);
+  const more = (moreOn && (!!ctx.design || !!link || !!onMore)) || (!!moreHole && !!ctx.design && spots.some((x) => x.key === "viewall"));
   /* his own size, color and font for this section's title, over the theme's (a color that vanishes on the page: the theme's) */
   const look = useContext(SectionTitleLook);
   const lookStyle = (size: number): React.CSSProperties => ({ fontFamily: look?.font ? heroTitleFamily(look.font) : "var(--sf-heading)", fontSize: scaled(look?.size ?? size, ctx.compact), ...(look?.color && readsOn(look.color, ctx.config.theme.background) ? { color: look.color } : {}) });
@@ -318,12 +360,16 @@ function Heading({ title, ctx, more: moreOn, right, link, moreHole, onMore }: { 
   const pop = ctx.config.theme.titleStyle === "pop";
   /* A title of only spaces: the store shows no heading, the designer a faint hint in its place (something to click) */
   const empty = isBlank(title);
-  if (empty && !ctx.design && !more && !link && !right) return null;
-  const words = empty ? ctx.design ? <span data-sf-empty className="opacity-40">{emptyHint.title[ctx.lang]}</span> : null : <Say>{title}</Say>;
+  if (empty && !ctx.design && !more && !right) return null;
+  /* his slanted words: the last word of the title (the one word of a one-word title), or the whole title (the h2's own class) */
+  const slant = ctx.config.theme.titleSlant ?? "none";
+  const lastAt = title.trimEnd().search(/\S+$/);
+  const words = empty ? ctx.design ? <span data-sf-empty className="opacity-40">{emptyHint.title[ctx.lang]}</span> : null : slant === "last" && lastAt >= 0 ? <bdi>{title.slice(0, lastAt)}<span className="italic">{title.trimEnd().slice(lastAt)}</span></bdi> : <Say>{title}</Say>;
+  const slantAll = slant === "all" ? "italic" : "";
   /* The ornament style: three small diamonds above a centered title; with "view all" the title sits at the start and the link at the end */
   if (ctx.config.theme.titleStyle === "ornament") {
-    const h2 = <h2 className="font-semibold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere]" style={lookStyle(ctx.config.theme.sectionTitleSize ?? 44)}>{words}</h2>;
-    if (more || link) {
+    const h2 = <h2 className={`font-semibold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${slantAll}`} style={lookStyle(ctx.config.theme.sectionTitleSize ?? 44)}>{words}</h2>;
+    if (more) {
       const cls = "inline-flex min-h-[44px] items-center text-sm underline underline-offset-[6px] transition hover:opacity-70";
       return (
         <div className="mb-8 flex items-end justify-between gap-4">
@@ -345,7 +391,7 @@ function Heading({ title, ctx, more: moreOn, right, link, moreHole, onMore }: { 
   return (
     <div className={center ? "mb-5 flex flex-col items-center gap-2 text-center" : "mb-5 flex items-end justify-between gap-4"}>
       <h2
-        className={`tracking-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${light ? "font-light leading-tight" : pop ? "font-extrabold leading-tight" : "font-extrabold"}`}
+        className={`tracking-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${slantAll} ${light ? "font-light leading-tight" : pop ? "font-extrabold leading-tight" : "font-extrabold"}`}
         style={lookStyle(ctx.config.theme.sectionTitleSize ?? (light ? 34 : pop ? 44 : 24))}
       >
         {words}
@@ -371,6 +417,9 @@ function Heading({ title, ctx, more: moreOn, right, link, moreHole, onMore }: { 
 
 /* ---------------- Product card ---------------- */
 
+/* His own color for words on a background of a block (decision #23): on a gradient it is kept as he chose it, whatever its
+   stops (the designer warns when it is hard to read on part of it, ColorChip); on one color only where it reads there */
+const ownKept = (c: string, on: string) => isGradient(on) || readsOn(c, on);
 /* The page text where it reads on `on` (the card or the page), else a soft dark or light */
 const inkFor = (ctx: Pick<Ctx, "config">, on: string) => legibleOn(ctx.config.theme.text || "#1c1a17", on);
 /* The store's title color, and an accent (his accent, or the store color, or `color`), on `on` with the same rule */
@@ -515,6 +564,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
   const row = (k.info ?? "stack") === "row";
   /* centered: the name, the material line and the price under the picture, in the middle, the name and price in the titles font */
   const centered = k.info === "center";
+  const second = k.hoverImage && !ctx.compact && !dotColour && p.images && p.images.length > 1 ? p.images[1] : "";
 
   return (
     <article
@@ -551,6 +601,12 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
         ) : (
           <ProductImage p={cardP} flat={pop} className={`${ratio} w-full`} sizes={cardSizes(cols)} />
         )}
+        {/* his choice: the second picture while the mouse is over the card (a computer only; a colour dot he pressed keeps its own) */}
+        {second && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+            <ProductImage p={{ ...p, image: second, focus: undefined }} flat={pop} className="h-full w-full" sizes={cardSizes(cols)} />
+          </span>
+        )}
         {k.showBadge &&
           (p.badge ? (
             <span className="absolute start-2.5 top-2.5 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1c1a17] shadow-sm">{p.badge}</span>
@@ -570,14 +626,16 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
       <div className={`relative px-1.5 pb-1.5 ${centered ? "pt-4 text-center" : "pt-3"}`}>
        <div className={`${row ? "flex items-start justify-between gap-3" : ""} ${plus ? (inBasket > 0 && !out ? "pe-[6.75rem]" : "pe-11") : ""}`}>
         <div className="min-w-0">
+        {k.showBrand && p.brand?.trim() && <p className="line-clamp-1 text-[11px] font-bold uppercase tracking-wide text-sf-text/75"><bdi>{p.brand}</bdi></p>}
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
         {k.showName && (centered ? (
           <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ) : (
           <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ))}
-        {!!p.colours?.length && <ColourDots p={p} ctx={ctx} on={dot} onPick={setDot} centered={centered} max={plus ? 3 : 5} />}
-        {/* the short line ("cotton · soft · light") is not on the card: it shows on the product page, under "Features" */}
+        {!!p.colours?.length && (k.showColours ?? true) && <ColourDots p={p} ctx={ctx} on={dot} onPick={setDot} centered={centered} max={plus ? 3 : 5} />}
+        {/* the short line ("cotton · soft · light") shows on the product page, under "Features", and here only when he turned on «سطر قصير» / "Short line" */}
+        {k.showShort && p.notes?.trim() && <p dir="auto" className={`mt-0.5 line-clamp-1 text-xs text-sf-text/75 ${centered ? "" : "ltr:text-left rtl:text-right"}`}><Say>{p.notes}</Say></p>}
         {atMost ? <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(p.quantity, ctx.lang)}</p> : low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
         </div>
         {k.showPrice && (
@@ -619,7 +677,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
               type="button"
               disabled={out || p.price === null}
               onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
-              aria-label={out ? c.soldOut : `${c.add}: ${p.name}`}
+              aria-label={out ? c.soldOut : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
                  With no color chosen it is Bastah's Dark (so with a white +): the old mint default made every design look
@@ -657,7 +715,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
             type="button"
             disabled={out ? !ctx.openProduct : p.price === null}
             onClick={() => (out ? ctx.openProduct?.(p.id) : (ctx.interactive || ctx.design) && ctx.setQty(p, 1))}
-            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${c.add}: ${p.name}`}
+            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
             className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[min(var(--sf-r),12px)] border text-sm font-bold transition ${
               out && !ctx.openProduct
                 ? "cursor-not-allowed border-black/10 bg-black/[0.05] text-sf-text/40"
@@ -666,7 +724,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
                   : "border-sf-primary/50 text-[var(--sf-primarytext,var(--sf-primary))] hover:bg-[var(--sf-primary)] hover:text-[var(--sf-on)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             }`}
           >
-            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{c.add}</>}
+            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{(ownWords(ctx, "addToCart") || c.add)}</>}
           </button>
         ))}
       </div>
@@ -680,14 +738,14 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
 const pageWords = {
   en: {
     home: "Store", crumbs: "You are here", save: "You save", left: (n: number) => `Only ${n} left`, inStock: "In stock", always: "Always available", noPrice: "Price on request",
-    qty: "Quantity", size: "Size", sizeChart: "Size chart", pickSize: "Choose a size first", colour: "Colour", pickColour: "Choose a colour first", less: "Remove one", more: "Add one more", inCart: (n: number) => `In your cart: ${n}`, total: "Total", about: "About this product", details: "Details",
+    qty: "Quantity", size: "Size", sizeChart: "Size chart", pickSize: "Choose a size first", colour: "Colour", pickColour: "Choose a colour first", buyNow: "Buy it now", less: "Remove one", more: "Add one more", inCart: (n: number) => `In your cart: ${n}`, total: "Total", about: "About this product", details: "Details",
     category: "Category", brand: "Brand", availability: "Availability", notes: "Description",
     freeFrom: "Free delivery on orders above", freeLeft: "Add", freeLeftEnd: "more for free delivery", freeHere: "Your order gets free delivery", ask: "Ask about this product", askText: (n: string) => `Hello, I have a question about: ${n}`, more2: "Read more", less2: "Show less",
     pickup: "Pick it up yourself", pickupD: "Collect your order from the store", picture: (i: number, n: number) => `Picture ${i} of ${n}`, prev: "Previous picture", next: "Next picture", also: "You may also like",
   },
   ar: {
     home: "المتجر", crumbs: "أنت هنا", save: "توفّر", left: (n: number) => `بقي ${n} فقط`, inStock: "متوفر", always: "متوفر دائمًا", noPrice: "السعر عند الطلب",
-    qty: "الكمية", size: "المقاس", sizeChart: "جدول المقاسات", pickSize: "اختر المقاس أولًا", colour: "اللون", pickColour: "اختر اللون أولًا", less: "إنقاص", more: "زيادة", inCart: (n: number) => `في سلتك: ${n}`, total: "المجموع", about: "عن المنتج", details: "التفاصيل",
+    qty: "الكمية", size: "المقاس", sizeChart: "جدول المقاسات", pickSize: "اختر المقاس أولًا", colour: "اللون", pickColour: "اختر اللون أولًا", buyNow: "اشترِ الآن", less: "إنقاص", more: "زيادة", inCart: (n: number) => `في سلتك: ${n}`, total: "المجموع", about: "عن المنتج", details: "التفاصيل",
     category: "التصنيف", brand: "العلامة", availability: "التوفر", notes: "الوصف",
     freeFrom: "توصيل مجاني للطلبات فوق", freeLeft: "أضف", freeLeftEnd: "بعد للحصول على توصيل مجاني", freeHere: "طلبك يحصل على توصيل مجاني", ask: "اسأل عن هذا المنتج", askText: (n: string) => `مرحبًا، عندي سؤال عن: ${n}`, more2: "اقرأ المزيد", less2: "عرض أقل",
     pickup: "استلمه بنفسك", pickupD: "استلم طلبك من المتجر", picture: (i: number, n: number) => `الصورة ${i} من ${n}`, prev: "الصورة السابقة", next: "الصورة التالية", also: "قد يعجبك أيضًا",
@@ -717,6 +775,8 @@ type PageSkin = {
   step: string;
   buy: string;
   added: string;
+  /* «اشترِ الآن» / "Buy it now": an outlined button under the add button */
+  now: string;
   /* the perks and details */
   panel: string;
   chip: string;
@@ -740,6 +800,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-11 rounded-[var(--sf-pill)] text-xl hover:bg-sf-text/[0.07]",
     buy: "h-12 rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-6 text-[15px] font-bold text-[var(--sf-on)] shadow-[0_12px_28px_-14px_var(--sf-primary)] hover:-translate-y-0.5 hover:shadow-[0_18px_34px_-14px_var(--sf-primary)]",
     added: "h-12 rounded-[var(--sf-pill)] bg-sf-primary/10 px-5 text-sm font-bold",
+    now: "h-12 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-6 text-[15px] font-bold hover:bg-sf-text/[0.06]",
     panel: "rounded-[var(--sf-r2)] bg-sf-text/[0.035] p-5 ring-1 ring-sf-text/[0.07]",
     chip: "rounded-[var(--sf-pill)] bg-sf-text/[0.06] px-3 py-1 text-sm font-semibold",
   },
@@ -760,6 +821,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-12 text-lg hover:bg-sf-text/[0.06]",
     buy: "h-14 rounded-[var(--sf-ri)] bg-[var(--sf-primary)] px-6 text-xs font-bold uppercase tracking-[0.24em] text-[var(--sf-on)] hover:opacity-85 rtl:tracking-normal",
     added: "h-14 rounded-[var(--sf-ri)] border border-sf-text/25 px-5 text-xs font-bold uppercase tracking-[0.18em] rtl:tracking-normal",
+    now: "h-14 rounded-[var(--sf-ri)] border border-[var(--sf-text)] px-6 text-xs font-bold uppercase tracking-[0.24em] hover:bg-sf-text/[0.06] rtl:tracking-normal",
     panel: "border-t border-sf-text/15",
     chip: "border border-sf-text/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] rounded-[var(--sf-ri)] rtl:tracking-normal rtl:text-xs",
   },
@@ -780,6 +842,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-11 rounded-[var(--sf-pill)] text-lg font-light hover:bg-sf-text/[0.05]",
     buy: "h-[52px] rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-8 text-[13px] font-semibold uppercase tracking-[0.22em] text-[var(--sf-on)] hover:opacity-90 rtl:tracking-normal",
     added: "h-[52px] rounded-[var(--sf-pill)] border border-[var(--sf-accent)] px-6 text-[13px] font-semibold tracking-[0.08em] rtl:tracking-normal",
+    now: "h-[52px] rounded-[var(--sf-pill)] border border-[var(--sf-text)] px-8 text-[13px] font-semibold uppercase tracking-[0.22em] hover:bg-sf-text/[0.06] rtl:tracking-normal",
     panel: "rounded-[var(--sf-ri)] border p-1.5",
     chip: "rounded-[var(--sf-pill)] border px-4 py-1.5 text-sm",
   },
@@ -800,6 +863,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-12 rounded-[var(--sf-pill)] text-2xl font-extrabold hover:bg-sf-text/10",
     buy: "h-14 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] bg-[var(--sf-primary)] px-6 text-base font-extrabold text-[var(--sf-on)] shadow-[4px_4px_0_var(--sf-text)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--sf-text)] active:translate-y-0.5 active:shadow-[1px_1px_0_var(--sf-text)]",
     added: "h-14 rounded-[var(--sf-pill)] border-2 border-dashed border-[var(--sf-text)] px-5 text-sm font-extrabold",
+    now: "h-14 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] bg-[var(--sf-bg)] px-6 text-base font-extrabold shadow-[4px_4px_0_var(--sf-text)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--sf-text)]",
     panel: "rounded-[var(--sf-r2)] border-2 border-[var(--sf-text)] p-4",
     chip: "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-3 py-1 text-sm font-bold",
   },
@@ -1006,15 +1070,45 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 
 /** The page of one product: its pictures, name, price, stock and the way to buy it, then what the merchant wrote about it and other products.
     It has four looks (classic, editorial, luxe, pop); a theme picks one and the merchant can switch it in the designer. */
-/* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
-export { basketKey } from "./basketKeys";
+/* «مشاركة» / "Share" (product page; the merchant can switch it off in the designer): the phone's own share sheet where
+   there is one, otherwise the page's address is copied and it says so for a moment. Not in the designer (nothing to share). */
+function ShareButton({ name, ctx, className = "" }: { name: string; ctx: Ctx; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const ar = ctx.lang === "ar";
+  const share = async () => {
+    if (ctx.design || !ctx.interactive) return;
+    const url = window.location.href;
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({ title: name, url }); } catch { /* he closed the sheet */ }
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); setCopied(true); } catch { /* no clipboard: nothing to say */ }
+  };
+  return (
+    <button type="button" onClick={share} className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${className}`}>
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg>
+      <span aria-live="polite">{copied ? (ar ? "تم نسخ الرابط" : "Link copied") : ar ? "مشاركة" : "Share"}</span>
+    </button>
+  );
+}
 
-export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask }: {
+export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow, hide = [], few }: {
   p: StoreProduct; ctx: Ctx; onBack: () => void; look?: ProductPageStyle; fd?: FreeDelivery; pickup?: boolean;
+  /* «بقي N فقط» / "Only N left" at this many or fewer (productPage.few; none: 5; 0: never) */
+  few?: number;
+  /* the parts of the page the merchant switched off in the designer */
+  hide?: ProductPagePart[];
   /* the store's sections: the promises of its perks section (delivery, returns...) show on the page too, in the merchant's own words */
   sections?: SectionConfig[];
   /* the store's WhatsApp chat: a button asks about this product there */
   ask?: string;
+  /* the «اشترِ الآن» / "Buy it now" button is on (productPage.buyNow), with his own words for it (empty: the store's) */
+  buyNow?: Bi;
 }) {
   const c = copy[ctx.lang];
   const w = pageWords[ctx.lang];
@@ -1035,7 +1129,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const sizeLeft = chosen ? (!sized || size ? lineStock(p, size, chosen.id) : chosen.quantity) : sized && size ? p.sizes?.find((z) => z.name === size)?.quantity ?? 0 : p.quantity;
   const out = chosen || (sized && size) ? sizeLeft <= 0 : p.quantity <= 0;
   const unlimited = !sized && (!!p.unlimited || p.quantity >= UNLIMITED_STOCK);
-  const low = !out && !unlimited && sizeLeft <= 5;
+  /* «بقي N فقط» / "Only N left": at his number or fewer (productPage.few; none: 5; 0: never), from the stock he keeps */
+  const fewAt = few ?? 5;
+  const low = !out && !unlimited && fewAt > 0 && sizeLeft <= fewAt;
   /* a colour that has none left (of the size chosen): its swatch is crossed out */
   const colourGone = (c: StoreColour) => (sized ? (size ? (c.sizes?.[size] ?? 0) : c.quantity) <= 0 : !unlimited && c.quantity <= 0);
   const inBasket = (sized && !size) || (coloured && !chosen) ? 0 : ctx.qty[basketKey(p.id, size, chosen?.id)] ?? 0;
@@ -1059,6 +1155,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const amount = (n: number) => <bdi dir="ltr">{moneyIn(n, pl)} {currency(pl)}</bdi>;
   /* suggestions: the same category first, then featured products, then the rest */
   const others = suggestFor(ctx.data.products, [p], 4);
+
   /* the pictures shown: the colour chosen's own when it has some (the gallery starts again on its first), else the product's */
   const own = chosen?.images?.length ? chosen.images : null;
   const shownP: StoreProduct = own ? { ...p, image: own[0], images: own, focus: undefined } : p;
@@ -1078,7 +1175,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   if (fd?.on && ctx.sells.delivers && !p.noShip) {
     perks.push(
       basket >= fd.min
-        ? { icon: icons.truck, t: w.freeHere, bar: 1 }
+        ? ctx.freeMiss ? { icon: icons.truck, t: freeMissText(ctx.freeMiss, ctx.lang) } : { icon: icons.truck, t: w.freeHere, bar: 1 }
         : basket > 0
           ? { icon: icons.truck, t: <>{w.freeLeft} {amount(fd.min - basket)} {w.freeLeftEnd}</>, d: <>{w.freeFrom} {amount(fd.min)}</>, bar: basket / fd.min }
           : { icon: icons.truck, t: <>{w.freeFrom} {amount(fd.min)}</> },
@@ -1086,10 +1183,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   }
   if (pickup && !p.noShip) perks.push({ icon: icons.pin, t: w.pickup, d: w.pickupD });
   const promises = sections?.find((x): x is Extract<SectionConfig, { type: "perks" }> => x.type === "perks" && x.visible)?.settings.items ?? [];
-  const other = ctx.lang === "ar" ? "en" : "ar";
   const perkIcon = { truck: icons.truck, shield: icons.shield, returns: icons.returns, gift: icons.gift, clock: icons.clock, chat: icons.chat };
   for (const x of promises.slice(0, 4)) {
-    const t = x.title[ctx.lang] || x.title[other];
+    const t = inLang(x.title, ctx.lang);
     if (isBlank(t)) continue;
     /* the payment and delivery promises follow what the store offers (see perkLineWith) */
     const d = perkLine(x, ctx.lang);
@@ -1186,8 +1282,20 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           className={`inline-flex min-w-[12rem] flex-1 items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${s.buy}`}
         >
           {icons.bag}
-          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : c.add}
+          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : (ownWords(ctx, "addToCart") || c.add)}
           {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">– {amount(now * pick)}</span>}
+        </button>
+      )}
+      {/* «اشترِ الآن» / "Buy it now": straight to the checkout with this product alone (as many as chosen, or as in the
+          basket), the basket kept as it is. In the designer it shows but does nothing. */}
+      {buyNow && !out && p.price !== null && (
+        <button
+          type="button"
+          disabled={needSize}
+          onClick={() => ctx.buyNow?.(p, count, size ?? undefined, chosen?.id)}
+          className={`inline-flex w-full items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-35 ${s.now}`}
+        >
+          {inLang(buyNow, ctx.lang) || w.buyNow}
         </button>
       )}
     </div>
@@ -1208,8 +1316,8 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
         )}
       </div>
       {/* the sizes read small to big from the left (XS → XL, 38 → 46), in Arabic too (owner, 16 Dec 2026: they showed XL → XS).
-          A product keeps its number and letter sizes biggest first (SizesEditor sortSizes, the dashboard's list), so the
-          shop puts those smallest first (sizeOrder); a size with no measure («صغير»، "One size") stays where the merchant
+          The dashboard's list keeps them smallest first too (sizeOrder, owner 17 Dec 2026), and an older product saved
+          biggest first is put in that order here; a size with no measure («صغير»، "One size") stays where the merchant
           put it. In Arabic the row still starts at the right edge */}
       <div role="radiogroup" aria-label={w.size} dir="ltr" className={`flex flex-wrap gap-2 ${luxe ? "justify-center" : "rtl:justify-end"}`}>
         {sizeOrder(p.sizes ?? [], true).map((j) => (p.sizes ?? [])[j]).map((z) => {
@@ -1340,7 +1448,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
 
   const aboutText = about && (
     <div>
-      <p dir="auto" className={`whitespace-pre-line ltr:text-left rtl:text-right text-[15px] text-sf-text/80 [overflow-wrap:anywhere] ${luxe ? "leading-8" : "leading-relaxed"} ${long && !more ? "line-clamp-6" : ""}`}>{about}</p>
+      <p dir="auto" className={`whitespace-pre-line ${luxe ? "text-center" : "ltr:text-left rtl:text-right"} text-[15px] text-sf-text/80 [overflow-wrap:anywhere] ${luxe ? "leading-8" : "leading-relaxed"} ${long && !more ? "line-clamp-6" : ""}`}>{about}</p>
       {long && (
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-2 text-sm font-bold underline underline-offset-4 hover:opacity-70">
           {more ? w.less2 : w.more2}
@@ -1378,7 +1486,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           <button
             type="button"
             onClick={onBack}
-            className={`inline-flex shrink-0 items-center gap-1.5 font-bold transition hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] ${pop ? "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-3 py-1" : ""}`}
+            className={`inline-flex shrink-0 items-center gap-1.5 font-bold [text-transform:inherit] transition hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] ${pop ? "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-3 py-1" : ""}`}
           >
             <span className="rotate-180">{icons.arrow}</span>
             {w.home}
@@ -1407,7 +1515,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             <Gallery key={galleryKey} p={shownP} ctx={ctx} look={look} />
           )}
 
-          <div className={`min-w-0 ${ctx.compact ? "" : "md:sticky md:top-6"} ${s.info}`}>
+          <div className={`min-w-0 ${ctx.compact ? "" : "md:sticky md:top-[calc(var(--sf-head,0px)+1.5rem)]"} ${s.info}`}>
             {eyebrow}
             <h1 className={`${s.title} text-[var(--sf-title)] [overflow-wrap:anywhere]`} style={{ fontFamily: "var(--sf-heading)", fontSize: titleSize }}>
               <Say>{p.name}</Say>
@@ -1431,16 +1539,19 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             {colourPicker && <div className="mt-6">{colourPicker}</div>}
             {sizePicker && <div className={colourPicker ? "mt-5" : "mt-6"}>{sizePicker}</div>}
             <div className="mt-6">{buy}</div>
-            {askHref && (
-              <div className={`mt-3 ${luxe ? "text-center" : ""}`}>
-                <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
-                  {icons.whatsapp}
-                  {w.ask}
-                  <span className="sr-only">({copy[ctx.lang].newTab})</span>
-                </a>
+            {((askHref && !hide.includes("ask")) || !hide.includes("share")) && (
+              <div className={`mt-3 flex flex-wrap items-center gap-x-6 ${luxe ? "justify-center" : ""}`}>
+                {askHref && !hide.includes("ask") && (
+                  <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
+                    {icons.whatsapp}
+                    {w.ask}
+                    <span className="sr-only">({copy[ctx.lang].newTab})</span>
+                  </a>
+                )}
+                {!hide.includes("share") && <ShareButton name={p.name} ctx={ctx} className={editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""} />}
               </div>
             )}
-            {perkList && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
+            {perkList && !hide.includes("perks") && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
 
             {editorial ? (
               <div className="mt-8 border-t border-sf-text/15">
@@ -1468,7 +1579,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           </div>
         </div>
 
-        {others.length > 0 && (
+        {others.length > 0 && !hide.includes("also") && (
           <div className={`${ctx.compact ? "mt-12" : "mt-20"} ${editorial ? "border-t border-sf-text/15 pt-10" : ""}`}>
             <Heading title={w.also} ctx={ctx} />
             <Grid items={others} ctx={ctx} columns={4} />
@@ -1480,7 +1591,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
 }
 
 /* The row of products that slides: where it is, how to move it, and its two arrows (they can sit in the section's title line) */
-function useRail(count: number, cols: number, ctx: Ctx) {
+function useRail(count: number, cols: number, ctx: Ctx, /* a page count ("1/3") instead of the dots */ counter = false) {
   const rail = useRef<HTMLDivElement>(null);
   const animating = useRef<number | null>(null);
   const [edge, setEdge] = useState({ start: true, end: false, page: 0 });
@@ -1536,11 +1647,15 @@ function useRail(count: number, cols: number, ctx: Ctx) {
         <span className="rotate-180">{icons.arrow}</span>
       </button>
       {/* One dot for each row of products, so a change in the number of products shown can be seen: more products, more dots */}
+      {counter ? (
+        <span dir="ltr" className="min-w-[2.5rem] text-center text-sm font-bold tabular-nums text-[var(--sf-text)]" aria-hidden>{Math.min(edge.page + 1, Math.max(1, Math.ceil(count / cols)))}/{Math.max(1, Math.ceil(count / cols))}</span>
+      ) : (
       <span className="flex items-center gap-1.5" aria-hidden>
         {Array.from({ length: Math.max(1, Math.ceil(count / cols)) }, (_, i) => (
           <span key={i} className="h-2 rounded-full transition-all duration-300" style={{ width: i === edge.page ? 18 : 8, background: "var(--sf-text)", opacity: i === edge.page ? 1 : 0.25 }} />
         ))}
       </span>
+      )}
       <button type="button" disabled={edge.end} onClick={() => slide(1)} aria-label={rtl ? "التالي" : "Next"} className={arrow}>
         <span>{icons.arrow}</span>
       </button>
@@ -1563,15 +1678,21 @@ const cardRows = (count: number, cols: number, gap: number): { className: string
   };
 };
 
-/* Products in one row of `columns`; more than fit slide sideways. The arrows are in the section's title line (the end of it: the left in
-   Arabic) when the section gives its own `rail`, otherwise they sit just above the row. */
-function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; columns: number; rail?: ReturnType<typeof useRail> }) {
-  const cols = ctx.compact ? 2 : columns;
-  const gap = ctx.compact ? 12 : 20;
-  const own = useRail(items.length, cols, ctx);
-  const r = rail ?? own;
+/** How many cards a row of a product block holds: his number for a computer (none: the block's own) and for a phone (none: 2) */
+const rowCols = (ctx: Pick<Ctx, "compact">, look: ProductRows | undefined, columns: number) => (ctx.compact ? look?.phoneColumns ?? 2 : look?.columns ?? columns);
 
-  if (items.length <= cols) {
+/* Products in one row of `columns`; more than fit slide sideways (or, when he chose rows, in as many rows as they need). The arrows are in the section's title line (the end of it: the left in
+   Arabic) when the section gives its own `rail`, otherwise they sit just above the row. */
+function Grid({ items, ctx, columns, rail, look }: { items: StoreProduct[]; ctx: Ctx; columns: number; rail?: ReturnType<typeof useRail>; /* his choice of products per row (computer and phone) and of one sliding row or many rows */ look?: ProductRows }) {
+  const cols = rowCols(ctx, look, columns);
+  const gap = ctx.compact ? 12 : 20;
+  const own = useRail(items.length, cols, ctx, !!look?.edge);
+  const r = rail ?? own;
+  /* «حتى حافة الصفحة»: the row reaches past the section's side room to the page's edge (where the row goes on), the cards
+     keeping their width in the column, so the next one peeks in */
+  const out = look?.edge ? `calc(${ctx.compact ? "1rem" : "2rem"} + var(--sf-gut, 0px))` : "";
+
+  if (items.length <= cols || look?.arrange === "rows") {
     /* fewer products than the row holds (one or two deals): centered like every short row (cardRows) */
     return (
       <div {...cardRows(items.length, cols, gap)}>
@@ -1584,9 +1705,9 @@ function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; 
   return (
     <div>
       {!rail && <div className="mb-3 flex justify-end">{own.arrows}</div>}
-      <div ref={r.rail} onScroll={r.measure} className="flex snap-x snap-mandatory overflow-x-auto pb-3 pe-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ gap }}>
+      <div ref={r.rail} onScroll={r.measure} className="flex snap-x snap-mandatory overflow-x-auto pb-3 pe-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ gap, ...(out ? { marginInlineEnd: `calc(-1 * ${out})`, paddingInlineEnd: out } : {}) }}>
         {items.map((p) => (
-          <div key={p.id} className="shrink-0 snap-start" style={{ width: `calc((100% - ${(cols - 1) * gap}px) / ${cols})` }}>
+          <div key={p.id} className="shrink-0 snap-start" style={{ width: out ? `calc((100% - ${out} - ${(cols - 1) * gap}px) / ${cols})` : `calc((100% - ${(cols - 1) * gap}px) / ${cols})` }}>
             <ProductCard p={p} ctx={ctx} cols={cols} />
           </div>
         ))}
@@ -1619,7 +1740,7 @@ function DesignEmpty({ ctx, hint, add, quote }: { ctx: Ctx; hint: string; add?: 
           target="_blank"
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
+          className="mt-5 inline-flex items-center gap-2 rounded-[var(--sf-btn)] bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
         >
           {icons.plus}
           {copy[ctx.lang].addHere}
@@ -1724,6 +1845,8 @@ function FitTitle({ size, lines, className = "", style, children }: { size: numb
 
 function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { type: "hero" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
+  /* the page's first block: an edge-to-edge cover here gets extra room at its top under a see-through header (--sf-over) */
+  const firstBlock = useContext(FirstSection);
   /* the default cover line without its delivery promise, for a store that does not deliver (heroLine) */
   const delivers = ctx.sells.delivers;
   const s = useMemo(() => {
@@ -1747,13 +1870,30 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const idx = shown % bgs.length;
   const seconds = Math.max(2, s.seconds || 5);
   const run = (s.autoplay ?? true) && bgs.length > 1;
+  /* Pictures with words of their own: the words' place keeps the height of the tallest words shown so far, so the cover
+     doesn't get shorter and taller again from one picture to the next (designer notes); it starts again when the words,
+     their sizes, the language or the screen change */
+  const wordsBox = useRef<HTMLDivElement>(null);
+  const steadySig = JSON.stringify([ctx.lang, ctx.compact, s.title, s.subtitle, s.button, s.eyebrow, s.sizes, s.height, s.textPos, bgs.map((b) => [b.title, b.subtitle, b.button, b.textPos])]);
+  const tallest = useRef({ sig: "", h: 0 });
+  if (tallest.current.sig !== steadySig) tallest.current = { sig: steadySig, h: 0 };
+  const [, grew] = useState(0);
+  useBeforePaint(() => {
+    const el = wordsBox.current;
+    if (!el || bgs.length < 2) return;
+    const h = el.offsetHeight;
+    if (h > tallest.current.h + 1) {
+      tallest.current.h = h;
+      grew((n) => n + 1);
+    }
+  });
   /* The size of a text of the hero: the one he set with + and -, or the theme's own */
   const sz = (key: "title" | "subtitle" | "eyebrow" | "price" | "detail" | "button", def: number) => scaled(s.sizes?.[key] ?? def, ctx.compact);
   /* His own color for one text, where it reads on what that text sits on (`on`: a color, a gradient, or "" for a picture);
      one that vanishes there (the same color as the cover, or too close) gives way to the automatic color */
   const colorOn = (key: keyof NonNullable<typeof s.colors>, on: string) => {
     const c = s.colors?.[key];
-    return c && readsOn(c, on) ? c : undefined;
+    return c && ownKept(c, on) ? c : undefined;
   };
   const pageBg = ctx.config.theme.background;
   /* the page's text color as the store draws it (an automatic one where his vanishes on the background) */
@@ -1801,8 +1941,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      a tilted photo and a round sticker). Without photos the collage shows flat colored shapes. */
   if (s.layout === "pop") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const ink = "var(--sf-text)";
     const pc = s.popColors ?? {};
     const accentC = pc.accent || "#f2457f";
@@ -1811,7 +1950,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const eyebrow = pick(s.eyebrow);
     const sticker = pick(s.sticker);
     const accentWords = pick(s.accentWord).split(/\s+/).filter(Boolean);
-    const words = (s.title[l] || s.title[other] || "").split(/\s+/).filter(Boolean);
+    const words = inLang(s.title, l).split(/\s+/).filter(Boolean);
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
     const btn = "inline-flex items-center border-2 px-8 py-3.5 font-bold transition hover:-translate-y-0.5";
     return (
@@ -1835,15 +1974,15 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </FitTitle>
             </Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block>
-              <p data-sub className="max-w-md whitespace-pre-line font-medium leading-[1.7]" style={{ fontSize: sz("subtitle", 20), color: colorOn("subtitle", pageBg) , ...tx(s.styles?.subtitle) }}><Say>{s.subtitle[l] || s.subtitle[other]}</Say></p>
+              <p data-sub className="max-w-md whitespace-pre-line font-medium leading-[1.7]" style={{ fontSize: sz("subtitle", 20), color: colorOn("subtitle", pageBg) , ...tx(s.styles?.subtitle) }}><Say>{inLang(s.subtitle, l)}</Say></p>
             </Pick>
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
-                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 16), background: ink, borderColor: ink, color: colorOn("button", pageInk) || "var(--sf-bg)", boxShadow: `4px 4px 0 ${accentC}`, borderRadius: "var(--sf-pill)" }} className={btn}><Say>{button1}</Say></HeroBtn>}
+                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 16), background: ink, borderColor: ink, color: colorOn("button", pageInk) || "var(--sf-bg)", boxShadow: `4px 4px 0 ${accentC}`, borderRadius: "var(--sf-btn)" }} className={btn}><Say>{button1}</Say></HeroBtn>}
               </Pick>
               {button2 && (
                 <Pick ctx={ctx} id={id} field="button2">
-                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 16), background: "#ffffff", borderColor: ink, color: inkFor(ctx, "#ffffff"), borderRadius: "var(--sf-pill)" }} className={btn}><Say>{button2}</Say></HeroBtn>
+                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 16), background: "#ffffff", borderColor: ink, color: inkFor(ctx, "#ffffff"), borderRadius: "var(--sf-btn)" }} className={btn}><Say>{button2}</Say></HeroBtn>
                 </Pick>
               )}
             </div>
@@ -1878,8 +2017,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      in three thin rings with a small price tag over its edge */
   if (s.layout === "orbit") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const pc = s.popColors ?? {};
     const gold = pc.accent || "var(--sf-primary)";
     /* the accent as a color, and as words on the page: kept where it reads there, else the page text's rule picks one */
@@ -1891,9 +2029,10 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const kicker = pick(s.eyebrow);
     const label = pick(s.size);
     const accentWords = pick(s.accentWord).split(/\s+/).filter(Boolean);
-    const lines = (s.title[l] || s.title[other] || "").split("\n");
+    const lines = inLang(s.title, l).split("\n");
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
-    const btn = "inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90";
+    /* square, as this look draws them, until he picks a shape for the buttons */
+    const btn = `inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90 ${ctx.config.theme.buttonShape ? "rounded-[var(--sf-btn)]" : ""}`;
     return (
       <section className={ctx.compact ? "px-4 pt-10" : "px-8 pt-[72px]"}>
         <div className={`grid items-center ${ctx.compact ? "gap-14" : "gap-[72px] md:grid-cols-2"}`}>
@@ -1918,7 +2057,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </FitTitle>
             </Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block>
-              <p data-sub className="max-w-[420px] whitespace-pre-line font-light" style={{ fontSize: sz("subtitle", 18), lineHeight: 2, color: colorOn("subtitle", pageBg) || "color-mix(in srgb, var(--sf-text) 80%, var(--sf-bg))" , ...tx(s.styles?.subtitle) }}><Say>{s.subtitle[l] || s.subtitle[other]}</Say></p>
+              <p data-sub className="max-w-[420px] whitespace-pre-line font-light" style={{ fontSize: sz("subtitle", 18), lineHeight: 2, color: colorOn("subtitle", pageBg) || "color-mix(in srgb, var(--sf-text) 80%, var(--sf-bg))" , ...tx(s.styles?.subtitle) }}><Say>{inLang(s.subtitle, l)}</Say></p>
             </Pick>
             <div className={`flex flex-wrap items-center gap-4 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
@@ -1959,11 +2098,15 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      background color), and can hold an eyebrow, a price with its size, and a second button. */
   if (s.layout === "split") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const panel = s.panelColor || (bgs[0].kind === "color" ? bgs[0].color || primary : primary);
     const light = onColor(panel) !== "#ffffff";
     const photoFirst = (s.photoSide ?? "start") === "start";
+    /* no photo of its own: the first cover picture he uploaded (a cover switched to this layout before the designer
+       carried it over) */
+    const firstPic = bgs.find((b) => b.kind === "image" && b.image);
+    const photo = s.photo || firstPic?.image || "";
+    const photoPos = s.photo ? s.photoPos : firstPic?.pos;
     const full = !!s.fullWidth;
     const eyebrow = pick(s.eyebrow);
     const size = pick(s.size);
@@ -1979,9 +2122,9 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           style={{ background: panel, color: light ? "var(--sf-text)" : "#ffffff", ...surfaceInk(ctx, panel), ...(full && !ctx.compact ? bleed() : {}) }}
         >
           <div className={`relative overflow-hidden ${ctx.compact ? "aspect-[4/3]" : full ? "min-h-[720px]" : "min-h-[26rem]"} ${photoFirst ? "" : "md:order-2"}`}>
-            {s.photo ? (
+            {photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(s.photoPos)} />
+              <img {...imgLoad} {...pictureProps(photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(photoPos)} />
             ) : (
               <span className="absolute inset-0 grid place-items-center bg-black/10 px-6 text-center text-sm font-semibold opacity-80">
                 {ctx.design ? (l === "ar" ? "أضف صورة الغلاف من القائمة الجانبية" : "Add the cover photo from the side panel") : ""}
@@ -2009,13 +2152,13 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             )}
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
-                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), color: colorOn("button", light ? primary : "#ffffff") }} className={`inline-flex items-center gap-2 rounded-full px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${solid}`}>
+                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), borderRadius: "var(--sf-btn)", ...(!light && ownButton(ctx) ? { background: ownButton(ctx)!.background, color: colorOn("button", ownButton(ctx)!.background) || ownButton(ctx)!.color } : { color: colorOn("button", light ? primary : "#ffffff") }) }} className={`inline-flex items-center gap-2 px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${!light && ownButton(ctx) ? "" : solid}`}>
                   <Say>{button1}</Say>
                 </HeroBtn>}
               </Pick>
               {button2 && (
                 <Pick ctx={ctx} id={id} field="button2">
-                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 15), color: colorOn("button", panel) }} className="inline-flex items-center gap-2 rounded-full border border-current px-[30px] py-[15px] font-medium transition hover:-translate-y-0.5">
+                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 15), color: colorOn("button", panel), borderRadius: "var(--sf-btn)" }} className="inline-flex items-center gap-2 border border-current px-[30px] py-[15px] font-medium transition hover:-translate-y-0.5">
                     <Say>{button2}</Say>
                   </HeroBtn>
                 </Pick>
@@ -2028,20 +2171,24 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   }
 
   const current = bgs[idx];
-  const heroOn = current.kind === "image" && current.image ? "#ffffff" : onColor(current.color || primary);
-  /* what the words sit on now: the picture's color ("" for a picture, which has its own dark fade) */
-  const slideBg = current.kind === "image" && current.image ? "" : current.color || primary;
+  /* a picture or a video that plays has its own dark fade: the words are white on it */
+  const pictured = (b: HeroBg) => (b.kind === "image" && !!b.image) || (b.kind === "video" && !!videoOf(b.video));
+  const heroOn = pictured(current) ? "#ffffff" : onColor(current.color || primary);
+  /* what the words sit on now: the picture's color ("" for a picture or video, which has its own dark fade) */
+  const slideBg = pictured(current) ? "" : current.color || primary;
   /* the words of the picture that shows now, or the cover's main words where it has none */
-  /* in the visitor's language first (the picture's own, then the cover's), else the other language's (a cover written only
-     in Arabic still shows its words and button in English) */
-  const own = (b: { en: string; ar: string } | undefined, main: { en: string; ar: string }) =>
-    b?.[ctx.lang]?.trim() ? b[ctx.lang] : main[ctx.lang]?.trim() ? main[ctx.lang] : inLang(b, ctx.lang) || inLang(main, ctx.lang);
+  /* in the visitor's language (the picture's own, then the cover's); none: no words, never the other language's */
+  const own = (b: { en: string; ar: string } | undefined, main: { en: string; ar: string }) => inLang(b, ctx.lang) || inLang(main, ctx.lang);
   const slideLink = current.link?.trim() || link1;
   const words = { title: own(current.title, s.title), subtitle: own(current.subtitle, s.subtitle), button: slideLink ? (own(current.button, s.button) || "").trim() : "", link: slideLink };
   const changes = bgs.some((b) => inLang(b.title, ctx.lang).trim() || inLang(b.subtitle, ctx.lang).trim() || inLang(b.button, ctx.lang).trim());
   const slideColor = (c: string) => c || primary;
   /* where the words sit (the middle by default, or at the bottom), how tall the cover is, and whether it reaches the page edges */
-  const pos = s.textPos ?? "center";
+  /* a picture can put the words in a spot of its own (none: the cover's spot) */
+  const pos = current.textPos ?? s.textPos ?? "center";
+  /* «تظليل الصور» / "Darken the pictures": off, a picture or video shows as it is, with no dark fade over it (the words keep
+     the colors he gave them; white by default) */
+  const shade = s.shade ?? true;
   const low = pos !== "center";
   const mid = pos === "bottom-center";
   /* a cover of normal height is only as tall as its words, so words "at the bottom" get some room to sink into (see min-h below) */
@@ -2052,12 +2199,12 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const full = !!s.fullWidth;
   const l = ctx.lang;
   /* the small line above the title (empty: none); letter-spaced, but only lightly for Arabic so its letters stay joined */
-  const eyebrow = s.eyebrow?.[l]?.trim() || s.eyebrow?.[l === "ar" ? "en" : "ar"]?.trim() || "";
+  const eyebrow = inLang(s.eyebrow, l).trim();
   return (
     <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div
         className={`relative isolate flex flex-col overflow-hidden transition-colors duration-700 ${full ? "" : "rounded-[var(--sf-r)]"} ${low ? "justify-end" : "justify-center"} ${tall ? (ctx.compact ? "min-h-[520px]" : "min-h-[720px]") : low && !boxH ? (ctx.compact ? "min-h-[420px]" : "min-h-[580px]") : ""} ${ctx.compact ? "px-6 py-9" : tall || full ? "px-14 py-14" : "px-10 py-11"} ${bgs.length > 1 ? "pb-16" : ""}`}
-        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}) }}
+        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}), /* the see-through header sits over the cover's top (StorefrontTheme sets --sf-over to its height, decision #15): the words move down by as much, so nothing hides under it */ ...(full && firstBlock ? { paddingTop: `calc(${ctx.compact ? "2.25rem" : "3.5rem"} + var(--sf-over, 0px))` } : {}) }}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
@@ -2067,47 +2214,67 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           <span
             key={i}
             aria-hidden
-            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${(b.kind === "image" && b.image) || b.color ? "" : "sf-hero-drift"}`}
+            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${pictured(b) || b.color ? "" : "sf-hero-drift"}`}
             style={{
               opacity: i === idx ? 1 : 0,
+              ...(b.kind === "video" ? { containerType: "size" } : {}),
               /* no color and no picture: the store color drifting slowly into Lavender and the pale Lavender tint and
                  back (globals.css sf-hero-drift; still for a visitor who asked for less motion) */
-              background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #ae72ff) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #dcc6ff) 65%, ${slideColor(b.color)})`,
+              background: pictured(b) ? (b.kind === "video" ? "#000" : undefined) : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #ae72ff) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #dcc6ff) 65%, ${slideColor(b.color)})`,
             }}
           >
+            {b.kind === "video" && pictured(b) && (
+              <>
+                {/* the video fills the cover like a picture (cut at the sides or top and bottom), muted, on a loop, and takes
+                    no clicks or keys: it is a background */}
+                <iframe
+                  src={videoEmbed(videoOf(b.video)!, true)}
+                  title=""
+                  tabIndex={-1}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  allow="autoplay; encrypted-media"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-0"
+                  style={{ width: "max(100cqw, 177.78cqh)", height: "max(100cqh, 56.25cqw)" }}
+                />
+                {/* a moving picture changes under the words, so its fade is deeper than a still picture's */}
+                {shade && <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.2))" : "linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.38))" }} />}
+              </>
+            )}
             {b.kind === "image" && b.image && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img {...(i === 0 ? imgLoad : LATER_IMG)} {...pictureProps(b.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(b.pos)} />
                 {/* a dark fade keeps the words readable; it is deepest on the side where the words sit */}
-                <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />
+                {shade && <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />}
               </>
             )}
           </span>
         ))}
         {/* the two soft circles belong to the usual cover; a tall, edge-to-edge or bottom-text cover stays clean */}
-        {!tall && !full && !low && (
+        {/* «دوائر خفيفة» / "Soft circles": he can take them off (default on) */}
+        {!tall && !full && !low && (s.orbs ?? true) && (
           <>
             <span aria-hidden className="sf-orb-a absolute -end-16 -top-20 -z-10 h-72 w-72 rounded-full bg-white/10" />
             <span aria-hidden className="sf-orb-b absolute -bottom-24 start-1/3 -z-10 h-64 w-64 rounded-full bg-white/10" />
           </>
         )}
 
-        <div className={`flex justify-between gap-8 ${low ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`}>
+        <div ref={wordsBox} className={`flex justify-between gap-8 ${low ? "items-end" : "items-center"} ${ctx.compact || mid ? "flex-col text-center" : ""}`} style={changes && tallest.current.h ? { minHeight: tallest.current.h } : undefined}>
           {/* when the pictures have words of their own, the words fade in again with each picture */}
           <div key={changes ? idx : "same"} className={`${ctx.compact ? "" : mid ? "mx-auto max-w-2xl" : tall || full ? "max-w-xl" : "max-w-md"} ${changes ? "animate-[fadeIn_0.6s_ease]" : ""}`}>
             {eyebrow && <Pick ctx={ctx} id={id} field="eyebrow" block><p className={`mb-3 font-bold opacity-90 ${/[؀-ۿ]/.test(eyebrow) ? "tracking-[0.04em]" : "uppercase tracking-[0.18em]"}`} style={{ fontSize: sz("eyebrow", 13), color: colorOn("eyebrow", slideBg) , ...tx(s.styles?.eyebrow) }}><Say>{eyebrow}</Say></p></Pick>}
             <Pick ctx={ctx} id={id} field="title" block><FitTitle size={sz("title", tall ? 56 : 36)} lines={titleLines} className="whitespace-pre-line font-extrabold leading-[1.1] tracking-tight" style={{ fontFamily: s.titleFont ? heroTitleFamily(s.titleFont) : "var(--sf-heading)", color: colorOn("title", slideBg) , ...tx(s.styles?.title) }}><Say>{words.title}</Say></FitTitle></Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block><p data-sub className="mt-4 whitespace-pre-line leading-relaxed opacity-85" style={{ fontSize: sz("subtitle", tall ? 17 : 15), color: colorOn("subtitle", slideBg) , ...tx(s.styles?.subtitle) }}><Say>{words.subtitle}</Say></p></Pick>
             <div className={`mt-7 flex flex-wrap items-center gap-3 ${ctx.compact || mid ? "justify-center" : ""}`}>
-              <Pick ctx={ctx} id={id} field="button">{words.button && <HeroBtn ctx={ctx} link={words.link} style={{ fontSize: sz("button", 14), color: colorOn("button", "#ffffff"), borderRadius: "var(--sf-pill)" }} className="inline-flex items-center gap-2 bg-white px-6 py-3 font-extrabold text-royal shadow-lg transition hover:-translate-y-0.5">
+              <Pick ctx={ctx} id={id} field="button">{words.button && <HeroBtn ctx={ctx} link={words.link} style={{ fontSize: sz("button", 14), borderRadius: "var(--sf-btn)", ...(ownButton(ctx) ? { background: ownButton(ctx)!.background, color: colorOn("button", ownButton(ctx)!.background) || ownButton(ctx)!.color } : { color: colorOn("button", "#ffffff") }) }} className={`inline-flex items-center gap-2 px-6 py-3 font-extrabold shadow-lg transition hover:-translate-y-0.5 ${ownButton(ctx) ? "" : "bg-white text-royal"}`}>
                 <Say>{words.button}</Say>
                 {icons.arrow}
               </HeroBtn>}</Pick>
               {/* a second button, outlined, next to the main one */}
               {button2 && (
                 <Pick ctx={ctx} id={id} field="button2">
-                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 14), color: colorOn("button", slideBg), borderRadius: "var(--sf-pill)" }} className="inline-flex items-center gap-2 border-2 border-current px-6 py-[10px] font-extrabold transition hover:-translate-y-0.5 hover:bg-white/10">
+                  <HeroBtn ctx={ctx} link={s.link2} style={{ fontSize: sz("button", 14), color: colorOn("button", slideBg), borderRadius: "var(--sf-btn)" }} className="inline-flex items-center gap-2 border-2 border-current px-6 py-[10px] font-extrabold transition hover:-translate-y-0.5 hover:bg-white/10">
                     <Say>{button2}</Say>
                   </HeroBtn>
                 </Pick>
@@ -2226,14 +2393,20 @@ type PerkItem = { icon?: string; title?: Partial<Record<Lang, string>>; desc: Pa
     or a delivery promise from a store that does not deliver) */
 const perkLineWith = (sells: Sells) => (p: PerkItem, lang: Lang): string | null => {
   if (!sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`))) return null;
-  const shown = p.desc[lang] || p.desc[lang === "ar" ? "en" : "ar"] || "";
+  const shown = inLang(p.desc, lang);
   if (!STOCK_PAY_LINES.has(shown.trim().toLowerCase())) return shown;
   return sells.pays.length ? payLine(sells.pays, lang) : null;
 };
+/** Why customers don't see this perk in `lang` (perkLineWith): "delivery" when it promises delivery from a store that does
+    not deliver to a door, "pay" when it promises ways to pay and none is on, null when they see it. The designer's perk
+    card says it, since the preview leaves it out like the live store (designer notes: a perk missing on the live store) */
+export function perkHiddenBy(p: PerkItem, lang: Lang, sells: Sells): "delivery" | "pay" | null {
+  if (perkLineWith(sells)(p, lang) !== null) return null;
+  return !sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`)) ? "delivery" : "pay";
+}
 /** The ribbon's words in `lang`: one promising delivery is left out by a store that does not deliver */
 const ribbonWords = (items: Partial<Record<Lang, string>>[], lang: Lang, sells: Sells): string[] => {
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => x[lang] || x[other] || "").filter(Boolean);
+  return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => inLang(x, lang)).filter(Boolean);
 };
 /* The cover line the default design starts with promises delivery across Jordan; a store that does not deliver shows it
    without that promise (a line the merchant wrote himself stays his own words) */
@@ -2286,9 +2459,9 @@ function Perks({ s, ctx }: { s: Extract<SectionConfig, { type: "perks" }>["setti
               )}
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-bold">{p.title[ctx.lang] || p.title[ctx.lang === "ar" ? "en" : "ar"]}</span>
+              <span className="block text-sm font-bold">{inLang(p.title, ctx.lang)}</span>
               {/* quieter than the title, but never under 4.5:1 on the card */}
-              <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{p.desc[ctx.lang] || p.desc[ctx.lang === "ar" ? "en" : "ar"]}</span>
+              <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{inLang(p.desc, ctx.lang)}</span>
             </span>
           </div>
         ))}
@@ -2304,21 +2477,21 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
-        <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} moreHole />
-        <DesignEmpty ctx={ctx} hint={ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings"} />
+        <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} moreHole />
+        <DesignEmpty ctx={ctx} hint={s.source === "pinned" ? (ctx.lang === "ar" ? "ثبّت منتجاتك من صفحة المنتجات لتظهر هنا" : "Pin products on the Products page to show them here") : ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings"} />
       </section>
     );
   }
   const inner = (
     <>
-      <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} more link={s.link || undefined} />
-      <Grid items={items} ctx={ctx} columns={s.columns} />
+      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more link={s.link || undefined} />
+      <Grid items={items} ctx={ctx} columns={s.columns} look={s} />
     </>
   );
   /* A band of its own color across the whole width: its text, titles and buttons take the band's text color */
   if (s.background) {
     /* his words color where it reads on the band, else the page text's rule picks one */
-    const ink = legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
+    const ink = s.color && isGradient(s.background) ? s.color : legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
     return (
       <section className={ctx.compact ? "my-10 px-4 py-12" : "my-16 px-8 py-24"} style={{ ...(ctx.compact ? {} : bleed("2rem")), background: s.background, color: ink, ["--sf-text" as string]: ink, ["--sf-title" as string]: ink, ["--sf-primary" as string]: ink, ["--sf-on" as string]: s.background }}>
         {inner}
@@ -2333,9 +2506,10 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
 
 function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
-  const list = (s.items ?? []).filter((x) => x.image);
-  const other = ctx.lang === "ar" ? "en" : "ar";
-  const title = s.title?.[ctx.lang] || s.title?.[other] || "";
+  /* a tile that leads to a category or a product the store no longer has is left out for customers (tileGone; the
+     designer still shows it, and its link picker marks it) */
+  const list = (s.items ?? []).filter((x) => x.image && (ctx.design || !tileGone(x.link, ctx.data)));
+  const title = inLang(s.title, ctx.lang);
   const editorial = s.style === "editorial";
   if (!list.length) {
     /* Only the merchant, in the designer, sees where the pictures will go */
@@ -2343,7 +2517,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
     return (
       <section className={section(ctx.compact)}>
         <div className="grid aspect-[4/1] place-items-center rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-          {ctx.lang === "ar" ? "معرض صور: أضف صورك من القائمة الجانبية" : "Picture tiles: add your pictures from the side panel"}
+          {ctx.lang === "ar" ? "مربعات الصور: أضف صورك من القائمة الجانبية" : "Picture tiles: add your pictures from the side panel"}
         </div>
       </section>
     );
@@ -2353,6 +2527,27 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
   const cols = Math.min(ctx.compact ? (want >= 8 ? 4 : want >= 5 ? 3 : 2) : want, list.length);
   /* many pictures in a row: tighter gaps and a smaller name */
   const dense = ctx.compact ? cols >= 3 : cols >= 6;
+  /* «شعارات» / "Logos": a row of brand or partner logos, each shown whole (never cut), all the same height, in the middle;
+     the name is only the logo's description for screen readers */
+  if (s.style === "logos") {
+    return (
+      <section className={section(ctx.compact)}>
+        {title && <Heading title={title} ctx={ctx} />}
+        <ul className={`flex flex-wrap items-center justify-center ${ctx.compact ? "gap-x-8 gap-y-6" : "gap-x-14 gap-y-8"}`}>
+          {list.map((x, n) => {
+            const label = inLang(x.label, ctx.lang);
+            /* eslint-disable-next-line @next/next/no-img-element */
+            const img = <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.small)} alt={label} className={`w-auto max-w-[180px] object-contain ${ctx.compact ? "h-10" : dense ? "h-12" : "h-16"}`} />;
+            return (
+              <li key={n}>
+                {x.link && !ctx.design ? <a {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block transition hover:opacity-75">{img}</a> : <div onClick={designOpen(x.link, ctx)}>{img}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  }
   /* Circles: round pictures, each in a thin ring of the store color, with the name under it */
   if (s.style === "circles") {
     return (
@@ -2360,14 +2555,17 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
         {title && <Heading title={title} ctx={ctx} />}
         <div className={`grid ${dense ? "gap-x-3 gap-y-6" : ctx.compact ? "gap-x-6 gap-y-8" : "gap-8"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {list.map((x, n) => {
-            const label = x.label?.[ctx.lang] || x.label?.[other] || "";
+            const label = inLang(x.label, ctx.lang);
             const body = (
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
+                  <img {...imgLoad} {...pictureProps(x.image, gridSizes(cols))} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
                 </div>
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
+                {/* its own short text and button under the name (empty: none; a button needs a link) */}
+                {inLang(x.text, ctx.lang).trim() && <span className={`mt-1 text-center leading-snug text-sf-text/75 ${dense ? "line-clamp-2 text-[11px]" : "line-clamp-3 text-sm"}`}><Say>{inLang(x.text, ctx.lang).trim()}</Say></span>}
+                {x.link?.trim() && inLang(x.button, ctx.lang).trim() && <span className={`mt-2 inline-flex items-center gap-1 font-bold text-[var(--sf-primarytext,var(--sf-primary))] ${dense ? "text-[11px]" : "text-sm"}`}><Say>{inLang(x.button, ctx.lang).trim()}</Say>{icons.arrow}</span>}
               </div>
             );
             return x.link && !ctx.design ? <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">{body}</a> : <div key={n} onClick={designOpen(x.link, ctx)}>{body}</div>;
@@ -2376,36 +2574,79 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
       </section>
     );
   }
+  /* «شكل الاسم» / "Name look" (classic tiles): on a dark fade over the picture (default), on a small white label, or under the picture */
+  const look = editorial ? "shade" : s.nameLook ?? "shade";
+  /* a big tile takes two columns and two rows (only when the row has room for it) */
+  const bigOk = cols >= 3 || (ctx.compact && cols >= 2);
   return (
     <section className={`relative isolate ${section(ctx.compact)}`}>
-      {title && <Heading title={title} ctx={ctx} more={editorial} />}
-      <div className={`grid ${dense ? "gap-3" : editorial ? "gap-5" : "gap-4"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {title && <Heading title={title} ctx={ctx} more={editorial} link={s.link || undefined} />}
+      <div className={`grid ${dense ? "gap-3" : editorial ? "gap-5" : "gap-4"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: "row dense" }}>
         {list.map((x, n) => {
-          const label = x.label?.[ctx.lang] || x.label?.[other] || "";
+          const label = inLang(x.label, ctx.lang);
+          /* its own short text and button (empty: none; a button needs a link) */
+          const line = inLang(x.text, ctx.lang).trim();
+          const button = x.link?.trim() ? inLang(x.button, ctx.lang).trim() : "";
+          const big = !!x.big && bigOk;
           const dark = x.chip === "dark";
-          const body = (
-            <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
+          const btn = button ? (
+            <span className={`mt-2 inline-flex items-center gap-1.5 bg-white px-3.5 py-1.5 font-extrabold text-black ${dense && !big ? "text-[11px]" : "text-xs"}`} style={{ borderRadius: "var(--sf-pill)" }}><Say>{button}</Say>{icons.arrow}</span>
+          ) : null;
+          /* off the picture the button is words with an arrow: on the small white label in the label's dark ink, underlined (the
+             white pill above vanished on it), under the picture in the store color as the page shows it */
+          const textBtn = (onLabel: boolean) => button ? <span className={`mt-1.5 inline-flex items-center gap-1 ${onLabel ? "font-extrabold underline underline-offset-2" : "text-[var(--sf-primarytext,var(--sf-primary))]"} ${dense && !big ? "text-[11px]" : "text-xs"}`}><Say>{button}</Say>{icons.arrow}</span> : null;
+          /* a big tile keeps the same shape, twice as big (the two rows beside it fill its height) */
+          const frame = `group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? (big ? "h-[420px]" : "h-[200px]") : big ? "h-[540px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`;
+          const words = (onPic: boolean) => (
+            <>
+              <span className={`line-clamp-2 break-words ${big && !dense ? "text-lg" : ""}`}><Say>{label}</Say></span>
+              {line && <span className={`mt-1 block font-normal leading-snug ${onPic ? "opacity-90" : "text-sf-text/75"} ${dense && !big ? "line-clamp-2 text-[11px]" : "line-clamp-3 text-xs"}`}><Say>{line}</Say></span>}
+              {onPic && btn}
+            </>
+          );
+          const pic = (
+            <div className={frame}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
-              {label &&
+              <img {...imgLoad} {...pictureProps(x.image, gridSizes(cols, big ? 2 : 1))} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
+              {(label || line || btn) && look !== "under" &&
                 (editorial ? (
                   <span
-                    className={`absolute start-3 top-3 rounded-[10px] px-3.5 py-1.5 backdrop-blur-[6px] ${dark ? "bg-[rgba(18,14,11,.55)] text-white" : "bg-[rgba(255,250,246,.7)] text-[#1c1a17]"}`}
+                    /* a long name keeps to two lines, so it never covers the picture (designer notes: 8 per row, 40 letters) */
+                    className={`absolute start-3 top-3 max-w-[calc(100%-1.5rem)] rounded-[10px] px-3.5 py-1.5 backdrop-blur-[6px] ${dark ? "bg-[rgba(18,14,11,.55)] text-white" : "bg-[rgba(255,250,246,.7)] text-[#1c1a17]"}`}
                     style={{ fontFamily: "var(--sf-heading)" }}
                   >
-                    <span className={`font-light ${dense ? "text-sm" : ctx.compact ? "text-lg" : "text-[22px]"}`}><Say>{label}</Say></span>
+                    {label && <span className={`line-clamp-2 break-words font-light ${dense ? "text-sm" : ctx.compact ? "text-lg" : "text-[22px]"}`}><Say>{label}</Say></span>}
+                    {line && <span className={`mt-0.5 block leading-snug ${dense ? "line-clamp-2 text-[11px]" : "line-clamp-3 text-xs"}`}><Say>{line}</Say></span>}
+                    {btn}
+                  </span>
+                ) : look === "label" ? (
+                  /* a small white label at the bottom of the picture */
+                  <span className={`absolute bottom-3 start-3 max-w-[calc(100%-1.5rem)] rounded-[10px] bg-white text-black shadow-sm ${dense ? "px-2.5 py-1.5 text-xs" : "px-3.5 py-2 text-sm"} font-bold`}>
+                    {words(false)}
+                    {textBtn(true)}
                   </span>
                 ) : (
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-4 pb-3 pt-10 text-sm font-bold text-white"><Say>{label}</Say></span>
+                  <span className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent font-bold text-white ${dense ? "px-2 pb-2 pt-8 text-xs" : "px-4 pb-3 pt-10 text-sm"}`}>{words(true)}</span>
                 ))}
             </div>
           );
+          /* the name under the picture: no fade over it */
+          const body = look === "under" && (label || line || button) ? (
+            <div>
+              {pic}
+              <div className={`${dense ? "mt-2 text-xs" : "mt-3 text-sm"} font-bold`}>
+                {words(false)}
+                {textBtn(false)}
+              </div>
+            </div>
+          ) : pic;
+          const span: React.CSSProperties | undefined = big ? { gridColumn: "span 2", gridRow: "span 2" } : undefined;
           return x.link && !ctx.design ? (
-            <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">
+            <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block" style={span}>
               {body}
             </a>
           ) : (
-            <div key={n}>{body}</div>
+            <div key={n} style={span} onClick={designOpen(x.link, ctx)}>{body}</div>
           );
         })}
       </div>
@@ -2415,10 +2656,28 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
 
 /* ---------------- Promo banners: text and a button laid over a picture ---------------- */
 
+/* A banner title's size: the size he chose, made smaller only when the banner is too narrow for it (two or three side by
+   side, or a phone), so words are never cut at the edge or broken in the middle. `share` is how much of the banner's width
+   one big letter may take (cqi: the banner is a size container); a long title gets a little smaller still, so its lines stay
+   inside the banner's height too (60 letters at the full size rose over the banner's top). */
+const fitTitle = (px: number, share: number, title = "") => `min(${px}px, ${+(share * Math.min(1, Math.sqrt(24 / Math.max(1, title.length)))).toFixed(2)}cqi)`;
+const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "normal", hyphens: "manual" };
+
+/** Whether a promo banner shows anything in this language: a picture, or words (its button only with somewhere to go).
+    One with neither (its words written in the other language only) is left out for customers, and a block with none
+    that shows is empty for them (emptyForCustomers uses this too, so the header drops its link to the block).
+    `shop`: where a button with no link of his leads (ctx.shop: the products part drawn now, shopTarget), "" for none. */
+function bannerShows(b: Settings<"banners">["items"][number], lang: Lang, shop: string): boolean {
+  const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
+  /* a button with no link of his leads to all the products (Banners), so its words show it only when there are some to
+     lead to: with none, Banners leaves the button out, and words on a button that is not drawn show nothing */
+  return !!b.image || !!b.images?.some(Boolean) || said(b.title) || said(b.text) || said(b.eyebrow) || (said(b.button) && !!(b.link?.trim() || shop));
+}
+
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
-  const list = s.items ?? [];
-  const other = ctx.lang === "ar" ? "en" : "ar";
+  /* the designer keeps every banner, so he can click one to fill it in */
+  const list = (s.items ?? []).filter((b) => ctx.design || bannerShows(b, ctx.lang, ctx.shop ?? ""));
   if (!list.length) {
     if (!ctx.design) return null;
     return (
@@ -2444,14 +2703,18 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
     <section className={section(ctx.compact)}>
       <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((b, n) => {
-          const pickText = (v?: { en: string; ar: string }) => v?.[ctx.lang] || v?.[other] || "";
+          const pickText = (v?: { en: string; ar: string }) => inLang(v, ctx.lang);
           const title = pickText(b.title);
           const text = pickText(b.text);
-          /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the banner) */
-          const button = b.link?.trim() ? pickText(b.button) : "";
+          /* a button he gave no link leads to all the products, as the cover's does (decision #39); only a store with no
+             products part has nowhere for it, and leaves it out (the designer says so on the banner) */
+          const link = b.link?.trim() || ctx.shop || "";
+          /* its words pick a category only for a link he chose (linkCategory), never for the products it falls back to */
+          const named = b.link?.trim() ? [b.title?.en, b.title?.ar] : undefined;
+          const button = link ? pickText(b.button) : "";
           const eyebrow = pickText(b.eyebrow);
-          const go = b.link && !ctx.design;
-          const dgo = ctx.design && pageOf(b.link ?? "") !== null ? (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey) ctx.design?.openPage?.(pageOf(b.link)!); } : undefined;
+          const go = link && !ctx.design;
+          const dgo = ctx.design && pageOf(link) !== null ? (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey) ctx.design?.openPage?.(pageOf(link)!); } : undefined;
           const rich = b.panel === "light" || b.panel === "dark";
           const accent = b.accent || "var(--sf-accent)";
           const sizeClass = tall ? (ctx.compact ? "h-[420px]" : "h-[600px]") : ctx.compact ? "aspect-[4/3]" : ratio;
@@ -2459,7 +2722,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             // eslint-disable-next-line @next/next/no-img-element
             <img {...imgLoad} {...pictureProps(b.image, bannerSizes)} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" style={picStyle(b.pos)} />
           );
-          const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] ${sizeClass}`;
+          const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] [container-type:inline-size] ${sizeClass}`;
           /* no picture (or he removed his): the default Bastah look, in the store's own color, whatever theme is on */
           const plain = ctx.data.color || "#ae72ff";
           /* it fades into the Lavender tint #dcc6ff (it was the pale orange #fbd9bf, before that mint); bannerSurface in footerColors.ts mirrors this */
@@ -2470,7 +2733,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const words = bannerInk(b, primary, ctx.data.color);
           /* the store's accent as words on a frosted panel: kept where it reads on what the panel really shows, else the page text's rule */
           const accentWords = b.accent || !rich ? accent : accentFor(ctx, surface);
-          const ownC = (c?: string) => (c && readsOn(c, surface) ? c : undefined);
+          const ownC = (c?: string) => (c && ownKept(c, surface) ? c : undefined);
           /* a filled button keeps white words unless they vanish on his button color */
           const onBtn = (c?: string) => (c && !readsOn("#ffffff", c) ? onColor(c) : "#ffffff");
 
@@ -2486,7 +2749,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             const pillStyle = { background: dark, color: b.accent ? onBtn(b.accent) : hex(ink) ? onColor(ink) : "#ffffff" };
             const pill = "mt-5 inline-flex w-fit items-center rounded-full px-5 py-2 text-sm font-bold transition hover:-translate-y-0.5";
             return (
-              <div key={n} className={`relative flex items-center justify-between gap-4 overflow-hidden ${ctx.compact ? "min-h-[220px] p-5" : "min-h-[300px] p-8"}`} style={{ background: cardBg, color: ink, ...surfaceInk(ctx, cardBg), border: `2px solid ${ink}`, borderRadius: "var(--sf-r2)", gridColumn: cardMode && !ctx.compact && list.length % 2 === 1 && n === list.length - 1 ? "1 / -1" : undefined }}>
+              <div key={n} className={`relative flex items-center justify-between gap-4 overflow-hidden [container-type:inline-size] ${ctx.compact ? "min-h-[220px] p-5" : "min-h-[300px] p-8"}`} style={{ background: cardBg, color: ink, ...surfaceInk(ctx, cardBg), border: `2px solid ${ink}`, borderRadius: "var(--sf-r2)", gridColumn: cardMode && !ctx.compact && list.length % 2 === 1 && n === list.length - 1 ? "1 / -1" : undefined }}>
                 {(() => {
                   const pics = [b.image, ...(b.images ?? [])].filter((x, k) => (k === 0 ? true : !!x));
                   /* Three or more pictures on a wide screen: some at the left end, the text in the middle, the rest at the right end */
@@ -2500,11 +2763,11 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                           <Say>{eyebrow}</Say>
                         </p>
                       )}
-                      {title && <h3 className="mt-1 font-extrabold leading-none" style={{ fontFamily: b.font && b.font !== "default" ? displayFamily[b.font] : "var(--sf-heading)", color: ownC(b.titleColor) || ink, fontSize: scaled(b.titleSize ?? 64, ctx.compact) , ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
+                      {title && <h3 className="mt-1 font-extrabold leading-none" style={{ fontFamily: b.font && b.font !== "default" ? displayFamily[b.font] : "var(--sf-heading)", color: ownC(b.titleColor) || ink, fontSize: fitTitle(scaled(b.titleSize ?? 64, ctx.compact), 9, title), ...titleWrap, ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
                       {text && <p className="mt-2 leading-relaxed" style={{ color: ownC(b.textColor) || ink, fontSize: b.textSize ?? 15, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                       {button &&
                         (go ? (
-                          <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
+                          <a {...linkProps(link, ctx, named)} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
                         ) : (
                           <span className={pill} style={pillStyle} onClick={dgo}><Say>{button}</Say> {arrow}</span>
                         ))}
@@ -2567,7 +2830,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             const small = displayFamily[b.textFont ?? "default"];
             const customPanel = !!b.panelColor && /^#[0-9a-f]{6}$/i.test(b.panelColor);
             const panelStyle = { ...(customPanel ? { background: `color-mix(in srgb, ${b.panelColor} 72%, transparent)` } : {}), color: words };
-            const btn = `mt-5 inline-flex w-fit items-center rounded-full px-6 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 ${b.buttonStyle === "outline" ? "border" : "text-white"}`;
+            const btn = `mt-5 inline-flex w-fit items-center rounded-[var(--sf-btn)] px-6 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 ${b.buttonStyle === "outline" ? "border" : "text-white"}`;
             /* an outline button in his color where it reads on the panel (else the panel's words color); a filled one keeps readable words */
             const accentHex = hex(b.accent) || hex(ctx.config.theme.accent || primary);
             const btnStyle = b.buttonStyle === "outline" ? (b.accent && !ownC(b.accent) ? { color: "inherit", borderColor: "currentColor" } : { color: accentWords, borderColor: accentWords }) : { background: accent, color: b.accent ? onBtn(b.accent) : accentHex ? onColor(accentHex) : "#ffffff" };
@@ -2580,14 +2843,14 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 >
                   {eyebrow && <p className="text-xs tracking-wide" style={{ fontFamily: small, color: ownC(b.eyebrowColor) || (b.accent && !ownC(b.accent) ? "inherit" : accentWords), fontSize: b.textSize ? Math.round(b.textSize * 0.8) : b.textFont && b.textFont !== "default" ? 20 : undefined , ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
                   {title && (
-                    <h3 className="mt-1 leading-tight" style={{ fontFamily: family, fontWeight: 700, color: ownC(b.titleColor) || "inherit", fontSize: scaled(b.titleSize ?? 84, ctx.compact) , ...tx(b.styles?.title) }}>
+                    <h3 className="mt-1 leading-tight" style={{ fontFamily: family, fontWeight: 700, color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 10, title), ...titleWrap, ...tx(b.styles?.title) }}>
                       <Say>{title}</Say>
                     </h3>
                   )}
                   {text && <p className="mt-2 leading-relaxed" style={{ fontFamily: small, color: ownC(b.textColor), fontSize: b.textSize ?? (b.textFont && b.textFont !== "default" ? 20 : 15) , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                   {button &&
                     (go ? (
-                      <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={btn} style={btnStyle}>
+                      <a {...linkProps(link, ctx, named)} className={btn} style={btnStyle}>
                         <Say>{button}</Say>
                       </a>
                     ) : (
@@ -2604,19 +2867,24 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
              the button in the banner's own color (white when none is set); its corners follow the store's corner setting */
           const middle = b.position === "center";
           const own = middle && !!b.accent;
-          const plainBtn = `mt-4 inline-flex w-fit items-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-lg ${middle ? "" : "rounded-full"} ${own && b.buttonStyle === "outline" ? "border-2" : own ? "" : "bg-white text-royal"}`;
-          const plainBtnStyle: React.CSSProperties | undefined = !middle ? undefined : !own ? { borderRadius: "var(--sf-pill)" } : b.buttonStyle === "outline" ? (ownC(b.accent) ? { borderRadius: "var(--sf-pill)", borderColor: b.accent, color: b.accent } : { borderRadius: "var(--sf-pill)", borderColor: "currentColor" }) : { borderRadius: "var(--sf-pill)", background: b.accent, color: onColor(b.accent!) };
+          /* a white button takes the store's own button color when he set one (ownButton); every corner follows the buttons' shape */
+          const ob = own ? null : ownButton(ctx);
+          const plainBtn = `mt-4 inline-flex w-fit items-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-lg ${own && b.buttonStyle === "outline" ? "border-2" : own || ob ? "" : "bg-white text-royal"}`;
+          const plainBtnStyle: React.CSSProperties | undefined = !own ? { borderRadius: "var(--sf-btn)", ...(ob ?? {}) } : b.buttonStyle === "outline" ? (ownC(b.accent) ? { borderRadius: "var(--sf-btn)", borderColor: b.accent, color: b.accent } : { borderRadius: "var(--sf-btn)", borderColor: "currentColor" }) : { borderRadius: "var(--sf-btn)", background: b.accent, color: onColor(b.accent!) };
           return (
             <div key={n} className={shell} style={bg}>
               {photo}
               <span aria-hidden className={`absolute inset-0 -z-10 ${middle ? "bg-black/40" : "bg-gradient-to-t from-black/65 via-black/15 to-transparent"}`} />
               <div className={`flex h-full flex-col p-6 ${middle ? "items-center justify-center text-center" : "justify-end"}`} style={{ color: words }}>
-                {middle && eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
-                {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: scaled(b.titleSize ?? 84, ctx.compact) , ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
-                {text && <p className={`mt-1.5 max-w-[85%] text-sm leading-relaxed opacity-90 ${middle ? "drop-shadow" : ""}`}><Say>{text}</Say></p>}
+                {/* the small line above the title, in every text place (it showed only in the middle before) */}
+                {eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
+                {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 13, title), ...titleWrap, ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
+                {/* his text color, size, font and look as the panel sets them (they were left out here: the box said one color, the
+                    banner showed white) */}
+                {text && <p className={`mt-1.5 max-w-[85%] leading-relaxed ${b.textSize ? "" : "text-sm"} ${ownC(b.textColor) ? "" : "opacity-90"} ${middle ? "drop-shadow" : ""}`} style={{ color: ownC(b.textColor), fontSize: b.textSize, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
-                    <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
+                    <a {...linkProps(link, ctx, named)} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
                       <Say>{button}</Say>
                       {icons.arrow}
                     </a>
@@ -2664,7 +2932,16 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
     );
   }
 
-  const ratio = ctx.compact ? "aspect-[16/9]" : s.ratio === "standard" ? "aspect-[2/1]" : "aspect-[3/1]";
+  /* a picture's own words (title, a line, a button), in the visitor's language only; a button needs somewhere to lead */
+  const wordsOf = (x: (typeof list)[number]) => {
+    const title = inLang(x.title, ctx.lang).trim();
+    const text = inLang(x.text, ctx.lang).trim();
+    const button = x.link?.trim() ? inLang(x.button, ctx.lang).trim() : "";
+    return title || text || button ? { title, text, button } : null;
+  };
+  const worded = list.some((x) => wordsOf(x));
+  /* on a phone a wide strip has no room for words: it grows taller when a picture has some */
+  const ratio = ctx.compact ? (worded ? "aspect-[4/3]" : "aspect-[16/9]") : s.ratio === "standard" ? "aspect-[2/1]" : "aspect-[3/1]";
   const arrow = "absolute top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-fg shadow-md backdrop-blur transition hover:scale-105 hover:bg-white";
   return (
     <section className={section(ctx.compact)}>
@@ -2674,14 +2951,34 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
             // eslint-disable-next-line @next/next/no-img-element
             <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(x.pos)} />
           );
+          const w = wordsOf(x);
+          /* with a button, the button leads (the picture itself is not a second link) */
+          const whole = x.link && !ctx.design && !w?.button;
           return (
-            <div key={n} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0 }} aria-hidden={n !== idx}>
-              {x.link && !ctx.design ? (
+            <div key={n} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0, pointerEvents: n === idx ? undefined : "none" }} aria-hidden={n !== idx}>
+              {whole ? (
                 <a {...linkProps(x.link, ctx)} className="block h-full w-full" tabIndex={n === idx ? 0 : -1}>
                   {img}
                 </a>
               ) : (
                 img
+              )}
+              {w && (
+                <>
+                  {/* a soft dark fade under the words so they read on any picture */}
+                  <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
+                  <div className={`pointer-events-none absolute inset-x-0 bottom-0 text-white ${ctx.compact ? "px-5 pb-9" : "max-w-xl px-14 pb-12"}`}>
+                    {w.title && <h3 dir="auto" className={`font-extrabold leading-tight ${ctx.compact ? "text-xl" : "text-3xl"}`} style={{ fontFamily: "var(--sf-heading)" }}><Say>{w.title}</Say></h3>}
+                    {w.text && <p dir="auto" className={`mt-2 leading-relaxed opacity-90 ${ctx.compact ? "text-sm" : "text-base"}`}><Say>{w.text}</Say></p>}
+                    {w.button && (
+                      x.link && !ctx.design ? (
+                        <a {...linkProps(x.link, ctx)} tabIndex={n === idx ? 0 : -1} className="pointer-events-auto mt-4 inline-flex min-h-[44px] items-center gap-2 bg-white px-6 py-2.5 text-sm font-extrabold text-black transition hover:-translate-y-0.5" style={{ borderRadius: "var(--sf-pill)" }}><Say>{w.button}</Say>{icons.arrow}</a>
+                      ) : (
+                        <span className="pointer-events-auto mt-4 inline-flex min-h-[44px] items-center gap-2 bg-white px-6 py-2.5 text-sm font-extrabold text-black" style={{ borderRadius: "var(--sf-pill)" }} onClick={designOpen(x.link, ctx)}><Say>{w.button}</Say>{icons.arrow}</span>
+                      )
+                    )}
+                  </div>
+                </>
               )}
             </div>
           );
@@ -2739,15 +3036,27 @@ const exampleReviews: Record<Lang, { name: string; text: string; stars: 1 | 2 | 
 };
 
 function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["settings"]; ctx: Ctx }) {
-  const items = (s.items ?? []).filter((r) => r.text.trim());
-  const shown = items.length ? items : ctx.data.isDemo ? exampleReviews[ctx.lang] : [];
+  /* his customers' real ratings (the ones they allowed on the store: first name and city only; the store's data, the same
+     ones its empty check reads: emptyForCustomers), or the reviews he typed */
+  const ratings = ctx.data.ratings ?? [];
+  const real = showsRatings(s);
+  const items: { name: string; text: string; stars: 1 | 2 | 3 | 4 | 5; city?: string }[] = real
+    ? ratings.map((r) => ({ name: r.name, text: r.text, stars: r.stars, city: r.city ? cityIn(r.city, KNOWN_CITIES, ctx.lang) : "" }))
+    : (s.items ?? []).filter((r) => r.text.trim());
+  const shown: typeof items = items.length ? items : ctx.data.isDemo ? exampleReviews[ctx.lang] : [];
   const rail = useRef<HTMLDivElement>(null);
   if (!shown.length) {
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
-        <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} />
-        <DesignEmpty ctx={ctx} quote hint={ctx.lang === "ar" ? "أضف آراء عملائك من إعدادات هذا القسم" : "Add your customers' reviews in this section's settings"} />
+        <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} />
+        <DesignEmpty
+          ctx={ctx}
+          quote
+          hint={real
+            ? ctx.lang === "ar" ? "لا تقييمات لعرضها بعد. تظهر هنا حين يقيّم عملاؤك طلبًا وصلهم ويسمحون بعرض تقييمهم" : "No ratings to show yet. They show here once your customers rate a delivered order and allow it"
+            : ctx.lang === "ar" ? "أضف آراء عملائك من إعدادات هذا القسم" : "Add your customers' reviews in this section's settings"}
+        />
       </section>
     );
   }
@@ -2762,7 +3071,7 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
   return (
     <section className={section(ctx.compact)}>
       <Heading
-        title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]}
+        title={inLang(s.title, ctx.lang)}
         ctx={ctx}
         right={shown.length > (ctx.compact ? 1 : 3) && (
           <div className="flex gap-2">
@@ -2793,7 +3102,10 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
               <span className="grid h-9 w-9 place-items-center rounded-full text-sm font-extrabold" style={onTint(ctx, 14)}>
                 {initialOf(r.name) || "?"}
               </span>
-              <span className="text-sm font-bold"><Say>{r.name}</Say></span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold"><Say>{r.name}</Say></span>
+                {r.city && <span className="block text-xs opacity-65"><Say>{r.city}</Say></span>}
+              </span>
             </figcaption>
           </figure>
         ))}
@@ -2804,24 +3116,24 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
 
 /** A free-text block: a title and a few paragraphs the merchant writes himself. */
 function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "text" }>["settings"]; ctx: Ctx }) {
-  const other = ctx.lang === "ar" ? "en" : "ar";
-  const title = s.title[ctx.lang] || s.title[other];
-  const body = s.body[ctx.lang] || s.body[other];
+  const title = inLang(s.title, ctx.lang);
+  const body = inLang(s.body, ctx.lang);
   /* with no words at all the store skips it; the designer keeps both places, each with its faint hint, so it can still be clicked */
   const empty = !title?.trim() && !body?.trim();
-  if (empty && !ctx.design) return null;
+  if (empty && !s.image?.trim() && !ctx.design) return null;
   const center = s.align === "center";
   /* a size or color the merchant chose for one part (otherwise the look's own) */
   const sz = (k: "title" | "body" | "eyebrow" | "button", def: number) => (s.sizes?.[k] ? scaled(s.sizes[k]!, ctx.compact) : def);
   const col = (k: "title" | "body" | "eyebrow" | "button") => s.colors?.[k] || undefined;
   /* The statement: a small Latin line, a big title, a line of text, a button and a row of short promises, all in the middle */
   if (s.style === "statement") {
-    const pick = (b?: { en: string; ar: string }) => b?.[ctx.lang] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, ctx.lang);
     const eyebrow = pick(s.eyebrow);
     /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the button) */
     const button = s.link?.trim() ? pick(s.button) : "";
     const trust = (s.trust ?? []).map(pick).filter(Boolean);
-    const btn = "inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90";
+    /* square, as this look draws them, until he picks a shape for the buttons */
+    const btn = `inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90 ${ctx.config.theme.buttonShape ? "rounded-[var(--sf-btn)]" : ""}`;
     const btnStyle = { background: "var(--sf-primary)", color: col("button") || "var(--sf-on)", fontSize: s.sizes?.button || undefined };
     return (
       <section className={ctx.compact ? "px-4 pt-16" : "px-8 pt-28"}>
@@ -2856,17 +3168,33 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
   /* the column of text sits where its texts point: in the middle, at the far side, or (as usual) at the start */
   const rtl = ctx.lang === "ar";
   const far = rtl ? "left" : "right";
-  const box = aligns.includes("center") ? "mx-auto max-w-2xl" : aligns.includes(far) ? "ms-auto max-w-2xl" : "max-w-2xl";
+  /* «عرض النص» "Full": across the whole block; else (as before) a narrow column of about 42rem */
+  const narrow = s.width === "full" ? "" : "max-w-2xl";
+  const box = aligns.includes("center") ? `mx-auto ${narrow}` : aligns.includes(far) ? `ms-auto ${narrow}` : narrow;
+  /* «صورة بجانب النص»: a picture on one side and the words with their button on the other; on a phone the picture sits on top */
+  const pic = s.image?.trim() ? s.image : "";
+  /* the button shows only when it has words and somewhere to lead (the designer says so on the button) */
+  const button = s.link?.trim() ? inLang(s.button, ctx.lang).trim() : "";
+  const btn = "mt-6 inline-flex min-h-[44px] items-center gap-2 px-7 py-3 text-[15px] font-bold transition hover:opacity-90";
+  const btnStyle = { background: "var(--sf-primary)", color: col("button") || "var(--sf-on)", fontSize: s.sizes?.button || undefined, borderRadius: "var(--sf-pill)" };
   return (
     <section className={section(ctx.compact)}>
       <div
-        className={`rounded-[var(--sf-r)] ${s.tint ? "px-6 py-9 sm:px-12" : ""}`}
+        className={`rounded-[var(--sf-r)] ${s.tint ? "px-6 py-9 sm:px-12" : ""} ${pic ? `grid items-center ${ctx.compact ? "gap-6" : "grid-cols-2 gap-12"}` : ""}`}
         style={s.tint ? { background: "color-mix(in srgb, var(--sf-primary) 8%, var(--sf-bg))" } : undefined}
       >
-        <div className={box}>
+        {pic && (
+          <Pick ctx={ctx} id={id} field="image" block>
+            <div className={`relative aspect-[4/3] overflow-hidden rounded-[var(--sf-r)] ${!ctx.compact && s.imageSide === "end" ? "order-last" : ""}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img {...pictureProps(pic, PIC_SIZES.half)} alt="" loading="lazy" className="h-full w-full object-cover" style={picFill(s.imagePos)} />
+            </div>
+          </Pick>
+        )}
+        <div className={pic ? "" : box}>
           {(title || empty) && (
             <Pick ctx={ctx} id={id} field="title" block>
-              <h2 className={`font-extrabold tracking-tight text-[var(--sf-title)] ${ctx.compact ? "text-xl" : "text-2xl"}`} style={{ fontSize: s.sizes?.title ? sz("title", 24) : undefined, color: col("title") , ...tx(own("title")) }}><Say>{title}</Say></h2>
+              <h2 className={`font-extrabold tracking-tight text-[var(--sf-title)] ${ctx.compact ? "text-xl" : "text-2xl"}`} style={{ fontSize: s.sizes?.title ? sz("title", 24) : undefined, /* a size he chose keeps lines apart by that size (the class's fixed line height let a big title run over the text under it) */ lineHeight: s.sizes?.title ? 1.2 : undefined, color: col("title") , ...tx(own("title")) }}><Say>{title}</Say></h2>
             </Pick>
           )}
           {(body || empty) && (
@@ -2877,6 +3205,13 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
                 ))}
               </div>
             </Pick>
+          )}
+          {button && (
+            <div style={{ textAlign: own("body").align ?? undefined }}>
+              <Pick ctx={ctx} id={id} field="button">
+                {!ctx.design ? <a {...linkProps(s.link!, ctx)} className={btn} style={btnStyle}><Say>{button}</Say></a> : <span className={btn} style={btnStyle} onClick={designOpen(s.link, ctx)}><Say>{button}</Say></span>}
+              </Pick>
+            </div>
           )}
         </div>
       </div>
@@ -2894,14 +3229,14 @@ function Featured({ s, ctx }: { s: Extract<SectionConfig, { type: "featured" }>[
     return (
       <section className={section(ctx.compact)}>
         <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} moreHole />
-        <DesignEmpty ctx={ctx} add hint={ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته، أو علّم منتجاتك كمميزة" : "Pick products in this section's settings, or mark products as featured"} />
+        <DesignEmpty ctx={ctx} add hint={s.source === "pinned" ? (ctx.lang === "ar" ? "ثبّت منتجاتك من صفحة المنتجات لتظهر هنا" : "Pin products on the Products page to show them here") : s.source === "picked" ? (ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings") : ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته، أو ثبّت منتجاتك من صفحة المنتجات" : "Pick products in this section's settings, or pin products on the Products page"} />
       </section>
     );
   }
   return (
     <section className={section(ctx.compact)}>
       <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={more || !!ctx.design} onMore={() => setAll(true)} />
-      <Grid items={items} ctx={ctx} columns={4} />
+      <Grid items={items} ctx={ctx} columns={4} look={s} />
     </section>
   );
 }
@@ -2931,7 +3266,7 @@ function Discounts({ s, ctx }: { s: Extract<SectionConfig, { type: "discounts" }
       <div className="rounded-[var(--sf-r)] p-5" style={{ background: "color-mix(in srgb, var(--sf-primary) 8%, var(--sf-bg))" }}>
         <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={more || !!ctx.design} onMore={() => setAll(true)} />
         <CardBehind.Provider value={dealsBox(ctx)}>
-          <Grid items={items} ctx={ctx} columns={4} />
+          <Grid items={items} ctx={ctx} columns={4} look={s} />
         </CardBehind.Provider>
       </div>
     </section>
@@ -2945,27 +3280,59 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
      A choice that matches nothing (a category emptied, every picked product deleted) shows all his products:
      this grid is where the store's links lead, so it never goes empty. A search shows its own results in place of the
      home page (SearchResults), so this grid never changes with it. */
-  const cats = (s.categories ?? []).filter((x) => x.trim());
-  const chosen =
-    s.source === "picked" ? (s.productIds ?? []).map((id) => ctx.data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p)
-    : s.source === "categories" && cats.length ? ctx.data.products.filter((p) => cats.some((x) => inCategory(p, x)))
-    : null;
-  const narrowed = s.source === "picked" || (s.source === "categories" && cats.length > 0);
+  /* «تبويبات» / "Tabs": more lists of the same block, each with its own name and products; the visitor switches between them.
+     Only the lists named in the visitor's language become tabs, and only when there are two or more (one alone: no tab row) */
+  const [tabAt, setTabAt] = useState(0);
+  const lists = [{ label: s.tabName, source: s.source, categories: s.categories, productIds: s.productIds }, ...(s.tabs ?? [])];
+  const named = lists.filter((x) => inLang(x.label, ctx.lang).trim());
+  const tabbed = named.length >= 2;
+  const cur = tabbed ? named[Math.min(tabAt, named.length - 1)] : lists[0];
+  const cats = (cur.categories ?? []).filter((x) => x.trim());
+  /* the one rule (categories.ts chosenProducts) the categories window's delete warning reads too */
+  const chosen = chosenProducts(cur, ctx.data.products, ctx.data.catList);
+  /* "categories" with none left (his categories window deleted the last one, which it warned of first, or none picked
+     yet) is still his choice: the designer says customers see all the products, never silently */
+  const narrowed = cur.source === "picked" || cur.source === "categories";
   const all = chosen?.length ? chosen : ctx.data.products;
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   const items = s.limit ? all.slice(0, s.limit) : all;
-  const cols = ctx.compact ? 2 : s.columns;
-  const railCtl = useRail(items.length, cols, ctx);
+  const cols = rowCols(ctx, s, s.columns);
+  const railCtl = useRail(items.length, cols, ctx, !!s.edge);
   /* in the designer only: why the grid shows something else than his choice */
   const note = !ctx.design || !narrowed || !ctx.data.products.length ? "" : ctx.data.isDemo
     ? (ctx.lang === "ar" ? "تظهر منتجات تجريبية الآن، واختيارك للمنتجات ينطبق على منتجاتك الحقيقية." : "Sample products are showing now. Your choice of products applies to your real products.")
+    : cur.source === "categories" && !cats.length
+      ? (ctx.lang === "ar" ? "لا تصنيف مختار هنا، فيرى العملاء كل منتجاتك. اختر تصنيفًا من إعدادات هذا القسم." : "No category is chosen here, so customers see all your products. Choose one in this section's settings.")
     : !chosen?.length
       ? (ctx.lang === "ar" ? "لا يطابق اختيارك أي منتج، فيرى العملاء كل منتجاتك. غيّر الاختيار من إعدادات هذا القسم." : "Your choice matches no product, so customers see all your products. Change it in this section's settings.")
       : "";
 
   return (
     <section className={section(ctx.compact)}>
-      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} right={items.length > cols ? railCtl.arrows : null} />
+      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} right={items.length > cols && s.arrange !== "rows" ? railCtl.arrows : null} />
+      {tabbed && (
+        <div role="tablist" className={`-mt-1 mb-5 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${ctx.compact ? "" : "flex-wrap"}`}>
+          {named.map((x, n) => {
+            const on = n === Math.min(tabAt, named.length - 1);
+            return (
+              <button
+                key={n}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setTabAt(n);
+                }}
+                className="min-h-[40px] shrink-0 whitespace-nowrap border-2 px-5 text-sm font-bold transition"
+                style={{ borderRadius: "var(--sf-pill)", borderColor: on ? "var(--sf-primary)" : "color-mix(in srgb, var(--sf-text) 18%, transparent)", background: on ? "var(--sf-primary)" : "transparent", color: on ? "var(--sf-on)" : "var(--sf-text)" }}
+              >
+                <Say>{inLang(x.label, ctx.lang)}</Say>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {note && (
         <p className="mb-4 rounded-xl border-2 border-dashed px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]" style={{ borderColor: "color-mix(in srgb, var(--sf-primary) 35%, transparent)" }}>
           {note}
@@ -2973,7 +3340,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
       )}
 
       {items.length ? (
-        <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} />
+        <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={s} />
       ) : (
         <div className="grid place-items-center py-16 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
@@ -2989,7 +3356,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
               target={ctx.design ? "_blank" : undefined}
               rel="noreferrer"
               onClick={(e) => ctx.design && e.stopPropagation()}
-              className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
+              className="mt-5 inline-flex items-center gap-2 rounded-[var(--sf-btn)] bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
             >
               {icons.plus}
               {c.addHere}
@@ -3004,21 +3371,27 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   );
 }
 
+/** The merchant's own words for a small place of the store, in the language shown ("" when he wrote none: the store's own
+    wording is used, never his words in the other language) */
+export const ownWords = (ctx: Ctx, k: TextKey) => ctx.config.texts[k]?.[ctx.lang]?.trim() ?? "";
+
 /* ---------------- Search results: in place of the home page while the customer searches ---------------- */
 
 /** What a search found, at the top of the store in place of its home page: a title with the search, how many products,
     every product found in a grid, and a way to clear it (the home page comes back as it was). */
-export function SearchResults({ query, items, ctx, onClear }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void }) {
+export function SearchResults({ query, items, ctx, onClear, tools, perRow }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void; tools?: CategoryPageConfig; perRow?: PerRow }) {
   const t = searchCopy[ctx.lang];
   const q = query.trim();
-  const cols = ctx.compact ? 2 : 4;
+  /* nothing found: the merchant's own words (the designer's search page), else the store's */
+  const none = ownWords(ctx, "searchNone") || t.none(q);
   const clearBtn = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]";
   return (
     <section data-search-results aria-label={t.results(q)} className={section(ctx.compact)}>
       <Heading title={t.results(q)} ctx={ctx} />
       <div className="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3">
         {/* read out as he types: how many he found, or that nothing matches */}
-        <p role="status" className={items.length ? "text-sm font-semibold text-sf-text/65" : "sr-only"}>{items.length ? productCount(items.length, ctx.lang) : t.none(q)}</p>
+        {/* with results, the count is the filters' line below («2 من 9» while they narrow them) */}
+        {items.length ? <span /> : <p role="status" className="sr-only">{none}</p>}
         {items.length > 0 && (
           <button type="button" onClick={onClear} className={`${clearBtn} ring-1 ring-black/[0.12] hover:ring-black/30`}>
             {icons.close}
@@ -3027,18 +3400,23 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
         )}
       </div>
       {items.length ? (
-        /* one or two results sit in the middle of the row, like every short row of cards */
-        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
-          {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
-          ))}
-        </div>
+        /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
+           row, like every short row of cards */
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`} perRow={perRow} catOrder={ctx.data.categories} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
+          {(shown, n) => (
+            <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
+              {shown.map((p) => (
+                <ProductCard key={p.id} p={p} ctx={ctx} cols={n} />
+              ))}
+            </div>
+          )}
+        </ShopTools>
       ) : (
         <div className="grid place-items-center py-14 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
             <span className="scale-[1.8]">{icons.search}</span>
           </span>
-          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{t.none(q)}</p>
+          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{none}</p>
           <button type="button" onClick={onClear} className={`${clearBtn} mt-5 bg-[var(--sf-primary)] px-6 text-[var(--sf-on)] shadow-md hover:-translate-y-0.5`}>
             {t.clear}
           </button>
@@ -3048,27 +3426,54 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
   );
 }
 
+/** The products a row of the category pages and the search results holds: the store's product grid's «عدد المنتجات في
+    الصف» (the block "products", else the first product block on the home page), on a computer and on a phone */
+export type PerRow = { columns: number; phone: number };
+export function gridPerRow(sections: SectionConfig[]): PerRow | undefined {
+  const all = sections.filter((s): s is Extract<SectionConfig, { type: "products" }> => s.type === "products" && s.visible);
+  const grid = all.find((s) => s.id === "products") ?? all[0];
+  if (!grid) return undefined;
+  const c = Number(grid.settings.columns);
+  const p = Number(grid.settings.phoneColumns);
+  return { columns: c >= 2 && c <= 6 ? c : 4, phone: p >= 1 && p <= 3 ? p : 2 };
+}
+
+/* The products of a category page or of the search: a short row in the middle (cardRows), or from the start when the
+   merchant chose so (Category page in the designer) */
+const shopRows = (rows: "center" | "start", count: number, cols: number, gap: number) =>
+  rows === "start" ? { className: "grid", style: { gap, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } as React.CSSProperties } : cardRows(count, cols, gap);
+
 /** A category of the store on its own page (its address: ?category=<name>): the way back to the store, the category's
-    name as the heading, how many products it has, and its products (every product in it, in the store's order). */
-export function CategoryPage({ name, items, ctx, onBack }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void }) {
-  const cols = ctx.compact ? 2 : 4;
+    name as the heading, how many products it has, and its products (every product in it, in the store's order), with
+    the shopper's filters and sorting the merchant turned on (ShopFilters.tsx; `tools`: the design's categoryPage). */
+export function CategoryPage({ name, items, ctx, onBack, tools, perRow }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void; tools?: CategoryPageConfig; perRow?: PerRow }) {
+  const cp = categoryPageOf(tools);
   return (
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
       <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
         <span className="rotate-180">{icons.arrow}</span>
-        {ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
+        {ownWords(ctx, "back") || (ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
       </button>
       {/* the page's own title: the one heading of the first level on it */}
-      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${ctx.compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+      {/* its size and place as he set them (Category page in the designer), else the theme's; smaller on a phone */}
+      {/* a big size never splits a word on a narrow screen: it shrinks to the store's width first (the store is a size
+          container, so 100cqw is its width), and only a word too long even then breaks */}
+      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:break-word] ${cp.titleSize ? "" : ctx.compact ? "text-3xl" : "text-5xl"} ${cp.titleAlign === "center" ? "text-center" : ""}`} style={{ fontFamily: "var(--sf-heading)", ...(cp.titleSize ? { fontSize: `min(${scaled(cp.titleSize, ctx.compact)}px, 12cqw)` } : {}) }}>
         <bdi>{name}</bdi>
       </h1>
-      <p className="mb-6 text-sm font-semibold text-sf-text/65">{items.length ? productCount(items.length, ctx.lang) : ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
-      {items.length > 0 && (
-        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
-          {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
-          ))}
-        </div>
+      {items.length ? (
+        /* a new category (or language) starts with nothing picked */
+        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`} perRow={perRow} catOrder={ctx.data.categories} priceLanguage={priceLang(ctx.config.theme.prices, ctx.lang)}>
+          {(shown, cols) => (
+            <div {...shopRows(cp.rows, shown.length, cols, ctx.compact ? 12 : 20)}>
+              {shown.map((p) => (
+                <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
+              ))}
+            </div>
+          )}
+        </ShopTools>
+      ) : (
+        <p className="mb-6 text-sm font-semibold text-sf-text/65">{ownWords(ctx, "catEmpty") || (ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now.")}</p>
       )}
     </section>
   );
@@ -3076,23 +3481,68 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
 
 /* ---------------- Notes ribbon: a dark strip of short words ---------------- */
 
+/* The words strip: the words slide across in one line, over and over (stopping while the mouse is over it), the way the add
+   list promises; or they stand still, wrapping onto more lines if needed. Its size is his (big words for a bold band). */
+const RIBBON_SIZE = 18;
 function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["settings"]; ctx: Ctx }) {
-  const other = ctx.lang === "ar" ? "en" : "ar";
   const words = ribbonWords(s.items ?? [], ctx.lang, ctx.sells);
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setStill(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
   if (!words.length) {
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
         <div className="grid h-16 place-items-center rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-          {ctx.lang === "ar" ? "شريط الكلمات: أضف كلمات من القائمة الجانبية" : "Words ribbon: add words from the side panel"}
+          {ctx.lang === "ar" ? "شريط الكلمات: أضف كلمات من القائمة الجانبية" : "Words strip: add words from the side panel"}
+        </div>
+      </section>
+    );
+  }
+  const own = s.size ?? RIBBON_SIZE;
+  /* a phone shows big words a little smaller, like the other big titles */
+  const size = ctx.compact ? (own > 24 ? Math.round(own * 0.6) : Math.max(13, own - 3)) : own;
+  const pad = ctx.compact ? "px-4 py-3" : size > 40 ? "px-8 py-7" : "px-8 py-5";
+  const moving = s.motion !== "still" && !still;
+  /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
+  const color = s.color && isGradient(s.background) ? s.color : legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
+  const look: React.CSSProperties = { fontFamily: "var(--sf-heading)", fontSize: size, lineHeight: 1.25 };
+  if (moving) {
+    const chars = words.reduce((n, w) => n + w.length + 3, 0);
+    const pace = { slow: 1.6, normal: 1, fast: 0.6 }[s.speed ?? "normal"];
+    /* enough copies to fill a wide screen; each half is the same, so sliding by half starts over without a jump. Big words
+       take longer, so they pass at the same pace as small ones */
+    const reps = Math.max(2, Math.ceil(60 / Math.max(1, chars)));
+    const half = (k: string) => (
+      /* each half reads in the store's direction (word 1 then word 2 from the right in Arabic); the halves sit side by side */
+      <div key={k} dir={ctx.lang === "ar" ? "rtl" : "ltr"} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
+        {Array.from({ length: reps }, (_, r) => words.map((w, i) => (
+          <span key={`${r}-${i}`} className="flex items-center whitespace-nowrap">
+            <span className="px-[0.75em]"><Say>{w}</Say></span>
+            <span aria-hidden className="opacity-50">✦</span>
+          </span>
+        )))}
+      </div>
+    );
+    return (
+      <section style={{ ...bleed(), background: s.background, color }}>
+        <div dir="ltr" className={`dk-ticker overflow-hidden tracking-[0.06em] ${ctx.compact ? "py-3" : size > 40 ? "py-7" : "py-5"}`} style={look}>
+          <div className={`dk-marquee flex w-max ${ctx.lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(14, chars * reps * 0.45 * Math.max(1, size / RIBBON_SIZE)) * pace)}s` } as React.CSSProperties}>
+            {half("a")}
+            {half("b")}
+          </div>
         </div>
       </section>
     );
   }
   return (
-    /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-    <section style={{ ...bleed(), background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
-      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${ctx.compact ? "px-4 py-3 text-[15px]" : "px-8 py-5 text-[18px]"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+    <section style={{ ...bleed(), background: s.background, color }}>
+      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${pad}`} style={look}>
         {words.map((w, i) => (
           <Fragment key={i}>
             {i > 0 && <span aria-hidden className="opacity-50">✦</span>}
@@ -3114,16 +3564,15 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
   const [dragI, setDragI] = useState<number | null>(null);
   const [off, setOff] = useState({ x: 0, y: 0 });
   const canDrag = !!ctx.design?.reorderChips;
-  const other = ctx.lang === "ar" ? "en" : "ar";
   /* a chip shows with words and somewhere to go (customers and the preview alike; the designer says so on the chip); `at`
      is its place in his list, so dragging one in the preview moves the right one */
-  const items = (s.items ?? []).map((x, at) => ({ ...x, at })).filter((x) => (x.label[ctx.lang] || x.label[other] || "").trim() && x.link?.trim());
+  const items = (s.items ?? []).map((x, at) => ({ ...x, at })).filter((x) => inLang(x.label, ctx.lang).trim() && x.link?.trim());
   if (!items.length) {
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
         <div className="grid h-16 place-items-center rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-          {ctx.lang === "ar" ? "أزرار ملوّنة: أضف أزرارًا من القائمة الجانبية" : "Colored chips: add chips from the side panel"}
+          {ctx.lang === "ar" ? "أزرار ملوّنة: أضف أزرارًا من القائمة الجانبية" : "Colored buttons: add buttons from the side panel"}
         </div>
       </section>
     );
@@ -3135,32 +3584,25 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     md: ctx.compact ? "px-5 py-2 text-sm" : "px-7 py-3 text-base",
     lg: ctx.compact ? "px-6 py-2.5 text-base" : "px-9 py-4 text-xl",
   }[s.size ?? "md"];
-  /* A link is a link to another site, or the name of a part of this page */
-  const go = (e: React.MouseEvent, link: string, label?: { en: string; ar: string }) => {
-    if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
-    if (ctx.design) {
-      e.preventDefault();
-      const to = pageOf(link);
-      if (to !== null && (e.ctrlKey || e.metaKey)) ctx.design.openPage?.(to);
-      return;
-    }
-    if (!link.trim()) { e.preventDefault(); return; }
-    /* a chip that names a category (the menu's rule) opens the category's own page */
-    const cat = linkCategory([label?.en, label?.ar], link, ctx);
-    if (cat) return inPlace(e, () => ctx.openCategory?.(cat), !!ctx.hrefs?.category(cat));
-    /* a category the store no longer has: all the products instead */
-    if (categoryOfLink(link) !== null) {
-      e.preventDefault();
-      if (ctx.shop) ctx.showSection?.(ctx.shop);
-      return;
-    }
-    const pg = pageOf(link);
-    if (pg !== null) { e.preventDefault(); ctx.openPage?.(pg); return; }
-    const out = outsideLink(link);
-    if (out && out !== "never") return;
-    e.preventDefault();
-    if (out === "never") return;
-    (e.currentTarget as HTMLElement).closest(".store-preview")?.querySelector(`[data-sf="${link.trim()}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  /* A chip leads where he chose by the rules of every other link of the store (linkProps: a category, a product, a page,
+     a part of the page or an address, and what is gone leads to all the products). No labels: its words never pick a
+     category for it (decision #21: the chosen link always wins). In the designer a click only selects it (Ctrl/Cmd+click
+     opens a page it leads to), and a click that ends a drag goes nowhere. */
+  const lead = (link: string) => {
+    const lp = ctx.design ? { href: "#" } : linkProps(link, ctx);
+    return {
+      ...lp,
+      onClick: (e: React.MouseEvent) => {
+        if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
+        if (ctx.design) {
+          e.preventDefault();
+          const to = pageOf(link);
+          if (to !== null && (e.ctrlKey || e.metaKey)) ctx.design.openPage?.(to);
+          return;
+        }
+        if ("onClick" in lp) lp.onClick?.(e);
+      },
+    };
   };
   return (
     <section className={section(ctx.compact)}>
@@ -3168,20 +3610,11 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
         {items.map((x, i) => (
           <a
             key={i}
-            href={(() => {
-              const cat = linkCategory([x.label.en, x.label.ar], x.link, ctx);
-              if (cat) return ctx.hrefs?.category(cat) ?? "#";
-              const out = x.link.trim() ? outsideLink(x.link) : "never";
-              return out === "never" ? "#" : out ? out.href : `#${x.link.trim()}`;
-            })()}
-            target={(() => {
-              const out = x.link.trim() ? outsideLink(x.link) : null;
-              return out && out !== "never" && out.blank && !ctx.design ? "_blank" : undefined;
-            })()}
-            rel="noreferrer"
-            onClick={(e) => go(e, x.link, x.label)}
+            {...lead(x.link)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
+            /* dragged to another place in its row, never moved freely (that left it lying on top of another button) */
+            data-reorder=""
             onPointerDown={(e) => {
               if (!canDrag || e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -3228,7 +3661,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
             /* the chip's words (and border) in the page text color where it reads on the chip's color, else the rule picks one */
             style={{ borderRadius: "var(--sf-pill)", background: x.color, ...surfaceInk(ctx, x.color || ctx.config.theme.background), ...(stopsOf(x.color || ctx.config.theme.background).length ? { borderColor: inkFor(ctx, x.color || ctx.config.theme.background) } : {}), transform: dragI === i ? `translate(${off.x}px, ${off.y}px) rotate(${tilt[i % tilt.length]}deg) scale(1.06)` : `rotate(${tilt[i % tilt.length]}deg)`, zIndex: dragI === i ? 30 : undefined, boxShadow: dragI === i ? "0 10px 24px rgba(0,0,0,0.25)" : undefined, position: dragI === i ? "relative" : undefined }}
           >
-            <Say>{x.label[ctx.lang] || x.label[other]}</Say>
+            <Say>{inLang(x.label, ctx.lang)}</Say>
           </a>
         ))}
       </div>
@@ -3247,6 +3680,11 @@ const SIGNUP_TIMEOUT = 15_000;
 const signupWords = {
   en: {
     sending: "Sending…",
+    /* the button and the box when he emptied their words: Bastah's own, in the visitor's language */
+    button: "Subscribe",
+    placeholder: "Your email",
+    /* the thank-you after signing up, when he emptied its words */
+    thanks: "Thanks! You're signed up.",
     error: "We couldn't sign you up. Check your connection and try again.",
     slow: "Too many tries. Wait a few minutes and try again.",
     closed: "This store isn't taking sign-ups right now.",
@@ -3255,6 +3693,9 @@ const signupWords = {
   },
   ar: {
     sending: "جارٍ الإرسال…",
+    button: "اشترك",
+    placeholder: "بريدك الإلكتروني",
+    thanks: "شكرًا! تم اشتراكك.",
     error: "تعذّر تسجيل اشتراكك. تأكّد من اتصالك وحاول مرة أخرى.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل اشتراكات حاليًا.",
@@ -3279,26 +3720,28 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const spots = useSpots();
   const popEdited = !!ctx.design && s.after === "popup" && spots.some((x) => x.key === `sec:${id}:popup`);
   const l = ctx.lang;
-  const other = l === "ar" ? "en" : "ar";
-  const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+  const pick = (b?: { en: string; ar: string }) => inLang(b, l);
   const pp = s.popup;
   const popTitle = pick(pp?.title) || (l === "ar" ? "شكرًا لانضمامك!" : "You are in!");
   const popText = pick(pp?.text) || pick(s.thanks);
   const popButton = pick(pp?.button) || (l === "ar" ? "تمام" : "Great");
   const title = pick(s.title);
-  const accent = pick(s.accentWord);
+  const accent = pick(s.accentWord).trim();
   /* The accent word is shown in the accent color wherever it appears in the title */
   const at = accent ? title.indexOf(accent) : -1;
   /* its words: white or dark for his band color; with no band color they sit on the page, in the page's text color */
   const nlBg = s.background || ctx.config.theme.background;
-  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : inkFor(ctx, nlBg);
+  /* inside the footer with no band color: the footer's own words and store color (it sets them readable on its background) */
+  const inFooter = useContext(InFooter);
+  const bare = inFooter && !s.background;
+  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : bare ? "var(--sf-text)" : inkFor(ctx, nlBg);
   /* his accent where it reads on the band (or the page), else the words' color */
-  const accentInk = s.accent ? legibleOn(s.accent, nlBg, on) : undefined;
+  const accentInk = s.accent ? (bare ? "var(--sf-primary)" : ownKept(s.accent, nlBg) ? s.accent : legibleOn(s.accent, nlBg, on)) : undefined;
   /* the text on a button: white on a dark button color, dark otherwise (and when the color is not one we can read) */
   const textOn = (fill?: string) => (fill && /#[0-9a-f]{6}/i.test(fill) && onColor(fill) === "#ffffff" ? "#ffffff" : "#1c1a17");
   return (
-    <section className={`relative ${section(ctx.compact)}`}>
-      <div className={`flex gap-6 ${ctx.compact ? "flex-col p-6" : "items-center justify-between px-10 py-8"}`} style={{ background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
+    <section className={`relative ${inFooter ? (ctx.compact ? "px-4 pt-8" : "px-8 pt-10") : section(ctx.compact)}`}>
+      <div className={`flex gap-6 ${ctx.compact ? `flex-col ${bare ? "py-2" : "p-6"}` : `items-center justify-between ${bare ? "py-2" : "px-10 py-8"}`}`} style={{ background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
         <div className="min-w-0">
           <Pick ctx={ctx} id={id} field="title" block>
             <h2 className="font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(36, ctx.compact) }}>
@@ -3321,7 +3764,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
         </div>
         {done ? (
           <div className="min-w-0">
-            <p className="font-bold" style={{ color: accentInk }}><Say>{pick(s.thanks)}</Say></p>
+            <p className="font-bold" style={{ color: accentInk }}><Say>{pick(s.thanks) || signupWords[l].thanks}</Say></p>
             {note === "preview" && <p role="status" className="mt-1 max-w-md text-xs opacity-80">{signupWords[l].preview}</p>}
           </div>
         ) : (
@@ -3393,13 +3836,13 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
               }}
               maxLength={120}
               aria-invalid={bad}
-              placeholder={pick(s.placeholder)}
-              aria-label={pick(s.placeholder)}
+              placeholder={pick(s.placeholder) || signupWords[l].placeholder}
+              aria-label={pick(s.placeholder) || signupWords[l].placeholder}
               className="h-12 min-w-0 flex-1 rounded-full bg-white px-5 text-sm text-[#1c1a17] outline-none placeholder:text-[#1c1a17]/50"
             />
             {/* the button text is dark or white, whichever reads on his button color (a gradient is judged by its first color) */}
             <button type="submit" disabled={sending} aria-busy={sending} className="h-12 shrink-0 rounded-full px-6 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0" style={{ background: s.buttonColor, color: textOn(s.buttonColor) }}>
-              {sending ? signupWords[l].sending : <Say>{pick(s.button)}</Say>}
+              {sending ? signupWords[l].sending : <Say>{pick(s.button) || signupWords[l].button}</Say>}
             </button>
             {bad && <p role="alert" className="w-full text-xs font-semibold">{l === "ar" ? "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com" : "Enter a valid email, like name@example.com"}</p>}
             {note && note !== "preview" && note !== "already" && <p role="alert" className="w-full text-xs font-semibold">{signupWords[l][note]}</p>}
@@ -3429,6 +3872,268 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+/* ---------------- Rows that open and close: questions and answers, a product's details ----------------
+   «صفوف تُفتح وتُغلق» / "Rows that open and close". Each row is a heading the shopper presses to open its text (a real
+   <details>, so it works with the keyboard and screen readers). Only the visitor's language: a row shows when its heading
+   and its text are both written in it. In the designer a row he has not finished shows faded with a note. */
+const faqWords = {
+  en: { row: "Write a heading and its text in this element's settings", hidden: "Customers don't see this row until it has a heading and a text" },
+  ar: { row: "اكتب عنوانًا ونصه في إعدادات هذا العنصر", hidden: "لا يرى العملاء هذا الصف حتى يكون له عنوان ونص" },
+};
+
+function FaqBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "faq" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const title = inLang(s.title, l);
+  const rows = (s.items ?? []).map((r) => ({ q: inLang(r.q, l), a: inLang(r.a, l) }));
+  const shown = ctx.design ? rows : rows.filter((r) => r.q && r.a);
+  if (!shown.length) return null;
+  return (
+    <section className={section(ctx.compact)}>
+      <div className="mx-auto max-w-3xl">
+        {title && (
+          <Pick ctx={ctx} id={id} field="title" block>
+            <h2 className="mb-4 text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(30, ctx.compact) }}><Say>{title}</Say></h2>
+          </Pick>
+        )}
+        <div className="border-t border-sf-text/15">
+          {shown.map((r, i) => {
+            const done = !!(r.q && r.a);
+            return (
+              <details key={i} open={(s.firstOpen && i === 0) || undefined} className={`group border-b border-sf-text/15 ${done ? "" : "opacity-50"}`}>
+                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-start font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] [&::-webkit-details-marker]:hidden">
+                  <span><Say>{r.q || faqWords[l].row}</Say></span>
+                  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 transition-transform group-open:rotate-45 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+                </summary>
+                <div className="whitespace-pre-line pb-4 text-sm leading-relaxed opacity-80">
+                  <Say>{r.a || faqWords[l].row}</Say>
+                  {!done && ctx.design && <p className="mt-2 text-xs font-semibold">{faqWords[l].hidden}</p>}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Video: a YouTube or Vimeo video from its link ----------------
+   «فيديو» / "Video" (storefront/video.ts). It plays by itself, muted and on a loop (quiet), or when the visitor presses
+   play. A link the store can't play shows nothing to customers; the designer shows an empty frame that says so. In the
+   designer the player does not take the clicks, so the block can still be picked. */
+const videoWords = {
+  en: { none: "Paste a YouTube or Vimeo link in this element's settings", title: "Video" },
+  ar: { none: "الصق رابط فيديو من يوتيوب أو فيميو في إعدادات هذا العنصر", title: "فيديو" },
+};
+
+function VideoBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "video" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const v = videoOf(s.link);
+  /* his words in the page's language only (empty: none) */
+  const title = inLang(s.title, l).trim();
+  const text = inLang(s.text, l).trim();
+  if (!v && !ctx.design) return null;
+  const ratio = s.ratio === "tall" ? "9 / 16" : s.ratio === "standard" ? "4 / 3" : "16 / 9";
+  return (
+    <section className={section(ctx.compact)}>
+      {(title || (ctx.design && !text)) && (
+        <Pick ctx={ctx} id={id} field="title" block>
+          <h2 className="mb-2 text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(30, ctx.compact) }}><Say>{title}</Say></h2>
+        </Pick>
+      )}
+      {text && (
+        <Pick ctx={ctx} id={id} field="text" block>
+          <p data-sub className="mx-auto mb-4 max-w-2xl whitespace-pre-line text-center text-sm opacity-75"><Say>{text}</Say></p>
+        </Pick>
+      )}
+      <div className={`relative mx-auto w-full overflow-hidden rounded-[var(--sf-r2)] bg-sf-text/[0.06] ${s.ratio === "tall" ? "max-w-sm" : ""}`} style={{ aspectRatio: ratio }}>
+        {v ? (
+          <iframe
+            key={`${v.site}:${v.id}:${s.quiet ? 1 : 0}`}
+            src={videoEmbed(v, !!s.quiet)}
+            title={title || videoWords[l].title}
+            loading="lazy"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className={`absolute inset-0 h-full w-full border-0 ${ctx.design ? "pointer-events-none" : ""}`}
+          />
+        ) : (
+          <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm font-semibold opacity-60">
+            <span className="inline-flex flex-col items-center gap-2">
+              <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>
+              {videoWords[l].none}
+            </span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Contact form: name, email or phone, and a message ----------------
+   «نموذج تواصل» / "Contact form". On the public store the message goes to Bastah's server for the merchant (POST
+   /api/public/store/<link>/contact, server/storeContact.ts): it lands in his bell and his email. A hidden field and the
+   time taken to fill it keep simple scripts out; the server limits how many come from one visitor and to one store.
+   In the merchant's preview and the tour it answers as it would and sends nothing. */
+
+/* the most a message may be (characters); the server keeps the same */
+export const CONTACT_MESSAGE_MAX = 1500;
+
+const contactWords = {
+  en: {
+    title: "Contact us", text: "", button: "Send", thanks: "We got your email! We'll be in touch soon.",
+    name: "Your name", email: "Email", phone: "Phone (optional)", message: "Your message",
+    needName: "Write your name.", needEmail: "Write your email, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
+    badPhone: "Enter a valid phone number.", needMessage: "Write your message.", sending: "Sending…",
+    error: "Your message couldn't be sent. Check your connection and try again.", slow: "Too many messages. Wait a few minutes and try again.",
+    closed: "This store isn't taking messages right now.", preview: "Preview only: on your live store, this message would come to your notifications and your email.",
+    another: "Send another message",
+  },
+  ar: {
+    title: "تواصل معنا", text: "", button: "إرسال", thanks: "وصلنا ايميلك بنتواصل معك قريبا!",
+    name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", message: "رسالتك",
+    needName: "اكتب اسمك.", needEmail: "اكتب بريدك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
+    badPhone: "اكتب رقم هاتف صحيحًا.", needMessage: "اكتب رسالتك.", sending: "جارٍ الإرسال…",
+    error: "تعذّر إرسال رسالتك. تأكّد من اتصالك وحاول مرة أخرى.", slow: "رسائل كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
+    closed: "هذا المتجر لا يستقبل رسائل حاليًا.", preview: "معاينة فقط: في متجرك المنشور تصلك هذه الرسالة في الإشعارات وعلى بريدك.",
+    another: "أرسل رسالة أخرى",
+  },
+};
+
+function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "contact" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const w = contactWords[l];
+  /* his words in the page's language; empty: the store's own (never the other language's) */
+  const own = (b: Bi | undefined, def: string) => inLang(b, l) || def;
+  const askPhone = s.phone !== false;
+  const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
+  /* a field no person sees or fills: a script that fills every field is answered as if sent, and nothing goes */
+  const [trap, setTrap] = useState("");
+  const opened = useRef(0);
+  useEffect(() => { opened.current = Date.now(); }, []);
+  const [errs, setErrs] = useState<Partial<Record<"name" | "way" | "email" | "phone" | "message", string>>>({});
+  const [sending, setSending] = useState(false);
+  const [note, setNote] = useState<"" | "error" | "slow" | "closed" | "preview">("");
+  const [done, setDone] = useState(false);
+  const field = "w-full rounded-[min(var(--sf-r),12px)] border border-sf-text/25 bg-[var(--sf-bg)] px-4 text-sm text-[var(--sf-text)] outline-none transition placeholder:text-sf-text/45 focus:border-[var(--sf-text)] focus:ring-2 focus:ring-sf-text/15";
+  const label = "mb-1.5 block text-sm font-semibold";
+  const set = (k: keyof typeof form, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrs((e) => ({ ...e, [k]: undefined, ...(k === "email" || k === "phone" ? { way: undefined } : {}) }));
+    if (note !== "preview") setNote("");
+  };
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    /* the designer's preview answers as the store does (its checks, then the thank-you with "preview only"): nothing is sent,
+       it has no store address to send to (signupTo) */
+    if ((!ctx.design && !ctx.interactive) || sending) return;
+    const email = form.email.trim() ? visitorEmail(form.email) : "";
+    /* read, checked and sent the one way the server reads it (components/phone.ts anyPhone): Arabic digits «٠٧٩…» as Latin
+       ones and a pasted number's invisible direction marks dropped, as at checkout; null: not a phone number */
+    const phone = askPhone ? anyPhone(form.phone) : "";
+    const bad: typeof errs = {};
+    if (!form.name.trim()) bad.name = w.needName;
+    /* the email is always asked (the store replies by email); the phone is optional (owner, 17 Dec 2026) */
+    if (!form.email.trim()) bad.email = w.needEmail;
+    else if (!email) bad.email = w.badEmail;
+    if (phone === null) bad.phone = w.badPhone;
+    if (!form.message.trim()) bad.message = w.needMessage;
+    setErrs(bad);
+    setNote("");
+    if (Object.keys(bad).length) return;
+    const to = ctx.signupTo;
+    const finish = () => { setDone(true); setForm({ name: "", email: "", phone: "", message: "" }); };
+    if (!to) {
+      setNote("preview");
+      finish();
+      return;
+    }
+    setSending(true);
+    void fetch(`/api/public/store/${encodeURIComponent(to.slug)}/contact`, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: timeoutSignal(SIGNUP_TIMEOUT),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: form.name.trim(), email, phone: phone ?? "", message: form.message.trim(), lang: l, website: trap, took: Date.now() - opened.current, ...(to.page !== null ? { page: to.page } : {}) }),
+    })
+      .then(async (r) => {
+        const j = (await r.json().catch(() => null)) as { result?: string; fields?: string[] } | null;
+        if (r.ok && j?.result === "ok") return finish();
+        if (r.status === 400 && j?.result === "invalid") {
+          const f = j.fields ?? [];
+          return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { email: w.needEmail } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
+        }
+        setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
+      })
+      .catch(() => setNote("error"))
+      .finally(() => setSending(false));
+  };
+  const title = own(s.title, w.title);
+  const text = own(s.text, w.text);
+  const err = (m?: string) => (m ? <p role="alert" className="mt-1 text-xs font-semibold text-rose-600">{m}</p> : null);
+  return (
+    <section className={section(ctx.compact)}>
+      <div className="mx-auto max-w-2xl">
+        <Pick ctx={ctx} id={id} field="title" block>
+          <h2 className="text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(32, ctx.compact) }}><Say>{title}</Say></h2>
+        </Pick>
+        {(text || ctx.design) && (
+          <Pick ctx={ctx} id={id} field="text" block>
+            <p data-sub className="mx-auto mt-2 max-w-xl whitespace-pre-line text-center text-sm opacity-75"><Say>{text}</Say></p>
+          </Pick>
+        )}
+        {done ? (
+          <div role="status" className="mt-6 rounded-[var(--sf-r2)] bg-sf-text/[0.04] p-6 text-center ring-1 ring-sf-text/10">
+            <p className="font-bold"><Say>{own(s.thanks, w.thanks)}</Say></p>
+            {note === "preview" && <p className="mt-1 text-xs opacity-75">{w.preview}</p>}
+            <button type="button" onClick={() => { setDone(false); setNote(""); opened.current = Date.now(); }} className="mt-4 text-sm font-semibold underline underline-offset-4 hover:opacity-70">{w.another}</button>
+          </div>
+        ) : (
+          <form noValidate onSubmit={submit} className="mt-6 grid gap-4">
+            {/* the trap: out of sight and out of the tab order; people never fill it */}
+            <div aria-hidden className="sr-only">
+              <label>Website<input tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} name="website" /></label>
+            </div>
+            <div>
+              <label className={label} htmlFor={`${id}-name`}>{w.name}</label>
+              <input id={`${id}-name`} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={80} autoComplete="name" aria-invalid={!!errs.name} className={`${field} h-12`} />
+              {err(errs.name)}
+            </div>
+            <div className={`grid gap-4 ${askPhone && !ctx.compact ? "grid-cols-2" : ""}`}>
+              <div>
+                <label className={label} htmlFor={`${id}-email`}>{w.email}</label>
+                <input id={`${id}-email`} type="email" dir="ltr" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={120} autoComplete="email" aria-invalid={!!errs.email || !!errs.way} className={`${field} h-12 rtl:text-right`} />
+                {err(errs.email)}
+              </div>
+              {askPhone && (
+                <div>
+                  <label className={label} htmlFor={`${id}-phone`}>{w.phone}</label>
+                  <input id={`${id}-phone`} type="tel" dir="ltr" value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={ANY_PHONE_MAX * 2} autoComplete="tel" aria-invalid={!!errs.phone || !!errs.way} className={`${field} h-12 rtl:text-right`} />
+                  {err(errs.phone)}
+                </div>
+              )}
+            </div>
+            {err(errs.way)}
+            <div>
+              <label className={label} htmlFor={`${id}-message`}>{w.message}</label>
+              <textarea id={`${id}-message`} value={form.message} onChange={(e) => set("message", e.target.value)} maxLength={CONTACT_MESSAGE_MAX} rows={5} aria-invalid={!!errs.message} className={`${field} resize-y py-3`} />
+              {err(errs.message)}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={sending} aria-busy={sending} className="inline-flex h-12 min-w-[9rem] items-center justify-center rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-8 text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90 disabled:cursor-wait disabled:opacity-70">
+                {sending ? w.sending : <Say>{own(s.button, w.button)}</Say>}
+              </button>
+              {note && note !== "preview" && <p role="alert" className="text-xs font-semibold text-rose-600">{w[note]}</p>}
+            </div>
+          </form>
+        )}
+      </div>
     </section>
   );
 }
@@ -3495,10 +4200,21 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
 
 /* ---------------- What a part holds ---------------- */
 /* Shared by each part and by emptyForCustomers, so "it shows nothing" is worked out one way only */
-type PartData = Pick<StoreData, "products" | "isDemo">;
+export type PartData = Pick<StoreData, "products" | "categories" | "catList" | "isDemo" | "ratings">;
+/** Whether a picture tile leads to a category or a product the store no longer has (renamed, deleted or hidden): customers
+    don't see such a tile, like the header's links to one */
+function tileGone(l: string | undefined, data: Pick<StoreData, "products" | "categories" | "catList">): boolean {
+  const named = categoryOfLink(l);
+  if (named !== null) return !matchCategory(named, data.categories, data.catList);
+  const pid = productOfLink(l);
+  return pid !== null && !data.products.some((p) => p.id === pid);
+}
 type Settings<T extends SectionConfig["type"]> = Extract<SectionConfig, { type: T }>["settings"];
-/** Pinned products: the ones he picked, in his order; while styling with sample products, an empty one shows some samples */
+/** An older "Hand-picked products" block (now shown as Featured products, decision #38): the ones he picked, in his order;
+    while styling with sample products, an empty one shows some samples. Set to "pinned", the products pinned on the
+    Products page instead, like Featured products. */
 function collectionItems(s: Settings<"collection">, data: PartData): StoreProduct[] {
+  if (s.source === "pinned") return pinnedItems(data).slice(0, s.count);
   const picked = (s.productIds ?? []).map((id) => data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p);
   return (picked.length ? picked : data.isDemo ? data.products : []).slice(0, s.count);
 }
@@ -3508,9 +4224,15 @@ function collectionItems(s: Settings<"collection">, data: PartData): StoreProduc
     count he set (its "view all"). */
 function featuredItems(s: Settings<"featured">, data: PartData, all = false): StoreProduct[] {
   const picked = (s.productIds ?? []).map((id) => data.products.find((p) => p.id === id)).filter((p): p is StoreProduct => !!p);
-  const featured = data.products.filter((p) => p.featured);
-  const list = picked.length ? picked : buyableFirst(featured.length ? featured : data.isDemo ? data.products : []);
+  /* «أي المنتجات» (decision #38): only the pinned ones, or only his picks (none picked: nothing, samples while styling) */
+  const list = s.source === "pinned" ? pinnedItems(data) : s.source === "picked" ? (picked.length ? picked : data.isDemo ? data.products : []) : picked.length ? picked : pinnedItems(data);
   return all ? list : list.slice(0, s.count);
+}
+/** The products pinned on the Products page («تثبيت المنتج» / "Feature this product"), those that can be bought now first;
+    none: nothing (only the sample products of a preview fill it) */
+function pinnedItems(data: PartData): StoreProduct[] {
+  const featured = data.products.filter((p) => p.featured);
+  return buyableFirst(featured.length ? featured : data.isDemo ? data.products : []);
 }
 /** Deals: the products with a discounted price, those that can be bought now first (`all`: every one, its "view all") */
 function discountItems(s: Settings<"discounts">, data: PartData, all = false): StoreProduct[] {
@@ -3523,10 +4245,9 @@ function discountItems(s: Settings<"discounts">, data: PartData, all = false): S
     checks before drawing itself; the header leaves out a link to such a part (in the designer's preview too, which
     cannot tell it from what it draws) and the designer's link list says why. `sells`: what the store offers (sellsOf: a
     perk about paying shows only with a way to pay on, one about delivery only when it delivers). */
-export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells): boolean {
+export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, /* where a button with no link leads (shopTarget, ctx.shop): "" for nowhere */ shop: string): boolean {
   if (!sec.visible) return true;
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  const said = (x?: Partial<Record<Lang, string>>) => !!(x?.[lang] || x?.[other] || "").trim();
+  const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
   switch (sec.type) {
     case "perks": {
       const line = perkLineWith(sells);
@@ -3541,17 +4262,24 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "slides":
       return !(sec.settings.slides ?? []).some((x) => x.image);
     case "tiles":
-      return !(sec.settings.items ?? []).some((x) => x.image);
+      return !(sec.settings.items ?? []).some((x) => x.image && !tileGone(x.link, data));
     case "banners":
-      return !(sec.settings.items ?? []).length;
+      return !(sec.settings.items ?? []).some((b) => bannerShows(b, lang, shop));
     case "reviews":
+      /* real ratings: empty when the store has none to show (undefined: his own ones not known yet, not empty) */
+      if (showsRatings(sec.settings)) return !data.isDemo && data.ratings !== undefined && data.ratings.length === 0;
       return !data.isDemo && !(sec.settings.items ?? []).some((r) => r.text.trim());
     case "text":
-      return !said(sec.settings.title) && !said(sec.settings.body);
+      return !said(sec.settings.title) && !said(sec.settings.body) && !sec.settings.image?.trim();
     case "ribbon":
       return ribbonWords(sec.settings.items ?? [], lang, sells).length === 0;
     case "chips":
       return !(sec.settings.items ?? []).some((x) => said(x.label) && !!x.link?.trim());
+    case "faq":
+      return !(sec.settings.items ?? []).some((r) => said(r.q) && said(r.a));
+    case "video":
+      /* no link yet, or one that is not a video it can play (VideoBlock) */
+      return !videoOf(sec.settings.link);
     default:
       /* the cover, the product grid and the newsletter always show */
       return false;
@@ -3559,15 +4287,99 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
 }
 
 const sectionNames = {
-  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter" },
-  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية" },
+  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Featured products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words strip", chips: "Colored buttons", newsletter: "Newsletter", contact: "Contact form", video: "Video", faq: "Rows that open and close" },
+  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات مميزة", slides: "صور متحركة", tiles: "مربعات الصور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
+
+/** Whether customers miss a link to this block, before the store measures what it drew: it is switched off or has nothing
+    in it (emptyForCustomers), or it is drawn only as the welcome pop-up (nothing on the page to scroll to: config.ts
+    drawnWhere, which only a block of the home page can be: `home`; a page's own sign-up is drawn in its place there). A
+    sign-up inside the footer is drawn there, so a link to it leads there. The store (StorefrontTheme hiddenPart, with the
+    screen size and what it measured) and the designer's link notes (panels.tsx LinkTargets, for the home page's blocks or
+    a page's) both ask this, then the one rule for the link itself (categoryLinks.ts partLinkShows). */
+export function partUnseen(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells, shop: string, home: boolean): boolean {
+  return drawnWhere(sec, home) === "popup" || emptyForCustomers(sec, data, lang, sells, shop);
+}
+
+/** Where Shop now (a button with no link) leads on the store laid out at this size (`compact`; left out: the designer's
+    panels, a link written into the design, config.ts shopTarget): never a block customers see empty with these products
+    and ratings. The ONE way the store (StorefrontTheme pageShop), its preview in the designer and the designer's panels
+    (HomeShopNow) work it out, from the same data (PartData, ratings included). */
+export function shopAt(cfg: StorefrontConfig, data: PartData, lang: Lang, sells: Sells, compact?: boolean): string {
+  return shopTarget(cfg, compact, (x) => emptyForCustomers(x, data, lang, sells, ""));
+}
+/** Whether customers see a block of the home page as showing nothing in this language on the store laid out at this size
+    (emptyForCustomers with the store's data, ratings included, and the Shop now target of that size, shopAt): the ONE
+    emptiness the store's first block (config.ts firstDrawn) and the designer's checks of it share */
+export function partEmptyAt(cfg: StorefrontConfig, data: PartData, lang: Lang, sells: Sells, compact: boolean): (s: SectionConfig) => boolean {
+  const shop = shopAt(cfg, data, lang, sells, compact);
+  return (s) => emptyForCustomers(s, data, lang, sells, shop);
+}
+/** Whether the store puts the see-through header over its cover (config.ts coverUnderHeader) in any language it shows
+    (`langs`: an Arabic-only store's Arabic, else both) at either screen size, each with its own empty blocks (partEmptyAt):
+    the designer offers the switch then, so a block empty in one language only never hides it while the store uses it */
+export function coverFirstAnywhere(cfg: StorefrontConfig, data: PartData, langs: Lang[], sells: Sells): boolean {
+  return langs.some((l) => [false, true].some((c) => coverUnderHeader(cfg, c, partEmptyAt(cfg, data, l, sells, c))));
+}
+
+/* the label over a block with nothing in it yet, in the designer only (renderSection) */
+const emptyTag = { en: "Empty – not shown in your store", ar: "فارغ – لا يظهر في متجرك" };
+/** «يظهر على» / "Show on": the marker of a block shown on one screen size only (the designer's preview and its block list) */
+export const showOnWords = { en: { phone: "Phone only", computer: "Computer only" }, ar: { phone: "على الجوال فقط", computer: "على الكمبيوتر فقط" } };
+/** Whether a block is drawn here: on, and at this screen size (config.ts drawnAt, the one rule every reader of blocks
+    uses: the store as it lays itself out, ctx.compact; the designer draws every block that is on, marked) */
+const shownHere = (s: SectionConfig, ctx: Ctx) => drawnAt(s, ctx.compact, !!ctx.design);
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
-export function renderSection(s: SectionConfig, ctx: Ctx, first = false) {
-  if (!s.visible) return null;
+export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
+  if (!shownHere(s, ctx)) return null;
+  /* where it is drawn (config.ts drawnWhere): a sign-up he put inside the footer is drawn there (footerSignups), not in its
+     place, in the designer too; a welcome pop-up (welcomeSignup) is not drawn in its place on the store, and the designer
+     shows it there, saying so (after the page's first block: config.ts homeOrder). A page's own sign-up is in its place. */
+  const where = drawnWhere(s, home);
+  if (where === "footer" || (where === "popup" && !ctx.design)) return null;
+  /* a block with nothing in it yet (emptyForCustomers): the store leaves it out; the designer draws it with a label that
+     says so (decision #30) */
+  const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells, ctx.shop ?? "");
+  if (empty && !ctx.design) return null;
+  /* a block shown only on a phone or only on a computer: the designer marks it (decision #64) */
+  const showOn = ctx.design && s.showOn ? showOnWords[ctx.lang][s.showOn] : "";
+  if (empty || showOn || where === "popup") {
+    return (
+      <div key={s.id}>
+        {(empty || showOn) && (
+          <div className="mx-4 mt-3 flex flex-wrap gap-1.5">
+            {empty && <p className="w-fit rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{emptyTag[ctx.lang]}</p>}
+            {showOn && <p className="w-fit rounded-full bg-ink px-2.5 py-1 text-[11px] font-bold text-onink">{showOn}</p>}
+          </div>
+        )}
+        {where === "popup" && (
+          <p className="mx-4 mt-4 rounded-lg border border-dashed border-sf-text/30 px-3 py-2 text-center text-xs font-semibold opacity-80">
+            {ctx.lang === "ar" ? "يراه العملاء نافذةً منبثقة بعد ثوانٍ من أول زيارة، لا في هذا المكان" : "Customers see this as a pop-up a few seconds into their first visit, not here"}
+          </p>
+        )}
+        <SectionView s={s} ctx={ctx} first={first} />
+      </div>
+    );
+  }
   return <SectionView key={s.id} s={s} ctx={ctx} first={first} />;
+}
+
+/** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
+    store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
+export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
+  const s = sections.find((x) => shownHere(x, ctx) && drawnWhere(x, true) === "popup");
+  return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
+}
+
+/* whether the block is drawn inside the footer (a sign-up he put there): it takes the footer's colors */
+const InFooter = createContext(false);
+/** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
+export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
+  const list = sections.filter((s) => shownHere(s, ctx) && drawnWhere(s, true) === "footer");
+  if (!list.length) return null;
+  return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
 
 /* whether the section being drawn is the first one shown on the page (renderSection) */
@@ -3605,6 +4417,12 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
         return <Chips id={s.id} s={s.settings} ctx={ctx} />;
       case "newsletter":
         return <Newsletter id={s.id} s={s.settings} ctx={ctx} />;
+      case "contact":
+        return <Contact id={s.id} s={s.settings} ctx={ctx} />;
+      case "video":
+        return <VideoBlock id={s.id} s={s.settings} ctx={ctx} />;
+      case "faq":
+        return <FaqBlock id={s.id} s={s.settings} ctx={ctx} />;
       case "collection":
         return <Collection s={s.settings} ctx={ctx} />;
       case "reviews":
@@ -3614,15 +4432,31 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     }
   })();
   return (
-    <Movers id={s.id} moves={s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
+    <Movers id={s.id} moves={s.type === "chips" ? rowMoves(s.moves) : s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
       <Selectable id={s.id} name={sectionNames[ctx.lang][s.type]} ctx={ctx}>
         <FirstSection.Provider value={first}>
-          <SectionTitleLook.Provider value={s.titleLook}>{inner}</SectionTitleLook.Provider>
+          <SectionTitleLook.Provider value={s.titleLook}>
+            {s.bg && stopsOf(s.bg).length ? (
+              /* his background for the whole block (Section background), reaching the browser's edges like the other bands; the
+                 words inside take colors that read on it, and flat cards sit on it */
+              <section data-band style={{ ...bleed("0px"), background: s.bg, ...surfaceInk(ctx, s.bg), ["--sf-bg" as string]: stopsOf(s.bg)[0] }}>
+                <CardBehind.Provider value={s.bg}>{inner}</CardBehind.Provider>
+              </section>
+            ) : inner}
+          </SectionTitleLook.Provider>
         </FirstSection.Provider>
       </Selectable>
     </Movers>
   );
 });
+
+/** The colored buttons keep to their row: a free move saved for one of them before (it left that button on top of another,
+    also on the live store) is left out, so the row lines up again. */
+function rowMoves(moves?: SectionMoves): SectionMoves | undefined {
+  if (!moves) return moves;
+  const kept = Object.fromEntries(Object.entries(moves).filter(([k]) => !k.startsWith("btn:"))) as SectionMoves;
+  return Object.keys(kept).length ? kept : undefined;
+}
 
 /* What can be moved, by kind: a picture made of several pieces that moves as one (marked data-move, like the hero's
    cards), one card of such a group (data-move-item, once he has gone into the group), titles, lines of text, pictures
@@ -3724,7 +4558,6 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     const mo = new MutationObserver((list) => { if (list.some((m) => m.type === "childList")) place(); });
     mo.observe(el, { childList: true, subtree: true });
     return () => { ro.disconnect(); mo.disconnect(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const save = design?.moveBit;
   const lastPress = useRef<{ key: string; at: number } | null>(null);
@@ -3762,7 +4595,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     }
     const hit = (isIn ? target.closest("[data-move-item]") : group ?? target.closest(MOVE_ALL)) as HTMLElement | null;
     /* the colored buttons of a row are dragged to another place in their row instead */
-    if (!hit || !el.contains(hit) || hit.closest("[draggable=true]")) return;
+    if (!hit || !el.contains(hit) || hit.closest("[draggable=true], [data-reorder]")) return;
     const key = moveKey(el, hit);
     const t = key && moveTarget(el, key);
     if (!key || !t) return;
@@ -3867,7 +4700,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
   };
   const editImg = editing ? (root.current?.querySelectorAll<HTMLElement>("img")[Number(editing.split(":")[1])] ?? null) : null;
   return (
-    <div ref={root} data-sf={id} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={`scroll-mt-20 ${save ? "sf-movers" : ""}`}>
+    <div ref={root} data-sf={id} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={save ? "sf-movers" : undefined}>
       {children}
       {editing && editImg && design?.editPic && createPortal(
         <PicEditor

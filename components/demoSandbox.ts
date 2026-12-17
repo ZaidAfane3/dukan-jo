@@ -267,6 +267,40 @@ export function installAccounts() {
   };
 }
 
+/** The key a "storage" event is about, by the name this tab's pages give it ("seen-products"), or null when it is about
+    none of this tab's data (or names no key: cleared, or an Event this tab sent with no key). Another tab's change names
+    the key as the browser keeps it: with the account in front while one is signed in ("acct:<email>:seen-products"), so
+    a page comparing the event's key with its own name never hears it. Every page listening for another tab's change
+    compares through this (storageEventIs). A change to another account's copy, or to the plain keys while an account is
+    signed in here, is not this tab's; nor is any change to the real storage during the tour, whose store is this tab's
+    own copy (its shared preferences aside). An event this tab sends itself (serverSync.ts showAgain: no storageArea)
+    already uses the pages' names. */
+export function storageEventKey(e: Event): string | null {
+  const { key: k, storageArea: area } = e as Partial<StorageEvent>;
+  if (typeof k !== "string") return null;
+  if (!area) return k;
+  if (maps) return PASS.has(k) ? k : null;
+  let local = false;
+  try {
+    local = area === window.localStorage;
+  } catch {
+    /* storage blocked */
+  }
+  if (!local || shared(k)) return k;
+  if (accountsOn && account) {
+    const prefix = `acct:${account}:`;
+    return k.startsWith(prefix) ? k.slice(prefix.length) : null;
+  }
+  return k.startsWith("acct:") ? null : k;
+}
+
+/** True when a "storage" event is about one of `keys` (named as this tab's pages name them) of this tab's data: see
+    storageEventKey. A cleared storage (key null) is not: a page that reads again then says so itself. */
+export const storageEventIs = (e: Event, ...keys: string[]): boolean => {
+  const k = storageEventKey(e);
+  return k !== null && keys.includes(k);
+};
+
 /** The signed-in account's saved data in this browser, as { key: value } (keys without their acct: prefix) */
 export function accountData(): Record<string, string> {
   const out: Record<string, string> = {};

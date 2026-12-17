@@ -564,8 +564,10 @@ export function nextOrderEnded(c: { type?: CouponType; validDays?: number; start
 
 /** Why a code typed at checkout is not taken */
 /* (Discounts, components/discounts.ts: "items": none of the products it is for is in the cart; "customer": this
-   customer can't use it, a new customers' code on a second order or a once-per-customer code used before) */
-export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min" | "items" | "customer";
+   customer can't use it, a new customers' code on a second order or a once-per-customer code used before; "origin": a
+   next-order code whose order is no longer delivered; "offerEnded": a next-order code past its days, or its coupon
+   deleted, switched off, used up or not allowed by Bastah: server/nextOrderCodes.ts usableNextCode) */
+export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min" | "items" | "customer" | "origin" | "offerEnded";
 
 /** A coupon code typed at checkout, checked against the store's coupons. The server must do the same with its own list:
     found whatever its case and spaces, switched on, inside its dates (Jordan time, both days count), not used up, and the
@@ -573,12 +575,12 @@ export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "m
 export function checkCoupon(code: unknown, coupons: Coupon[], subtotal: number, today = storeToday()): { ok: true; coupon: Coupon; discount: number; freeDelivery: boolean } | { ok: false; why: CouponRefusal } {
   const typed = typeof code === "string" ? latin(code).replace(/\s+/g, "").toUpperCase() : "";
   /* an automatic discount has no code to type */
-  const c = COUPON_CODE.test(typed) ? coupons.find((x) => x.method !== "auto" && x.code.toUpperCase() === typed) : undefined;
+  /* (a next-order coupon's prefix is no code: each order gets its own, server/nextOrderCodes.ts) */
+  const c = COUPON_CODE.test(typed) ? coupons.find((x) => x.method !== "auto" && x.type !== 3 && x.code.toUpperCase() === typed) : undefined;
   if (!c) return { ok: false, why: "unknown" };
   if (!c.active) return { ok: false, why: "off" };
   const when = couponDates(c, today);
   if (when !== "now") return { ok: false, why: when };
-  if (nextOrderEnded(c, today)) return { ok: false, why: "ended" };
   if (c.limit > 0 && c.used >= c.limit) return { ok: false, why: "usedUp" };
   if (c.minOrder > 0 && subtotal < c.minOrder) return { ok: false, why: "min" };
   /* a percent is worked out in whole fils, half a fils going up (moneyText.ts percentOf): the same in the cart and on the server */

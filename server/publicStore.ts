@@ -1,5 +1,4 @@
-import { MAINTENANCE_MAX } from "@/components/maintenance";
-import { PUBLIC_PRODUCT_FIELDS, type PublicSetup, type PublicStore } from "@/components/publicStore";
+import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore } from "@/components/publicStore";
 import { cleanColours, cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
 import { readSettings } from "./settings";
@@ -17,6 +16,8 @@ import { pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeArabicOnly } from "@/components/storeEnglish";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
+import { shownRatings } from "./storeRatings";
+import { cleanCategoryList, publicCategoryList } from "@/components/storefront/categories";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -30,11 +31,12 @@ import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
    - not published yet (its design was never saved): only its name, for a "not open yet" page
    - paused by the merchant: its name, logo, colour and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
-     without the looks of one), visible products, published pages, free delivery offer and automatic discounts */
+     without the looks of one), visible products (with Diwan's «الأكثر مبيعًا» on, each one's place in the store's online
+     sales, never how many sold), published pages, free delivery offer and automatic discounts */
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
-const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons"];
+const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const parse = (v: string | undefined): unknown => {
@@ -110,7 +112,7 @@ export async function storeRows(slug: string): Promise<StoreRows | null> {
 }
 
 /* the platform settings the shaping below reads */
-const SHAPE_SETTINGS = ["product_colours", "discount_features", "store_english", "mega_menu", "store_legal_templates", "info_pages"] as const;
+const SHAPE_SETTINGS = ["product_colours", "discount_features", "store_english", "mega_menu", "store_legal_templates", "info_pages", "best_selling"] as const;
 type ShapeSettings = Awaited<ReturnType<typeof readSettings<(typeof SHAPE_SETTINGS)[number]>>>;
 
 /** What the store will look like, for its loading screen only (app/[slug]/page.tsx): shaped by the same code as publicStore
@@ -171,6 +173,11 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
     const s = await readSettings(["store_legal_templates", "info_pages"]);
     shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
   }
+  /* the ratings its customers allowed on its page (its reviews block shows them): a failure here never stops the store */
+  if (shaped.status === "open") {
+    const ratings = await shownRatings(shop.account_id).catch((e) => (console.error("[ratings]", shop.account_id, e), []));
+    if (ratings.length) shaped.ratings = ratings;
+  }
   return shaped;
 }
 
@@ -215,6 +222,7 @@ export async function shapePublicStore(
   const publicSetup: PublicSetup = {
     name: storeName,
     description: setup?.description ?? "",
+    ...(setup?.descriptionEn ? { descriptionEn: setup.descriptionEn } : {}),
     color,
     phone: setup?.phone ?? "",
     ...(setup && setup.whatsapp !== undefined ? { whatsapp: setup.whatsapp } : {}),
@@ -265,9 +273,15 @@ export async function shapePublicStore(
   const rawProducts = parse(data.get("seen-products"));
   /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
   const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
-  const products = Array.isArray(rawProducts)
-    ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000).map((p) => publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined }))
-    : [];
+  const shown = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000) : [];
+  /* Diwan's «الأكثر مبيعًا» on: each product sold online gets only its place in the store's sales (`rank`, 1 = the most),
+     never how many sold (components/publicStore.ts salesRanks); the sales are read from the products, no order is read */
+  const ranks = (await setting(["best_selling"] as const)).best_selling.on ? salesRanks(shown) : null;
+  const products = shown.map((p) => {
+    const out = publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined });
+    const rank = ranks?.get(p.id as number);
+    return rank ? { ...out, rank } : out;
+  });
 
   /* only the pages customers can open: published ones, never the sample pages a ready theme brings (9100 to 9299) */
   const pages = rawPages
@@ -291,5 +305,9 @@ export async function shapePublicStore(
     if (isObj(template)) template = withoutMegaMenu(template as Partial<StorefrontConfig>);
   }
 
-  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery, discounts, arabicOnly };
+  /* his categories list (the Products page), checked: names and ids only, and only the categories customers can see
+     (made on purpose, a product on show is in it, or the main category of one kept: categories.ts publicCategoryList) */
+  const categories = publicCategoryList(cleanCategoryList(parse(data.get("seen-categories"))), shown);
+
+  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages, freeDelivery, discounts, arabicOnly };
 }

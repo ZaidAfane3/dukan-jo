@@ -62,7 +62,32 @@ const ic = { viewBox: "0 0 24 24", className: "h-5 w-5", fill: "none", stroke: "
  * the whole page at once, and moved by dragging the background, with the hand tool, or with the
  * scroll bars. Ctrl and the mouse wheel zoom too.
  */
-export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, children }: { lang: Lang; /* an element just added: the store scrolls down to it */ reveal?: { id: string; n: number } | null; /* a part of the store (its data-sf) being edited: on a narrow screen it is zoomed to a readable size */ frameOn?: string | null; children: React.ReactNode }) {
+/** The switch between the store on a computer (this canvas, where clicks edit) and on a phone (PhoneView.tsx), in the
+    canvas's control bar and the phone view's */
+export function DeviceSwitch({ lang, phone, set }: { lang: Lang; phone: boolean; set: (on: boolean) => void }) {
+  const t = dc[lang].canvas;
+  const opt = (on: boolean, label: string, icon: React.ReactNode) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={phone === on}
+      onClick={() => set(on)}
+      title={label}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition ${phone === on ? "bg-primary/15 text-primary" : "text-muted hover:bg-fg/10 hover:text-fg"}`}
+    >
+      {icon}
+      <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+  return (
+    <div role="radiogroup" aria-label={t.device} className="flex items-center gap-0.5">
+      {opt(false, t.computer, <svg {...ic} className="h-4 w-4"><rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M8 20h8M12 16.5V20" /></svg>)}
+      {opt(true, t.phone, <svg {...ic} className="h-4 w-4"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg>)}
+    </div>
+  );
+}
+
+export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, device, children }: { lang: Lang; /* an element just added: the store scrolls down to it */ reveal?: { id: string; n: number } | null; /* a part of the store (its data-sf) being edited: on a narrow screen it is zoomed to a readable size */ frameOn?: string | null; /* the computer / phone switch (none: not offered) */ device?: { set: (on: boolean) => void }; children: React.ReactNode }) {
   const t = dc[lang].canvas;
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -353,6 +378,12 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, child
         <button type="button" className={`${btn} ${hand ? "bg-primary/15 !text-primary" : ""}`} onClick={() => setHand((h) => !h)} aria-pressed={hand} aria-label={t.hand} title={t.hand}>
           <svg {...ic}><path d="M8 12V6a1.500 1.500 0 0 1 3 0v5M11 11V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-2-3a1.500 1.500 0 0 1 2.500-1.600L8 15" /></svg>
         </button>
+        {device && (
+          <>
+            <span className="mx-1 h-6 w-px bg-fg/10" />
+            <DeviceSwitch lang={lang} phone={false} set={device.set} />
+          </>
+        )}
       </div>
     </div>
   );

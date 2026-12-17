@@ -70,7 +70,6 @@ const sampleOrder = (l) => ({
   feeOpen: false,
   city: "Amman",
 });
-const both = (f) => ({ ar: f("ar"), en: f("en") });
 const tr = (ar, en) => (l) => (l === "ar" ? ar : en);
 
 /* the same objects the senders build (the file each one copies is named on its line) */

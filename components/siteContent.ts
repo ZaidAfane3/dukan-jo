@@ -88,9 +88,8 @@ export type SiteContent = {
     sub: Bi;
     cta1: SiteLink;
     cta2: SiteLink;
-    /** the line under the buttons: a registered company, with the emblem */
+    /** the line under the buttons: a registered company */
     note: Bi;
-    emblem: Bi;
     address: string;
     dashboardAlt: Bi;
     phoneAlt: Bi;
@@ -134,8 +133,6 @@ export type SiteContent = {
     /* how to find the record on the ministry's site: its register has no address of its own for one company's record,
        so the link opens the register and this line says what to search for */
     howTo: Bi;
-    /* the ministry's emblem beside the registration, for readers and search engines */
-    emblem: Bi;
     cards: { title: Bi; body: Bi }[];
   };
   seo: { title: Bi; description: Bi };
@@ -198,7 +195,6 @@ export const SITE_DEFAULTS: SiteContent = {
     cta1: CREATE,
     cta2: DEMO,
     note: bi(`Registered Jordanian company · Registration ${REGISTRATION_NUMBER}`, `شركة أردنية مسجّلة · السجل التجاري ${REGISTRATION_NUMBER}`),
-    emblem: bi("Emblem of Jordan", "شعار المملكة الأردنية الهاشمية"),
     address: "bastah.store/dashboard",
     dashboardAlt: bi("Bastah dashboard: sales, visits and orders summary", "لوحة تحكم بسطة: ملخص المبيعات والزيارات والطلبات"),
     phoneAlt: bi("A demo fashion store on Bastah, on a phone", "متجر أزياء تجريبي على بسطة كما يظهر على الجوال"),
@@ -456,7 +452,6 @@ export const SITE_DEFAULTS: SiteContent = {
     ),
     check: bi("Check the registration", "تحقق من السجل"),
     howTo: bi("Search the number on the ministry register to check it.", "ابحث عن الرقم في سجل الوزارة للتحقق."),
-    emblem: bi("Emblem of the Ministry of Industry, Trade and Supply", "شعار وزارة الصناعة والتجارة والتموين"),
     cards: [
       { title: bi("Commercial registration", "سجل تجاري"), body: bi("Registered with the Ministry of Industry, Trade and Supply.", "مسجّلة لدى وزارة الصناعة والتجارة والتموين.") },
       { title: bi("Based in Jordan", "مقرّنا في الأردن"), body: bi("Our team and office are in Amman, in your language.", "فريقنا ومكتبنا في عمّان، بلغتك.") },

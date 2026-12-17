@@ -36,6 +36,15 @@ function useStoreColours(): React.CSSProperties {
 export function CardPreview({ lang, values }: { lang: Lang; values: { name: string; notes: string; badge: string; category: string; price: string; sale: string; photo?: string; focus?: Focus; /* the product being edited (its placeholder's colour) */ id?: number } }) {
   const p = productsCopy[lang];
   const colours = useStoreColours();
+  /* his store's «سطر قصير تحت الاسم» / "Short line under the name" card switch: the short description shows on this card too */
+  const [short, setShort] = useState(false);
+  useEffect(() => {
+    try {
+      setShort(loadConfig().cards.showShort === true);
+    } catch {
+      /* storage blocked: off, as a new store has it */
+    }
+  }, []);
   const price = values.price.trim() === "" ? null : Number(values.price);
   const sale = values.sale.trim() === "" ? null : Number(values.sale);
   const amount = (n: number) => (
@@ -57,6 +66,7 @@ export function CardPreview({ lang, values }: { lang: Lang; values: { name: stri
         </span>
         <span className="px-3 pt-2.5 text-[10.5px] text-dk-muted">{values.category.trim() || p.otherCategory}</span>
         <b dir="auto" className="break-words px-3 pt-0.5 text-[13.5px] font-semibold leading-snug">{values.name.trim() || p.untitled}</b>
+        {short && values.notes.trim() && <span dir="auto" className="line-clamp-1 px-3 pt-0.5 text-[11px] text-dk-muted">{values.notes.trim()}</span>}
         <span className="px-3 pt-1 text-[13.5px]">
           {price === null || Number.isNaN(price) ? (
             <span className="text-xs text-dk-muted">{p.noPrice}</span>
@@ -71,7 +81,7 @@ export function CardPreview({ lang, values }: { lang: Lang; values: { name: stri
         <span className="mx-3 mt-2.5 rounded-full bg-dk-ink py-[7px] text-center text-[11.5px] font-semibold text-white">{p.addToCart}</span>
       </div>
       <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">
-        <b className="font-semibold">{p.peekTitle}.</b> {values.notes.trim() ? `${p.notes}: ${p.pageOnly}` : ""}
+        <b className="font-semibold">{p.peekTitle}.</b> {values.notes.trim() && !short ? `${p.notes}: ${p.pageOnly}` : ""}
       </p>
     </div>
   );

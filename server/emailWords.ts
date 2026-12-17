@@ -65,6 +65,10 @@ const jodOff = (n: string | number, lang: EmailLang) => `\u2066-${moneyText(Numb
 /** An order's number as the emails write it, "#1042", kept left to right (Unicode isolate marks): in an Arabic line the
     "#" would otherwise land after the digits ("1042#"). Used in the merchant's notice texts too (server/orderNotices.ts). */
 export const orderNo = (n: number | string) => `\u2066#${n}\u2069`;
+/** A phone number or an email address as the emails write it, kept left to right (Unicode isolate marks), in a sentence
+    or a details box: in Arabic a phone's "+" and digit groups would otherwise come out reversed ("4567 123 79 962+").
+    Every phone an email shows goes through this. (Copied back into a phone field, the marks are dropped: components/phone.ts) */
+export const ltr = (s: string) => (s ? `\u2066${s}\u2069` : "");
 /* free text from elsewhere (a reason, a note, a ticket's subject) on one short line */
 const line = (s: unknown, max = 200) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
@@ -470,13 +474,13 @@ export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
     ? {
         subject: "شُغّل التحقق بخطوتين في حسابك على بسطة",
         heading: "شُغّل التحقق بخطوتين",
-        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى \u2066${phone}\u2069.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.`,
+        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى ${ltr(phone)}.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.`,
         button,
       }
     : {
         subject: "2-step sign-in was turned on for your Bastah account",
         heading: "2-step sign-in is on",
-        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${phone}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Bastah support.`,
+        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${ltr(phone)}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Bastah support.`,
         button,
       };
 };
@@ -879,6 +883,29 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
       };
 }
 
+/** The line under the next-order code's own email (server/nextCodeEmails.ts)
+    (server/nextOrderCodes.ts; owner, decision #37, made on delivery: 17 Dec 2026): the code and its last day (`ends`:
+    YYYY-MM-DD) */
+export function nextCodeLine(lang: EmailLang, code: string, ends: string): string {
+  const day = new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${ends}T00:00:00Z`));
+  const c = line(code, 20);
+  return lang === "ar" ? `كود خصم لطلبك القادم: ${c}\nصالح حتى ${day}، لك وحدك ولمرة واحدة.` : `A discount code for your next order: ${c}\nValid until ${day}, for you only, once.`;
+}
+
+/** The line under the «وصلنا طلبك» email of an order placed while a next-order coupon ran: its code comes once it is
+    delivered (server/nextOrderCodes.ts) */
+export function nextLaterLine(lang: EmailLang): string {
+  return lang === "ar" ? "سيصلك كود خصم لطلبك القادم عند استلامك هذا الطلب." : "You'll get a discount code for your next order once you receive this order.";
+}
+
+/** The email that gives a next-order code, within the hour after its order is delivered (server/nextCodeEmails.ts): its
+    subject and opening words, with the order notices' fill-in words (nextCodeLine goes under them) */
+export function nextCodeEmail(lang: EmailLang): { subject: string; body: string } {
+  return lang === "ar"
+    ? { subject: "كود خصم لطلبك القادم من {المتجر}", body: "مرحبًا {الاسم}،\nوصلك طلبك {رقم_الطلب}، وشكرًا لتسوّقك من {المتجر}." }
+    : { subject: "A discount code for your next order at {store}", body: "Hi {name},\nYour order {order} was delivered. Thank you for shopping at {store}." };
+}
+
 /** A store's invoice email to its customer (server/invoiceEmails.ts): his order in short (orderReceipt "short") and a
     button to his invoice's page, where he views it, prints it or saves it as a PDF. Sent from the store, with the same
     line under it as the store's order emails. */
@@ -1017,3 +1044,22 @@ export function announcementEmail(lang: EmailLang, p: { title: string; body: str
     button: { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") },
   };
 }
+
+/** A visitor sent a message from the store's contact form (server/storeContact.ts): who, how to reply, and the message.
+    Nothing the visitor typed is in the subject or Bastah's own paragraphs: his name and message are shown only in the
+    details box, each under its own label, so a message can never read as Bastah's words. */
+export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: string; phone?: string; message: string }): EmailWords => {
+  const ar = lang === "ar";
+  /* the message as the visitor wrote it, line by line (the layout escapes it) */
+  const message = String(p.message ?? "").slice(0, 2000);
+  const button = { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
+  const details = [
+    { label: ar ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
+    ...(p.email ? [{ label: ar ? "البريد" : "Email", value: ltr(p.email) }] : []),
+    ...(p.phone ? [{ label: ar ? "الهاتف" : "Phone", value: ltr(p.phone) }] : []),
+    { label: ar ? "الرسالة" : "Message", value: message, long: true },
+  ];
+  return ar
+    ? { subject: "رسالة جديدة من نموذج التواصل في متجرك", heading: "رسالة جديدة من نموذج التواصل", text: "أرسل لك زائر رسالة من نموذج التواصل في متجرك. اسمه ورسالته أدناه كما كتبهما، وللرد عليه استخدم بريده أو هاتفه.", details, button }
+    : { subject: "New message from your store's contact form", heading: "New message from your contact form", text: "A visitor sent you a message from your store's contact form. Their name and message are below as they wrote them; to reply, use their email or phone.", details, button };
+};

@@ -23,9 +23,10 @@
 
 import { DISCOUNT_FEATURES, type DiscountFeatures } from "./diwan/platformSettings";
 import { percentOf, roundFils } from "./moneyText";
-import { COUPON_CODE, couponDates, count, discountType, nextOrderEnded, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
+import { COUPON_CODE, couponDates, count, discountType, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
 import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
+import { anyCategoryOf, type CategoryItem } from "./storefront/categories";
 
 /** The three kinds a discount combines with (amount off products and buy X get Y are both product discounts) */
 export type DiscountClass = "prod" | "order" | "ship";
@@ -56,6 +57,32 @@ export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
   if (c.cap && f.cap === false) return false;
   if (c.minQty && f.minQty === false) return false;
   return true;
+}
+
+/** A next-order coupon's terms as every code made from it works (server/nextOrderCodes.ts usableNextCode) and as it is
+    allowed by Bastah (nextCouponOn): who the coupon is for (new or returning customers) and once per customer are left
+    out. Each code is made for one customer, who already received an order, and works once: "new customers only" could
+    never let him use it, and "once per customer" would refuse his second code because his first one (the same coupon)
+    was used, after he was promised it. The Discounts page doesn't ask either for a next-order coupon; one saved before
+    with them still works, without them (and Bastah switching those options off doesn't stop it). */
+export function nextCodeTerms(c: Coupon): Coupon {
+  const { who: _w, oneEach: _o, ...terms } = c;
+  return terms;
+}
+
+/** A next-order coupon («كوبون الطلب القادم», server/nextOrderCodes.ts) still on: kept as one, switched on, allowed by
+    Bastah (for the terms its codes have, nextCodeTerms). Its codes are made only while it is (giveNextCode), and they
+    work only while it is and it isn't used up (usableNextCode). Its own dates are not asked: they are for the orders
+    placed while it runs (runningNextCoupon). */
+export function nextCouponOn(c: Coupon | undefined, f: DiscountFeatures): c is Coupon {
+  return !!c && c.type === 3 && c.method !== "auto" && !!c.code && c.active && discountAllowed(nextCodeTerms(c), f);
+}
+
+/** The next-order coupon an order placed now will get a code from once it is delivered: the first one running (on,
+    inside its dates, not used up), or none. The one rule for the server (server/storeOrders.ts placeStoreOrder), the
+    merchant's own preview and the designer's sample thank-you (components/storefront/Cart.tsx). */
+export function runningNextCoupon(list: Coupon[], f: DiscountFeatures): Coupon | null {
+  return list.find((c) => nextCouponOn(c, f) && couponDates(c) === "now" && !(c.limit > 0 && c.used >= c.limit)) ?? null;
 }
 
 /** The free delivery offer the old Free delivery page saved ("seen-freedelivery"), as the automatic discount it is now.
@@ -94,6 +121,9 @@ export type DiscountInput = {
   /* the code the customer typed, if any */
   code?: string;
   lines: DiscountLine[];
+  /* his categories list (storefront/categories.ts): a discount on categories covers a product in one of them by any of
+     its names (Arabic or English), as the cart and the server both read it */
+  catList?: CategoryItem[];
   /* something in the cart is delivered, and he chose home delivery (not pickup); the city he chose (either language) */
   delivery: boolean;
   city?: string;
@@ -134,8 +164,8 @@ const fils = roundFils;
 const isPick = (ids: number[] | undefined, id: number) => !!ids?.includes(id);
 
 /* the lines a product discount is for: its products, or the products in its categories */
-function forProducts(c: Coupon, lines: DiscountLine[]): DiscountLine[] {
-  if (c.applies === "cats") return lines.filter((l) => (l.cats ?? []).some((x) => c.cats?.includes(x)));
+function forProducts(c: Coupon, lines: DiscountLine[], list: CategoryItem[] = []): DiscountLine[] {
+  if (c.applies === "cats") return lines.filter((l) => anyCategoryOf(l.cats ?? [], c.cats, list));
   return lines.filter((l) => isPick(c.picks, l.id));
 }
 
@@ -146,13 +176,12 @@ function cityKey(city: string | undefined): string {
   return i < 0 ? "" : KNOWN_CITIES.en[i];
 }
 
-/* Is the discount running now: switched on, inside its dates and hours (a next-order code: inside its days too), not
-   used up, allowed by Bastah */
+/* Is the discount running now: switched on, inside its dates and hours, not used up, allowed by Bastah (a next-order
+   coupon's days count for each code made from it: server/nextOrderCodes.ts) */
 function running(c: Coupon, f: DiscountFeatures, today: string, now: string): CouponRefusal | null {
   if (!c.active) return "off";
   const when = couponDates(c, today, now);
   if (when !== "now") return when;
-  if (nextOrderEnded(c, today)) return "ended";
   if (c.limit > 0 && c.used >= c.limit) return "usedUp";
   if (!discountAllowed(c, f)) return "unknown";
   return null;
@@ -169,11 +198,11 @@ function forCustomer(c: Coupon, who: DiscountCustomer): boolean {
 
 /* What a product discount (amount off products, buy X get Y) takes off each line, by line index; null when the cart
    doesn't meet it (`why`: its minimum, or none of its products) */
-function productSavings(c: Coupon, lines: DiscountLine[]): { off: number[] } | { why: "min" | "items" } {
+function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] = []): { off: number[] } | { why: "min" | "items" } {
   const off = lines.map(() => 0);
   const t = discountType(c);
   if (t === "prod") {
-    const mine = forProducts(c, lines);
+    const mine = forProducts(c, lines, list);
     if (!mine.length) return { why: "items" };
     /* the minimum counts the chosen products only */
     const amount = fils(mine.reduce((n, l) => n + l.qty * l.price, 0));
@@ -289,7 +318,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   const alone = (c: Coupon): { value: number } | { why: CouponRefusal } => {
     const t = discountType(c);
     if (t === "prod" || t === "bxgy") {
-      const s = productSavings(c, lines);
+      const s = productSavings(c, lines, input.catList);
       return "why" in s ? s : { value: s.off.reduce((a, b) => a + b, 0) };
     }
     if (t === "order") {
@@ -308,7 +337,8 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   let refusal: CouponRefusal | null = null;
   const typed = input.code ? latin(input.code).replace(/\s+/g, "").toUpperCase() : "";
   if (typed) {
-    const c = COUPON_CODE.test(typed) ? input.list.find((x) => x.method !== "auto" && x.code.toUpperCase() === typed) : undefined;
+    /* (a next-order coupon's prefix is no code: each order gets its own, server/nextOrderCodes.ts) */
+    const c = COUPON_CODE.test(typed) ? input.list.find((x) => x.method !== "auto" && x.type !== 3 && x.code.toUpperCase() === typed) : undefined;
     const why = !c ? "unknown" : running(c, f, today, now);
     if (!c || why) refusal = why ?? "unknown";
     else if (skip.has(c.id) || !forCustomer(c, input.customer)) refusal = "customer";
@@ -354,7 +384,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     for (const c of chosen) {
       const t = discountType(c);
       if (t !== "prod" && t !== "bxgy") continue;
-      const s = productSavings(c, lines);
+      const s = productSavings(c, lines, input.catList);
       if ("why" in s) continue;
       s.off.forEach((v, i) => {
         if (v > lineBest[i].off) lineBest[i] = { off: v, id: c.id };

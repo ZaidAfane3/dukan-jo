@@ -69,6 +69,8 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 ## 2. Files with the demo address written in them
 
 - [ ] public/llms.txt: the key links name dukkan-demo.afaneh.dev. Replace with the final domain.
+- [ ] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) still names the demo address:
+      change it when Zaid moves the server to a Bastah domain (owner, 17 Dec 2026).
 - [ ] public/opengraph-image.png: the card shows "dukkan-demo.afaneh.dev" in its corner. Edit docs/share-card/dukkan-card.html
       (the domain line near the end) and render it again at 1200 x 630 (open it in Chrome at that size and screenshot, or
       use Playwright), then compress (sharp, palette PNG) to keep it under ~300 KB for WhatsApp.
@@ -90,6 +92,8 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       with real merchants (name, store, link) or remove the section before launch.
 - [ ] Demo store name: the demo store is called متجر عطور (perfume store) but its theme shows clothing.
 - [ ] Privacy policy and terms (/privacy, /terms) are a starting version: have them checked by a lawyer before launch.
+- [ ] Staff-typed Diwan text that still says Dukkan (for example the "Store rules" page summary): staff fix it in
+      Diwan > Pages, and check the other staff-written text on the live server (owner, 17 Dec 2026).
 
 ## Sign in with Google (owner, 16 Dec 2026)
 
@@ -105,7 +109,7 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       data deletion (the site's privacy page / a deletion instructions page) and Category. Rename the business portfolio
       from "Bastah Test" to the company's legal name too: business verification shows it.
 
-- [ ] Replace "paste an access token" with a "Connect with Instagram" button (Meta app with Instagram login, the server's
+- [x] Replace "paste an access token" with a "Connect with Instagram" button (Meta app with Instagram login, the server's
       app keys from whoever runs the server). It must ask the merchant for `instagram_basic` ONLY (profile and posts):
       never messages, comments, publishing or ads, so Bastah can never read a merchant's chats. A pasted token can carry
       more than that (Meta's template asks for messages too), another reason to drop pasting.
@@ -114,15 +118,14 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       - set the server's environment variables `META_APP_ID`, `META_APP_SECRET` (secret: never in git or a log) and
         `META_LOGIN_CONFIG_ID` (the configuration with `instagram_basic` only); `META_REDIRECT_BASE=https://<real domain>`
         only if the server can't be reached at `https://<NEXT_PUBLIC_SITE_HOST>` (without it the live server uses
-        `https://<SITE_HOST>`). Missing any of the first three: the button is hidden and only the pasted token works.
+        `https://<SITE_HOST>`). Missing any of the first three: the button shows switched off («غير متاح الآن»).
       - register `https://<real domain>/api/instagram/callback` (exactly that, https) in the Meta app's redirect URLs
         (Facebook Login for Business > Settings > Valid OAuth Redirect URIs, and the Instagram API setup's "Redirect URL"),
         and remove the `http://localhost:3001/...` test address there before launch.
 - [ ] Meta business verification of Bastah's business portfolio, then App Review for `instagram_basic` (advanced access),
       so merchants who are not testers of the app can connect.
-- [ ] Remove the guest Instagram import (`app/api/instagram/guest`, `igGuestCall` in `app/api/instagram/guard.ts`,
-      `guestImport` in `server/instagram.ts`, the guest parts of `components/InstagramImport.tsx`) together with
-      "Continue without an account".
+- [ ] Remove the guest Instagram button check (`app/api/instagram/guest`, `igGuestCall` in `app/api/instagram/guard.ts`,
+      the guest parts of `components/InstagramImport.tsx`) together with "Continue without an account".
 
 ## Custom domains: «اربط نطاقك الخاص» (owner, 15-16 Dec 2026)
 
@@ -195,6 +198,10 @@ www.example.com open the store: **the root is served and www.example.com is sent
       that don't run JavaScript. Same for an English /en/signup.
 - [ ] Store pages in a second language, and readable product addresses (/store/product-name instead of ?p=).
 
+- [ ] Later, decided 17 Dec 2026 (owner): a "Messages" page in the dashboard for contact-form messages (they go to the bell
+      and his email until then); a full cart page as one more "Cart design" choice; uploading video files (links only until
+      storage is decided); ordering many kinds at once (when there are wholesale merchants); pre-orders; a country/currency
+      picker (when stores can sell outside Jordan).
 - [ ] Hide the "Continue without an account" button (kept for testing, owner decision 4 Dec) and make middleware ignore the `dukkan-guest` cookie (components/guest.ts), so signed-out visitors always go to sign-in.
 
 ## Orders and customer data (owner, 10 Dec 2026)

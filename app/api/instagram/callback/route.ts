@@ -3,6 +3,7 @@ import { guarded, secureCookies } from "@/server/auth";
 import { db } from "@/server/db";
 import { forgetPosts, IgError, saveLink, tokenAccount } from "@/server/instagram";
 import { cleanCode, codeToToken, siteBase, STATE_COOKIE, STATE_PATH, stateMatches } from "@/server/instagramLogin";
+import { RETURN_COOKIE, RETURN_MINUTES, RETURN_PATH } from "@/components/instagramConnect";
 import { igCall } from "../guard";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 /* GET (Meta sends him back here after "Connect with Instagram": app/api/instagram/connect; owner, 16 Dec 2026). Registered
    with Meta as exactly <site>/api/instagram/callback. Checks the state against the cookie the connect route gave this
    browser for this account (against cross-site requests), swaps the code for his token on the server
-   (server/instagramLogin.ts), finds his Instagram account and keeps the token sealed exactly as PUT /api/instagram does.
+   (server/instagramLogin.ts), finds his Instagram account and keeps the token sealed (server/instagram.ts saveLink).
    Always ends at /products with ?instagram=:
      connected  — kept; the import pop-up opens on his posts
      cancelled  — he closed Meta's sign-in or said no (error=access_denied)
@@ -26,6 +27,8 @@ const back = (req: NextRequest, why: string) => {
   res.headers.set("Cache-Control", "no-store");
   /* the state is used once, whatever happened */
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: STATE_PATH, maxAge: 0 });
+  /* the page shows ?instagram= only when this cookie says the same (components/instagramConnect.ts) */
+  res.cookies.set(RETURN_COOKIE, why, { sameSite: "lax", secure: secureCookies(req), path: RETURN_PATH, maxAge: RETURN_MINUTES * 60 });
   return res;
 };
 

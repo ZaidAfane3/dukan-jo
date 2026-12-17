@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
@@ -18,10 +18,14 @@ import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
-import { storeIsLive } from "./storefront/storage";
+import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
+import { loadConfig, storeIsLive } from "./storefront/storage";
+import { storeArabicOnly } from "./storeEnglish";
+import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
+import { storageEventIs } from "./demoSandbox";
 
 type Bi = { en: string; ar: string };
 export type InfoPage = {
@@ -44,6 +48,8 @@ export type InfoPage = {
   auto?: boolean;
   /* a policy of his own («+ سياسة جديدة»), listed under «السياسات» */
   pol?: boolean;
+  /* its readable address in the store, /<store>?page=<address> (pageAddress.ts); none: its number */
+  address?: string;
 };
 
 const KEY = "seen-pages";
@@ -135,8 +141,14 @@ const copy = {
     cancel: "Cancel",
     delete: "Delete page",
     deleteAsk: "Delete this page? This cannot be undone.",
+    /* the links of his store design that lead to the page (menu test #5) */
+    linksHere: (names: string[], count: number) => `Your store design links to this page${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`}. After deleting it, change ${count === 1 ? "that link" : "those links"} in the store designer.`,
     deleteYes: "Yes, delete",
     errTitle: "Enter the page title",
+    /* the page's readable address (pageAddress.ts) */
+    addressL: "Page address (Optional)",
+    addressHint: "A short name in English letters for the page's link, like about. Empty: the link uses the page's number. Links with the number keep working.",
+    addressErr: { short: "Use at least 2 letters or digits.", digits: "Add at least one letter: numbers alone are page numbers.", reserved: "Your store uses this word itself. Choose another.", taken: "Another of your pages has this address." } as Record<PageAddressProblem, string>,
     errContent: "Write some content for the page",
     errLong: "The content is longer than 10,000 characters.",
     autoUse: "Use automated policy",
@@ -216,8 +228,12 @@ const copy = {
     cancel: "إلغاء",
     delete: "حذف الصفحة",
     deleteAsk: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.",
+    linksHere: (names: string[], count: number) => `تصميم متجرك فيه روابط إلى هذه الصفحة${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`}. بعد حذفها غيّر ${count === 1 ? "هذا الرابط" : "هذه الروابط"} من مصمم المتجر.`,
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
+    addressL: "رابط الصفحة (اختياري)",
+    addressHint: "اسم قصير بأحرف إنجليزية لرابط الصفحة، مثل about. إن تركته فارغًا يستخدم الرابط رقم الصفحة، وتبقى الروابط التي فيها الرقم تعمل.",
+    addressErr: { short: "استخدم حرفين أو رقمين على الأقل.", digits: "أضف حرفًا واحدًا على الأقل، فالأرقام وحدها أرقام صفحات.", reserved: "يستخدم متجرك هذه الكلمة نفسها. اختر غيرها.", taken: "صفحة أخرى من صفحاتك تستخدم هذا الرابط." } as Record<PageAddressProblem, string>,
     errContent: "اكتب محتوى للصفحة",
     errLong: "المحتوى أطول من 10,000 حرف.",
     autoUse: "استخدم السياسة التلقائية",
@@ -234,7 +250,25 @@ const copy = {
   },
 };
 
+/* The store designer keeps the pages he changes there in its own unsaved copy (its draft) until he presses Save, like
+   the rest of the design: while the designer is open, load() reads that copy and savePages() writes to it, so its
+   preview, page list and link lists show his work while customers still see the saved pages (owner's rule: nothing goes
+   live before Save). Set by components/designer/Designer.tsx while it is open; null everywhere else. */
+let draftCopy: (() => InfoPage[] | undefined) | null = null;
+let draftWrite: ((list: InfoPage[]) => void) | null = null;
+export function setDesignerPages(read: (() => InfoPage[] | undefined) | null, write: ((list: InfoPage[]) => void) | null) {
+  draftCopy = read;
+  draftWrite = write;
+}
+
 export function load(): InfoPage[] {
+  const d = draftCopy?.();
+  if (d) return d;
+  return loadSaved();
+}
+
+/** The pages as saved (what customers see), never the designer's unsaved copy */
+export function loadSaved(): InfoPage[] {
   try {
     const raw = localStorage.getItem(scope);
     if (raw) {
@@ -259,6 +293,15 @@ export function starterPages(): InfoPage[] {
 
 /** Saves the list of pages (the same list the Info pages dashboard shows) */
 export function savePages(list: InfoPage[]): boolean {
+  if (draftWrite) {
+    draftWrite(list);
+    return true;
+  }
+  return saveSavedPages(list);
+}
+
+/** Saves the list of pages for real (the designer's Save), never into the designer's unsaved copy */
+export function saveSavedPages(list: InfoPage[]): boolean {
   try {
     localStorage.setItem(scope, JSON.stringify(scope === KEY ? list.filter((x) => !themePage(x.id)) : list));
     return true;
@@ -267,15 +310,37 @@ export function savePages(list: InfoPage[]): boolean {
   }
 }
 
-/* Ready pages a merchant can start a new page from. The text is a starting point he can edit. */
+/* His unsaved changes to the pages (the designer's draft keeps these): see pageChanges.ts */
+export { keptPageChanges, pageChanges, withPageChanges, type PageChanges } from "./pageChanges";
+
+/** A number for a new page that no page ever had: never the number of a deleted page that a link may still name, so a new
+    page can never take over an old link (seconds since 2026 keep it past every number used before) */
+export function newPageId(...lists: { id: number }[][]): number {
+  const most = lists.flat().reduce((m, p) => Math.max(m, p.id), 0);
+  return Math.max(most, 3, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000)) + 1;
+}
+
+/** Whether another page already has this title in this language. Two pages may share a name: he is told, never stopped
+    (owner, 17 Dec 2026, decision #31). `id`: the page being written ("new" or null for one not made yet). */
+export function sameNamePage(list: { id: number; title: Bi }[], id: number | string | null, lang: Lang, title: string): boolean {
+  const t = title.trim().replace(/\s+/g, " ").toLowerCase();
+  return !!t && list.some((p) => p.id !== id && (p.title[lang] ?? "").trim().replace(/\s+/g, " ").toLowerCase() === t);
+}
+export const SAME_NAME_WORDS = {
+  en: "Another page already has this name. You can still save, but customers may mix them up.",
+  ar: "توجد صفحة أخرى بهذا الاسم. يمكنك الحفظ، لكن قد يخلط العملاء بينهما.",
+};
+
+/* Ready pages a merchant can start a new page from. The text is a starting point he can edit. It never repeats the page's
+   name: the page shows its title above it, and a renamed page kept the old name in its first line (designer notes) */
 export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] = [
   {
     id: "about",
     name: { en: "About us", ar: "من نحن" },
     title: { en: "About us", ar: "من نحن" },
     content: {
-      en: "About us\n\nWe are a small team that loves what we sell. Every piece in our store is picked with care, and we are always happy to hear from you.\n\nTell your story here: who you are, when you started, and what makes your store different.",
-      ar: "من نحن\n\nنحن فريق صغير يحب ما يبيعه. كل قطعة في متجرنا مختارة بعناية، ويسعدنا دائمًا أن نسمع منك.\n\nاحكِ قصتك هنا: من أنتم، ومتى بدأتم، وما الذي يميّز متجركم.",
+      en: "We are a small team that loves what we sell. Every piece in our store is picked with care, and we are always happy to hear from you.\n\nTell your story here: who you are, when you started, and what makes your store different.",
+      ar: "نحن فريق صغير يحب ما يبيعه. كل قطعة في متجرنا مختارة بعناية، ويسعدنا دائمًا أن نسمع منك.\n\nاحكِ قصتك هنا: من أنتم، ومتى بدأتم، وما الذي يميّز متجركم.",
     },
   },
   {
@@ -283,8 +348,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     name: { en: "Shipping information", ar: "معلومات الشحن" },
     title: { en: "Shipping information", ar: "معلومات الشحن" },
     content: {
-      en: "Shipping information\n\nWe deliver to Irbid, Amman and Salt. Orders are prepared within 1 to 2 working days, and delivery usually takes 1 to 3 days after that.\n\nYou will get a message when your order is on its way. Write your delivery prices and any free-delivery offer here.",
-      ar: "معلومات الشحن\n\nنوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم إلى يومين عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
+      en: "We deliver to Irbid, Amman and Salt. Orders are prepared within 1 to 2 working days, and delivery usually takes 1 to 3 days after that.\n\nYou will get a message when your order is on its way. Write your delivery prices and any free-delivery offer here.",
+      ar: "نوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم إلى يومين عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
     },
   },
   {
@@ -292,8 +357,8 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     name: { en: "Size guide", ar: "دليل المقاسات" },
     title: { en: "Size guide", ar: "دليل المقاسات" },
     content: {
-      en: "Size guide\n\nChoose your size by your chest and waist measurements. If you are between two sizes, we suggest the bigger one for a relaxed fit.\n\nAdd your size table here.",
-      ar: "دليل المقاسات\n\nاختر مقاسك حسب قياس الصدر والخصر. وإن كنت بين مقاسين ننصحك بالأكبر لقصّة مريحة.\n\nأضف جدول المقاسات هنا.",
+      en: "Choose your size by your chest and waist measurements. If you are between two sizes, we suggest the bigger one for a relaxed fit.\n\nAdd your size table here.",
+      ar: "اختر مقاسك حسب قياس الصدر والخصر. وإن كنت بين مقاسين ننصحك بالأكبر لقصّة مريحة.\n\nأضف جدول المقاسات هنا.",
     },
   },
   {
@@ -301,17 +366,17 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     name: { en: "Contact us", ar: "تواصل معنا" },
     title: { en: "Contact us", ar: "تواصل معنا" },
     content: {
-      en: "Contact us\n\nQuestions about an order or a product? Message us and we will reply as soon as we can.\n\nAdd your phone number, WhatsApp, email and working hours here.",
-      ar: "تواصل معنا\n\nعندك سؤال عن طلب أو منتج؟ راسلنا وسنرد عليك بأسرع وقت.\n\nأضف هنا رقم هاتفك وواتساب وبريدك الإلكتروني وأوقات العمل.",
+      en: "Questions about an order or a product? Message us and we will reply as soon as we can.\n\nAdd your phone number, WhatsApp, email and working hours here.",
+      ar: "عندك سؤال عن طلب أو منتج؟ راسلنا وسنرد عليك بأسرع وقت.\n\nأضف هنا رقم هاتفك وواتساب وبريدك الإلكتروني وأوقات العمل.",
     },
   },
   {
     id: "faq",
-    name: { en: "Questions and answers", ar: "الأسئلة الشائعة" },
-    title: { en: "Questions and answers", ar: "الأسئلة الشائعة" },
+    name: { en: "FAQ", ar: "الأسئلة الشائعة" },
+    title: { en: "FAQ", ar: "الأسئلة الشائعة" },
     content: {
-      en: "Questions and answers\n\nHow long does delivery take?\nUsually 1 to 3 days after we prepare your order.\n\nCan I exchange an item?\nYes, within 7 days if it is unused.\n\nAdd your own questions and answers here.",
-      ar: "الأسئلة الشائعة\n\nكم يستغرق التوصيل؟\nعادةً من يوم إلى 3 أيام بعد تجهيز طلبك.\n\nهل يمكنني استبدال منتج؟\nنعم، خلال 7 أيام إن كان غير مستخدم.\n\nأضف أسئلتك وأجوبتك هنا.",
+      en: "How long does delivery take?\nUsually 1 to 3 days after we prepare your order.\n\nCan I exchange an item?\nYes, within 7 days if it is unused.\n\nAdd your own questions and answers here.",
+      ar: "كم يستغرق التوصيل؟\nعادةً من يوم إلى 3 أيام بعد تجهيز طلبك.\n\nهل يمكنني استبدال منتج؟\nنعم، خلال 7 أيام إن كان غير مستخدم.\n\nأضف أسئلتك وأجوبتك هنا.",
     },
   },
   {
@@ -410,6 +475,8 @@ type Draft = {
   published: boolean;
   footer: boolean;
   auto: boolean;
+  /* its readable address as he types it (pageAddress.ts; "" for none) */
+  address: string;
 };
 
 /** One of the two info-page screens: «السياسات» (/pages) or «الصفحات» (/pages/mine), each with its full-page editor */
@@ -464,7 +531,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     /* His save was merged with another device's pages (serverSync.ts mergeStale), or another tab changed them: take that
        list, so this page never writes its older one back over it */
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== pagesScope()) return;
+      if (!storageEventIs(e, pagesScope())) return;
       const list = load();
       loadedList.current = list;
       setPages(list);
@@ -517,17 +584,19 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       published: p.published,
       footer: p.footer,
       auto: !!legal && sw.auto && p.auto === true,
+      address: p.address ?? "",
     });
     window.scrollTo({ top: 0 });
   };
   /* an empty policy row: the editor opens with the template's title and no text (it is made when he saves) */
   const openEmptyPolicy = (k: LegalPage) => {
     const tpl = publicSettings().store_legal_templates[k];
-    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[lang] || tpl.title[other], published: true, footer: true, auto: false });
+    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[lang] || tpl.title[other], published: true, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
+  /* a new page starts hidden: customers see it once he chooses «ظاهرة» / "Visible" (owner, 17 Dec 2026, decision #16) */
   const openNew = (pol: boolean) => {
-    setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: true, footer: true, auto: false });
+    setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: false, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
 
@@ -726,7 +795,8 @@ function Editor({
   const urlRef = useRef<HTMLInputElement>(null);
   /* the text being edited, as last read from the box */
   const [doc, setDoc] = useState<RichDoc>([]);
-  const [errors, setErrors] = useState<{ title?: string; content?: string; url?: string }>({});
+  const [errors, setErrors] = useState<{ title?: string; content?: string; url?: string; address?: string }>({});
+  const addressRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, block: "p" });
@@ -874,10 +944,14 @@ function Editor({
       if (n < 5) next.content = c.errContent;
       else if (!byOther && n > RICH_MAX) next.content = c.errLong;
     }
+    /* its readable address: unique among his pages, never a number alone or a word the store uses */
+    const address = keptPageAddress(draft.address);
+    const addrProblem = pageAddressProblem(address, pagesNow.current, draft.id);
+    if (addrProblem) next.address = c.addressErr[addrProblem];
     setErrors(next);
-    if (next.title || next.content) {
+    if (next.title || next.content || next.address) {
       /* the first wrong field takes the focus, in the middle of the screen */
-      const el = next.title ? titleRef.current : box.current;
+      const el = next.title ? titleRef.current : next.content ? box.current : addressRef.current;
       el?.focus({ preventScroll: true });
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
@@ -906,6 +980,7 @@ function Editor({
       ...(draft.legal ? { legal: draft.legal } : {}),
       ...(lock ? { auto: true } : {}),
       ...(!draft.legal && draft.pol && sw.ownPolicies ? { pol: true } : {}),
+      ...(address ? { address } : {}),
     };
     let list: InfoPage[];
     if (draft.id === "new") {
@@ -914,13 +989,13 @@ function Editor({
          one): above every id in the list and above the starting pages (1 to 3), and at least the seconds since 2026
          began, which only grow */
       const st = draft.legal ? legalStarter(draft.legal) : null;
-      const id = st && !l.some((p) => p.id === st.id) ? st.id : Math.max(l.reduce((m, p) => Math.max(m, p.id), 0), 3, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000)) + 1;
+      const id = st && !l.some((p) => p.id === st.id) ? st.id : newPageId(l);
       const made: InfoPage = { id, type: st ? st.type : draft.type, created: st && id === st.id ? st.created : Date.now(), ...words(null), ...meta };
       list = [made, ...l];
     } else {
       list = l.map((p) => {
         if (p.id !== draft.id) return p;
-        const { rich: _r, auto: _a, pol: _p, ...rest } = p;
+        const { rich: _r, auto: _a, pol: _p, address: _ad, ...rest } = p;
         return { ...rest, ...words(p), ...meta };
       });
     }
@@ -983,7 +1058,7 @@ function Editor({
         right={
           isNew ? undefined : liveSlug && page?.published ? (
             /* the page at its own address in the live store (StorefrontTheme opens ?page=<id>) */
-            <a href={`${storeUrl(liveSlug)}?page=${page.id}`} target="_blank" rel="noopener noreferrer" className={`${btnGhost} h-10`}>
+            <a href={`${storeUrl(liveSlug)}?page=${encodeURIComponent(pageParam(page))}`} target="_blank" rel="noopener noreferrer" className={`${btnGhost} h-10`}>
               <svg {...s18} width={20} height={20}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
               {c.visit}
             </a>
@@ -1038,6 +1113,7 @@ function Editor({
                 className={`${field} h-[46px] text-sm ${lock ? "!bg-dk-cream text-dk-ink-2" : ""} ${errors.title ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
               />
               <AnimatePresence>{errors.title && <motion.p key="t" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.title}</motion.p>}</AnimatePresence>
+              {!errors.title && !lock && sameNamePage(pagesNow.current, draft.id, lang, draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
             </div>
 
             <div>
@@ -1182,6 +1258,32 @@ function Editor({
                 ))}
               </div>
             </section>
+            {/* its readable address (pageAddress.ts): /<store>?page=<address> */}
+            <section className="border-b border-dk-line py-4">
+              <label htmlFor="pg-address" className="mb-1.5 block text-sm font-semibold">{c.addressL}</label>
+              <input
+                id="pg-address"
+                ref={addressRef}
+                dir="ltr"
+                value={draft.address}
+                onChange={(e) => {
+                  setDraft({ ...draft, address: typedPageAddress(e.target.value) });
+                  if (errors.address) setErrors((x) => ({ ...x, address: undefined }));
+                }}
+                placeholder="about"
+                maxLength={PAGE_ADDRESS_MAX}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={!!errors.address}
+                aria-describedby="pg-address-h"
+                className={`${field} h-[42px] text-sm ${errors.address ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
+              />
+              {liveSlug && (
+                <p dir="ltr" className="mt-1.5 truncate text-start text-xs text-muted">{`${storeUrl(liveSlug)}?page=${keptPageAddress(draft.address) || (typeof draft.id === "number" ? draft.id : "…")}`}</p>
+              )}
+              <small id="pg-address-h" className="mt-1 block text-xs leading-relaxed text-muted">{c.addressHint}</small>
+              {errors.address && <p role="alert" className="mt-1.5 text-xs text-[#c0362c]">{errors.address}</p>}
+            </section>
             {/* the footer link only means something for a visible page (owner, 9 Dec) */}
             {draft.published && (
               <section className="border-b border-dk-line py-4">
@@ -1206,6 +1308,17 @@ function Editor({
                   (asking ? (
                     <motion.div key="ask" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="mt-1.5 flex basis-full flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
                       <span>{c.deleteAsk}</span>
+                      {(() => {
+                        /* the links of his store design that lead here: he is told before it goes */
+                        let uses = { names: [] as string[], count: 0 };
+                        try {
+                          const cfg = loadConfig();
+                          uses = designLinksTo(cfg, (l) => l.trim() === `page:${draft.id}`, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
+                        } catch {
+                          /* no design kept in this browser */
+                        }
+                        return uses.count ? <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(uses.names, uses.count)}</span> : null;
+                      })()}
                       <button type="button" onClick={remove} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                       <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-dk-line px-3 text-xs font-semibold text-fg">{c.cancel}</button>
                     </motion.div>

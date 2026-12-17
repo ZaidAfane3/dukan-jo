@@ -36,7 +36,6 @@ export function Shot({ name, widths, fallback, sizes, alt, width, height, eager 
     <picture>
       <source srcSet={set("avif")} type="image/avif" sizes={sizes} />
       <source srcSet={set("webp")} type="image/webp" sizes={sizes} />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={`/landing/shots/${name}-${fallback}.webp`}
         srcSet={set("webp")}
@@ -406,8 +405,6 @@ export function Trust() {
           {reg.number && (
             <div className="reg" data-rv="l">
               <div className="reg__top">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/logos/jo-ministry.png" alt={reg.emblem} width={52} height={66} />
                 <div>
                   <b style={{ fontFamily: "var(--display)" }}>{reg.verified}</b>
                   <div className="muted" style={{ fontSize: 14.5 }}>

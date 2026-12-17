@@ -124,7 +124,7 @@ export function HomeSketch({ lang, phone }: Look) {
 }
 
 /** Another merchant page (the orders) under what is shown, as a sketch */
-export function PageSketch({ lang, phone, title }: Look & { title: string }) {
+export function PageSketch({ phone, title }: Look & { title: string }) {
   return (
     <>
       <h1 className="text-xl font-extrabold">{title}</h1>

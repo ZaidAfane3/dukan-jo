@@ -1,21 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
 import { publicSettings, usePublicSettings } from "../platformPublic";
 import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
-import type { RichBi, RichDoc } from "../richDoc";
-import type { PublicStoreOpen } from "../publicStore";
+import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
+import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
+import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue, WARM_HUE } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
-import { storeCategories, withOtherCategory } from "./categories";
+import { cleanCategoryList, storeCategories, withCategoryNames, withOtherCategory, type CategoryItem } from "./categories";
+import { cleanRatings, type ShownRating } from "./ratingRules";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -32,6 +34,9 @@ export type StoreProduct = {
   category: string;
   /* every category it is in, when it is in more than one (the menu lists it under each, its page names them all) */
   categories?: string[];
+  /* its categories as saved, where the store names them otherwise (his list's name in this language: categories.ts
+     withCategoryNames): what has to match the saved names (the cart's discounts by category) reads these */
+  catsSaved?: string[];
   price: number | null;
   sale: number | null;
   featured: boolean;
@@ -62,6 +67,9 @@ export type StoreProduct = {
   brand?: string;
   /* The part of the picture that must stay visible when it is cropped (percent from the left and from the top) */
   focus?: { x: number; y: number; zoom?: number };
+  /* «الأكثر مبيعًا» (decision #24): its place in the store's online sales, 1 = sold the most (none: not sold online yet, or
+     Diwan's switch off). Only the place, never how many sold (components/publicStore.ts salesRanks). */
+  rank?: number;
 };
 
 export type StoreData = {
@@ -75,10 +83,16 @@ export type StoreData = {
   logo: string;
   products: StoreProduct[];
   categories: string[];
+  /* his categories list (the Products page), so a category a link or a block names in the other language is still found
+     (categories.ts sameCategory); none with sample products */
+  catList?: CategoryItem[];
   links: { id: number; title: string }[];
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
-  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[] }[];
+  /* address: its readable address in the store's links (pageAddress.ts), when it has one */
+  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string }[];
+  /* `blank`: a published page with nothing to show in this language (pageShows): customers have no link to it */
+  hiddenPages?: (StoreData["pages"][number] & { blank?: true })[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -98,12 +112,15 @@ export type StoreData = {
   ownOptions?: OwnSpeed[];
   /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Bastah has on */
   pays?: Payment[];
+  /* The public store: its customers' ratings they allowed on its page (ratingRules.ts). Left out in his own preview, which
+     asks the server for them itself (ratings.ts useShownRatings) */
+  ratings?: ShownRating[];
   isDemo: boolean;
 };
 
 type Bi = { en: string; ar: string };
 /* a page as the store reads it (InfoPages.tsx InfoPage, or what the server sent a visitor) */
-type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[] };
+type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[]; address?: string };
 
 const demo: { name: Bi; category: Bi; price: number; sale: number | null; featured: boolean; hue: number; qty?: number }[] = [
   { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: WARM_HUE.orange },
@@ -124,6 +141,17 @@ const demo: { name: Bi; category: Bi; price: number; sale: number | null; featur
   { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: WARM_HUE.cream },
   { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: WARM_HUE.espresso },
 ];
+
+/** Whether a page has something to show in the language shown: its title, its text, or a block customers see there.
+    The one rule for every way to a page (the footer, the header's links, buttons, tiles, the side menu, the checkout's
+    terms link): the store's page list (StoreData.pages) holds only these, so no link anywhere opens a blank page; a link
+    to one left out leads to the products instead (StorefrontTheme openPage). A policy Bastah writes for him (`auto`)
+    already carries the other language's words where Bastah wrote only one (build). `blockShows`: whether a block of the
+    page shows anything to customers (StorefrontTheme passes the parts' own check, emptyForCustomers); left out, any block
+    that is on counts. */
+export function pageShows(pg: StoreData["pages"][number], blockShows: (s: SectionConfig) => boolean = (s) => s.visible): boolean {
+  return !!pg.title.trim() || !!pg.content.trim() || !richEmpty(pg.rich) || pg.sections.some(blockShows);
+}
 
 /** The sample products the designer can show (a preview only: never saved, never in the store) */
 export function sampleProducts(lang: Lang): StoreProduct[] {
@@ -163,6 +191,7 @@ export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
     price,
     sale: salePrice(price, p.sale),
     featured: p.featured === true,
+    ...(typeof raw.rank === "number" && Number.isSafeInteger(raw.rank) && raw.rank > 0 ? { rank: raw.rank } : {}),
     quantity: sellableStock(p),
     ...(productSizes(p).length ? { sizes: productSizes(p) } : {}),
     ...(productSizes(p).length && safeStoredImage(p.sizeChart) ? { sizeChart: safeStoredImage(p.sizeChart) } : {}),
@@ -203,22 +232,28 @@ export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
 
 /* The category rules (the "Other" group, matching a name) live in categories.ts, with no React, so the store's page on
    the server reads a category the same way; kept importable from here for the themes and the designer. */
-export { OTHER_CATEGORY, categoriesOf, inCategory, matchCategory, withOtherCategory, storeCategories } from "./categories";
+export { categoriesOf, inCategory, matchCategory } from "./categories";
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
 function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
-  const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
+  const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
   const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : savedList("seen-products");
   /* Diwan's product colours off: his own preview shows no colours either (the public store gets none from the server) */
   const coloursOn = visitor ? true : publicSettings().product_colours?.on !== false;
-  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct(coloursOn ? p : { ...p, colours: undefined })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
+  /* his own preview: the places in his online sales worked out from his own products, as the server sends visitors them
+     (Diwan's «الأكثر مبيعًا» off: none); a visitor's come from the server */
+  const ranks = visitor || publicSettings().best_selling?.on === false ? null : salesRanks(list.filter((p) => !p.deletedAt && !p.hidden));
+  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct({ ...(coloursOn ? p : { ...p, colours: undefined }), ...(visitor ? {} : { rank: ranks?.get(p.id as number) }) })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
 
   const isDemo = sample;
+  /* his categories list (the Products page): its categories show even before a product is in them (none with samples),
+     each named in the language shown (its one name when he wrote only one) */
+  const catList = isDemo ? [] : readCategoryList(visitor);
   /* a product with no category shows under "Other", in every theme */
-  const products: StoreProduct[] = isDemo ? sampleProducts(lang) : withOtherCategory(saved, lang);
+  const products: StoreProduct[] = isDemo ? sampleProducts(lang) : withOtherCategory(withCategoryNames(saved, catList, lang), lang);
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
@@ -228,17 +263,26 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     const ps = publicSettings();
     return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
   };
-  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
-  const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
-  const pageList = allPages.map((p) => {
-    /* the formatted text of the language shown, else of the other language when this one has no text at all */
-    const rich = p.content?.[lang] ? p.rich?.[lang] : p.rich?.[lang] ?? p.rich?.[other];
-    return { id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
-  });
+  const everyPage = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
+  const allPages = everyPage.filter((p) => p.published);
+  /* A page's title and text in the language shown only: his page with no title in this language has no link in the footer,
+     and an emptied text shows nothing, never the other language's words (owner, 17 Dec 2026). A policy Bastah writes for
+     him (Diwan's templates, `auto`) still shows the other language where Bastah wrote only one. */
+  const say = (p: ShowPage, b: Partial<Bi> | undefined) => b?.[lang]?.trim() || (p.auto === true ? b?.[other]?.trim() || "" : "");
+  const pages = allPages.filter((p) => p.footer && say(p, p.title)).map((p) => ({ id: p.id, title: say(p, p.title) }));
+  const pageOf = (p: ShowPage) => {
+    /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
+    const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
+    return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}) };
+  };
+  /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked */
+  const pageList = allPages.map(pageOf);
+  const shownPages = pageList.filter((pg) => pageShows(pg));
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
-    description: setup?.description?.trim() || "",
+    /* the description of the language shown: an English store without an English description shows none */
+    description: (lang === "en" ? setup?.descriptionEn : setup?.description)?.trim() || "",
     color: setup?.color || "#ae72ff",
     /* the phone is optional once the contact step is answered (it has a WhatsApp then): empty stays empty */
     phone: (() => {
@@ -250,9 +294,13 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     /* read straight from storage: only picture data or the site's own files, never a link to another site */
     logo: safeStoredImage(setup?.logo),
     products,
-    categories: storeCategories(products, lang),
+    categories: storeCategories(products, lang, catList),
+    ...(catList.length ? { catList } : {}),
     links: pages,
-    pages: pageList,
+    pages: shownPages,
+    /* the merchant's own pages he turned off, or with nothing in this language (never a visitor's): the designer still
+       shows one he is editing */
+    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.filter((pg) => !pageShows(pg)).map((pg) => ({ ...pg, blank: true as const }))],
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
@@ -269,6 +317,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
       const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
       return pays ? { pays } : {};
     })(),
+    ...(visitor ? { ratings: cleanRatings(visitor.ratings) } : {}),
     isDemo,
   };
 }
@@ -307,8 +356,25 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [lang, sample, visitor, legal, coloursOn]);
-  return data;
+  /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
+     preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
+     the live store hides. Until the server answered, it shows what is saved. */
+  const proofs = useProofs(!visitor);
+  const courierWaits = !visitor && proofs.read && proofs.state !== "approved";
+  return useMemo(() => (courierWaits && data.shipMode === "own" ? { ...data, shipMode: null } : data), [data, courierWaits]);
 }
+
+/** His categories list (the Products page's, "seen-categories"), checked: the public store's as the server sent it, else
+    this browser's own */
+export function readCategoryList(visitor: PublicStoreOpen | null = null) {
+  return cleanCategoryList(visitor ? visitor.categories : read<unknown>("seen-categories"));
+}
+
+/** The categories the store shows, for the designer's pickers: his list's and his products' (as the store lists them) */
+export const storeCategoriesNow = (lang: Lang) => {
+  const list = readCategoryList();
+  return storeCategories(withCategoryNames(readProducts(true), list, lang), lang, list);
+};
 
 /** The merchant's real products (not deleted), for pickers in the designer. */
 /** `onStore`: only the ones on show (not hidden), as the store lists them: for its categories */

@@ -28,12 +28,15 @@ import { DatePicker } from "./dash/DatePicker";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
-import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, nextOrderEnded, parseList, productCategories, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
+import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, parseList, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
 import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
 import { safeStoredImage } from "./safe";
+import { useCategoryItems } from "./productFields";
+import { categoryKey, categoryLabel, sameCategory } from "./storefront/categories";
+import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { pullOnlineKeys, sendNow } from "./serverSync";
@@ -42,6 +45,7 @@ import { jod, usePublicSettings } from "./platformPublic";
 import { EmptyState } from "./dash/EmptyState";
 import { StackToast } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
+import { storageEventIs } from "./demoSandbox";
 
 const KEY = "seen-coupons";
 /* every key a change on this page writes, for its undo (storageUndo) */
@@ -114,7 +118,7 @@ function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: number }) 
 /* ---------------- the form's draft ---------------- */
 
 /* The discount as the form edits it: every field as typed (text), the way the mock-up keeps it. `next`: a next-order
-   coupon (OWNER DECIDES, see discountsContent.ts nextType). `base`: the saved discount being edited (its uses, when it
+   coupon (owner, decision #37: each order gets its own code made from its prefix once it is delivered, server/nextOrderCodes.ts). `base`: the saved discount being edited (its uses, when it
    was made and the fields this page doesn't edit are kept). */
 type Draft = {
   id: string | null;
@@ -201,13 +205,15 @@ function toDraft(c: Coupon): Draft {
     cityPicks: c.cities ?? [],
     capOn: !!c.cap,
     cap: s(c.cap),
-    who: c.who ?? "all",
+    /* (a next-order coupon is for nobody but the customer its code is made for, once: components/discounts.ts
+       nextCodeTerms; one saved before with these still reads, and saves, without them) */
+    who: c.type === 3 ? "all" : c.who ?? "all",
     min: c.minQty ? "qty" : c.minOrder > 0 && t !== "bxgy" ? "amt" : "none",
     minAmt: s(c.minOrder),
     minQty: s(c.minQty),
     limOn: c.limit > 0,
     lim: s(c.limit),
-    oneEach: !!c.oneEach,
+    oneEach: c.type !== 3 && !!c.oneEach,
     comb: { prod: !!combOf(c).prod, order: !!combOf(c).order, ship: !!combOf(c).ship },
     /* a coupon saved with no start began when it was made: shown from today, as the mock-up's form always has a start */
     start: c.start || storeToday(),
@@ -271,9 +277,9 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
       : {}),
     ...(t === "ship" && d.cities === "some" ? { cities: d.cityPicks } : {}),
     ...(t === "ship" && d.capOn ? { cap: num(d.cap) } : {}),
-    ...(d.who !== "all" ? { who: d.who } : {}),
+    ...(d.who !== "all" && !d.next ? { who: d.who } : {}),
     ...(min.qty > 0 ? { minQty: Math.trunc(min.qty) } : {}),
-    ...(d.oneEach ? { oneEach: true } : {}),
+    ...(d.oneEach && !d.next ? { oneEach: true } : {}),
     ...(Object.keys(comb).length ? { comb } : {}),
     ...(d.startT ? { startT: d.startT } : {}),
     ...(d.endOn && d.endT ? { endT: d.endT } : {}),
@@ -289,6 +295,8 @@ function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
     const c = latin(d.code).trim().toUpperCase();
     if (!COUPON_CODE.test(c)) e.code = w.errCode;
     else if (list.some((x) => x.id !== d.id && x.method !== "auto" && x.code.toUpperCase() === c)) e.code = w.errDup;
+    /* a next-order coupon's prefix leaves room for the 6 letters/digits added to each code (server/nextOrderCodes.ts) */
+    else if (d.next && c.length > 14) e.code = w.errPrefix;
   } else if (d.title.trim().length < 2) e.title = w.errTitle;
   if (d.next && !(num(d.validDays) >= 1 && num(d.validDays) <= 365)) e.validDays = w.errDays;
   if (d.type === "prod" || d.type === "order") {
@@ -317,14 +325,15 @@ function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
   if (d.type !== "bxgy" && d.min === "amt" && !(num(d.minAmt) > 0)) e.minAmt = w.errAmount;
   if (d.type !== "bxgy" && d.min === "qty" && !(num(d.minQty) >= 1)) e.minQty = w.errQty;
   if (d.limOn && !(num(d.lim) >= 1)) e.lim = w.errCount;
-  if (d.endOn && (!d.end || d.end < d.start || (d.end === d.start && d.endT <= d.startT))) e.end = w.errEnd;
+  if (d.endOn && !d.end) e.end = w.errEndPick;
+  else if (d.endOn && (d.end < d.start || (d.end === d.start && d.endT <= d.startT))) e.end = w.errEnd;
   return e;
 }
 
 /* ---------------- the summary's details («التفاصيل») ---------------- */
 
-/* a number as the mock-up writes it (en-US, at most 2 decimals) */
-const fmt = (v: string | number) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+/* a number as the mock-up writes it (en-US), to the fils (at most 3 decimals: the store charges 1.234, never "1.23") */
+const fmt = (v: string | number) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 3 });
 const dayText = (iso: string, lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${iso}T00:00:00`));
 
 /* the lines under «التفاصيل», in the mock-up's order (details()); a list row shows the 2nd and 3rd */
@@ -353,11 +362,11 @@ function details(d: Draft, w: DiscountWords, lang: Lang): string[] {
 
 type Tab = "all" | "on" | "sch" | "exp" | "off";
 /* the mock-up's four states, read the way the checkout reads a discount (records.ts couponDates, Jordan time with its
-   hours): off; ended (or used up, or a next-order coupon past its days); not started; running */
+   hours): off; ended (or used up); not started; running */
 function statusOf(c: Coupon): Exclude<Tab, "all"> {
   if (!c.active) return "off";
   const when = couponDates(c);
-  if (when === "ended" || nextOrderEnded(c) || (c.limit > 0 && c.used >= c.limit)) return "exp";
+  if (when === "ended" || (c.limit > 0 && c.used >= c.limit)) return "exp";
   return when === "soon" ? "sch" : "on";
 }
 const PILL: Record<Exclude<Tab, "all">, string> = {
@@ -429,7 +438,7 @@ export function Discounts() {
     /* orders on the public store counted uses on the server since this browser last looked: bring them in */
     void pullOnlineKeys().then(() => setList(loadList()));
     /* another tab changed them, or the server counted uses from his public store: take that list */
-    const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === FD_KEY || e.key === "seen-products") && read();
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY, FD_KEY, "seen-products") && read();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -652,7 +661,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                     <small className={`block text-[11.5px] ${tone.muted}`}>{c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByDukkan}`}</small>
                   </span>
                   <span>
-                    <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${PILL[st]}`}>{w.status[st]}</span>
+                    <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${PILL[st]}`}>{st === "exp" && c.limit > 0 && c.used >= c.limit && couponDates(c) !== "ended" ? w.usedUp : w.status[st]}</span>
                   </span>
                   <span dir="ltr" className="text-start text-[13px] font-semibold">
                     {c.used}
@@ -744,7 +753,7 @@ function TypePicker({ w, types, next, onPick, onClose }: { w: DiscountWords; typ
         <CloseX label={w.close} onClick={onClose} />
       </header>
       {types.map((k, i) => row(k, k, w.types[k].t, w.types[k].d, () => onPick(k), i))}
-      {/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): next-order coupons, not in the mock-up, stay until he answers */}
+      {/* next-order coupons: not in the mock-up, kept and built (owner, decision #37) */}
       {next && row("next", "order", w.nextType.t, w.nextType.d, () => onPick("order", true), types.length)}
       <footer className={`flex justify-end border-t ${tone.line} px-[22px] pb-1.5 pt-3`}>
         <button type="button" onClick={onClose} className={btnGhost}>{w.cancel}</button>
@@ -865,13 +874,19 @@ function Check({ on, onChange, label, hint, children }: { on: boolean; onChange:
 /* an amount in JOD, the unit box before the field (left to right, as the mock-up) */
 function Money({ k, unit, ph = "0.00", max = 9 }: { k: "buyAmt" | "getVal" | "cap" | "minAmt" | "value"; unit?: string; ph?: string; max?: number }) {
   const { d, set, err, w } = useForm();
+  /* more than 3 decimals typed or pasted: 3 are kept (the fils) and he is told, never cut silently */
+  const [cut, setCut] = useState(false);
   return (
     <>
       <div dir="ltr" className="flex items-center">
         <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 border-control bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? w.cur}</span>
-        <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => set(k, typedMoney(e.target.value, 3))} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
+        <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => {
+            setCut((latin(e.target.value).replace(/[^\d.]/g, "").split(".")[1] ?? "").length > 3);
+            set(k, typedMoney(e.target.value, 3));
+          }} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
       </div>
       <Err k={k} />
+      {cut && !err[k] && <Hint>{w.filsOnly}</Hint>}
     </>
   );
 }
@@ -889,16 +904,21 @@ function Count({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" 
     </>
   );
 }
-/* chips that tick on and off (categories, cities) */
-function Chips({ k, items }: { k: "cats" | "cityPicks"; items: [string, string][] }) {
+/* chips that tick on and off (categories, cities). `same`: whether a saved value is this chip's (a category saved with
+   its name in the other language is still that category's chip). `keepPicked`: a value picked here always shows, ticked,
+   so it can be unticked, even when it is no longer one of `items` (a category deleted or renamed in another tab, or the
+   browser's list was cleared), as the product form's category picker does: a pick nobody sees is never saved unseen */
+function Chips({ k, items, same = (a, b) => a === b, keepPicked = false }: { k: "cats" | "cityPicks"; items: [string, string][]; same?: (a: string, b: string) => boolean; keepPicked?: boolean }) {
   const { d, set } = useForm();
+  const off = keepPicked ? d[k].filter((x, i) => !items.some(([v]) => same(x, v)) && d[k].findIndex((y) => same(y, x)) === i) : [];
+  const all: [string, string][] = [...items, ...off.map((x): [string, string] => [x, x])];
   return (
     <>
       <div role="group" id={`dz-${k}`} className="mt-2 flex flex-wrap gap-2">
-        {items.map(([v, label]) => {
-          const on = d[k].includes(v);
+        {all.map(([v, label]) => {
+          const on = d[k].some((x) => same(x, v));
           return (
-            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => x !== v) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-dk-ink transition-colors duration-200 ${on ? "border-dk-ink font-semibold shadow-[inset_0_0_0_1px_rgb(var(--dark))]" : tone.line}`}>
+            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => !same(x, v)) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-dk-ink transition-colors duration-200 ${on ? "border-dk-ink font-semibold shadow-[inset_0_0_0_1px_rgb(var(--dark))]" : tone.line}`}>
               {on ? "✓ " : ""}
               {label}
             </button>
@@ -961,6 +981,14 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   const w = discountWords[lang];
   const ship = usePublicSettings().dukkan_ship;
   const [d, setD] = useState<Draft>(initial);
+  /* his categories window renamed or deleted categories (maybe in another tab): the discount open here takes the same
+     names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts). The saved discount it
+     was opened from (base) takes them too, as that window already gave them to the saved list. */
+  useEffect(() => onCategoryRenames((r) => setD((x) => {
+    const n = withRenamedCategories(x, "cats", r);
+    const base = x.base && withRenamedCategories(x.base, "cats", r);
+    return base === x.base ? n : { ...n, base };
+  })), []);
   const [err, setErr] = useState<Errors>({});
   const [browsing, setBrowsing] = useState<"picks" | "buyPicks" | "getPicks" | null>(null);
   const [toast, setToast] = useState<{ title: string; sub: string } | null>(null);
@@ -987,7 +1015,12 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   /* a Bastah switch that is off hides its option, unless this discount already uses it (he can then take it out) */
   const shows = (k: DiscountFeature, uses: boolean) => features[k] !== false || uses;
 
-  const cats = useMemo(() => [...new Set(products.flatMap((p) => productCategories(p)))], [products]);
+  /* his categories (the Products page's list, and any other a product has), each once, named in his language, read again
+     whenever the list changes (another tab, his categories window), so a renamed or deleted one is never offered; a discount
+     keeps a category by the name products keep (categoryKey) and finds it by either of its names (sameCategory) */
+  const catList = useCategoryItems(products);
+  const cats = useMemo(() => catList.map((c): [string, string] => [categoryKey(c), categoryLabel(c, lang)]), [catList, lang]);
+  const sameCat = (a: string, b: string) => sameCategory(a, b, catList);
 
   /* «كوبون خصم N» before a code is typed: N counts up with the store's discounts, newest first in the list */
   const defName = () => {
@@ -1090,7 +1123,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                 <>
                   <L>{w.appliesTo}</L>
                   <Select<"prods" | "cats"> label={w.appliesTo} value={d.applies} onChange={(v) => set("applies", v)} options={[["prods", w.prods], ["cats", w.cats]]} />
-                  {d.applies === "cats" ? (cats.length ? <Chips k="cats" items={cats.map((c) => [c, c])} /> : <><Hint>{w.noCats}</Hint><Err k="cats" /></>) : <Browse k="picks" />}
+                  {d.applies === "cats" ? (cats.length || d.cats.length ? <Chips k="cats" items={cats} same={sameCat} keepPicked /> : <><Hint>{w.noCats}</Hint><Err k="cats" /></>) : <Browse k="picks" />}
                 </>
               )}
             </Panel>
@@ -1151,7 +1184,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             </Panel>
           )}
 
-          {shows("who", d.who !== "all") && (
+          {/* (not for a next-order coupon: each code is made for the customer of one order, who has ordered already) */}
+          {!d.next && shows("who", d.who !== "all") && (
             <Panel title={w.who}>
               <Select<"all" | "new" | "back"> label={w.who} value={d.who} onChange={(v) => set("who", v)} options={[["all", w.whoAll], ["new", w.whoNew], ["back", w.whoBack]]} />
             </Panel>
@@ -1163,6 +1197,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
               <Radio k="min" v="amt" label={w.minAmt}>
                 <div className="max-w-[220px]"><Money k="minAmt" /></div>
                 {d.type === "prod" && <Hint>{w.minChosen}</Hint>}
+                {/* a fixed amount bigger than the minimum: a warning, never a block (owner, decision #52) */}
+                {d.vKind === "fix" && num(d.value) > 0 && num(d.minAmt) > 0 && num(d.value) > num(d.minAmt) && <small role="status" className="mt-1.5 block text-xs text-amber-700">{w.overMin}</small>}
               </Radio>
               {shows("minQty", d.min === "qty") && (
                 <Radio k="min" v="qty" label={w.minQty}>
@@ -1176,7 +1212,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             <Check on={d.limOn} onChange={(v) => set("limOn", v)} label={w.limOn}>
               <Count k="lim" />
             </Check>
-            {shows("oneEach", d.oneEach) && <Check on={d.oneEach} onChange={(v) => set("oneEach", v)} label={w.oneEach} hint={w.oneEachHint} />}
+            {/* (not for a next-order coupon: each code is made for one customer and works once, components/discounts.ts nextCodeTerms) */}
+            {!d.next && shows("oneEach", d.oneEach) && <Check on={d.oneEach} onChange={(v) => set("oneEach", v)} label={w.oneEach} hint={w.oneEachHint} />}
           </Panel>
 
           {shows("combine", combOn.length > 0) && (

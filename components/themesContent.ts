@@ -43,7 +43,7 @@ export const themeWords = {
       title: "My themes",
       /* the page head's big title; its last words are in the purple script style */
       head: ["Your ", "saved themes"],
-      sub: "The themes you bought. Use one to make it your store design.",
+      sub: "Your free, bought and saved designs. Use one to make it your store design.",
       emptyTitle: "Want more designs?",
       emptyBody: "Besides the free designs above, the theme store has more designs for your store.",
       visit: "Visit the theme store",
@@ -75,6 +75,8 @@ export const themeWords = {
       defaultTag: "Default design",
       freeTag: "Free design",
       defaultNote: "Free and always here. Go back to it whenever you want.",
+      /* under the default design's picture, which shows his own store in it (ThemePreview), not Bastah's sample (decision #67) */
+      defaultShows: "Your store with this design",
       savedOn: "Saved on",
       delete: "Delete",
       deleteAsk: "Delete this saved theme? Your store design does not change.",
@@ -142,7 +144,7 @@ export const themeWords = {
     mine: {
       title: "ثيماتي",
       head: ["ثيماتك ", "المحفوظة"],
-      sub: "الثيمات التي اشتريتها. استخدم أحدها ليصبح تصميم متجرك.",
+      sub: "تصاميمك المجانية والمشتراة والمحفوظة. استخدم أحدها ليصبح تصميم متجرك.",
       emptyTitle: "تريد تصاميم أكثر؟",
       emptyBody: "إلى جانب التصاميم المجانية أعلاه، في متجر الثيمات تصاميم أخرى لمتجرك.",
       visit: "زيارة متجر الثيمات",
@@ -172,6 +174,7 @@ export const themeWords = {
       defaultTag: "التصميم الأساسي",
       freeTag: "تصميم مجاني",
       defaultNote: "مجاني ومتاح دائمًا. ارجع إليه متى شئت.",
+      defaultShows: "متجرك بهذا التصميم",
       savedOn: "تاريخ الحفظ",
       delete: "حذف",
       deleteAsk: "هل تريد حذف هذا الثيم المحفوظ؟ لن يتغير تصميم متجرك.",

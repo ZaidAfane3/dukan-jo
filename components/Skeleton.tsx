@@ -117,10 +117,9 @@ export function PageSkeleton() {
               <Bar className="h-4 flex-1" />
             </div>
           </div>
-          {/* the registered-company line with the emblem (home.css .hero__note) */}
+          {/* the registered-company line (home.css .hero__note) */}
           <div className="flex h-[53px] items-start pt-[18px] ltr:h-[51px]">
             <div className="flex h-[26px] w-[286px] items-center gap-2 ltr:h-[25px] ltr:w-[385px]">
-              <Bone className="h-6 w-5 !rounded-md" />
               <Bar className="h-3 flex-1" />
             </div>
           </div>

@@ -214,10 +214,8 @@ export function MyThemes() {
     }
     void namingSave.run(async () => (await sendNow()) === "ok").then((ok) => {
       if (!ok) return;
-      setTimeout(() => {
-        setNaming(null);
-        done("saved");
-      }, SAVED_CLOSE_MS);
+      /* the toast with Undo already says it was saved (undoable above): no second message in the green bar */
+      setTimeout(() => setNaming(null), SAVED_CLOSE_MS);
     });
   };
 
@@ -360,6 +358,8 @@ export function MyThemes() {
                   />
                 )}
                 <ThemePreview theme={t} height={230} still onOpen={() => setPreviewing(t)} label={themeWords[lang].store.preview} />
+                {/* the default design's picture is his own store in it: said, so it isn't taken for Bastah's sample (decision #67) */}
+                {t.id === DEFAULT_THEME_ID && <p className="px-2 pt-2 text-xs font-semibold text-muted">{w.defaultShows}</p>}
                 <div className="flex flex-1 flex-col px-2 pb-1 pt-3.5">
                   {editing ? (
                     <RenameForm

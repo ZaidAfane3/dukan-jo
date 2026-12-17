@@ -606,6 +606,11 @@ label:has(> .sr-only) { position: relative; }
    edge to edge), so perks moved above a hero keep a gap and their cards are not cut against it */
 [data-sf^="perks"]:has(+ [data-sf^="hero"]) section { padding-bottom: 1.5rem; }
 
+/* Every part of the store a link or button scrolls to (each block, the footer): it stops just under the store's header,
+   which stays at the top of the screen (--sf-head, its height, kept on the store's root by StorefrontTheme.tsx), so the
+   header never covers the part's top, however tall he made it */
+.store-preview [data-sf] { scroll-margin-top: calc(var(--sf-head, 0px) + 0.5rem); }
+
 /* a "saved" card dropping in from the top (Products) */
 @keyframes savedIn { from { opacity: 0; transform: translateY(-12px) scale(0.97); } to { opacity: 1; transform: none; } }
 

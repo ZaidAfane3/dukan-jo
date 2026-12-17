@@ -1,6 +1,3 @@
-import { useId } from "react";
-import type { NavGroup } from "./nav";
-
 /* Diwan's small line icons (24×24, drawn with the text colour), so the sidebar, page titles and number cards each carry a
    picture of what they are. Inline SVG only: nothing is loaded from outside. */
 
@@ -44,30 +41,6 @@ const P = {
 
 export type IconName = keyof typeof P;
 
-export function Icon({ name, className = "h-5 w-5", strokeWidth = 1.8 }: { name: IconName; className?: string; strokeWidth?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
-      <path d={P[name]} />
-    </svg>
-  );
-}
-
-/* Each Diwan page's picture, by its address (the sidebar and the page title use the same one) */
-const BY_PATH: [string, IconName][] = [
-  ["/diwan/shops", "shops"], ["/diwan/payments", "payments"], ["/diwan/ship", "ship"], ["/diwan/funnel", "funnel"], ["/diwan/tickets", "tickets"],
-  ["/diwan/feedback", "feedback"], ["/diwan/documents", "documents"], ["/diwan/complaints", "complaints"],
-  ["/diwan/themes", "themes"], ["/diwan/pages", "pages"], ["/diwan/popups", "popups"], ["/diwan/announcements", "announcements"],
-  ["/diwan/marketplace", "developers"], ["/diwan/settings", "settings"], ["/diwan/staff", "staff"],
-  ["/diwan/activity", "activity"], ["/diwan/merchant-log", "log"],
-];
-/* Each sidebar section's picture */
-export const GROUP_ICON: Record<NavGroup, IconName> = { stores: "bag", support: "lifebuoy", merchants: "growth", themes: "layers", admin: "shield", logs: "log" };
-
-export function iconForPath(path: string): IconName {
-  if (path === "/diwan" || path === "/diwan/") return "overview";
-  return BY_PATH.find(([p]) => path === p || path.startsWith(p + "/"))?.[1] ?? "dot";
-}
-
 /** Diwan's mark: an arch, the doorway of a diwan (the sitting room where guests are received), drawn in two lines */
 export function DiwanMark({ className = "h-7 w-7" }: { className?: string }) {
   return (
@@ -82,27 +55,6 @@ export function DiwanMark({ className = "h-7 w-7" }: { className?: string }) {
 /* ---------------- The arch ----------------
    A diwan is the hall where guests are received, and its doorway is an arch: the one shape Diwan repeats, on purpose and
    in two places only: the mark and the window of the welcome. */
-
-/** The welcome's window: one tall pointed arch, a frame with the light inside it */
-export function ArchWindow({ className = "" }: { className?: string }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  return (
-    <svg viewBox="0 0 200 260" className={className} aria-hidden preserveAspectRatio="xMidYMax meet">
-      <defs>
-        <linearGradient id={`aw-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="currentColor" stopOpacity=".34" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {/* the opening: a pointed arch on two straight sides */}
-      <path d="M30 260V120C30 64 70 26 100 6c30 20 70 58 70 114v140z" fill={`url(#aw-${id})`} />
-      <path d="M30 260V120C30 64 70 26 100 6c30 20 70 58 70 114v140" fill="none" stroke="currentColor" strokeOpacity=".55" strokeWidth="1.5" />
-      <path d="M14 260V116C14 52 60 12 100-10c40 22 86 62 86 126v144" fill="none" stroke="currentColor" strokeOpacity=".22" strokeWidth="1.5" />
-      {/* the sill */}
-      <path d="M0 259h200" stroke="currentColor" strokeOpacity=".3" strokeWidth="2" />
-    </svg>
-  );
-}
 
 /** An empty arch (Diwan's doorway), for "nothing here yet": two-tone like every icon (owner's icon rule), a Dark line
     over the doorway filled Lavender tint, no tile. Diwan's empty state (ui.tsx Empty) draws it by default. */

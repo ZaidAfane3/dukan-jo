@@ -13,8 +13,8 @@ import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
-import { footerColumns, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
-import { designFrom, loadConfig, loadDesignDraft, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
+import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
+import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
 import { sanitizeDesign } from "./safeDesign";
@@ -39,6 +39,8 @@ export type ThemeLook = {
   cart?: StorefrontConfig["cart"];
   /* The product page's look. A look saved before it was kept has none: the store keeps its own. */
   productPage?: StorefrontConfig["productPage"];
+  /* The category page's look (its title and short rows, never the filters). A look saved before it was kept has none: the store keeps its own. */
+  categoryPage?: CategoryLook;
   /* style, columns, sizes, labels: the footer's layout. A look saved before they were kept has only the colors. */
   footer: { background: string; text: string } & Partial<Pick<Footer, "style" | "columns" | "sizes" | "labels">>;
   /* The header's switches, how the store name is drawn and the order of the side menu. A look saved before they were kept
@@ -466,7 +468,7 @@ export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: tru
 export function lookOf(c: StorefrontConfig): ThemeLook {
   const f = c.footer;
   const identity = Object.fromEntries(lookIdentity.map((k) => [k, c.identity[k]]));
-  return JSON.parse(JSON.stringify({ theme: c.theme, nav: c.nav, texture: c.texture, sections: c.sections, cards: c.cards, cart: c.cart, productPage: c.productPage, footer: { background: f.background, text: f.text, style: f.style, columns: footerColumns(f), sizes: f.sizes, labels: f.labels }, header: c.header, identity, drawer: { items: c.drawer.items } })) as ThemeLook;
+  return JSON.parse(JSON.stringify({ theme: c.theme, nav: c.nav, texture: c.texture, sections: c.sections, cards: c.cards, cart: c.cart, productPage: c.productPage, categoryPage: categoryLook(c.categoryPage), footer: { background: f.background, text: f.text, style: f.style, columns: footerColumns(f), sizes: f.sizes, labels: f.labels }, header: c.header, identity, drawer: { items: c.drawer.items } })) as ThemeLook;
 }
 
 /* ---------------- Footer links on the buyer's store ---------------- */
@@ -492,16 +494,20 @@ function fromATheme(col: FooterColumn): boolean {
   return (themeCols.get(col.id) ?? []).some((t) => sameBi(t.title, col.title) && (col.links ?? []).every((l) => (t.links ?? []).some((x) => x.id === l.id && sameBi(x.label, l.label))));
 }
 
-/* The words of the menu links Bastah's themes come with */
-let themeNav: Bi[] | null = null;
 type NavLink = StorefrontConfig["nav"]["links"][number];
+/* The menu links Bastah's themes come with */
+let themeNav: NavLink[] | null = null;
+/** A header link a theme brought and he never changed: its words, where it leads and its color are a theme's, and it is no
+    dropdown (a theme's link he made a dropdown of, or pointed or colored himself, is his: it stays) */
+const fromThemeNav = (l: NavLink) => !l.menu && (themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links)).some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? ""));
 /** The menu links of a store with a new design put on: the links he wrote himself stay; links a theme brought (as it wrote them)
     go, and the new design's links fill a menu that has none of his. */
 function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[]): NavLink[] {
-  themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links);
-  const mine = (cur ?? []).filter((l) => !themeNav!.some((x) => sameBi(x, l)));
+  const mine = (cur ?? []).filter((l) => !fromThemeNav(l));
   return mine.length ? mine : theirs;
 }
+/** The places of his header links that go when a design is put on (see mergeNavLinks): the side menu forgets them (dropNavHidden) */
+const navGone = (cur: NavLink[] | undefined): number[] => (cur ?? []).flatMap((l, i) => (fromThemeNav(l) ? [i] : []));
 
 /** Fixes a footer link for the pages this store really has: links to his pages stay, a theme's sample page (or a theme link left
     empty) goes to his page of the same title or kind, a link to a page he does not have is dropped (null). */
@@ -562,67 +568,43 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
   return f;
 }
 
-/** The side menu with the order and switches of a look. His own links in it stay, and a part of the menu the look does not list
-    keeps his switch at the end. */
-function mergeDrawer(cur: StorefrontConfig["drawer"], look?: ThemeLook["drawer"]): StorefrontConfig["drawer"] {
-  /* a look saved by hand or by an older version can hold anything: only the menu's known parts, each once, are taken */
-  const known = ["categories", "pages", "links", "custom"];
-  const items = Array.isArray(look?.items) ? look.items.filter((x) => x && known.includes(x.kind)) : [];
-  const theirs = items.filter((x, i, all) => all.findIndex((y) => y.kind === x.kind) === i);
-  if (!theirs.length) return cur;
-  const kinds = new Set(theirs.map((x) => x.kind));
-  return { ...cur, items: [...theirs.map((x) => ({ kind: x.kind, visible: x.visible !== false })), ...cur.items.filter((x) => !kinds.has(x.kind))] };
-}
-
-/** His identity with the look of a theme's store name (see lookIdentity). A look that has the name's look but no font or color
-    of its own draws the name in the theme's usual font and color, so his are taken off. */
-function mergeIdentity(design: StorefrontConfig, look?: ThemeLook["identity"]): StorefrontConfig["identity"] {
-  const cur = design.identity;
-  if (!look || typeof look !== "object") return cur;
-  const { nameFont: _f, nameColor: _c, ...rest } = cur;
-  void _f;
-  void _c;
-  return {
-    ...rest,
-    /* his logo picture shows unless he hid it himself (see hasOwnLogo) */
-    showLogo: keptShowLogo(design, look.showLogo),
-    align: look.align === "start" || look.align === "center" || look.align === "end" ? look.align : cur.align,
-    ...(typeof look.nameFont === "string" && look.nameFont ? { nameFont: look.nameFont } : {}),
-    ...(typeof look.nameColor === "string" && look.nameColor ? { nameColor: look.nameColor } : {}),
-  };
-}
-
-/** A store design with a look put on it. His logo, store name, the line under it, his menu links, contact details and announcement
-    bar stay as they are (the list he is shown before: applyKeeps in themesContent.ts, keep it in step). The header's switches come from the look, except the language button, which is his choice (it needs
-    his words in both languages). */
+/** A store design with a look put on it. It starts from his design and only the look's parts change (storefront/config.ts
+    withThemeLook, the one list of them): his logo, store name, the line under it, his menu links, contact details,
+    announcement bar, page background, words and page blocks stay as they are (the list he is shown before: applyKeeps
+    in themesContent.ts, keep it in step). */
 export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: InfoPage[]): StorefrontConfig {
   const l = JSON.parse(JSON.stringify(look)) as ThemeLook;
   const list = pages ?? loadPages();
-  /* only the switches the look really has (true or false) are taken */
-  const theirs = l.header && typeof l.header === "object" ? Object.fromEntries(Object.entries(l.header).filter(([k, v]) => k in cur.header && typeof v === "boolean")) : {};
-  const header = { ...cur.header, ...theirs, showLanguage: cur.header.showLanguage };
   /* the theme's links to its sample pages lead to his own pages (or his products) */
-  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, cart: l.cart ?? cur.cart, productPage: l.productPage ?? cur.productPage, header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
+  return relinkPages(
+    withThemeLook(cur, l, {
+      navLinks: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []),
+      navGone: navGone(cur.nav?.links),
+      footer: mergeFooter(cur.footer, l.footer, list),
+      showLogo: (theirs) => keptShowLogo(cur, theirs),
+    }),
+    list,
+    sampleWords,
+  );
 }
 
-/** A whole theme design (as its build makes it) on his store: all of the theme, but who the store is stays his: the logo, the tab
-    icon, his English (the language button), the announcement bar, the page background, his words, his menu links and his footer details (see mergeFooter). */
+/** A whole theme design (as its build makes it) on his store: the same as putting its look on (composeDesign, withThemeLook),
+    so everything of his stays, every part of the design not a look included. As it is a whole design, a look part it
+    leaves out is the plain one (the category page's title and rows), and its footer's words fill what his leaves empty
+    (see mergeFooter). */
 export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages?: InfoPage[]): StorefrontConfig {
   const b = JSON.parse(JSON.stringify(built)) as StorefrontConfig;
   const list = pages ?? loadPages();
-  return relinkPages({
-    ...b,
-    nav: { ...b.nav, links: mergeNavLinks(cur.nav?.links, b.nav.links) },
-    /* whether he chose "Show the store logo" himself is his, never the theme's (a theme made in Diwan may carry one) */
-    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon, showLogo: keptShowLogo(cur, b.identity.showLogo), showLogoByHim: cur.identity.showLogoByHim || undefined },
-    /* his store's English (the language button: components/storeEnglish.ts) is his, never the theme's */
-    header: { ...b.header, showLanguage: cur.header?.showLanguage ?? false },
-    announcement: cur.announcement,
-    pageBackground: cur.pageBackground,
-    texts: cur.texts,
-    drawer: { ...b.drawer, custom: cur.drawer.custom },
-    footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list),
-  }, list, sampleWords);
+  return relinkPages(
+    withThemeLook(cur, { ...b, categoryPage: categoryLook(b.categoryPage) ?? {} }, {
+      navLinks: mergeNavLinks(cur.nav?.links, b.nav.links),
+      navGone: navGone(cur.nav?.links),
+      footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list),
+      showLogo: (theirs) => keptShowLogo(cur, theirs),
+    }),
+    list,
+    sampleWords,
+  );
 }
 
 /** Whether a design put on now (a theme used, customized or reset in My themes) goes to the designer's draft rather than
@@ -637,6 +619,9 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
 export const designGoesToDraft = () => !demoActive() && !storeIsLive();
 /* the design a theme is put on: his draft when the design goes there (it holds what he did in the designer), else the store's */
 const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraft()) || loadConfig();
+/* the pages that design leads to: in his draft, with the pages he made or deleted in the designer and has not saved yet,
+   so a link (or footer link) to a new page of his is not taken away; else the saved pages (composeDesign's own) */
+const pagesNow = (): InfoPage[] | undefined => (designGoesToDraft() && loadDesignDraftPages()) || undefined;
 const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c) : saveConfig(c));
 
 /** Makes the theme the store's design (the designer's draft while the store is not live: designGoesToDraft). A paid theme
@@ -644,7 +629,7 @@ const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveD
 export function applyTheme(t: ThemeInfo, lang: Lang): boolean {
   if (unboughtBase(t.id)) return false;
   const look = t.look ?? lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (!putDesign(composeDesign(designNow(), look))) return false;
+  if (!putDesign(composeDesign(designNow(), look, pagesNow()))) return false;
   return saveThemeState({ ...loadThemeState(), active: t.id });
 }
 
@@ -717,7 +702,7 @@ export function customizeTheme(t: ThemeInfo, lang: Lang): "ok" | "full" | "not-b
   const look = mine ? mine.look : lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
   const id = mine ? mine.id : newId();
   const custom = mine ? s.custom : [...s.custom, { id, name: `${t.name[lang]} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`, at: Date.now(), look, from: t.id }];
-  if (!putDesign(composeDesign(designNow(), look))) return "full";
+  if (!putDesign(composeDesign(designNow(), look, pagesNow()))) return "full";
   return saveThemeState({ ...s, custom, active: id }) ? "ok" : "full";
 }
 
@@ -728,7 +713,7 @@ export function resetCopy(id: string, lang: Lang): "ok" | "full" {
   const original = findTheme(c?.from);
   if (!c || !original) return "full";
   const look = lookOf(original.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (s.active === id && !putDesign(composeDesign(designNow(), look))) return "full";
+  if (s.active === id && !putDesign(composeDesign(designNow(), look, pagesNow()))) return "full";
   return saveThemeState({ ...s, custom: s.custom.map((x) => (x.id === id ? { ...x, look } : x)) }) ? "ok" : "full";
 }
 

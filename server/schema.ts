@@ -242,6 +242,25 @@ export const DIWAN_SCHEMA = `
     END IF;
   END $$;
 
+  /* ---------- customers' ratings of their delivered orders (server/storeRatings.ts; owner, 17 Dec 2026) ----------
+     One per order, made by the shopper from his account on the store once the order was delivered, and changed by him
+     later. show_on_store: he allowed it on the store's page (its reviews block), with only name (the first word of his
+     order's name, sealed) and city (his order's city when it is one of Jordan's cities). text is sealed too. Goes with
+     its order, and with his shopper account when he deletes it (server/shoppers.ts deleteShopper). */
+  CREATE TABLE IF NOT EXISTS store_ratings (
+    id            BIGSERIAL PRIMARY KEY,
+    order_id      BIGINT NOT NULL UNIQUE REFERENCES store_orders (id) ON DELETE CASCADE,
+    account_id    BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    stars         SMALLINT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    text          TEXT NOT NULL DEFAULT '',
+    show_on_store BOOLEAN NOT NULL DEFAULT false,
+    name          TEXT,
+    city          TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS store_ratings_shown ON store_ratings (account_id, updated_at DESC) WHERE show_on_store;
+
   /* ---------- visitors of the stores at their addresses (server/storeVisits.ts) ----------
      store_visits: one row per page a visitor opened, kept only for yesterday and today (Jordan time). No IP address,
      browser name or page address: visitor is a keyed fingerprint that changes every day and differs per shop, source is
@@ -683,6 +702,13 @@ export const DIWAN_SCHEMA = `
         WHERE template = 'theme-gift' AND title_en = 'Dukkan Founders';
       UPDATE announcements SET title_en = 'Welcome to Bastah!', title_ar = 'أهلًا بك في بسطة!' WHERE title_en = 'Welcome to Dukkan!';
       INSERT INTO start_seeds (key) VALUES ('bastah-rename');
+    END IF;
+    /* the support email merchants see, when it was saved from Diwan while the old name's address was still the default:
+       moved once to the new default (only that exact old address; any other address staff wrote stays) */
+    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'bastah-rename-2') THEN
+      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.store"')
+        WHERE key = 'support_contact' AND value->>'email' = 'hello@dukkan.store';
+      INSERT INTO start_seeds (key) VALUES ('bastah-rename-2');
     END IF;
   END $$;
   INSERT INTO catalog_themes (id, source, status, price, sort, released_at) VALUES
@@ -1482,7 +1508,8 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, step)
   );
   /* store_order_notices_sent: which step's email an order already got (claimed before it is sent, given back when it
-     could not go), so moving an order back and forth never emails the customer twice for one step */
+     could not go), so moving an order back and forth never emails the customer twice for one step. (The next-order
+     code's own email keeps its record on its code: store_next_codes.email_state.) */
   /* 'received' (owner, 15 Dec 2026: the «وصلنا طلبك» email when the order is placed): a database made before it gets it once */
   DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_order_notices_step_check' AND pg_get_constraintdef(oid) NOT LIKE '%received%') THEN
@@ -1690,6 +1717,49 @@ export const DIWAN_SCHEMA = `
        from the note to the store (notes). Sealed like the other customer details; NULL when none. */
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS courier_note TEXT NOT NULL DEFAULT '';
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_note TEXT;
+
+  /* ---------- next-order codes (owner, decision #37, 17 Dec 2026): server/nextOrderCodes.ts ----------
+     store_next_codes: the unique code a customer gets once his order is delivered, from the next-order coupon that ran
+     when he placed it (seen-coupons, type 3: its prefix and what it takes off), for his next order only. coupon_id: that
+     coupon; order_number: the order it came with (one code per order); phone_hash, email_hash: that customer's
+     fingerprints at the store (only he can use it); starts, ends: the delivery day and the last day it works (the
+     coupon's days, both counted); used_order: the order that used it (NULL: not used). It works only while the order it
+     came with is delivered (read from the order itself). */
+  CREATE TABLE IF NOT EXISTS store_next_codes (
+    account_id   BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    code         TEXT NOT NULL,
+    coupon_id    TEXT NOT NULL,
+    order_number INTEGER NOT NULL,
+    phone_hash   TEXT,
+    email_hash   TEXT,
+    starts       DATE NOT NULL,
+    ends         DATE NOT NULL,
+    used_order   INTEGER,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, code)
+  );
+  CREATE INDEX IF NOT EXISTS store_next_codes_order ON store_next_codes (account_id, order_number);
+  /* the code's own email (server/nextCodeEmails.ts; 17 Dec 2026, its record moved here from store_order_notices_sent's
+     "next-code" rows): email_state NULL not sent yet, 'sending' claimed by a sweep (or its outcome unknown), 'done' sent
+     or it can never go; email_at: for NULL, when it is looked at again (a code turned down for now steps aside), for
+     'sending', its last try; email_key_at: the first try under its Resend Idempotency-Key, which Resend keeps 24 hours */
+  ALTER TABLE store_next_codes ADD COLUMN IF NOT EXISTS email_state TEXT CHECK (email_state IN ('sending', 'done'));
+  ALTER TABLE store_next_codes ADD COLUMN IF NOT EXISTS email_at TIMESTAMPTZ;
+  ALTER TABLE store_next_codes ADD COLUMN IF NOT EXISTS email_key_at TIMESTAMPTZ;
+  UPDATE store_next_codes n SET email_state = 'done'
+    FROM store_orders o JOIN store_order_notices_sent s ON s.order_id = o.id AND s.step = 'next-code'
+   WHERE o.account_id = n.account_id AND o.number = n.order_number AND n.email_state IS NULL;
+  DELETE FROM store_order_notices_sent WHERE step = 'next-code';
+  /* the codes whose email is not done: what the code emails' sweep reads every minute */
+  DROP INDEX IF EXISTS store_next_codes_unused;
+  CREATE INDEX IF NOT EXISTS store_next_codes_unsent ON store_next_codes (created_at)
+    WHERE used_order IS NULL AND (email_state IS NULL OR email_state = 'sending');
+  /* (made on delivery now, owner 17 Dec 2026 later: whether a code works is read from its order, so the old "off" mark
+     of a cancelled order is gone) */
+  ALTER TABLE store_next_codes DROP COLUMN IF EXISTS off;
+  /* next_coupon: the id of the next-order coupon that ran when the order was placed (server/nextOrderCodes.ts
+     runningNextCoupon): its code is made from that coupon once the order is delivered (giveNextCode); NULL: none ran */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS next_coupon TEXT;
 
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}

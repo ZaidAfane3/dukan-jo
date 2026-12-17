@@ -21,7 +21,6 @@ import { ToastHost, toast as showToast } from "./dash/Toast";
 
 export type Row = StoreOrderRow;
 type Copy = (typeof ordersCopy)[Lang];
-type Board = (typeof boardCopy)[Lang];
 
 export const keyOf = (x: Row) => (x.serverId ? `s:${x.serverId}` : `l:${x.id}`);
 /* a store order (from his public store or his own preview of it) is paid the way the customer chose at checkout */

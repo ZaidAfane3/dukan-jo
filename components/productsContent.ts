@@ -46,6 +46,8 @@ type Copy = {
   empty: string;
   emptyHint: string;
   noMatch: string;
+  /* nothing searched, but the filter picked has no product */
+  noneInFilter: string;
   pickOne: string;
   sort: string;
   sorts: string[];
@@ -166,6 +168,13 @@ type Copy = {
   deletedNote: string;
   deleteForever: string;
   foreverAsk: string;
+  /* the links of the store design that stop showing (menu test #5) */
+  linksLost: (names: string[], count: number) => string;
+  linksAsk: string;
+  saveAnyway: string;
+  /* the bulk «إخفاء» when the store design links to what it hides */
+  hideAsk: (n: number) => string;
+  hideAnyway: string;
   foreverYes: string;
   unsavedPhoto: string;
   /* the note at the bottom after a change (UndoToast.tsx), in the mock-up's words */
@@ -210,6 +219,7 @@ export const productsCopy: Record<Lang, Copy> = {
     empty: "No products yet",
     emptyHint: "Add your first product and it will show up in your store.",
     noMatch: "No products match your search",
+    noneInFilter: "No products in this filter",
     pickOne: "Select a product to edit it, or add a new one",
     sort: "Sort",
     sorts: ["Newest first", "Name", "Price: low to high", "Price: high to low"],
@@ -220,8 +230,8 @@ export const productsCopy: Record<Lang, Copy> = {
     name: "Product name",
     namePh: "For example: Cotton shirt",
     images: "Product images",
-    imagesHint: "PNG, JPG or WebP, up to 8 MB each. They are shrunk and saved with the product, and your store shows the first one.",
-    imagesBad: "Some files could not be added. Use PNG, JPG or WebP pictures up to 8 MB.",
+    imagesHint: "PNG, JPG or WebP, up to 50 MB each. They are shrunk and saved with the product, and your store shows the first one.",
+    imagesBad: "Some files could not be added. Use PNG, JPG or WebP pictures up to 50 MB.",
     imagesMax: "A product has up to 6 photos: only the first ones that fit were added.",
     focusTitle: "What stays visible",
     focusNote: "Your store crops the picture to fit its shape (tall, square or wide). Tap the part of the main picture that must always show, like the cap or the label. The three small pictures show how it will look.",
@@ -252,7 +262,7 @@ export const productsCopy: Record<Lang, Copy> = {
     descriptionPh: "Write the details your customers need",
     notes: "Description",
     notesPh: "e.g. cotton · soft · light",
-    notesHint: "A short description. It shows on the product page only, not on the product card.",
+    notesHint: "A short description. It shows on the product page, and on the product card only when “Short line under the name” is on in your store design.",
     badge: "Label on the picture",
     badgePh: "e.g. New",
     badgeHint: "A small label on the card, like New or Best seller.",
@@ -307,7 +317,7 @@ export const productsCopy: Record<Lang, Copy> = {
     cropBtn: "Crop picture",
     peekAsk: "How does it look in the store?",
     peekTitle: "This is how it shows on the product card",
-    pageOnly: "It shows on the product page only, not on the product card.",
+    pageOnly: "It shows on the product page, and on the product card only when “Short line under the name” is on in your store design.",
     addToCart: "Add to cart",
     otherCategory: "Other",
     requiredNote: "Fields with * must be filled",
@@ -319,6 +329,11 @@ export const productsCopy: Record<Lang, Copy> = {
     deletedNote: "This product is deleted. Restore it to bring it back with all its details.",
     deleteForever: "Delete permanently",
     foreverAsk: "Delete this product for good? It cannot be restored.",
+    linksLost: (names, count) => `Your store design links here${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}${count > names.length ? (names.length ? ` and ${count - names.length} more` : ` (${count === 1 ? "1 link" : `${count} links`})`) : ""}. Customers won't see ${count === 1 ? "that link" : "those links"} in the menus any more, and buttons will show all the products. Change them in the store designer.`,
+    linksAsk: "Save this product?",
+    saveAnyway: "Save anyway",
+    hideAsk: (n) => (n === 1 ? "Hide this product?" : `Hide ${n} products?`),
+    hideAnyway: "Hide anyway",
     foreverYes: "Yes, delete for good",
     unsavedPhoto: "Photos are not saved with the product in this prototype",
     undoBin: (n) => (n === 1 ? "Product deleted" : `${n} products deleted`),
@@ -359,6 +374,7 @@ export const productsCopy: Record<Lang, Copy> = {
     empty: "لا توجد منتجات بعد",
     emptyHint: "أضف أول منتج لك وسيظهر في متجرك.",
     noMatch: "لا توجد منتجات مطابقة لبحثك",
+    noneInFilter: "لا توجد منتجات في هذا الفلتر",
     pickOne: "اختر منتجًا لتعديله، أو أضف منتجًا جديدًا",
     sort: "ترتيب",
     sorts: ["الأحدث أولًا", "الاسم", "السعر: من الأقل", "السعر: من الأعلى"],
@@ -369,8 +385,8 @@ export const productsCopy: Record<Lang, Copy> = {
     name: "اسم المنتج",
     namePh: "مثال: قميص قطني",
     images: "صور المنتج",
-    imagesHint: "PNG أو JPG أو WebP، حتى 8 ميجابايت للصورة. تُصغَّر وتُحفظ مع المنتج، ويعرض متجرك الصورة الأولى.",
-    imagesBad: "تعذّرت إضافة بعض الملفات. استخدم صور PNG أو JPG أو WebP حتى 8 ميجابايت.",
+    imagesHint: "PNG أو JPG أو WebP، حتى 50 ميجابايت للصورة. تُصغَّر وتُحفظ مع المنتج، ويعرض متجرك الصورة الأولى.",
+    imagesBad: "تعذّرت إضافة بعض الملفات. استخدم صور PNG أو JPG أو WebP حتى 50 ميجابايت.",
     imagesMax: "للمنتج 6 صور على الأكثر: أُضيفت الصور الأولى التي تتسع فقط.",
     focusTitle: "الجزء الظاهر من الصورة",
     focusNote: "يقصّ متجرك الصورة لتناسب شكلها (طولية أو مربعة أو عريضة). اضغط على الجزء الذي يجب أن يظهر دائمًا من الصورة الرئيسية، مثل الغطاء أو الملصق. تظهر الصور الصغيرة الثلاث شكلها النهائي.",
@@ -401,7 +417,7 @@ export const productsCopy: Record<Lang, Copy> = {
     descriptionPh: "اكتب التفاصيل التي يحتاجها عملاؤك",
     notes: "الوصف",
     notesPh: "مثال: قطن · ناعم · خفيف",
-    notesHint: "وصف قصير يظهر في صفحة المنتج فقط، لا على بطاقة المنتج.",
+    notesHint: "وصف قصير يظهر في صفحة المنتج، ولا يظهر على بطاقة المنتج إلا عند تشغيل «سطر قصير تحت الاسم» في تصميم المتجر.",
     badge: "شارة على الصورة",
     badgePh: "مثال: جديد",
     badgeHint: "شارة صغيرة على البطاقة، مثل جديد أو الأكثر مبيعًا.",
@@ -456,7 +472,7 @@ export const productsCopy: Record<Lang, Copy> = {
     cropBtn: "قصّ الصورة",
     peekAsk: "كيف يظهر في المتجر؟",
     peekTitle: "هكذا يظهر على بطاقة المنتج",
-    pageOnly: "يظهر في صفحة المنتج فقط، لا على بطاقة المنتج.",
+    pageOnly: "يظهر في صفحة المنتج، ولا يظهر على بطاقة المنتج إلا عند تشغيل «سطر قصير تحت الاسم» في تصميم المتجر.",
     addToCart: "أضف إلى السلة",
     otherCategory: "أخرى",
     requiredNote: "الحقول التي عليها * مطلوبة",
@@ -468,6 +484,11 @@ export const productsCopy: Record<Lang, Copy> = {
     deletedNote: "هذا المنتج محذوف. استعده ليعود بكل تفاصيله.",
     deleteForever: "حذف نهائي",
     foreverAsk: "هل تريد حذف المنتج نهائيًا؟ لا يمكن استعادته بعد ذلك.",
+    linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${count === 1 ? "رابط واحد" : `${count} روابط`})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمم المتجر.`,
+    linksAsk: "هل تريد حفظ هذا المنتج؟",
+    saveAnyway: "احفظ على أي حال",
+    hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${n} من المنتجات؟`),
+    hideAnyway: "أخفِ على أي حال",
     foreverYes: "نعم، احذف نهائيًا",
     unsavedPhoto: "لا تُحفظ الصور مع المنتج في هذه النسخة التجريبية",
     undoBin: (n) => (n === 1 ? "حُذف المنتج" : `حُذف ${n} من المنتجات`),
@@ -504,7 +525,7 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     chartBusy: "جارٍ الرفع…",
     chartChange: "تغيير",
     chartRemove: "حذف",
-    chartBad: "هذا الملف ليس صورة أو أكبر من 8 ميجابايت. استخدم PNG أو JPG أو WebP.",
+    chartBad: "هذا الملف ليس صورة أو أكبر من 50 ميجابايت. استخدم PNG أو JPG أو WebP.",
     sizes: "المقاسات",
     sizesHint: "أضف المقاسات المتوفرة وكمية كل مقاس. المقاس الذي كميته صفر يظهر للعميل «نفد».",
     quick: "إضافة سريعة:",
@@ -541,7 +562,7 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     chartBusy: "Uploading…",
     chartChange: "Change",
     chartRemove: "Remove",
-    chartBad: "This file is not a picture, or it is bigger than 8 MB. Use PNG, JPG or WebP.",
+    chartBad: "This file is not a picture, or it is bigger than 50 MB. Use PNG, JPG or WebP.",
     sizes: "Sizes",
     sizesHint: "Add the sizes you have and how many of each. A size with 0 shows to customers as sold out.",
     quick: "Quick add:",
@@ -560,7 +581,7 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
 };
 /* the usual sizes, one press each */
 export const sizePresets: Partial<Record<ProductKind, string[]>> = {
-  /* biggest first, the order the sizes are listed in (owner, 15 Dec: SizesEditor sortSizes) */
-  clothing: ["3XL", "XXL", "XL", "L", "M", "S", "XS"],
-  shoes: ["46", "45", "44", "43", "42", "41", "40", "39", "38", "37", "36"],
+  /* smallest first, the order the sizes are listed in (owner, 17 Dec 2026: sizeOrder) */
+  clothing: ["XS", "S", "M", "L", "XL", "XXL", "3XL"],
+  shoes: ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46"],
 };

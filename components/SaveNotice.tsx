@@ -1,8 +1,11 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { SIGNED_OUT_ELSEWHERE, SIGNED_OUT_NOTE } from "./accounts";
+import { signedInAs } from "./demoSandbox";
+import { signInAddress } from "./safe";
 import { lastNotReady, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
 import { notSavedText } from "./ReadyToSell";
 import { StackToast, ToastHost } from "./dash/Toast";
@@ -23,7 +26,7 @@ const words = {
     "slug-taken": "Your store link was not saved: another store already uses it. Choose another link.",
     "slug-reserved": "Your store link was not saved: this name is reserved. Choose another link.",
     "signed-out": "You were signed out. Sign in again to keep working.",
-    "signed-out-elsewhere": "Your account was opened on another device, so this one was signed out. Your account works on one device at a time. Sign in here to continue; the other device will be signed out.",
+    "signed-out-elsewhere": "You were signed out because you signed in on another device. Your account works on one device at a time. Sign in here to carry on: your unsaved changes are kept, and the other device will be signed out.",
     stale: "Couldn't save some changes. Reload to see the latest.",
     "design-stale": "Your design change was not saved: the store design was changed in another window or device after this page opened. The newest design is shown now, and your change is kept as a draft: open the store designer to see it.",
     "theme-not-bought": "This theme isn't bought yet. Buy it from the Theme store to use it.",
@@ -38,7 +41,7 @@ const words = {
     "slug-taken": "لم يُحفظ رابط متجرك: متجر آخر يستخدمه. اختر رابطًا آخر.",
     "slug-reserved": "لم يُحفظ رابط متجرك: هذا الاسم محجوز. اختر رابطًا آخر.",
     "signed-out": "تم تسجيل خروجك. سجّل الدخول مجددًا لمتابعة العمل.",
-    "signed-out-elsewhere": "فُتح حسابك على جهاز آخر، فتم تسجيل خروجك من هذا الجهاز. يعمل حسابك على جهاز واحد في كل مرة. سجّل الدخول هنا للمتابعة، وسيُسجَّل خروج الجهاز الآخر.",
+    "signed-out-elsewhere": "سُجّل خروجك لأنك دخلت من جهاز آخر. يعمل حسابك على جهاز واحد في كل مرة. سجّل الدخول هنا للمتابعة: تعديلاتك غير المحفوظة باقية، وسيُسجَّل خروج الجهاز الآخر.",
     stale: "تعذّر حفظ بعض التعديلات. أعد تحميل الصفحة لترى أحدث نسخة.",
     "design-stale": "لم يُحفظ تعديلك على التصميم: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد فتح هذه الصفحة. يظهر الآن أحدث تصميم، وتعديلك محفوظ كمسودة: افتح تصميم المتجر لتراه.",
     "theme-not-bought": "لم تشترِ هذا الثيم بعد. اشترِه من متجر الثيمات لتستخدمه.",
@@ -49,6 +52,8 @@ const words = {
 };
 /* the button to the theme store, on the theme he has not bought (ThemeStore.tsx ?theme=) */
 const buyWords = { en: "Buy it", ar: "اشترِه" };
+/* the button to sign in, on "You were signed out" when it shows anywhere but the sign-in page */
+const signInWords = { en: "Sign in", ar: "تسجيل الدخول" };
 
 type Why = Exclude<keyof (typeof words)["en"], "close" | "waiting">;
 const said = (v: unknown): v is Why => typeof v === "string" && v !== "close" && v !== "waiting" && v in words.en;
@@ -62,6 +67,31 @@ export function SaveNotice() {
   const [reason, setReason] = useState<{ missing: unknown; why: unknown } | null>(null);
   /* changes that could not reach the server yet: said until they have gone (serverSync.ts SAVE_WAITING) */
   const [waiting, setWaiting] = useState(false);
+
+  /* "You were signed out" belongs to the sign-in page: once he signed in and left it (the page he was on opens again
+     without loading the whole site, so this stays mounted), it goes */
+  const pathname = usePathname() ?? "";
+  useEffect(() => {
+    if (pathname.startsWith("/signup")) return;
+    setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? null : w));
+  }, [pathname]);
+  /* ...and it goes as soon as the account is signed in again, here or in another tab of this browser (the page may stay
+     where it is: the bar must never outlive the sign-out it is about) */
+  const signedOutNote = why === "signed-out" || why === "signed-out-elsewhere";
+  useEffect(() => {
+    if (!signedOutNote) return;
+    /* signed in in this tab, or another tab of this browser just named an account (accounts.ts "dukkan-account") */
+    const look = (e?: Event) => {
+      const named = e instanceof StorageEvent && e.key === "dukkan-account" && !!e.newValue;
+      if (signedInAs() || named) setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? null : w));
+    };
+    window.addEventListener("storage", look);
+    window.addEventListener("focus", look);
+    return () => {
+      window.removeEventListener("storage", look);
+      window.removeEventListener("focus", look);
+    };
+  }, [signedOutNote]);
 
   useEffect(() => {
     /* this tab was sent to sign in because its session ended (accounts.ts): said once, here */
@@ -101,6 +131,8 @@ export function SaveNotice() {
 
   const w = words[lang];
   const buy = why === "theme-not-bought" ? `/themes${theme ? `?theme=${theme}` : ""}` : null;
+  /* off the sign-in page, "You were signed out" carries the way to sign in, back to this page afterwards */
+  const signInTo = signedOutNote && !pathname.startsWith("/signup") && typeof window !== "undefined" ? signInAddress(`${window.location.pathname}${window.location.search}`) : null;
   return (
     <>
       <ToastHost />
@@ -133,6 +165,12 @@ export function SaveNotice() {
                 <>
                   {" "}
                   <a href={buy} onClick={() => setWhy(null)}>{buyWords[lang]}</a>
+                </>
+              )}
+              {signInTo && (
+                <>
+                  {" "}
+                  <a href={signInTo}>{signInWords[lang]}</a>
                 </>
               )}
             </>

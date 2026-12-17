@@ -2,9 +2,17 @@
    it with a leading 0, or with the country code +962 or 00962, and with spaces. */
 import { latin } from "./digits";
 
+/* the invisible characters a copied or pasted number often carries: zero-width spaces and joiners, direction marks and
+   isolates (a phone copied from an Arabic page or chat comes wrapped in them), the byte-order mark */
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+
+/** A number as typed or pasted, read the one way everywhere (checkout, sign-up, a store's contact form, the server):
+    Arabic and Persian digits as Latin ones, invisible marks removed, trimmed. */
+export const cleanPhone = (value: string) => latin(value).replace(INVISIBLE, "").trim();
+
 /** A number without its spaces, dashes, brackets, country code (+962, 00962 or 962) and leading 0. Letters stay, so they fail the checks below. */
 function localDigits(value: string): string {
-  let d = latin(value).replace(/[\s\-()\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
+  let d = cleanPhone(value).replace(/[\s\-()]/g, "");
   if (d.startsWith("+962")) d = d.slice(4);
   else if (d.startsWith("00962")) d = d.slice(5);
   else if (d.startsWith("962") && (d.length === 11 || d.length === 12)) d = d.slice(3);
@@ -37,6 +45,19 @@ export const savedMobile = (value: string) => {
   const d = jordanMobile(value);
   return d ? `+962${d}` : "";
 };
+
+/** The most characters a phone from anywhere (a store's contact form) may have, spaces and signs included. */
+export const ANY_PHONE_MAX = 24;
+
+/** A phone from anywhere, not only Jordan (a store's contact form: the visitor may live abroad), cleaned as cleanPhone:
+    "" when nothing was written, null when it is not a number (digits, spaces, dashes, brackets and one + at the start;
+    7 to 15 digits). The form in the store and the server check it with this same rule and keep what it returns. */
+export function anyPhone(value: string): string | null {
+  const t = cleanPhone(value).replace(/\s+/g, " ");
+  if (!t) return "";
+  const n = t.match(/\d/g)?.length ?? 0;
+  return t.length <= ANY_PHONE_MAX && /^\+?[\d\s\-()]+$/.test(t) && n >= 7 && n <= 15 ? t : null;
+}
 
 /** What a free phone field (with or without +962) keeps while he types: Latin digits, spaces and one leading plus. */
 export const typedAnyPhone = (value: string) => latin(value).replace(/[^\d+ ]/g, "").replace(/(?!^)\+/g, "").slice(0, 20);

@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import { db } from "./db";
 
 /* A live store that changes its link keeps the old one for HOLD_DAYS (slug_holds, server/schema.ts; owner decision,
@@ -8,7 +9,7 @@ import { db } from "./db";
 
 export const HOLD_DAYS = 2;
 
-type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> };
+type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** The store's link changed from `from` to `to` (either may be empty): its old link is held for it, and a link of its own
     it takes back is no longer held */

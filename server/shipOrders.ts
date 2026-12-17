@@ -3,6 +3,7 @@ import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { orderNoticeSoon } from "./orderNotices";
+import { giveNextCode } from "./nextOrderCodes";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
@@ -222,6 +223,9 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     );
     /* an undone delivery may take the store below Silver: CliQ stays when it was open and is its only way to pay */
     if (undelivered) await keepCliqAfterUndelivered(c, o.account_id, cliqWasOpen);
+    /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts); it works at once,
+       and its own email goes within the hour (server/nextCodeEmails.ts) */
+    if (status === "delivered") await giveNextCode(c, String(o.account_id), id);
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);
     if (state === "failed") await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
     await c.query("COMMIT");

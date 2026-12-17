@@ -128,6 +128,17 @@ export function dropUndos(scope: string): void {
   }
 }
 
+/** Every undo still kept goes (and its toast): his categories window renamed or deleted categories (categoryChanges.ts),
+    which changed his products, discounts, store design and saved themes at once, so an undo made before it would put an
+    old category name back (a product in a category of its own, a discount that matches nothing). */
+export function dropAllUndos(): void {
+  stack = [];
+  if (state.toast) {
+    settle(state.toast);
+    emit({ toast: null });
+  }
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);

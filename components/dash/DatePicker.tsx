@@ -818,7 +818,7 @@ export function DateRangePicker({ start, end, onChange, min, max, names, ids, la
   const [phase, setPhase] = useState<Phase>("start");
   /* the field the focus goes back to when it closes */
   const last = useRef<"start" | "end">("start");
-  let from = parse(start);
+  const from = parse(start);
   let to = parse(end);
   if (from && to && to < from) to = null;
 

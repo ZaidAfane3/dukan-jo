@@ -1,5 +1,6 @@
 import type { Lang } from "../content";
-import { categoriesOf, type StoreProduct } from "./useStoreData";
+import { categoriesOf } from "./categories";
+import type { StoreProduct } from "./useStoreData";
 
 /* The store's search: what a customer types is compared with each product's name, its categories, and the words the
    merchant wrote about it (description, notes line, brand), all folded the same way, so case, accents, Arabic hamza
@@ -79,11 +80,16 @@ export const searchCopy = {
     results: (q: string) => `Results for “⁨${q}⁩”`,
     none: (q: string) => `No products match “⁨${q}⁩”.`,
     clear: "Clear search",
+    /* the list under the box while typing (decision #25) */
+    suggest: "Suggestions",
+    all: (n: number) => `See all results (${n})`,
   },
   ar: {
     results: (q: string) => `نتائج البحث عن «⁨${q}⁩»`,
     none: (q: string) => `لا توجد منتجات تطابق «⁨${q}⁩».`,
     clear: "مسح البحث",
+    suggest: "اقتراحات",
+    all: (n: number) => `عرض كل النتائج (${n})`,
   },
 };
 

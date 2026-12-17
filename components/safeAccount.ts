@@ -6,7 +6,7 @@
    a backend, the server must run the same functions on every request before it saves anything. No React and no
    browser APIs in this file, so the server can import it as it is. */
 
-import { jordanMobile, savedMobile, typedPhone } from "./phone";
+import { savedMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, cleanLines, cleanMoney, emailOf, isSlug, safeColor, safeImage, safeStoredImage } from "./safe";
 import type { SavedSetup } from "./setup";
 import { PRODUCT_MAX } from "./records";
@@ -82,6 +82,7 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
   return {
     name: cleanLine(s.name, ACCOUNT_LIMITS.storeName),
     description: cleanLines(s.description, ACCOUNT_LIMITS.description),
+    ...(cleanLines(s.descriptionEn, ACCOUNT_LIMITS.description) ? { descriptionEn: cleanLines(s.descriptionEn, ACCOUNT_LIMITS.description) } : {}),
     color: safeColor(s.color, "#ae72ff"),
     phone: savedPhone(s.phone),
     /* left out until the setup step was answered (then "" means no WhatsApp) */

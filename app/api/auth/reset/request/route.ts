@@ -2,6 +2,7 @@ import { phoneCodesByEmail } from "@/server/sendCode";
 import { randomInt } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { answer, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { canSendTo, codeLang, contactOf, noteResetSend, requestCode, resetSendLimited, SEND_PER_IP } from "@/server/passwordReset";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "reset-send", SEND_PER_IP.max, SEND_PER_IP.minutes)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 1_000);
+  if (!formOk("resetRequest", body)) return answer({ result: "invalid" }, 400);
   const c = contactOf(body?.contact);
   if (!c) return answer({ result: "invalid" }, 400);
   /* decided by the kind of contact only, never by the account */

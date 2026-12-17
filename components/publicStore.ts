@@ -3,13 +3,16 @@
    visitor's browser shows them (components/storefront/visitorStore.ts) and never reads or writes the visitor's own
    storage for them. Plain types only, so the server and the browser share them. */
 
-import type { OwnSpeed } from "./safeOrder";
+import { soldOnline, type OwnSpeed } from "./safeOrder";
+import type { ShownRating } from "./storefront/ratingRules";
 
 /** The parts of the store's setup a visitor sees: its name, words, colour, logo, contact numbers it shows, and how it
     delivers. Never the courier's phone, the pickup address, the setup steps or anything about the account. */
 export type PublicSetup = {
   name: string;
+  /* the store's description in Arabic, and in English (left out: none; setup.ts SavedSetup) */
   description: string;
+  descriptionEn?: string;
   color: string;
   /* the store's contact phone, shown in the store's footer ("" for none) */
   phone: string;
@@ -36,6 +39,8 @@ export type PublicStoreOpen = {
   template: unknown;
   /* the products customers can see (not in the bin, not hidden), with only the parts the storefront shows */
   products: Record<string, unknown>[];
+  /* his categories list (the Products page's, storefront/categories.ts cleanCategoryList); left out: none */
+  categories?: unknown[];
   /* the store's published pages, checked; null when it never saved its pages (then it has the starting ones) */
   pages: unknown[] | null;
   freeDelivery: { on: boolean; min: number };
@@ -44,6 +49,9 @@ export type PublicStoreOpen = {
   /* the store is in Arabic only (its English is off: components/storeEnglish.ts): no language button, every visitor in
      Arabic. Left out (an older answer): both languages. */
   arabicOnly?: boolean;
+  /* its customers' ratings they allowed on its page, newest first (server/storeRatings.ts; the reviews block shows them).
+     Left out: none. */
+  ratings?: ShownRating[];
 };
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */
@@ -60,3 +68,16 @@ export const PUBLIC_PRODUCT_FIELDS = [
   "id", "name", "category", "categories", "price", "sale", "featured", "quantity", "unlimited", "kind", "shipping", "sizes", "sizeChart",
   "colours", "colourPics", "images", "notes", "badge", "description", "brand", "focus",
 ] as const;
+
+/** «الأكثر مبيعًا» / "Best selling" (decision #24): each product's place in the store's online sales, 1 for the one sold the
+    most (from the count each product keeps of what the public store sold, safeOrder soldOnline: cancelled orders already
+    put back), by product id. Only products sold at least once get a place; equal sales keep the store's order. Only the
+    place ever leaves the server (server/publicStore.ts `rank`), never the count; the merchant's own preview reads it the
+    same way from his own products. */
+export function salesRanks(products: Record<string, unknown>[]): Map<number, number> {
+  const sold = products
+    .map((p, at) => ({ id: p.id, at, n: Object.values(soldOnline(p.soldOnline)).reduce((a, b) => a + b, 0) }))
+    .filter((x): x is { id: number; at: number; n: number } => typeof x.id === "number" && Number.isSafeInteger(x.id) && x.n > 0)
+    .sort((a, b) => b.n - a.n || a.at - b.at);
+  return new Map(sold.map((x, i) => [x.id, i + 1]));
+}

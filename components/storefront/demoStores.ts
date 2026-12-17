@@ -67,7 +67,7 @@ export const demoStores: DemoStore[] = [
 export const perfumeStore = demoStores[0];
 
 /** The design of a demo store: the "Misk" theme's layout (atelier) with the made-up store's pictures, logo and texts, in
-    Bastah's brand colors (the designer names it «ثيم بسطة»). Misk itself, in the theme store, keeps its own warm colors. */
+    Bastah's brand colors (named «بسطة (الأساسي)», as in My themes). Misk itself, in the theme store, keeps its own warm colors. */
 export function demoConfig(d: DemoStore, lang: "en" | "ar"): StorefrontConfig {
   const c = brandColors(atelierConfig(lang, { samples: true }), d);
   c.identity.logo = { kind: "image", sample: d.mark, image: d.logo };

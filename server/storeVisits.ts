@@ -33,7 +33,6 @@ import { db } from "./db";
 
 const TZ = "Asia/Amman";
 /* the start of today in Jordan, and of yesterday, as times */
-const TODAY = `(date_trunc('day', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`;
 const YESTERDAY = `((date_trunc('day', now() AT TIME ZONE '${TZ}') - interval '1 day') AT TIME ZONE '${TZ}')`;
 const DAY_OF = (col: string) => `(${col} AT TIME ZONE '${TZ}')::date`;
 /* the hour of the day in Jordan, 0 to 23 */

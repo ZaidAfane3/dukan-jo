@@ -64,6 +64,7 @@ export default function SettingsPage() {
               <StoreEnglish e={d.settings.store_english} />
               <ProductColours e={d.settings.product_colours} />
               <MegaMenuSetting e={d.settings.mega_menu} />
+              <BestSellingSetting e={d.settings.best_selling} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
@@ -90,6 +91,8 @@ export default function SettingsPage() {
             </div>
             {/* whether merchants can email reminders of abandoned carts, and the page's «remind all» button */}
             <CartReminders e={d.settings.cart_reminders} />
+            {/* how many wrong discount codes a visitor can try before he is blocked for a while */}
+            <CouponGuesses e={d.settings.coupon_guesses} />
             {/* one store file taken down for good (an ID card uploaded by mistake): components/diwan/MediaTakedown.tsx */}
             <MediaTakedown />
           </div>
@@ -522,6 +525,70 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
   );
 }
 
+/* The limit on guessing stores' discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only wrong
+   codes count and a right code is never refused for others' guesses. 10 wrong codes and 2 hours are the owner's numbers;
+   the store ceiling is a sample. Wrong codes are counted per visitor at each store, never across all stores (owner, 17 Dec
+   2026). */
+function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
+  const t = useT();
+  const s = useSaver("coupon_guesses", e);
+  const v = s.value;
+  /* the boxes keep what is typed; the saved values change only on Save */
+  const keys = ["visitor", "visitorStore", "blockHours", "store"] as const;
+  type K = (typeof keys)[number];
+  const asText = (x: typeof v) => ({ visitor: String(x.visitor), visitorStore: String(x.visitorStore), blockHours: String(x.blockHours), store: String(x.store) });
+  const [typed, setTyped] = useState<Record<K, string>>(() => asText(e.value));
+  useEffect(() => setTyped(asText(v)), [v]);
+  const range: Record<K, number> = { visitor: LIMITS.couponWrongMax, visitorStore: LIMITS.couponWrongMax, blockHours: LIMITS.couponBlockHoursMax, store: LIMITS.couponStoreMax };
+  const num = (k: K) => wholeIn(typed[k], 1, range[k]);
+  /* no box for `visitor` (wrong codes at all stores together): counted per store only since 17 Dec 2026 (owner: "count
+     per stores"; mobile carriers put many customers behind one address); its saved number is sent back unchanged */
+  const rows: { k: K; label: string }[] = [
+    { k: "visitorStore", label: t("Wrong codes one visitor can try at one store", "عدد الأكواد الخاطئة التي يجرّبها الزائر الواحد في متجر واحد") },
+    { k: "blockHours", label: t("Hours he can't try a code after that", "عدد الساعات التي لا يستطيع فيها تجربة كود بعد ذلك") },
+    { k: "store", label: t("Wrong codes at one store from all visitors in 15 minutes", "عدد الأكواد الخاطئة في متجر واحد من كل الزوار خلال 15 دقيقة") },
+  ];
+  return (
+    <Section
+      title={t("Wrong discount codes", "أكواد الخصم الخاطئة")}
+      sub={t(
+        "Stops people guessing a store's discount codes. Only wrong codes count, and a right code always works. Wrong codes are counted for each store on its own: a visitor who types too many wrong codes at a store can't try any code there for a while, and other stores are not affected. Past the store's own number, each visitor's next wrong code there blocks him at that store at once.",
+        "يمنع تخمين أكواد خصم المتاجر. تُحسب الأكواد الخاطئة فقط، والكود الصحيح يعمل دائمًا. تُحسب الأكواد الخاطئة لكل متجر وحده: الزائر الذي يكتب أكوادًا خاطئة كثيرة في متجر لا يستطيع تجربة أي كود فيه لفترة، ولا تتأثر المتاجر الأخرى. وبعد تجاوز رقم المتجر نفسه، يُوقَف كل زائر عن هذا المتجر فور أول كود خاطئ يكتبه فيه.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ visitor: v.visitor, visitorStore: num("visitorStore") ?? NaN, blockHours: num("blockHours") ?? NaN, store: num("store") ?? NaN })}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {rows.map((r) => {
+          const bad = num(r.k) === null;
+          return (
+            <div key={r.k}>
+              <label htmlFor={`coupon-guess-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
+              <input
+                id={`coupon-guess-${r.k}`}
+                dir="ltr"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                className={`${field} w-32`}
+                value={typed[r.k]}
+                aria-invalid={bad}
+                aria-describedby={bad ? `coupon-guess-${r.k}-bad` : undefined}
+                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
+              />
+              {bad && <p id={`coupon-guess-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${range[r.k].toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${range[r.k].toLocaleString("en")}.`)}</p>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted">{t("10 wrong codes and 2 hours are the owner's numbers; the store number is a sample.", "10 أكواد خاطئة وساعتان أرقام المالك؛ رقم المتجر قيمة مبدئية.")}</p>
+    </Section>
+  );
+}
+
 /* The merchants' order archive (components/orderArchive.ts): whether the Orders page has one (off: every order stays on
    the board, the Archive page and its drop box go away and the server refuses to archive), and the time a delivered order
    leaves the board by itself until a merchant chooses his own on his Archive page. The time is a sample (owner, 13 Dec
@@ -901,8 +968,26 @@ function MegaMenuSetting({ e }: { e: Entry<"mega_menu"> }) {
   );
 }
 
+/* «الأكثر مبيعًا» / "Best selling" (owner, decision #24, 17 Dec 2026; server/publicStore.ts): on, a store's category pages and
+   search results can be sorted by what sells most; the server sends each product only its place in the store's sales,
+   never how many sold. Off: no places are sent and the sort is not offered. */
+function BestSellingSetting({ e }: { e: Entry<"best_selling"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="best_selling"
+      e={e}
+      name={t("“Best selling” sort in stores", "ترتيب «الأكثر مبيعًا» في المتاجر")}
+      sub={t(
+        "On: shoppers can sort a store's category pages and search results by “Best selling”, once the store has sold something online. Each product's place in the order comes from the store's online sales; how many were sold is never shown or sent, but the order itself shows what sells most. Off: the choice is gone from every store.",
+        "عند التفعيل: يستطيع العملاء ترتيب صفحات التصنيفات ونتائج البحث في المتجر حسب «الأكثر مبيعًا»، بعد أن يبيع المتجر شيئًا عبر الإنترنت. يأتي ترتيب كل منتج من مبيعات المتجر عبر الإنترنت، ولا يُعرض عدد المبيعات ولا يُرسل أبدًا، لكن الترتيب نفسه يكشف الأكثر مبيعًا. عند الإيقاف: يختفي هذا الخيار من كل المتاجر.",
+      )}
+    />
+  );
+}
+
 /* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone" | "custom_domains" | "store_english" | "product_colours" | "mega_menu">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone" | "custom_domains" | "store_english" | "product_colours" | "mega_menu" | "best_selling">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
   const t = useT();
   const s = useSaver(k, e);
   const on = s.value.on;

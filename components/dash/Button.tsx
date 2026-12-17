@@ -30,15 +30,6 @@ export const Button = forwardRef<HTMLButtonElement, Common & Omit<React.ButtonHT
   },
 );
 
-/** The same pill as a link to another page */
-export function ButtonLink({ href, variant = "ink", size = "md", className = "", children, ...rest }: Common & { href: string } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "className" | "children" | "href">) {
-  return (
-    <Link href={href} className={dkBtn(variant, size, className)} {...rest}>
-      {children}
-    </Link>
-  );
-}
-
 /** The text link with the growing underline and the sliding arrow (mock-up html:99-105) */
 export function TextLink({ href, onClick, children, className = "" }: { href?: string; onClick?: () => void; children: React.ReactNode; className?: string }) {
   const inner = (

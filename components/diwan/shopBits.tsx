@@ -95,11 +95,6 @@ export function StatusBadge({ status, compact = false }: { status: string; compa
 export const statusOptions = (t: (en: string, ar: string) => string) =>
   (Object.keys(STATUS) as ShopStatus[]).map((k) => ({ value: k, label: t(STATUS[k].en, STATUS[k].ar) }));
 
-export const statusText = (t: (en: string, ar: string) => string, status: string) => {
-  const s = STATUS[status as ShopStatus] ?? STATUS.open;
-  return t(s.en, s.ar);
-};
-
 /* The ways staff can mark a payment received (app/api/diwan/shops/[id]/payments accepts only these) */
 export const MARK_METHODS = ["bank", "cliq", "cash", "card"] as const;
 /* Every way a store pays Bastah, for the Payments page (the theme checkout takes card and CliQ, both among these) */

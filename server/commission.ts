@@ -1,4 +1,5 @@
-import { CLIQ_LEVEL, commissionOf, levelOf, OBJECTION_SHOWN_DAYS, type CommissionState, type ObjectionBrief, type ObjectionDecision, type ObjectionResult, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
+import type { QueryResultRow } from "pg";
+import { CLIQ_LEVEL, commissionOf, levelOf, OBJECTION_SHOWN_DAYS, type ObjectionBrief, type ObjectionDecision, type ObjectionResult, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
 import { SETTING_DEFAULTS, type CommissionSettings } from "@/components/diwan/platformSettings";
 import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
@@ -25,7 +26,7 @@ import { giveStoreNumber, storeNumberText } from "./storeNumber";
    What was paid: the payments Diwan marked received toward the commission (payments.purpose 'commission'), of all time.
    They pay the oldest due commission first, so an order is "paid" once the payments reach it. */
 
-export type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
+export type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 const pool = async (q?: Q): Promise<Q> => q ?? ((await db()) as unknown as Q);
 
 const HOUR = 3_600_000;
@@ -421,5 +422,3 @@ function parseJson(v: unknown): unknown {
     return null;
   }
 }
-
-export type { CommissionState };

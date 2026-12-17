@@ -6,16 +6,11 @@ import { usePathname } from "next/navigation";
 import type { Lang } from "./content";
 import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
-import { localize, SITE_DEFAULTS, type Bi, type SiteContent, type SiteView } from "./siteContent";
+import { localize, SITE_DEFAULTS, type Bi, type SiteView } from "./siteContent";
 
 /* How the landing page reads its words (components/siteContent.ts). Since 2026-11-16 they come from the code only: the
    website is changed by editing siteContent.ts, not from Diwan, so nothing is fetched from the server and nothing saved
    in the database can change what the page says. The server and the browser therefore always draw the same thing. */
-
-/** The landing page's content in both languages */
-export function useSiteContent(): SiteContent {
-  return SITE_DEFAULTS;
-}
 
 /** The language the content is shown in: the visitor's */
 export function useSiteLang(): Lang {

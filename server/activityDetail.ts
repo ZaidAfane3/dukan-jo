@@ -6,9 +6,10 @@
    price, which every store shows anyway) or a note's text (the line's reason is already shown on its own).
    A reviewed document is named by its kind and number ("Proof of delivery #002"), never by its file's name. */
 
+import type { QueryResultRow } from "pg";
 import { SETTING_DEFAULTS, type SettingKey } from "@/components/diwan/platformSettings";
 
-type Pool = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
+type Pool = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 
 export type Change = { field: string; from: string | null; to: string | null };
 /* the document a review was about: its kind, its number among its store's documents of that kind, and whether the
@@ -202,15 +203,18 @@ const OWNED: Record<string, string> = {
   document: "SELECT id::text AS id, account_id FROM documents WHERE id = ANY($1::bigint[])",
 };
 
+/** An audit_log row as the database gives it */
+type AuditRow = QueryResultRow & { target_type: string | null; target_id: string | null; meta: Record<string, unknown> | null };
+
 /** Turns audit_log rows (id, at, staff_id, staff_name, action, target_type, target_id, reason, meta) into the lines the
     pages show */
-export async function describeActivity(pool: Pool, rows: any[]): Promise<ActivityRow[]> {
+export async function describeActivity(pool: Pool, rows: AuditRow[]): Promise<ActivityRow[]> {
   const owners = new Map<string, string>();
   await Promise.all(
     Object.entries(OWNED).map(async ([type, sql]) => {
       const ids = Array.from(new Set(rows.filter((r) => r.target_type === type && r.target_id && !shopIdOf(r)).map((r) => String(r.target_id)))).filter((x) => /^\d{1,15}$/.test(x));
       if (!ids.length) return;
-      const found = await pool.query(sql, [ids]).catch(() => ({ rows: [] as any[] }));
+      const found = await pool.query(sql, [ids]).catch(() => ({ rows: [] as QueryResultRow[] }));
       for (const f of found.rows) owners.set(`${type}:${f.id}`, String(f.account_id));
     }),
   );
@@ -232,9 +236,9 @@ export async function describeActivity(pool: Pool, rows: any[]): Promise<Activit
       : { rows: [] },
     ids.length ? pool.query(`SELECT id, name FROM staff WHERE id = ANY($1::bigint[])`, [ids]) : { rows: [] },
     /* the documents' names are a help, not the line itself: if they can't be read the lines keep their plain words */
-    docIds.length ? pool.query(`SELECT id, kind, seq, removed_at, public_id FROM documents WHERE id = ANY($1::bigint[])`, [docIds]).catch(() => ({ rows: [] as any[] })) : { rows: [] },
+    docIds.length ? pool.query(`SELECT id, kind, seq, removed_at, public_id FROM documents WHERE id = ANY($1::bigint[])`, [docIds]).catch(() => ({ rows: [] as QueryResultRow[] })) : { rows: [] },
     /* Diwan's own pages' titles now, in both languages (a deleted one keeps the titles its lines saved) */
-    pageIds.length ? pool.query(`SELECT id, title_en, title_ar FROM dukkan_pages WHERE id = ANY($1::bigint[])`, [pageIds]).catch(() => ({ rows: [] as any[] })) : { rows: [] },
+    pageIds.length ? pool.query(`SELECT id, title_en, title_ar FROM dukkan_pages WHERE id = ANY($1::bigint[])`, [pageIds]).catch(() => ({ rows: [] as QueryResultRow[] })) : { rows: [] },
   ]);
   const pageTitles = new Map(pages.rows.map((p) => [String(p.id), { en: String(p.title_en ?? ""), ar: String(p.title_ar ?? "") }]));
   const shopName = new Map(shops.rows.map((s) => [String(s.id), s.name as string]));

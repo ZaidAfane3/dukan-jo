@@ -39,6 +39,11 @@ const nextConfig = {
          stores for good (components/safe.ts), so this one is permanent
          (301). */
       { source: "/yourstore", destination: "/your-store", statusCode: 301 },
+      /* Bastah's privacy policy and terms have no /en twin: each is one page in both languages (components/LegalPage.tsx).
+         The English address people guess from the other /en pages opens it in English (?lang=en). Not permanent, so an
+         English twin can still be added later. */
+      { source: "/en/privacy", destination: "/privacy?lang=en", permanent: false },
+      { source: "/en/terms", destination: "/terms?lang=en", permanent: false },
       /* Bastah's old Dukkan-named addresses (16 Dec 2026), kept for good: the campaign emails already sent link to
          /unsubscribe/dukkan?t=... (also in their List-Unsubscribe header) and saved links or notifications to /from-dukkan.
          Next passes the query (the signed ?t=) on. The emails' open-counting picture keeps its old address as a route of
@@ -63,13 +68,13 @@ const nextConfig = {
           },
         ],
       },
-      /* Dukkan's own pictures (theme screenshots, the demo stores' photos, payment logos, avatars, maps) were sent with
+      /* Dukkan's own pictures (theme screenshots, the demo stores' photos, payment logos, maps) were sent with
          max-age=0, so every page view asked for each again. Browsers keep them a day now and may use a copy up to a week
          old while they check for a newer one. Not "immutable": saved store designs point at /demo/... without a version,
          so a file changed in place must still reach visitors. Files only (a name with an extension): /themes, /themes/mine
          and /demo are pages too, and "/themes/:path*" gave them this day-long caching as well, so a browser could keep
          showing a page from before an update that asks for files the update removed ("This page couldn't load"). */
-      ...["themes", "demo", "logos", "avatars", "maps"].map((dir) => ({
+      ...["themes", "demo", "logos", "maps"].map((dir) => ({
         source: `/${dir}/:file(.+\\.\\w+)`,
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       })),

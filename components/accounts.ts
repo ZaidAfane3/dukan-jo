@@ -3,7 +3,7 @@ import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs,
 import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, leaveWithoutAsking, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
-import { releaseTab, tabState } from "./oneTab";
+import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 import { isSitePage, pageAccess, signInAddress } from "./safe";
 import { endGuest, isGuest } from "./guest";
@@ -425,6 +425,9 @@ function leaveForSignIn(elsewhere = false) {
      account's sign-in is left alone: that sign-in forgets this one (forgetOtherAccounts). */
   const mine = signedInAs() ?? profileEmail();
   if (mine && (mark === null || mark === mine)) {
+    /* the pages keep their unsaved work first, as before a hand-over (oneTab.ts): the designer's goes in as its draft,
+       which waits in the outbox with the rest (kept below) and opens again, still unsaved, after signing in here */
+    keepUnsavedWork();
     /* none: this tab still goes by the account until it has left, so a ticket being written as its page closes is kept
        as the account's draft, never left for nobody; but its pages keep none of the store's data any more (a list saved
        again as it closes, read from the copy just emptied, would be sent over the server's: demoSandbox.ts freezeAccount) */
@@ -712,6 +715,10 @@ export async function syncOnOpen() {
   );
   if (takeLive(changed, local)) return pictures();
   replaceAccountData(server);
+  /* the page loads again with the server's copy: what he did meanwhile and has not saved (the designer opened while this
+     was asked: QA "designer jumped back to the default store mid-edit") is kept first, over that copy, as when another
+     tab takes over (the designer opens on it again, still unsaved) */
+  keepUnsavedWork();
   /* the reload below has the server's copy: it does not take it again (see `reloaded` above) */
   try {
     sessionStorage.setItem(SYNCED, "fresh");

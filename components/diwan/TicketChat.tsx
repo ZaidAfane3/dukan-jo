@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { dateLocale } from "@/components/content";
 import { pickPicture } from "@/components/designer/image";
-import { imageRules, uploadProblemFor, type FileKind } from "@/components/safe";
+import { imageRules, uploadProblemFor } from "@/components/safe";
 import { usePrefs } from "@/components/Prefs";
 import { arCount } from "@/components/undo";
 import { ContactButton } from "@/components/diwan/Contact";
@@ -18,8 +18,8 @@ import { ticketPicture } from "@/components/diwan/TicketBits";
 import { useTicketStream } from "@/components/ticketStream";
 import { CATEGORY, KIND, PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER, systemLine, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
 
-/* what a ticket's picture may be on the server (server/tickets.ts checkPictures): never a GIF, which stays a GIF */
-const TICKET_PICTURE_RULE = { ...imageRules.photo, kinds: ["png", "jpeg", "webp"] as FileKind[] };
+/* what a ticket's picture may be on the server (server/tickets.ts checkPictures): safe.ts imageRules.ticket */
+const TICKET_PICTURE_RULE = imageRules.ticket;
 
 /* One ticket (support, bug or idea) as a conversation between Bastah's team and the merchant, drawn as the redesign
    mock-up's thread (html:1324, css html:329-336): his messages in white bubbles on one side, the team's in black ones on
@@ -517,7 +517,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
 /* Two modes that can't be mistaken for each other: a reply to the merchant (he reads it and is told) in the page's own
    colours, and an internal note all in sticky-note yellow with a lock and a line that says he is not told. The mode stays
    after sending, but each ticket opens in Reply (the view is new per ticket). */
-function Composer({ number, merchant, canned, manage, onManage, onSent }: { number: number; merchant: string; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
+function Composer({ number, canned, manage, onManage, onSent }: { number: number; merchant: string; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
   const t = useT();
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");

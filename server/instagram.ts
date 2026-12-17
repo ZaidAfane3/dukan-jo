@@ -4,13 +4,13 @@ import { MEDIA_LIMITS } from "@/components/mediaRules";
 import { cleanProduct, INSTAGRAM_ID, type Product } from "@/components/records";
 import { editedFields, IMPORTED_QUANTITY, pickPictures, type ImportEdit } from "@/components/instagramEdits";
 import { seal } from "./crypto";
-import { createHash } from "node:crypto";
-import { checkMedia, keepMediaInUse, putMedia, type MediaProblem } from "./media";
+import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
 import { syncShop } from "./shops";
 import { shopLock } from "./storeOrders";
 
-/* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant pastes the access token of his
-   Instagram business or creator account, and his posts become hidden products:
+/* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant connects his Instagram
+   business or creator account with Meta's sign-in (app/api/instagram/connect and /callback, server/instagramLogin.ts),
+   and his posts become hidden products:
    the caption's first line the name, the whole caption the description (owner, 16 Dec 2026), a price written clearly in it the price, the post's
    pictures (each picture of a carousel, a video's cover) the product's pictures (components/instagramCaption.ts).
 
@@ -78,7 +78,7 @@ export class IgError extends Error {
   }
 }
 
-/** A token as it can be pasted: letters, digits and . _ - | only, 20 to 1,024 of them (spaces around it are taken off) */
+/** A token as Meta gives it: letters, digits and . _ - | only, 20 to 1,024 of them (spaces around it are taken off) */
 export function cleanToken(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const t = v.trim();
@@ -575,56 +575,6 @@ async function postsToImport(listKey: string, token: string, ids: string[], left
     }
   }
   return todo;
-}
-
-/* ---------------- without an account ("Continue without an account", owner, 16 Dec 2026) ----------------
-   A guest has no account and no store on the server (components/guest.ts), so nothing of his is kept here: the token he
-   pasted comes with each call (app/api/instagram/guest), is used for that call only and never saved; the posts he was
-   shown are remembered in this server's memory only, under a hash of the token (never the token). The import gives the
-   products back to the page instead of saving them, each picture as picture data (fetched from Instagram's picture
-   servers with the same checks, then checked as an upload is: server/media.ts checkMedia); the page shrinks them and
-   keeps the products in this browser, as every guest product is. Removed with guest mode before launch
-   (docs/ON-LAUNCH.md). */
-
-/** The key a guest's listed posts are remembered under: a hash of his token, never the token */
-export const guestKey = (token: string) => `guest:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
-
-/** A post made into a product for a guest: what the page saves (components/InstagramImport.tsx) */
-export type GuestProduct = { post: string; name: string; description: string; price: number | null; pictures: string[] };
-export type GuestImport = { products: GuestProduct[]; failed: { id: string; why: ImportFail }[] };
-/* the most picture bytes one guest import call sends back (5 posts of up to 6 pictures: Instagram's are well under this) */
-const GUEST_BYTES = 24_000_000;
-
-/** These posts as products for a guest (nothing saved here). Each post on its own; a post none of whose pictures came
-    fails as "pictures". `pick`: the pictures he kept of a post in the review, in his order (only those are fetched);
-    the page applies the rest of his changes itself (components/InstagramImport.tsx keepGuestProducts). */
-export async function guestImport(token: string, ids: string[], lang: "ar" | "en", pick: Map<string, number[]> = new Map()): Promise<GuestImport> {
-  const out: GuestImport = { products: [], failed: [] };
-  const until = Date.now() + IMPORT_FETCH_BUDGET;
-  const left = (most: number) => Math.min(most, until - Date.now());
-  const todo = (await postsToImport(guestKey(token), token, ids, left, out.failed)).map((p) => ({ ...p, pictures: pickPictures(p.pictures, pick.get(p.id)) }));
-  const kept = new Map<string, (string | null)[]>(todo.map((p) => [p.id, p.pictures.map(() => null)]));
-  let bytes = 0;
-  const jobs = todo.flatMap((p) => p.pictures.map((url, i) => ({ post: p.id, i, url })));
-  await eachLimited(jobs, PICTURES_AT_ONCE, async (j) => {
-    if (left(PICTURE_WAIT) < MIN_WAIT || bytes >= GUEST_BYTES) return;
-    const b = await fetchPicture(j.url, left(PICTURE_WAIT));
-    if (!b) return;
-    const sent = checkMedia(b, "product");
-    if ("problem" in sent || !sent.mime.startsWith("image/") || bytes + b.byteLength > GUEST_BYTES) return;
-    bytes += b.byteLength;
-    kept.get(j.post)![j.i] = `data:${sent.mime};base64,${Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("base64")}`;
-  });
-  for (const p of todo) {
-    const pictures = kept.get(p.id)!.filter((u): u is string => !!u);
-    if (!pictures.length) {
-      out.failed.push({ id: p.id, why: "pictures" });
-      continue;
-    }
-    const c = productFromCaption(p.caption);
-    out.products.push({ post: p.id, name: c.name || fallbackName(lang, p.at), description: c.description, price: c.price, pictures });
-  }
-  return out;
 }
 
 /* the shops row Diwan reads (the product count) worked out again, under the save lock as app/api/store does. Already

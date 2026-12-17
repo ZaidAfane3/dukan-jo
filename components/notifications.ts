@@ -16,7 +16,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "remindA
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered" | "contactMessage";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -43,6 +43,7 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   lowStock: 1, /* an order took a product down to his low-stock number */
   outOfStock: 1, /* an order took a product's last piece */
   campaignStopped: 1, /* Bastah stopped one of his marketing campaigns */
+  contactMessage: 5, /* a visitor wrote from his store's contact form (Store activity) */
   storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
   commissionConfirmed: 4, /* Bastah confirmed the commission he paid (Payments) */
   commissionRejected: 4, /* Bastah could not confirm it */
@@ -77,7 +78,7 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered", "contactMessage"]);
 let serverList: AppNotification[] = [];
 /* the server's list has been answered at least once since the page loaded (an empty answer counts) */
 let serverAnswered = false;
@@ -137,26 +138,29 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
   return loading;
 }
 
+/* (in parts of up to 100 ids, what the server takes at once: "mark all as read" may hold more) */
 function markServer(body: { ids: string[] }) {
-  fetch("/api/notifications/read", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).catch(() => {
-    /* offline: it shows as unread again on the next fetch */
-  });
+  for (let i = 0; i < body.ids.length; i += 100)
+    fetch("/api/notifications/read", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: body.ids.slice(i, i + 100) }),
+    }).catch(() => {
+      /* offline: it shows as unread again on the next fetch */
+    });
 }
 
 /* ---------------- the list ---------------- */
 
-/** Everything the bell shows, newest first: the newest 80 notices, and every live announcement however many notices
-    came after it (the server sends them all) */
+/** Everything the bell shows, newest first: every notice the server sent (it bounds them: at most 130, its unread
+    contact messages among them, which must not drop out unseen) with this tab's own (at most 50), and every live
+    announcement however many notices came after it (the server sends them all) */
 export function getNotifications(): AppNotification[] {
   const local = localList();
   if (!serverList.length) return local;
   const all = [...local, ...serverList].sort((a, b) => b.ts - a.ts);
-  const notices = all.filter((n) => n.kind !== "announcement").slice(0, 80);
+  const notices = all.filter((n) => n.kind !== "announcement").slice(0, 180);
   return [...all.filter((n) => n.kind === "announcement"), ...notices].sort((a, b) => b.ts - a.ts);
 }
 
@@ -314,6 +318,9 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.commissionRejected, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
     case "objectionAnswered":
       return fill(p.result === "accepted" ? w.objectionAccepted : p.result === "partly" ? w.objectionPartly : w.objectionRejected);
+    case "contactMessage":
+      /* who wrote and how to reach him; the message itself shows under it (DashboardBar body) */
+      return fill(w.contactMessage, { contact: p.subject ? `${w.sep}${iso(p.subject)}` : "" });
     case "storeBusy":
       /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
       return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });

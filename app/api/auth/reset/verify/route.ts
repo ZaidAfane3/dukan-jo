@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { answer, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { checkCode, contactOf } from "@/server/passwordReset";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "reset-verify", 30, 15)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 1_000);
+  if (!formOk("resetVerify", body)) return answer({ result: "invalid" }, 400);
   const c = contactOf(body?.contact);
   const code = typeof body?.code === "string" ? latin(body.code).trim() : "";
   if (!c || !/^\d{6}$/.test(code)) return answer({ result: "invalid" }, 400);

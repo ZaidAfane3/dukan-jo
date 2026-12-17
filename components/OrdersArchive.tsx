@@ -24,6 +24,7 @@ import { Skeleton } from "./Skeleton";
 import { ConfirmMove, IC, Money, OrderPanel, Toasts, TwoTone, keyOf, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
 import "./orders.css";
 import { EmptyState } from "./dash/EmptyState";
+import { storageEventIs } from "./demoSandbox";
 
 const KEY = "seen-orders";
 type Setting = ArchiveSetting & { chosen?: number | null };
@@ -81,10 +82,9 @@ export function OrdersArchive() {
   useEffect(() => {
     setLocal(readLocal());
     void load();
-    const onStorage = (e: StorageEvent) => e.key === KEY && setLocal(readLocal());
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && setLocal(readLocal());
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* a search while not every archived store order is loaded: the server finds them (a moment after the last key) */

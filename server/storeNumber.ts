@@ -4,7 +4,9 @@
    The picking itself is the database's give_store_number (server/schema.ts), so it also works inside a transaction
    (sign-up): a number another store took at the same moment is caught there and another one is tried. */
 
-type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
+import type { QueryResultRow } from "pg";
+
+type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 
 /** Gives the store a free store number if it has none yet (call it each time a shop row is made). Returns its number,
  *  or null when there is no shop row for this account. */

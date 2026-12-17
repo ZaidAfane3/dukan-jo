@@ -10,7 +10,6 @@ import type { Order, Product } from "./records";
 import type { StatusKey } from "./ordersContent";
 import { roundFils } from "./moneyText";
 
-const DAY = 86_400_000;
 
 /* A cancelled or refunded order was not bought: it is not a sale, a customer's purchase or a unit sold */
 const NOT_SALES: readonly StatusKey[] = ["cancelled", "refunded"];

@@ -35,8 +35,9 @@ import { SITE_HOST } from "@/components/siteAddress";
 
 export type EmailLang = "ar" | "en";
 type Button = { label: string; url: string };
-/** One fact in the details box: "Order" → "#1042" */
-export type EmailDetail = { label: string; value: string };
+/** One fact in the details box: "Order" → "#1042". `long`: a text of several lines (a visitor's message), shown under its
+    name across the whole box, line by line, instead of beside it */
+export type EmailDetail = { label: string; value: string; long?: boolean };
 
 /** One line of a receipt's sums: what it is ("Delivery fee"), an optional small line under it (the discount's code),
     and its amount */
@@ -229,8 +230,12 @@ function headingOf(lang: EmailLang, heading: string, size: number): string {
 function detailsBox(lang: EmailLang, details: EmailDetail[]): string {
   const rows = details
     .filter((d) => d.label.trim() || d.value.trim())
-    .map(
-      (d, n) => `<tr>
+    .map((d, n) =>
+      d.long
+        ? `<tr>
+<td colspan="2" dir="${dirOf(lang)}" style="padding:10px 16px;${n ? `border-top:1px solid ${LINE};` : ""}font-family:${FONT};font-size:14px;line-height:1.5;color:${MUTED};text-align:${startOf(lang)}">${escapeHtml(d.label)}<div dir="auto" style="margin-top:6px;white-space:pre-line;color:${INK};text-align:${startOf(lang)}">${escapeHtml(d.value)}</div></td>
+</tr>`
+        : `<tr>
 <td dir="${dirOf(lang)}" style="padding:10px 16px;${n ? `border-top:1px solid ${LINE};` : ""}font-family:${FONT};font-size:14px;line-height:1.5;color:${MUTED};text-align:${startOf(lang)}">${escapeHtml(d.label)}</td>
 <td dir="${dirOf(lang)}" style="padding:10px 16px;${n ? `border-top:1px solid ${LINE};` : ""}font-family:${FONT};font-size:14px;line-height:1.5;font-weight:700;color:${INK};text-align:${endOf(lang)}">${escapeHtml(d.value)}</td>
 </tr>`,
@@ -459,7 +464,7 @@ export function textOf(e: Omit<Email, "to">): string {
       x.heading,
       n === 0 ? e.code : null,
       x.text,
-      x.details?.length ? x.details.map((d) => `${d.label}: ${d.value}`).join("\n") : null,
+      x.details?.length ? x.details.map((d) => (d.long ? `${d.label}:\n${d.value}` : `${d.label}: ${d.value}`)).join("\n") : null,
       x.receipt ? receiptText(x.receipt) : null,
       x.button && safeUrl(x.button.url) ? `${x.button.label}: ${safeUrl(x.button.url)}` : null,
     ]

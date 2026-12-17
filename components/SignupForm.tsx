@@ -12,7 +12,7 @@ import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
 import { LangSwitch, usePrefs } from "./Prefs";
 import type { Lang } from "./content";
-import { isJordanMobile, jordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
+import { isJordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
 import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { ACCOUNT_LIMITS, passwordError } from "./safeAccount";
@@ -155,7 +155,7 @@ const tr =
 type Errors = { name?: Msg; email?: Msg; phone?: Msg; password?: Msg; loginId?: Msg };
 
 export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {}) {
-  const { lang, t } = usePrefs();
+  const { lang } = usePrefs();
   const c = content[lang].signup;
   const w = words[lang];
   /* "Forgot your password?" opens the reset by code in place of the form (ForgotPassword.tsx); notice: what is said on

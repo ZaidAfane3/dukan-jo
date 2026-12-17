@@ -13,13 +13,14 @@
    courier phone (sent with the phone box empty by a store with no own courier saved, on Bastah Ship say) is marked
    NEXT_COURIER and goes to the own courier he saves next (pinNextApprovals), never to none. */
 
+import type { QueryResultRow } from "pg";
 import { cleanSetup } from "@/components/safeAccount";
 import { jordanMobile } from "@/components/phone";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { logMerchant } from "./merchantLog";
 
-type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> };
+type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** A courier phone in the one form two numbers are compared in (the 9 digits of a Jordan mobile); "" for none */
 export const courierPhoneKey = (phone: string | null | undefined): string => (phone ? jordanMobile(phone) || phone.replace(/\D/g, "") : "");

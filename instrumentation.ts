@@ -24,6 +24,9 @@ export async function register() {
     /* the stores' automatic cart reminders: a sweep every minute sends the ones that are due (server/storeCarts.ts) */
     const { kickCartReminders } = await import("./server/storeCarts");
     setTimeout(kickCartReminders, 20_000);
+    /* the next-order codes' own emails, within the hour after delivery: a sweep every minute (server/nextCodeEmails.ts) */
+    const { kickNextCodeEmails } = await import("./server/nextCodeEmails");
+    setTimeout(kickNextCodeEmails, 20_000);
     const { prepareShops } = await import("./server/shops");
     /* not awaited: the server takes requests meanwhile */
     void (async () => {

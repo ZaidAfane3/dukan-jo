@@ -14,7 +14,6 @@ export const NEXT: Record<ItemStatus, ItemStatus[]> = {
   live: ["removed"],
   removed: ["live"],
 };
-export const ITEM_STATUSES = Object.keys(NEXT) as ItemStatus[];
 export const ITEM_KEY = /^[a-z][a-z0-9-]{1,39}$/;
 
 export function cleanDeveloper(b: Record<string, unknown> | null) {

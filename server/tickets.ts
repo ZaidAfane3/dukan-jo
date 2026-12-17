@@ -1,10 +1,12 @@
+import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
-import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE } from "@/components/safe";
+import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE, TICKET_PICTURE_BYTES } from "@/components/safe";
 import { answer, currentAccount, guarded, sameOrigin, tooManyFor } from "./auth";
 import { lookupKeys, seal } from "./crypto";
 import { db } from "./db";
 import { storageFull } from "./media";
 import { stripMetadata } from "./mediaBytes";
+import { ownValue } from "@/components/ownValue";
 
 /* Tickets, bug reports and ideas: what the merchant routes (app/api/tickets) and Diwan's routes (app/api/diwan/tickets,
    app/api/diwan/feedback) share. A ticket's number is Bastah-wide (the ticket_number sequence). Pictures are kept as
@@ -13,7 +15,6 @@ import { stripMetadata } from "./mediaBytes";
 export type DbStatus = "new" | "open" | "waiting_merchant" | "waiting_dukkan" | "resolved" | "closed";
 export const STATUSES: DbStatus[] = ["new", "open", "waiting_merchant", "waiting_dukkan", "resolved", "closed"];
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
-export const KINDS = ["support", "bug", "idea"] as const;
 
 /** What the merchant sees: open (Bastah is on it), reply (Bastah waits for him), solved, closed */
 export type MerchantStatus = "open" | "reply" | "solved" | "closed";
@@ -35,7 +36,8 @@ export function ticketNumber(v: string | undefined): number | null {
 
 /* ---------------- pictures ---------------- */
 
-export const PICTURE_BYTES = 1_500_000;
+/* the pages' pickers keep to the same number (components/safe.ts imageRules.ticket) */
+export const PICTURE_BYTES = TICKET_PICTURE_BYTES;
 export const PICTURES_MAX = 5;
 type Mime = "image/jpeg" | "image/png" | "image/webp";
 export type Picture = { data: string; mime: Mime; bytes: number };
@@ -86,7 +88,7 @@ const PICTURE_DAYS = 30;
     room left). Run inside the transaction that adds them (client), which it holds on the account so two messages sent
     together can't both slip under the ceiling. */
 export async function pictureRoom(
-  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> },
+  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> },
   accountId: string,
   pictures: Picture[],
 ): Promise<"ok" | "full" | "space"> {
@@ -147,7 +149,7 @@ export async function sendPicture(
 
 /** Adds one message (and its pictures) to a ticket. Run inside the caller's transaction (client). */
 export async function addMessage(
-  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> },
+  client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> },
   ticketId: string,
   m: { author: "merchant" | "staff" | "system"; staffId?: string | null; internal?: boolean; body: string; pictures?: Picture[] },
 ): Promise<string> {
@@ -163,7 +165,7 @@ export async function addMessage(
 }
 
 /** Runs fn in one transaction */
-export async function inTransaction<T>(fn: (client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> }) => Promise<T>): Promise<T> {
+export async function inTransaction<T>(fn: (client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }) => Promise<T>): Promise<T> {
   const pool = await db();
   const client = await pool.connect();
   try {
@@ -242,7 +244,7 @@ export async function listTickets(sp: URLSearchParams, kinds: string[], staffId:
   const status = sp.get("status") ?? "";
   if (status === "active") where.push(`t.status NOT IN ('resolved', 'closed')`);
   else if ((STATUSES as string[]).includes(status)) where.push(`t.status = ${p(status)}`);
-  const sort = SORTS[sp.get("sort") ?? ""] ?? SORTS.updated;
+  const sort = ownValue(SORTS, sp.get("sort")) ?? SORTS.updated;
   const page = Math.max(1, Math.min(10_000, Number(sp.get("page")) || 1));
   const total = await pool.query(`SELECT count(*)::int AS n ${base} WHERE ${where.join(" AND ")}`, params);
   const { rows } = await pool.query(

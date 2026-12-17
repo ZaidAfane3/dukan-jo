@@ -17,8 +17,10 @@ import { RudeNote } from "./RudeNote";
 import { merchantMoney } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { cleanLine, visibleLength } from "./safe";
+import { unsurePrice } from "./instagramCaption";
 import { cleanProduct, money, parseList, PRODUCT_MAX, typedCount, typedMoney, type Product } from "./records";
 import type { DraftItem } from "./instagramDraft";
+import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import type { Lang } from "./content";
 
 const words = {
@@ -35,6 +37,9 @@ const words = {
     addBack: "إضافة",
     picturesHint: "صور المنشور. الأولى هي الأساسية: اضغط صورة لتجعلها الأساسية، أو غيّر ترتيبها بالأسهم.",
     noPriceHint: "بلا سعر يُستورد المنتج مخفيًا وينتظر سعرك.",
+    /* "2,500 دينار" may be 2.5 or 2500 dinars: no price is taken, he checks it (instagramCaption.ts unsurePrice) */
+    checkPrice: "تحقق من السعر",
+    unsureHint: (a: string, small: string, big: string) => `مكتوب في المنشور ${a}، وقد يعني ${small} دينار أو ${big} دينار. اكتب السعر الصحيح.`,
     keep: "متابعة التعديل",
     failed: "لم يُستورد، بقي في المسودة",
   },
@@ -51,6 +56,8 @@ const words = {
     addBack: "Add",
     picturesHint: "The post's pictures. The first is the main one: press a picture to make it the main one, or change the order with the arrows.",
     noPriceHint: "Without a price the product is imported hidden and waits for your price.",
+    checkPrice: "Check the price",
+    unsureHint: (a: string, small: string, big: string) => `The post says ${a}, which may mean ${small} JD or ${big} JD. Type the right price.`,
     keep: "Keep editing",
     failed: "Not imported, still in your draft",
   },
@@ -141,6 +148,7 @@ export function ReviewCard({ lang, item, index, state, busy, onOpen, onRemove }:
             <PriceLine lang={lang} price={item.price} sale={item.sale} />
             <span>{item.unlimited ? p.unlimitedShort : <><span dir="ltr">{Number(item.quantity) || 0}</span> {p.piece}</>}</span>
           </span>
+          {money(item.price) === null && unsurePrice(item.description) && <span className="ig-unsure">{w.checkPrice}</span>}
           {state === "fail" && <span className="ig-failed">{w.failed}</span>}
         </span>
       </button>
@@ -202,6 +210,17 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     requestAnimationFrame(() => document.getElementById("ig-name")?.focus({ preventScroll: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id]);
+  /* his categories window renamed or deleted categories (maybe in another tab): the product open here takes the same
+     names, keeping what he typed, and the names his products use are read again (categoryChanges.ts) */
+  useEffect(() => onCategoryRenames((r) => {
+    /* (the post as opened, which it is compared with for unsaved changes, is the review's own: InstagramImport.tsx renames it) */
+    setF((x) => x && withRenamedCategories(x, "categories", r));
+    try {
+      setProducts(parseList(localStorage.getItem("seen-products"), cleanProduct));
+    } catch {
+      /* storage blocked: the names stay as read */
+    }
+  }), []);
 
   /* it grows out of the card pressed (and shrinks back into it) */
   useLayoutEffect(() => {
@@ -210,6 +229,8 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     el.style.transformOrigin = `${origin.x - el.offsetLeft}px ${origin.y - el.offsetTop}px`;
   }, [shown, origin]);
 
+  /* the post's price may be dinars or fils ("2,500 دينار"): the price hint says both, so he types the right one */
+  const unsure = unsurePrice((item ?? f)?.description ?? "");
   const dirty = !!item && !!f && JSON.stringify({ ...f, edited: false }) !== JSON.stringify({ ...item, edited: false });
   const tryClose = () => {
     if (saving.state === "loading") return;
@@ -347,7 +368,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
                   <input id="ig-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => { set("price", typedMoney(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} maxLength={10} className={`pp-field ${errors.price ? "bad" : ""}`} />
                   <i>{p.currency}</i>
                 </span>
-                {errors.price ? <p role="alert" className="pp-err">{errors.price}</p> : f.price.trim() === "" && <p className="pp-hint">{w.noPriceHint}</p>}
+                {errors.price ? <p role="alert" className="pp-err">{errors.price}</p> : f.price.trim() === "" && <p className="pp-hint">{unsure ? w.unsureHint(unsure, String(Number(unsure.replace(",", "."))), unsure.replace(",", "")) : w.noPriceHint}</p>}
               </div>
               <div className="pp-f">
                 <Lbl id="ig-sale">{p.sale}</Lbl>
@@ -376,7 +397,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
             </div>
             <div className="pp-f">
               <span className="pp-lb">{p.category} <span className="pp-opt">{p.optional}</span></span>
-              <CategoryPicker value={f.categories} products={products} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+              <CategoryPicker lang={lang} value={f.categories} products={products} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
               <RudeNote lang={lang} text={f.categories.join(" ")} />
             </div>
             <div className="pp-f">

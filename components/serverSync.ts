@@ -98,7 +98,9 @@ export async function pullOnlineKeys(): Promise<void> {
 
 /* The pages that show the products or coupons (Products, Coupons, the store preview) read them again: the same event a
    change made in another tab sends. Called once this browser holds the server's kept copy, so a page left open never
-   saves its older list over it. */
+   saves its older list over it. Sent with no storageArea, it names the key as the pages do (demoSandbox.ts
+   storageEventKey); another tab's change names it with the account in front, and every page hears both through
+   storageEventIs. */
 const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage", { key: k }));
 
 /* The keys an open page can take from the server while it stays open: the products and coupons (every page showing
@@ -116,20 +118,6 @@ export function takeLive(changed: Record<string, string | null>, was: Record<str
   if (!keys.every((k) => LIVE_KEYS.has(k))) return false;
   for (const k of keys) if (restoreAccountValue(k, changed[k], was[k] ?? null) && ONLINE_KEYS.includes(k)) showAgain(k);
   return true;
-}
-
-/* Another tab of this browser changed them (its event names the key as stored, with the account in front): the pages
-   here read them again too */
-let relaying = false;
-function relayOtherTabs() {
-  if (relaying || typeof window === "undefined") return;
-  relaying = true;
-  window.addEventListener("storage", (e) => {
-    const me = signedInAs();
-    if (!me || !e.key) return;
-    const k = ONLINE_KEYS.find((x) => e.key === `acct:${me}:${x}`);
-    if (k) showAgain(k);
-  });
 }
 
 /* key -> new value, or null when it was removed */
@@ -365,7 +353,6 @@ export function queueSave(key: string, value: string | null) {
     marks.set(key, mark);
     editOutbox(owner, (o) => (o[key] = mark));
   }
-  relayOtherTabs();
   listen();
   schedule(800);
   /* no connection: said now (a save already on its way when the connection dropped can take long to fail) */
@@ -414,6 +401,10 @@ export function holdPictureSaves(): () => void {
 
 /** True while a picture is being cut (see holdPictureSaves) */
 export const pictureSavesHeld = () => holds > 0;
+/* while a Save he pressed is sending (sendNow): a picture still being cut does not hold it up. The preview already shows
+   each cut as he moves it, and that is what Save keeps (a later cut is saved by the next Save); waiting for the crop box
+   instead left the button saying «جارٍ الحفظ» for a minute and a half with nothing sent (tester b5) */
+let saveNowPressed = 0;
 
 /** Fired on window when the server refused a save for good; detail is its answer ("slug-taken", "suspended", "not-ready", "too-big",
     "invalid", or "media-full" when the store's space for pictures is full) */
@@ -459,10 +450,6 @@ export function storageFull() {
   toldFull = true;
   refused("too-big");
 }
-
-/** True while some changes have not reached the server yet: waiting here, on their way, or left in the outbox by a page
-    that closed (so the server's copy, older, must not be put over them) */
-export const savesPending = () => waitingKeys().size > 0;
 
 /** The keys of the signed-in account that have a change the server has not confirmed yet: the server's copy of them is
     older than this browser's, so it must not be put over them */
@@ -510,13 +497,25 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
   let no = false;
   const hear = () => (no = true);
   window.addEventListener(SAVE_REFUSED, hear);
+  saveNowPressed++;
   try {
     await flushSaves();
+    /* A key put back to wait for its pictures (one still being cut, or still too big until its pictures have gone as
+       files) is not on the server yet, though the send above is over: the Save button keeps saying it saves until it is
+       (at most a minute and a half), so the store a visitor loads right after "Saved" is the saved one (QA: new picture
+       tiles reached the live store about 2 minutes after the button said saved). */
+    const until = Date.now() + 90_000;
+    while (pending.size && !no && !halted && !paused && !waitingNow && gate() && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 1_500));
+      if (!pending.size) continue;
+      await flushSaves();
+    }
   } finally {
+    saveNowPressed--;
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
-  return waitingNow || halted ? "waiting" : "ok";
+  return waitingNow || halted || pending.size ? "waiting" : "ok";
 }
 
 /* A batch body above this goes key by key (the server reads at most 8 MB, and one key's problem must not stop the rest) */
@@ -834,7 +833,7 @@ const asObject = <T,>(v: unknown): T | undefined => (v && typeof v === "object" 
 
 /* The design the browser sent when the server did not keep it because the store is not ready to sell: kept as the
    designer's draft (Designer.tsx loadDraft), so the work is not lost and the designer opens on it; once the store can
-   sell, its Save publishes it. Only the design: the designer fills the store's name and contact from the setup. */
+   sell, its Save publishes it. Only the design: the designer fills the store's name and contact from the setup (a draft's own stay). */
 const DESIGN_KEY = "seen-storefront";
 /** Fired on window (cancelable) when a save of the design was not kept because the design was saved from another window
     or device since this browser's copy was made (takeTheirs). This browser now has that newer design. The designer,
@@ -846,8 +845,16 @@ function keepRefusedDesign(design: string) {
   try {
     const config = JSON.parse(design) as unknown;
     if (!config || typeof config !== "object" || Array.isArray(config)) return;
-    /* written as the page writes it, so it is kept on the server too and opens on his other devices */
-    localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ config }));
+    /* written as the page writes it, so it is kept on the server too and opens on his other devices. Only the design is
+       replaced: what the draft keeps beside it (the store's name and contact, his unsaved page changes) stays */
+    let was: unknown = null;
+    try {
+      was = JSON.parse(localStorage.getItem(DESIGN_DRAFT_KEY) ?? "null");
+    } catch {
+      /* not a draft: only the design is kept */
+    }
+    const keep = was && typeof was === "object" && !Array.isArray(was) ? was : {};
+    localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ ...keep, config }));
   } catch {
     /* not a design, or storage full: the server's copy still comes back */
   }
@@ -1024,7 +1031,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
 
   if (!quick) {
     /* a picture being cut: its key waits until the cut is done */
-    if (holds) {
+    if (holds && !saveNowPressed) {
       const { holdsPictures } = await import("./media");
       batch.forEach((v, k) => {
         if (v !== null && holdsPictures(k, v)) {

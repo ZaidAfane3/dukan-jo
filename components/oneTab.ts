@@ -1,6 +1,6 @@
 import { demoActive, signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
-import { isSitePage, isStoreAddress } from "./safe";
+import { isSitePage, isStoreAddress, pageAccess } from "./safe";
 import { flushSaves, gateSaves } from "./serverSync";
 import { SUSPENDED_PATH } from "./suspended";
 
@@ -27,8 +27,9 @@ import { SUSPENDED_PATH } from "./suspended";
    tab take it while the first still thinks it is active. The rule does not rest on the timer: the lease is looked at
    again when the tab comes back to the front and before every save (gateSaves), and a tab that finds it taken stops.
 
-   Only on a signed-in merchant's pages: never the public store, sign-in, the tour, Diwan or the suspended page. Without
-   working storage nothing is held back. Signing out, or another account signing in (accounts.ts), win over this. */
+   Only on a signed-in merchant's dashboard pages: never the public store, an address that leads nowhere, sign-in, the
+   tour, Diwan or the suspended page. Without working storage nothing is held back. Signing out, or another account
+   signing in (accounts.ts), win over this. */
 
 export type TabState = "off" | "active" | "inactive";
 /* `took`: another tab took it ("Use here") and is loading again; it counts as let go for that tab's load, but a tab still
@@ -82,6 +83,34 @@ const handOverHooks = new Set<() => void>();
 export function onHandOver(fn: () => void): () => void {
   handOverHooks.add(fn);
   return () => void handOverHooks.delete(fn);
+}
+
+/** Runs the pages' hooks now (onHandOver): their unsaved work is kept (the designer's as its draft), as before a
+    hand-over. Also before the page loads again by itself with the server's copy of the store (accounts.ts syncOnOpen). */
+export function keepUnsavedWork() {
+  handOverHooks.forEach((f) => {
+    try {
+      f();
+    } catch {
+      /* one page's problem must not stop the others */
+    }
+  });
+}
+
+/* True while the pages keep their unsaved work after this tab found its place taken (keepWorkHere): those writes still go
+   into the account's outbox, so they are not lost, and are sent by the tab that holds the place, or by this one once
+   "Use here" loads it again (accounts.ts syncOnOpen keeps the outbox's keys over the server's copy) */
+let keeping = false;
+/* Another tab took this tab's place without asking it (this tab's timers were slowed in the background, so its lease ran
+   out): its unsaved work is kept now, as in a hand-over (QA: licence fields typed in the designer were gone after "Use
+   here" brought it back) */
+function keepWorkHere() {
+  keeping = true;
+  try {
+    keepUnsavedWork();
+  } finally {
+    keeping = false;
+  }
 }
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -155,6 +184,10 @@ function merchantPage(): boolean {
   /* the store as visitors see it (/store, "See what visitors see") and the design preview (/preview) only show, they
      never change his data: they open in a tab of their own next to the dashboard, without asking it to step aside */
   if (previewPage()) return false;
+  /* only the dashboard's own pages (safe.ts pageAccess): any other address, among them one that leads nowhere (a store
+     link typed wrong shows the "not found" page), is not his to hold, so it never asks the designer or the dashboard to
+     step aside and never shows "open in another tab" over the page it should show */
+  if (pageAccess(p, window.location.search) !== "merchant") return false;
   return !isSitePage(p) && p !== SUSPENDED_PATH && !p.startsWith("/signup") && !p.startsWith("/demo");
 }
 
@@ -196,11 +229,13 @@ export const tabTaking = () => taking;
 gateSaves(() => {
   /* a preview beside the dashboard never sends the account's saves: that stays the dashboard tab's job */
   if (typeof window !== "undefined" && previewPage()) return false;
+  if (keeping) return true;
   if (tabState() === "inactive") return false;
   if (state !== "active" || handing) return true;
   const l = readLease();
   if (l && l.id !== myId && (!l.left || l.took)) {
     becomeInactive();
+    queueMicrotask(keepWorkHere);
     return false;
   }
   if (!l || l.id !== myId || Date.now() - l.at >= RENEW_MS) writeLease({ id: myId, at: Date.now() });
@@ -240,6 +275,7 @@ function renew() {
   if (state !== "active" || handing) return;
   const l = readLease();
   if (l && l.id !== myId && (!l.left || l.took)) {
+    keepWorkHere();
     void flushSaves();
     becomeInactive();
     return;
@@ -287,13 +323,7 @@ export async function takeThisTab(): Promise<void> {
 async function handOver(to: string) {
   if (state !== "active" || handing) return;
   handing = true;
-  handOverHooks.forEach((f) => {
-    try {
-      f();
-    } catch {
-      /* one page's problem must not stop the hand-over */
-    }
-  });
+  keepUnsavedWork();
   /* taken now, while this tab may still save; what can't go in time stays in the outbox for the new tab */
   const sending = flushSaves();
   state = "inactive";

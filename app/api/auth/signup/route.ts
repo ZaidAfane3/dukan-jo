@@ -3,6 +3,7 @@ import { isJordanMobile, savedMobile } from "@/components/phone";
 import { cleanLine, emailOf, passwordProblem, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
 import { answer, countTry, guarded, hashPassword, limitReached, readJson, sameOrigin, tooMany, visitorIp } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { emailKey, phoneKey } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
@@ -45,6 +46,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "signup", 10, 60)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 4_000);
+  if (!formOk("signup", body)) return answer({ result: "invalid" }, 400);
   const email = emailOf(body?.email);
   /* a name longer than the limit is refused, never cut (the page says so while it is typed) */
   const nameTooLong = cleanLine(body?.name, 100_000).length > ACCOUNT_LIMITS.name;

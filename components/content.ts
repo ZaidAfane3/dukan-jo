@@ -392,6 +392,8 @@ export type Content = {
       campaignStopped: string;
       /* his store took {max} orders in an hour (server/storeBusy.ts), so new customers are asked to try again shortly */
       storeBusy: string;
+      /* a visitor's message from his store's contact form: {name} who, {contact} his email or phone (with its separator) */
+      contactMessage: string;
       /* his Wallet's commission payment: confirmed ({amount}) or not ({reason}: why, with its separator) */
       commissionConfirmed: string;
       commissionRejected: string;
@@ -657,8 +659,8 @@ export const content: Record<Lang, Content> = {
         imageAdd: "Add a new image",
         imageBrowse: "Choose from your device",
         errImage: "Add a photo of the product. Every product needs one.",
-        imageHint: "PNG, JPG or WebP, up to 8 MB. The image should be at least 250 × 100 px.",
-        imageTooBig: "This file is larger than 8 MB.",
+        imageHint: "PNG, JPG or WebP, up to 50 MB. The image should be at least 250 × 100 px.",
+        imageTooBig: "This file is larger than 50 MB.",
         imageRemove: "Remove image",
         nameLabel: "Product name",
         namePh: "Enter the product name",
@@ -984,6 +986,7 @@ export const content: Record<Lang, Content> = {
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
         campaignStopped: "Bastah stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
+        contactMessage: "New message from {name}{contact}",
         commissionConfirmed: "Bastah confirmed your commission payment of {amount} JOD",
         commissionRejected: "Bastah couldn't confirm your commission payment{reason}",
         objectionAccepted: "Bastah accepted your objection #{case} to the commission",
@@ -1237,8 +1240,8 @@ export const content: Record<Lang, Content> = {
         imageAdd: "أضف صورة جديدة",
         imageBrowse: "اختر من جهازك",
         errImage: "أضف صورة للمنتج، فكل منتج يحتاج صورة.",
-        imageHint: "PNG أو JPG أو WebP، حتى 8 ميغابايت، ويفضّل ألا يقل مقاس الصورة عن 250 × 100 بكسل.",
-        imageTooBig: "حجم هذا الملف أكبر من 8 ميغابايت.",
+        imageHint: "PNG أو JPG أو WebP، حتى 50 ميغابايت، ويفضّل ألا يقل مقاس الصورة عن 250 × 100 بكسل.",
+        imageTooBig: "حجم هذا الملف أكبر من 50 ميغابايت.",
         imageRemove: "إزالة الصورة",
         nameLabel: "اسم المنتج",
         namePh: "أدخل اسم المنتج",
@@ -1562,6 +1565,7 @@ export const content: Record<Lang, Content> = {
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
         campaignStopped: "أوقفت بسطة حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
+        contactMessage: "رسالة جديدة من {name}{contact}",
         commissionConfirmed: "أكّدت بسطة دفعة العمولة بقيمة {amount} د.أ",
         commissionRejected: "لم تتمكّن بسطة من تأكيد دفعة العمولة{reason}",
         objectionAccepted: "قبلت بسطة اعتراضك #{case} على العمولة",

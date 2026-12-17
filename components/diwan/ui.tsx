@@ -309,18 +309,6 @@ export function Seg<V extends string>({ value, options, onChange, label }: { val
   );
 }
 
-/** One number on a card: a quiet label, the number large. (`icon` and `tone` are kept for older callers and not drawn.) */
-export function Stat({ label, value, hint, children }: { label: string; value: React.ReactNode; hint?: string; icon?: IconName; tone?: string; children?: React.ReactNode }) {
-  return (
-    <div className={card}>
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-extrabold tabular-nums tracking-tight">{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
-      {children}
-    </div>
-  );
-}
-
 export type Figure = { label: string; value: React.ReactNode; note?: React.ReactNode; attention?: boolean; extra?: React.ReactNode };
 
 /** A row of figures, like the masthead of a paper: big numbers with a small label, split by hairlines, no boxes. Wraps to
@@ -457,7 +445,6 @@ export function DataTable({ head, children, empty, dense = false, fit = false, c
 }
 
 export const td = "px-5 py-4 align-top";
-export const tdDense = "px-3 py-3.5 align-top";
 
 /** What a detail page shows when its thing isn't there (a wrong or old link): what is missing, in words, and the way back
     to its list */
@@ -506,7 +493,7 @@ export function LoadProblem({ error, reload, missing }: { error: string; reload?
 }
 
 /** Loading / error / content, the same way on every page. `skeleton`: the page's own shape while it loads (built from the
-    pieces below: SkelTable, SkelCards, SkelList, SkelForm, SkelFigures...), so nothing jumps when the data arrives;
+    pieces below: SkelTable, SkelList, SkelForm...), so nothing jumps when the data arrives;
     without one, a plain block (never number boxes a page doesn't have). A load that did not work shows in words
     (LoadProblem); a detail page passes `missing` for its "doesn't exist" state. */
 export function Loaded<T>({ s, children, skeleton, missing }: { s: ApiState<T>; children: (d: T) => React.ReactNode; skeleton?: React.ReactNode; missing?: Missing }) {
@@ -693,36 +680,6 @@ export function SkelBlock({ lines = 5 }: { lines?: number }) {
   );
 }
 
-/** The row of big figures (Figures) */
-export function SkelFigures({ n = 4 }: { n?: number }) {
-  return (
-    <div className="grid grid-cols-2 gap-y-6 border-y border-fg/10 py-6 sm:grid-cols-3 lg:flex lg:divide-x lg:divide-fg/10 lg:py-7 rtl:lg:divide-x-reverse">
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="min-w-0 px-1 sm:px-4 lg:flex-1 lg:px-6 lg:first:ps-0 lg:last:pe-0">
-          <Bone className="h-3 w-20" />
-          <Bone className="mt-2 h-9 w-16" />
-          <Bone className="mt-3 h-2.5 w-28" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Number boxes (Stat cards), only for a page that has them */
-export function SkelStats({ n = 4, className = "grid gap-4 sm:grid-cols-2 xl:grid-cols-4" }: { n?: number; className?: string }) {
-  return (
-    <div className={className}>
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className={card}>
-          <Bone className="h-3 w-1/2" />
-          <Bone className="mt-3 h-8 w-1/3" />
-          <Bone className="mt-3 h-2.5 w-2/3" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** A DataTable with its columns: the heading's labels when given (they don't change while it loads), and `rows` rows */
 export function SkelTable({ cols, rows = 8, dense = false }: { cols: number | React.ReactNode[]; rows?: number; dense?: boolean }) {
   const head = typeof cols === "number" ? null : cols;
@@ -753,28 +710,6 @@ export function SkelTable({ cols, rows = 8, dense = false }: { cols: number | Re
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-/** Cards in a grid (themes, feedback, the ways to pay...): a title line and `lines` lines each; `picture`: a preview
-    picture on top (theme cards) */
-export function SkelCards({ n = 6, lines = 3, className = "grid gap-4 md:grid-cols-2 xl:grid-cols-3", picture = false }: { n?: number; lines?: number; className?: string; picture?: boolean }) {
-  return (
-    <div className={className}>
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className={`${card} space-y-3`}>
-          {picture && <div aria-hidden className="aspect-[4/3] w-full rounded-lg bg-fg/10" />}
-          <div className="flex items-center gap-2">
-            <Bone className="h-3 w-16" />
-            <Bone className="ms-auto h-3 w-12" />
-          </div>
-          <Bone className="h-4 w-2/3" />
-          {Array.from({ length: lines }, (_, l) => (
-            <Bone key={l} className={`h-3 ${l === lines - 1 ? "w-1/2" : "w-full"}`} />
-          ))}
-        </div>
-      ))}
     </div>
   );
 }

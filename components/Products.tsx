@@ -14,8 +14,8 @@ import { FILTER_KEYS, kindWords, productsCopy, type FilterKey } from "./products
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } from "./ColoursEditor";
 import { usePrefs } from "./Prefs";
-import { readPhoto } from "./designer/image";
-import { demoActive } from "./demoSandbox";
+import { keptInBrowser, readPhoto } from "./designer/image";
+import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
 import { checkProductStep } from "./setup";
 import { FocusPicker } from "./FocusPicker";
@@ -23,13 +23,18 @@ import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
 import { onServer } from "./merchantApi";
 import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
-import { cleanLine, cleanLines, imageRules } from "./safe";
+import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
 import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
-import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
+import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
+import { categoryRenames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { readCategoryList } from "./storefront/useStoreData";
+import { foldText, searchWords } from "./storefront/search";
+import { loadConfig } from "./storefront/storage";
+import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
@@ -37,9 +42,12 @@ import { Skeleton } from "./Skeleton";
 import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
-import { usePublicSettings } from "./platformPublic";
+import { publicSettings, usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
-import { amountText, CategoryPicker, IC, Ico, Lbl, XIcon } from "./productFields";
+import { amountText, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
+import { storeArabicOnly } from "./storeEnglish";
+import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
+import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
 
 type Draft = {
@@ -240,7 +248,46 @@ function Seg({ value, onChange, words, label }: { value: SendBy; onChange: (v: S
 
 
 
-type Ask = { msg: string; yes: string; danger: boolean; then: () => void };
+/* note: a warning under the question (links of his store design that would stop showing) */
+type Ask = { msg: string; yes: string; danger: boolean; then: () => void; note?: string };
+
+/** What the store design loses when the products become `after` (menu test #5): the links to a category no product
+    shows any more, or to a product that is deleted or hidden, said in one sentence; "" when nothing links there.
+    `renames`: the categories window's renames and deletes, which the design takes too (applyCategoryChanges): a link to
+    a renamed category still leads there, so only a deleted one (or one left with no product) is said. */
+function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listBefore: CategoryItem[] = readCategoryList(), listAfter: CategoryItem[] = listBefore, renames: CategoryRenames = new Map()): string {
+  const shown = (list: Product[]) => list.filter((x) => !x.deletedAt && !x.hidden);
+  /* his categories list's categories stay in the store with no product in them (storeCategories), named as the store
+     names them (a link may name one in either language) */
+  const cats = (list: Product[], catList: CategoryItem[]) => storeCategories(withCategoryNames(shown(list).map((x) => { const c = productCategories(x); return { category: c[0] ?? "", categories: c }; }), catList, lang), lang, catList);
+  const was = cats(before, listBefore);
+  const now = cats(after, listAfter);
+  /* a category link that leads somewhere now and would lead nowhere then (named as the design will name it then) */
+  const lostCat = (c: string) => {
+    if (!matchCategory(c, was, listBefore)) return false;
+    const then = renamedCategory(c, renames);
+    return then === null || !matchCategory(then, now, listAfter);
+  };
+  const lostCats = was.filter(lostCat);
+  const ids = new Set(shown(after).map((x) => x.id));
+  const lostIds = shown(before).map((x) => x.id).filter((id) => !ids.has(id));
+  if (!lostCats.length && !lostIds.length && listBefore === listAfter) return "";
+  let uses: { names: string[]; count: number };
+  try {
+    const cfg = loadConfig();
+    /* each link named as his store shows it (a store in Arabic only: in Arabic) */
+    uses = designLinksTo(cfg, (l) => {
+      const c = categoryOfLink(l);
+      if (c !== null) return lostCat(c);
+      const id = productOfLink(l);
+      return id !== null && lostIds.includes(id);
+    }, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
+  } catch {
+    return "";
+  }
+  if (!uses.count) return "";
+  return productsCopy[lang].linksLost(uses.names, uses.count);
+}
 
 export function Products() {
   const { lang } = usePrefs();
@@ -273,6 +320,15 @@ export function Products() {
   /* the small box that asks first (delete, delete for good, leave without saving): never the browser's own windows */
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askShown, askOn] = useLinger(ask);
+  /* «التصنيفات»: his categories list in its window (ProductCategories.tsx), and its Save */
+  const [catsOpen, setCatsOpen] = useState(false);
+  const catSaving = useSaveState();
+  /* his store in both languages (its English on): each category gets an Arabic and an English name */
+  const englishFeature = usePublicSettings().store_english.on;
+  const catsBoth = useMemo(() => catsOpen && !storeArabicOnly(loadConfig(), englishFeature), [catsOpen, englishFeature]);
+  /* his list, so a product's categories are named in the page's language (read again whenever it changes, here or in
+     another tab) */
+  const catNames = useCategoryItems();
   /* the list as it is now, for an undo (it checks nothing changed since) and for changes made one after the other */
   const itemsNow = useRef<Product[]>([]);
   useEffect(() => {
@@ -314,6 +370,30 @@ export function Products() {
     });
   };
   const editorBox = useRef<HTMLElement>(null);
+  /* On a wide screen the list and the form each scroll inside a column as tall as the screen below the bar (products.css).
+     Before the page is scrolled the columns start lower (under the page's title), so a column of that height ran past
+     the bottom of the screen and took the form's floating Save bar with it (designer notes: Save off the screen on a
+     laptop). The columns' room is measured from where they really start: --pp-top, never above where they stick (6rem). */
+  useEffect(() => {
+    const grid = editorBox.current?.parentElement;
+    if (!grid) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      grid.style.setProperty("--pp-top", `${Math.max(96, Math.round(grid.getBoundingClientRect().top))}px`);
+    };
+    const later = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", later, { passive: true });
+    window.addEventListener("resize", later);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", later);
+      window.removeEventListener("resize", later);
+    };
+  }, [editing]);
   const formRef = useRef<HTMLFormElement>(null);
   /* The product's photos: shrunk and saved with the product, so the store shows them */
   const [photos, setPhotos] = useState<string[]>([]);
@@ -374,9 +454,24 @@ export function Products() {
     /* orders on the public store took stock on the server since this browser last looked: bring its count in */
     void pullOnlineKeys();
     /* Another tab changed the products (or the store sold some): take its list, so this tab never writes back an old one */
-    const onStorage = (e: StorageEvent) => e.key === KEY && read();
+    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    /* his categories window renamed or deleted categories (here or in another tab): the product open in the form takes
+       the same names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts) */
+    const stop = onCategoryRenames((r) => {
+      setDraft((d) => withRenamedCategories(d, "categories", r));
+      /* the form as opened takes them too: the renames alone are no unsaved change */
+      setClean((c) => {
+        if (!c) return c;
+        const [d, ...rest] = JSON.parse(c) as [Draft, ...unknown[]];
+        const n = withRenamedCategories(d, "categories", r);
+        return n === d ? c : JSON.stringify([n, ...rest]);
+      });
+    });
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      stop();
+    };
   }, []);
 
   /* A search result links here with ?open=ID. */
@@ -411,21 +506,25 @@ export function Products() {
   }, [items, ready]);
 
   const test = (k: FilterKey) => (x: Product) => (k === "deleted" ? !!x.deletedAt : !x.deletedAt && matches[k](x));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const counts = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, items.filter(test(k)).length])) as Record<FilterKey, number>, [items]);
 
+  /* Each product's words folded once (the store's own search folding: hamza forms, ة/ه, ى/ي, tashkeel and tatweel never
+     stop a match): its name, categories, brand, and its colours and sizes in both languages */
+  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, ...x.categories, x.brand, ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
+
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = items.filter(test(filter)).filter((x) => !q || x.name.toLowerCase().includes(q) || x.categories.some((c) => c.toLowerCase().includes(q)) || x.brand.toLowerCase().includes(q));
+    /* every word typed must be found, as in the store's search */
+    const words = searchWords(query);
+    const list = items.filter(test(filter)).filter((x) => !words.length || words.every((w) => (folded.get(x.id) ?? "").includes(w)));
     const by = [
       (a: Product, b: Product) => b.created - a.created,
       (a: Product, b: Product) => a.name.localeCompare(b.name, lang),
-      (a: Product, b: Product) => (a.price ?? Infinity) - (b.price ?? Infinity),
-      (a: Product, b: Product) => (b.price ?? -1) - (a.price ?? -1),
+      /* by the price customers pay: the sale price when there is a valid one (the store's filters count it the same way) */
+      (a: Product, b: Product) => (unitPrice(a) ?? Infinity) - (unitPrice(b) ?? Infinity),
+      (a: Product, b: Product) => (unitPrice(b) ?? -1) - (unitPrice(a) ?? -1),
     ][sort];
     return [...list].sort(by);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, filter, query, sort, lang]);
+  }, [items, folded, filter, query, sort, lang]);
 
   const fmt = merchantMoney;
 
@@ -441,7 +540,7 @@ export function Products() {
   }, [ask]);
 
   const openEdit = (x: Product) => {
-    /* number sizes biggest first, as the editor lists them (a product saved before that rule opens in that order) */
+    /* known sizes smallest first, as the editor lists them (a product saved in another order opens in this one) */
     const sizesD = sortSizes((x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })));
     const d: Draft = {
       kind: x.kind ?? "standard",
@@ -587,14 +686,16 @@ export function Products() {
       /* not a picture we take: no use trying again here */
       if (up.problem === "type" || up.problem === "size" || up.problem === "broken" || up.problem === "dimensions" || up.problem === "empty") return null;
     }
-    return readPhoto(f, 900);
+    /* kept in this browser: a big moving picture as its first frame (image.ts keptInBrowser), so the product can be kept */
+    const read = await readPhoto(f, 900);
+    return read && keptInBrowser(read, { max: 900 });
   };
   const addPhotos = async (files: FileList | null) => {
     if (!files || !files.length) return;
     /* only as many as still fit (counting the ones on their way) are sent: picking 40 sends what fits, not 40 */
     const room = Math.max(0, MAX_PHOTOS - photos.length - pending.length);
     const fits = Array.from(files).slice(0, room);
-    const taken = fits.filter((f) => f.size <= imageRules.productPhoto.max);
+    const taken = fits.filter((f) => f.size <= mostBytes(imageRules.productPhoto));
     const round = photoRound.current;
     /* each one shows at once, blurred under the moving scan line, until it arrives */
     const mine = taken.map((f) => ({ key: ++pendingKey.current, url: URL.createObjectURL(f) }));
@@ -618,8 +719,19 @@ export function Products() {
   };
 
   const kw = kindWords[lang];
+  /* a saved product that leaves a category (or is hidden now) the store design links to: he is told first */
   const save = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "loading") return;
+    if (typeof editing === "number") {
+      const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat.current, NEW_CATEGORY_MAX)] });
+      const after = itemsNow.current.map((x) => (x.id === editing ? { ...x, categories, category: categories[0] ?? "", hidden: draft.hidden } : x));
+      const note = linksLost(itemsNow.current, after, lang);
+      if (note) return setAsk({ msg: p.linksAsk, yes: p.saveAnyway, danger: false, then: () => saveNow(), note });
+    }
+    saveNow();
+  };
+  const saveNow = () => {
     if (saving.state === "loading") return;
     const next: typeof errors = {};
     const price = num(draft.price);
@@ -785,6 +897,32 @@ export function Products() {
     });
   };
 
+  /* His categories list saved (ProductCategories.tsx): the list, and each product in a category he renamed or deleted;
+     links of his store design that would lead nowhere then are said first (linksLost) */
+  const saveCategories = (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => {
+    const was = itemsNow.current;
+    const renames = categoryRenames(before, list);
+    const after = productsWithCategories(was, renames);
+    const go = () => {
+      /* the list, the products, his discounts and his store design (saved and draft) all take the new names at once,
+         once: the window's next Save (a "Try again" too) starts from this list */
+      const now = applyCategoryChanges(list, before, itemsNow.current);
+      applied(list);
+      if (now !== itemsNow.current) {
+        itemsNow.current = now;
+        setItems(now);
+      }
+      void catSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
+        if (ok) catSaving.afterSaved(() => setCatsOpen(false));
+      });
+    };
+    /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
+       Product grid or its tab, by its title) and the discounts it leaves without it */
+    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, storeArabicOnly(loadConfig(), englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
+    if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
+    else go();
+  };
+
   /* Deleting moves to "Deleted products" (nothing is lost, it can be restored from there), after he says yes */
   const trash = (ids: number[]) => {
     const list = itemsNow.current;
@@ -849,7 +987,15 @@ export function Products() {
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
   };
 
-  const askTrash = (ids: number[]) => setAsk({ msg: ids.length > 1 ? p.bulkAsk(ids.length) : p.deleteAsk, yes: p.deleteYes, danger: true, then: () => trash(ids) });
+  /* the links of his store design that lead to what goes: said under the question */
+  const lostBy = (ids: number[]) => linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, deletedAt: x.deletedAt ?? 1 } : x)), lang);
+  const askTrash = (ids: number[]) => setAsk({ msg: ids.length > 1 ? p.bulkAsk(ids.length) : p.deleteAsk, yes: p.deleteYes, danger: true, then: () => trash(ids), note: lostBy(ids) || undefined });
+  /* the bulk «إخفاء»: asked first only when the store design links to what it hides (as saving a hidden product does) */
+  const askHide = (ids: number[]) => {
+    const note = linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, hidden: true } : x)), lang);
+    if (!note) return setShown(ids, false);
+    setAsk({ msg: p.hideAsk(ids.length), yes: p.hideAnyway, danger: false, then: () => setShown(ids, false), note });
+  };
   const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk, yes: p.foreverYes, danger: true, then: () => remove(ids) });
 
   /* Refresh: the list read again (another tab may have changed it) and the store's online sales brought in */
@@ -932,6 +1078,8 @@ export function Products() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
+            {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
+            <button type="button" onClick={() => leave(() => { setEditing(null); setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
             <InstagramImport lang={lang} onImported={read} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
             {/* with no product at all, «+ منتج جديد» is in the empty card instead (as Discounts) */}
             {!(noProducts && editing === null) && <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>}
@@ -1011,7 +1159,7 @@ export function Products() {
                       return (
                         <>
                           {hid.length > 0 && <button type="button" onClick={() => setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
-                          {vis.length > 0 && <button type="button" onClick={() => setShown(vis, false)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
+                          {vis.length > 0 && <button type="button" onClick={() => askHide(vis)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
                           {unpriced > 0 && <span className="text-xs text-muted">{p.noPriceStaysHidden(unpriced)}</span>}
                         </>
                       );
@@ -1032,11 +1180,12 @@ export function Products() {
               <ul className="pp-rows">
                 {shown.length === 0 ? (
                   <li className="pp-none">
-                    {/* no product at all (nothing searched, all products): how to start; anything else: nothing matches */}
+                    {/* no product at all (nothing searched, all products): how to start; a search: nothing matches it; only a
+                        filter: none in that filter */}
                     {!anyProducts && filter === "all" && !query.trim() ? (
                       <EmptyState compact icon={<Ico {...IC.box} size={32} />} title={p.empty} hint={p.emptyHint} action={{ label: <>+ {p.newProduct}</>, onClick: () => leave(openNew) }} />
                     ) : (
-                      <EmptyState compact live icon={<Ico {...IC.box} size={32} />} title={p.noMatch} />
+                      <EmptyState compact live icon={<Ico {...IC.box} size={32} />} title={query.trim() ? p.noMatch : p.noneInFilter} />
                     )}
                   </li>
                 ) : (
@@ -1055,7 +1204,7 @@ export function Products() {
                             {!!x.deletedAt && <span className="pp-tag bad">{p.deletedTag}</span>}
                           </span>
                           <span className="pp-rmeta">
-                            {x.categories.join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
+                            {x.categories.map((n) => shownCategory(n, catNames, lang)).join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
                             {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? <b className="pp-out">{p.soldOut}</b> : <><span dir="ltr">{x.quantity.toLocaleString("en")}</span> {p.piece}</>}
                           </span>
                           {/* its colours: a small swatch of each (the merchant's own colours), six at most then +N */}
@@ -1237,7 +1386,7 @@ export function Products() {
                   <section className="pp-card pp-sec">
                     <h3>{p.category} <span className="pp-opt">{p.optional}</span></h3>
                     <p className="pp-hint">{p.catHint}</p>
-                    <CategoryPicker value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+                    <CategoryPicker key={opening} forgetUnsaved lang={lang} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
                     <RudeNote lang={lang} text={draft.categories.join(" ")} />
                     <div className="pp-f">
                       <Lbl id="p-brand">{p.brand}</Lbl>
@@ -1305,7 +1454,7 @@ export function Products() {
                             unlimited={!sizedNow && draft.unlimited}
                             pics={draft.colourPics}
                             error={errors.colours}
-                            addPhoto={async (f) => (f.size <= imageRules.productPhoto.max ? onePhoto(f) : null)}
+                            addPhoto={async (f) => (f.size <= mostBytes(imageRules.productPhoto) ? onePhoto(f) : null)}
                             onBusy={setColourBusy}
                           />
                         </>
@@ -1422,13 +1571,15 @@ export function Products() {
           </section>
         </div>
         )}
+        {catsOpen && <ProductCategories lang={lang} both={catsBoth} products={items} state={catSaving.state} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}
       {askShown && (
         <div className={`pp-ov ${askOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setAsk(null)}>
-          <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" className="pp-askb">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" aria-describedby={askShown.note ? "pp-ask-note" : undefined} className="pp-askb">
             <p id="pp-ask">{askShown.msg}</p>
+            {askShown.note && <p id="pp-ask-note" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-relaxed text-amber-800">{askShown.note}</p>}
             <div className="pp-acts">
               <button type="button" onClick={() => setAsk(null)} className="pp-btn pp-btn--ghost">{p.cancel}</button>
               <button

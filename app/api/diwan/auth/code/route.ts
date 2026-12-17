@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { staffPasswordProblem } from "@/components/diwan/staffRules";
 import { answer, checkPassword, guarded, hashPassword, noteSigninPlace, readJson, sameOrigin, signInTries, tooMany, tooManyFor } from "@/server/auth";
+import { formOk } from "@/server/forms";
 import { emailKey } from "@/server/crypto";
 import { db } from "@/server/db";
 import { freshCodeMail } from "@/server/email";
@@ -26,6 +27,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const body = await readJson(req, 2_000);
   const w = await waitingSignin(req);
   if (!w) return answer({ result: "gone" }, 401);
+  if (body && !formOk("staffCode", body)) return answer({ result: "invalid" }, 400);
 
   if (body?.resend === true) {
     const sent = staffCodesOn() ? await sendSigninCode(req, w.ref, w.email, w.lang) : "off";
