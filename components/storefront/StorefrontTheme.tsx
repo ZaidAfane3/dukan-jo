@@ -1018,7 +1018,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     <span className="truncate rounded-md border-2 border-dashed border-rose-400 px-2.5 py-0.5 text-sm font-bold text-rose-500">{lang === "ar" ? "اكتب اسم متجرك" : "Write your store name"}</span>
   ) : null;
   /* the logo's height in the header (his size, a little smaller on a phone; none: 40) */
-  const logoPx = config.identity.logoSize ? (compact ? Math.round(config.identity.logoSize * 0.75) : config.identity.logoSize) : 40;
+  /* (on a phone a big logo beside the name is held to 48 px, so the name keeps room to show its start: b2 test #1) */
+  const logoPx = config.identity.logoSize ? (compact ? Math.min(Math.round(config.identity.logoSize * 0.75), nameShown ? 48 : 90) : config.identity.logoSize) : 40;
   const nameSizeOwn = config.identity.nameSize ? (compact ? Math.round(config.identity.nameSize * 0.75) : config.identity.nameSize) : undefined;
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
   const nameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
