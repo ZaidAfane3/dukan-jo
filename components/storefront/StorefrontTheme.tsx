@@ -1146,7 +1146,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             enterKeyHint="search"
             placeholder={config.texts.search[lang] || c.search}
             aria-label={config.texts.search[lang] || c.search}
-            className="h-10 w-full rounded-full bg-white ps-4 pe-10 text-sm leading-[2] text-[#1c1a17] shadow-lg outline-none ring-1 ring-black/[0.12] transition placeholder:text-black/50 focus:ring-2 focus:ring-[var(--sf-primary)]"
+            className="h-10 w-full rounded-[var(--sf-pill)] bg-white ps-4 pe-10 text-sm leading-[2] text-[#1c1a17] shadow-lg outline-none ring-1 ring-black/[0.12] transition placeholder:text-black/50 focus:ring-2 focus:ring-[var(--sf-primary)]"
           />
           {clearX("absolute end-1.5 top-1/2 -translate-y-1/2 !text-black/60")}
         </span>
@@ -1165,7 +1165,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         enterKeyHint="search"
         placeholder={config.texts.search[lang] || c.search}
         aria-label={config.texts.search[lang] || c.search}
-        className="h-11 w-full rounded-full bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
+        className="h-11 w-full rounded-[var(--sf-pill)] bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
       />
       {clearX("absolute end-2 top-1/2 -translate-y-1/2")}
     </label>

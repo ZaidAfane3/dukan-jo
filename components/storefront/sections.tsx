@@ -1734,7 +1734,7 @@ function DesignEmpty({ ctx, hint, add, quote }: { ctx: Ctx; hint: string; add?: 
           target="_blank"
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
+          className="mt-5 inline-flex items-center gap-2 rounded-[var(--sf-btn)] bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
         >
           {icons.plus}
           {copy[ctx.lang].addHere}
@@ -3291,7 +3291,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
               target={ctx.design ? "_blank" : undefined}
               rel="noreferrer"
               onClick={(e) => ctx.design && e.stopPropagation()}
-              className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
+              className="mt-5 inline-flex items-center gap-2 rounded-[var(--sf-btn)] bg-[var(--sf-primary)] px-6 py-3 text-sm font-extrabold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5"
             >
               {icons.plus}
               {c.addHere}
