@@ -6,6 +6,7 @@ import type { PublicStore as Store } from "@/components/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
+import { StoreBootScript } from "./StoreBootScript";
 import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
 import { productCategories } from "@/components/records";
 import { productId } from "@/components/safeOrder";
@@ -158,7 +159,7 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
   const lang = !early.arabicOnly ? await visitorLang(q) : "ar";
   return (
     <>
-      {showScript(lang, !!early.arabicOnly) && <script dangerouslySetInnerHTML={{ __html: showScript(lang, !!early.arabicOnly)! }} />}
+      {showScript(lang, !!early.arabicOnly) && <StoreBootScript code={showScript(lang, !!early.arabicOnly)!} />}
       <Suspense fallback={<PublicStore store={withoutLongWords(early, q)} view={firstView(early, q, lang)} phone={await onPhone()} lang={lang} skeleton />}>
         <StoreBody slug={params.slug} searchParams={props.searchParams} early />
       </Suspense>
@@ -196,7 +197,7 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
   return (
     <>
       {ld && <JsonLd data={ld} />}
-      {!early && store.status === "open" && showScript(lang, !!store.arabicOnly) && <script dangerouslySetInnerHTML={{ __html: showScript(lang, !!store.arabicOnly)! }} />}
+      {!early && store.status === "open" && showScript(lang, !!store.arabicOnly) && <StoreBootScript code={showScript(lang, !!store.arabicOnly)!} />}
       <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} />
     </>
   );
