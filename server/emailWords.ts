@@ -883,6 +883,14 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
       };
 }
 
+/** The line under the «وصلنا طلبك» email when the order came with a code for the customer's next order
+    (server/nextOrderCodes.ts; owner, decision #37): the code and its last day (`ends`: YYYY-MM-DD) */
+export function nextCodeLine(lang: EmailLang, code: string, ends: string): string {
+  const day = new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${ends}T00:00:00Z`));
+  const c = line(code, 20);
+  return lang === "ar" ? `كود خصم لطلبك القادم: ${c}\nصالح حتى ${day}، لك وحدك ولمرة واحدة.` : `A discount code for your next order: ${c}\nValid until ${day}, for you only, once.`;
+}
+
 /** A store's invoice email to its customer (server/invoiceEmails.ts): his order in short (orderReceipt "short") and a
     button to his invoice's page, where he views it, prints it or saves it as a PDF. Sent from the store, with the same
     line under it as the store's order emails. */

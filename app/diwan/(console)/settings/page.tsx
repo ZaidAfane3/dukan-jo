@@ -91,6 +91,8 @@ export default function SettingsPage() {
             </div>
             {/* whether merchants can email reminders of abandoned carts, and the page's «remind all» button */}
             <CartReminders e={d.settings.cart_reminders} />
+            {/* how many wrong discount codes a visitor can try before he is blocked for a while */}
+            <CouponGuesses e={d.settings.coupon_guesses} />
             {/* one store file taken down for good (an ID card uploaded by mistake): components/diwan/MediaTakedown.tsx */}
             <MediaTakedown />
           </div>
@@ -519,6 +521,68 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
         })}
       </div>
       <p className="text-xs text-muted">{t("Sample values, not decided yet.", "قيم مبدئية، لم تُحسم بعد.")}</p>
+    </Section>
+  );
+}
+
+/* The limit on guessing stores' discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only wrong
+   codes count and a right code is never refused for others' guesses. 10 wrong codes and 2 hours are the owner's numbers;
+   the store ceiling is a sample. */
+function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
+  const t = useT();
+  const s = useSaver("coupon_guesses", e);
+  const v = s.value;
+  /* the boxes keep what is typed; the saved values change only on Save */
+  const keys = ["visitor", "visitorStore", "blockHours", "store"] as const;
+  type K = (typeof keys)[number];
+  const asText = (x: typeof v) => ({ visitor: String(x.visitor), visitorStore: String(x.visitorStore), blockHours: String(x.blockHours), store: String(x.store) });
+  const [typed, setTyped] = useState<Record<K, string>>(() => asText(e.value));
+  useEffect(() => setTyped(asText(v)), [v]);
+  const range: Record<K, number> = { visitor: LIMITS.couponWrongMax, visitorStore: LIMITS.couponWrongMax, blockHours: LIMITS.couponBlockHoursMax, store: LIMITS.couponStoreMax };
+  const num = (k: K) => wholeIn(typed[k], 1, range[k]);
+  const rows: { k: K; label: string }[] = [
+    { k: "visitor", label: t("Wrong codes one visitor can try, at all stores together", "عدد الأكواد الخاطئة التي يجرّبها الزائر الواحد، في كل المتاجر معًا") },
+    { k: "visitorStore", label: t("Wrong codes one visitor can try at one store", "عدد الأكواد الخاطئة التي يجرّبها الزائر الواحد في متجر واحد") },
+    { k: "blockHours", label: t("Hours he can't try a code after that", "عدد الساعات التي لا يستطيع فيها تجربة كود بعد ذلك") },
+    { k: "store", label: t("Wrong codes at one store from all visitors in 15 minutes", "عدد الأكواد الخاطئة في متجر واحد من كل الزوار خلال 15 دقيقة") },
+  ];
+  return (
+    <Section
+      title={t("Wrong discount codes", "أكواد الخصم الخاطئة")}
+      sub={t(
+        "Stops people guessing a store's discount codes. Only wrong codes count, and a right code always works. A visitor who types too many wrong codes can't try any code for a while. Past the store's own number, each visitor's next wrong code there blocks him at that store at once.",
+        "يمنع تخمين أكواد خصم المتاجر. تُحسب الأكواد الخاطئة فقط، والكود الصحيح يعمل دائمًا. الزائر الذي يكتب أكوادًا خاطئة كثيرة لا يستطيع تجربة أي كود لفترة. وبعد تجاوز رقم المتجر نفسه، يُوقَف كل زائر عن هذا المتجر فور أول كود خاطئ يكتبه فيه.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ visitor: num("visitor") ?? NaN, visitorStore: num("visitorStore") ?? NaN, blockHours: num("blockHours") ?? NaN, store: num("store") ?? NaN })}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {rows.map((r) => {
+          const bad = num(r.k) === null;
+          return (
+            <div key={r.k}>
+              <label htmlFor={`coupon-guess-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
+              <input
+                id={`coupon-guess-${r.k}`}
+                dir="ltr"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                className={`${field} w-32`}
+                value={typed[r.k]}
+                aria-invalid={bad}
+                aria-describedby={bad ? `coupon-guess-${r.k}-bad` : undefined}
+                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
+              />
+              {bad && <p id={`coupon-guess-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${range[r.k].toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${range[r.k].toLocaleString("en")}.`)}</p>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted">{t("10 wrong codes and 2 hours are the owner's numbers; the store number is a sample.", "10 أكواد خاطئة وساعتان أرقام المالك؛ رقم المتجر قيمة مبدئية.")}</p>
     </Section>
   );
 }

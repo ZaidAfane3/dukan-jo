@@ -4,13 +4,13 @@ import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platfor
 import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
+import { latin } from "@/components/digits";
 import { cleanSetup } from "@/components/safeAccount";
 import {
   checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
-import { reserveTry } from "./auth";
 import { courierApproved } from "./courierProof";
 import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
@@ -18,6 +18,7 @@ import { emailNotice, emailStockNotices, notify } from "./notify";
 import { orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
+import { findNextCode, issuedCoupon, makeNextCode, nextCodeFor, nextCodeOfOrder, nextCodesFollowOrder, runningNextCoupon, useNextCode, type NextCode } from "./nextOrderCodes";
 import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
 import { customerLang } from "./storeEnglish";
@@ -170,6 +171,9 @@ export type PlacedOrder = {
   /* every discount it got with what each took off (the code and the automatic ones), so the thank-you names them all as
      the merchant's order panel and invoice do; left out when it got none */
   discounts?: AppliedDiscount[];
+  /* the code for the customer's next order it came with (server/nextOrderCodes.ts) and its last day; left out when the
+     store has no next-order coupon running */
+  nextCode?: { code: string; ends: string };
 };
 
 /** An order with more pieces than this waits for the merchant to confirm it: it is placed as "review" (Awaiting review).
@@ -266,8 +270,9 @@ async function orderByAttempt(c: PoolClient, account: string, key: string): Prom
   );
   const o = done.rows[0];
   if (!o) return null;
+  const nextCode = await nextCodeOfOrder(c, account, Number(o.number));
   const items = (Array.isArray(o.items) ? o.items : []).map((it: Record<string, unknown>) => ({ id: Number(it.id), name: String(it.name ?? ""), qty: Number(it.qty), price: Number(it.price), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(lineColour(it.colour) ? { colour: lineColour(it.colour) as LineColour } : {}) }));
-  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, ...(o.status === "review" ? { review: true } : {}), ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed) };
+  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, ...(o.status === "review" ? { review: true } : {}), ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(nextCode ? { nextCode } : {}) };
 }
 
 /** His own courier's option kept on an order (ship_speed): its id and name, or nothing (standard, or not his courier) */
@@ -431,6 +436,19 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        the delivery fee and the customer's earlier orders here (components/discounts.ts priceDiscounts) */
     const v = checked.value;
     /* his earlier orders are looked up only when a discount asks who he is */
+    /* a code made for this customer with an earlier order (server/nextOrderCodes.ts) reads as an ordinary code with its
+       next-order coupon's terms; only he can use it (his mobile or email), once */
+    const phoneHash = v.phone ? customerHash(id, "phone", v.phone) : null;
+    const emailHash = v.email ? customerHash(id, "email", v.email) : null;
+    const typedCode = latin(couponCode).replace(/\s+/g, "").toUpperCase();
+    let nextRow: NextCode | null = null;
+    if (typedCode && !discountList.some((d) => d.method !== "auto" && d.type !== 3 && d.code === typedCode)) {
+      nextRow = await findNextCode(c, id, typedCode, true);
+      const issued = nextRow ? issuedCoupon(nextRow, discountList) : null;
+      if (issued && nextRow && !nextCodeFor(nextRow, phoneHash, emailHash)) return { status: 409, body: { result: "coupon", why: "customer" } };
+      if (issued) discountList.push(issued);
+      else nextRow = null;
+    }
     const asks = discountList.some((d) => d.who || d.oneEach);
     const history = asks ? await customerHistory(c, id, v.phone, v.email, discountList) : null;
     const dz = priceDiscounts({
@@ -505,7 +523,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         orderLang,
         /* the discounts it got (their codes and names are the shop's own words, made safe), and the customer's
            fingerprints for the next order's discounts */
-        applied.length ? JSON.stringify(plainDeep(applied)) : null, v.phone ? customerHash(id, "phone", v.phone) : null, v.email ? customerHash(id, "email", v.email) : null,
+        applied.length ? JSON.stringify(plainDeep(applied)) : null, phoneHash, emailHash,
         /* the speed it is delivered at, kept with the order (only Bastah Ship's orders have one) */
         shipBy === "dukkan" && speed ? speed.level : null,
         /* his own courier's option (not standard): its name and time as he wrote them then, kept with the order */
@@ -529,6 +547,12 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       [id, ORDER_NUMBER_KEY, seal(String(number)), String(number).length],
     );
 
+    /* next-order codes (server/nextOrderCodes.ts): the one this order used is spent, and this order gets its own for the
+       customer's next order while the store has a next-order coupon running */
+    if (nextRow && dz.coupon?.code === nextRow.code) await useNextCode(c, id, nextRow.code, number);
+    const nextFrom = runningNextCoupon(discountList, features);
+    const nextCode = nextFrom ? await makeNextCode(c, id, nextFrom, { number, phoneHash, emailHash }, discountList.map((d) => d.code)) : null;
+
     /* the carts this customer left on the store are recovered by this order (server/storeCarts.ts): the checkout's own
        (`cart`, its basket's key), any other with his email or mobile, and the one a reminder's link brought back into this
        basket (`cartLink`), in this same transaction */
@@ -549,7 +573,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const orderId = inserted.rows[0]?.id;
     if (v.email && orderId) after.received = () => orderReceivedSoon(id, orderId);
 
-    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil: v.fulfil, pay: v.pay, feeOpen, ...(big ? { review: true } : {}), ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}) } } };
+    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil: v.fulfil, pay: v.pay, feeOpen, ...(big ? { review: true } : {}), ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextCode ? { nextCode } : {}) } } };
   });
   if (!client && placed.status === 200) {
     after.notice?.();
@@ -572,15 +596,8 @@ function publicRefusal(why: CouponRefusal): CouponRefusal {
   return why === "min" || why === "items" || why === "customer" ? why : "unknown";
 }
 
-/* Wrong coupon codes per store, from every visitor together: many addresses can't share out the guessing. Both places
-   that tell whether a code exists draw on this one allowance: the cart's coupon box (app/api/public/store/<slug>/coupon)
-   and placing an order with a code (…/orders). */
-export const COUPON_GUESSES = { max: 300, minutes: 15 };
-/** Takes one try of the store's allowance for wrong coupon codes, before the code is checked: null when it is used up
-    (answer "slow-down"), else the function to call when the code turned out not to be a wrong one (the try is given
-    back) */
-export const reserveCouponGuess = (slug: unknown) =>
-  reserveTry(`store-coupon-shop:${String(slug ?? "").toLowerCase().slice(0, 64)}`, COUPON_GUESSES.max, COUPON_GUESSES.minutes);
+/* (wrong coupon codes are limited per visitor, with a store-wide ceiling that never refuses a right code:
+   server/couponGuesses.ts) */
 
 /** A coupon code a customer types on the store's page, checked against the shop's coupons (switched on, inside its
     dates, not used up). Its minimum order is not checked here: the cart checks it against the basket as it changes,
@@ -592,7 +609,14 @@ export async function checkStoreCoupon(slug: unknown, code: unknown): Promise<{ 
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
   const { rows } = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [shop.account_id]);
   const coupons = parseList((rows[0]?.value as string | undefined) ?? null, cleanCoupon);
-  const cp = checkCoupon(code, coupons, Number.MAX_SAFE_INTEGER);
+  let cp = checkCoupon(code, coupons, Number.MAX_SAFE_INTEGER);
+  /* not one of the store's own codes: a code made for a customer's next order (server/nextOrderCodes.ts), with its
+     coupon's terms (who may use it is checked when the order is placed: only the customer it was made for) */
+  if (!cp.ok && cp.why === "unknown" && typeof code === "string") {
+    const row = await findNextCode(pool, shop.account_id, latin(code));
+    const issued = row ? issuedCoupon(row, coupons) : null;
+    if (issued) cp = checkCoupon(issued.code, [issued], Number.MAX_SAFE_INTEGER);
+  }
   if (!cp.ok) return { status: 200, body: { result: "refused", why: publicRefusal(cp.why) } };
   /* a kind or option Bastah switched off (Diwan > Platform settings > Discounts): as if the code did not exist */
   const { discount_features } = await readSettings(["discount_features"] as const);
@@ -955,8 +979,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   let before = "";
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
-    const cur = await c.query(`SELECT status, items, coupon, discounts, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
-    const o = cur.rows[0] as { status: string; items: unknown; coupon: string | null; discounts: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
+    const cur = await c.query(`SELECT number, status, items, coupon, discounts, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
+    const o = cur.rows[0] as { number: number; status: string; items: unknown; coupon: string | null; discounts: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
     if (!o) return { result: "none" };
     if (from !== undefined && o.status !== from) return { result: "changed" };
     before = o.status;
@@ -980,6 +1004,9 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
       const by = holdsStock(status) ? 1 : -1;
       if (Array.isArray(list)) await writeKey(c, accountId, "seen-coupons", JSON.stringify(ids ? countDiscountUses(list, ids, { online: true, by }) : countCouponUse(list, o.coupon ?? "", { online: true, by })));
     }
+    /* its next-order codes go with it too (server/nextOrderCodes.ts): the one it used is given back or spent again, the
+       one it came with stops or works again */
+    if (holdsStock(o.status) !== holdsStock(status)) await nextCodesFollowOrder(c, accountId, Number(o.number), o.coupon, holdsStock(status));
     /* a delivered order moving away: whether CliQ was open to the store before (keepCliqAfterUndelivered below) */
     const undelivered = o.status === "delivered" && status !== "delivered";
     const cliqWasOpen = undelivered && (await cliqOpenFor(accountId, c));

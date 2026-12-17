@@ -1698,6 +1698,28 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS courier_note TEXT NOT NULL DEFAULT '';
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_note TEXT;
 
+  /* ---------- next-order codes (owner, decision #37, 17 Dec 2026): server/nextOrderCodes.ts ----------
+     store_next_codes: the unique code a customer gets with an order, from the store's next-order coupon (seen-coupons,
+     type 3: its prefix and what it takes off), for his next order only. coupon_id: that coupon; order_number: the order
+     it came with; phone_hash, email_hash: that customer's fingerprints at the store (only he can use it); starts, ends:
+     the order's day and the last day it works (the coupon's days, both counted); used_order: the order that used it (NULL:
+     not used); off: the order it came with was cancelled or refunded (it works again if the order comes back). */
+  CREATE TABLE IF NOT EXISTS store_next_codes (
+    account_id   BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    code         TEXT NOT NULL,
+    coupon_id    TEXT NOT NULL,
+    order_number INTEGER NOT NULL,
+    phone_hash   TEXT,
+    email_hash   TEXT,
+    starts       DATE NOT NULL,
+    ends         DATE NOT NULL,
+    used_order   INTEGER,
+    off          BOOLEAN NOT NULL DEFAULT false,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, code)
+  );
+  CREATE INDEX IF NOT EXISTS store_next_codes_order ON store_next_codes (account_id, order_number);
+
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}
 `;

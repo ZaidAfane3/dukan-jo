@@ -8,7 +8,8 @@ import { shopOf } from "./campaigns";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { orderNo, orderNoticeFrame } from "./emailWords";
+import { nextCodeLine, orderNo, orderNoticeFrame } from "./emailWords";
+import { nextCodeOfOrder } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
 
@@ -165,12 +166,14 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });
   const frame = orderNoticeFrame(lang, step, o);
   const subject = fill(words.subject);
+  /* the code for his next order this order came with (server/nextOrderCodes.ts), under the merchant's words */
+  const next = step === "received" ? await nextCodeOfOrder(pool, accountId, Number(o.number)) : null;
   const email = {
     to,
     lang,
     subject,
     heading: frame.heading ?? subject,
-    text: fill(words.body),
+    text: fill(words.body) + (next ? `\n\n${nextCodeLine(lang, next.code, next.ends)}` : ""),
     receipt: frame.receipt,
     sender: shop.store,
     contact: storeHome(shop.slug),

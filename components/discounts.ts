@@ -23,7 +23,7 @@
 
 import { DISCOUNT_FEATURES, type DiscountFeatures } from "./diwan/platformSettings";
 import { percentOf, roundFils } from "./moneyText";
-import { COUPON_CODE, couponDates, count, discountType, nextOrderEnded, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
+import { COUPON_CODE, couponDates, count, discountType, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
 import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
 
@@ -146,13 +146,12 @@ function cityKey(city: string | undefined): string {
   return i < 0 ? "" : KNOWN_CITIES.en[i];
 }
 
-/* Is the discount running now: switched on, inside its dates and hours (a next-order code: inside its days too), not
-   used up, allowed by Bastah */
+/* Is the discount running now: switched on, inside its dates and hours, not used up, allowed by Bastah (a next-order
+   coupon's days count for each code made from it: server/nextOrderCodes.ts) */
 function running(c: Coupon, f: DiscountFeatures, today: string, now: string): CouponRefusal | null {
   if (!c.active) return "off";
   const when = couponDates(c, today, now);
   if (when !== "now") return when;
-  if (nextOrderEnded(c, today)) return "ended";
   if (c.limit > 0 && c.used >= c.limit) return "usedUp";
   if (!discountAllowed(c, f)) return "unknown";
   return null;
@@ -308,7 +307,8 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   let refusal: CouponRefusal | null = null;
   const typed = input.code ? latin(input.code).replace(/\s+/g, "").toUpperCase() : "";
   if (typed) {
-    const c = COUPON_CODE.test(typed) ? input.list.find((x) => x.method !== "auto" && x.code.toUpperCase() === typed) : undefined;
+    /* (a next-order coupon's prefix is no code: each order gets its own, server/nextOrderCodes.ts) */
+    const c = COUPON_CODE.test(typed) ? input.list.find((x) => x.method !== "auto" && x.type !== 3 && x.code.toUpperCase() === typed) : undefined;
     const why = !c ? "unknown" : running(c, f, today, now);
     if (!c || why) refusal = why ?? "unknown";
     else if (skip.has(c.id) || !forCustomer(c, input.customer)) refusal = "customer";

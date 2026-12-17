@@ -3,7 +3,8 @@ import { latin } from "@/components/digits";
 import { inboxKey } from "@/components/safeOrder";
 import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
 import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
-import { findStoreAttempt, placeStoreOrder, previousAttempts, reserveCouponGuess, type PlaceResult } from "@/server/storeOrders";
+import { findStoreAttempt, placeStoreOrder, previousAttempts, type PlaceResult } from "@/server/storeOrders";
+import { couponTry } from "@/server/couponGuesses";
 
 export const dynamic = "force-dynamic";
 
@@ -60,23 +61,26 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const mailKey = mail ? `${shopKey}:@${mail}` : null;
     /* each allowance is taken before the order is placed, so orders sent at the same moment can't all pass the look while
        the first ones are still being written, and given back below when the order didn't go in. A coupon code also
-       takes one try of the store's allowance for wrong codes, the same one as the cart's coupon box (server/storeOrders.ts
-       COUPON_GUESSES): placing orders can't be used to go on guessing codes once it is used up. */
+       takes one try of the visitor's allowance for wrong codes, the same one as the cart's coupon box
+       (server/couponGuesses.ts): placing orders can't be used to go on guessing codes once he is blocked. */
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
+    const codeTry = hasCoupon ? await couponTry(req, p.slug) : nothing;
+    if (!codeTry) return answer({ result: "slow-down" }, 429);
     /* 1,000 orders an hour per store (owner decision, 4 Dec): far above a real store's busiest hour, still a ceiling for a flood */
     const backShop = reserveTry(shopKey, STORE_ORDERS_HOUR, 60);
     /* the store's own allowance is used up by every customer together (PERF-008): "store-busy", not "slow-down", which the
        checkout says as "too many orders were sent from here". The merchant (bell) and Diwan (activity log) are told, once
        an hour, without the customer's answer waiting for it (server/storeBusy.ts) */
     if (!backShop) {
+      codeTry(false);
       storeBusy(req, p.slug);
       return answer({ result: "store-busy" }, 429);
     }
     const backPhone = phoneKey ? reserveTry(phoneKey, 5, 60) : nothing;
     const backMail = backPhone && (mailKey ? reserveTry(mailKey, 5, 60) : nothing);
-    const backCoupon = backPhone && backMail && (hasCoupon ? reserveCouponGuess(p.slug) : nothing);
-    if (!backPhone || !backMail || !backCoupon) {
+    if (!backPhone || !backMail) {
+      codeTry(false);
       backShop();
       if (backPhone) backPhone();
       if (backMail) backMail();
@@ -93,7 +97,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
         backMail();
       }
       /* only a wrong code counts (a code that works but needs a bigger basket, "min", is not a guess) */
-      if (!(r?.status === 409 && r.body.result === "coupon" && r.body.why === "unknown")) backCoupon();
+      codeTry(r?.status === 409 && r.body.result === "coupon" && r.body.why === "unknown");
     }
   } catch (e) {
     console.error("[store order]", p.slug, e);
