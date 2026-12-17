@@ -44,11 +44,12 @@ export const inCategory = (p: { category: string; categories?: string[] }, c: st
 
 /** The store's own spelling of a category a link or an address names (any case, spaces around it, or its name in the
     other language when `list`, his categories list, has both), or null when the store has no such category. "Other" and
-    "أخرى" both name the group of products with none. */
-export function matchCategory(name: string | null | undefined, categories: string[], list: CategoryItem[] = []): string | null {
+    "أخرى" both name the group of products with none. `list` has to be given (undefined only where the store has none:
+    the sample store), so no reader of a saved name can forget the other-language name. */
+export function matchCategory(name: string | null | undefined, categories: string[], list: CategoryItem[] | undefined): string | null {
   const k = (name ?? "").trim().toLowerCase();
   if (!k) return null;
-  return categories.find((c) => c.trim().toLowerCase() === k) ?? (isOther(k) ? categories.find((c) => isOther(c)) ?? null : list.length ? categories.find((c) => sameCategory(c, k, list)) ?? null : null);
+  return categories.find((c) => c.trim().toLowerCase() === k) ?? (isOther(k) ? categories.find((c) => isOther(c)) ?? null : list?.length ? categories.find((c) => sameCategory(c, k, list)) ?? null : null);
 }
 
 /** Every product with a category to show: no category (or "Other") becomes the "Other" group of this language. */
@@ -104,11 +105,21 @@ export const madeCategory = (c: CategoryItem) => !c.id.startsWith("n:");
     could (its second name, a main category, categories under it). Any other is read again from the products. */
 export const keptInList = (c: CategoryItem, list: CategoryItem[]) => madeCategory(c) || (!!c.ar && !!c.en) || !!c.main || list.some((o) => o.main === c.id);
 
-/** Whether any of `names` (a product's categories) is one of `picked` (a discount's categories): the same category by
-    any of its names (sameCategory through his list), so a discount saved with a name in one language still covers a
-    product saved with the other. The cart and the server (components/discounts.ts) both ask this. */
-export const anyCategoryOf = (names: string[], picked: string[] | undefined, list: CategoryItem[] = []) =>
-  !!picked?.length && names.some((n) => !!n.trim() && picked.some((k) => sameCategory(n, k, list)));
+/** Whether any of `names` (a product's categories, as saved) is one of `picked` (a discount's categories): the same
+    category by any of its names (sameCategory through his list), so a discount saved with a name in one language still
+    covers a product saved with the other; and a product in a sub-category is in its main category too (decision #18:
+    a discount on "Women" covers what is in "Women › Dresses"), as the store's own pages put it there
+    (withCategoryNames). The cart and the server (components/discounts.ts) both ask this. */
+export function anyCategoryOf(names: string[], picked: string[] | undefined, list: CategoryItem[] | undefined): boolean {
+  if (!picked?.length) return false;
+  const all = list ?? [];
+  return names.some((n) => {
+    if (!n.trim()) return false;
+    const it = all.length ? categoryItemOf(n, all) : null;
+    const main = it ? mainCategoryOf(it, all) : null;
+    return picked.some((k) => sameCategory(n, k, all) || (!!main && categoryItemOf(k, all) === main));
+  });
+}
 
 /* ---------------- renaming and deleting categories ----------------
    A category is kept by its words in many places (a product's categories, a discount's, the design's links "cat:<name>",

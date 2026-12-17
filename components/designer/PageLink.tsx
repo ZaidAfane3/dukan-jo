@@ -140,7 +140,8 @@ export function useCategoryList() {
     the link to the category itself so the setting says what happens */
 export function NameOpensCategory({ lang, labels, link, onLink }: { lang: Lang; labels: (string | undefined)[]; link: string | undefined; onLink: (to: string) => void }) {
   const cats = useStoreCategories(lang);
-  const cat = nameOpensCategory(labels, link, cats);
+  const catList = useCategoryList();
+  const cat = nameOpensCategory(labels, link, cats, catList);
   if (!cat) return null;
   return (
     <p className="mt-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
