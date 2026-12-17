@@ -1,4 +1,5 @@
 import { shopTarget, type NavLink, type SectionConfig, type StorefrontConfig } from "./config";
+import { renamedCategories, renamedCategory, type CategoryRenames } from "./categories";
 
 /* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026).
 
@@ -91,6 +92,48 @@ export function withoutMegaMenu<T extends Partial<StorefrontConfig>>(cfg: T): T 
   /* the blocks of his other pages (a product page, a category page) */
   if (cfg.pageBlocks) next.pageBlocks = walk(cfg.pageBlocks) as T["pageBlocks"];
   return changed ? next : cfg;
+}
+
+/** The design (or the designer's draft of it) once his categories window renamed or deleted categories (`r`:
+    categories.ts categoryRenames): every place that keeps a category by its words takes its new name, wherever it is
+    (the header and its dropdowns, the bar, the side menu, the footer, the home page's blocks and his other pages'):
+    a link to it ("cat:<name>": the header, a dropdown's links and cards, the chips, any button), a product block's and
+    its tabs' categories, the categories a dropdown leaves out (hide) and the ones the side menu leaves out (hidden).
+    A deleted category leaves the lists it was in; a link to it stays (the store shows all the products there, the
+    designer marks it, and his categories window warned him first). Any other key is left as it is; the same object
+    when nothing changed. Plain data in and out: the design as saved, not filled with the defaults. */
+export function designWithCategoryRenames<T>(cfg: T, r: CategoryRenames): T {
+  if (!r.size) return cfg;
+  let changed = false;
+  const names = (v: unknown): unknown => {
+    if (!Array.isArray(v) || !v.every((x) => typeof x === "string")) return v;
+    const next = renamedCategories(v as string[], r);
+    if (next !== v) changed = true;
+    return next;
+  };
+  const link = (v: unknown): unknown => {
+    const c = typeof v === "string" ? categoryOfLink(v) : null;
+    const now = c === null ? null : renamedCategory(c, r);
+    if (now === null || now === c) return v;
+    changed = true;
+    return categoryLink(now);
+  };
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!v || typeof v !== "object") return v;
+    const o = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(o)) {
+      if (k === "link" || k === "link2" || k === "to") out[k] = link(x);
+      /* a product block's (and its tab's) categories; a dropdown's left-out categories; the side menu's categories group's
+         left-out ones (its other groups keep pages' ids and links' places there) */
+      else if (k === "categories" || (k === "hide" && "kind" in o) || (k === "hidden" && o.kind === "categories")) out[k] = names(x);
+      else out[k] = walk(x);
+    }
+    return out;
+  };
+  const next = walk(cfg);
+  return changed ? (next as T) : cfg;
 }
 
 /** The links of a design that lead to one of `gone` (a category or a product the store is about to lose: menu test #5),

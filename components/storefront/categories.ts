@@ -57,13 +57,16 @@ export function withOtherCategory<T extends { category: string }>(products: T[],
 }
 
 /** The categories the store shows: his list's first (the Products page's categories list, in its order, also the ones
-    no product is in yet, so a menu can link to them: owner, 17 Dec 2026), then any other a product is in, in the order
-    the products have them, with "Other" always last and only when a product is in it. Used by every theme (filters,
-    the menu, the footer column). */
+    he made that no product is in yet, so a menu can link to them: owner, 17 Dec 2026), then any other a product is in,
+    in the order the products have them, with "Other" always last and only when a product is in it. A category of the
+    list he did not make himself (an older list's name, one only a product had: madeCategory) shows only while a product
+    shown (`products`) is in it, so a hidden product's or a leftover category never leads to an empty page. Used by
+    every theme (filters, the menu, the footer column). */
 export function storeCategories(products: { category: string; categories?: string[] }[], lang: Lang, list: CategoryItem[] = []): string[] {
   const named: string[] = [];
   const seen = new Set<string>();
-  for (const c of [...list.map((x) => categoryLabel(x, lang)), ...products.flatMap(categoriesOf)]) {
+  const shown = list.filter((x) => madeCategory(x) || products.some((p) => categoriesOf(p).some((n) => !!categoryItemOf(n, [x]))));
+  for (const c of [...shown.map((x) => categoryLabel(x, lang)), ...products.flatMap(categoriesOf)]) {
     const k = c.trim().toLowerCase();
     if (isOther(c) || seen.has(k)) continue;
     seen.add(k);
@@ -89,6 +92,62 @@ export type CategoryItem = { id: string; ar: string; en: string; main?: string }
 export const CATEGORY_LIST_MAX = 100;
 const ARABIC = /[\u0600-\u06FF]/;
 const fold = (s: string) => s.trim().toLowerCase();
+
+/** The name a product (and anything else that names a category: a discount, a link, a block) keeps for a category of
+    the list: its Arabic name, else its English one */
+export const categoryKey = (c: CategoryItem) => c.ar || c.en;
+/** Whether he made this category himself (the Products page's categories window, or the box under a product's
+    categories): its id is a new one (productFields.tsx newCategoryId). A name of an older list (a list of plain names)
+    or a category only a product had ("n:<name>") is not: it is the store's only while a product is in it. */
+export const madeCategory = (c: CategoryItem) => !c.id.startsWith("n:");
+/** Whether a category of the list has to be kept in the saved list: he made it, or it holds more than one product name
+    could (its second name, a main category, categories under it). Any other is read again from the products. */
+export const keptInList = (c: CategoryItem, list: CategoryItem[]) => madeCategory(c) || (!!c.ar && !!c.en) || !!c.main || list.some((o) => o.main === c.id);
+
+/** Whether any of `names` (a product's categories) is one of `picked` (a discount's categories): the same category by
+    any of its names (sameCategory through his list), so a discount saved with a name in one language still covers a
+    product saved with the other. The cart and the server (components/discounts.ts) both ask this. */
+export const anyCategoryOf = (names: string[], picked: string[] | undefined, list: CategoryItem[] = []) =>
+  !!picked?.length && names.some((n) => !!n.trim() && picked.some((k) => sameCategory(n, k, list)));
+
+/* ---------------- renaming and deleting categories ----------------
+   A category is kept by its words in many places (a product's categories, a discount's, the design's links "cat:<name>",
+   a product block's and its tabs' categories, the names a dropdown or the side menu leaves out). When his categories
+   window renames or deletes one, every such place changes the same way (ProductCategories.tsx applyCategoryChanges). */
+
+/** What became of each name of the categories of `before` once the list is `after` (by its folded words): its new name
+    (renamed), or null (deleted). Names that stay as they are are not in it. */
+export type CategoryRenames = Map<string, string | null>;
+export function categoryRenames(before: CategoryItem[], after: CategoryItem[]): CategoryRenames {
+  const out: CategoryRenames = new Map();
+  for (const was of before) {
+    const now = after.find((c) => c.id === was.id) ?? null;
+    for (const lang of ["ar", "en"] as const) {
+      const old = was[lang];
+      if (!old) continue;
+      /* the name of the same language when it still has one, else its name */
+      const next = now ? now[lang] || categoryKey(now) : null;
+      if (next !== old) out.set(fold(old), next);
+    }
+  }
+  return out;
+}
+/** A name after the renames: its new name, null when its category was deleted, or the name itself */
+export function renamedCategory(name: string, r: CategoryRenames): string | null {
+  const k = fold(name);
+  return r.has(k) ? r.get(k) ?? null : name;
+}
+/** Names after the renames: each one's new name, the deleted ones left out, each name once (the same list when nothing
+    changed) */
+export function renamedCategories(names: string[], r: CategoryRenames): string[] {
+  if (!r.size) return names;
+  const out: string[] = [];
+  for (const n of names) {
+    const v = renamedCategory(n, r);
+    if (v !== null && !out.some((x) => fold(x) === fold(v))) out.push(v);
+  }
+  return out.length === names.length && out.every((x, i) => x === names[i]) ? names : out;
+}
 
 /** A category of one name, put in the language its letters are in (Arabic letters: the Arabic name) */
 export const categoryOfName = (name: string, id: string): CategoryItem => (ARABIC.test(name) ? { id, ar: name, en: "" } : { id, ar: "", en: name });

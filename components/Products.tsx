@@ -30,7 +30,7 @@ import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
-import { matchCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem } from "./storefront/categories";
+import { categoryRenames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { readCategoryList } from "./storefront/useStoreData";
 import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
@@ -44,9 +44,9 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
-import { amountText, CategoryPicker, IC, Ico, Lbl, saveCategoryList, savedCategoryList, XIcon } from "./productFields";
+import { amountText, CategoryPicker, IC, Ico, Lbl, savedCategoryList, XIcon } from "./productFields";
 import { storeArabicOnly } from "./storeEnglish";
-import { categoriesAsk, categoriesButtonWords, ProductCategories, productsWithCategories } from "./ProductCategories";
+import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
 
 type Draft = {
@@ -251,16 +251,22 @@ function Seg({ value, onChange, words, label }: { value: SendBy; onChange: (v: S
 type Ask = { msg: string; yes: string; danger: boolean; then: () => void; note?: string };
 
 /** What the store design loses when the products become `after` (menu test #5): the links to a category no product
-    shows any more, or to a product that is deleted or hidden, said in one sentence; "" when nothing links there */
-function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listBefore: CategoryItem[] = readCategoryList(), listAfter: CategoryItem[] = listBefore): string {
+    shows any more, or to a product that is deleted or hidden, said in one sentence; "" when nothing links there.
+    `renames`: the categories window's renames and deletes, which the design takes too (applyCategoryChanges): a link to
+    a renamed category still leads there, so only a deleted one (or one left with no product) is said. */
+function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listBefore: CategoryItem[] = readCategoryList(), listAfter: CategoryItem[] = listBefore, renames: CategoryRenames = new Map()): string {
   const shown = (list: Product[]) => list.filter((x) => !x.deletedAt && !x.hidden);
   /* his categories list's categories stay in the store with no product in them (storeCategories), named as the store
      names them (a link may name one in either language) */
   const cats = (list: Product[], catList: CategoryItem[]) => storeCategories(withCategoryNames(shown(list).map((x) => { const c = productCategories(x); return { category: c[0] ?? "", categories: c }; }), catList, lang), lang, catList);
   const was = cats(before, listBefore);
   const now = cats(after, listAfter);
-  /* a category link that leads somewhere now and would lead nowhere then */
-  const lostCat = (c: string) => !!matchCategory(c, was, listBefore) && !matchCategory(c, now, listAfter);
+  /* a category link that leads somewhere now and would lead nowhere then (named as the design will name it then) */
+  const lostCat = (c: string) => {
+    if (!matchCategory(c, was, listBefore)) return false;
+    const then = renamedCategory(c, renames);
+    return then === null || !matchCategory(then, now, listAfter);
+  };
   const lostCats = was.filter(lostCat);
   const ids = new Set(shown(after).map((x) => x.id));
   const lostIds = shown(before).map((x) => x.id).filter((id) => !ids.has(id));
@@ -877,23 +883,22 @@ export function Products() {
      links of his store design that would lead nowhere then are said first (linksLost) */
   const saveCategories = (list: CategoryItem[], before: CategoryItem[]) => {
     const was = itemsNow.current;
-    const after = productsWithCategories(was, before, list);
+    const renames = categoryRenames(before, list);
+    const after = productsWithCategories(was, renames);
     const go = () => {
-      saveCategoryList(list);
-      if (after !== was) {
-        itemsNow.current = after;
-        try {
-          localStorage.setItem(KEY, JSON.stringify(after));
-        } catch {
-          /* storage unavailable: kept when the list is saved below */
-        }
-        setItems(after);
+      /* the list, the products, his discounts and his store design (saved and draft) all take the new names at once */
+      const now = applyCategoryChanges(list, before, itemsNow.current);
+      if (now !== itemsNow.current) {
+        itemsNow.current = now;
+        setItems(now);
       }
       void catSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
         if (ok) catSaving.afterSaved(() => setCatsOpen(false));
       });
     };
-    const note = linksLost(was, after, lang, before, list);
+    /* a rename changes every place that names the category, so only a delete is said: the links and the discounts it
+       leaves without it */
+    const note = [linksLost(was, after, lang, before, list, renames), discountsLosing(renames, lang)].filter(Boolean).join(" ");
     if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
     else go();
   };
