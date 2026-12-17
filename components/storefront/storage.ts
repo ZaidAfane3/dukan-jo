@@ -88,6 +88,8 @@ function merge(s: Partial<StorefrontConfig>): StorefrontConfig {
     pageBlocks: Object.fromEntries(Object.entries(s.pageBlocks ?? {}).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as SectionConfig[]).map(upgrade)])),
     /* a page he emptied on purpose stays empty (the designer asks before saving one); only a design with no list at all gets the starter blocks */
     sections: Array.isArray(s.sections) ? s.sections.map(upgrade) : defaultConfig.sections,
+    /* the designer's "Needs English" tags (designer/translations.ts markNeeds), when there are some */
+    ...(s.needsLang && (s.needsLang.en?.length || s.needsLang.ar?.length) ? { needsLang: s.needsLang } : {}),
   };
 }
 

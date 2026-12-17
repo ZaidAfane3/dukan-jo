@@ -1,4 +1,5 @@
-import { defaultConfig, newBanners, newChips, newCollection, newContact, newNewsletter, newPerks, newRibbon, newSlides, newTextSection, newTiles, type Bi } from "../storefront/config";
+import { createContext } from "react";
+import { defaultConfig, newBanners, newChips, newCollection, newContact, newNewsletter, newPerks, newRibbon, newSlides, newTextSection, newTiles, type Bi, type StorefrontConfig } from "../storefront/config";
 import { loadTemplate } from "../storefront/storage";
 import { findTheme } from "../themes";
 import type { Lang } from "../Prefs";
@@ -107,6 +108,85 @@ export function oneSided(start: Map<string, Bi>, samples: Samples, config: unkno
   });
   return n;
 }
+
+/* ---------------- «يحتاج ترجمة» / "Needs English" (owner, 17 Dec 2026, decisions #11 and #66) ----------------
+   When one language of a text changes and the other one was written, the other one keeps its words (never emptied) and its box
+   gets a tag until he writes in it. Kept with the design (config.needsLang) so the tag is still there after Save, on another
+   day; undo takes it back with the change. Each tag is the text's place and a fingerprint of the tagged words: once those
+   words change in any way (he writes them, another theme is put on), the tag no longer holds. */
+
+/* a short fingerprint of some words (FNV-1a) */
+const fingerprint = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+};
+const tagOf = (place: string, words: string) => `${place}~${fingerprint(words)}`;
+const placeOfTag = (tag: string) => (tag.includes("~") ? tag.slice(0, tag.lastIndexOf("~")) : tag);
+
+/** The design after a change, with its tags brought up to date: `before` is the design the change was made on. `answered`:
+    the texts ("place|lang") he started writing while they were tagged, since the designer opened: the rest of his typing there
+    is the translation, and tags nothing in return. */
+export function markNeeds(before: StorefrontConfig, after: StorefrontConfig, answered: Set<string> = new Set()): StorefrontConfig {
+  if (before === after) return after;
+  const was = storeTexts(before);
+  const now = storeTexts(after);
+  const need = { en: new Map<string, string>(), ar: new Map<string, string>() };
+  for (const l of ["en", "ar"] as const) for (const tag of after.needsLang?.[l] ?? []) need[l].set(placeOfTag(tag), tag);
+  now.forEach(({ text }, path) => {
+    const old = was.get(path);
+    if (!old) return;
+    const en = old.text.en !== text.en;
+    const ar = old.text.ar !== text.ar;
+    /* written in this language: its tag goes (and what he types there next is the translation) */
+    for (const [l, changed] of [["en", en], ["ar", ar]] as const) {
+      if (!changed) continue;
+      if (need[l].has(path)) answered.add(`${path}|${l}`);
+      need[l].delete(path);
+    }
+    /* changed in one language only, the other one written: the other one is tagged (a new change of the other one starts
+       over: what he writes here next answers it) */
+    if (ar && !en && text.ar.trim() && text.en.trim() && !answered.has(`${path}|ar`)) {
+      need.en.set(path, tagOf(path, text.en));
+      answered.delete(`${path}|en`);
+    }
+    if (en && !ar && text.en.trim() && text.ar.trim() && !answered.has(`${path}|en`)) {
+      need.ar.set(path, tagOf(path, text.ar));
+      answered.delete(`${path}|ar`);
+    }
+  });
+  /* a tag whose words are no longer there (the text gone, or its words changed) goes */
+  const left = (l: Lang) => Array.from(need[l]).filter(([p, tag]) => { const t = now.get(p); return !!t && tag === tagOf(p, t.text[l]); }).map(([, tag]) => tag);
+  const en = left("en");
+  const ar = left("ar");
+  const same = (l: Lang, list: string[]) => list.length === (after.needsLang?.[l]?.length ?? 0) && list.every((p, i) => after.needsLang?.[l]?.[i] === p);
+  if (same("en", en) && same("ar", ar)) return after;
+  const { needsLang: _old, ...rest } = after;
+  return en.length || ar.length ? { ...rest, needsLang: { ...(en.length ? { en } : {}), ...(ar.length ? { ar } : {}) } } : (rest as StorefrontConfig);
+}
+
+/** The words of the boxes in this language that carry the tag now (a box shows it when its words are one of these) */
+export function needsWords(config: StorefrontConfig, lang: Lang): Set<string> {
+  const out = new Set<string>();
+  const places = config.needsLang?.[lang];
+  if (!places?.length) return out;
+  const texts = storeTexts(config);
+  for (const tag of places) {
+    const p = placeOfTag(tag);
+    const w = texts.get(p)?.text[lang];
+    if (w?.trim() && tag === tagOf(p, w)) out.add(w);
+  }
+  return out;
+}
+/* given by the designer around its panels; the boxes' character count shows the tag (panels.tsx CharCount) */
+export const NeedsWords = createContext<Set<string>>(new Set());
+export const NEEDS_WORDS = {
+  en: { tag: "Needs English", why: "You changed the Arabic of this text. The English keeps its old words until you write it again." },
+  ar: { tag: "يحتاج ترجمة", why: "غيّرت هذا النص بالإنجليزية. يبقى النص العربي بكلماته القديمة حتى تكتبه من جديد." },
+};
 
 const arCount = (n: number) => (n === 1 ? "نصًا واحدًا" : n === 2 ? "نصّين" : `${n} من النصوص`);
 

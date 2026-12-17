@@ -37,6 +37,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
+import { NEEDS_WORDS, NeedsWords } from "./translations";
 import { emptyForCustomers, perkHiddenBy, sellsOf } from "../storefront/sections";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { storeArabicOnly } from "../storeEnglish";
@@ -1524,6 +1525,8 @@ function LineBox({ field, value, onChange }: { field?: string; value: string; on
 
 function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
   const { lang } = usePrefs();
+  /* the text's other language changed since these words were written: "Needs English" / «يحتاج ترجمة» (decisions #11, #66) */
+  const needs = useContext(NeedsWords).has(value);
   /* from the first letter, so he sees the room left before the box stops him (designer notes: the count came too late and a
      long text stopped mid-word); at the limit a line says the box takes no more, so he can end on a whole word */
   if (!always && !value.length) return null;
@@ -1531,6 +1534,7 @@ function CharCount({ value, max, always }: { value: string; max: number; always?
   const full = value.length >= max;
   return (
     <p aria-live="polite" className={`mt-1 flex justify-end gap-2 text-[11px] ${near ? "font-semibold text-amber-600" : "text-muted"}`}>
+      {needs && <span title={NEEDS_WORDS[lang].why} className="me-auto shrink-0 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{NEEDS_WORDS[lang].tag}<span className="sr-only">: {NEEDS_WORDS[lang].why}</span></span>}
       {full && <span>{lang === "ar" ? "وصلت إلى الحد: اختصر النص حتى لا تُقطع كلمة." : "Limit reached: shorten it so no word is cut."}</span>}
       <span dir="ltr" className="tabular-nums">{value.length}/{max}</span>
     </p>

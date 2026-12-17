@@ -328,6 +328,8 @@ const DESIGN_PARTS = {
   pageBackground: "his",
   texts: "his",
   pageBlocks: "his",
+  /* the designer's "Needs English" tags: each holds only while its words are there (designer/translations.ts markNeeds) */
+  needsLang: "his",
 } as const satisfies Record<keyof StorefrontConfig, "look" | "his">;
 type LookPart = { [K in keyof typeof DESIGN_PARTS]: (typeof DESIGN_PARTS)[K] extends "look" ? K : never }[keyof typeof DESIGN_PARTS];
 
@@ -609,6 +611,11 @@ export type StorefrontConfig = {
   /* The category page and the search results: shoppers' filters (which ones show) and sorting, each on or off (filters.ts).
      A design saved before it was kept has none: both on, every filter shown. */
   categoryPage?: CategoryPageConfig;
+  /* The designer's «يحتاج ترجمة» / "Needs English" tags (owner, 17 Dec 2026, decisions #11 and #66): the texts whose other
+     language was changed since this language was last written, each by its place and a fingerprint of its words
+     (designer/translations.ts markNeeds). The words are kept, never emptied; the tag goes when he writes this language. The
+     store itself never reads it. */
+  needsLang?: { en?: string[]; ar?: string[] };
   /* Words the store uses in small places. An empty text falls back to the built-in wording. */
   texts: StoreTexts;
   footer: {
