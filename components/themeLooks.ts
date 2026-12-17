@@ -41,24 +41,28 @@ export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<Storefr
 export function stripPaidLooks<T>(c: T, owns: (themeId: string) => boolean): T {
   if (!isObj(c) || owns("lamma")) return c;
   let changed = false;
-  const sections = Array.isArray(c.sections)
-    ? c.sections.map((s: unknown) => {
-        if (!isObj(s) || !isObj(s.settings)) return s;
-        if (s.type === "hero" && s.settings.layout === "pop") {
-          changed = true;
-          return { ...s, settings: { ...s.settings, layout: "banner" } };
-        }
-        if (s.type === "banners" && Array.isArray(s.settings.items) && s.settings.items.some((b: unknown) => isObj(b) && b.variant === "card")) {
-          changed = true;
-          return { ...s, settings: { ...s.settings, items: s.settings.items.map((b: unknown) => (isObj(b) && b.variant === "card" ? { ...b, variant: "photo" } : b)) } };
-        }
-        return s;
-      })
-    : c.sections;
+  /* one section with its paid look put back (the same for the home page's sections and the blocks of the product,
+     category and search pages) */
+  const plain = (s: unknown): unknown => {
+    if (!isObj(s) || !isObj(s.settings)) return s;
+    if (s.type === "hero" && s.settings.layout === "pop") {
+      changed = true;
+      return { ...s, settings: { ...s.settings, layout: "banner" } };
+    }
+    if (s.type === "banners" && Array.isArray(s.settings.items) && s.settings.items.some((b: unknown) => isObj(b) && b.variant === "card")) {
+      changed = true;
+      return { ...s, settings: { ...s.settings, items: s.settings.items.map((b: unknown) => (isObj(b) && b.variant === "card" ? { ...b, variant: "photo" } : b)) } };
+    }
+    return s;
+  };
+  const sections = Array.isArray(c.sections) ? c.sections.map(plain) : c.sections;
+  const pageBlocks = isObj(c.pageBlocks)
+    ? Object.fromEntries(Object.entries(c.pageBlocks).map(([page, list]) => [page, Array.isArray(list) ? list.map(plain) : list]))
+    : c.pageBlocks;
   let theme = c.theme;
   if (isObj(theme) && theme.titleStyle === "pop") {
     changed = true;
     theme = { ...theme, titleStyle: "bold" };
   }
-  return changed ? ({ ...c, sections, theme } as T) : c;
+  return changed ? ({ ...c, sections, theme, ...(isObj(c.pageBlocks) ? { pageBlocks } : {}) } as T) : c;
 }
