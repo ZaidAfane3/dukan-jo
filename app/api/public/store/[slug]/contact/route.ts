@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
    Limits: only from Bastah's own pages (sameOrigin), a small body, a few messages per visitor, and a ceiling per store
    from every visitor together, so a script can't flood a merchant. Answers: 200 "ok", 400 "invalid" (with the fields),
-   404 "none", 409 "closed", 403 "forbidden", 413 "too-big", 429 "slow-down". */
+   404 "none" (no such store, or its page shows no contact form), 409 "closed", 403 "forbidden", 413 "too-big", 429 "slow-down". */
 
 const MAX_BODY = 6000;
 

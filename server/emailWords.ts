@@ -1018,18 +1018,21 @@ export function announcementEmail(lang: EmailLang, p: { title: string; body: str
   };
 }
 
-/** A visitor sent a message from the store's contact form (server/storeContact.ts): who, how to reply, and the message */
+/** A visitor sent a message from the store's contact form (server/storeContact.ts): who, how to reply, and the message.
+    Nothing the visitor typed is in the subject or Bastah's own paragraphs: his name and message are shown only in the
+    details box, each under its own label, so a message can never read as Bastah's words. */
 export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: string; phone?: string; message: string }): EmailWords => {
-  const name = line(p.name, 80);
-  /* the message as the visitor wrote it, a paragraph per line (the layout escapes it) */
+  const ar = lang === "ar";
+  /* the message as the visitor wrote it, line by line (the layout escapes it) */
   const message = String(p.message ?? "").slice(0, 2000);
-  const button = { label: lang === "ar" ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
+  const button = { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   const details = [
-    { label: lang === "ar" ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
-    ...(p.email ? [{ label: lang === "ar" ? "البريد" : "Email", value: p.email }] : []),
-    ...(p.phone ? [{ label: lang === "ar" ? "الهاتف" : "Phone", value: p.phone }] : []),
+    { label: ar ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
+    ...(p.email ? [{ label: ar ? "البريد" : "Email", value: p.email }] : []),
+    ...(p.phone ? [{ label: ar ? "الهاتف" : "Phone", value: p.phone }] : []),
+    { label: ar ? "الرسالة" : "Message", value: message, long: true },
   ];
-  return lang === "ar"
-    ? { subject: `رسالة جديدة من ${name}`, heading: "رسالة جديدة من نموذج التواصل", text: `أرسل لك ${name} رسالة من متجرك. للرد عليه استخدم بياناته أدناه.\n\n${message}`, details, button }
-    : { subject: `New message from ${name}`, heading: "New message from your contact form", text: `${name} sent you a message from your store. To reply, use their details below.\n\n${message}`, details, button };
+  return ar
+    ? { subject: "رسالة جديدة من نموذج التواصل في متجرك", heading: "رسالة جديدة من نموذج التواصل", text: "أرسل لك زائر رسالة من نموذج التواصل في متجرك. اسمه ورسالته أدناه كما كتبهما، وللرد عليه استخدم بريده أو هاتفه.", details, button }
+    : { subject: "New message from your store's contact form", heading: "New message from your contact form", text: "A visitor sent you a message from your store's contact form. Their name and message are below as they wrote them; to reply, use their email or phone.", details, button };
 };
