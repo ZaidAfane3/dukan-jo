@@ -387,7 +387,7 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
     void ref.current?.getBoundingClientRect();
     setPhase("is-playing");
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 4900);
+    timer.current = window.setTimeout(() => setPhase(""), 2500);
   }, [phase, go]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   /* afWatch: hidden until the card is 40% on screen the first time, then played once */
