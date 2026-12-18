@@ -912,7 +912,7 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
           if (!(k === "cliq" && !d.level.cliqOpen) && !storePays(platform).includes(k))
             return (
               <div key={k} data-mk={k} className="wl-m off soon" aria-disabled="true">
-                <span className="wl-soon">{t("غير متاح على بسطة حاليًا", "Not available on Bastah right now")}</span>
+                <span className="wl-soon">{t("قريبًا!", "Coming soon!")}</span>
                 <div className="wl-mt">
                   <Logo k={k} />
                   <span className="wl-sw" aria-hidden />

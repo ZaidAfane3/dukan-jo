@@ -502,7 +502,8 @@ export const payWords = {
     title: "Ways to pay",
     sub: "Choose how customers can pay you at checkout.",
     names: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" } as Record<Payment, string>,
-    unavailable: "Not available on Bastah right now",
+    /* a way to pay Bastah has off for now: «قريبًا» (owner, 18 Dec 2026) */
+    unavailable: "Coming soon",
     cliqLocked: "Opens with the Silver card",
     none: "Customers can't place orders until you turn on at least one way to pay.",
     save: "Save",
@@ -514,7 +515,7 @@ export const payWords = {
     sub: "اختر كيف يدفع لك العملاء عند إتمام الطلب.",
     /* the name once, in the page's language, beside its mark (owner, 15 Dec: never «كليك CliQ» next to the CliQ logo) */
     names: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
-    unavailable: "غير متاح على بسطة حاليًا",
+    unavailable: "قريبًا",
     /* CliQ before the Silver Bastah Card (components/Wallet.tsx) */
     cliqLocked: "تُفتح مع البطاقة الفضية",
     none: "لا يستطيع العملاء إتمام الطلب حتى تفعّل طريقة دفع واحدة على الأقل.",
