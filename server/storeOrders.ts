@@ -7,6 +7,7 @@ import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { latin } from "@/components/digits";
 import { cleanCategoryList } from "@/components/storefront/categories";
 import { cleanSetup } from "@/components/safeAccount";
+import { maskEmail } from "@/components/safeEmail";
 import {
   checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
@@ -649,7 +650,11 @@ export type MerchantStoreOrder = {
   feeOpen?: boolean;
   customer: string;
   phone: string;
+  /* masked ("sa***@gmail.com", components/safeEmail.ts): the merchant never gets a customer's full email (owner,
+     18 Dec 2026); `emailKey` tells two customers with the same masked address apart (a part of the order's fingerprint
+     of the full address, customer_email_hash) */
   email?: string;
+  emailKey?: string;
   total: number;
   status: StatusKey;
   items: { id?: number; name: string; qty: number; price: number; size?: string; colour?: LineColour; image?: string }[];
@@ -705,7 +710,8 @@ function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     id: Number(r.number),
     customer: String(r.customer_name ?? ""),
     phone: String(r.customer_phone ?? ""),
-    ...(r.customer_email ? { email: String(r.customer_email) } : {}),
+    ...(r.customer_email ? { email: maskEmail(String(r.customer_email)) } : {}),
+    ...(typeof r.customer_email_hash === "string" && /^[0-9a-f]{16,}$/.test(r.customer_email_hash) ? { emailKey: r.customer_email_hash.slice(0, 16) } : {}),
     total: Number(r.total),
     status: r.status as StatusKey,
     items: Array.isArray(r.items) ? r.items : [],
@@ -805,7 +811,7 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed,
+             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
 
 /** How many store orders the Orders page asks for at a time */
@@ -867,7 +873,10 @@ export async function findStoreOrders(accountId: string, query: string, status: 
   if (text) {
     /* the matches among the newest 5,000, opened; the page is cut from them */
     const { rows } = await pool.query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${inStatus} ORDER BY id DESC LIMIT 5000`, args);
-    const hits = rows.map((r: QueryResultRow) => ({ id: BigInt(r.id), row: merchantRow(r) })).filter((x: { row: MerchantStoreOrder }) => orderMatches(x.row, text));
+    /* matched on the full email (a whole address typed finds exactly its orders); the merchant gets it masked */
+    const hits = rows
+      .map((r: QueryResultRow) => ({ id: BigInt(r.id), row: merchantRow(r), email: r.customer_email ? String(r.customer_email) : undefined }))
+      .filter((x: { row: MerchantStoreOrder; email?: string }) => orderMatches({ ...x.row, email: x.email }, text));
     const left = older === null ? hits : hits.filter((x: { id: bigint }) => x.id < older);
     const page = left.slice(0, ORDERS_PAGE);
     return { orders: page.map((x: { row: MerchantStoreOrder }) => x.row), next: left.length > ORDERS_PAGE ? String(page[page.length - 1].id) : null, ...(older === null ? { total: hits.length } : {}) };

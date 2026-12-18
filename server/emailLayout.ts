@@ -93,6 +93,9 @@ export type Email = {
   sender?: string;
   foot?: { lang: EmailLang; text: string; link?: Button };
   headers?: Record<string, string>;
+  /* where the reader's "Reply" goes instead of Bastah's no-reply address: a visitor's own address on the contact-form
+     email to the store's owner (server/storeContact.ts), so he can answer while the email itself shows it masked */
+  replyTo?: string;
   /* a store's campaign whose opens are counted: the address of its invisible 1×1 picture (an https address on Bastah's
      site, server/campaigns.ts; Bastah's own campaigns to merchants too, server/merchantCampaigns.ts) */
   pixel?: string;

@@ -1060,6 +1060,6 @@ export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: 
     { label: ar ? "الرسالة" : "Message", value: message, long: true },
   ];
   return ar
-    ? { subject: "رسالة جديدة من نموذج التواصل في متجرك", heading: "رسالة جديدة من نموذج التواصل", text: "أرسل لك زائر رسالة من نموذج التواصل في متجرك. اسمه ورسالته أدناه كما كتبهما، وللرد عليه استخدم بريده أو هاتفه.", details, button }
-    : { subject: "New message from your store's contact form", heading: "New message from your contact form", text: "A visitor sent you a message from your store's contact form. Their name and message are below as they wrote them; to reply, use their email or phone.", details, button };
+    ? { subject: "رسالة جديدة من نموذج التواصل في متجرك", heading: "رسالة جديدة من نموذج التواصل", text: `أرسل لك زائر رسالة من نموذج التواصل في متجرك. اسمه ورسالته أدناه كما كتبهما، وللرد عليه اضغط «رد» على هذا البريد فيصل ردّك إليه${p.phone ? "، أو اتصل بهاتفه" : ""}.`, details, button }
+    : { subject: "New message from your store's contact form", heading: "New message from your contact form", text: `A visitor sent you a message from your store's contact form. Their name and message are below as they wrote them; to reply, press Reply on this email and it goes to them${p.phone ? ", or call their phone" : ""}.`, details, button };
 };

@@ -9,6 +9,7 @@ import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
 import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { cleanLine } from "./safe";
+import { maskEmail } from "./safeEmail";
 import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
 import { publicSettings, shipCityLists, usePublicSettings } from "./platformPublic";
@@ -27,7 +28,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, EMAIL_LINK, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
 import { storageEventIs } from "./demoSandbox";
 
@@ -1615,11 +1616,13 @@ export function Orders() {
     const choices = STATUS_KEYS.filter((k) => k === row.status || k === "cancelled" || k === "refunded" || offNow);
     return (
       <div className="mt-5 grid gap-3">
-        {(dial || (row.email && EMAIL_LINK.test(row.email))) && (
+        {(dial || maskEmail(row.email)) && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {dial && <a href={`tel:${dial.tel}`} className={contactBtn}>{o.call}</a>}
             {dial?.wa && <a href={`https://wa.me/${dial.wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className={contactBtn}>{o.whatsapp}</a>}
-            {row.email && EMAIL_LINK.test(row.email) && <a href={`mailto:${row.email}`} className={contactBtn}><bdi dir="ltr">{row.email}</bdi></a>}
+            {/* the customer's email masked, as text (owner, 18 Dec 2026: the merchant never sees a customer's full email,
+                components/safeEmail.ts); no mailto: the order emails reach the customer from Bastah's server */}
+            {maskEmail(row.email) && <bdi dir="ltr" className="text-[var(--o-muted)]">{maskEmail(row.email)}</bdi>}
           </div>
         )}
         {row.channel === 0 && row.source !== undefined && (

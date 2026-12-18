@@ -41,6 +41,7 @@ const payloadOf = (e: Email, from: string) => ({
   text: textOf(e),
   html: htmlOf(e),
   ...(e.headers && Object.keys(e.headers).length ? { headers: e.headers } : {}),
+  ...(e.replyTo ? { reply_to: e.replyTo } : {}),
 });
 
 /** Sends one email. Throws when it is off or Resend refuses it (the caller logs it, never with the text); the error

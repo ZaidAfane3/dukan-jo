@@ -8,6 +8,7 @@ import { latin } from "./digits";
 import { discountWords } from "./discountsContent";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
+import { emailMatches } from "./safeEmail";
 import { findStoreOrder, loadStoreOrders, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
 
 /* The groups, in the order they are shown: products, orders, discounts, his own info pages, the dashboard's pages */
@@ -156,6 +157,8 @@ export function GlobalSearch() {
         id: String(o.id),
         name: String(o.customer ?? ""),
         hay: norm(`${o.customer ?? ""}\n${o.email ?? ""}`),
+        /* a store order's email comes masked (components/safeEmail.ts): a whole address typed finds it by its masked form */
+        email: typeof o.email === "string" ? o.email : "",
         /* kept as bare digits (no +962 or leading 0) so a phone is found however it is typed, like on the Orders page */
         phone: phoneDigits(String(o.phone ?? "")),
       }));
@@ -198,7 +201,7 @@ export function GlobalSearch() {
     });
 
     index.orders.forEach((o) => {
-      if ((sym && o.id.includes(sym)) || o.hay.includes(t) || (digits.length >= 3 && o.phone.includes(digits))) {
+      if ((sym && o.id.includes(sym)) || o.hay.includes(t) || emailMatches(o.email, t) || (digits.length >= 3 && o.phone.includes(digits))) {
         out.push({ id: `o${o.key}`, group: 1, label: o.name, sub: `#${o.id}`, href: `/orders?open=${o.id}` });
       }
     });

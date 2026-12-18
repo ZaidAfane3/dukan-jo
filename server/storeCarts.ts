@@ -7,6 +7,7 @@ import { discountAllowed } from "@/components/discounts";
 import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from "@/components/records";
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
+import { maskEmail } from "@/components/safeEmail";
 import { colourIdOf, ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
@@ -361,7 +362,8 @@ export type CartRow = {
   id: string;
   /* the name he typed, or "" */
   name: string;
-  /* his email, else his mobile (+9627XXXXXXXX) */
+  /* his email masked ("sa***@gmail.com", components/safeEmail.ts: the merchant never gets a customer's full email, owner
+     18 Dec 2026; the reminders go from here to the address kept), else his mobile (+9627XXXXXXXX) */
   contact: string;
   channel: "email" | "phone";
   /* pieces in the cart, its products' names and the first one's picture (a file's address, or "") */
@@ -457,7 +459,7 @@ export async function listStoreCarts(
     return {
       id: String(x.id),
       name: String(x.name ?? ""),
-      contact: email || String(x.phone ?? ""),
+      contact: email ? maskEmail(email) : String(x.phone ?? ""),
       channel: email ? "email" : "phone",
       items: items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
       products: items.map((it) => String(it.name ?? "")).filter(Boolean),

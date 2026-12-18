@@ -14,7 +14,8 @@ PostgreSQL.
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports,
-  settings, support tickets.
+  settings, support tickets. A customer's email always reaches the merchant masked (`sa***@gmail.com`,
+  `components/safeEmail.ts`); the emails to customers go from the server.
 - **Store designer** (`/design`) and the **theme store** (`/themes`, `/themes/mine`).
 - **Public stores** at `/<store-address>`, with cart, checkout, order lookup and reviews.
 - **Diwan** (`/diwan`), the staff console: stores, payments, tickets, complaints, announcements, campaigns to merchants,

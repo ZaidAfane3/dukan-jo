@@ -17,6 +17,7 @@ import type { StoreOrderRow } from "./useStoreOrders";
 import { merchantMoney } from "./moneyText";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
+import { maskEmail } from "./safeEmail";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 
 export type Row = StoreOrderRow;
@@ -64,7 +65,6 @@ export function dialOf(phone: string): { tel: string; wa: string } | null {
   if (/^[1-9]\d{7,14}$/.test(intl)) return { tel: `+${intl}`, wa: intl };
   return /^\d{6,15}$/.test(d) ? { tel: d, wa: "" } : null;
 }
-export const EMAIL_LINK = /^[^\s@?&#<>"]+@[^\s@?&#<>"]+\.[^\s@?&#<>"]+$/;
 
 /** The phone as the panel shows it: "079 123 4567" for a Jordan mobile, otherwise as it was typed */
 export const phoneShown = (phone: string) => {
@@ -434,12 +434,13 @@ export function OrderPanel({
                   <CopyButton value={row.phone} label={o.phone} size="icon" />
                 </>
               )}
-              {/* an order placed with his email alone (pickup, or nothing delivered): the email in the phone's place */}
-              {!shown && row.email && (
+              {/* an order placed with his email alone (pickup, or nothing delivered): the email in the phone's place, masked
+                  and with nothing to copy (owner, 18 Dec 2026: the merchant never sees a customer's full email,
+                  components/safeEmail.ts) */}
+              {!shown && maskEmail(row.email) && (
                 <>
                   <span aria-hidden>·</span>
-                  <bdi dir="ltr" className="min-w-0 truncate">{row.email}</bdi>
-                  <CopyButton value={row.email} label={o.email} size="icon" />
+                  <bdi dir="ltr" className="min-w-0 truncate">{maskEmail(row.email)}</bdi>
                 </>
               )}
             </div>
