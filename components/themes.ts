@@ -269,6 +269,13 @@ export function storeThemes(): ThemeInfo[] {
 /** Whether the theme store marks this theme as featured */
 export const isFeatured = (id: string) => !!listing?.get(id)?.featured;
 
+/** When the theme came into the theme store (Diwan: first made live), for the store's "Newest" sort; 0 when not known */
+export const themeReleasedAt = (id: string) => {
+  const at = listing?.get(id)?.releasedAt;
+  const ms = at ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? ms : 0;
+};
+
 export const findTheme = (id: string | null | undefined): ThemeInfo | null => {
   if (id === DEFAULT_THEME_ID || id === "bastah") return defaultTheme;
   const t = themes.find((x) => x.id === id) ?? designThemes.find((x) => x.id === id);
