@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
-import { formattedIn, load as loadPages, SAME_NAME_WORDS, sameNamePage, savePages, type InfoPage } from "../InfoPages";
+import { fitPageTitle, formattedIn, load as loadPages, PAGE_TITLE_MAX, SAME_NAME_WORDS, sameNamePage, savePages, TITLE_SIGNS_WORDS, titleHasDroppedSigns, type InfoPage } from "../InfoPages";
+import { legalOf } from "../diwan/platformSettings";
 import { Field, input, Toggle } from "./controls";
 import { pageLinksNote } from "./PageLink";
 
@@ -12,8 +13,8 @@ import { pageLinksNote } from "./PageLink";
    shows the page as he writes it. */
 
 const words = {
-  en: { back: "Back to the home page", editing: "Editing the page", title: "Page title", noTitle: "Write a title: without one, English visitors don't see this page's link.", noTitleAr: "Write a title: without one, your customers don't see this page's link.", content: "Page text (Optional)", published: "Published", footer: "Show the page link in the footer", delete: "Delete this page", ask: "Delete this page? It leaves your store when you save.", yes: "Yes, delete", cancel: "Cancel", demo: "Pages cannot be changed in the demo", missing: "This page was deleted", rich: "This page has formatting or follows Bastah's template, so its text is edited on the Info pages screen.", open: "Open in Info pages" },
-  ar: { back: "العودة إلى الصفحة الرئيسية", editing: "تعديل الصفحة", title: "عنوان الصفحة", noTitle: "اكتب عنوانًا: بدونه لا يرى زوار المتجر بالعربية رابط هذه الصفحة.", noTitleAr: "اكتب عنوانًا: بدونه لا يرى عملاؤك رابط هذه الصفحة.", content: "نص الصفحة (اختياري)", published: "منشورة", footer: "عرض رابط الصفحة في التذييل", delete: "حذف هذه الصفحة", ask: "هل تريد حذف هذه الصفحة؟ تُحذف من متجرك عند الحفظ.", yes: "نعم، احذف", cancel: "إلغاء", demo: "لا يمكن تغيير الصفحات في النسخة التجريبية", missing: "تم حذف هذه الصفحة", rich: "لهذه الصفحة تنسيق أو نص من قالب بسطة، لذلك يُعدَّل نصها في الصفحات التعريفية.", open: "فتح في الصفحات التعريفية" },
+  en: { back: "Back to the home page", editing: "Editing the page", title: "Page title", noTitle: "Write a title: without one, English visitors don't see this page's link.", noTitleAr: "Write a title: without one, your customers don't see this page's link.", content: "Page text (Optional)", published: "Published", footer: "Show the page link in the footer", delete: "Delete this page", ask: "Delete this page? It leaves your store when you save.", yes: "Yes, delete", cancel: "Cancel", demo: "Pages cannot be changed in the demo", missing: "This page was deleted", rich: "This page's text was written in the Info pages editor (with its formatting bar), so it is edited there.", auto: "This policy follows Bastah's automated template, so its text is edited on the Info pages screen.", open: "Open in Info pages" },
+  ar: { back: "العودة إلى الصفحة الرئيسية", editing: "تعديل الصفحة", title: "عنوان الصفحة", noTitle: "اكتب عنوانًا: بدونه لا يرى زوار المتجر بالعربية رابط هذه الصفحة.", noTitleAr: "اكتب عنوانًا: بدونه لا يرى عملاؤك رابط هذه الصفحة.", content: "نص الصفحة (اختياري)", published: "منشورة", footer: "عرض رابط الصفحة في التذييل", delete: "حذف هذه الصفحة", ask: "هل تريد حذف هذه الصفحة؟ تُحذف من متجرك عند الحفظ.", yes: "نعم، احذف", cancel: "إلغاء", demo: "لا يمكن تغيير الصفحات في النسخة التجريبية", missing: "تم حذف هذه الصفحة", rich: "كُتب نص هذه الصفحة في محرر الصفحات التعريفية (بشريط التنسيق)، لذلك يُعدَّل هناك.", auto: "هذه السياسة تتبع قالب بسطة التلقائي، لذلك يُعدَّل نصها في الصفحات التعريفية.", open: "فتح في الصفحات التعريفية" },
 };
 
 export function PageEditor({ lang, textLang: tl = lang, id, version, links, onBack, onChanged, onDelete }: { lang: Lang; /* the language of the texts the boxes write, when not the designer's (an Arabic-only store in the English designer: decision #10) */ textLang?: Lang; id: number; /* changes when the pages change (an edit, undo) */ version: number; /* the words of the links that lead to this page */ links: string[]; onBack: () => void; onChanged: () => void; onDelete: () => void }) {
@@ -66,13 +67,18 @@ export function PageEditor({ lang, textLang: tl = lang, id, version, links, onBa
               (components/InfoPages.tsx): this plain box would change the plain copy while the store shows the formatted one */}
           {formattedIn(page, tl) ? (
             <p className="rounded-xl bg-soft px-4 py-3 text-xs leading-relaxed text-muted">
-              {w.rich}{" "}
-              <a href={`/pages?open=${page.id}`} className="font-semibold text-fg underline underline-offset-2">{w.open}</a>
+              {/* only an automated policy follows Bastah's template; his own page with formatting is his own text (pages test,
+                  18 Dec 2026: his own page was called a Bastah template) */}
+              {page.auto ? w.auto : w.rich}{" "}
+              <a href={`${legalOf(page) || page.pol ? "/pages" : "/pages/mine"}?open=${page.id}`} className="font-semibold text-fg underline underline-offset-2">{w.open}</a>
             </p>
           ) : (
             <>
               <Field label={w.title}>
-                <input disabled={locked} value={page.title[tl]} onChange={(e) => save({ title: { ...page.title, [tl]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
+                <input disabled={locked} value={page.title[tl]} onChange={(e) => save({ title: { ...page.title, [tl]: fitPageTitle(e.target.value) } })} className={`${input} h-11`} />
+                {/* the same limit and count as the Info pages editor (InfoPages.tsx PAGE_TITLE_MAX) */}
+                <span dir="ltr" className={`mt-1 block text-end text-[11px] tabular-nums ${(page.title[tl] ?? "").length >= PAGE_TITLE_MAX ? "font-semibold text-amber-700" : "text-muted"}`}>{`${(page.title[tl] ?? "").length}/${PAGE_TITLE_MAX}`}</span>
+                {titleHasDroppedSigns(page.title[tl] ?? "") && <span role="status" className="mt-1 block text-xs font-semibold text-amber-800">{TITLE_SIGNS_WORDS[lang]}</span>}
                 {/* a page with no title in this language has no link in the store in it (useStoreData), never the other language's */}
                 {!page.title[tl]?.trim() && <span className="mt-1 block text-xs font-semibold text-rose-600">{tl === lang ? w.noTitle : w.noTitleAr}</span>}
                 {sameNamePage(loadPages(), page.id, tl, page.title[tl] ?? "") && <span role="status" className="mt-1 block text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</span>}
