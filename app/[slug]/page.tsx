@@ -88,7 +88,11 @@ function firstView(store: { products: Record<string, unknown>[]; categories?: un
   const product = has(store.products, id(q.p)) ? id(q.p) : null;
   const page = product === null && typeof q.page === "string" ? shownPage(store.pages, q.page)?.id ?? null : null;
   const cat = product === null && page === null ? storeCategory(store.products, q.category, lang, store.categories) : null;
-  return { product, page, cat };
+  /* an address naming a product or a page customers can't open (deleted, hidden, or never there) is the store's own
+     "page not found" from the first drawing (StorefrontTheme reads the address the same way), the page middleware.ts
+     answers with a 404 */
+  const lost = (id(q.p) !== null && product === null) || (typeof q.page === "string" && q.page !== "" && page === null);
+  return { product, page, cat, ...(lost ? { lost } : {}) };
 }
 
 /* The store is drawn on the server in the visitor's language: the one the address asks (?lang=en or ?lang=ar, a shared
@@ -134,6 +138,8 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   /* the category's name as the page draws it: the "Other" group is named in the visitor's language */
   const lang = store.onlyLang ?? (await visitorLang(await props.searchParams));
   const canonical = storeCanonical(store, await props.searchParams, lang);
+  /* an address naming a page or product customers can't open: the store's "not found", kept out of search engines */
+  const lost = !!firstView(store, await props.searchParams, lang).lost;
   /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
   const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
@@ -155,6 +161,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
     title: product && typeof product.name === "string" && product.name ? `${product.name} · ${storeName}` : cat ? `${cat} · ${storeName}` : storeName,
     description: (cat ? description : storeDesc.slice(0, 160)) || undefined,
     alternates: { canonical },
+    ...(lost ? { robots: { index: false, follow: true } } : {}),
     /* the shared card says which language the page is in (an English page: en_US) */
     ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName, locale: lang === "en" ? "en_US" : "ar_JO" }),
   };

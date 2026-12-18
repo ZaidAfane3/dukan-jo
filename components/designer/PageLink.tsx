@@ -12,6 +12,7 @@ import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink }
 import { matchCategory, readCategoryList, readProducts, storeCategoriesNow } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
 import { designerCategoryName, menuCategories, type CategoryItem } from "../storefront/categories";
+import { samplePageId } from "../storefront/config";
 import { useTextLang } from "./translations";
 
 /* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
@@ -45,7 +46,9 @@ const words = {
     cancel: "Cancel",
     errTitle: "Write the page title",
     hint: "Write the page title. The page starts hidden: write its text next, then turn on “Published” and its link shows in the footer.",
-    hiddenPageNote: "Customers don't see this page yet (it is hidden), so this leads nowhere for them. Open the page and turn on “Published”.",
+    hiddenPageNote: "Customers don't see this page yet (it is hidden), so they don't see this link or button either. Open the page and turn on “Published”.",
+    pageGone: "Deleted page",
+    pageGoneNote: "This page was deleted, so customers don't see this link or button. Pick another place.",
     demo: "Pages cannot be made in the demo",
     full: "The browser has no room to save the page",
     open: "Open this page to design it",
@@ -77,7 +80,9 @@ const words = {
     cancel: "إلغاء",
     errTitle: "اكتب عنوان الصفحة",
     hint: "اكتب عنوان الصفحة. تبدأ الصفحة مخفية: اكتب نصها بعد ذلك، ثم فعّل «منشورة» ليظهر رابطها في التذييل.",
-    hiddenPageNote: "لا يرى العملاء هذه الصفحة بعد (مخفية)، لذلك لا يؤدي هذا الرابط إلى أي مكان عندهم. افتح الصفحة وفعّل «منشورة».",
+    hiddenPageNote: "لا يرى العملاء هذه الصفحة بعد (مخفية)، لذلك لا يرون هذا الرابط أو الزر أيضًا. افتح الصفحة وفعّل «منشورة».",
+    pageGone: "صفحة محذوفة",
+    pageGoneNote: "حُذفت هذه الصفحة، لذلك لا يرى العملاء هذا الرابط أو الزر. اختر مكانًا آخر.",
     demo: "لا يمكن إنشاء صفحات في النسخة التجريبية",
     full: "لا توجد مساحة في المتصفح لحفظ الصفحة",
     open: "افتح هذه الصفحة لتصميمها",
@@ -168,6 +173,18 @@ export function useStoreProducts() {
 }
 
 /** One button's destination */
+/** Where a link to one of his pages stands for customers (pages test #1, #11): "gone" (the page was deleted) or "hidden"
+    (not published), so the store leaves the link or button out (config.ts hideDeadPageLinks); null for any other link,
+    a page customers see, or a theme's sample page. Said on a folded link card (panels.tsx NavigationForm) with
+    pageLinkNote, the same words the picker shows. */
+export function pageLinkState(link?: string): "gone" | "hidden" | null {
+  const m = /^page:(\d+)$/.exec((link ?? "").trim());
+  if (!m || samplePageId(Number(m[1]))) return null;
+  const page = loadPages().find((p) => p.id === Number(m[1]));
+  return !page ? "gone" : page.published ? null : "hidden";
+}
+export const pageLinkNote = (lang: Lang, state: "gone" | "hidden") => (state === "gone" ? words[lang].pageGoneNote : words[lang].hiddenPageNote);
+
 export function LinkPicker({ lang, value, onChange, label, web = true, none, labels, hiddenSays }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean; /* the name of the empty choice where empty means somewhere ("All products"), not "None" */ none?: string; /* the words of the link: one naming a category opens its page on the store (sections.tsx linkProps), so it never "leads nowhere" (the one rule: categoryLinks.ts partLinkShows) */ labels?: (string | undefined)[]; /* what customers get instead when the part is hidden (a dropdown's "View all"), in place of "leads nowhere" */ hiddenSays?: string }) {
   const w = words[lang];
   /* the language of his words (Arabic on an Arabic-only store in the English designer: translations.ts TextLang) */
@@ -180,6 +197,9 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
   const isPage = /^page:\d+$/.test(value);
   /* a page of his that is hidden (a new page starts hidden): still shown as where the link goes, marked */
   const hiddenPage = isPage && !pages.some((p) => `page:${p.id}` === value) ? loadPages().find((p) => `page:${p.id}` === value && !p.published) : undefined;
+  /* a page he deleted since (pages test #11): shown as where the link goes, in red, never as "None" (customers don't see
+     the link or button: config.ts hideDeadPageLinks). A theme's sample page is led to his own pages by itself. */
+  const pageGone = isPage && !hiddenPage && !pages.some((p) => `page:${p.id}` === value) && !samplePageId(Number(value.slice(5))) && !loadPages().some((p) => `page:${p.id}` === value);
   const isSection = sections.some((s) => s.id === value);
   /* a category: offered while Diwan's switch is on; one he picked before stays shown, marked when the store no longer has it */
   const catsOn = usePublicSettings().mega_menu.on;
@@ -196,7 +216,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
   /* the name of a part of the page this design no longer has (another theme was put on since: menu test #12); a phone
      number is a link the store calls, never a part */
   const partGone = !webMode && !isPage && !isSection && catName === null && productId === null && value.trim() !== "footer" && !isPhoneLink(value) && /^[\w-]{1,60}$/.test(value.trim());
-  const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : partGone ? "__partgone" : "web";
+  const kind = value === "" && !webMode ? "" : pageGone ? "__pagegone" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : partGone ? "__partgone" : "web";
   const webBad = kind === "web" && !!value.trim() && !safeDesignLink(value);
   /* the arrow keys move through the list: passing over "+ Make a new page…" stops there without opening its window, which
      opens on Enter (or a click) only (designer notes: the keyboard got stuck on it, and "A web address" was out of reach) */
@@ -222,7 +242,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
           const v = e.target.value;
           setAtNew(false);
           if (v === "__new") return byKeys.current ? setAtNew(true) : setMaking(true);
-          if (v === "__catgone" || v === "__productgone" || v === "__partgone") return;
+          if (v === "__catgone" || v === "__productgone" || v === "__partgone" || v === "__pagegone") return;
           setWebMode(v === "web");
           if (v === "web") onChange(isPage || isSection || catName !== null || productId !== null || partGone ? "" : value);
           else onChange(v.startsWith("section:") ? v.slice(8) : v);
@@ -261,6 +281,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
             <option key={p.id} value={`page:${p.id}`}>{p.title}</option>
           ))}
           {hiddenPage && <option value={value}>{`${hiddenPage.title[textLang] || hiddenPage.title[textLang === "ar" ? "en" : "ar"]} (${w.hiddenPart})`}</option>}
+          {pageGone && <option value="__pagegone">{w.pageGone}</option>}
           <option value="__new">{w.newPage}</option>
         </optgroup>
         {(web || kind === "web") && (
@@ -269,7 +290,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
           </optgroup>
         )}
       </select>
-      {isPage && openPage && (
+      {isPage && !pageGone && openPage && (
         <button type="button" onClick={() => openPage(Number(value.slice(5)))} className="text-xs font-semibold text-primary hover:underline">{w.open}</button>
       )}
       {kind === "web" && <input dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} placeholder={w.webPh} aria-label={w.web} aria-invalid={webBad} maxLength={160} className={`${input} h-10 text-start`} />}
@@ -279,6 +300,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
       {catGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.catGoneNote}</p>}
       {productGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.productGoneNote}</p>}
       {partGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.partGoneNote}</p>}
+      {pageGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.pageGoneNote}</p>}
       {isSection && sections.find((s) => s.id === value)?.hidden && !nameOpensCategory(labels, value, cats, catList) && <p role="status" className="text-xs font-semibold text-amber-800">{hiddenSays ?? w.hiddenNote}</p>}
       {hiddenPage && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenPageNote}</p>}
       {making && (

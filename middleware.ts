@@ -235,9 +235,14 @@ export async function middleware(req: NextRequest) {
     return (await notFoundPage(req, selfBase(req))) ?? NextResponse.next();
   }
   const slug = req.nextUrl.pathname.slice(1).toLowerCase();
+  /* a page of the store in the address (?page=): asked with the same check, for a visitor's page load only (pages test
+     #6, #10). Its old address (he changed it) is sent on to its address now with a 301, so a shared link keeps working;
+     one that opens no page customers can see (deleted, hidden, never made) gets the store's own "not found" with a 404,
+     kept out of search engines. */
+  const pageAsked = pageLoad(req) ? (req.nextUrl.searchParams.get("page") ?? "").slice(0, 200) : "";
   try {
     const base = selfBase(req);
-    const r = await fetch(new URL(`/api/store-exists/${slug}`, base), {
+    const r = await fetch(new URL(`/api/store-exists/${slug}${pageAsked ? `?page=${encodeURIComponent(pageAsked)}` : ""}`, base), {
       method: "GET",
       headers: { accept: "application/json" },
       cache: "no-store",
@@ -251,6 +256,23 @@ export async function middleware(req: NextRequest) {
       const headers = new Headers(req.headers);
       headers.set(PASSED, "1");
       return NextResponse.rewrite(to, { status: 404, request: { headers } });
+    }
+    if (pageAsked && r.ok) {
+      const j = (await r.json().catch(() => null)) as { page?: string; to?: unknown } | null;
+      if (j?.page === "moved" && typeof j.to === "string" && j.to) {
+        const to = req.nextUrl.clone();
+        to.searchParams.set("page", j.to);
+        const res = NextResponse.redirect(to, 301);
+        res.headers.set("Cache-Control", "no-store");
+        return res;
+      }
+      if (j?.page === "none") {
+        const page = await notFoundPage(req, base);
+        if (page) {
+          page.headers.set("X-Robots-Tag", "noindex");
+          return page;
+        }
+      }
     }
   } catch {
     /* the server is restarting, unreachable or slow: let the page decide */

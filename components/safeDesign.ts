@@ -12,7 +12,7 @@ import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, produc
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, withNavKeys } from "./storefront/config";
 import { MAX_LICENSES } from "./storefront/config";
-import { isPageAddress } from "./pageAddress";
+import { isPageAddress, PAGE_ADDRESSES_KEPT } from "./pageAddress";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
@@ -468,11 +468,15 @@ export function sanitizeDesign(v: unknown): Partial<StorefrontConfig> {
     - rich: the formatted text per language (cleanRich below); `content` keeps the same text without formatting
     - legal: which of Bastah's policies it is (returns, terms, privacy), for one made from an empty policy row
     - auto: «استخدم السياسة التلقائية»: the policy's text follows Diwan's template (platformSettings.ts pagesForShow)
-    - pol: a policy of his own (listed under «السياسات», not «الصفحات») */
+    - pol: a policy of his own (listed under «السياسات», not «الصفحات»)
+    - was: the readable addresses it had before (pageAddress.ts keptOldAddresses), so old links still open it */
 export function sanitizePages(v: unknown): unknown[] | undefined {
   if (!Array.isArray(v)) return undefined;
   /* a readable address (pageAddress.ts) is kept by the first page that has it: one page per address in a store */
   const addresses = new Set<string>();
+  /* an old address is kept only while no page has it as its own, and by the first page that had it */
+  const own = new Set(v.slice(0, 200).flatMap((p) => (isObj(p) && isPageAddress(p.address) ? [p.address] : [])));
+  const olds = new Set<string>();
   return v.slice(0, 200).flatMap((p) => {
     if (!isObj(p)) return [];
     const pid = num(-1e12, 1e12, true)(p.id, 0);
@@ -482,6 +486,12 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
     const legal = oneOf("returns", "terms", "privacy")(p.legal, 0);
     const address = isPageAddress(p.address) && !addresses.has(p.address) ? p.address : "";
     if (address) addresses.add(address);
+    const was: string[] = [];
+    for (const a of Array.isArray(p.was) ? p.was.slice(0, PAGE_ADDRESSES_KEPT * 2) : []) {
+      if (was.length >= PAGE_ADDRESSES_KEPT || !isPageAddress(a) || own.has(a) || olds.has(a)) continue;
+      olds.add(a);
+      was.push(a);
+    }
     return [{
       id: pid,
       type: oneOf(0, 1, 2)(p.type, 0) ?? 0,
@@ -496,6 +506,7 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
       ...(p.auto === true ? { auto: true } : {}),
       ...(p.pol === true ? { pol: true } : {}),
       ...(address ? { address } : {}),
+      ...(was.length ? { was } : {}),
     }];
   });
 }

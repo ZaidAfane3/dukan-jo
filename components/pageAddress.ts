@@ -40,11 +40,36 @@ export const isPageAddress = (v: unknown): v is string =>
 /** What follows ?page= in a page's link: its readable address when it has one, else its number */
 export const pageParam = (p: { id: number; address?: string }): string => p.address || String(p.id);
 
+/* A page whose address he changed keeps its old ones (`was`, newest first, up to PAGE_ADDRESSES_KEPT), so a link
+   shared before still opens it: the store's address sends it on to the page's address now (middleware.ts, a 301), and
+   the store reads it as that page too. An address another page has now is that page's (its own address always wins). */
+export const PAGE_ADDRESSES_KEPT = 10;
+type Addressed = { id: number; address?: string; was?: readonly string[] };
+
+/** The old addresses a page keeps after a save that gives it address `next` (its address before: `prev`, its old ones:
+    `was`): the address it leaves goes first; the one it takes again is no longer an old one */
+export function keptOldAddresses(prev: string | undefined, next: string, was: readonly string[] = []): string[] {
+  const list = [...(prev && prev !== next ? [prev] : []), ...was].filter((a, i, all) => a !== next && all.indexOf(a) === i);
+  return list.slice(0, PAGE_ADDRESSES_KEPT);
+}
+
 /** The page a ?page= value names: a number as it is (whether or not the store has that page: the caller checks), or the
-    id of the page with that readable address. Null when it is neither. */
-export function pageIdOfParam(v: string | null | undefined, pages: readonly { id: number; address?: string }[]): number | null {
+    id of the page with that readable address (else the page that had it before: `was`). Null when it is neither. */
+export function pageIdOfParam(v: string | null | undefined, pages: readonly Addressed[]): number | null {
   if (!v) return null;
   if (/^-?\d{1,15}$/.test(v)) return Number(v);
   const a = v.toLowerCase();
-  return pages.find((p) => p.address === a)?.id ?? null;
+  return (pages.find((p) => p.address === a) ?? pages.find((p) => p.was?.includes(a)))?.id ?? null;
+}
+
+/** What a ?page= value of the public store's address opens among the pages customers can open (`pages`): one of them
+    (by its number or its address), one of them by an address it had before (`to`: what its link says now, for the
+    redirect), or nothing (a page deleted, hidden or never made: the store's "not found", with a 404) */
+export function pageAtParam(v: string, pages: readonly Addressed[]): { kind: "page"; id: number } | { kind: "moved"; id: number; to: string } | { kind: "none" } {
+  const id = pageIdOfParam(v, pages);
+  const p = id === null ? undefined : pages.find((x) => x.id === id);
+  if (!p) return { kind: "none" };
+  const a = v.toLowerCase();
+  if (!/^-?\d{1,15}$/.test(v) && p.address !== a) return { kind: "moved", id: p.id, to: pageParam(p) };
+  return { kind: "page", id: p.id };
 }

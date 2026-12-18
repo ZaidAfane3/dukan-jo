@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
@@ -18,8 +18,8 @@ import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
-import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
-import { loadConfig, storeIsLive } from "./storefront/storage";
+import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
+import { loadConfig, loadDesignDraft, storeIsLive } from "./storefront/storage";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richEmpty, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
@@ -50,6 +50,8 @@ export type InfoPage = {
   pol?: boolean;
   /* its readable address in the store, /<store>?page=<address> (pageAddress.ts); none: its number */
   address?: string;
+  /* the readable addresses it had before, newest first: a link shared with one still opens the page (pageAddress.ts) */
+  was?: string[];
 };
 
 const KEY = "seen-pages";
@@ -74,6 +76,41 @@ const field =
 /* PARITY: use the shared dark button (dark «ink» button and the ghost one; the shared buttons are built on build-shared-2026-12-13) */
 const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-white transition hover:-translate-y-px hover:bg-btn-ink-hover active:scale-[.97]`;
 const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-dk-line bg-white px-4 text-[13px] font-semibold text-fg transition hover:-translate-y-px active:scale-[.97]";
+
+/* the links named in a note about the links to a page: their words, else how many */
+const linkList = (names: string[], count: number, l: Lang) =>
+  l === "ar"
+    ? names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`
+    : names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`;
+
+/** The links of his store that lead to page `id` (pages test #12): in his store design (the one on the store and the
+    designer's draft, which he may publish) and in the blocks of his other pages, named by their words (a page's block
+    with the page's title before it) */
+function linksToPage(id: number, pages: readonly InfoPage[], lang: Lang): { names: string[]; count: number } {
+  const other = lang === "ar" ? "en" : "ar";
+  const only = myOnlyLang(publicSettings().store_english.on);
+  const leads = (l: string) => l.trim() === `page:${id}`;
+  const names: string[] = [];
+  let count = 0;
+  try {
+    const live = designLinksTo(loadConfig(), leads, lang, only);
+    const draft = loadDesignDraft();
+    const next = draft ? designLinksTo(draft, leads, lang, only) : null;
+    count += Math.max(live.count, next?.count ?? 0);
+    names.push(...live.names, ...(next?.names ?? []));
+  } catch {
+    /* no design kept in this browser */
+  }
+  for (const p of pages) {
+    if (p.id === id || !p.sections?.length) continue;
+    const u = designLinksTo({ sections: p.sections }, leads, lang, only);
+    if (!u.count) continue;
+    count += u.count;
+    const title = p.title[lang]?.trim() || p.title[other]?.trim();
+    names.push(...(u.names.length ? u.names.map((n) => (title ? `${title} › ${n}` : n)) : title ? [title] : []));
+  }
+  return { names: names.filter((n, i) => names.indexOf(n) === i), count };
+}
 
 const copy = {
   en: {
@@ -142,7 +179,11 @@ const copy = {
     delete: "Delete page",
     deleteAsk: "Delete this page? This cannot be undone.",
     /* the links of his store design that lead to the page (menu test #5) */
-    linksHere: (names: string[], count: number) => `Your store design links to this page${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`}. After deleting it, change ${count === 1 ? "that link" : "those links"} in the store designer.`,
+    linksHere: (names: string[], count: number) => `Your store links to this page${linkList(names, count, "en")}. Once it's deleted, customers won't see ${count === 1 ? "that link" : "those links"}: change ${count === 1 ? "it" : "them"} in the store designer.`,
+    /* the same links while the page is hidden (pages test #12) */
+    linksHidden: (names: string[], count: number) => `Your store links to this page${linkList(names, count, "en")}. While it is hidden, customers don't see ${count === 1 ? "that link" : "those links"}.`,
+    /* its address changed: old links still open it (pageAddress.ts keptOldAddresses) */
+    addressMoved: (old: string) => `Links with the old address (\u2066?page=${old}\u2069) keep working: they open this page at its new address.`,
     deleteYes: "Yes, delete",
     errTitle: "Enter the page title",
     /* a store in both languages, a page missing its title or text in one of them (missingIn) */
@@ -234,7 +275,9 @@ const copy = {
     cancel: "إلغاء",
     delete: "حذف الصفحة",
     deleteAsk: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.",
-    linksHere: (names: string[], count: number) => `تصميم متجرك فيه روابط إلى هذه الصفحة${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`}. بعد حذفها غيّر ${count === 1 ? "هذا الرابط" : "هذه الروابط"} من مصمم المتجر.`,
+    linksHere: (names: string[], count: number) => `في متجرك روابط إلى هذه الصفحة${linkList(names, count, "ar")}. بعد حذفها لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"}، فغيّر${count === 1 ? "ه" : "ها"} من مصمم المتجر.`,
+    linksHidden: (names: string[], count: number) => `في متجرك روابط إلى هذه الصفحة${linkList(names, count, "ar")}. ما دامت مخفية لا يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"}.`,
+    addressMoved: (old: string) => `تبقى الروابط التي فيها الرابط القديم (\u2066?page=${old}\u2069) تعمل، وتفتح هذه الصفحة على رابطها الجديد.`,
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
     missing: { en: "ينقصها الإنجليزية", ar: "ينقصها العربية" } as Record<Lang, string>,
@@ -847,6 +890,12 @@ function Editor({
   const [url, setUrl] = useState("");
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, block: "p" });
   const [asking, setAsking] = useState(false);
+  /* the links of his store that lead to this page, worked out when they are shown: while hiding it or before deleting it */
+  const linksHere = useMemo(
+    () => (typeof draft.id === "number" && (asking || !draft.published) ? linksToPage(draft.id, pagesNow.current, lang) : { names: [] as string[], count: 0 }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft.id, draft.published, asking, lang],
+  );
   /* PARITY: use <Toast> («تم حفظ الصفحة» + title on save, «عاد نص قالب بسطة» / «يمكنك تعديل النص الآن» on the switch;
      built on build-shared-2026-12-13). Until then the switch says it in its own hint line below. */
   const saving = useSaveState();
@@ -1048,8 +1097,10 @@ function Editor({
     } else {
       list = l.map((p) => {
         if (p.id !== draft.id) return p;
-        const { rich: _r, auto: _a, pol: _p, address: _ad, ...rest } = p;
-        return { ...rest, ...words(p), ...meta };
+        const { rich: _r, auto: _a, pol: _p, address: _ad, was: _w, ...rest } = p;
+        /* the address it leaves keeps working: old links are sent on to the new one (pageAddress.ts keptOldAddresses) */
+        const was = keptOldAddresses(p.address, address, p.was);
+        return { ...rest, ...words(p), ...meta, ...(was.length ? { was } : {}) };
       });
     }
     commit(list);
@@ -1321,6 +1372,8 @@ function Editor({
                   </label>
                 ))}
               </div>
+              {/* hidden: the links that lead here are not shown to customers meanwhile (pages test #12) */}
+              {!draft.published && linksHere.count > 0 && <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold leading-relaxed text-amber-800">{c.linksHidden(linksHere.names, linksHere.count)}</p>}
             </section>
             {/* its readable address (pageAddress.ts): /<store>?page=<address> */}
             <section className="border-b border-dk-line py-4">
@@ -1346,6 +1399,8 @@ function Editor({
                 <p dir="ltr" className="mt-1.5 truncate text-start text-xs text-muted">{`${storeUrl(liveSlug)}?page=${keptPageAddress(draft.address) || (typeof draft.id === "number" ? draft.id : "…")}`}</p>
               )}
               <small id="pg-address-h" className="mt-1 block text-xs leading-relaxed text-muted">{c.addressHint}</small>
+              {/* a new address: the old one keeps opening the page (pages test #6) */}
+              {page?.address && keptPageAddress(draft.address) !== page.address && <p role="status" className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-800">{c.addressMoved(page.address)}</p>}
               {errors.address && <p role="alert" className="mt-1.5 text-xs text-[#c0362c]">{errors.address}</p>}
             </section>
             {/* the footer link only means something for a visible page (owner, 9 Dec) */}
@@ -1372,17 +1427,8 @@ function Editor({
                   (asking ? (
                     <motion.div key="ask" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="mt-1.5 flex basis-full flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
                       <span>{c.deleteAsk}</span>
-                      {(() => {
-                        /* the links of his store design that lead here: he is told before it goes */
-                        let uses = { names: [] as string[], count: 0 };
-                        try {
-                          const cfg = loadConfig();
-                          uses = designLinksTo(cfg, (l) => l.trim() === `page:${draft.id}`, lang, myOnlyLang(publicSettings().store_english.on));
-                        } catch {
-                          /* no design kept in this browser */
-                        }
-                        return uses.count ? <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(uses.names, uses.count)}</span> : null;
-                      })()}
+                      {/* the links of his store that lead here: he is told before it goes */}
+                      {linksHere.count > 0 && <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(linksHere.names, linksHere.count)}</span>}
                       <button type="button" onClick={remove} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                       <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-dk-line px-3 text-xs font-semibold text-fg">{c.cancel}</button>
                     </motion.div>

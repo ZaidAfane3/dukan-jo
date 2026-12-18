@@ -1078,8 +1078,11 @@ export function shopTarget(cfg: StorefrontConfig, compact?: boolean, empty?: (s:
   return (compact === undefined ? pick(shown.filter((x) => !x.showOn)) ?? pick(shown) : pick(shown)) ?? "";
 }
 
-/** The menu, the header's links, the bar above the header and every block of the page, with each link to a page the store does not
-    have (a theme's sample page, or a page he deleted) led to his own page of the same title or kind, or else to his products.
+/** The menu, the header's links, the bar above the header and every block of the page, with each link to a theme's sample page
+    (a page the store does not have) led to his own page of the same title or kind, or else to his products. A link to a
+    page of his own that customers can't open (he deleted or hid it) stays as it is: customers don't see it
+    (hideDeadPageLinks) and the designer marks it in red (PageLink.tsx), so it never quietly leads somewhere else
+    (pages test: a hidden page's header link opened the products).
     `pages`: the pages of the store (null when they are not known: then only sample pages count as missing). `wordsOf`: more words
     for a missing page (a sample page's title). The footer is left as it is (see mergeFooter: it drops such links). */
 export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, wordsOf?: (id: number) => string[]): StorefrontConfig {
@@ -1092,8 +1095,9 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
      then asks where it goes) */
   const fix = (link: string, words: string[], or: string = shop): string => {
     const id = pageIdOf(link);
-    /* a page the store has stays (a copy of a theme keeps its sample pages); unknown pages: only sample ones are missing */
-    if (id === null || (has ? has.has(id) : !samplePageId(id))) return link;
+    /* a page the store has stays (a copy of a theme keeps its sample pages); unknown pages: only sample ones are missing;
+       a page of his own that is gone stays too (see above) */
+    if (id === null || !samplePageId(id) || has?.has(id)) return link;
     changed = true;
     const to = matchPage([...(wordsOf?.(id) ?? []), ...words], live);
     return to ? `page:${to.page.id}` : or;
@@ -1119,6 +1123,65 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
   };
   if (!cfg.drawer.custom) delete next.drawer.custom;
   return changed ? next : cfg;
+}
+
+/* ---------------- Links to a page customers can't open ---------------- */
+
+/** The design (or any part of it: a page's own blocks) as customers get it, with nothing that leads to a page they can't
+    open (`shown`: whether they can: one he deleted or hid, or with nothing in their language, can't). The rule for a page
+    that is gone (pages test #1, #11, #24): never shown, never leading somewhere else instead.
+    - a link of a list (the header, the side menu, the footer, a dropdown) is left out; a header link keeps its place
+      with no destination, so it is left out too (StorefrontTheme), and the side menu's choices still count right
+    - a button (its words beside its link: `button` for `link`, `button2` for `link2`) loses its words and its link, so
+      it is not drawn (a cover's main button would lead to the products with no link)
+    - anything else (a picture, a chip, a line of the bar, a "view all") loses its link: a chip is not drawn without one,
+      a picture shows without leading anywhere
+    The same object back when nothing leads to such a page. */
+export function hideDeadPageLinks<T>(v: T, shown: (id: number) => boolean): T {
+  const dead = (x: unknown) => {
+    const id = typeof x === "string" ? pageIdOf(x) : null;
+    return id !== null && !shown(id);
+  };
+  let changed = false;
+  const walk = (x: unknown): unknown => {
+    if (Array.isArray(x)) {
+      const kept = x.filter((y) => {
+        if (!y || typeof y !== "object" || Array.isArray(y)) return true;
+        const o = y as Record<string, unknown>;
+        if (!isListLink(o) || !(dead(o.link) || dead(o.to))) return true;
+        changed = true;
+        return false;
+      });
+      return kept.map(walk);
+    }
+    if (!x || typeof x !== "object") return x;
+    const o = x as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, y] of Object.entries(o)) out[k] = walk(y);
+    if (dead(o.to)) {
+      delete out.to;
+      changed = true;
+    }
+    for (const [lk, wk] of [["link", "button"], ["link2", "button2"]] as const) {
+      if (!dead(o[lk])) continue;
+      out[lk] = "";
+      /* a sign-up's button is its own (it signs up): only its "go to" after signing up is gone */
+      if (isBi(o[wk]) && !("after" in o)) out[wk] = { en: "", ar: "" };
+      changed = true;
+    }
+    return out;
+  };
+  /* the header's own links keep their places (each is walked on its own: one to a page that is gone loses its
+     destination), as the side menu counts the ones he left out of it by place */
+  const isCfg = !!v && typeof v === "object" && !Array.isArray(v) && "nav" in v && "sections" in v;
+  let next: unknown;
+  if (isCfg) {
+    const cfg = v as unknown as StorefrontConfig;
+    const links = cfg.nav.links.map(walk) as StorefrontConfig["nav"]["links"];
+    const rest = walk({ ...cfg, nav: { ...cfg.nav, links: [] } }) as StorefrontConfig;
+    next = { ...rest, nav: { ...rest.nav, links } };
+  } else next = walk(v);
+  return changed ? (next as T) : v;
 }
 
 /* ---------------- Deleting a page: the links that lead to it ---------------- */

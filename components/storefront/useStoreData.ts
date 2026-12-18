@@ -95,7 +95,7 @@ export type StoreData = {
      the checkout and the thank-you show and the returns promise (sections.tsx sellsOf) */
   /* titleLang / textLang: its title / its text is in the other language (a store in both languages, a page with no words in
      this one: build), so the page says so and draws those words in their own language */
-  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; titleLang?: Lang; textLang?: Lang }[];
+  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; titleLang?: Lang; textLang?: Lang; /* its old addresses, which still open it (pageAddress.ts) */ was?: string[] }[];
   /* `blank`: a published page with nothing to show in this language (pageShows): customers have no link to it */
   hiddenPages?: (StoreData["pages"][number] & { blank?: true })[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
@@ -125,7 +125,7 @@ export type StoreData = {
 
 type Bi = { en: string; ar: string };
 /* a page as the store reads it (InfoPages.tsx InfoPage, or what the server sent a visitor) */
-type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[]; address?: string };
+type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[]; address?: string; was?: string[] };
 
 const demo: { name: Bi; category: Bi; price: number; sale: number | null; featured: boolean; hue: number; qty?: number }[] = [
   { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: WARM_HUE.orange },
@@ -281,7 +281,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
     const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
     const legal = legalOf(p);
-    const shown = { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}), ...(legal ? { legal } : {}) };
+    const shown = { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}), ...(legal ? { legal } : {}), ...(Array.isArray(p.was) && p.was.length ? { was: p.was } : {}) };
     /* A store in both languages, a page of his he wrote in the other language only (pages test, 18 Dec 2026): it still
        opens, from a button, a shared link or the language button pressed on it, in the language it has, and says so
        (StorefrontTheme), never "This page isn't available" nor the home page. Only when it has no title and no text at

@@ -74,7 +74,7 @@ export type Ctx = {
   openCategory?: (name: string) => void;
   /* Where the store has addresses of its own (the public store, the merchant's preview): the address of a product and
      of a category, so their links are real links (a new tab, a shared or crawled link opens them) */
-  hrefs?: { product: (id: number) => string | undefined; category: (name: string) => string | undefined };
+  hrefs?: { product: (id: number) => string | undefined; category: (name: string) => string | undefined; /* a page of the store's own address (?page=), so its link opens in a new tab or is copied (pages test #9) */ page?: (id: number) => string | undefined };
   /* what the store really offers now, for the promises its parts make (sellsOf) */
   sells: Sells;
 };
@@ -218,7 +218,11 @@ export function linkProps(l: string, ctx: Ctx, labels?: (string | undefined)[]) 
     return { href: shop ? `#${shop}` : "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); if (shop) ctx.showSection?.(shop); } };
   }
   const id = pageOf(l);
-  if (id !== null) return { href: "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); ctx.openPage?.(id); } };
+  if (id !== null) {
+    /* its own address where the store has one (a new tab or a copied link opens it); a click opens it in place */
+    const href = ctx.hrefs?.page?.(id);
+    return { href: href ?? "#", onClick: (e: React.MouseEvent) => inPlace(e, () => ctx.openPage?.(id), !!href) };
+  }
   /* An email, a phone number or a web address opens it; the name of a part of this page scrolls there */
   const out = outsideLink(l);
   if (out === "never") return { href: "#", onClick: (e: React.MouseEvent) => e.preventDefault() };
