@@ -24,6 +24,7 @@ import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEd
 import { Canvas } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
+import { DraftLeaveDialog } from "./DraftLeaveDialog";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
@@ -1657,6 +1658,9 @@ export function Designer() {
   const problemNow = firstProblem(draft);
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
+  /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
+  const exitSave = () => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); };
+  const exitLeave = () => { /* his saved draft (a store not live yet) stays as he saved it; only the changes since go */ if (!templateMode) keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null); setSaved(JSON.stringify(draft)); leave(); };
   const attnNow = attn && problemNow?.id === attn.id ? attn : null;
   /* The save button turns green and says "Saved" for a moment once the server has the save */
   const justSaved = !dirty && saving.state === "success";
@@ -2296,22 +2300,41 @@ export function Designer() {
 
       {exiting && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+          {asDraft ? (
+            /* kept as a draft (the store can't open yet, or its name or a contact number is missing): the stall in dashes
+               with the «مسودة» stamp (owner's spec, 18 Dec 2026); the same buttons, Escape and keyboard as below */
+            <DraftLeaveDialog
+              boxRef={exitDialog}
+              lang={lang}
+              title={t.modal.title}
+              lead={notReadyToOpen && !trying ? t.modal.notReadyLead : t.modal.draftLead}
+              text={notReadyToOpen && !trying ? t.modal.notReadyText : t.modal.draftText}
+              stamp={t.modal.stamp}
+              saveLabel={t.modal.draftExit}
+              stayLabel={t.modal.stay}
+              leaveLabel={t.modal.leave}
+              onSave={exitSave}
+              onStay={() => setExiting(false)}
+              onLeave={exitLeave}
+            />
+          ) : (
           <div ref={exitDialog} role="dialog" aria-modal="true" aria-label={t.modal.title} className="dash w-full max-w-sm rounded-3xl bg-card p-6 text-center text-fg shadow-2xl ring-1 ring-fg/10 sm:p-7">
             {/* a soft warning mark, then what happens, then one clear way forward and the two quieter ones under it */}
             <span aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-500/15 text-amber-600 ring-8 ring-amber-500/5">
               <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></svg>
             </span>
             <h2 className="mt-4 text-lg font-bold">{t.modal.title}</h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">{notReadyToOpen && !trying ? (lang === "ar" ? "متجرك غير جاهز للبيع بعد، لذلك ستُحفظ تغييراتك كمسودة. أكمل خطوات الإعداد الست، وفعّل طريقة دفع، واختر كيف يستلم العملاء طلباتهم، ثم عُد واحفظ لتنشر متجرك." : "Your store isn't ready to sell yet, so your changes will be kept as a draft. Finish all 6 setup steps, turn on a way to pay and choose how customers get their orders, then come back and save to make your store live.") : asDraft ? t.modal.draftBody : t.modal.body}</p>
-            <button type="button" onClick={() => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); }} className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">{t.modal.body}</p>
+            <button type="button" onClick={exitSave} className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>
-              {asDraft ? t.modal.draftExit : t.modal.saveExit}
+              {t.modal.saveExit}
             </button>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button type="button" autoFocus onClick={() => setExiting(false)} className="h-11 whitespace-nowrap rounded-xl border border-fg/15 px-3 text-sm font-semibold transition hover:bg-soft">{t.modal.stay}</button>
-              <button type="button" onClick={() => { /* his saved draft (a store not live yet) stays as he saved it; only the changes since go */ if (!templateMode) keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null); setSaved(JSON.stringify(draft)); leave(); }} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{t.modal.leave}</button>
+              <button type="button" onClick={exitLeave} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{t.modal.leave}</button>
             </div>
           </div>
+          )}
         </div>
       )}
 
