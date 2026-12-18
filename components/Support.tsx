@@ -880,7 +880,7 @@ export function Support() {
              and Cancel as a bin icon at the end (its word stays its name for screen readers and its tooltip) */
           <div className="flex w-full items-center justify-between gap-2">
             <button type="button" disabled={!hasWords} onClick={() => void saveAsDraft()} className={dkBtn("line", "md", "h-[46px] px-[22px]")}>{dw.save}</button>
-            <button type="button" onClick={closeForm} aria-label={s.cancel} title={s.cancel} className={dkBtn("line", "md", "h-[46px] w-[46px] shrink-0 !px-0")}>
+            <button type="button" onClick={closeForm} aria-label={s.cancel} title={s.cancel} className={dkBtn("line", "md", "h-[46px] w-[46px] shrink-0 !px-0 !text-rose-600")}>
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></svg>
             </button>
           </div>
