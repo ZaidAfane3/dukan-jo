@@ -3,19 +3,31 @@
 <h1 align="center">Bastah</h1>
 
 
-An e-commerce platform prototype for merchants in Jordan: a marketing site for people who want to launch and run an online store. Built with Next.js, Tailwind CSS and Framer Motion.
+Bastah («بسطة») is an e-commerce platform for merchants in Jordan: a merchant signs up, sets up a store, designs it and
+sells, and Bastah's staff run the platform from Diwan. Built with Next.js, TypeScript, Tailwind CSS, Framer Motion and
+PostgreSQL.
 
-## Features
+## What is in it
 
-- Landing page: hero with animated dashboard, an industries carousel that scrolls with an arrow button, feature sections, testimonials and footer
-- Smooth motion: scroll-reveal animations and a spring-based hero entrance (respects `prefers-reduced-motion`)
-- English and Arabic (RTL) with a language switch. Nav and hero are translated so far, the remaining sections follow
+- **Website:** the landing page, solutions, industries, FAQ, about, contact, privacy and terms, in Arabic (right to left,
+  the default) and English (`/en/...`).
+- **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
+- **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
+  marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports,
+  settings, support tickets.
+- **Store designer** (`/design`) and the **theme store** (`/themes`, `/themes/mine`).
+- **Public stores** at `/<store-address>`, with cart, checkout, order lookup and reviews.
+- **Diwan** (`/diwan`), the staff console: stores, payments, tickets, complaints, announcements, campaigns to merchants,
+  pop-ups, pages, themes, Bastah Ship, staff and platform settings.
+- **Platform tour** (`/demo`): a made-up perfume store to try the dashboard with fake data.
 
 ## Typography
 
 Both English and Arabic use **Readex Pro** (open license, SIL OFL), loaded through `next/font/google`.
 
 ## Getting started
+
+Needs **Node.js 26** (the same version the server runs) and PostgreSQL.
 
 ```bash
 npm install
@@ -27,44 +39,65 @@ Then open http://localhost:3000.
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the development server |
-| `npm run build` | Create a production build |
+| `npm run build` | Create a production build (includes the type check) |
 | `npm start` | Serve the production build |
+| `npm run typecheck` | TypeScript check only |
+| `npm test` | Run the tests (Vitest) |
+| `npm run lint` | ESLint |
+| `npm run knip` | Find unused files and code |
+
+## Settings (environment variables)
+
+Put them in `.env.local` for local work. The main ones:
+
+| Variable | What it is for |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection |
+| `DUKKAN_DATA_KEY` | 32 random bytes (base64) that encrypt customer details. The app refuses to start without it. Never change it on a database that already has data. |
+| `DIWAN_SETUP_KEY` | Creates the first Diwan owner while Diwan has no staff |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Sending emails |
+| `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` | Connect with Instagram (product import) |
+| `MEDIA_BACKEND` | Where uploaded files are kept (`postgres`, the default) |
+| `CUSTOM_DOMAIN_IP`, `CLOUDFLARE_*` | Merchants' own domains (not live yet, see `docs/ON-LAUNCH.md`) |
 
 ## Project structure
 
 ```
-app/          Next.js app router (layout, page, global styles)
-components/   Nav, Hero, page sections, shared UI and preferences (theme, language)
-              storefront/ (the store and its design JSON), designer/ (the store designer),
-              dashboard pages, demo sandbox, theme store
+app/          Next.js App Router: website pages, dashboard, /design, /diwan, public stores ([slug]) and the API (app/api)
+components/   UI and shared logic: storefront/ (the store and its design JSON), designer/ (the store designer),
+              dash/ (dashboard parts), diwan/ (Diwan parts), site/ (website pages), the tour sandbox, the theme store
+server/       Server-side code: database schema, accounts and sessions, orders, media, emails, Diwan
+public/       Pictures, logos, theme pictures and the demo store's pictures
+scripts/      One-off tools run by hand: picture sizes, email pictures, email previews
+docs/         Specs and notes (database, security, launch list, open questions)
+licenses/     Licences of the open-source pieces the site uses
 ```
 
 ## Store design: the starter template, themes and the demo
 
 **The starter template is the default design of every new store.** A store that has not saved a design of its own
-starts from it, and creating an account resets the store's design, so a new account always begins from the template. `loadConfig()` in `components/storefront/storage.ts` picks a store's design in this order:
+starts from it. `loadConfig()` in `components/storefront/storage.ts` picks a store's design in this order:
 
 1. the store's own saved design (`seen-storefront`);
-2. the **starter template** (`dukkan-template`), if the platform admin has saved one;
+2. the **starter template**, if Diwan has saved one (kept on the server, edited at `/design?template=1`);
 3. the **original design**, written in code (`defaultConfig` in `components/storefront/config.ts`). It never changes.
 
 | Address | What it is |
 | --- | --- |
-| `/design?template=1` | The admin's editor for the starter template (there is no separate `/template` page). Save writes `dukkan-template`; "Restore main design" clears it, so new stores go back to the original. |
+| `/design?template=1` | Diwan's editor for the starter template. Save keeps it for all new stores; "Restore main design" clears it, so new stores go back to the original. |
 | `/design` | The store designer for the current store. |
-| `/design?theme=atelier` | The designer with a theme from the theme store loaded, free to edit. Nothing is kept until Save. |
-| `/store?starter=1` / `/store?original=1` | The template / the original design, with sample products. |
+| `/design?theme=<id>` | The designer with a theme from the theme store loaded, free to edit. Nothing is kept until Save. |
+| `/store?theme=<id>` / `/store?original=1` | A theme / the original design, with sample products. |
 
-The starter template is still kept in the browser (`localStorage`), so it belongs to one browser. In production it has to live on the server, for all stores.
-
-**Themes** are separate from the template. A theme is a function that builds a store design (the same JSON the designer edits).
-Using one replaces a store's own design and does not change the template.
+**Themes** are separate from the template. A theme is a function that builds a store design (the same JSON the designer
+edits). Using one replaces a store's own design and does not change the template.
 
 - Theme store `/themes` and My themes `/themes/mine`, in the Store group of the dashboard sidebar.
-- Catalog and ownership: `components/themes.ts` (what a merchant owns is `seen-themes`). The checkout is a mock: no payment is taken.
-- The Atelier theme: `components/storefront/atelierTheme.ts`. Its picture for the store is `public/themes/atelier.jpg`.
+- Catalog and ownership: `components/themes.ts`. Themes today: Bastah (default), Bastah Founders (free,
+  `components/storefront/madaTheme.ts`), Misk (`atelierTheme.ts`) and Lamma (`lammaTheme.ts`). Diwan can add more.
 
-**The demo (`/demo`)** is a tour with a made-up store, kept in the tab only (`components/demoSandbox.ts`, data in `components/demoData.ts`). The store designer opens in it but is view-only.
+**The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
+`components/demoData.ts`). The store designer opens in it but is view-only.
 
 ## Accounts and the database
 
@@ -75,9 +108,16 @@ See [docs/database.md](docs/database.md) for how it works and the one-time passw
 For local development, run Postgres and set `DATABASE_URL` (for example `postgres://dukkan:pw@localhost:5432/dukkan`)
 before `npm run dev`. The tables are created on the first request.
 
+## Deploying
+
+Every push to `main` runs `.github/workflows/docker-publish.yml`: a type check and build on Node 26, then the Docker
+image (`Dockerfile`, `node:26-alpine`) is built, pushed to GitHub's registry and deployed to the server. Changes go in
+through pull requests; `main` is protected.
+
 ## Status
 
-Early prototype. Testimonials and dashboard figures are placeholder sample content.
+Under development, not launched yet. Testimonials and dashboard figures are placeholder sample content. What has to
+happen before launch is in [docs/ON-LAUNCH.md](docs/ON-LAUNCH.md).
 
 ## Note about logos
 
@@ -96,4 +136,4 @@ These are the logos and icons the prototype uses today. Remember that most of th
 | <img src="public/logos/visa.png" height="28" alt="Visa"> | Visa, payment methods | `public/logos/visa.png` |
 | <img src="public/logos/applepay.png" height="28" alt="Apple Pay"> | Apple Pay, payment methods | `public/logos/applepay.png` |
 | <img src="public/logos/cliq.png" height="40" alt="CliQ"> | CliQ, payment methods | `public/logos/cliq.png` (`cliq-tight.png` is the same logo without the empty space, used in the footer) |
-| <img src="public/demo/perfume/logo.png" width="48" alt="Demo store logo"> | Logo of the demo perfume store used in the platform tour | `public/demo/perfume/logo.png` |
+| <img src="public/demo/perfume/logo.png" width="48" alt="Demo store logo"> | Logo of the demo perfume store used in the platform tour | `public/demo/perfume/logo.png` (tab icon: `favicon.png`) |

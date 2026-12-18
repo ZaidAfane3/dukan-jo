@@ -14,6 +14,13 @@ privacy/terms, or any other page anyone can open without signing in), update all
 A new top-level address also goes in `components/safe.ts` (`PAGES_ADDED_LATER` and `APP_PAGES`) so no store can take
 that name.
 
+## README: keep it up to date
+
+Whenever a change adds, removes, renames or moves something the README describes, update `README.md` in the same pull
+request: features and pages, commands, environment variables, the project structure, the store design / themes /
+tour notes, deploying (Node version, Dockerfile, pipeline), and the logos table (a logo added, removed or replaced gets
+its row changed). The README describes what is true on `main` today; no plans or history.
+
 ## Brand colours (Bastah, 16 Dec 2026)
 
 The product is Bastah («بسطة», feminine in Arabic). Its colours are purple; the old orange/espresso Dukkan palette is gone.
