@@ -1,21 +1,28 @@
-import { storeArabicOnly } from "@/components/storeEnglish";
+import { storeLanguage, type StoreLanguage } from "@/components/storeEnglish";
 import { readSetting } from "./settings";
 
 type Queryable = { query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
-/** The language a customer's order or basket is kept in (his emails come in it: server/orderNotices.ts,
-    server/storeCarts.ts): the one his page sent, but Arabic for a store in Arabic only (its English off while Diwan's
-    switch is on, components/storeEnglish.ts), whatever a page sent. null when the page sent none. */
-export async function customerLang(c: Queryable, accountId: string, asked: unknown): Promise<"en" | "ar" | null> {
-  if (asked !== "en") return asked === "ar" ? "ar" : null;
+/** The languages a store is in (components/storeEnglish.ts): its design's «لغة المتجر» / "Store language" while Diwan's
+    store_english switch is on, both with it off. A design that can't be read counts as none (Arabic only). */
+export async function storeLangOf(c: Queryable, accountId: string): Promise<StoreLanguage> {
   const { on } = await readSetting("store_english");
-  if (!on) return "en";
+  if (!on) return "both";
   const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-storefront'`, [accountId]);
   let design: unknown = null;
   try {
     design = typeof rows[0]?.value === "string" ? JSON.parse(rows[0].value as string) : null;
   } catch {
-    /* a design that can't be read has English off, as a missing one */
+    /* a design that can't be read is a store with no design: Arabic only */
   }
-  return storeArabicOnly(design, true) ? "ar" : "en";
+  return storeLanguage(design, true);
+}
+
+/** The language a customer's order or basket is kept in (his emails come in it: server/orderNotices.ts,
+    server/storeCarts.ts): the one his page sent, but the store's own for a store in one language (Arabic or English,
+    components/storeEnglish.ts), whatever a page sent. null when the page sent none in a store in both. */
+export async function customerLang(c: Queryable, accountId: string, asked: unknown): Promise<"en" | "ar" | null> {
+  const l = await storeLangOf(c, accountId);
+  if (l !== "both") return l;
+  return asked === "en" || asked === "ar" ? asked : null;
 }

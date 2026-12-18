@@ -18,6 +18,7 @@ import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { EmptyState } from "./dash/EmptyState";
+import { useStoreLanguage } from "./storefront/storeLanguageNow";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
@@ -685,6 +686,10 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   c: NoticeCopy; lang: Lang; notice: Notice; tour: boolean; onClose: () => void; onSaved: (n: Notice) => void; onOff: () => void;
 }) {
   const e = c.editor;
+  /* the languages his store is in (its «لغة المتجر» / "Store language": storeEnglish.ts): only their boxes; one not shown
+     keeps its saved words, and his customers get the email in the store's language */
+  const storeLang = useStoreLanguage();
+  const langs: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
   const [text, setText] = useState<NoticeText>(notice.text);
   const [long, setLong] = useState<NoticeLong[]>([]);
   const [problem, setProblem] = useState("");
@@ -703,7 +708,8 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     last.current = { lang: l, field: f, at: el.selectionStart ?? el.value.length };
   };
   const addWord = (k: NoticeToken) => {
-    const at = last.current ?? { lang, field: "body" as const, at: text[lang].body.length };
+    const first = langs.includes(lang) ? lang : langs[0];
+    const at = last.current ?? { lang: first, field: "body" as const, at: text[first].body.length };
     const word = NOTICE_TOKENS[k][at.lang];
     const cur = text[at.lang][at.field] || NOTICE_DEFAULTS[notice.step][at.lang][at.field];
     const pos = Math.min(at.at, cur.length);
@@ -760,7 +766,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     </>
   );
   return (
-    <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide>
+    <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide={langs.length > 1}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{e.intro}</p>
         {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{e.tour}</p>}
@@ -772,8 +778,8 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
             </button>
           ))}
         </div>
-        <div className="grid gap-5 md:grid-cols-2">
-          {(["ar", "en"] as const).map((l) => (
+        <div className={`grid gap-5 ${langs.length > 1 ? "md:grid-cols-2" : ""}`}>
+          {langs.map((l) => (
             <fieldset key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} className="space-y-3">
               <legend className="mb-1 text-sm font-bold">{e[l]}</legend>
               <div>

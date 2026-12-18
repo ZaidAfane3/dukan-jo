@@ -10,22 +10,26 @@ const WAIT_SECONDS = 4;
 
 const words = {
   ar: {
-    title: "إضافة اللغة الإنجليزية",
-    body: "سيظهر زر اللغة في متجرك. عليك كتابة النصوص بالإنجليزية بنفسك ليكون متجرك مترجماً بشكل صحيح، فنحن لا نترجم تلقائياً.",
+    title: "متجرك بلغتين",
+    body: "اخترت العربية والإنجليزية، فاكتب كل نص في النماذج باللغتين: وصف المتجر والتصنيفات والألوان والصفحات ونصوص التصميم والرسائل لعملائك، ليُقرأ متجرك جيدًا بكل لغة. نحن لا نترجم تلقائيًا.",
+    button: "ويظهر في متجرك زر لتغيير اللغة.",
     ok: "حسناً",
     close: "إغلاق",
   },
   en: {
-    title: "Adding English",
-    body: "A language button will appear on your store. You need to write the English texts yourself so your store is translated properly: we don't translate automatically.",
+    title: "Your store is in two languages",
+    body: "You chose Arabic and English, so fill in every text in the forms in both languages: the store description, categories, colours, pages, design texts and your messages to customers, so your store reads well in each. We don't translate automatically.",
+    button: "A language button will show on your store.",
     ok: "OK",
     close: "Close",
   },
 };
 
-/** What turning on his store's English means (components/storeEnglish.ts): the language button shows, and the English
-    texts are his to write. It can't be closed for its first 4 seconds (the OK button counts down; Escape, a press outside
-    and the close button do nothing until then). The switch is already on: closing it changes nothing. */
+/** What choosing both languages as his «لغة المتجر» / "Store language" means (components/storeEnglish.ts; the setup's Store
+    identity step and the designer's): every form asks his store's words in both languages and they are his to write, and
+    the language button shows. It can't be closed for its first 4 seconds (owner, 16 Dec 2026: the OK button counts down;
+    Escape, a press outside and the close button do nothing until then). The choice is already made: closing it changes
+    nothing. */
 export function EnglishNotice({ lang, onClose }: { lang: Lang; onClose: () => void }) {
   const w = words[lang];
   const id = useId();
@@ -61,6 +65,7 @@ export function EnglishNotice({ lang, onClose }: { lang: Lang; onClose: () => vo
       }
     >
       <p className="text-sm leading-relaxed">{w.body}</p>
+      <p className="mt-2 text-sm leading-relaxed text-muted">{w.button}</p>
     </DashModal>,
     document.body,
   );

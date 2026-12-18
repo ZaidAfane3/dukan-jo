@@ -12,7 +12,7 @@ import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
-import { storeArabicOnly } from "../storeEnglish";
+import { storeOnlyLang } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
@@ -860,25 +860,28 @@ export function Designer() {
   );
   /* the language reminder he dismissed: it stays hidden until a new text is changed in one language only */
   const [ignored, setIgnored] = useState({ en: 0, ar: 0 });
-  /* the "store is in Arabic only" note closed with Ignore: it takes the panel's room, so he can put it away until he comes back */
-  const [arabicOnlySeen, setArabicOnlySeen] = useState(false);
+  /* the "store is in Arabic only" / "in English only" note closed with Ignore: it takes the panel's room, so he can put it away until he comes back */
+  const [oneLangSeen, setOneLangSeen] = useState(false);
   const changedIn = useMemo(() => (draft && startTexts.current ? oneSided(startTexts.current, samples, draft.config) : { en: 0, ar: 0 }), [draft, samples]);
   /* texts written in both languages again lower what was dismissed, so the next one-sided change shows the reminder */
   useEffect(() => {
     setIgnored((g) => (changedIn.en < g.en || changedIn.ar < g.ar ? { en: Math.min(g.en, changedIn.en), ar: Math.min(g.ar, changedIn.ar) } : g));
   }, [changedIn]);
-  /* his store in Arabic only (its English off while Diwan's store_english is on: components/storeEnglish.ts): no reminder to
-     write both languages, and in English a note that his customers read the Arabic texts */
+  /* his store in one language, Arabic or English (its «لغة المتجر» / "Store language" while Diwan's store_english is on:
+     components/storeEnglish.ts): no reminder to write both languages, and in the designer's other language a note that his
+     customers read the texts in the store's language. A theme of the theme store or Bastah's template is written in both
+     languages, as before. */
   const englishFeature = usePublicSettings().store_english.on;
-  const arabicOnly = !!draft && storeArabicOnly(draft.config, englishFeature);
-  /* and the designer in English: the preview shows the store in Arabic as his customers see it, and the boxes write its Arabic
-     texts under their English names (owner, 17 Dec 2026, decision #10; translations.ts arabicView). A theme of the theme store
-     or Bastah's template is written in both languages, as before. */
-  const arabicText = arabicOnly && lang === "en" && !catalogTheme && !templateMode;
-  /* what the side panel is given: the design, or its Arabic-boxes view */
+  const onlyLang = draft && !catalogTheme && !templateMode ? storeOnlyLang(draft.config, englishFeature) : null;
+  /* and the designer in the other language: the preview shows the store in its own language as his customers see it, and
+     the boxes write its texts in that language under their names in the designer's (owner, 17 Dec 2026, decision #10, for
+     an Arabic-only store in the English designer; the same mirrored for an English-only store in the Arabic designer:
+     translations.ts arabicView swaps the two languages either way) */
+  const arabicText = !!onlyLang && lang !== onlyLang;
+  /* what the side panel is given: the design, or its swapped-boxes view */
   const forPanels = (d: Draft, u: Update): [Draft, Update] => (arabicText ? [arabicView(d), arabicUpdate(u)] : [d, u]);
   /* the language the boxes write: every box and window that writes his words reads it (translations.ts TextLang) */
-  const textLang: Lang = arabicText ? "ar" : lang;
+  const textLang: Lang = onlyLang ?? lang;
   /* the store's own words the designer shows (his pages' titles, the words of links): in the language the boxes write */
   const textOther: Lang = textLang === "ar" ? "en" : "ar";
   /* his pages, the ones he turned off too (marked hidden): the one he is editing stays open when he turns it off */
@@ -886,9 +889,9 @@ export function Designer() {
     const other = textLang === "ar" ? "en" : "ar";
     return loadPages().map((p) => ({ id: p.id, title: p.title[textLang] || p.title[other], hidden: !p.published }));
   }, [textLang, pagesVersion]);
-  /* the texts whose boxes carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none while the boxes write
-     the Arabic of an Arabic-only store) */
-  const needsHere = useMemo(() => (draft && !arabicText ? needsTexts(draft.config, lang) : new Set<object>()), [draft, lang, arabicText]);
+  /* the texts whose boxes carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none in a store in one
+     language, which has no other language to write) */
+  const needsHere = useMemo(() => (draft && !onlyLang ? needsTexts(draft.config, lang) : new Set<object>()), [draft, lang, onlyLang]);
   /* the tagged texts he started writing in the typing going on now (markNeeds): emptied when that typing ends */
   const answered = useRef(new Set<string>());
 
@@ -2208,17 +2211,17 @@ export function Designer() {
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
             <div className="shrink-0 border-t border-fg/10 p-3 max-lg:pe-14">
-              {arabicOnly && lang === "en" && !arabicOnlySeen && !catalogTheme && !templateMode && (
-                /* English off: what he writes in English is not on his store; the Arabic is */
+              {onlyLang && arabicText && !oneLangSeen && (
+                /* a store in one language and the designer in the other: the boxes write the store's language */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
-                  <p>{TRANSLATE_WORDS.en.arabicOnly}</p>
+                  <p>{TRANSLATE_WORDS[lang].oneLang}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <button type="button" onClick={() => switchFromNote("ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS.en.go}</button>
-                    <button type="button" onClick={() => setArabicOnlySeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS.en.ignore}</button>
+                    <button type="button" onClick={() => switchFromNote(onlyLang)} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS[lang].go}</button>
+                    <button type="button" onClick={() => setOneLangSeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS[lang].ignore}</button>
                   </div>
                 </div>
               )}
-              {!arabicOnly && (changedIn.en > ignored.en || changedIn.ar > ignored.ar) && (
+              {!onlyLang && (changedIn.en > ignored.en || changedIn.ar > ignored.ar) && (
                 /* texts changed in one language only: the other one is still to be written */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   {/* one note at a time (two stacked covered the end of the panel): the texts changed here first, with
@@ -2259,8 +2262,8 @@ export function Designer() {
           config={draft.config}
           typing={typing}
           name={draft.identity.name}
-          description={(lang === "en" && !arabicText ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
-          onlyArabic={arabicText}
+          description={(textLang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
+          onlyLang={onlyLang ?? undefined}
           color={colorOk}
           phone={draft.identity.phone}
           selected={selected}
@@ -2372,10 +2375,10 @@ const UNDO_PAUSE_MS = 2500;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts, onlyArabic = false }: {
+const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts, onlyLang }: {
   lang: Lang;
-  /* the store drawn in Arabic whatever the designer's language (an Arabic-only store in the English designer: decision #10) */
-  onlyArabic?: boolean;
+  /* the store drawn in its one language whatever the designer's language (a store in one language: decision #10) */
+  onlyLang?: "ar" | "en";
   reveal: { id: string; n: number } | null;
   /* shows the store as a phone shows it (the canvas's computer / phone switch) */
   device: (phone: boolean) => void;
@@ -2423,8 +2426,8 @@ const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, t
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
   const store = useMemo(
-    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} onlyArabic={onlyArabic} />,
-    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design, onlyArabic],
+    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} onlyLang={onlyLang} />,
+    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design, onlyLang],
   );
   return (
     <Canvas lang={lang} reveal={reveal} frameOn={frameOn} device={deviceSwitch}>

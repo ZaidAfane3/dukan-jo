@@ -11,6 +11,7 @@ import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
+import type { StoreLanguage } from "./storeEnglish";
 import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanCartText, FIRST_HOURS, fitCartAuto, laterHours, type CartAuto } from "./cartReminderRules";
 
 /* Marketing > Automatic reminders (owner, 16 Dec 2026: «make it تذكيرات تلقائية, not one button that sends to all, so it
@@ -79,7 +80,7 @@ const words = {
     subject: "Subject",
     previewNote: "A sample cart from your first products. The real email shows each customer's own cart.",
     previewFail: "The preview couldn't load. Check your connection.",
-    arabicOnly: "Your store is in Arabic only, so every customer gets the Arabic email.",
+    oneLang: (l: "ar" | "en"): string => (l === "ar" ? "Your store is in Arabic only, so every customer gets the Arabic email." : "Your store is in English only, so every customer gets the English email."),
     email: "Reminders go by email only, to customers who typed their email at checkout. WhatsApp is coming soon.",
   },
   ar: {
@@ -136,7 +137,7 @@ const words = {
     subject: "الموضوع",
     previewNote: "سلة تجريبية من أول منتجاتك. الرسالة الحقيقية تعرض سلة كل عميل.",
     previewFail: "تعذّر تحميل المعاينة. تحقّق من اتصالك.",
-    arabicOnly: "متجرك بالعربية فقط، فيصل كل العملاء الرسالة بالعربية.",
+    oneLang: (l: "ar" | "en"): string => (l === "ar" ? "متجرك بالعربية فقط، فيصل كل العملاء الرسالة بالعربية." : "متجرك بالإنجليزية فقط، فيصل كل العملاء الرسالة بالإنجليزية."),
     email: "التذكير بالبريد الإلكتروني فقط، للعملاء الذين كتبوا بريدهم عند الدفع. التذكير عبر واتساب قريبًا.",
   },
 };
@@ -206,7 +207,8 @@ export function CartAutoReminders() {
   const [saved, setSaved] = useState<CartAuto>(CART_AUTO_DEFAULT);
   const [limits, setLimits] = useState<Limits>({ on: CART_REMINDER_DEFAULTS.on, max: CART_REMINDER_DEFAULTS.max, gapHours: CART_REMINDER_DEFAULTS.gapHours });
   const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [english, setEnglish] = useState(true);
+  /* the languages his store is in (server/storeEnglish.ts): the message is asked in those only */
+  const [languages, setLanguages] = useState<StoreLanguage>("both");
   const [problem, setProblem] = useState("");
   const saving = useSaveState();
 
@@ -221,7 +223,7 @@ export function CartAutoReminders() {
       setSaved(s);
       setLimits(l);
       setCoupons(Array.isArray(r.data.coupons) ? (r.data.coupons as Coupon[]) : []);
-      setEnglish(r.data.english !== false);
+      setLanguages(r.data.languages === "ar" || r.data.languages === "en" ? r.data.languages : "both");
       setReady(true);
     } else setFailed(true);
   }, []);
@@ -375,7 +377,7 @@ export function CartAutoReminders() {
                     {v.message && (
                       <div className="mt-3 space-y-3">
                         <p className="text-xs leading-relaxed text-muted">{t.messageHint}</p>
-                        {(english ? (["ar", "en"] as const) : (["ar"] as const)).map((l) => {
+                        {(languages === "both" ? (["ar", "en"] as const) : [languages]).map((l) => {
                           const n = cleanCartText(v.text)[l].length;
                           const over = long.includes(l);
                           return (
@@ -399,7 +401,7 @@ export function CartAutoReminders() {
                             </div>
                           );
                         })}
-                        {!english && <p className="text-xs text-muted">{t.arabicOnly}</p>}
+                        {languages !== "both" && <p className="text-xs text-muted">{t.oneLang(languages)}</p>}
                       </div>
                     )}
                   </div>
@@ -455,7 +457,7 @@ export function CartAutoReminders() {
               </div>
             </form>
 
-            <Preview t={t} lang={lang} v={v} live={live} tour={tour} english={english} steps={steps.length} />
+            <Preview t={t} lang={lang} v={v} live={live} tour={tour} languages={languages} steps={steps.length} />
           </div>
         )}
       </main>
@@ -465,8 +467,10 @@ export function CartAutoReminders() {
 
 /* Beside the form: the email as his customer gets it, drawn by the server from the choices on the page now (a moment
    after each change). The email is shown in a frame with no scripts (sandboxed), its height fitted to it. */
-function Preview({ t, lang, v, live, tour, english, steps }: { t: Words; lang: Lang; v: CartAuto; live: boolean; tour: boolean; english: boolean; steps: number }) {
-  const [plang, setPlang] = useState<"ar" | "en">(lang);
+function Preview({ t, lang, v, live, tour, languages, steps }: { t: Words; lang: Lang; v: CartAuto; live: boolean; tour: boolean; languages: StoreLanguage; steps: number }) {
+  const [picked, setPlang] = useState<"ar" | "en">(lang);
+  /* a store in one language: its customers get the email in it, so the preview shows that one (no choice) */
+  const plang = languages === "both" ? picked : languages;
   const [wide, setWide] = useState(true);
   const [mail, setMail] = useState<{ subject: string; from: string; html: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -511,17 +515,19 @@ function Preview({ t, lang, v, live, tour, english, steps }: { t: Words; lang: L
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-bold">{t.preview}</h2>
         <div className="flex flex-wrap gap-2">
-          <div role="radiogroup" aria-label={t.previewLang} className="inline-flex gap-0.5 rounded-full bg-dk-soft p-[3px]">
-            <button type="button" role="radio" aria-checked={plang === "ar"} onClick={() => setPlang("ar")} className={seg(plang === "ar")}>العربية</button>
-            <button type="button" role="radio" aria-checked={plang === "en"} onClick={() => setPlang("en")} className={seg(plang === "en")}>English</button>
-          </div>
+          {languages === "both" && (
+            <div role="radiogroup" aria-label={t.previewLang} className="inline-flex gap-0.5 rounded-full bg-dk-soft p-[3px]">
+              <button type="button" role="radio" aria-checked={plang === "ar"} onClick={() => setPlang("ar")} className={seg(plang === "ar")}>العربية</button>
+              <button type="button" role="radio" aria-checked={plang === "en"} onClick={() => setPlang("en")} className={seg(plang === "en")}>English</button>
+            </div>
+          )}
           <div role="radiogroup" aria-label={`${t.desktop} / ${t.phone}`} className="inline-flex gap-0.5 rounded-full bg-dk-soft p-[3px]">
             <button type="button" role="radio" aria-checked={wide} onClick={() => setWide(true)} className={seg(wide)}>{t.desktop}</button>
             <button type="button" role="radio" aria-checked={!wide} onClick={() => setWide(false)} className={seg(!wide)}>{t.phone}</button>
           </div>
         </div>
       </div>
-      {!english && plang === "en" && <p className="mt-2 text-xs text-muted">{t.arabicOnly}</p>}
+      {languages !== "both" && <p className="mt-2 text-xs text-muted">{t.oneLang(languages)}</p>}
 
       {!live ? (
         <p className="mt-6 rounded-xl bg-dk-soft px-4 py-10 text-center text-sm text-muted">{tour ? demoOffText(lang) : t.previewFail}</p>

@@ -913,20 +913,21 @@ function CustomDomains({ e }: { e: Entry<"custom_domains"> }) {
   );
 }
 
-/* A store's «اللغة الإنجليزية» / "English" switch (owner, 16 Dec 2026; components/storeEnglish.ts): on, a store is Arabic
-   only until its merchant turns English on in the designer (then the language button shows); off, the switch is hidden and
-   every store is in both languages, as before. The store's page, its checkout and its emails follow it on the server
-   (app/[slug], server/storeEnglish.ts). */
+/* A store's «لغة المتجر» / "Store language" (owner, 16 and 18 Dec 2026; components/storeEnglish.ts): on, each store is in
+   the language its merchant chose (Arabic, English or both; a new store starts in Arabic), in the setup's Store identity
+   step or the designer, and his forms ask his words in it only; off, the choice is hidden and every store is in both
+   languages, as before. The store's page, its checkout and its emails follow it on the server (app/[slug],
+   server/storeEnglish.ts). */
 function StoreEnglish({ e }: { e: Entry<"store_english"> }) {
   const t = useT();
   return (
     <OnOffSetting
       k="store_english"
       e={e}
-      name={t("English for stores", "اللغة الإنجليزية للمتاجر")}
+      name={t("Store language", "لغة المتجر")}
       sub={t(
-        "On: every store is in Arabic only until its merchant turns on English in the designer (Store identity). Then a language button shows on his store, and he is told to write the English texts himself. Off: the switch is hidden and every store shows in both languages, in the visitor's language, as before.",
-        "عند التفعيل: يكون كل متجر بالعربية فقط حتى يفعّل التاجر «اللغة الإنجليزية» من المصمم (هوية المتجر)، فيظهر زر اللغة في متجره ويُنبَّه إلى أن يكتب النصوص الإنجليزية بنفسه. عند الإيقاف: يختفي هذا الخيار ويظهر كل متجر باللغتين بلغة الزائر كما كان سابقًا.",
+        "On: each merchant picks his store's language (Arabic, English, or Arabic and English) in the setup's Store identity step or the designer; a new store starts in Arabic. A store in one language shows only that language to every visitor, with no language button, and its forms ask the texts in that language only. With both, a language button shows and he is told to write every text in both languages. Off: the choice is hidden and every store shows in both languages, in the visitor's language, as before.",
+        "عند التفعيل: يختار كل تاجر «لغة المتجر» (العربية أو الإنجليزية أو العربية والإنجليزية) من خطوة «هوية المتجر» في الإعداد أو من المصمم، ويبدأ كل متجر جديد بالعربية. المتجر بلغة واحدة يظهر بها فقط لكل زائر دون زر لتغيير اللغة، وتطلب نماذجه النصوص بهذه اللغة فقط. ومع اللغتين يظهر زر اللغة ويُنبَّه التاجر إلى أن يكتب كل نص باللغتين. عند الإيقاف: يختفي هذا الخيار ويظهر كل متجر باللغتين بلغة الزائر كما كان سابقًا.",
       )}
     />
   );

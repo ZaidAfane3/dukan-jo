@@ -96,6 +96,12 @@ edits). Using one replaces a store's own design and does not change the template
 - Catalog and ownership: `components/themes.ts`. Themes today: Bastah (default), Bastah Founders (free,
   `components/storefront/madaTheme.ts`), Misk (`atelierTheme.ts`) and Lamma (`lammaTheme.ts`). Diwan can add more.
 
+**Store language** («لغة المتجر»): Arabic, English, or Arabic and English, chosen in the setup's Store identity step and
+in the designer's Store identity (kept in the design as `header.storeLanguage`, `components/storeEnglish.ts`; a new store
+is in Arabic). A store in one language shows only that language to every visitor, with no language button, and its
+checkout, order page and emails follow it; the merchant's forms ask the store's texts in that language only. Diwan's
+`store_english` platform setting turns the choice on; with it off every store is in both languages.
+
 **The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
 `components/demoData.ts`). The store designer opens in it but is view-only.
 

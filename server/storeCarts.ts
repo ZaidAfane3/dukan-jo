@@ -17,7 +17,8 @@ import { cartReminderEmail } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 import { catalogOf, findShop, isOpen } from "./storeOrders";
-import { customerLang } from "./storeEnglish";
+import { customerLang, storeLangOf } from "./storeEnglish";
+import type { StoreLanguage } from "@/components/storeEnglish";
 
 /* Carts customers leave on a store (table store_carts, server/schema.ts), for Marketing > Abandoned carts.
 
@@ -153,7 +154,7 @@ export async function saveStoreCart(
   if (!shop) return { status: 404, body: { result: "none" } };
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
   const id = shop.account_id;
-  /* the language he shops in (his reminder's), Arabic for a store in Arabic only (server/storeEnglish.ts) */
+  /* the language he shops in (his reminder's), the store's own for a store in one language (server/storeEnglish.ts) */
   const lang = (await customerLang(pool, id, body.lang)) ?? "ar";
   const kh = keyHash(id, key);
   purgeSometimes(pool);
@@ -558,18 +559,18 @@ async function usableCoupons(q: Q, accountId: string): Promise<Coupon[]> {
 }
 
 /** The merchant's page: his choice (a new store: CART_AUTO_DEFAULT, off), Diwan's switch and limits (the steps he can
-    pick), the codes he can put in, and whether his store has English customers (the English message box) */
-export async function cartAutoOf(accountId: string): Promise<{ settings: CartAuto; limits: { on: boolean; max: number; gapHours: number }; coupons: ReminderCoupon[]; english: boolean }> {
+    pick), the codes he can put in, and the languages his store is in (the message boxes he is asked: server/storeEnglish.ts) */
+export async function cartAutoOf(accountId: string): Promise<{ settings: CartAuto; limits: { on: boolean; max: number; gapHours: number }; coupons: ReminderCoupon[]; languages: StoreLanguage }> {
   const pool = await db();
   kickCartReminders();
-  const [limits, mine, coupons, lang] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), customerLang(pool, accountId, "en")]);
+  const [limits, mine, coupons, languages] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), storeLangOf(pool, accountId)]);
   const { onSince: _since, ...settings } = mine ?? { ...CART_AUTO_DEFAULT, onSince: null };
   return {
     /* his steps as Diwan allows them now (fitCartAuto): a step past Diwan's most has no picker, and a save keeps these */
     settings: fitCartAuto(settings, limits),
     limits: { on: limits.on, max: limits.max, gapHours: limits.gapHours },
     coupons: coupons.map((c) => ({ id: c.id, code: c.code, name: c.name })),
-    english: lang === "en",
+    languages,
   };
 }
 

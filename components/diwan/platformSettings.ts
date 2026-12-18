@@ -256,12 +256,13 @@ export type PlatformSettings = {
      (off: the card is gone and app/api/shop/domain refuses every call with 403 "off"; domains already connected keep
      their rows). Starts on as a SAMPLE, not decided by the owner. */
   custom_domains: { on: boolean };
-  /* A store's «اللغة الإنجليزية» / "English" switch (owner, 16 Dec 2026; the designer's Store identity, kept in the store
-     design as header.showLanguage, components/storeEnglish.ts). On: a store with English off is Arabic only (no language
-     button, every visitor and his checkout, order page and emails in Arabic: app/[slug], server/storeEnglish.ts), and a
-     store that turns it on gets the language button and a 4-second notice that he writes the English himself. Off: the
-     switch is hidden and every store is in both languages as before (the visitor's language, the language button as the
-     header's own switch). Starts on. */
+  /* A store's «لغة المتجر» / "Store language" (owner, 16 and 18 Dec 2026; the setup's Store identity step and the
+     designer's, kept in the store design as header.storeLanguage beside header.showLanguage, components/storeEnglish.ts).
+     On: a store in one language, Arabic or English (a new store: Arabic), is in it only (no language button, every visitor
+     and his checkout, order page and emails in it: app/[slug], server/storeEnglish.ts), and its merchant's forms ask his
+     words in it only; a store in both gets the language button and a 4-second notice that he writes every text in both.
+     Off: the choice is hidden and every store is in both languages as before (the visitor's language, the language button
+     as the header's own switch). Starts on. */
   store_english: { on: boolean };
   /* Product colours (owner, 16 Dec 2026; the product form's «ألوان المنتج», components/ColoursEditor.tsx): colours inside
      the one product, each with its swatch, its own pictures if he wants and its own stock (per size for clothing and

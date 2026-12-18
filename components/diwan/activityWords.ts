@@ -167,7 +167,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   coupon_guesses: ["Wrong discount codes limit", "حد أكواد الخصم الخاطئة"],
   instagram_import: ["Import from Instagram", "الاستيراد من إنستغرام"],
   custom_domains: ["Connect your own domain", "ربط نطاق خاص"],
-  store_english: ["English for stores", "اللغة الإنجليزية للمتاجر"],
+  store_english: ["Store language", "لغة المتجر"],
   product_colours: ["Product colours", "ألوان المنتجات"],
   mega_menu: ["Mega menu and category links", "القائمة الكبيرة والروابط للتصنيفات"],
   best_selling: ["“Best selling” sort in stores", "ترتيب «الأكثر مبيعًا» في المتاجر"],

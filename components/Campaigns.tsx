@@ -20,6 +20,7 @@ import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 import { EmptyState } from "./dash/EmptyState";
+import { useStoreLanguage } from "./storefront/storeLanguageNow";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
@@ -768,6 +769,10 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
    server saved comes with the list; the boxes keep what he types while the list is read again. */
 function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: UnsubMessage; tour: boolean }) {
   const p = c.page;
+  /* the boxes of his store's languages only (its «لغة المتجر» / "Store language": storeEnglish.ts); a box not shown keeps its
+     saved words */
+  const storeLang = useStoreLanguage();
+  const boxes: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
   const [text, setText] = useState<UnsubMessage>(saved);
   /* Save shows the words reaching the server (StatefulButton.tsx) */
   const saving = useSaveState();
@@ -795,8 +800,8 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
     <section className={card} aria-labelledby="cp-unsub-page">
       <h2 id="cp-unsub-page" className="text-base font-bold">{p.title}</h2>
       <p className="mt-1 text-sm text-muted">{p.sub}</p>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {(["ar", "en"] as const).map((l) => (
+      <div className={`mt-4 grid gap-4 ${boxes.length > 1 ? "md:grid-cols-2" : ""}`}>
+        {boxes.map((l) => (
           <div key={l}>
             <label className={label} htmlFor={`cp-unsub-${l}`}>{p[l]}</label>
             <textarea
