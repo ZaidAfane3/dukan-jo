@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
@@ -213,7 +213,7 @@ export function Delivery() {
       if (!savedCities(cities).length) next.cities = cityWords[lang].none;
       /* each option of his own: a name in both languages, a price, and its time in both languages or in neither (the
          same rule the server reads them with: safeOrder savedOwnSpeeds) */
-      if (opts.some((o) => !o.archived && !okOpt(o))) next.options = optWords[lang].bad.replace("{max}", String(OWN_SPEED_LIMITS.price));
+      if (opts.some((o) => !okOpt(o))) next.options = optWords[lang].bad.replace("{max}", String(OWN_SPEED_LIMITS.price));
       /* his own courier needs at least one proof sent for it (owner decision 2026-12-04), as in the setup's shipping step;
          a file still on its way, or the server's list not read yet, is waited for. Signed in only: in the tour the files
          stay in the browser and this page starts without the ones picked in setup */
@@ -389,8 +389,8 @@ export function Delivery() {
                 <textarea id="d-courier-note" value={courierNote} onChange={(e) => setCourierNote(e.target.value)} rows={2} maxLength={ACCOUNT_LIMITS.courierNote} placeholder={w.courierNotePh} className={`${field} h-auto resize-none py-2.5`} />
                 <p className="mt-1.5 text-xs text-muted">{w.courierNoteHint}</p>
               </div>
-              <SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} />
-              <FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} />
+              <Fold k="speeds" title={speedWords[lang].title}><SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} /></Fold>
+              <Fold k="free" title={freeWords[lang].title}><FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} /></Fold>
             </div>
           )}
 
@@ -426,10 +426,11 @@ export function Delivery() {
                 <input id="d-fee" dir="ltr" inputMode="decimal" aria-required aria-invalid={!!errors.fee} aria-describedby="d-fee-note" value={fee} onChange={(e) => { setFee(typedMoney(e.target.value, 3)); setErrors((x) => ({ ...x, fee: undefined })); }} placeholder="0" className={`${field} h-11 max-w-[12rem] text-start ${errors.fee ? bad : ""}`} />
                 <p id="d-fee-note" className={`mt-1.5 text-xs ${errors.fee ? "text-rose-600" : "text-muted"}`}>{errors.fee ?? w.feeHint}</p>
               </div>
-              <OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} />
-              <OwnOptions lang={lang} rules={platform.dukkan_ship.rules} value={opts} onChange={(v) => { setOpts(v); setErrors((x) => ({ ...x, options: undefined })); }} free={ownFree} onFree={setOwnFree} error={errors.options} />
+              <Fold k="cities" title={cityWords[lang].label} open={!!errors.cities}><OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} /></Fold>
+              <Fold k="options" title={optWords[lang].title} open={!!errors.options}><OwnOptions lang={lang} rules={platform.dukkan_ship.rules} value={opts} onChange={(v) => { setOpts(v); setErrors((x) => ({ ...x, options: undefined })); }} free={ownFree} onFree={setOwnFree} error={errors.options} /></Fold>
+              <Fold k="proof" title={s.proofLabel} open={!!errors.proof || !!proof.error}>
               <div id="courier-proof" className="scroll-mt-24">
-                <p className="mb-1 text-sm font-semibold">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
+                <p className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
                 <p className="mb-1 text-xs text-muted">{s.proofHint}</p>
                 {/* what counts as proof, by example: the papers Bastah's team approve (owner decision 2026-12-04) */}
                 <p className="mb-1 text-xs text-muted">{s.proofExample}</p>
@@ -457,6 +458,7 @@ export function Delivery() {
                 <ProofRows proofs={proof.proofs} s={s} phone={phone} onRemove={(f) => void proof.remove(f)} />
                 {proof.sends && <p className="mt-3 text-xs text-muted">{s.serverNote}</p>}
               </div>
+              </Fold>
             </div>
           )}
 
@@ -621,7 +623,7 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
   return (
     <div className="grid gap-3">
       <div>
-        <p className="mb-0.5 text-sm font-semibold">{t.title}</p>
+        <p className="mb-0.5 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</p>
         <p className="text-xs text-muted">{t.hint}</p>
       </div>
       {/* PARITY: use the shared entrance animation (the mock-up brings the cards in one after another) */}
@@ -749,7 +751,7 @@ export function FreeSpeeds({ lang, platform, offered, value, onChange }: { lang:
   const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
   return (
     <fieldset aria-describedby="d-free-note">
-      <legend className="mb-1 text-sm font-semibold">{t.title}</legend>
+      <legend className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</legend>
       <p id="d-free-note" className="mb-3 text-xs text-muted">{t.hint}{!can && ` ${t.fixed}`}</p>
       <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-fg/15 p-3">
         <label className="flex cursor-not-allowed items-center gap-2.5 text-sm">
@@ -778,7 +780,7 @@ const okOpt = (o: OptDraft) => {
   const t = (v: string) => optLine(v).length <= OWN_SPEED_LIMITS.time;
   return n(o.name.ar) && n(o.name.en) && cleanMoney(o.price, OWN_SPEED_LIMITS.price) !== "" && t(o.time.ar) && t(o.time.en) && !visibleLength(optLine(o.time.ar)) === !visibleLength(optLine(o.time.en));
 };
-const optSaved = (o: OptDraft): OwnSpeed => ({ id: o.id, name: { en: cleanLine(o.name.en, OWN_SPEED_LIMITS.name), ar: cleanLine(o.name.ar, OWN_SPEED_LIMITS.name) }, price: Number(cleanMoney(o.price, OWN_SPEED_LIMITS.price)) || 0, time: { en: cleanLine(o.time.en, OWN_SPEED_LIMITS.time), ar: cleanLine(o.time.ar, OWN_SPEED_LIMITS.time) }, on: o.on, ...(o.archived ? { archived: true } : {}) });
+const optSaved = (o: OptDraft): OwnSpeed => ({ id: o.id, name: { en: cleanLine(o.name.en, OWN_SPEED_LIMITS.name), ar: cleanLine(o.name.ar, OWN_SPEED_LIMITS.name) }, price: Number(cleanMoney(o.price, OWN_SPEED_LIMITS.price)) || 0, time: { en: cleanLine(o.time.en, OWN_SPEED_LIMITS.time), ar: cleanLine(o.time.ar, OWN_SPEED_LIMITS.time) }, on: o.on });
 /* a new option's id: "o" and a few letters and digits (safeOrder OWN_SPEED_ID) */
 const newOptId = () => `o${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 5)}`;
 
@@ -794,11 +796,7 @@ const optWords = {
     timePh: "e.g. next day",
     on: "Offered",
     freeIt: "Free delivery covers it",
-    archive: "Archive",
-    archived: "Archived options ({n})",
-    archivedHint: "Customers don't see these. Bring one back whenever you need it.",
-    restore: "Bring back",
-    deleteIt: "Delete for good",
+    remove: "Remove",
     add: "+ Add an option",
     most: "Up to {n} options.",
     off: "Bastah has more delivery options turned off right now: your checkout offers your fee only. Your options stay saved.",
@@ -816,11 +814,7 @@ const optWords = {
     timePh: "مثلًا: في اليوم التالي",
     on: "معروض",
     freeIt: "يشمله التوصيل المجاني",
-    archive: "أرشفة",
-    archived: "الخيارات المؤرشفة ({n})",
-    archivedHint: "لا يراها العملاء. أعد أيّ خيار منها متى احتجت.",
-    restore: "إعادة",
-    deleteIt: "حذف نهائي",
+    remove: "حذف",
     add: "+ إضافة خيار",
     most: "حتى {n} خيارات.",
     off: "أوقف فريق بسطة الخيارات الإضافية حاليًا: يعرض متجرك عند الطلب رسومك فقط. تبقى خياراتك محفوظة.",
@@ -840,19 +834,15 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
   /* the ones his free delivery covers now: his own choice, or Diwan's default until he chooses */
   const freeOn = freeKeys("own", { free, options: value.map((o) => ({ ...o, price: 0 })) }, rules);
   const set = (id: string, part: Partial<OptDraft>) => onChange(value.map((o) => (o.id === id ? { ...o, ...part } : o)));
-  /* archived ones are put away (never offered) and listed folded under the ones in use */
-  const live = value.filter((o) => !o.archived);
-  const shelf = value.filter((o) => o.archived);
-  const full = live.length >= rules.ownMax;
-  const drop = (id: string) => { onChange(value.filter((x) => x.id !== id)); if (free) onFree(free.filter((x) => x !== id)); };
+  const full = value.length >= rules.ownMax;
   const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
   const small = `${field} h-10`;
   return (
     <fieldset id="d-options" aria-describedby="d-options-note">
-      <legend className="mb-1 text-sm font-semibold">{t.title}</legend>
+      <legend className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</legend>
       <p id="d-options-note" className={`mb-3 text-xs ${error ? "text-rose-600" : "text-muted"}`}>{error ?? t.hint}</p>
       <div className="grid gap-3">
-        {live.map((o, i) => {
+        {value.map((o, i) => {
           const wrong = !!error && !okOpt(o);
           return (
             <div key={o.id} role="group" aria-label={t.option.replace("{n}", String(i + 1))} className={`grid gap-2.5 rounded-2xl border p-3.5 sm:grid-cols-2 ${wrong ? "border-rose-500" : "border-fg/15"} ${o.on ? "" : "bg-soft"}`}>
@@ -861,8 +851,7 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
                   <input type="checkbox" checked={o.on} onChange={(e) => set(o.id, { on: e.target.checked })} className={box} />
                   {t.on}
                 </label>
-                {/* an option not filled in yet has nothing to keep: archiving it just takes it away */}
-                <button type="button" onClick={() => (okOpt(o) ? set(o.id, { archived: true }) : drop(o.id))} className="text-xs font-semibold text-muted underline-offset-2 hover:text-fg hover:underline">{t.archive}</button>
+                <button type="button" onClick={() => { onChange(value.filter((x) => x.id !== o.id)); if (free) onFree(free.filter((x) => x !== o.id)); }} className="text-xs font-semibold text-rose-600 underline-offset-2 hover:underline">{t.remove}</button>
               </div>
               {(["ar", "en"] as const).map((l) => (
                 <label key={`n${l}`} className="grid gap-1 text-xs font-semibold text-muted">
@@ -897,22 +886,6 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
         </button>
         <span className="text-xs text-muted">{t.most.replace("{n}", String(rules.ownMax))}</span>
       </div>
-      {shelf.length > 0 && (
-        <details className="mt-4 rounded-2xl border border-fg/15 bg-soft px-3.5 py-2.5">
-          <summary className="cursor-pointer text-sm font-semibold">{t.archived.replace("{n}", String(shelf.length))}</summary>
-          <p className="mt-1 text-xs text-muted">{t.archivedHint}</p>
-          <ul className="mt-2 grid gap-2">
-            {shelf.map((o) => (
-              <li key={o.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm">
-                <span className="min-w-0 flex-1 truncate font-semibold">{o.name[lang] || o.name[lang === "ar" ? "en" : "ar"]}</span>
-                <span dir="ltr" className="text-xs text-muted">{o.price} {lang === "ar" ? "د.أ" : "JOD"}</span>
-                <button type="button" disabled={full} onClick={() => set(o.id, { archived: false })} className="text-xs font-semibold text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50">{t.restore}</button>
-                <button type="button" onClick={() => drop(o.id)} className="text-xs font-semibold text-rose-600 underline-offset-2 hover:underline">{t.deleteIt}</button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </fieldset>
   );
 }
@@ -935,7 +908,7 @@ export function OwnCities({ lang, id, value, onChange, error }: { lang: Lang; id
   };
   return (
     <div>
-      <p id={`${id}-label`} className="mb-1 text-sm font-semibold">{t.label}<RequiredMark /></p>
+      <p id={`${id}-label`} className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{t.label}<RequiredMark /></p>
       <p id={`${id}-note`} className={`mb-3 text-xs ${error ? "text-rose-600" : "text-muted"}`}>{error ?? t.hint}</p>
       {/* a drop-down of the cities, several picked at once (owner, 18 Dec 2026: was a grid of tick boxes) */}
       <MultiSelect
@@ -964,5 +937,39 @@ export function CityGone({ text, city, id = "d-city-gone" }: { text: string; cit
       <bdi>{city}</bdi>
       {after}
     </p>
+  );
+}
+
+/* A part of the page that folds shut to save room (owner, 18 Dec 2026: "each part of the delivery options can be put
+   away, it takes a lot of the page"): its name and an arrow; open on his first visit, then as he left it (kept in this
+   browser), and always open while it has a mistake to fix. The part's own heading hides inside (the fold names it). */
+const FOLDS_KEY = "bastah-delivery-folds";
+function Fold({ k, title, open: must, children }: { k: string; title: string; open?: boolean; children: React.ReactNode }) {
+  const [shut, setShut] = useState(false);
+  const body = useId();
+  useEffect(() => {
+    try { setShut(!!(JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>)[k]); } catch { /* storage unavailable: open */ }
+  }, [k]);
+  const open = !shut || !!must;
+  const flip = () => {
+    const next = open;
+    setShut(next);
+    try {
+      const all = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>;
+      localStorage.setItem(FOLDS_KEY, JSON.stringify({ ...all, [k]: next }));
+    } catch { /* not kept: fine */ }
+  };
+  return (
+    <div className="rounded-2xl border border-fg/15">
+      <button type="button" aria-expanded={open} aria-controls={body} onClick={flip} className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-start text-sm font-semibold transition hover:bg-fg/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+        <span className="min-w-0 flex-1">{title}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <div id={body} inert={!open} className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        <div className="min-h-0 overflow-hidden">
+          <div className="fold-bare px-4 pb-4">{children}</div>
+        </div>
+      </div>
+    </div>
   );
 }

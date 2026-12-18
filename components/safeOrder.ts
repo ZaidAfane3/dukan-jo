@@ -109,7 +109,7 @@ export const savedFreeOwn = (v: unknown, options: readonly OwnSpeed[]): string[]
     and `own` for every option of his own courier). Keys as speedKey gives them. */
 export function freeKeys(mode: "own" | "seen" | null | undefined, shipping: { free?: unknown; options?: unknown } | null | undefined, rules: DeliveryRules): string[] {
   if (mode === "own") {
-    const options = savedOwnSpeeds(shipping?.options).filter((o) => !o.archived);
+    const options = savedOwnSpeeds(shipping?.options);
     const chosen = rules.freeChoice ? savedFreeOwn(shipping?.free, options) : undefined;
     return chosen ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
   }
@@ -126,9 +126,7 @@ export const freeCovers = (keys: readonly string[], speed: SpeedOffer | null | u
    "Optional, they have one and they fill it as they want": with his own courier a merchant may add his own options
    beside his standard fee, each with a name and a time he writes (both languages), a price, and on or off. Diwan
    switches the whole feature (dukkan_ship.rules.ownSpeeds) and caps how many a checkout offers (rules.ownMax). */
-/** `archived`: put away by him (owner, 18 Dec 2026: "each option archivable"): never offered, kept so he can bring it
-    back; saved only when true */
-export type OwnSpeed = { id: string; name: Bi; price: number; time: Bi; on: boolean; archived?: boolean };
+export type OwnSpeed = { id: string; name: Bi; price: number; time: Bi; on: boolean };
 /** The longest name and time, the highest price (JOD, his own fee's cap), and the most options kept in a setup */
 export const OWN_SPEED_LIMITS = { name: 40, time: 60, price: 100, most: 8 };
 /** An option's id: "o" and a few letters or digits, never one of Bastah Ship's speed names */
@@ -136,12 +134,12 @@ export const OWN_SPEED_ID = /^o[0-9a-z]{1,12}$/;
 
 /** His own options as saved (shipping.options): each with a good id (once), a name in both languages, a price from 0 to
     the cap with at most 3 decimals, a time in both languages or in neither, and on or off. Anything else is left out,
-    never guessed; at most OWN_SPEED_LIMITS.most in use, and as many archived ones beside them. */
+    never guessed; at most OWN_SPEED_LIMITS.most. */
 export function savedOwnSpeeds(v: unknown): OwnSpeed[] {
   if (!Array.isArray(v)) return [];
   const out: OwnSpeed[] = [];
   for (const x of v) {
-    if (out.length >= OWN_SPEED_LIMITS.most * 2) break;
+    if (out.length >= OWN_SPEED_LIMITS.most) break;
     if (!x || typeof x !== "object" || Array.isArray(x)) continue;
     const o = x as Record<string, unknown>;
     if (typeof o.id !== "string" || !OWN_SPEED_ID.test(o.id) || out.some((y) => y.id === o.id)) continue;
@@ -151,9 +149,7 @@ export function savedOwnSpeeds(v: unknown): OwnSpeed[] {
     const time = { en: cleanLine(t.en, OWN_SPEED_LIMITS.time), ar: cleanLine(t.ar, OWN_SPEED_LIMITS.time) };
     const price = cleanMoney(typeof o.price === "number" ? String(o.price) : o.price, OWN_SPEED_LIMITS.price);
     if (!visibleLength(name.en) || !visibleLength(name.ar) || price === "" || !visibleLength(time.en) !== !visibleLength(time.ar)) continue;
-    const archived = o.archived === true;
-    if (out.filter((y) => !!y.archived === archived).length >= OWN_SPEED_LIMITS.most) continue;
-    out.push({ id: o.id, name, price: Number(price), time, on: o.on !== false, ...(archived ? { archived: true } : {}) });
+    out.push({ id: o.id, name, price: Number(price), time, on: o.on !== false });
   }
   return out;
 }
@@ -170,7 +166,7 @@ export const speedName = (o: SpeedOffer, lang: "en" | "ar"): string => (o.name ?
 export function ownSpeeds(shipping: { options?: unknown } | null | undefined, fee: number | null, rules: DeliveryRules): SpeedOffer[] {
   const out: SpeedOffer[] = [{ level: "standard", fee: fee === null ? 0 : toFils(fee), time: { en: "", ar: "" }, ...(fee === null ? { open: true } : {}) }];
   if (!rules.ownSpeeds) return out;
-  for (const o of savedOwnSpeeds(shipping?.options).filter((x) => x.on && !x.archived).slice(0, rules.ownMax)) {
+  for (const o of savedOwnSpeeds(shipping?.options).filter((x) => x.on).slice(0, rules.ownMax)) {
     /* drawn with the faster truck: they are his extra options, whatever he calls them */
     out.push({ level: "express", key: o.id, name: o.name, fee: toFils(o.price), time: o.time });
   }
