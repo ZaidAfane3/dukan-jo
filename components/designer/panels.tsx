@@ -37,7 +37,7 @@ import { videoOf } from "../storefront/video";
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
-import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
+import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, pageLinkNote, pageLinkState, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
 import { coverFirstAnywhere, emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, shopAt, showOnWords, type PartData, type Sells } from "../storefront/sections";
 import { useShownRatings } from "../storefront/ratings";
@@ -5307,6 +5307,23 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                         {megaWords[lang].gone}
                       </button>
                     );
+                  /* a link to one of his pages that was deleted (red) or is hidden (amber): customers don't see it (pages
+                     test #1, #11); the same words as the picker, so it is seen with the card folded too */
+                  const pageState = !noName && !l.menu ? pageLinkState(l.to) : null;
+                  if (pageState === "gone")
+                    return (
+                      <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
+                        <span aria-hidden>⚠</span>
+                        {pageLinkNote(lang, pageState)}
+                      </button>
+                    );
+                  if (pageState === "hidden")
+                    return (
+                      <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100">
+                        <span aria-hidden>⚠</span>
+                        {pageLinkNote(lang, pageState)}
+                      </button>
+                    );
                   /* a dropdown with nothing in it yet (no categories, or no finished link) */
                   if (!noName && l.menu && !dropdownFilled(l.menu, navCats, lang, navList, linkUnseen))
                     return (
@@ -7173,7 +7190,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
               <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabWhere} web={web} labels={[x.label?.en, x.label?.ar]} />
               {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
-              {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
+              {/* a page that is gone: the picker above says so in red (PageLink.tsx pageGone) */}
               {problem === "outside" && <p role="alert" className="text-xs font-semibold text-rose-600">{pp.linkOutside}</p>}
               {unseen && <p className="text-xs font-semibold text-amber-700">{ownLinkUnseen[lang]}</p>}
               {tabs.length > 1 && <MoveRow lang={lang} first={i === 0} last={i === tabs.length - 1} onMove={(d) => move(i, i + d)} />}

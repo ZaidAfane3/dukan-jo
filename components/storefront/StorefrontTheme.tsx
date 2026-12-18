@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, radiusValue, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
@@ -55,7 +55,7 @@ const COLUMN_PAD = `max(0px, calc((100% - ${STORE_COLUMN}px) / 2))`;
    category keeps the category (its Back goes back to it), but the address names the product only. */
 type View = { product: number | null; page: number | null; cat?: string | null; q?: string };
 /** What the server read in the address of the public store (app/[slug]/page.tsx), for the first drawing */
-export type FirstView = { product: number | null; page: number | null; cat: string | null };
+export type FirstView = { product: number | null; page: number | null; cat: string | null; /* the address names a product or a page customers can't open: the store's "not found" */ lost?: boolean };
 /* the category's part of the address (the server reads the same: app/[slug]/page.tsx, components/jsonLd.tsx) */
 const CATEGORY_PARAM = "category";
 /** The address of a view of the public store, worked out the same on the server and in the browser (no window): its
@@ -182,7 +182,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      store gets its design that way from the server already) */
   const platform = usePublicSettings();
   const megaOn = platform.mega_menu.on;
-  const config = useMemo(() => (megaOn ? lightPage(given) : withoutMegaMenu(lightPage(given))), [given, megaOn]);
+  const shaped = useMemo(() => (megaOn ? lightPage(given) : withoutMegaMenu(lightPage(given))), [given, megaOn]);
   const prefs = usePrefs();
   const { setLang } = prefs;
   /* before the first paint, so a browser whose own choice differs never shows the server's language */
@@ -191,6 +191,17 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const lang = onlyLang ?? (firstLang && !awake ? firstLang : prefs.lang);
   const c = copy[lang];
   const saved = useStoreData(lang, sample);
+  /* For customers (never in the designer, whose panels mark such a link in red), nothing leads to a page they can't open:
+     one he deleted or hid, or with nothing in this language (config.ts hideDeadPageLinks: the link or button is not
+     shown, rather than leading to the products or the home page). A theme's sample page (its own preview) is left to
+     openPage as before. */
+  const openIds = saved.pages.map((p) => p.id).join(",");
+  const forCustomers = !design;
+  const pageOpens = useMemo(() => {
+    const ids = new Set(openIds ? openIds.split(",").map(Number) : []);
+    return (id: number) => ids.has(id) || samplePageId(id);
+  }, [openIds]);
+  const config = useMemo(() => (forCustomers ? hideDeadPageLinks(shaped, pageOpens) : shaped), [shaped, forCustomers, pageOpens]);
   /* the public store (app/[slug]): the store as Bastah's server sent it, for a visitor (see visitorStore.ts) */
   const visitor = useVisitorStore();
   /* Kept the same object while nothing in it changes, so the parts of the store that use it do not draw again on every key in the designer */
@@ -510,7 +521,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [ownProduct, setOwnProduct] = useState<number | null>(firstView?.product ?? null);
   /* The address named a product or a page the store doesn't have (any more, or hidden from customers): the store's own
      "page not found" shows in its look, with the way back to the store (never the home page as if nothing happened) */
-  const [lost, setLost] = useState(false);
+  const [lost, setLost] = useState(!!firstView?.lost);
   /* A category of the store: its products only, with its name as the heading (in the designer: none) */
   const [ownCat, setOwnCat] = useState<string | null>(firstView?.cat ?? null);
   /* the newest, for the browser's events and for closing a product opened from a category */
@@ -634,6 +645,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     }
   };
   const categoryHref = (name: string) => addressFor({ product: null, page: null, cat: name });
+  /* a page of the store's own address (?page=<its address or number>), for its links: only a page customers can open
+     (one that is gone has no link at all: hideDeadPageLinks) */
+  const pageHref = (id: number) => (data.pages.some((p) => p.id === id) ? addressFor({ product: null, page: id }) : undefined);
   /* A menu link that names one of the store's categories (its words, in either language) and leads to a part of the
      home page ("Women" to the products) leads to that category's own page instead. Links to a page of the store or a
      web address, and links that name no category, stay as they are. Not in the designer. */
@@ -1057,7 +1071,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the addresses of products and categories, for their links (the same while the store's address is the same) */
   const addressSlug = routed ? (visitor ? visitor.setup.slug : "/") : "";
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const hrefs = useMemo(() => (addressSlug ? { product: (id: number) => addressFor({ product: id, page: null }), category: categoryHref } : null), [addressSlug]);
+  const pagesKey = data.pages.map((p) => `${p.id}:${p.address ?? ""}`).join(",");
+  const hrefs = useMemo(() => (addressSlug ? { product: (id: number) => addressFor({ product: id, page: null }), category: categoryHref, page: pageHref } : null), [addressSlug, pagesKey]);
   const showSectionS = useCallback((id: string) => {
     if (!latest.current.design) latest.current.showSection(id);
   }, []);
@@ -1676,6 +1691,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       e.preventDefault();
       return openCategory(cat);
     }
+    /* a page's link is a real address too (navA): Ctrl/Cmd/Shift+click opens it in a new tab or window */
+    if (to && pageIdOf(to) !== null && routed && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return;
     e.preventDefault();
     if (!to) return;
     /* a page of the store, a part of this page, or an address (a web address opens in a new tab; mail and phone in place) */
@@ -1692,7 +1709,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   /* a menu link's address and click: its category's address, else its part of the page */
   const navA = (l: { to?: string; cat?: string | null }) => (l.to && productOfLink(l.to) !== null && !l.cat ? { href: linkProps(l.to, ctx).href, onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat) } : {
-    href: (l.cat && categoryHref(l.cat)) || (l.to ? `#${categoryOfLink(l.to) !== null ? shop : l.to}` : "#"),
+    /* a page of the store: its own address (pages test #9) */
+    href: (l.cat && categoryHref(l.cat)) || (!l.cat && l.to && pageIdOf(l.to) !== null ? pageHref(pageIdOf(l.to)!) : undefined) || (l.to ? `#${categoryOfLink(l.to) !== null ? shop : l.to}` : "#"),
     onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat),
   });
   /* From a page of the store back to the home page, then to its part */
@@ -2171,7 +2189,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               </div>
             </section>
             {/* The elements of the page, built in the designer like the home page */}
-            {shownPage.sections.map((s) => renderSection(s, ctx))}
+            {(forCustomers ? hideDeadPageLinks(shownPage.sections, pageOpens) : shownPage.sections).map((s) => renderSection(s, ctx))}
             {design && shownPage.sections.length === 0 && (
               <p className="mx-8 mb-10 mt-4 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 py-10 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
                 {shownPage.rich || shownPage.content.trim()
@@ -2206,7 +2224,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} partShows={partShows} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} pageHref={pageHref} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} partShows={partShows} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
@@ -2263,7 +2281,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               /* the items he left out of this group in the designer */
               /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
               const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && ((isOther(h) && isOther(key)) || sameCategory(h, key, data.catList))));
-              const shown = rows.filter((r) => !left(String(r.key))).filter(sideFirstTime);
+              /* a row that opens a page of the store is a real link to its address, like a category's (pages test #9) */
+              const shown = rows.filter((r) => !left(String(r.key))).filter(sideFirstTime).map((r) => (r.href || r.out || r.sub || r.page === undefined ? r : { ...r, href: pageHref(r.page) }));
               if (!shown.length) return null;
               const heading = it.title?.[lang]?.trim() || drawerHeading(it.kind, lang);
               return (
@@ -2276,7 +2295,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           const cls = config.theme.titleStyle === "pop" ? "w-full rounded-full border-2 border-[var(--sf-text)] bg-white px-5 py-2.5 text-start text-base font-bold transition duration-200 hover:-translate-y-0.5 hover:scale-[1.02]" : "w-full rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition duration-200 hover:bg-black/[0.05] hover:ps-4";
                           const style = { ...(config.theme.titleStyle === "pop" ? onWhite : {}), ...(linkColor(r.color, drawerLinkOn) ? { color: r.color } : {}) };
                           if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} cards={r.sub.cards} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
-                          /* a category is a real link (its own address: a new tab opens it); the rest are buttons */
+                          /* a category or a page is a real link (its own address: a new tab opens it); the rest are buttons */
                           if (r.out) return <a href={r.href} target={r.out.target} rel={r.out.rel} onClick={() => setMenu(false)} className={`block ${cls}`} style={style}><bdi>{r.title}</bdi></a>;
                           return r.href ? (
                             <a href={r.href} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); r.on(); }} className={`block ${cls}`} style={style}>
@@ -2552,7 +2571,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, partShows, reportSlug = "", signup, pays = [], langSwitch = null }: { /* whether a link to a block of the home page shows (partLinkShows: the header's and side menu's one rule) */ partShows?: (link: string, labels: (string | undefined)[]) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
+function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, pageHref, onSection, toCategory, toProduct, partShows, reportSlug = "", signup, pays = [], langSwitch = null }: { /* whether a link to a block of the home page shows (partLinkShows: the header's and side menu's one rule) */ partShows?: (link: string, labels: (string | undefined)[]) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; /* a page's own address (?page=), so its link opens in a new tab or is copied (pages test #9, #22) */ pageHref?: (id: number) => string | undefined; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2605,7 +2624,11 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
       const href = toCategory.href(cat);
       return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); toCategory.open(cat); } };
     }
-    if (to.kind === "page") return { href: "#", onClick: (e) => { e.preventDefault(); onPage(to.id); } };
+    if (to.kind === "page") {
+      /* its own address (a new tab or a copied link opens the page); a plain click opens it in place */
+      const href = pageHref?.(to.id);
+      return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); onPage(to.id); } };
+    }
     if (to.kind === "product") return toProduct ? toProduct(to.id) : null;
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     /* a category the store no longer has (renamed or removed): all the products */
