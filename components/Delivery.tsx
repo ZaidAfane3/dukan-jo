@@ -464,6 +464,7 @@ export function Delivery() {
             <label ref={pickupRow} className={`do-pickup${pickup ? " is-on" : ""}`}>
               <input
                 type="checkbox"
+                role="switch"
                 checked={pickup}
                 onChange={(e) => {
                   setPickup(e.target.checked);
@@ -471,7 +472,10 @@ export function Delivery() {
                   if (e.target.checked) setPicked((x) => ({ el: "pickup", n: (x?.n ?? 0) + 1 }));
                 }}
               />
-              <span className="do-box"><TickMark /></span>
+              {/* a show/hide switch, like the ways to pay above (owner, 18 Dec 2026: a switch reads better than a tick box) */}
+              <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${pickup ? "bg-ink" : "bg-fg/20"}`}>
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${pickup ? "left-[22px]" : "left-0.5"}`} />
+              </span>
               <span className="do-text"><strong>{s.pickupLabel}</strong><span>{s.pickupHint}</span></span>
               <StallArt />
             </label>
@@ -640,6 +644,7 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
               <span className="grid place-items-center">
                 <input
                   type="checkbox"
+                  role="switch"
                   className="peer absolute opacity-0"
                   checked={on}
                   disabled={!fast || !avail}
@@ -650,9 +655,9 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
                     if (e.target.checked) setJust({ k: fast, n: Date.now() });
                   }}
                 />
-                {/* the box: orange with its tick while offered. PARITY: use GlassCheck (the mock-up's Liquid Glass checkbox) */}
-                <span aria-hidden className={`grid h-[22px] w-[22px] place-items-center rounded-[7px] border-[1.6px] transition-colors duration-200 ${on ? "border-brand bg-brand text-onink" : "border-fg/30 text-transparent"}`}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                {/* a show/hide switch, like the ways to pay (owner, 18 Dec 2026: a switch reads better than a tick box) */}
+                <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-ink" : "bg-fg/20"}`}>
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
                 </span>
               </span>
               <span className={`grid h-12 place-items-center ${avail ? "" : "opacity-55"}`}><SpeedArt level={k} /></span>
