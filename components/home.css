@@ -158,6 +158,9 @@ html[dir=rtl] .lp .hero:before{transform:scaleX(-1)}
 .lp .chip small{display:block;font:400 12.5px/1.3 var(--body);color:var(--muted)}
 .lp .chip__ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:rgb(var(--emerald-tint));color:var(--good);flex:none}
 .lp .chip__ic svg{width:18px;height:18px}
+/* a real logo (CliQ, Bastah's B) on a white tile with a thin line, instead of a drawn icon */
+.lp .chip__ic.chip__ic--logo{background:var(--card);border:1px solid var(--line);padding:5px}
+.lp .chip__ic--logo img{width:100%;height:100%;object-fit:contain;display:block}
 .lp .stage .chip--a{inset-inline-end:max(0px,calc(50% - 610px));top:18%}
 .lp .stage .chip--b{inset-inline-end:max(12px,calc(50% - 560px));bottom:14%}
 @media(max-width:900px){.lp .stage .chip{display:none}
