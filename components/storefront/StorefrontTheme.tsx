@@ -1298,7 +1298,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     goHome();
   };
   const brand = (
-    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
+    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5"} ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} tile />}
       {(nameShown || tagline || taglineHole) && (
         /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
@@ -1308,7 +1308,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
             <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
           ) : (
-            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
+            /* on a phone a name with no room on one line goes on to a second (whole words), and only then ends with "…"
+               (pages test, 18 Dec 2026: «متجر الحافة» showed as «متجر...» at 360–390px beside the language button) */
+            <span dir="auto" className={`max-w-full font-extrabold tracking-tight ${compact ? "line-clamp-2 break-words text-base leading-tight" : "truncate text-xl"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
           ))}
           {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
@@ -1322,7 +1324,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
   /* the search bar opened from its icon (declared before the buttons that use it) */
   const [searchOpen, setSearchOpen] = useState(false);
-  const iconBtn = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white ring-1 ring-black/[0.08] transition hover:ring-black/25";
+  /* a little smaller on a phone, so the row keeps room for the store name beside five buttons (the language button
+     too: pages test, 18 Dec 2026, «متجر الحافة» was cut to «متجر...» at 390px) */
+  const iconBtn = `grid ${compact ? "h-9 w-9" : "h-10 w-10"} shrink-0 place-items-center rounded-full bg-white ring-1 ring-black/[0.08] transition hover:ring-black/25`;
   /* the white buttons and boxes of the header and the menu: their icons and words in the page's colors worked out again
      for white (the page text's rule), so the light text of a dark page never sits on white */
   const onWhite = surfaceInk(ctx, "#ffffff");
@@ -1484,7 +1488,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const searchWidth = { small: "max-w-xs", medium: "max-w-xl", large: "max-w-3xl" }[searchSize];
   const searchWidthMid = { small: "w-44", medium: "w-64", large: "w-80" }[searchSize];
   const actions = (
-    <div className={`flex shrink-0 items-center gap-2 ${nameEnd ? "flex-row-reverse" : ""}`}>
+    <div className={`flex shrink-0 items-center ${compact ? "gap-1.5" : "gap-2"} ${nameEnd ? "flex-row-reverse" : ""}`}>
               {langButton(iconBtn, onWhite)}
               {searchIcon && searchPop(
                 <button type="button" onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={iconBtn} style={onWhite}>
@@ -1493,7 +1497,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               )}
               {accountButton(iconBtn, onWhite)}
               {h.showCart && (
-                <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white ps-3 pe-3 text-sm font-bold ring-1 ring-black/[0.08] transition hover:ring-black/25" style={onWhite}>
+                <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white text-sm font-bold ring-1 ring-black/[0.08] transition hover:ring-black/25 ${compact ? "h-9 px-2.5" : "h-10 px-3"}`} style={onWhite}>
                   <span className="relative">
                     {icons.bag}
                     {cart.count > 0 && (
@@ -2058,7 +2062,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           /* the name takes its room first: the search bar gives way (down to a usable width) before the name is cut, and a
              name cut at last ends with "…"; the basket never wraps. With the name at the end the row is mirrored (the menu
              button at the outer edge, the buttons at the start) */
-          <div className={`flex items-center gap-3 ${nameEnd ? "flex-row-reverse" : ""} ${compact ? "px-4 py-3" : "px-8 py-4"}`}>
+          <div className={`flex items-center ${nameEnd ? "flex-row-reverse" : ""} ${compact ? "gap-2 px-3 py-3" : "gap-3 px-8 py-4"}`}>
             {menuBtn}
             <div className={`min-w-0 ${compact ? "flex-1" : "max-w-[60%] shrink"}`}>{brand}</div>
 

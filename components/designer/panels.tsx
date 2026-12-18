@@ -1988,7 +1988,10 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
           lang={lang}
           onClose={() => setPicker(false)}
           onPick={(type) => {
-            const s = defaultSection(type, lang, shopNow);
+            /* new coloured buttons lead to the products part only where it is on this page: a page's own blocks have no
+               products part, and a link to the home page's one showed «جزء لم يعد في الصفحة» with a red note on every new
+               button (pages test, 18 Dec 2026); there they start at «لا شيء» and he picks where each goes */
+            const s = defaultSection(type, lang, cfg.sections.some((x) => x.id === shopNow) ? shopNow : "");
             setSections((all) => [...all, s]);
             setPicker(false);
             setEditing(s.id);
@@ -6684,6 +6687,8 @@ type ChipsEl = Extract<SectionConfig, { type: "chips" }>;
 function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s: SectionConfig) => void }) {
   const pp = popT[lang];
   const shopNow = useContext(ShopNow);
+  /* the parts of the page this block is on: a new button leads to the products part only when it is one of them */
+  const partsHere = useContext(LinkTargets);
   const t = dc[lang];
   const items = s.settings.items ?? [];
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -6762,7 +6767,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
         </div>
       ))}
       </ItemList>
-      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, newChip(items.length, newKey(), shopNow)])} />
+      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, newChip(items.length, newKey(), partsHere.some((x) => x.id === shopNow) ? shopNow : "")])} />
 
       <div className="space-y-3 rounded-xl bg-soft/70 p-3">
         <p className="text-sm font-semibold">{pp.chipRules}</p>
