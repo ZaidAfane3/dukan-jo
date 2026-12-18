@@ -23,8 +23,9 @@ export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
 export type StoreTexts = Record<TextKey, Bi>;
 /** The store's own wording for the words of its other pages (what an empty text of the merchant shows). doneText has none:
-    his message under the order number shows only when he wrote one. */
-export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle", string>> = {
+    his message under the order number shows only when he wrote one. onlyIn has none either: said on a page of his shown
+    in the other language (a store in both languages, a page he wrote in one only: useStoreData build). */
+export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle" | "onlyIn", string>> = {
   en: {
     back: "Back to the store",
     catEmpty: "There are no products in this category right now.",
@@ -32,6 +33,7 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
     notFound: "This page isn't available",
     notFoundText: "The link may be old, or the page was removed. Browse the store to find what you're looking for.",
     doneTitle: "Thank you, your order is in",
+    onlyIn: "This page is available in Arabic only.",
   },
   ar: {
     back: "العودة إلى المتجر",
@@ -40,6 +42,7 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
     notFound: "هذه الصفحة غير متاحة",
     notFoundText: "ربما الرابط قديم، أو أُزيلت الصفحة. تصفّح المتجر لتجد ما تبحث عنه.",
     doneTitle: "شكرًا لك، وصلنا طلبك",
+    onlyIn: "هذه الصفحة متوفرة بالإنجليزية فقط.",
   },
 };
 

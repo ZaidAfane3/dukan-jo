@@ -68,6 +68,8 @@ function storeAddress(slug: string, v: View, pages: Paged = []): string {
   return `/${encodeURIComponent(slug)}${q}`;
 }
 /* `pages`: the store's pages, to find one by its readable address (an address naming none of them: NaN, "not found") */
+/** The lang and dir of words in a language other than the store's shown one (none: nothing, they are in it) */
+const langOf = (l: "en" | "ar" | undefined) => (l ? { lang: l, dir: l === "ar" ? "rtl" : "ltr" } : {});
 function viewInAddress(pages: Paged = []): View & { q: string; cat: string } {
   try {
     const q = new URLSearchParams(window.location.search);
@@ -784,6 +786,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (popAt.y !== null) window.scrollTo(0, popAt.y);
     else root.current?.scrollIntoView({ block: "start" });
   }, [popAt]);
+  /* The page open is no longer one of the store's in this language (the language button pressed on a page with nothing
+     to show in the other one): the store's "page not found", as a reload of the same address shows, never the home page
+     under the page's address; back on the page once it is one again */
+  useEffect(() => {
+    if (design || !settled || ownPage === null) return;
+    setLost(!data.pages.some((p) => p.id === ownPage));
+  }, [design, settled, ownPage, data.pages]);
   /* (in the designer, a page he turned off is still shown while he edits it, marked as hidden) */
   const shownPage = pageId !== null ? data.pages.find((p) => p.id === pageId) ?? (design ? data.hiddenPages?.find((p) => p.id === pageId) : undefined) : undefined;
   const shownHidden = !!design && pageId !== null && !data.pages.some((p) => p.id === pageId) && !!shownPage;
@@ -1153,6 +1162,17 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     e.stopPropagation();
     const to = lang === "ar" ? "en" : "ar";
     setLang(to);
+    /* an address that names a language (?lang=, a shared link) names the new one, so the address and the page agree (a
+       reload or a copied link opens what he sees) */
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.has("lang")) {
+        u.searchParams.set("lang", to);
+        window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+      }
+    } catch {
+      /* the address stays as it is */
+    }
     if (langStore) {
       try {
         localStorage.setItem(langStore, to);
@@ -1166,6 +1186,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (!langStore || !(h.showLanguage || footLang) || langPicked.current) return;
     langPicked.current = true;
     try {
+      /* a link that names its language (?lang=ar or ?lang=en, a shared link: Prefs shows it in it) wins for this visit
+         over the language he picked here before (pages test, 18 Dec 2026); his pick stays kept for his next visit */
+      const asked = new URLSearchParams(window.location.search).get("lang");
+      if (asked === "ar" || asked === "en") return;
       const kept = localStorage.getItem(langStore);
       if ((kept === "ar" || kept === "en") && kept !== lang) setLang(kept);
     } catch {
@@ -2156,18 +2180,27 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                   <span className="rotate-180">{icons.arrow}</span>
                   {config.texts.back?.[lang]?.trim() || (lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
                 </button>
-                <h1 className={`mt-6 font-extrabold leading-tight text-[var(--sf-title)] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>{shownPage.title}</h1>
+                {/* a title or text in the other language (a store in both languages, a page written in one: useStoreData) is
+                    drawn in its own language and direction */}
+                <h1 {...langOf(shownPage.titleLang)} className={`mt-6 font-extrabold leading-tight text-[var(--sf-title)] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>{shownPage.title}</h1>
+                {shownPage.textLang && (
+                  <p role="note" className="mt-4 inline-flex rounded-[var(--sf-r)] bg-black/[0.05] px-3 py-1.5 text-sm font-semibold text-sf-text/75">
+                    {pageWords[lang].onlyIn}
+                  </p>
+                )}
                 {/* a page written with the formatting bar shows its formatting (drawn with React elements only: richText.tsx);
                     one saved before shows its plain text, a paragraph per line */}
-                {shownPage.rich ? (
-                  <RichBody doc={shownPage.rich} className={`mt-8 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`} />
-                ) : shownPage.content.trim() && (
-                  <div className={`mt-8 space-y-5 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`}>
-                    {shownPage.content.split("\n").map((l) => l.trim()).filter((l, i) => l && !(i === 0 && l === shownPage.title)).map((l, i) => (
-                      <p key={i}>{l}</p>
-                    ))}
-                  </div>
-                )}
+                <div {...langOf(shownPage.textLang)}>
+                  {shownPage.rich ? (
+                    <RichBody doc={shownPage.rich} className={`mt-8 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`} />
+                  ) : shownPage.content.trim() && (
+                    <div className={`mt-8 space-y-5 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`}>
+                      {shownPage.content.split("\n").map((l) => l.trim()).filter((l, i) => l && !(i === 0 && l === shownPage.title)).map((l, i) => (
+                        <p key={i}>{l}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
             {/* The elements of the page, built in the designer like the home page */}
