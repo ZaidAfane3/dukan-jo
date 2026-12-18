@@ -6,7 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { PreviewEye, PreviewWindow } from "./ThemePopup";
+import { PreviewWindow } from "./ThemePopup";
 import { ThemePreview } from "./ThemePreview";
 import { themeWords } from "./themesContent";
 import { Glyph, KL, TwoTone, type KLName } from "./themeIcons";
@@ -207,8 +207,8 @@ export function ThemeStore() {
             </div>
 
             {/* the themes in the store now (Diwan: live) that pass the filter, in the chosen order: two a row on a phone,
-                then as many 250px-wide cards as fit (three beside the filter, four when it is folded away) */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:[grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
+                then as many 300px-wide cards as fit (bigger: owner, 18 Dec 2026) (three beside the filter, four when it is folded away) */}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-8 sm:gap-y-10 sm:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
               {!ready && [0, 1, 2].map((i) => <div key={i} aria-hidden className={`skeleton h-[300px] rounded-[22px] border ${line}`} />)}
               <AnimatePresence mode="popLayout" initial={false}>
                 {shown.map(({ theme: t, free, owned }, i) => (
@@ -223,35 +223,45 @@ export function ThemeStore() {
                     transition={{ duration: 0.5, delay: i * 0.06, ease: EASE, layout: { duration: 0.45, ease: EASE } }}
                     className="flex min-w-0 scroll-mt-24"
                   >
-                    {/* the card (owner, 18 Dec 2026: "more creative"): on hover it lifts a little, its edge turns Lavender
-                        tint and a soft Lavender glow spreads under it (CSS, still with reduced motion) */}
-                    <div
-                      className={`group/card flex min-w-0 flex-1 flex-col rounded-[24px] border bg-card p-2 transition duration-[400ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-1 hover:border-brand-2 hover:shadow-[0_1px_2px_rgb(var(--dark)/.05),0_22px_44px_-22px_rgb(var(--lavender)/.75)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-2.5 ${focus === t.id ? "border-primary shadow-[0_0_0_1px_rgb(var(--primary)/.35)]" : line}`}
-                    >
-                      {/* the picture sits on a pale Lavender wash, like a print on a mount; pressing it opens the preview with the
-                          details. Its tags ride on its top corners and let the press through to it. */}
-                      <div className="relative rounded-[19px] bg-gradient-to-br from-lavender-wash to-lavender-wash-2 p-1.5 sm:p-2">
-                        <ThemePreview theme={t} height="auto" still onOpen={() => setPreviewing(t)} label={w.store.preview} className="min-h-[142px] !rounded-[14px] shadow-[0_8px_18px_-12px_rgb(var(--dark)/.45)] sm:min-h-[200px]" />
-                        {isFeatured(t.id) && (
-                          <span className="pointer-events-none absolute start-3 top-3 z-[3] inline-flex items-center gap-1 rounded-full bg-ink px-2 py-1 text-[11px] font-bold leading-none text-onink shadow-[0_4px_12px_-4px_rgb(var(--lavender))] sm:start-4 sm:top-4">
-                            <StarIcon />
-                            {/* on a phone's narrow card only the star shows; its words stay for screen readers */}
-                            <span className="max-sm:sr-only">{w.store.featured}</span>
+                    {/* the card, like the owner's reference (Shopify's theme store, 18 Dec 2026): a big tall picture with no frame
+                        around the card, then the name and the price under it, then «معاينة» and the main button. Hovering the
+                        picture darkens it a little and shows «معاينة», so it reads as "press to preview". */}
+                    <div className="group/card flex min-w-0 flex-1 flex-col">
+                      <div className={`relative overflow-hidden rounded-[18px] border bg-card transition duration-300 group-hover/card:shadow-[0_18px_40px_-22px_rgb(var(--dark)/.45)] motion-reduce:transition-none ${focus === t.id ? "border-primary shadow-[0_0_0_2px_rgb(var(--primary)/.35)]" : line}`}>
+                        <ThemePreview theme={t} height="auto" still onOpen={() => setPreviewing(t)} label={w.store.preview} noHint className="!h-[220px] !rounded-none sm:!h-[440px]" />
+                        <span aria-hidden className="pointer-events-none absolute inset-0 z-[2] grid place-items-center bg-fg/0 opacity-0 transition duration-300 group-hover/card:bg-fg/20 group-hover/card:opacity-100 motion-reduce:transition-none">
+                          <span className="inline-flex translate-y-1 items-center gap-2 rounded-full bg-card px-4 py-2 text-[14px] font-bold text-fg shadow-[0_10px_24px_-8px_rgb(var(--dark)/.5)] transition duration-300 group-hover/card:translate-y-0 motion-reduce:transition-none">
+                            <TwoTone name="eye" size={18} />
+                            {w.store.preview}
                           </span>
-                        )}
-                        {/* the price on a tag, or that it is his already */}
-                        <span className={`pointer-events-none absolute end-3 top-3 z-[3] inline-flex items-center gap-1 rounded-full py-1 pe-2 ps-1.5 text-[11.5px] font-bold leading-none shadow-[0_4px_14px_-6px_rgb(var(--dark)/.45)] sm:end-4 sm:top-4 sm:text-[12.5px] ${owned ? "bg-dk-good-tint text-dk-good" : "bg-card text-fg"}`}>
-                          {owned ? <TwoTone name="check" size={15} /> : <TagIcon />}
-                          {owned ? (free ? w.store.free : w.store.ownedShort) : <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>}
                         </span>
                       </div>
 
-                      <div className="flex flex-1 flex-col px-1 pb-1 pt-3 sm:px-1.5">
-                        <div className="flex items-center gap-2">
-                          <h2 className="min-w-0 flex-1 break-words text-[15px] font-bold leading-snug sm:text-[17px]">{t.name[lang]}</h2>
-                          <PreviewEye store onOpen={() => setPreviewing(t)} name={t.name[lang]} label={fw.details} />
+                      <div className="flex flex-1 flex-col pt-3">
+                        <h2 className="min-w-0 break-words text-[16px] font-bold leading-snug sm:text-[19px]">{t.name[lang]}</h2>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          {owned ? (
+                            <span className="inline-flex items-center gap-1 text-[14px] font-semibold text-dk-good sm:text-[16px]">
+                              <TwoTone name="check" size={16} />
+                              {free ? w.store.free : w.store.ownedShort}
+                            </span>
+                          ) : (
+                            <span dir="ltr" className="text-[14px] text-muted [unicode-bidi:isolate] sm:text-[16px]">{priceText(t.price, lang, w.store.free)}</span>
+                          )}
+                          {isFeatured(t.id) && <span className="rounded-full border border-control px-2 py-0.5 text-[11.5px] font-semibold text-muted">{w.store.featured}</span>}
                         </div>
-                        <div className="mt-auto pt-3">{action(t, owned, "h-11 w-full px-3 text-[13.5px]")}</div>
+                        <div className="mt-auto flex gap-2 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewing(t)}
+                            aria-label={`${w.store.preview}: ${t.name[lang]}`}
+                            className={`${btnGhost} h-11 shrink-0 gap-1.5 px-3 text-[13.5px] sm:px-4`}
+                          >
+                            <TwoTone name="eye" size={18} />
+                            <span className="max-[380px]:sr-only">{w.store.preview}</span>
+                          </button>
+                          <div className="min-w-0 flex-1">{action(t, owned, "h-11 w-full px-3 text-[13.5px]")}</div>
+                        </div>
                       </div>
                     </div>
                   </motion.article>
@@ -423,16 +433,6 @@ function BagIcon() {
     <svg {...ic} width={18} height={18} stroke="var(--icon-line)" className="shrink-0 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover/buy:-translate-y-[2px] group-hover/buy:-rotate-6 motion-reduce:transition-none">
       <path d="M5.2 8.5H18.8L18 19.2C17.9 20.8 16.6 22 15 22H9C7.4 22 6.1 20.8 6 19.2L5.2 8.5Z" fill="var(--icon-tint)" />
       <path d="M9 11V6.5C9 4.6 10.3 3 12 3C13.7 3 15 4.6 15 6.5V11" />
-    </svg>
-  );
-}
-
-/** The price tag's tag, its hole punched in the outline's colour */
-function TagIcon() {
-  return (
-    <svg {...ic} width={15} height={15} stroke="var(--icon-line)" className="shrink-0 rtl:-scale-x-100">
-      <path d="M3 11.2V5C3 3.9 3.9 3 5 3H11.2C11.7 3 12.2 3.2 12.6 3.6L20.4 11.4C21.2 12.2 21.2 13.4 20.4 14.2L14.2 20.4C13.4 21.2 12.2 21.2 11.4 20.4L3.6 12.6C3.2 12.2 3 11.7 3 11.2Z" fill="var(--icon-tint)" />
-      <circle cx="7.6" cy="7.6" r="1.4" fill="var(--icon-line)" stroke="none" />
     </svg>
   );
 }
