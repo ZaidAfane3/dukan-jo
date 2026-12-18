@@ -9,8 +9,15 @@ Keep this list up to date: add an item whenever something is left "for launch".
 - [x] **Settle the name**: Bastah («بسطة») (owner, 16 Dec 2026), which also ends the clash with dukkanjo.com.
 - [ ] **Buy and set up bastah.store**: the site and its texts already say bastah.store and hello@bastah.store
       (owner, 16 Dec 2026). The dukkan.store notes below are from before the rename.
-- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Bastah's emails (Resend) aren't marked
+- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Bastah's emails (Amazon SES, see below) aren't marked
       as spam and the support address really receives mail.
+- [ ] **Send emails with Amazon SES instead of Resend** (owner, 18 Dec 2026). Today every email (codes, orders, receipts,
+      campaigns, reminders) goes out through Resend (`RESEND_API_KEY`, server/email.ts). Before launch: open Amazon SES
+      in a region near Jordan (for example eu-central-1), verify the sending domain there (its DKIM, SPF/MAIL FROM and
+      DMARC records), ask AWS to move the account out of the sandbox (until then it only sends to verified addresses),
+      and set up bounce and complaint notices so bad addresses stop being mailed. Then switch server/email.ts (and the
+      other senders that call Resend) to SES, with the new keys in the production `.env` in place of `RESEND_API_KEY`,
+      and send a test of each email before turning Resend off. Needs Zaid (server and DNS).
 - [ ] **Move n8n off the main domain** (it answers on dukkan.store today, see below).
 
 - [ ] **Set the site address**: `NEXT_PUBLIC_SITE_HOST=<final domain>` at build time (components/siteAddress.ts). It feeds
