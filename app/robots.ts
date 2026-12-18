@@ -41,8 +41,6 @@ const PAGES = [
   "/store",
   "/demo",
   "/from-bastah",
-  /* the old address of the same pages (it sends on to /from-bastah) */
-  "/from-dukkan",
   "/suspended",
   "/unsubscribe",
   /* a store's invoice for one customer, opened from his invoice email */

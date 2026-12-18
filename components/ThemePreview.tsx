@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { loadSetup } from "./setup";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, type ThemeInfo } from "./themes";
+import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, themeAddress, type ThemeInfo } from "./themes";
 import { loadConfig } from "./storefront/storage";
 import { storeAddress } from "./siteAddress";
 import { pictureProps } from "./picture";
@@ -50,7 +50,7 @@ export function ThemePreview({
   /* The address of the merchant's own store: his store link (every store lives at Bastah's address) */
   const [address, setAddress] = useState("");
   useEffect(() => {
-    setAddress(storeAddress(sample ? theme.id : loadSetup()?.slug || "your-store"));
+    setAddress(storeAddress(sample ? themeAddress(theme.id) : loadSetup()?.slug || "your-store"));
   }, [sample, theme.id]);
 
   /* React 18 does not know the inert attribute yet, so it is set by hand */

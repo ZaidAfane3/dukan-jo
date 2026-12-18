@@ -8,8 +8,8 @@ import { queueSave, storageFull } from "./serverSync";
    read or changed. The tour's copy lives in this tab only (sessionStorage), so it survives moving
    between pages and disappears when the tab closes or the tour ends. */
 
-const FLAG = "dukkan-demo";
-const DATA = "dukkan-demo-data";
+const FLAG = "bastah-demo";
+const DATA = "bastah-demo-data";
 /* Preferences are the visitor's own, so the language switch keeps working normally. seen-theme (the old dark mode's
    choice) passes too, so PrefsProvider clears it from the real storage during the tour as well */
 const PASS = new Set([FLAG, DATA, "seen-lang", "seen-theme", "seen-sidebar", "seen-signed-in"]);
@@ -74,7 +74,7 @@ export function endDemo(to = "/") {
    under that code for a short while; the new tab takes it as it opens (installDemoIfActive) and runs the tour as well.
    A code this browser never left does nothing, so a link from anywhere else never starts the tour. */
 const CARRY = "tour";
-const CARRY_KEY = "dukkan-demo-carry:";
+const CARRY_KEY = "bastah-demo-carry:";
 const CARRY_TTL = 5 * 60_000;
 let carryCode: string | null = null;
 

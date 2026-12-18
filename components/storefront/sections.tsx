@@ -545,7 +545,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
   const href = !ctx.design && ctx.openProduct && p.id > 0 ? ctx.hrefs?.product(p.id) : undefined;
   const ratio = { portrait: "aspect-[4/5]", square: "aspect-square", wide: "aspect-[4/3]" }[k.image ?? "portrait"];
   const look = {
-    shadow: `${card} p-2.5 hover:shadow-[0_18px_40px_-18px_rgba(18,38,43,0.35)]`,
+    shadow: `${card} p-2.5 hover:shadow-[0_18px_40px_-18px_rgba(31,4,51,0.25)]`,
     outline: "rounded-[var(--sf-r)] bg-white p-2.5 ring-1 ring-black/15",
     flat: "rounded-[var(--sf-r)] bg-transparent p-0",
     pop: "rounded-[var(--sf-r2)] border-2 border-[var(--sf-text)] bg-white p-3 shadow-[5px_5px_0_var(--sf-text)]",
