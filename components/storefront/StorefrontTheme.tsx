@@ -7,8 +7,9 @@ import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firs
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, RETURN_WORDS, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
+import { LEGAL_PAGES } from "../diwan/platformSettings";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
@@ -20,7 +21,7 @@ import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, sto
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
-import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
+import { CartPanel, freeMissText, type FreeMiss, type LostLine, type StorePolicyLink } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
@@ -634,6 +635,15 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     }
   };
   const categoryHref = (name: string) => addressFor({ product: null, page: null, cat: name });
+  /* the store's published policies in the visitor's language, for the checkout's links by the order button and the
+     thank-you's return policy (pages test 18 Dec 2026): each at its own address, opened in a new tab so the checkout
+     stays as it is; where the store has no addresses of its own (the designer) the cart closes and the page opens */
+  const cartPolicies: StorePolicyLink[] = LEGAL_PAGES.flatMap((k) => {
+    const pg = data.pages.find((x) => x.legal === k);
+    if (!pg || !pg.title.trim()) return [];
+    const href = addressFor({ product: null, page: pg.id });
+    return [{ key: k, title: pg.title, ...(href ? { href } : { onOpen: () => { setCartOpen(false); setQuick(null); openPageS(pg.id); } }) }];
+  });
   /* A menu link that names one of the store's categories (its words, in either language) and leads to a part of the
      home page ("Women" to the products) leads to that category's own page instead. Links to a page of the store or a
      web address, and links that name no category, stay as they are. Not in the designer. */
@@ -1067,7 +1077,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
   const sellsNow = sellsOf(platform, data);
-  const sellsKey = `${sellsNow.pays.join()}|${sellsNow.delivers}`;
+  const sellsKey = `${sellsNow.pays.join()}|${sellsNow.delivers}|${sellsNow.returns}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const sells = useMemo(() => sellsNow, [sellsKey]);
   /* the public store only: where its newsletter block sends a visitor's email (POST /api/public/store/<link>/newsletter),
@@ -1944,7 +1954,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} spotted={spotted("announcement")} />
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
@@ -2085,7 +2095,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -2122,7 +2132,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -2320,14 +2330,14 @@ function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, pr
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 
-function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
+function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, noReturns = false, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* the store has no return policy customers can open: a message promising returns is left out (sections.tsx Sells.returns) */ noReturns?: boolean; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
   const a = config.announcement;
   /* only what he wrote in this language: an empty message is skipped (never the other language's words in its place) */
   const written = a.show ? a.messages.map((m) => ({ ...m, label: m.text[lang] ?? "", bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || m.bold) : [];
   /* a message naming the free delivery amount (FREE_DELIVERY_AMOUNT) gets the store's own amount, the one the cart and the
      product page use; while the offer is off it is left out, so it never promises what the store doesn't give */
   const namesFree = (m: { label: string; bold: string }) => m.label.includes(FREE_DELIVERY_AMOUNT) || m.bold.includes(FREE_DELIVERY_AMOUNT);
-  const kept = written.filter((m) => !namesFree(m) || freeAmount);
+  const kept = written.filter((m) => (!namesFree(m) || freeAmount) && !(noReturns && RETURN_WORDS.test(`${m.label} ${m.bold}`)));
   const own = kept.map((m) => (namesFree(m) ? { ...m, label: m.label.split(FREE_DELIVERY_AMOUNT).join(freeAmount), bold: m.bold.split(FREE_DELIVERY_AMOUNT).join(freeAmount) } : m));
   /* The free delivery offer is one more message of the same bar, so there is never a second bar. With the basket empty it
      only repeats the amount, so it is left out when a message of his already names it. */

@@ -2734,7 +2734,9 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange,
                 /* the preview and the live store leave this perk out: said on its card, seen while it is closed too */
                 const why = perkHiddenBy(p, lang, perksSells);
                 if (!why) return null;
-                const words = why === "delivery"
+                const words = why === "returns"
+                  ? lang === "ar" ? "لا يراه العملاء: ليس في متجرك سياسة استبدال واسترجاع ظاهرة. أظهرها من «السياسات» ليظهر." : "Customers don't see it: your store has no visible return and exchange policy. Make it visible in “Policies” to show it."
+                  : why === "delivery"
                   ? lang === "ar" ? "لا يراه العملاء: متجرك لا يوصّل الطلبات إلى البيت. فعّل التوصيل من «خيارات التوصيل» ليظهر." : "Customers don't see it: your store doesn't deliver to the door. Turn on delivery in “Delivery options” to show it."
                   : lang === "ar" ? "لا يراه العملاء: لا توجد طريقة دفع مفعّلة في متجرك. فعّل طريقة دفع ليظهر." : "Customers don't see it: no way to pay is on in your store. Turn one on to show it.";
                 return <p className="text-xs font-semibold text-amber-800">{words}</p>;

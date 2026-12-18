@@ -81,7 +81,7 @@ const copy = {
     policies: "Policies",
     pagesTab: "Pages",
     polH1: ["Policies that ", "build trust"],
-    polLead: "They start empty. Turn on «Use automated policy» inside a policy to have Bastah fill it from its templates, or write it yourself.",
+    polLead: "They start empty. Turn on “Use automated policy” inside a policy to have Bastah fill it from its templates, or write it yourself.",
     polNote: "These templates are not legal advice. You are responsible for making sure they are accurate and comply with the laws that apply.",
     newPol: "New policy",
     yours: "Your pages",
@@ -114,7 +114,7 @@ const copy = {
     polTitlePh: "For example: Shipping policy, Warranty policy",
     contentL: "Content",
     contentPh: "Write the page content here",
-    polPh: "Empty. Turn on «Use automated policy» above to have Bastah fill it, or write here.",
+    polPh: "Empty. Turn on “Use automated policy” above to have Bastah fill it, or write here.",
     ownPh: "Write your policy here: for example shipping, warranty or contact.",
     tools: "Formatting",
     blockType: "Text style",
@@ -155,7 +155,7 @@ const copy = {
     autoOn: "The text stays the same as Bastah's template and updates with it. Turn it off to write your own.",
     autoOff: "You're writing the text yourself. Turn it on to put Bastah's template back in place of your edits.",
     autoEmpty: "This policy is empty. Turn it on to have Bastah fill it with ready text from its templates, or write your own.",
-    lockNote: "The text is locked because it's automated. Turn off «Use automated policy» to edit it.",
+    lockNote: "The text is locked because it's automated. Turn off “Use automated policy” to edit it.",
     autoBack: "Bastah's template is back",
     autoLeft: "You can edit the text now",
     disc1: "This template is not legal advice, and you are responsible for making sure it is accurate and complies with the laws that apply. By using it you agree to the",
@@ -971,8 +971,15 @@ function Editor({
     const tp = lock && draft.legal ? ps.store_legal_templates[draft.legal] : null;
     const plain = cleanLines(richPlain(now), RICH_MAX + 2000);
     /* this language's words; the other language's stay as they are */
-    const words = (p: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
+    const words = (saved: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
       if (tp) return { title: { ...tp.title }, content: { ...tp.body } };
+      /* An automated policy he turns off here keeps, in the other language, the template's words as customers read them
+         until now (pages test 18 Dec 2026, POL-01): the copy saved with it can be older than Diwan's template */
+      const was = saved && draft.legal && sw.auto && saved.auto === true ? ps.store_legal_templates[draft.legal] : null;
+      const p: InfoPage | null =
+        saved && was && (was.title[other] || was.body[other])
+          ? { ...saved, title: { ...saved.title, [other]: was.title[other] || saved.title[other] }, content: { ...saved.content, [other]: was.body[other] || saved.content[other] }, ...(saved.rich ? { rich: Object.fromEntries(Object.entries(saved.rich).filter(([k]) => k !== other)) as RichBi } : {}) }
+          : saved;
       if (byOther && p) return { title: p.title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
       const title = { ...(p?.title ?? { en: "", ar: "" }), [tl]: cleanLine(draft.title, 80) };
       /* with the formatting switched off in Diwan, text he did not touch stays exactly as saved, formatted copy and all
