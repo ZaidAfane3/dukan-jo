@@ -58,9 +58,10 @@
 .rp-btn--ghost:hover { border-color: var(--r-ink); }
 .rp-btn--ink { background: rgb(var(--dk-btn-ink)); color: #fff; }
 .rp-btn--ink:hover { background: rgb(var(--dk-btn-ink-hover)); transform: translateY(-1px); }
-/* «أقسام التقارير · قريبًا»: not open yet, so quieter and a little smaller than the two report buttons */
-.rp-btn--soon { background: transparent; border: 1px dashed var(--r-line); color: var(--r-muted); cursor: not-allowed; padding: 8px 12px; gap: 6px; }
-.rp-btn--soon small { font-size: 11px; background: var(--r-soft); border-radius: 999px; padding: 3px 8px; }
+/* «أقسام التقارير» while its sections are open: the Lavender wash with a Purple-text edge (pressed) */
+.rp-btn--on { background: var(--r-brand-tint); border-color: var(--r-brand-ink); color: var(--r-ink); }
+.rp-btn--on:hover { border-color: var(--r-brand-ink); }
+.rp-btn--sm { padding: 6px 12px; font-size: 12.5px; }
 .rp-btn:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; }
 
 /* ---------- cards ---------- */
@@ -250,3 +251,67 @@
   .rp-head h1 { font-size: 26px; }
 }
 .rp-hm.rp-reveal { animation-delay: 0.2s; }
+
+/* ---------- «أقسام التقارير»: Summary, Sales, Orders (components/ReportSections.tsx) ---------- */
+/* the sections' switch and the way back to the overview */
+.rp-secbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.rp-secbar .rp-seg button { padding: 7px 18px; font-size: 13.5px; font-weight: 600; }
+.rp-link { color: var(--r-brand-ink); font: 600 13px/1.4 var(--font-sans); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
+.rp-link:hover { text-decoration: underline; }
+.rp-link:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; border-radius: 4px; }
+/* 12 columns: four-wide cards three to a row, two-wide halves, whole rows; two to a row on a tablet, one on a phone */
+.rp-sec { display: grid; gap: 18px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.rp-x4 { grid-column: span 4; } .rp-x5 { grid-column: span 5; } .rp-x6 { grid-column: span 6; } .rp-x12 { grid-column: span 12; }
+.rp-sec > .rp-hm { grid-column: span 7; }
+@media (max-width: 1100px) {
+  .rp-x4 { grid-column: span 6; }
+  .rp-x5, .rp-sec > .rp-hm { grid-column: span 12; }
+}
+@media (max-width: 700px) {
+  .rp-x4, .rp-x6 { grid-column: span 12; }
+}
+/* a card: its «?» and title, a badge on the other side; the card whose «?» is open sits over its neighbours */
+.rp-sc { display: flex; flex-direction: column; min-height: 190px; position: relative; }
+.rp-sc:hover, .rp-sc:focus-within, .rp-sec > .rp-hm:hover, .rp-sec > .rp-hm:focus-within { z-index: 4; }
+.rp-sec > .rp-hm { position: relative; }
+.rp-sc-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.rp-sc-hd h2 { font-size: 14.5px; }
+.rp-sc-bd { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.rp-sc-empty { flex: 1; }
+.rp-bigbox { flex: 1; display: grid; place-items: center; align-content: center; gap: 8px; text-align: center; padding: 6px 0; }
+.rp-big { margin: 0; font-size: 34px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--r-ink); }
+.rp-big small { font-size: 0.42em; font-weight: 600; color: var(--r-muted); }
+.rp-big.good { color: var(--r-good); }
+.rp-big.bad { color: var(--r-bad); }
+.rp-sc .rp-ph { display: inline-block; width: 120px; height: 30px; border-radius: 8px; background: var(--r-soft); animation: rpPulse 1.4s ease-in-out infinite; }
+.rp-note { display: block; max-width: 320px; font-size: 12px; line-height: 1.5; color: var(--r-muted); }
+.rp-chip { font-size: 11px; font-weight: 600; color: var(--r-muted); background: var(--r-soft); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+/* a rate: the big % on the start side, its bar, and the two counts it comes from */
+.rp-rate { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.rp-rate .rp-big { text-align: start; }
+.rp-meter--lg { height: 10px; margin: 0; }
+.rp-rate ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.rp-rate li { display: flex; justify-content: space-between; gap: 10px; color: var(--r-muted); }
+.rp-rate li b { color: var(--r-ink); font-variant-numeric: tabular-nums; }
+/* a list: name and amount, a second line, a bar */
+.rp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rp-list .rp-best-row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-list small { display: block; font-size: 11.5px; color: var(--r-muted); margin-top: 1px; }
+/* the small line chart under a big number */
+.rp-spark { margin-top: 12px; }
+.rp-spark .rp-chart { height: 90px; }
+.rp-spark-ax { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--r-muted); }
+/* the summary: one line a figure, its badge and amount on the other side */
+.rp-sum { list-style: none; margin: 0; padding: 0; }
+.rp-sum li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--r-line); font-size: 13.5px; }
+.rp-sum li:first-child { border-top: 0; }
+.rp-sum-name { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; min-width: 0; }
+.rp-sum-name small { display: block; font-size: 11.5px; font-weight: 400; color: var(--r-muted); margin-top: 2px; }
+.rp-sum-val { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.rp-sum-val b { min-width: 96px; text-align: end; font-size: 15px; font-variant-numeric: tabular-nums; }
+.rp-sum-val b.good { color: var(--r-good); }
+.rp-sum-val b.bad { color: var(--r-bad); }
+@media (max-width: 560px) {
+  .rp-big { font-size: 28px; }
+  .rp-sum-val b { min-width: 0; }
+}
