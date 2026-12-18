@@ -11,26 +11,6 @@ import { sitePageOf } from "./site/sitePages";
 
 export type FileKind = "png" | "jpeg" | "webp" | "gif" | "pdf" | "mp4" | "webm";
 
-/** What a file really is, read from its first bytes. The name and the declared type can be faked. */
-export async function sniff(file: Blob): Promise<FileKind | null> {
-  let b: Uint8Array;
-  try {
-    b = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  } catch {
-    return null;
-  }
-  const at = (i: number, s: string) => s.split("").every((ch, k) => b[i + k] === ch.charCodeAt(0));
-  if (b[0] === 0x89 && at(1, "PNG")) return "png";
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
-  if (at(0, "GIF87a") || at(0, "GIF89a")) return "gif";
-  if (at(0, "RIFF") && at(8, "WEBP")) return "webp";
-  if (at(0, "%PDF-")) return "pdf";
-  /* an iPhone's HEIC (or an AVIF) photo starts like an MP4: its brand says it is a still picture, which no box takes */
-  if (at(4, "ftyp")) return STILL_BRAND.test(String.fromCharCode(...Array.from(b.subarray(8, 12)))) ? null : "mp4";
-  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "webm";
-  return null;
-}
-
 /** The brands of an HEIC or AVIF photo, which start like an MP4 video ("ftyp" at byte 4) */
 export const STILL_BRAND = /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|avif|avis)$/;
 
@@ -50,28 +30,6 @@ export const rules = {
   invoice: { kinds: ["png", "jpeg"], max: 3 * MB },
   proof: { kinds: ["png", "jpeg", "webp", "pdf"], max: 5 * MB },
 } satisfies Record<string, UploadRule>;
-
-const mimeOf: Record<FileKind, string> = {
-  png: "image/png",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  gif: "image/gif",
-  pdf: "application/pdf",
-  mp4: "video/mp4",
-  webm: "video/webm",
-};
-
-/** Returns the real kind of the file when it is allowed here, otherwise null. */
-export async function checkFile(file: File | undefined, rule: UploadRule): Promise<FileKind | null> {
-  if (!file || file.size === 0) return null;
-  const kind = await sniff(file);
-  if (!kind || !rule.kinds.includes(kind)) return null;
-  /* The declared type must agree with the content (jpg files may say image/jpg) */
-  const declared = file.type.replace("image/jpg", "image/jpeg");
-  if (declared && declared !== mimeOf[kind] && !(kind === "mp4" && declared === "video/quicktime")) return null;
-  if (file.size > (rule.maxByKind?.[kind] ?? rule.max)) return null;
-  return kind;
-}
 
 /** A file name safe to show: no path, no markup, no control characters, not too long. */
 export function cleanFileName(name: string): string {
@@ -393,13 +351,6 @@ export function cleanParagraph(s: unknown, max = 2000): string {
   return s.replace(/\r\n?/g, "\n").split("\n").map((line) => cleanText(line, max)).join("\n").slice(0, max);
 }
 
-/** Digits with an optional leading plus, and nothing else. */
-export function cleanPhone(s: unknown): string {
-  if (typeof s !== "string") return "";
-  const t = s.trim();
-  return ((t.startsWith("+") ? "+" : "") + t.replace(/\D/g, "")).slice(0, 16);
-}
-
 export function cleanEmail(s: unknown): string {
   const t = cleanText(s, 120).trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t) ? t : "";
@@ -648,7 +599,7 @@ export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG
    everywhere: it has a page of its own (app/your-store), and "yourstore" is sent on to it (next.config.mjs). */
 const PAGES_ADDED_LATER = [
   "store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore",
-  /* the website's own pages (components/site/sitePages.ts SITE_SECTIONS), added 2026-12-07 ("guides": pages deleted
+  /* the website's own pages (components/site/sitePages.ts), added 2026-12-07 ("guides": pages deleted
      16 Dec 2026, the name stays reserved) */
   "solutions", "industries", "guides", "faq", "about", "contact",
   /* the merchant's Wallet (app/wallet), added 2026-12-12; its pages under it (/wallet/objection, the commission objection,

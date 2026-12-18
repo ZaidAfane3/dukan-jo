@@ -309,12 +309,6 @@ async function removeBlobs(rows: { id: string; backend: string }[]) {
   for (const [name, ids] of Array.from(by)) await blobsOf(name).remove(ids).catch((e) => console.error("[media] remove", name, e));
 }
 
-/** How much an account keeps: its number of files and their bytes */
-export async function mediaUsage(pool: Pool, accountId: string): Promise<{ files: number; bytes: number }> {
-  const { rows } = await pool.query(`SELECT count(*)::int AS n, COALESCE(sum(bytes), 0)::bigint AS total FROM media WHERE account_id = $1`, [accountId]);
-  return { files: rows[0].n, bytes: Number(rows[0].total) };
-}
-
 /* An old file given again for the same picture sent once more (a photo removed weeks ago and added back): it is as new
    as a file just sent, so the sweep leaves it the same time (UNUSED_DAYS) for its page to be saved. Its row keeps the
    date it was first sent. Kept on this server, per account: file id -> when it was given again. */

@@ -1,6 +1,6 @@
 /* Bastah's logo in the emails (server/emailLayout.ts), as PNGs because Gmail and Outlook don't show SVG. Run:
      node scripts/email-logo.mjs
-   It writes two pictures into public/brand/ (the "bastah-email-" names; the older "bastah-email-" copies stay in public/brand/ because emails sent before the Bastah name load them):
+   It writes two pictures into public/brand/ (the "bastah-email-" names):
    - bastah-email-logo.png: the full logo on light (public/brand/bastah-logo-on-light.svg, the brand file itself with its
      gradient and clip, not redrawn), 303×168, drawn 101×56 in the email's header on the Neutral page (the logo spec:
      56px tall or more on roomy pages and emails; the artwork is 1.81 wide to 1 tall);

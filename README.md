@@ -96,5 +96,4 @@ These are the logos and icons the prototype uses today. Remember that most of th
 | <img src="public/logos/visa.png" height="28" alt="Visa"> | Visa, payment methods | `public/logos/visa.png` |
 | <img src="public/logos/applepay.png" height="28" alt="Apple Pay"> | Apple Pay, payment methods | `public/logos/applepay.png` |
 | <img src="public/logos/cliq.png" height="40" alt="CliQ"> | CliQ, payment methods | `public/logos/cliq.png` (`cliq-tight.png` is the same logo without the empty space, used in the footer) |
-| <img src="public/logos/paypal.png" height="24" alt="PayPal"> | PayPal, only for old payment records in Diwan (Bastah no longer takes PayPal, so the main page does not show it) | `public/logos/paypal.png` |
 | <img src="public/demo/perfume/logo.png" width="48" alt="Demo store logo"> | Logo of the demo perfume store used in the platform tour | `public/demo/perfume/logo.png` |

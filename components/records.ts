@@ -423,7 +423,7 @@ export type CouponKind = "percent" | "fixed" | "shipping";
 export type Coupon = {
   id: string;
   type: CouponType;
-  /* Optional: "" means none, and the code is shown in its place (use `couponName`) */
+  /* Optional: "" means none, and the code is shown in its place */
   name: string;
   code: string;
   /* Optional note about the coupon, a few lines */
@@ -514,10 +514,7 @@ export const cleanCouponDescription = (v: unknown) => {
   return visibleLength(s) ? s : "";
 };
 
-/** What a coupon is called wherever it is shown: its name, or its code when it has none. */
-export const couponName = (c: { name: string; code: string }) => cleanCouponName(c.name) || c.code;
-
-/* The name is optional, so it is not checked: an empty one shows the code (couponName) */
+/* The name is optional, so it is not checked: an empty one shows the code */
 export type CouponProblem = "code" | "dup" | "value" | "percent" | "overMin" | "min" | "past" | "dates" | "days";
 
 /** What is wrong with a coupon before it is saved. `taken` are the codes of his other coupons; `keepEnd` is the end

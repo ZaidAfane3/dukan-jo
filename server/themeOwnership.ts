@@ -64,11 +64,6 @@ export async function themeOwner(q: Query, accountId: string | number): Promise<
   return (id) => !paid.has(id) || bought.has(id);
 }
 
-/** One question of the rule above (for a single check; ask themeOwner once when there are several) */
-export async function mayUseTheme(q: Query, accountId: string | number, themeId: string): Promise<boolean> {
-  return (await themeOwner(q, accountId))(themeId);
-}
-
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** The theme a saved seen-themes value (its text, or read already) says the store uses: the theme in use, or for one of

@@ -39,3 +39,6 @@ deploy/auto-deploy.lock
 deploy/deployed-commit
 deploy/deploy.log
 deploy/deploy.lock
+
+# written by `next dev` on every run (Next.js agent notes), not ours to keep
+AGENTS.md

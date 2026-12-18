@@ -35,7 +35,7 @@ These files are plain TypeScript with no React or browser code. The backend shou
   - Today the records are kept in the browser under `seen-orders-deleted`, next to `seen-orders` and scoped per account the same way. The backend should keep them in a table and send each one to Bastah (support/admin), so a disputed or mistaken deletion can be traced.
 - **Passwords:** these are only scrambled in the browser for now. Hash them with argon2 or bcrypt on the server.
 - **Coupons:** dates use Jordan time (Asia/Amman). A one-day coupon (start date = end date) is valid. Codes are unique per store and not case-sensitive.
-  - The name is optional. Clean it with `cleanCouponName`: only spaces or invisible characters become `""`. Store `""`, not the code. Wherever a coupon is shown (admin list, reports, order details, checkout), use `couponName(c)`, which falls back to the code.
+  - The name is optional. Clean it with `cleanCouponName`: only spaces or invisible characters become `""`. Store `""`, not the code. Wherever a coupon is shown (admin list, reports, order details, checkout), show the name, or the code when it has none.
   - `description` is an optional multi-line note, up to 300 characters (`COUPON_MAX`). Clean it with `cleanCouponDescription`. Coupons saved before this field existed read as `""`.
 - **Products** (`productProblems`, `cleanProduct`):
   - Required: name (at least 2 visible letters), a valid price, **at least one photo**, and a quantity unless the stock is unlimited.

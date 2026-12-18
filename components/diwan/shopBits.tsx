@@ -103,15 +103,14 @@ export const METHODS = MARK_METHODS;
 export const methodText = (t: (en: string, ar: string) => string, m: string | null) =>
   !m
     ? t("Not recorded", "غير مسجّلة")
-    : ({ bank: t("Bank transfer", "حوالة بنكية"), cliq: t("CliQ", "كليك"), cash: t("Cash", "نقدًا"), card: t("Card", "بطاقة"), paypal: t("PayPal", "باي بال") })[m] ?? m;
+    : ({ bank: t("Bank transfer", "حوالة بنكية"), cliq: t("CliQ", "كليك"), cash: t("Cash", "نقدًا"), card: t("Card", "بطاقة") })[m] ?? m;
 
-/* Each way to pay shown by its logo, the same everywhere in Diwan: a store's payments to Bastah (bank, cliq, cash, card, paypal)
-   and the checkouts' methods in Platform settings (cod, cliq, card, paypal). Cash and bank transfer have no brand, so
+/* Each way to pay shown by its logo, the same everywhere in Diwan: a store's payments to Bastah (bank, cliq, cash, card)
+   and the checkouts' methods in Platform settings (cod, cliq, card). Cash and bank transfer have no brand, so
    they get a drawn note and a drawn bank. */
 const PAY_LOGO: Record<string, { src: string; h: string } | "cash" | "bank"> = {
   cliq: { src: "/logos/cliq-tight.png", h: "h-[70%]" },
   card: { src: "/logos/visa.png", h: "h-[45%]" },
-  paypal: { src: "/logos/paypal.png", h: "h-[45%]" },
   cash: "cash",
   cod: "cash",
   bank: "bank",
