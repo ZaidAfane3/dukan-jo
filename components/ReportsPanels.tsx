@@ -285,7 +285,6 @@ function CreateForm({ lang, onCancel, onCreate }: { lang: "ar" | "en"; onCancel:
             <button key={f} type="button" role="radio" aria-checked={format === i} tabIndex={format === i ? 0 : -1} onClick={() => setFormat(i)}>
               <span className="rp-fi">{i ? "PDF" : "CSV"}</span>
               <b>{f}</b>
-              <small>{w.formatHints[i]}</small>
             </button>
           ))}
         </div>

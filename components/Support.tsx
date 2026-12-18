@@ -876,12 +876,14 @@ export function Support() {
         title={s.newTicket}
         note={server ? sv.note : s.note}
         footer={
-          <>
-            {/* 46px pills, «إنشاء التذكرة» filling the row (mock-up .mpf footer) */}
-            <button type="submit" form="t-form" disabled={busy} className={dkBtn("ink", "md", "h-[46px] flex-1 px-[22px]")}>{busy ? sv.sending : s.send}</button>
+          /* owner, 18 Dec 2026: «إنشاء التذكرة» sits in the form under the pictures; down here «حفظ كمسودة» at the start
+             and Cancel as a bin icon at the end (its word stays its name for screen readers and its tooltip) */
+          <div className="flex w-full items-center justify-between gap-2">
             <button type="button" disabled={!hasWords} onClick={() => void saveAsDraft()} className={dkBtn("line", "md", "h-[46px] px-[22px]")}>{dw.save}</button>
-            <button type="button" onClick={closeForm} className={dkBtn("ghost", "md", "h-[46px] px-[22px]")}>{s.cancel}</button>
-          </>
+            <button type="button" onClick={closeForm} aria-label={s.cancel} title={s.cancel} className={dkBtn("line", "md", "h-[46px] w-[46px] shrink-0 !px-0")}>
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></svg>
+            </button>
+          </div>
         }
       >
         <form id="t-form" onSubmit={submit} noValidate className="grid content-start gap-[18px]">
@@ -931,6 +933,7 @@ export function Support() {
           </div>
           {formError && <p role="alert" className="rounded-xl bg-dk-bad-tint px-3 py-2 text-sm text-dk-bad">{formError}</p>}
           {draftError && !leaveAsk && <p role="alert" className="rounded-xl bg-dk-bad-tint px-3 py-2 text-sm text-dk-bad">{draftError}</p>}
+          <button type="submit" disabled={busy} className={dkBtn("ink", "md", "mt-1 h-[46px] w-full px-[22px]")}>{busy ? sv.sending : s.send}</button>
         </form>
       </Drawer>
 

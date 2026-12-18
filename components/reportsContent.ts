@@ -134,7 +134,6 @@ function words(ar: boolean) {
       period: t("الفترة", "Period"),
       format: t("صيغة الملف", "File format"),
       formats: ["Excel (CSV)", "PDF"],
-      formatHints: [t("يُفتح في Excel وGoogle Sheets", "Opens in Excel and Google Sheets"), t("للطباعة والمشاركة", "To print and share")],
       types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory")],
       ranges: [t("آخر 7 أيام", "Last 7 days"), t("آخر 30 يومًا", "Last 30 days"), t("هذا الشهر", "This month")],
       saved: t("تم حفظ التقرير", "Report saved"),

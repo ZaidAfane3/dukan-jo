@@ -1288,3 +1288,10 @@ button[data-save-state="offline"] {
   color: #fff !important;
   transition: background-color .25s, border-color .25s, color .25s;
 }
+
+/* A box with dir="auto" takes its direction from the words typed in it; while it is still empty the browser reads it
+   left to right, so on an Arabic page the placeholder and the cursor started at the left (owner, 18 Dec 2026). While
+   empty (its placeholder showing) it takes the direction of the page around it; once he types, his words decide, so an
+   e-mail or a code typed on an Arabic page still reads left to right. */
+:dir(rtl) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
+:dir(ltr) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: ltr; }

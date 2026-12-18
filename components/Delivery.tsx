@@ -27,6 +27,7 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { moneyText } from "./moneyText";
 import { ScooterArt, StallArt, TickMark, VanArt, WarnMark } from "./deliveryOptionsArt";
 import "./deliveryOptions.css";
+import { MultiSelect } from "./dash/Select";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -888,8 +889,8 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
 }
 
 const cityWords = {
-  en: { label: "Cities you deliver to", hint: "Customers can order delivery only to these cities.", all: "All cities", none: "Choose at least one city you deliver to." },
-  ar: { label: "المدن التي توصّل إليها", hint: "يستطيع العملاء طلب التوصيل إلى هذه المدن فقط.", all: "كل المدن", none: "اختر مدينة واحدة على الأقل توصّل إليها." },
+  en: { label: "Cities you deliver to", hint: "Customers can order delivery only to these cities.", all: "All cities", pick: "Choose cities", more: "+{n}", none: "Choose at least one city you deliver to." },
+  ar: { label: "المدن التي توصّل إليها", hint: "يستطيع العملاء طلب التوصيل إلى هذه المدن فقط.", all: "كل المدن", pick: "اختر المدن", more: "+{n}", none: "اختر مدينة واحدة على الأقل توصّل إليها." },
 };
 
 /** With his own courier: the cities he delivers to (safeOrder KNOWN_CITIES, saved by their English names), with an "All
@@ -897,25 +898,31 @@ const cityWords = {
     setup's shipping step shows the same picker. `id` goes on the "All cities" box, where a mistake brings the cursor. */
 export function OwnCities({ lang, id, value, onChange, error }: { lang: Lang; id: string; value: string[]; onChange: (v: string[]) => void; error?: string }) {
   const t = cityWords[lang];
-  const all = KNOWN_CITIES.en.every((c) => value.includes(c));
-  const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
+  const name = (en: string) => KNOWN_CITIES[lang][KNOWN_CITIES.en.indexOf(en as (typeof KNOWN_CITIES.en)[number])] ?? en;
+  /* the pill names the first two cities picked and counts the rest («عمّان، الزرقاء +3») */
+  const summary = (v: string[]) => {
+    const shown = v.slice(0, 2).map(name).join(lang === "ar" ? "، " : ", ");
+    return v.length > 2 ? `${shown} ${t.more.replace("{n}", String(v.length - 2))}` : shown;
+  };
   return (
-    <fieldset aria-describedby={`${id}-note`}>
-      <legend className="mb-1 text-sm font-semibold">{t.label}<RequiredMark /></legend>
+    <div>
+      <p id={`${id}-label`} className="mb-1 text-sm font-semibold">{t.label}<RequiredMark /></p>
       <p id={`${id}-note`} className={`mb-3 text-xs ${error ? "text-rose-600" : "text-muted"}`}>{error ?? t.hint}</p>
-      <label className="mb-2 flex w-fit cursor-pointer items-center gap-2.5 text-sm font-semibold">
-        <input id={id} type="checkbox" checked={all} onChange={() => onChange(all ? [] : [...KNOWN_CITIES.en])} aria-invalid={!!error} className={box} />
-        {t.all}
-      </label>
-      <div className={`grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border p-3 sm:grid-cols-3 ${error ? "border-rose-500" : "border-fg/15"}`}>
-        {KNOWN_CITIES.en.map((c, i) => (
-          <label key={c} className="flex cursor-pointer items-center gap-2.5 text-sm">
-            <input type="checkbox" checked={value.includes(c)} onChange={(e) => onChange(savedCities(e.target.checked ? [...value, c] : value.filter((x) => x !== c)))} className={box} />
-            {KNOWN_CITIES[lang][i]}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+      {/* a drop-down of the cities, several picked at once (owner, 18 Dec 2026: was a grid of tick boxes) */}
+      <MultiSelect
+        id={id}
+        values={value}
+        onChange={(v) => onChange(savedCities(v))}
+        options={KNOWN_CITIES.en.map((c, i) => ({ value: c, label: KNOWN_CITIES[lang][i] }))}
+        allLabel={t.all}
+        summary={summary}
+        placeholder={t.pick}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-note`}
+        aria-invalid={!!error}
+        className="w-full"
+      />
+    </div>
   );
 }
 
