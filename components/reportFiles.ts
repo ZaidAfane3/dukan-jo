@@ -247,7 +247,22 @@ export function downloadCsv(t: Table, fileName: string) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
-/* the page's own font (Readex Pro, kept by the site), so the printed report looks like Bastah: its @font-face rules */
+/* An @font-face rule's url(...)s written out in full. The site's stylesheet names its font files from where the
+   stylesheet sits ("../media/…" from /_next/static/css/), but the print page isn't there, so the same words would point
+   nowhere and the PDF fell back to a plain face (18 Dec 2026). `base` is the stylesheet's own address. */
+export function absoluteFontUrls(cssText: string, base: string): string {
+  return cssText.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (whole, _q: string, src: string) => {
+    if (/^(data|blob):/i.test(src)) return whole;
+    try {
+      return `url("${new URL(src, base).href}")`;
+    } catch {
+      return whole;
+    }
+  });
+}
+
+/* the page's own font (Readex Pro, kept by the site), so the printed report looks like Bastah: its @font-face rules,
+   with their file addresses made whole */
 function pageFonts(): { faces: string; family: string } {
   const family = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
   const names = family.split(",").map((x) => x.trim().replace(/^["']|["']$/g, ""));
@@ -260,7 +275,8 @@ function pageFonts(): { faces: string; family: string } {
       continue;
     }
     for (const rule of Array.from(rules ?? [])) {
-      if (rule instanceof CSSFontFaceRule && names.includes(rule.style.getPropertyValue("font-family").trim().replace(/^["']|["']$/g, ""))) faces.push(rule.cssText);
+      if (rule instanceof CSSFontFaceRule && names.includes(rule.style.getPropertyValue("font-family").trim().replace(/^["']|["']$/g, "")))
+        faces.push(absoluteFontUrls(rule.cssText, sheet.href ?? document.baseURI));
     }
   }
   return { faces: faces.join("\n"), family };
@@ -275,8 +291,10 @@ export function reportPage(t: Table, section: string, lang: "ar" | "en"): string
   const store = t.meta[1][1];
   /* the print page is its own document, so it can't read app/globals.css: the purple palette is written out as hex
      (Dark text, Lavender wash + Purple text eyebrow, Muted text, Silver head row over a Lavender line, Line dividers,
-     Neutral stripes) */
+     Neutral stripes). print-color-adjust: exact keeps those colours when the print window's "Background graphics" is off,
+     as it is by default in Chrome. */
   return `<!DOCTYPE html><html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${faces}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @page{size:A4;margin:16mm}body{font-family:${family};color:#1F0433;margin:0}h1{font-size:24px;margin:6px 0 4px}
 .eb{display:inline-block;background:#F3ECFF;color:#6D33D6;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600}
 .m{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 24px;margin:14px 0 20px;font-size:12.5px;color:#6A5C78}.m b{color:#1F0433}
@@ -312,6 +330,18 @@ export function printReport(t: Table, section: string, lang: "ar" | "en") {
     }
     window.setTimeout(() => frame.remove(), 60_000);
   };
-  /* the font first, so the page isn't printed in a fallback face */
-  (doc.fonts?.ready ?? Promise.resolve()).then(() => window.setTimeout(go, 150));
+  /* the font first, so the page isn't printed in a fallback face: every face is asked for (a face only starts loading
+     when something on the page needs it, so "ready" alone could come too early), at most 4 seconds, then print */
+  const fonts = doc.fonts;
+  const loaded = fonts
+    ? Promise.all(Array.from(fonts as unknown as Iterable<FontFace>).map((face) => face.load().catch(() => undefined))).then(() => fonts.ready)
+    : Promise.resolve();
+  let printed = false;
+  const once = () => {
+    if (printed) return;
+    printed = true;
+    window.setTimeout(go, 150);
+  };
+  loaded.then(once, once);
+  window.setTimeout(once, 4000);
 }
