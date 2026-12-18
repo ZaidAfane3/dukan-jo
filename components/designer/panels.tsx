@@ -42,7 +42,7 @@ import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
 import { coverFirstAnywhere, emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, shopAt, showOnWords, type PartData, type Sells } from "../storefront/sections";
 import { useShownRatings } from "../storefront/ratings";
 import { storePays, usePublicSettings } from "../platformPublic";
-import { storeArabicOnly } from "../storeEnglish";
+import { designLanguage, headerWithLanguage, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, storeOnlyLang, type StoreLanguage } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
 import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
@@ -4682,7 +4682,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const setId = (patch: Partial<StorefrontConfig["identity"]>) => setCfg((c) => ({ ...c, identity: { ...c.identity, ...patch } }));
   /* the store's own details (its name, description and color, kept with the store, not the design) */
   const setStore = (patch: Partial<Draft["identity"]>) => update((d) => ({ ...d, identity: { ...d.identity, ...patch } }));
-  /* the description of the language the designer is in */
+  /* the description of the language the designer is in (a store in the other language only: its own, as the panels get its
+     two descriptions swapped, translations.ts arabicView) */
   const descNow = (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
@@ -4705,6 +4706,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   ];
   return (
     <>
+      <StoreLanguagePicker lang={lang} cfg={cfg} setCfg={setCfg} />
       <label data-attn="name" className="block">
         <span className="mb-1.5 block text-sm font-semibold">{t.identity.name}</span>
         <input value={draft.identity.name} onChange={(e) => setStore({ name: e.target.value })} maxLength={40} className={`${input} h-11`} />
@@ -4776,47 +4778,51 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
           <ColorPicker value={draft.identity.color} onChange={(color) => setStore({ color })} label={t.identity.hex} bad={t.identity.hexBad} />
         </Part>
       </div>
-      <StoreEnglishSwitch lang={lang} cfg={cfg} setCfg={setCfg} />
     </>
   );
 }
 
-/* The words of the store's English switch (components/storeEnglish.ts) */
+/* The words around the store's language (components/storeEnglish.ts) */
 const englishT = {
   ar: {
-    title: "اللغة الإنجليزية",
-    on: "متجرك بالعربية والإنجليزية: يظهر زر اللغة في رأس الصفحة، والنصوص الإنجليزية تكتبها أنت.",
-    off: "متجرك بالعربية فقط، دون زر لتغيير اللغة.",
-    header: "يظهر زر اللغة في رأس الصفحة عند تفعيل «اللغة الإنجليزية» في «هوية المتجر».",
+    header: `يظهر زر اللغة في رأس الصفحة حين تكون «${STORE_LANGUAGE_WORDS.ar.label}» «${STORE_LANGUAGE_WORDS.ar.options.both}» في «هوية المتجر».`,
+    footer: `يعمل فقط حين تكون «${STORE_LANGUAGE_WORDS.ar.label}» «${STORE_LANGUAGE_WORDS.ar.options.both}» في «هوية المتجر».`,
   },
   en: {
-    title: "English",
-    on: "Your store is in Arabic and English: a language button shows in the header, and you write the English texts.",
-    off: "Your store is in Arabic only, with no button to change the language.",
-    header: "The language button shows in the header when “English” is on in “Store identity”.",
+    header: `The language button shows in the header when the “${STORE_LANGUAGE_WORDS.en.label}” is “${STORE_LANGUAGE_WORDS.en.options.both}” in “Store identity”.`,
+    footer: `Works only when the “${STORE_LANGUAGE_WORDS.en.label}” is “${STORE_LANGUAGE_WORDS.en.options.both}” in “Store identity”.`,
   },
 } as const;
 
-/** «اللغة الإنجليزية» / "English": a store is Arabic only until he turns it on (Diwan's store_english switch; off there, it
-    is not shown and the header's own language button switch is, as before). Kept as header.showLanguage, so the language
-    button follows it. Turning it on tells him, for 4 seconds he can't skip, that he writes the English himself. */
-function StoreEnglishSwitch({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+/** «لغة المتجر» / "Store language": Arabic, English, or both (components/storeEnglish.ts), the same drop-down as the setup's
+    Store identity step and the same value (the design's header.storeLanguage). Only while Diwan's store_english switch is
+    on; off there, it is not shown and the header's own language button switch is, as before. Choosing both tells him, for
+    4 seconds he can't skip, that he writes every text in both languages himself (EnglishNotice). */
+function StoreLanguagePicker({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const feature = usePublicSettings().store_english.on;
   const [notice, setNotice] = useState(false);
   if (!feature) return null;
-  const on = cfg.header.showLanguage === true;
-  const w = englishT[lang];
+  const value = designLanguage(cfg);
+  const w = STORE_LANGUAGE_WORDS[lang];
   return (
     <div data-attn="english">
-      <Toggle
-        on={on}
-        onChange={(showLanguage) => {
-          setCfg((c) => ({ ...c, header: { ...c.header, showLanguage } }));
-          if (showLanguage) setNotice(true);
-        }}
-        label={w.title}
-      />
-      <p className="mt-1 text-[11px] leading-relaxed text-muted">{on ? w.on : w.off}</p>
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-semibold">{w.label}</span>
+        <select
+          value={value}
+          onChange={(e) => {
+            const l = e.target.value as StoreLanguage;
+            setCfg((c) => ({ ...c, header: headerWithLanguage(c.header, l) }));
+            if (l === "both") setNotice(true);
+          }}
+          className={`${input} h-11`}
+        >
+          {STORE_LANGUAGES.map((l) => (
+            <option key={l} value={l}>{w.options[l]}</option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-1 text-[11px] leading-relaxed text-muted">{w.hint}</p>
       {notice && <EnglishNotice lang={lang} onClose={() => setNotice(false)} />}
     </div>
   );
@@ -4986,14 +4992,17 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         </Blocked>}
       </div>
       {/* the visitors' language button (header.showLanguage), in every header look; off unless he turns it on. With Diwan's
-          store_english switch on it is the store's English switch, in Store identity (StoreEnglishSwitch): only said here */}
+          store_english switch on it follows the store's language, in Store identity (StoreLanguagePicker): only said here */}
       <div className="space-y-3 border-t border-fg/10 pt-4">
         <h3 className={heading}>{w.language}</h3>
         {englishFeature ? (
           <p className="text-[11px] leading-relaxed text-muted">{englishT[lang].header}</p>
         ) : (
         <div>
-          <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: { ...c.header, showLanguage } }))} label={w.langBtn} />
+          {/* Diwan's switch off: every store is in both languages and this is only the button. A store language chosen while
+              it was on follows it (on: both; off: the one it had, Arabic for both), so turning Diwan's switch on again keeps
+              what he sees now */}
+          <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: c.header.storeLanguage ? headerWithLanguage(c.header, showLanguage ? "both" : c.header.storeLanguage === "en" ? "en" : "ar") : { ...c.header, showLanguage } }))} label={w.langBtn} />
           <p className="mt-1 text-[11px] leading-relaxed text-muted">{cfg.header.showLanguage ? w.langOn : w.langOff}</p>
           {cfg.header.showLanguage && <p className="mt-1 text-[11px] leading-relaxed text-muted">{w.langWrite}</p>}
         </div>
@@ -5707,7 +5716,7 @@ function FooterBottomForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   const w = footBottomT[lang];
   const platform = usePublicSettings();
   const englishOn = platform.store_english.on;
-  const arabicOnly = storeArabicOnly(cfg, englishOn);
+  const oneLang = storeOnlyLang(cfg, englishOn) !== null;
   const takes = orderPays(storePays(platform), savedPays(loadSetup()?.pays));
   const set = (patch: Partial<StorefrontConfig["footer"]>) => setCfg((c) => ({ ...c, footer: { ...c.footer, ...patch } }));
   return (
@@ -5717,7 +5726,7 @@ function FooterBottomForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
           <Toggle on={!!cfg.footer.showPays} onChange={(showPays) => set({ showPays })} label={w.pays} />
           <p className="mt-1.5 text-xs leading-relaxed text-muted">{takes.length ? w.paysHint : w.paysNone}</p>
         </div>
-        <Blocked when={arabicOnly} why={why(lang, `يعمل فقط عند تشغيل «${englishT.ar.title}» في «${dc.ar.rows.nameLogo}».`, `Works only when “${englishT.en.title}” is on in “${dc.en.rows.nameLogo}”.`)}>
+        <Blocked when={oneLang} why={why(lang, englishT.ar.footer, englishT.en.footer)}>
           <div>
             <Toggle on={!!cfg.footer.showLanguage} onChange={(showLanguage) => set({ showLanguage })} label={w.lang} />
             <p className="mt-1.5 text-xs leading-relaxed text-muted">{w.langHint}</p>
@@ -5752,11 +5761,12 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const w = headerLookT[lang];
   /* the store's first block skips one showing nothing (config.ts firstDrawn), which can differ by language (a text block
      with words in one only) and by screen size: offered when the store puts the header over the cover in ANY language it
-     shows, at either size (sections.tsx coverFirstAnywhere). An Arabic-only store shows only its Arabic, which is in the
-     boxes' language here (translations.ts TextLang: the designer in English writes its Arabic in the English places) */
+     shows, at either size (sections.tsx coverFirstAnywhere). A store in one language shows only it, which is in the
+     boxes' language here (translations.ts TextLang: the designer in the other language writes it in its own places) */
   const { partData, sells } = usePartData(lang);
-  const arabicIn: Lang = useTextLang(lang) === lang ? "ar" : lang;
-  const storeLangs: Lang[] = storeArabicOnly(cfg, usePublicSettings().store_english.on) ? [arabicIn] : ["ar", "en"];
+  const swappedHere = useTextLang(lang) !== lang;
+  const only = storeOnlyLang(cfg, usePublicSettings().store_english.on);
+  const storeLangs: Lang[] = only ? [swappedHere ? lang : only] : ["ar", "en"];
   const pp = popT[lang];
   const hd = cfg.header;
   const set = (patch: Partial<StorefrontConfig["header"]>) => setCfg((c) => ({ ...c, header: { ...c.header, ...patch } }));

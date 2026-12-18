@@ -36,6 +36,9 @@ import { DitherPicture, DitherScan } from "./DitherUpload";
 import { merchantCall, onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
+import { saveMyStoreLanguage, useStoreLanguage } from "./storefront/storeLanguageNow";
+import { formLangs, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, type StoreLanguage } from "./storeEnglish";
+import { EnglishNotice } from "./designer/EnglishNotice";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
 import { useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
@@ -337,10 +340,21 @@ function IdentityStep({ store, onSave }: StepProps) {
   const saving = useContext(StepSave);
 
   const [name, setName] = useState(store.name);
-  /* each language its own text: writing the English one never replaces the Arabic one */
+  /* «لغة المتجر» / "Store language" (components/storeEnglish.ts): as his store's design has it (a new store: Arabic), until he
+     picks another here; saved into the design with the step. Asked only while Diwan's store_english switch is on (off
+     there, every store is in both languages and every box below asks both). */
+  const languageAsked = usePublicSettings().store_english.on;
+  const savedLanguage = useStoreLanguage();
+  const [pickedLanguage, setPickedLanguage] = useState<StoreLanguage | null>(null);
+  const storeLang = pickedLanguage ?? savedLanguage;
+  const [bothNotice, setBothNotice] = useState(false);
+  const lw = STORE_LANGUAGE_WORDS[lang];
+  /* each language its own text: writing the English one never replaces the Arabic one. The boxes ask the store's languages
+     only (the Arabic box for an Arabic store, the English one for an English store, both for both) */
   const [descriptions, setDescriptions] = useState({ ar: store.description, en: store.descriptionEn });
-  const description = descriptions[lang];
-  const setDescription = (text: string) => setDescriptions((d) => ({ ...d, [lang]: text }));
+  const descLangs = formLangs(storeLang, lang);
+  /* the preview shows the description customers read first: the dashboard's language when the store has it */
+  const description = descriptions[descLangs.includes(lang) ? lang : descLangs[0]];
   const [logo, setLogo] = useState<LogoFile | null>(store.logo);
   /* a chosen logo waiting to be cropped, and why the last file was refused */
   const [logoPending, setLogoPending] = useState<{ url: string; name: string } | null>(null);
@@ -430,6 +444,26 @@ function IdentityStep({ store, onSave }: StepProps) {
     <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
       <div className="space-y-8 lg:order-2">
         <RequiredNote text={c.requiredNote} show={!!nameError} />
+        {languageAsked && (
+          <div className="!mt-4">
+            <Label title={lw.label} hint={lw.hint} htmlFor="ob-store-lang" />
+            <select
+              id="ob-store-lang"
+              value={storeLang}
+              onChange={(e) => {
+                const l = e.target.value as StoreLanguage;
+                setPickedLanguage(l);
+                if (l === "both") setBothNotice(true);
+              }}
+              className={`${inputClass} h-12`}
+            >
+              {STORE_LANGUAGES.map((l) => (
+                <option key={l} value={l}>{lw.options[l]}</option>
+              ))}
+            </select>
+            {bothNotice && <EnglishNotice lang={lang} onClose={() => setBothNotice(false)} />}
+          </div>
+        )}
         <div className="!mt-4">
           <Label title={c.nameLabel} required htmlFor="ob-name" />
           <input
@@ -447,9 +481,26 @@ function IdentityStep({ store, onSave }: StepProps) {
         </div>
 
         <div>
-          <Label title={c.descLabel} hint={c.descHint} optional={c.optional} />
-          <textarea value={description} onChange={(e) => setDescription(e.target.value.slice(0, MAX_DESCRIPTION))} placeholder={c.descPh} rows={4} className={`${inputClass} resize-none py-3`} />
-          <p dir="ltr" className="mt-2 text-xs text-muted">{description.length}/{MAX_DESCRIPTION}</p>
+          <Label title={c.descLabel} hint={c.descHint} optional={c.optional} htmlFor={`ob-desc-${descLangs[0]}`} />
+          <div className="space-y-4">
+            {descLangs.map((l) => (
+              <div key={l}>
+                {/* two boxes: each says its language */}
+                {descLangs.length > 1 && <label htmlFor={`ob-desc-${l}`} className="mb-1.5 block text-xs font-semibold text-muted">{lw.options[l]}</label>}
+                <textarea
+                  id={`ob-desc-${l}`}
+                  dir={l === "ar" ? "rtl" : "ltr"}
+                  lang={l}
+                  value={descriptions[l]}
+                  onChange={(e) => { const v = e.target.value.slice(0, MAX_DESCRIPTION); setDescriptions((d) => ({ ...d, [l]: v })); }}
+                  placeholder={content[l].onboarding.descPh}
+                  rows={4}
+                  className={`${inputClass} resize-none py-3`}
+                />
+                <p dir="ltr" className="mt-2 text-xs text-muted">{descriptions[l].length}/{MAX_DESCRIPTION}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div>
@@ -536,6 +587,9 @@ function IdentityStep({ store, onSave }: StepProps) {
               saving?.finish(false);
               return;
             }
+            /* the store's language goes into its design (the draft while the store is not live yet: storeLanguageNow.ts),
+               sent with the step's save; only when he changed it (a new store left on Arabic keeps a design without it) */
+            if (languageAsked && storeLang !== savedLanguage) saveMyStoreLanguage(storeLang);
             onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(descriptions.ar, ACCOUNT_LIMITS.description), descriptionEn: cleanLines(descriptions.en, ACCOUNT_LIMITS.description), logo: kept, logoData, color });
           }}
         >
@@ -580,7 +634,7 @@ function IdentityStep({ store, onSave }: StepProps) {
             </div>
             <div className={`mt-4 p-4 ${card3d}`} style={{ transform: "translateZ(35px)" }}>
               <p className="truncate font-bold" style={{ color }}>{name || c.defaultName}</p>
-              <p className="mt-1 line-clamp-2 min-h-[2.5rem] whitespace-pre-line text-sm text-muted">{description || " "}</p>
+              <p dir="auto" className="mt-1 line-clamp-2 min-h-[2.5rem] whitespace-pre-line text-start text-sm text-muted">{description || " "}</p>
               <div className="mt-4 flex gap-2" aria-hidden>
                 {[0, 1, 2, 3, 4].map((i) => (
                   <span key={i} className="h-8 w-8 rounded-full bg-fg/10" />
@@ -599,7 +653,7 @@ const FOOTER_WIDTH = 600;
 
 /** His store's footer as customers will see it: the storefront itself (StorefrontTheme, his saved design or Bastah's
     default), only its bottom shown, scaled to the frame. The WhatsApp and call numbers are the ones typed in this step. */
-function FooterPreview({ name, description, color, whatsapp, phone }: { name: string; description: string; color: string; whatsapp: string; phone: string }) {
+function FooterPreview({ name, lang, description, color, whatsapp, phone }: { name: string; /* the language the store is drawn in */ lang: "ar" | "en"; description: string; color: string; whatsapp: string; phone: string }) {
   const box = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.5);
@@ -635,7 +689,7 @@ function FooterPreview({ name, description, color, whatsapp, phone }: { name: st
       {/* the store's top bar stays at the store's top (it is sticky in the store, and here it came down over the footer) */}
       <div ref={page} className="absolute bottom-0 left-0 [&_header]:!static" style={{ width: FOOTER_WIDTH, transform: `scale(${scale})`, transformOrigin: "bottom left", position: "absolute" }}>
         <div className="relative">
-          <StorefrontTheme config={config} device="desktop" interactive={false} store={shown} />
+          <StorefrontTheme config={config} device="desktop" interactive={false} store={shown} onlyLang={lang} />
         </div>
       </div>
     </div>
@@ -650,6 +704,9 @@ function ServiceStep({ store, onSave }: StepProps) {
   const { lang } = usePrefs();
   const c = content[lang].onboarding;
   const sv = c.service;
+  /* the footer preview shows the store in its language (a store in one language: that one; components/storeEnglish.ts) */
+  const storeLang = useStoreLanguage();
+  const footLang = storeLang === "both" ? lang : storeLang;
 
   /* The number he signed up with, if he created an account in this session. */
   const [account, setAccount] = useState("");
@@ -784,7 +841,7 @@ function ServiceStep({ store, onSave }: StepProps) {
                 <i className="h-2.5 w-2.5 rounded-full bg-amber-300" />
                 <i className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
               </div>
-              <FooterPreview name={store.name} description={lang === "en" ? store.descriptionEn : store.description} color={store.color} whatsapp={waOk ? waNumber : ""} phone={isJordanMobile(callNumber) ? callNumber : ""} />
+              <FooterPreview name={store.name} lang={footLang} description={footLang === "en" ? store.descriptionEn : store.description} color={store.color} whatsapp={waOk ? waNumber : ""} phone={isJordanMobile(callNumber) ? callNumber : ""} />
             </div>
           </div>
         </PreviewPanel>

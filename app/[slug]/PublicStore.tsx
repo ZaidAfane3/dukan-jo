@@ -68,7 +68,7 @@ function OpenStore({ store, view, phone, lang, skeleton = false }: { store: Publ
         {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
             (StorefrontTheme STORE_COLUMN) */}
         <div className="min-h-screen bg-white">
-          <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} onlyArabic={!!store.arabicOnly} skeleton={skeleton} />
+          <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} onlyLang={store.onlyLang} skeleton={skeleton} />
         </div>
       </VisitorRefreshContext.Provider>
     </VisitorStoreContext.Provider>
@@ -79,12 +79,13 @@ function OpenStore({ store, view, phone, lang, skeleton = false }: { store: Publ
    the rest; the store itself takes its place */
 export function PublicStore({ store, view, phone, lang: firstLang, skeleton = false }: { store: Store; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar"; skeleton?: boolean }) {
   const { lang, setLang } = usePrefs();
-  /* a store in Arabic only (its English off: components/storeEnglish.ts) puts the page itself in Arabic too (its language
-     and direction), quietly: the visitor's own choice of language is kept for the rest of the site */
-  const arabicOnly = store.status === "open" && !!store.arabicOnly;
+  /* a store in one language, Arabic or English (its «لغة المتجر» / "Store language": components/storeEnglish.ts), puts the
+     page itself in it too (its language and direction), quietly: the visitor's own choice of language is kept for the
+     rest of the site */
+  const onlyLang = store.status === "open" ? store.onlyLang : undefined;
   useEffect(() => {
-    if (arabicOnly && lang !== "ar") setLang("ar", { quiet: true });
-  }, [arabicOnly, lang, setLang]);
+    if (onlyLang && lang !== onlyLang) setLang(onlyLang, { quiet: true });
+  }, [onlyLang, lang, setLang]);
   if (store.status === "unavailable") return <Notice kind="unavailable" lang={lang} />;
   if (store.status === "soon") return <Notice kind="soon" name={store.name} lang={lang} />;
   if (store.status === "paused") {

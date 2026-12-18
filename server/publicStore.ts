@@ -14,7 +14,7 @@ import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
 import { pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
-import { storeArabicOnly } from "@/components/storeEnglish";
+import { storeOnlyLang } from "@/components/storeEnglish";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
 import { cleanCategoryList, publicCategoryList } from "@/components/storefront/categories";
@@ -296,8 +296,9 @@ export async function shapePublicStore(
   const freeDelivery = freeDeliveryShown(all, discount_features);
   const discounts = publicDiscounts(all, discount_features);
 
-  /* English off (or no design of his own) while Diwan has the switch on: the store is Arabic only (components/storeEnglish.ts) */
-  const arabicOnly = storeArabicOnly(design, store_english.on);
+  /* the store's one language while Diwan has the switch on (its «لغة المتجر» / "Store language", Arabic for a design from
+     before it with English off or no design of his own: components/storeEnglish.ts); none for a store in both */
+  const onlyLang = storeOnlyLang(design, store_english.on);
 
   /* Diwan's mega menu switch off: header dropdowns and links to categories are sent as plain links (categoryLinks.ts) */
   if (!(await setting(["mega_menu"] as const)).mega_menu.on) {
@@ -309,5 +310,5 @@ export async function shapePublicStore(
      (made on purpose, a product on show is in it, or the main category of one kept: categories.ts publicCategoryList) */
   const categories = publicCategoryList(cleanCategoryList(parse(data.get("seen-categories"))), shown);
 
-  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages, freeDelivery, discounts, arabicOnly };
+  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages, freeDelivery, discounts, ...(onlyLang ? { onlyLang } : {}) };
 }

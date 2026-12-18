@@ -162,10 +162,10 @@ type Props = {
   /* The public store: the language the server drew it in (the visitor's language cookie), kept for the browser's first
      drawing so it matches; then the page's own language (Prefs) takes over */
   firstLang?: "en" | "ar";
-  /* The store is in Arabic only (its English off while Diwan's switch is on: components/storeEnglish.ts): drawn in Arabic
-     whatever the page's language, with no language button. The public store (the server says) and the merchant's own
-     preview of it (app/store); never the designer, which shows the language he writes in. */
-  onlyArabic?: boolean;
+  /* The store is in one language only, Arabic or English (its «لغة المتجر» / "Store language" while Diwan's switch is on:
+     components/storeEnglish.ts): drawn in it whatever the page's language, with no language button. The public store (the
+     server says), the merchant's own preview of it (app/store), and the designer while its boxes write that language. */
+  onlyLang?: "ar" | "en";
   /* The store's loading screen: the store itself, drawn from its design by this very code (its page colour, header, bands,
      sections in their order and layout, the product or page the address opens), with every word, picture and icon shown as
      a quiet block in the store's own colours (globals.css [data-sf-skeleton]). Nothing in it can be used, and it does
@@ -176,7 +176,7 @@ type Props = {
 /** The store's other pages the designer can show (see showView) */
 export type DesignView = "category" | "search" | "searchNone" | "notFound";
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyLang, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
@@ -188,7 +188,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* before the first paint, so a browser whose own choice differs never shows the server's language */
   const [awake, setAwake] = useState(false);
   useLayoutEffect(() => setAwake(true), []);
-  const lang = onlyArabic ? "ar" : firstLang && !awake ? firstLang : prefs.lang;
+  const lang = onlyLang ?? (firstLang && !awake ? firstLang : prefs.lang);
   const c = copy[lang];
   const saved = useStoreData(lang, sample);
   /* the public store (app/[slug]): the store as Bastah's server sent it, for a visitor (see visitorStore.ts) */
@@ -1136,14 +1136,17 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
   /* the search bar and the basket are always there, and the header always stays in view while scrolling (no longer
      switches in the designer; older saved designs that turned them off get them back) */
-  const h = { ...config.header, showSearch: true, showCart: true, sticky: true, ...(onlyArabic ? { showLanguage: false } : {}) };
+  /* the language button: never in a store in one language; while Diwan's store_english is on, a design that chose its
+     language shows it for both only (storeEnglish.ts), whatever its old switch says */
+  const chosenLang = platform.store_english.on && config.header.storeLanguage ? config.header.storeLanguage : null;
+  const h = { ...config.header, showSearch: true, showCart: true, sticky: true, ...(onlyLang ? { showLanguage: false } : chosenLang ? { showLanguage: chosenLang === "both" } : {}) };
   /* The language button (header.showLanguage, off unless he turns it on; with Diwan's store_english switch on it is the
-     store's English switch, components/storeEnglish.ts, and a store in Arabic only never shows it): it switches the store between Arabic and
+     store's language, components/storeEnglish.ts, and a store in one language never shows it): it switches the store between Arabic and
      English for this visitor, and on the public store it is remembered for this store, so he finds it in his language
      when he comes back. A text he wrote in one language only shows in that language only (sections.tsx inLang). In
      the designer it shows where it goes, and a click picks the header as anywhere else. */
-  /* the footer's own language button (footer.showLanguage): a store with English only, like the header's */
-  const footLang = !!config.footer.showLanguage && !onlyArabic;
+  /* the footer's own language button (footer.showLanguage): never in a store in one language, like the header's */
+  const footLang = !!config.footer.showLanguage && !onlyLang;
   const langStore = routed && visitor ? `dukkan-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
   const switchLang = (e: React.MouseEvent) => {
     if (design) return;

@@ -28,6 +28,7 @@ import { moneyText } from "./moneyText";
 import { ScooterArt, StallArt, TickMark, VanArt, WarnMark } from "./deliveryOptionsArt";
 import "./deliveryOptions.css";
 import { MultiSelect } from "./dash/Select";
+import { useStoreLanguage } from "./storefront/storeLanguageNow";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -830,6 +831,15 @@ const optWords = {
     the ones that are on (safeOrder ownSpeeds). While Diwan has the feature off only a note shows (nothing is lost). */
 export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }: { lang: Lang; rules: DeliveryRules; value: OptDraft[]; onChange: (v: OptDraft[]) => void; free: string[] | undefined; onFree: (v: string[]) => void; error?: string }) {
   const t = optWords[lang];
+  /* the boxes of his store's languages only (its «لغة المتجر» / "Store language": storeEnglish.ts). A store in one language
+     also writes what he types into the other language while that one is empty or said the same (an option is kept only
+     with a name in each, safeOrder savedOwnSpeeds); words he wrote there before, different, are kept as they are */
+  const storeLang = useStoreLanguage();
+  const langs: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
+  const typed = (b: Bi, l: "ar" | "en", v: string): Bi => {
+    const h = l === "ar" ? "en" : "ar";
+    return langs.length > 1 || (b[h].trim() && b[h] !== b[l]) ? { ...b, [l]: v } : { ...b, [l]: v, [h]: v };
+  };
   if (!rules.ownSpeeds) return value.length ? <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{t.off}</p> : null;
   /* the ones his free delivery covers now: his own choice, or Diwan's default until he chooses */
   const freeOn = freeKeys("own", { free, options: value.map((o) => ({ ...o, price: 0 })) }, rules);
@@ -853,21 +863,21 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
                 </label>
                 <button type="button" onClick={() => { onChange(value.filter((x) => x.id !== o.id)); if (free) onFree(free.filter((x) => x !== o.id)); }} className="text-xs font-semibold text-rose-600 underline-offset-2 hover:underline">{t.remove}</button>
               </div>
-              {(["ar", "en"] as const).map((l) => (
+              {langs.map((l) => (
                 <label key={`n${l}`} className="grid gap-1 text-xs font-semibold text-muted">
                   {l === "ar" ? t.nameAr : t.nameEn}
-                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.name} value={o.name[l]} aria-invalid={wrong && !visibleLength(optLine(o.name[l]))} onChange={(e) => set(o.id, { name: { ...o.name, [l]: e.target.value } as Bi })} className={`${small} text-fg ${wrong && !visibleLength(optLine(o.name[l])) ? bad : ""}`} />
+                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.name} value={o.name[l]} aria-invalid={wrong && !visibleLength(optLine(o.name[l]))} onChange={(e) => set(o.id, { name: typed(o.name, l, e.target.value) })} className={`${small} text-fg ${wrong && !visibleLength(optLine(o.name[l])) ? bad : ""}`} />
                 </label>
               ))}
               <label className="grid gap-1 text-xs font-semibold text-muted">
                 {t.price}
                 <input dir="ltr" inputMode="decimal" value={o.price} placeholder="0" aria-invalid={wrong && cleanMoney(o.price, OWN_SPEED_LIMITS.price) === ""} onChange={(e) => set(o.id, { price: typedMoney(e.target.value, 3) })} className={`${small} max-w-[12rem] text-start text-fg ${wrong && cleanMoney(o.price, OWN_SPEED_LIMITS.price) === "" ? bad : ""}`} />
               </label>
-              <span className="hidden sm:block" />
-              {(["ar", "en"] as const).map((l) => (
+              {langs.length > 1 && <span className="hidden sm:block" />}
+              {langs.map((l) => (
                 <label key={`t${l}`} className="grid gap-1 text-xs font-semibold text-muted">
                   {l === "ar" ? t.timeAr : t.timeEn}
-                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.time} value={o.time[l]} placeholder={l === lang ? t.timePh : undefined} onChange={(e) => set(o.id, { time: { ...o.time, [l]: e.target.value } as Bi })} className={`${small} text-fg`} />
+                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.time} value={o.time[l]} placeholder={l === lang || langs.length === 1 ? t.timePh : undefined} onChange={(e) => set(o.id, { time: typed(o.time, l, e.target.value) })} className={`${small} text-fg`} />
                 </label>
               ))}
               {rules.freeChoice && (

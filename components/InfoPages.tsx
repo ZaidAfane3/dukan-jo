@@ -20,7 +20,7 @@ import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
 import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { loadConfig, storeIsLive } from "./storefront/storage";
-import { storeArabicOnly } from "./storeEnglish";
+import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
@@ -502,7 +502,11 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     pagesNow.current = pages;
   }, [pages]);
 
-  const t = (b: Bi) => b[lang] || b[other];
+  /* the pages' words he writes: in the dashboard's language, but in a store in one language always in that one (its «لغة
+     المتجر» / "Store language", storeEnglish.ts), so his customers read what he writes here */
+  const storeLang = useStoreLanguage();
+  const tl: Lang = storeLang === "both" ? lang : storeLang;
+  const t = (b: Bi) => b[tl] || b[tl === "ar" ? "en" : "ar"];
   usePageTitle(`${brandName(lang)} | ${screen === "policies" ? c.policies : c.pagesTab}`);
   useEffect(() => setLiveSlug(onServer() && storeIsLive() ? loadSetup()?.slug ?? "" : ""), []);
 
@@ -580,7 +584,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       type: p.type,
       /* only this language's text: the other language's shows faded in the box (below); an automated policy's title is
          the template's as it is now */
-      title: legal && sw.auto && p.auto === true ? publicSettings().store_legal_templates[legal].title[lang] || p.title[lang] : p.title[lang],
+      title: legal && sw.auto && p.auto === true ? publicSettings().store_legal_templates[legal].title[tl] || p.title[tl] : p.title[tl],
       published: p.published,
       footer: p.footer,
       auto: !!legal && sw.auto && p.auto === true,
@@ -591,7 +595,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   /* an empty policy row: the editor opens with the template's title and no text (it is made when he saves) */
   const openEmptyPolicy = (k: LegalPage) => {
     const tpl = publicSettings().store_legal_templates[k];
-    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[lang] || tpl.title[other], published: true, footer: true, auto: false, address: "" });
+    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[tl] || tpl.title[tl === "ar" ? "en" : "ar"], published: true, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
   /* a new page starts hidden: customers see it once he chooses «ظاهرة» / "Visible" (owner, 17 Dec 2026, decision #16) */
@@ -609,10 +613,11 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     return (
       <Shell screen={screen}>
         <Editor
-          key={String(draft.id) + (draft.legal ?? "") + lang}
+          key={String(draft.id) + (draft.legal ?? "") + lang + tl}
           draft={draft}
           setDraft={setDraft}
           lang={lang}
+          textLang={tl}
           page={typeof draft.id === "number" ? pages.find((p) => p.id === draft.id) : undefined}
           pagesNow={pagesNow}
           commit={commit}
@@ -770,10 +775,13 @@ function Editor({
   commit,
   liveSlug,
   close,
+  textLang,
 }: {
   draft: Draft;
   setDraft: (d: Draft | null) => void;
   lang: Lang;
+  /* the language of the page's words he writes (the dashboard's, or his store's one language: storeEnglish.ts) */
+  textLang: Lang;
   page: InfoPage | undefined;
   pagesNow: React.MutableRefObject<InfoPage[]>;
   commit: (next: InfoPage[]) => void;
@@ -781,7 +789,9 @@ function Editor({
   close: () => void;
 }) {
   const c = copy[lang];
-  const other = lang === "ar" ? "en" : "ar";
+  /* the language of the words he writes here: the dashboard's, or his store's one language (storeEnglish.ts) */
+  const tl = textLang;
+  const other = tl === "ar" ? "en" : "ar";
   const ps = usePublicSettings();
   const sw = ps.info_pages;
   const isNew = draft.id === "new";
@@ -810,8 +820,8 @@ function Editor({
   /* the template's text, as Bastah's staff wrote it in Diwan, for this language */
   const tplDoc = (k: LegalPage): { title: string; doc: RichDoc } => {
     const tp = publicSettings().store_legal_templates[k];
-    const title = tp.title[lang] || tp.title[other];
-    return { title, doc: plainToRich(tp.body[lang] || tp.body[other], title) };
+    const title = tp.title[tl] || tp.title[other];
+    return { title, doc: plainToRich(tp.body[tl] || tp.body[other], title) };
   };
 
   /* fills the box once, when the editor opens: the template (automated), his formatted text, or his plain text */
@@ -820,7 +830,7 @@ function Editor({
     if (!el) return;
     let start: RichDoc = [];
     if (lock && draft.legal) start = tplDoc(draft.legal).doc;
-    else if (page) start = page.content[lang] || page.rich?.[lang]?.length ? richOf(page.rich, page.content[lang], lang, page.title[lang]) : [];
+    else if (page) start = page.content[tl] || page.rich?.[tl]?.length ? richOf(page.rich, page.content[tl], tl, page.title[tl]) : [];
     fillEditor(el, start);
     setDoc(start);
     /* as the box reads it back, to tell later whether he changed the text */
@@ -964,14 +974,14 @@ function Editor({
     const words = (p: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
       if (tp) return { title: { ...tp.title }, content: { ...tp.body } };
       if (byOther && p) return { title: p.title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
-      const title = { ...(p?.title ?? { en: "", ar: "" }), [lang]: cleanLine(draft.title, 80) };
+      const title = { ...(p?.title ?? { en: "", ar: "" }), [tl]: cleanLine(draft.title, 80) };
       /* with the formatting switched off in Diwan, text he did not touch stays exactly as saved, formatted copy and all
          (it shows again once the formatting is back on) */
       if (!rich && p && JSON.stringify(now) === startDoc.current) return { title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
-      const content = { ...(p?.content ?? { en: "", ar: "" }), [lang]: plain };
+      const content = { ...(p?.content ?? { en: "", ar: "" }), [tl]: plain };
       const r: RichBi = { ...(p?.rich ?? {}) };
-      if (rich && now.length) r[lang] = now;
-      else delete r[lang];
+      if (rich && now.length) r[tl] = now;
+      else delete r[tl];
       return { title, content, ...(r.en || r.ar ? { rich: r } : {}) };
     };
     const meta = {
@@ -1014,7 +1024,7 @@ function Editor({
   };
 
   const heading = (policy ? (isNew ? c.addPol : c.editPol) : isNew ? c.addPage : c.editPage) as [string, string];
-  const placeholder = page && !page.content[lang] && page.content[other] ? page.content[other].slice(0, 400) : draft.legal ? c.polPh : draft.pol ? c.ownPh : c.contentPh;
+  const placeholder = page && !page.content[tl] && page.content[other] ? page.content[other].slice(0, 400) : draft.legal ? c.polPh : draft.pol ? c.ownPh : c.contentPh;
   const hasText = len > 0;
   const rtl = lang === "ar";
   /* the alignment buttons: the reading side first («محاذاة لليمين» in Arabic, "Align left" in English) */
@@ -1099,6 +1109,8 @@ function Editor({
               <input
                 id="pg-title"
                 ref={titleRef}
+                dir={tl === "ar" ? "rtl" : "ltr"}
+                lang={tl}
                 value={draft.title}
                 readOnly={lock}
                 onChange={(e) => {
@@ -1113,7 +1125,7 @@ function Editor({
                 className={`${field} h-[46px] text-sm ${lock ? "!bg-dk-cream text-dk-ink-2" : ""} ${errors.title ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
               />
               <AnimatePresence>{errors.title && <motion.p key="t" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.title}</motion.p>}</AnimatePresence>
-              {!errors.title && !lock && sameNamePage(pagesNow.current, draft.id, lang, draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
+              {!errors.title && !lock && sameNamePage(pagesNow.current, draft.id, tl, draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
             </div>
 
             <div>
@@ -1207,6 +1219,8 @@ function Editor({
                   aria-required
                   aria-invalid={!!errors.content}
                   contentEditable={!lock}
+                  dir={tl === "ar" ? "rtl" : "ltr"}
+                  lang={tl}
                   suppressContentEditableWarning
                   data-ph={hasText ? "" : placeholder}
                   onFocus={() => {
@@ -1313,7 +1327,7 @@ function Editor({
                         let uses = { names: [] as string[], count: 0 };
                         try {
                           const cfg = loadConfig();
-                          uses = designLinksTo(cfg, (l) => l.trim() === `page:${draft.id}`, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
+                          uses = designLinksTo(cfg, (l) => l.trim() === `page:${draft.id}`, lang, myOnlyLang(publicSettings().store_english.on));
                         } catch {
                           /* no design kept in this browser */
                         }
