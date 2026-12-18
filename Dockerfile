@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
-FROM node:20-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 # npm's download cache stays between builds (on the server), so new packages are the only ones fetched
 RUN --mount=type=cache,target=/root/.npm npm ci
 
-FROM node:20-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -16,7 +16,7 @@ ENV SKIP_CHECKS=1
 # (id: the pipeline fills this same cache from GitHub's cache, see .github/workflows/docker-publish.yml)
 RUN --mount=type=cache,id=next-cache,target=/app/.next/cache NEXT_PUBLIC_BUILD_TIME="$(cat BUILD_TIME)" npm run build
 
-FROM node:20-alpine AS run
+FROM node:26-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production \
     UV_THREADPOOL_SIZE=16 \
