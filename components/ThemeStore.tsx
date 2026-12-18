@@ -10,7 +10,7 @@ import { PreviewEye, PreviewWindow } from "./ThemePopup";
 import { ThemePreview } from "./ThemePreview";
 import { themeWords } from "./themesContent";
 import { Glyph, KL, TwoTone, type KLName } from "./themeIcons";
-import { btnGhost, btnInk, EASE, line, pillFeatured, pillSoft, roundBtn, shadowLg, SPRING, ThemesHead } from "./themeLook";
+import { btnGhost, btnInk, buyBtn, EASE, line, ownedBtn, pillFeatured, pillSoft, roundBtn, shadowLg, shine, SPRING, ThemesHead } from "./themeLook";
 import { refreshCatalog, useCatalog } from "./catalog";
 import { payNote, themePays, usePublicSettings, type ThemePay } from "./platformPublic";
 import { buyTheme, catalogKnown, findTheme, isFeatured, themeFromAddress, themeReleasedAt, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
@@ -141,14 +141,27 @@ export function ThemeStore() {
     setServerPriced(false);
     setBuying(t);
   };
-  /* a card's one button: bought (or free) themes lead to My themes, the others to the checkout (the price is on the line
-     above it) */
-  const action = (t: ThemeInfo, owned: boolean, cls: string) =>
+  /* a card's one button: bought (or free) themes lead to My themes (the pale button with an arrow that steps forward on
+     hover), the others to the checkout (the Lavender button with a bag that hops on hover; the price is on the picture's
+     tag). Both catch a soft light sweeping across once on hover. */
+  const action = (t: ThemeInfo, owned: boolean, cls: string, withPrice = false) =>
     owned ? (
-      <Link href="/themes/mine" className={`${btnInk} ${cls}`}>{w.store.goMine}</Link>
+      <Link href="/themes/mine" className={`${ownedBtn} ${cls}`}>
+        <span aria-hidden className={shine} />
+        {w.store.goMine}
+        <ArrowIcon />
+      </Link>
     ) : (
-      <button type="button" onClick={() => buy(t)} aria-label={`${w.store.buy}: ${t.name[lang]}`} className={`${btnInk} ${cls}`}>
+      <button type="button" onClick={() => buy(t)} aria-label={`${w.store.buy}: ${t.name[lang]}`} className={`${buyBtn} ${cls}`}>
+        <span aria-hidden className={shine} />
+        <BagIcon />
         {w.store.buy}
+        {withPrice && (
+          <>
+            {" · "}
+            <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>
+          </>
+        )}
       </button>
     );
   const previewRow = previewing ? all.find((x) => x.theme.id === previewing.id) : undefined;
@@ -181,7 +194,7 @@ export function ThemeStore() {
             {/* the filter's button (the count is under the cards; no sort: owner, 18 Dec 2026) */}
             <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3">
               {/* a wide screen: the panel button folds the column away and back */}
-              <button type="button" onClick={toggleColumn} aria-expanded={!hidden} aria-label={hidden ? fw.show : fw.hide} title={hidden ? fw.show : fw.hide} className="relative hidden h-10 w-10 shrink-0 place-items-center rounded-full border border-dk-line bg-card text-fg transition hover:-translate-y-px hover:bg-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary lg:grid">
+              <button type="button" onClick={toggleColumn} aria-expanded={!hidden} aria-label={hidden ? fw.show : fw.hide} title={hidden ? fw.show : fw.hide} className={`relative hidden h-10 w-10 shrink-0 place-items-center rounded-[14px] border text-fg transition duration-300 hover:-translate-y-px hover:border-brand-2 hover:bg-dk-tint hover:shadow-[0_8px_18px_-10px_rgb(var(--lavender))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0 lg:grid ${hidden ? "border-dk-line bg-card" : "border-brand-2 bg-dk-tint"}`}>
                 <PanelIcon open={!hidden} reduced={reduced} />
                 {hidden && picked > 0 && <span aria-hidden className="absolute -end-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-ink px-1 text-[10.5px] font-bold text-onink">{picked}</span>}
               </button>
@@ -208,36 +221,38 @@ export function ThemeStore() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={reduced ? undefined : { opacity: 0, scale: 0.97, transition: { duration: 0.25, ease: EASE } }}
                     transition={{ duration: 0.5, delay: i * 0.06, ease: EASE, layout: { duration: 0.45, ease: EASE } }}
-                    className={`flex min-w-0 scroll-mt-24 flex-col rounded-[22px] border bg-card p-2 transition-[box-shadow,border-color] duration-[400ms] hover:shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)] sm:p-2.5 ${focus === t.id ? "border-primary shadow-[0_0_0_1px_rgb(var(--primary)/.35)]" : line}`}
+                    className="flex min-w-0 scroll-mt-24"
                   >
-                    {/* the picture: the page's top standing still, sliding down on hover; pressing it opens the preview with the details */}
-                    <ThemePreview theme={t} height="auto" still onOpen={() => setPreviewing(t)} label={w.store.preview} className="min-h-[150px] !rounded-[16px] sm:min-h-[210px]" />
-
-                    <div className="flex flex-1 flex-col px-1 pb-1 pt-3 sm:px-1.5">
-                      <div className="flex items-start gap-2">
-                        <div className="min-w-0 flex-1">
-                          <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-bold leading-snug sm:text-[17px]">
-                            <span className="min-w-0 break-words">{t.name[lang]}</span>
-                            {isFeatured(t.id) && (
-                              <span className={`${pillFeatured} !px-2 !py-0.5 !text-[11px]`}>
-                                <Glyph name="star" size={11} />
-                                {w.store.featured}
-                              </span>
-                            )}
-                          </h2>
-                          {/* the price, or that it is his already */}
-                          {owned ? (
-                            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-dk-good-tint px-2 py-0.5 text-[11.5px] font-semibold text-dk-good">
-                              <TwoTone name="check" size={15} />
-                              {free ? w.store.free : w.store.ownedShort}
-                            </span>
-                          ) : (
-                            <p dir="ltr" className="mt-1 text-[13.5px] font-semibold text-muted [unicode-bidi:isolate] rtl:text-right">{priceText(t.price, lang, w.store.free)}</p>
-                          )}
-                        </div>
-                        <PreviewEye onOpen={() => setPreviewing(t)} name={t.name[lang]} label={fw.details} />
+                    {/* the card (owner, 18 Dec 2026: "more creative"): on hover it lifts a little, its edge turns Lavender
+                        tint and a soft Lavender glow spreads under it (CSS, still with reduced motion) */}
+                    <div
+                      className={`group/card flex min-w-0 flex-1 flex-col rounded-[24px] border bg-card p-2 transition duration-[400ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-1 hover:border-brand-2 hover:shadow-[0_1px_2px_rgb(var(--dark)/.05),0_22px_44px_-22px_rgb(var(--lavender)/.75)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-2.5 ${focus === t.id ? "border-primary shadow-[0_0_0_1px_rgb(var(--primary)/.35)]" : line}`}
+                    >
+                      {/* the picture sits on a pale Lavender wash, like a print on a mount; pressing it opens the preview with the
+                          details. Its tags ride on its top corners and let the press through to it. */}
+                      <div className="relative rounded-[19px] bg-gradient-to-br from-lavender-wash to-lavender-wash-2 p-1.5 sm:p-2">
+                        <ThemePreview theme={t} height="auto" still onOpen={() => setPreviewing(t)} label={w.store.preview} className="min-h-[142px] !rounded-[14px] shadow-[0_8px_18px_-12px_rgb(var(--dark)/.45)] sm:min-h-[200px]" />
+                        {isFeatured(t.id) && (
+                          <span className="pointer-events-none absolute start-3 top-3 z-[3] inline-flex items-center gap-1 rounded-full bg-ink px-2 py-1 text-[11px] font-bold leading-none text-onink shadow-[0_4px_12px_-4px_rgb(var(--lavender))] sm:start-4 sm:top-4">
+                            <StarIcon />
+                            {/* on a phone's narrow card only the star shows; its words stay for screen readers */}
+                            <span className="max-sm:sr-only">{w.store.featured}</span>
+                          </span>
+                        )}
+                        {/* the price on a tag, or that it is his already */}
+                        <span className={`pointer-events-none absolute end-3 top-3 z-[3] inline-flex items-center gap-1 rounded-full py-1 pe-2 ps-1.5 text-[11.5px] font-bold leading-none shadow-[0_4px_14px_-6px_rgb(var(--dark)/.45)] sm:end-4 sm:top-4 sm:text-[12.5px] ${owned ? "bg-dk-good-tint text-dk-good" : "bg-card text-fg"}`}>
+                          {owned ? <TwoTone name="check" size={15} /> : <TagIcon />}
+                          {owned ? (free ? w.store.free : w.store.ownedShort) : <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>}
+                        </span>
                       </div>
-                      <div className="mt-auto pt-3">{action(t, owned, "w-full px-3 py-2.5 text-[13px]")}</div>
+
+                      <div className="flex flex-1 flex-col px-1 pb-1 pt-3 sm:px-1.5">
+                        <div className="flex items-center gap-2">
+                          <h2 className="min-w-0 flex-1 break-words text-[15px] font-bold leading-snug sm:text-[17px]">{t.name[lang]}</h2>
+                          <PreviewEye store onOpen={() => setPreviewing(t)} name={t.name[lang]} label={fw.details} />
+                        </div>
+                        <div className="mt-auto pt-3">{action(t, owned, "h-11 w-full px-3 text-[13.5px]")}</div>
+                      </div>
                     </div>
                   </motion.article>
                 ))}
@@ -289,7 +304,7 @@ export function ThemeStore() {
                 <h2 className="me-1 text-[22px] font-bold leading-[1.2]">{previewing.name[lang]}</h2>
                 {isFeatured(previewing.id) && (
                   <span className={pillFeatured}>
-                    <Glyph name="star" size={13} />
+                    <StarIcon size={12} />
                     {w.store.featured}
                   </span>
                 )}
@@ -325,9 +340,11 @@ export function ThemeStore() {
                     </span>
                   )}
                   {previewRow.owned ? (
-                    action(previewing, true, "px-[22px] py-3 text-sm")
+                    action(previewing, true, "h-12 px-[22px] text-sm")
                   ) : (
-                    <button type="button" onClick={() => { const t = previewing; setPreviewing(null); buy(t); }} className={`${btnInk} px-[22px] py-3 text-sm`}>
+                    <button type="button" onClick={() => { const t = previewing; setPreviewing(null); buy(t); }} className={`${buyBtn} h-12 px-[22px] text-sm`}>
+                      <span aria-hidden className={shine} />
+                      <BagIcon />
                       {w.store.buy} · <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(previewing.price, lang, w.store.free)}</span>
                     </button>
                   )}
@@ -390,6 +407,50 @@ function PanelIcon({ open, reduced }: { open: boolean; reduced: boolean }) {
       <motion.path initial={false} animate={{ d: open ? "M9 4V20" : "M3 4V20", opacity: open ? 1 : 0 }} transition={t} />
       <rect x="3" y="4" width="18" height="16" rx="3" />
       <motion.path d="M16.5 9.5L14 12L16.5 14.5" initial={false} animate={{ rotate: open ? 0 : 180 }} style={{ originX: 0.5, originY: 0.5 }} transition={t} />
+    </svg>
+  );
+}
+
+/* ---------------- the card's small icons ---------------- */
+
+/* Drawn here for the card (two-tone where they stand on white or Lavender: a Dark outline over one Lavender-tint shape,
+   no tile; the arrow and the star are one colour, the words' own) */
+const ic = { viewBox: "0 0 24 24", fill: "none", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+
+/** Buy's bag: it hops up a little when the button is hovered */
+function BagIcon() {
+  return (
+    <svg {...ic} width={18} height={18} stroke="var(--icon-line)" className="shrink-0 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover/buy:-translate-y-[2px] group-hover/buy:-rotate-6 motion-reduce:transition-none">
+      <path d="M5.2 8.5H18.8L18 19.2C17.9 20.8 16.6 22 15 22H9C7.4 22 6.1 20.8 6 19.2L5.2 8.5Z" fill="var(--icon-tint)" />
+      <path d="M9 11V6.5C9 4.6 10.3 3 12 3C13.7 3 15 4.6 15 6.5V11" />
+    </svg>
+  );
+}
+
+/** The price tag's tag, its hole punched in the outline's colour */
+function TagIcon() {
+  return (
+    <svg {...ic} width={15} height={15} stroke="var(--icon-line)" className="shrink-0 rtl:-scale-x-100">
+      <path d="M3 11.2V5C3 3.9 3.9 3 5 3H11.2C11.7 3 12.2 3.2 12.6 3.6L20.4 11.4C21.2 12.2 21.2 13.4 20.4 14.2L14.2 20.4C13.4 21.2 12.2 21.2 11.4 20.4L3.6 12.6C3.2 12.2 3 11.7 3 11.2Z" fill="var(--icon-tint)" />
+      <circle cx="7.6" cy="7.6" r="1.4" fill="var(--icon-line)" stroke="none" />
+    </svg>
+  );
+}
+
+/** "Go to My themes"'s arrow: it steps forward on hover (mirrored in Arabic, where forward is to the left) */
+function ArrowIcon() {
+  return (
+    <svg {...ic} width={17} height={17} stroke="currentColor" strokeWidth={1.9} className="shrink-0 transition-transform duration-300 max-[379px]:hidden group-hover/buy:translate-x-[3px] rtl:-scale-x-100 rtl:group-hover/buy:-translate-x-[3px] motion-reduce:transition-none">
+      <path d="M5 12H19M13 6L19 12L13 18" />
+    </svg>
+  );
+}
+
+/** The Featured label's star, filled in the words' colour (Dark on the Lavender label) */
+function StarIcon({ size = 11 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden className="shrink-0">
+      <path d={KL.star[0]} />
     </svg>
   );
 }

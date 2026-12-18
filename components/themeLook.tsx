@@ -22,6 +22,17 @@ export const pillBrand = `${pill} bg-dk-tint text-dk-brand-ink`;
 export const pillGood = `${pill} bg-dk-good-tint text-dk-good`;
 export const pillFeatured = `${pill} bg-brand text-onink`;
 
+/* The theme store's card buttons (owner, 18 Dec 2026: "more creative"): taller pills with an icon, and a soft light that
+   sweeps across once each time the mouse comes onto them (never on a loop, and not at all with reduced motion). The
+   button is the group `buy`: its icon and the sweep react to it. */
+const cardBtn = "group/buy relative isolate inline-flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full font-bold transition duration-300 hover:-translate-y-px active:scale-[.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0";
+/* Buy: the Lavender fill (Dark words), lit from above, with a Lavender glow under it on hover */
+export const buyBtn = `${cardBtn} bg-ink text-onink shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_6px_16px_-8px_rgb(var(--lavender)/.9)] hover:bg-deep hover:shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_12px_24px_-10px_rgb(var(--lavender))]`;
+/* Owned (or free): the pale Lavender wash with Purple words, so it never reads as another Buy */
+export const ownedBtn = `${cardBtn} border border-brand-2 bg-dk-tint text-dk-brand-ink hover:bg-dk-hover`;
+/* the light that sweeps across a card button once on hover (drawn for left to right, mirrored in Arabic) */
+export const shine = "pointer-events-none absolute inset-y-0 -start-[60%] -z-[1] w-[45%] -skew-x-[20deg] bg-gradient-to-r from-transparent via-white/45 to-transparent transition-transform duration-[900ms] ease-out group-hover/buy:translate-x-[360%] rtl:group-hover/buy:-translate-x-[360%] motion-reduce:hidden";
+
 export const line = "border-dk-line";
 export const shadowLg = "shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]";
 

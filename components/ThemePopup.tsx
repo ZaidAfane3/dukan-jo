@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { loadSetup } from "./setup";
 import { storeAddress } from "./siteAddress";
-import { Glyph } from "./themeIcons";
+import { Glyph, TwoTone } from "./themeIcons";
 import { EASE, roundBtn, shadowLg } from "./themeLook";
 import { themeWords } from "./themesContent";
 import { themeAddress, type ThemeInfo } from "./themes";
@@ -153,10 +153,24 @@ function ScaledStore({ src, title, loading }: { src: string; title: string; load
   );
 }
 
-/** The small round eye beside a theme's name: opens its preview window */
-export function PreviewEye({ onOpen, name, label: own }: { onOpen: () => void; name?: string; label?: string }) {
+/** The small round eye beside a theme's name: opens its preview window.
+    `store`: the theme store's card eye (owner, 18 Dec 2026: "more creative"): a little bigger, two-tone (Dark outline over a
+    Lavender-tint eye), and on hover it sits on the pale Lavender wash while the eye opens a touch wider. */
+export function PreviewEye({ onOpen, name, label: own, store = false }: { onOpen: () => void; name?: string; label?: string; store?: boolean }) {
   const { lang } = usePrefs();
   const label = own ?? themeWords[lang].store.preview;
+  if (store)
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={name ? `${label}: ${name}` : label}
+        title={label}
+        className="group/eye grid h-9 w-9 shrink-0 place-items-center rounded-full border border-dk-line bg-card transition duration-300 hover:border-brand-2 hover:bg-dk-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+      >
+        <TwoTone name="eye" size={19} className="transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover/eye:scale-y-[1.18] group-hover/eye:scale-x-110 motion-reduce:transition-none" />
+      </button>
+    );
   return (
     <button type="button" onClick={onOpen} aria-label={name ? `${label}: ${name}` : label} title={label} className={roundBtn}>
       <Glyph name="eye" size={16} />
