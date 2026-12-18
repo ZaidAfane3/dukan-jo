@@ -22,7 +22,7 @@ import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typed
 import { loadConfig, storeIsLive } from "./storefront/storage";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { designLinksTo } from "./storefront/categoryLinks";
-import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
+import { plainToRich, richEmpty, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
 import { storageEventIs } from "./demoSandbox";
@@ -145,6 +145,12 @@ const copy = {
     linksHere: (names: string[], count: number) => `Your store design links to this page${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`}. After deleting it, change ${count === 1 ? "that link" : "those links"} in the store designer.`,
     deleteYes: "Yes, delete",
     errTitle: "Enter the page title",
+    /* a store in both languages, a page missing its title or text in one of them (missingIn) */
+    missing: { en: "English missing", ar: "Arabic missing" } as Record<Lang, string>,
+    missingHint: (l: Lang) =>
+      l === "en"
+        ? "Your store has two languages, and this page is missing its English title or text. Visitors who read your store in English won't see all of it. To write it in English, save the page, then switch the dashboard to English and open it again."
+        : "Your store has two languages, and this page is missing its Arabic title or text. Visitors who read your store in Arabic won't see all of it. To write it in Arabic, save the page, then switch the dashboard to العربية and open it again.",
     /* the page's readable address (pageAddress.ts) */
     addressL: "Page address (Optional)",
     addressHint: "A short name in English letters for the page's link, like about. Empty: the link uses the page's number. Links with the number keep working.",
@@ -231,6 +237,11 @@ const copy = {
     linksHere: (names: string[], count: number) => `تصميم متجرك فيه روابط إلى هذه الصفحة${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`}. بعد حذفها غيّر ${count === 1 ? "هذا الرابط" : "هذه الروابط"} من مصمم المتجر.`,
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
+    missing: { en: "ينقصها الإنجليزية", ar: "ينقصها العربية" } as Record<Lang, string>,
+    missingHint: (l: Lang) =>
+      l === "en"
+        ? "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالإنجليزية. لن يراها زوار متجرك بالإنجليزية كاملة. لتكتبها بالإنجليزية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى English وافتحها من جديد."
+        : "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالعربية. لن يراها زوار متجرك بالعربية كاملة. لتكتبها بالعربية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى العربية وافتحها من جديد.",
     addressL: "رابط الصفحة (اختياري)",
     addressHint: "اسم قصير بأحرف إنجليزية لرابط الصفحة، مثل about. إن تركته فارغًا يستخدم الرابط رقم الصفحة، وتبقى الروابط التي فيها الرقم تعمل.",
     addressErr: { short: "استخدم حرفين أو رقمين على الأقل.", digits: "أضف حرفًا واحدًا على الأقل، فالأرقام وحدها أرقام صفحات.", reserved: "يستخدم متجرك هذه الكلمة نفسها. اختر غيرها.", taken: "صفحة أخرى من صفحاتك تستخدم هذا الرابط." } as Record<PageAddressProblem, string>,
@@ -455,6 +466,19 @@ function Badge({ on, children }: { on: boolean; children: React.ReactNode }) {
   return <span className={`inline-flex justify-self-end whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[13px] font-semibold leading-5 ${on ? "bg-success-fill text-fg" : "bg-silver text-dk-ink-2"}`}>{children}</span>;
 }
 
+/** Whether a page of his is missing its words in a language of a store in both (pages test, 18 Dec 2026): no title in
+    it, or text in the other language but none in it. His customers in that language don't see all of it (a page with
+    nothing in it shows them the other one's words, with a note, and has no footer link: storefront/useStoreData.ts). An automated policy is never: Bastah writes both. */
+export function missingIn(p: Pick<InfoPage, "title" | "content" | "rich" | "auto">, l: Lang, autoOn: boolean): boolean {
+  if (autoOn && p.auto === true) return false;
+  const text = (x: Lang) => !!p.content?.[x]?.trim() || !richEmpty(p.rich?.[x]);
+  return !p.title?.[l]?.trim() || (text(l === "ar" ? "en" : "ar") && !text(l));
+}
+/* the «ينقصها الإنجليزية» / "English missing" chip beside a page's badge */
+function MissingChip({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex whitespace-nowrap rounded-lg bg-dk-warn-tint px-2.5 py-0.5 text-[13px] font-semibold leading-5 text-dk-warn">{children}</span>;
+}
+
 /* a section that fades up when it scrolls into view (the mock-up's «reveal») */
 function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
   return (
@@ -507,6 +531,11 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const storeLang = useStoreLanguage();
   const tl: Lang = storeLang === "both" ? lang : storeLang;
   const t = (b: Bi) => b[tl] || b[tl === "ar" ? "en" : "ar"];
+  /* a store in both languages: the chip of the language a page is missing its words in (the dashboard's other one first) */
+  const missingChip = (p: InfoPage) => {
+    const l = storeLang === "both" ? ([other, lang] as Lang[]).find((x) => missingIn(p, x, sw.auto)) : undefined;
+    return l ? <MissingChip>{c.missing[l]}</MissingChip> : null;
+  };
   usePageTitle(`${brandName(lang)} | ${screen === "policies" ? c.policies : c.pagesTab}`);
   useEffect(() => setLiveSlug(onServer() && storeIsLive() ? loadSetup()?.slug ?? "" : ""), []);
 
@@ -618,6 +647,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           setDraft={setDraft}
           lang={lang}
           textLang={tl}
+          both={storeLang === "both"}
           page={typeof draft.id === "number" ? pages.find((p) => p.id === draft.id) : undefined}
           pagesNow={pagesNow}
           commit={commit}
@@ -665,7 +695,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                         <span className={`${cells} ${i ? "border-t border-dk-line" : ""}`}>
                           {/* an automated policy is called what Bastah's template calls it now (its saved title can be older) */}
                           <span className="truncate text-base font-medium leading-6 text-fg">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
-                          <span className="hidden text-[15px] leading-6 text-muted md:block">{p && sw.auto && p.auto ? c.auto : ""}</span>
+                          <span className="hidden text-[15px] leading-6 text-muted md:block">{p && sw.auto && p.auto ? c.auto : p ? missingChip(p) : ""}</span>
                           <Badge on={!!p?.published}>{p ? (p.published ? c.visible : c.hidden) : c.empty}</Badge>
                           {CHEVRON}
                         </span>
@@ -679,7 +709,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                       {PIC.own}
                       <span className={`${cells} border-t border-dk-line`}>
                         <span className="truncate text-base font-medium leading-6 text-fg">{t(p.title) || c.untitled}</span>
-                        <span className="hidden md:block" />
+                        <span className="hidden md:block">{missingChip(p)}</span>
                         <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
                         {CHEVRON}
                       </span>
@@ -738,7 +768,10 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                 <li key={p.id}>
                   <button type="button" onClick={() => openPage(p)} className="flex w-full items-center justify-between gap-2.5 rounded-xl px-4 py-[13px] text-start transition-colors duration-200 hover:bg-dk-soft">
                     <b className="min-w-0 truncate text-sm font-semibold">{t(p.title) || c.untitled}</b>
-                    <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {missingChip(p)}
+                      <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
+                    </span>
                   </button>
                 </li>
               ))}
@@ -776,12 +809,15 @@ function Editor({
   liveSlug,
   close,
   textLang,
+  both,
 }: {
   draft: Draft;
   setDraft: (d: Draft | null) => void;
   lang: Lang;
   /* the language of the page's words he writes (the dashboard's, or his store's one language: storeEnglish.ts) */
   textLang: Lang;
+  /* his store is in Arabic and English (storeEnglish.ts): the editor says when the page is missing the other one */
+  both: boolean;
   page: InfoPage | undefined;
   pagesNow: React.MutableRefObject<InfoPage[]>;
   commit: (next: InfoPage[]) => void;
@@ -1090,6 +1126,13 @@ function Editor({
 
       <form onSubmit={save} noValidate className="grid items-start gap-[22px] min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3.5">
+          {/* a store in both languages: the page (as saved; a new one has none yet) is missing its words in the other one */}
+          {both && !lock && (!page || missingIn(page, other, sw.auto)) && (
+            <p role="note" className="flex items-start gap-2.5 rounded-xl bg-dk-warn-tint px-4 py-3 text-[13px] leading-relaxed text-fg">
+              <svg {...s18} className="mt-0.5 shrink-0 text-dk-warn"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16v.01" /></svg>
+              {c.missingHint(other)}
+            </p>
+          )}
           {/* «استخدم السياسة التلقائية»: only on Bastah's three policies, while Diwan has it on */}
           {draft.legal && sw.auto && (
             <Reveal className="flex items-center justify-between gap-4 rounded-[28px] bg-dk-soft px-[22px] py-[18px]">
