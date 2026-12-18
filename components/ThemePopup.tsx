@@ -29,8 +29,10 @@ const LEAVE_MS = 320;
 /** A theme's store in a window over the page, to scroll through only (nothing in it can be clicked). Esc, the × or a click
     outside closes it. As in the mock-up (themes-account.js TA.preview): at most 1080px wide and 88% of the screen tall, a
     window bar (three dots, «معاينة الثيم» with the theme's name under it, the store's address, a round ×) over a blurred
-    page; it fades in and lifts as it opens, fades out as it closes, and the × takes the focus. */
-export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: () => void }) {
+    page; it fades in and lifts as it opens, fades out as it closes, and the × takes the focus.
+    `details`: the theme's words beside the store (the theme store's cards are short, so its line, its description, what is
+    inside and the buy button are here): a column at the side on a wide screen, above the store on a narrow one. */
+export function PreviewWindow({ theme, onClose, details }: { theme: ThemeInfo; onClose: () => void; details?: React.ReactNode }) {
   const { lang } = usePrefs();
   const w = themeWords[lang];
   const reduced = useReducedMotion() ?? false;
@@ -95,7 +97,14 @@ export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: (
             <Glyph name="x" size={18} />
           </button>
         </div>
-        <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} loading={frameWords[lang].loading} />
+        {details ? (
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <div className="max-h-[42%] shrink-0 overflow-y-auto border-b border-dk-line p-5 lg:max-h-none lg:w-[340px] lg:border-b-0 lg:border-e">{details}</div>
+            <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} loading={frameWords[lang].loading} />
+          </div>
+        ) : (
+          <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} loading={frameWords[lang].loading} />
+        )}
       </motion.div>
     </motion.div>
   );
@@ -145,9 +154,9 @@ function ScaledStore({ src, title, loading }: { src: string; title: string; load
 }
 
 /** The small round eye beside a theme's name: opens its preview window */
-export function PreviewEye({ onOpen, name }: { onOpen: () => void; name?: string }) {
+export function PreviewEye({ onOpen, name, label: own }: { onOpen: () => void; name?: string; label?: string }) {
   const { lang } = usePrefs();
-  const label = themeWords[lang].store.preview;
+  const label = own ?? themeWords[lang].store.preview;
   return (
     <button type="button" onClick={onOpen} aria-label={name ? `${label}: ${name}` : label} title={label} className={roundBtn}>
       <Glyph name="eye" size={16} />

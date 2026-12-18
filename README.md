@@ -92,7 +92,11 @@ starts from it. `loadConfig()` in `components/storefront/storage.ts` picks a sto
 **Themes** are separate from the template. A theme is a function that builds a store design (the same JSON the designer
 edits). Using one replaces a store's own design and does not change the template.
 
-- Theme store `/themes` and My themes `/themes/mine`, in the Store group of the dashboard sidebar.
+- Theme store `/themes` and My themes `/themes/mine`, in the Store group of the dashboard sidebar. The theme store shows
+  short cards (picture, name, price, one button; the eye or the picture opens the preview window with the description and
+  what is inside), a price filter (Free / Paid) in a side column that folds away on a wide screen and opens as a drawer on
+  a phone, and a Sort (relevance, newest, price). The filter and sort are kept in the address
+  (`?price=free&sort=newest`, `components/themeFilters.ts`).
 - Catalog and ownership: `components/themes.ts`. Themes today: Bastah (default), Bastah Founders (free,
   `components/storefront/madaTheme.ts`), Misk (`atelierTheme.ts`) and Lamma (`lammaTheme.ts`). Diwan can add more.
 
