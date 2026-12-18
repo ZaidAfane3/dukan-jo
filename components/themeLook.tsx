@@ -39,7 +39,7 @@ export const fadeUp = (delay = 0, duration = 0.45) => ({
 /** The head both pages open with (mock-up html:1132 head()): an eyebrow chip with the page's own sidebar icon (owner, 12 Dec), a big title
     whose last words are in the brand's script style, a short line, and the page's own button on the right.
     PARITY: use <PageHead> (build-shared-2026-12-13): the dashboard-wide head replaces this one when it lands. */
-export function ThemesHead({ icon, chip, title, sub, lang, children }: { icon: KLName; chip: string; title: readonly string[]; sub: string; lang: "en" | "ar"; children?: React.ReactNode }) {
+export function ThemesHead({ icon, chip, title, sub, lang, children }: { icon: KLName; chip: string; title: readonly string[]; sub?: string; lang: "en" | "ar"; children?: React.ReactNode }) {
   return (
     <header>
       <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
@@ -52,7 +52,7 @@ export function ThemesHead({ icon, chip, title, sub, lang, children }: { icon: K
             {title[0]}
             <span className={`sp-calli !text-primary ${lang === "ar" ? "!text-[1.12em]" : ""}`}>{title[1]}</span>
           </h1>
-          <p className="mt-1.5 max-w-[620px] text-[14px] leading-[1.55] text-muted">{sub}</p>
+          {sub && <p className="mt-1.5 max-w-[620px] text-[14px] leading-[1.55] text-muted">{sub}</p>}
         </div>
         {children}
       </div>

@@ -21,6 +21,7 @@ import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 import { EmptyState } from "./dash/EmptyState";
 import { useStoreLanguage } from "./storefront/storeLanguageNow";
+import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
@@ -620,6 +621,7 @@ export function Campaigns() {
             <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-dk-ink">
               {c.head.title}
               <span className={accent(lang)}>{c.head.accent}</span>
+              <InfoNote title={marketingNotes.campaigns.title[lang]} text={marketingNotes.campaigns[lang]} />
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
           </div>

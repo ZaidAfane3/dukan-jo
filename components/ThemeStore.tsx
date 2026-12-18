@@ -14,8 +14,7 @@ import { btnGhost, btnInk, EASE, line, pillFeatured, pillSoft, roundBtn, shadowL
 import { refreshCatalog, useCatalog } from "./catalog";
 import { payNote, themePays, usePublicSettings, type ThemePay } from "./platformPublic";
 import { buyTheme, catalogKnown, findTheme, isFeatured, themeFromAddress, themeReleasedAt, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
-import { applyFilters, countOf, filtersFrom, NO_FILTERS, pickedCount, PRICE_KEYS, THEME_SORTS, writeFilters, type FilterItem, type ThemeFilters, type ThemeSort } from "./themeFilters";
-import { Select } from "./dash/Select";
+import { applyFilters, countOf, filtersFrom, NO_FILTERS, pickedCount, PRICE_KEYS, writeFilters, type FilterItem, type ThemeFilters } from "./themeFilters";
 import { Drawer } from "./dash/Drawer";
 import { DkIcon } from "./dash/Icon";
 import { EmptyState } from "./dash/EmptyState";
@@ -161,24 +160,25 @@ export function ThemeStore() {
       <DashboardBar active="store" subtabs={[w.store.title]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 py-8 md:px-10">
-        <ThemesHead icon="roller" chip={w.store.title} title={w.store.head} sub={w.store.sub} lang={lang} />
+        <ThemesHead icon="roller" chip={w.store.title} title={w.store.head} lang={lang} />
 
         {/* the filter at the side (the right in Arabic), the themes beside it */}
-        <div className="lg:flex lg:items-start">
+        {/* the filter column sits on the far side, away from the dashboard's menu (owner, 18 Dec 2026) */}
+        <div className="lg:flex lg:flex-row-reverse lg:items-start">
           <motion.aside
             aria-label={fw.title}
             aria-hidden={hidden || undefined}
             inert={hidden || undefined}
             className="hidden shrink-0 overflow-hidden lg:block"
             initial={false}
-            animate={{ width: hidden ? 0 : 248, marginInlineEnd: hidden ? 0 : 36, opacity: hidden ? 0 : 1 }}
+            animate={{ width: hidden ? 0 : 248, marginInlineStart: hidden ? 0 : 36, opacity: hidden ? 0 : 1 }}
             transition={reduced || !hideKnown ? { duration: 0 } : { duration: 0.45, ease: EASE }}
           >
             <div className="w-[248px]">{ready ? filterColumn : <div aria-hidden className="skeleton h-[180px] rounded-[20px]" />}</div>
           </motion.aside>
 
           <section aria-label={w.store.title} className="min-w-0 flex-1">
-            {/* the filter's button, how many themes are shown, and the sort */}
+            {/* the filter's button (the count is under the cards; no sort: owner, 18 Dec 2026) */}
             <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3">
               {/* a wide screen: the panel button folds the column away and back */}
               <button type="button" onClick={toggleColumn} aria-expanded={!hidden} aria-label={hidden ? fw.show : fw.hide} title={hidden ? fw.show : fw.hide} className="relative hidden h-10 w-10 shrink-0 place-items-center rounded-full border border-dk-line bg-card text-fg transition hover:-translate-y-px hover:bg-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary lg:grid">
@@ -191,27 +191,6 @@ export function ThemeStore() {
                 {fw.open}
                 {picked > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 text-[11.5px] font-bold text-onink">{picked}</span>}
               </button>
-              {ready && (
-                <p role="status" className="text-[15px] text-muted">
-                  {shown.length ? (
-                    <>
-                      <span dir="ltr" className="[unicode-bidi:isolate]">1–{shown.length}</span> {fw.of} {shown.length} {fw.themes(shown.length)}
-                    </>
-                  ) : (
-                    <>0 {fw.themes(0)}</>
-                  )}
-                </p>
-              )}
-              <div className="ms-auto flex items-center gap-2.5">
-                <span id="theme-sort-label" className="hidden text-[13px] font-semibold text-muted sm:inline">{fw.sortBy}</span>
-                <Select
-                  value={filters.sort}
-                  onChange={(v) => setAndKeep({ ...filters, sort: v as ThemeSort })}
-                  options={THEME_SORTS.map((k) => ({ value: k, label: fw.sorts[k] }))}
-                  aria-label={fw.sortBy}
-                  className="w-[200px] sm:w-[230px]"
-                />
-              </div>
             </div>
 
             {/* the themes in the store now (Diwan: live) that pass the filter, in the chosen order: two a row on a phone,
@@ -264,6 +243,12 @@ export function ThemeStore() {
                 ))}
               </AnimatePresence>
             </div>
+            {/* how many themes show, under the cards (owner, 18 Dec 2026: below, not on top) */}
+            {ready && shown.length > 0 && (
+              <p role="status" className="mt-5 text-center text-[14px] text-muted">
+                <span dir="ltr" className="[unicode-bidi:isolate]">1–{shown.length}</span> {fw.of} {shown.length} {fw.themes(shown.length)}
+              </p>
+            )}
 
             {/* nothing passes the filter: the app's one empty card, with a way back to every theme */}
             {ready && !shown.length && (

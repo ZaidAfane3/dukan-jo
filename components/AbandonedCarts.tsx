@@ -19,6 +19,7 @@ import { PIC_SIZES, pictureProps } from "./picture";
 import { maskEmail } from "./safeEmail";
 import { EmptyState } from "./dash/EmptyState";
 import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFramesArt";
+import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 /* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it (redesign/wip/carts-redesign.js), with the
    owner's top card of 16 Dec 2026 ("three frames", components/cartsFrames.css): the money waiting in carts on a Dark side,
@@ -796,6 +797,7 @@ export function AbandonedCarts() {
               {t.title[0]}
               <em>{t.title[1]}</em>
               <LimitsHelp label={t.limitsOpen} lines={limits} />
+              <InfoNote title={marketingNotes.carts.title[lang]} text={marketingNotes.carts[lang]} />
             </h1>
             <p>{t.sub}</p>
           </div>

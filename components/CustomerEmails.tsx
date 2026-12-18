@@ -19,6 +19,7 @@ import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { EmptyState } from "./dash/EmptyState";
 import { useStoreLanguage } from "./storefront/storeLanguageNow";
+import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
@@ -414,6 +415,7 @@ export function CustomerEmails() {
           <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-dk-ink">
             {c.head.title}
             <span className={accent(lang)}>{c.head.accent}</span>
+            <InfoNote title={marketingNotes.emails.title[lang]} text={marketingNotes.emails[lang]} />
           </h1>
           <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
         </header>

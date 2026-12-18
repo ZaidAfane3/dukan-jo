@@ -6,7 +6,6 @@ export const themeWords = {
       title: "Theme store",
       /* the page head's big title; its last words are in the purple script style */
       head: ["Ready designs that ", "become yours"],
-      sub: "Ready-made designs for your store. Buy one, use it, then make it yours in the store designer.",
       featured: "Featured",
       inside: "What is inside",
       preview: "Preview",
@@ -134,7 +133,6 @@ export const themeWords = {
     store: {
       title: "متجر الثيمات",
       head: ["تصاميم جاهزة ", "تصبح لك"],
-      sub: "تصاميم جاهزة لمتجرك. اشترِ واحدًا، واستخدمه، ثم اجعله لك في مصمّم المتجر.",
       featured: "مميّز",
       inside: "ماذا يحتوي",
       preview: "معاينة",

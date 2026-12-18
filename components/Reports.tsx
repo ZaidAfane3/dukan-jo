@@ -1591,14 +1591,14 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
 
 type WidgetId = string;
 
-/** /reports: the Reports page. The older section reports (/reports?section=…, the home page's abandoned carts link) and
-    the platform tour keep the page that was here before, until the owner decides about them (decisions-later.md,
-    Reports A45–A50). */
+/** /reports: the Reports page. The older section reports (/reports?section=…, the home page's abandoned carts link) keep
+    the page that was here before, until the owner decides about them (decisions-later.md, Reports A45–A50). The platform
+    tour shows the new page too, with the made-up store's orders (owner, 18 Dec 2026: "why is Reports the old one"). */
 export function Reports() {
   const { lang } = usePrefs();
   /* null until the browser has read the address and whether the tour is on */
   const [view, setView] = useState<"new" | "old" | null>(null);
-  useEffect(() => setView(demoActive() || new URLSearchParams(window.location.search).has("section") ? "old" : "new"), []);
+  useEffect(() => setView(new URLSearchParams(window.location.search).has("section") ? "old" : "new"), []);
   if (view === "old") return <SectionReports />;
   return (
     <div className="dash min-h-screen bg-page">

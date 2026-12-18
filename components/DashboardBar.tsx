@@ -5,7 +5,7 @@ import { DashScrollbars } from "./DashScrollbars";
 import { DemoStrip } from "./DemoBoot";
 import { demoActive, useDemo } from "./demoSandbox";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { brandName, content, dateLocale } from "./content";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
@@ -90,8 +90,7 @@ export type MenuEntry = {
   /* `also`: other addresses that open the same page (the old ones of a page that was merged or renamed), so the menu
      still shows it chosen there; `newTab`: opens in a new tab (the store designer: openDesigner.ts), with a ↗ beside it;
      `page`: the dashboard page that belongs to it, where it shows as the open one */
-  /* `note`: what it does in one plain sentence, behind a small «!» beside it (Marketing's items, which merchants mix up) */
-  sub?: { label: string; href: string | null; also?: string[]; newTab?: boolean; page?: string; note?: string }[];
+  sub?: { label: string; href: string | null; also?: string[]; newTab?: boolean; page?: string }[];
 };
 
 /* a menu icon: the mock-up's two-tone Keyline drawing (html:1119-1129), 20px */
@@ -145,13 +144,11 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
          the place of Customer emails. Discounts lives at /marketing/discounts; the old Coupons and Free
          delivery addresses forward there and show Discounts chosen. */
       sub: [
-        /* each with a «!» that says what it does (owner, 18 Dec 2026: merchants mix up abandoned carts, repurchase
-           reminders and campaigns) */
-        { label: ar ? "السلات المتروكة" : "Abandoned carts", href: "/marketing/abandoned-carts", also: ["/marketing/reminders"], note: ar ? "عملاء أضافوا منتجات إلى السلة وغادروا دون إتمام الطلب. نذكّرهم بإكمال الطلب نفسه." : "Customers who put products in the cart and left without ordering. They're reminded to finish that same order." },
-        { label: ar ? "الخصومات" : "Discounts", href: "/marketing/discounts", also: ["/marketing/coupons", "/marketing/free-delivery"], note: ar ? "أكواد خصم وتوصيل مجاني تخفّض السعر لعملائك عند الطلب." : "Discount codes and free delivery that lower the price for your customers at checkout." },
-        { label: ar ? "حملات تسويقية" : "Campaigns", href: "/marketing/campaigns", note: ar ? "رسالة واحدة تكتبها أنت وترسلها إلى عملائك مرة واحدة، مثل عرض أو منتجات جديدة." : "One message you write and send to your customers at once, like an offer or new products." },
-        { label: ar ? "تذكيرات إعادة الشراء" : "Repurchase reminders", href: "/marketing/repurchase", note: ar ? "تذكير يصل تلقائيًا لمن اشترى من قبل، بعد مدة من تسليم طلبه، ليشتري مرة أخرى." : "A reminder sent by itself to customers who already bought, some time after their order arrived, so they buy again." },
-        { label: ar ? "إشعارات العملاء" : "Customer notifications", href: "/marketing/emails", note: ar ? "الرسائل التلقائية عن الطلب نفسه: تأكيده وشحنه وتسليمه." : "The automatic messages about an order: it's confirmed, on its way, delivered." },
+        { label: ar ? "السلات المتروكة" : "Abandoned carts", href: "/marketing/abandoned-carts", also: ["/marketing/reminders"] },
+        { label: ar ? "الخصومات" : "Discounts", href: "/marketing/discounts", also: ["/marketing/coupons", "/marketing/free-delivery"] },
+        { label: ar ? "حملات تسويقية" : "Campaigns", href: "/marketing/campaigns" },
+        { label: ar ? "تذكيرات إعادة الشراء" : "Repurchase reminders", href: "/marketing/repurchase" },
+        { label: ar ? "إشعارات العملاء" : "Customer notifications", href: "/marketing/emails" },
       ],
     },
     {
@@ -730,7 +727,7 @@ export function DashboardBar({
                         const subNew = countFor(counts, s.href);
                         const here = subOn(s);
                         return s.href ? (
-                          <li key={s.label} className={s.note ? "relative" : undefined}>
+                          <li key={s.label}>
                             <Link
                               href={s.href}
                               target={s.newTab ? "_blank" : undefined}
@@ -755,9 +752,7 @@ export function DashboardBar({
                               <span className="min-w-0 flex-1">{s.label}</span>
                               {s.newTab && <span aria-hidden="true" className="flex-none opacity-70 [&_svg]:h-[15px] [&_svg]:w-[15px]">{icons.exportIcon}</span>}
                               <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
-                              {s.note && <span aria-hidden="true" className="w-6 flex-none" />}
                             </Link>
-                            {s.note && <MenuNote text={s.note} label={`${s.label}: ${ar ? "ما هذا؟" : "what is this?"}`} />}
                           </li>
                         ) : (
                           <li key={s.label}>
@@ -874,41 +869,3 @@ export function DashboardBar({
   );
 }
 
-/* A Marketing item's «!»: a small round button at the end of its row; hovering or pressing it shows what the item does
-   in one plain sentence, under the row (inside the menu, so nothing is cut off). Escape or a press elsewhere closes it. */
-function MenuNote({ text, label }: { text: string; label: string }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const id = useId();
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  return (
-    /* a div with its own place: the menu styles a row's spans (padding, flex), which pushed this a row down */
-    <div ref={box} style={{ position: "absolute", top: 0, insetInline: 0, height: 0, padding: 0 }} onMouseLeave={() => setOpen(false)}>
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={open}
-        aria-describedby={open ? id : undefined}
-        onClick={() => setOpen((o) => !o)}
-        onMouseEnter={() => setOpen(true)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        className={`absolute end-2 top-[7px] grid h-5 w-5 place-items-center rounded-full border text-[11px] font-bold leading-none transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${open ? "border-primary bg-primary text-white" : "border-control text-muted hover:border-primary hover:text-primary"}`}
-      >
-        !
-      </button>
-      {open && (
-        <span id={id} role="tooltip" className="absolute inset-x-1 top-9 z-20 rounded-xl bg-fg px-3 py-2 text-xs font-medium leading-5 text-white shadow-lg">
-          {text}
-        </span>
-      )}
-    </div>
-  );
-}

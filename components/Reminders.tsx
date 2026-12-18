@@ -12,6 +12,7 @@ import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required"
 import { usePageTitle } from "./pageTitle";
 import { EmptyState } from "./dash/EmptyState";
 import { storageEventIs } from "./demoSandbox";
+import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 
 const KEYS = { abandoned: "seen-reminders", repurchase: "seen-repurchase" };
@@ -380,6 +381,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
             <h1 className="text-[32px] font-bold leading-[1.2]">
               {c.h1[0]}
               <span className={`text-primary ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),var(--font-sans)]" : "italic [font-family:var(--font-lp-calli),Georgia,serif]"}`}>{c.h1[1]}</span>
+              {kind === "repurchase" && <InfoNote title={marketingNotes.repurchase.title[lang]} text={marketingNotes.repurchase[lang]} />}
             </h1>
             <p className={`mt-1.5 max-w-[620px] ${tone.muted}`}>{c.emptyHint}</p>
           </div>

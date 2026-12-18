@@ -91,9 +91,9 @@ export function useStoreOrders(): StoreOrders {
   const loaded = useRef(false);
 
   const load = useCallback(async (fresh: boolean) => {
-    if (demoActive()) return;
     setLocal(readLocal());
-    if (!serverMode()) {
+    /* the platform tour counts its made-up store's orders (kept in this browser), never the server's */
+    if (demoActive() || !serverMode()) {
       loaded.current = true;
       setState("ready");
       setAt(new Date());
@@ -119,8 +119,9 @@ export function useStoreOrders(): StoreOrders {
   }, []);
 
   useEffect(() => {
-    if (demoActive()) return;
     void load(false);
+    /* the tour's orders never change behind its back: one read is enough */
+    if (demoActive()) return;
     const inView = () => document.visibilityState === "visible" && void load(false);
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);
