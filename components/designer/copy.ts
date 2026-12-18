@@ -58,8 +58,6 @@ export const dc = {
     exitShort: "Exit",
     saveShort: "Save",
     /* the store can't open yet (setup not finished): Save keeps the work as the draft and says so beside the button */
-    saveDraft: "Save as draft",
-    saveDraftShort: "Save draft",
     draftLine: "Your store goes live once you finish the setup steps.",
     restoreOriginal: "Restore the original design",
     restoreOriginalAsk: "Put the original design back? Your logo, contact details, announcement bar, links and store wording stay. Your store changes only when you save, and Undo brings your design back.",
@@ -251,8 +249,6 @@ export const dc = {
     exit: "الخروج من التصميم",
     exitShort: "خروج",
     saveShort: "حفظ",
-    saveDraft: "حفظ كمسودة",
-    saveDraftShort: "حفظ كمسودة",
     draftLine: "يُنشر متجرك بعد إكمال خطوات الإعداد",
     restoreOriginal: "استعادة التصميم الأصلي",
     restoreOriginalAsk: "هل تريد إرجاع التصميم الأصلي؟ يبقى شعارك وبيانات التواصل والشريط الإعلاني والروابط وكلمات المتجر كما هي. لا يتغير متجرك إلا عند الحفظ، ويمكنك التراجع لاستعادة تصميمك.",

@@ -60,7 +60,7 @@ const MAX_DESCRIPTION = 200;
    mint/teal. Bastah's Lavender first, then Dark, Cobalt, Raspberry, Sunflower, Emerald, Sky and Forest. Each one reads
    with white or Dark words (onColor in components/storefront/parts.tsx): the dark ones carry white (4.5:1 or more), the
    light ones Dark. A store colour is saved as a hex code, so these stay hex. */
-const SWATCHES = ["#ae72ff", "#1f0433", "#2f54c8", "#b0265e", "#f5c842", "#9eec98", "#7cc4f5", "#2e7d32"];
+const SWATCHES = ["#ae72ff", "#1f0433", "#2f54c8", "#b0265e", "#f5c842", "#9eec98"];
 
 type LogoFile = { url: string; name: string; size: string };
 
@@ -315,10 +315,10 @@ function TaskCheck({ done }: { done: boolean }) {
 }
 
 /** Tinted panel that holds a live preview. */
-function PreviewPanel({ hint, children }: { hint: string; children: React.ReactNode }) {
+function PreviewPanel({ hint, children }: { hint?: string; children: React.ReactNode }) {
   return (
     <div className="rounded-3xl bg-soft p-4 pb-6">
-      <p className="px-2 pb-4 pt-2 text-center text-sm font-semibold">{hint}</p>
+      {hint && <p className="px-2 pb-4 pt-2 text-center text-sm font-semibold">{hint}</p>}
       <Tilt max={20} className="store-preview">{children}</Tilt>
     </div>
   );
@@ -431,7 +431,7 @@ function IdentityStep({ store, onSave }: StepProps) {
       <div className="space-y-8 lg:order-2">
         <RequiredNote text={c.requiredNote} show={!!nameError} />
         <div className="!mt-4">
-          <Label title={c.nameLabel} hint={c.nameHint} required htmlFor="ob-name" />
+          <Label title={c.nameLabel} required htmlFor="ob-name" />
           <input
             id="ob-name"
             required
@@ -632,7 +632,8 @@ function FooterPreview({ name, description, color, whatsapp, phone }: { name: st
   }, []);
   return (
     <div ref={box} aria-hidden className="pointer-events-none relative overflow-hidden rounded-b-2xl" style={{ height: Math.round(tall * scale) }}>
-      <div ref={page} className="absolute bottom-0 left-0" style={{ width: FOOTER_WIDTH, transform: `scale(${scale})`, transformOrigin: "bottom left", position: "absolute" }}>
+      {/* the store's top bar stays at the store's top (it is sticky in the store, and here it came down over the footer) */}
+      <div ref={page} className="absolute bottom-0 left-0 [&_header]:!static" style={{ width: FOOTER_WIDTH, transform: `scale(${scale})`, transformOrigin: "bottom left", position: "absolute" }}>
         <div className="relative">
           <StorefrontTheme config={config} device="desktop" interactive={false} store={shown} />
         </div>
@@ -774,7 +775,7 @@ function ServiceStep({ store, onSave }: StepProps) {
       </div>
 
       <div className="lg:order-1">
-        <PreviewPanel hint={sv.previewHint}>
+        <PreviewPanel>
           {/* his store's real footer (the storefront's own), with the numbers as typed, his name and his color */}
           <div style={{ transformStyle: "preserve-3d" }}>
             <div className={`overflow-hidden ${card3d}`} style={{ transform: "translateZ(15px)" }}>

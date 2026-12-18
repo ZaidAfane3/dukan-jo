@@ -13,7 +13,7 @@ import { Glyph, KL, TwoTone, type KLName } from "./themeIcons";
 import { btnGhost, btnInk, EASE, line, pillFeatured, pillSoft, roundBtn, shadowLg, SPRING, ThemesHead } from "./themeLook";
 import { refreshCatalog, useCatalog } from "./catalog";
 import { payNote, themePays, usePublicSettings, type ThemePay } from "./platformPublic";
-import { buyTheme, catalogKnown, findTheme, isFeatured, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
+import { buyTheme, catalogKnown, findTheme, isFeatured, themeFromAddress, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
 import { usePageTitle } from "./pageTitle";
 
 /** A theme's price: JOD has 3 decimals (fils), so up to 3 decimals and no trailing zeros (12.345, 12.5, 12), in the dates'
@@ -65,7 +65,7 @@ export function ThemeStore() {
   const [focus, setFocus] = useState("");
   useEffect(() => {
     if (!ready) return;
-    const id = new URLSearchParams(window.location.search).get("theme");
+    const id = themeFromAddress(new URLSearchParams(window.location.search).get("theme"));
     if (!id) return;
     setFocus(id);
     const t1 = window.setTimeout(() => document.getElementById(`theme-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 250);

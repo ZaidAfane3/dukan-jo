@@ -2802,7 +2802,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange,
             <Part lang={lang} label={sectionBgT[lang].title} hint={sectionBgT[lang].hint} preview={!s.bg ? sectionBgT[lang].none : isGradient(s.bg) ? popT[lang].fillGradient : s.bg} icon={s.bg ? <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: s.bg }} /> : undefined}>
               <div className="space-y-3">
                 <Seg value={s.bg ? "own" : "none"} onChange={(k) => onChange({ ...s, bg: k === "none" ? undefined : "#f3ecff" })} options={[{ key: "none", label: sectionBgT[lang].none }, { key: "own", label: popT[lang].pickColor }]} />
-                {s.bg && <FillPicker lang={lang} value={s.bg} fallback="#f3ecff" onChange={(bg) => onChange({ ...s, bg: bg || undefined })} label={sectionBgT[lang].title} list={["#f3ecff", "#dcc6ff", "#f5f4f6", "#ffffff", "#3c1c54", "#1f0433"]} />}
+                {s.bg && <FillPicker lang={lang} value={s.bg} fallback="#f3ecff" onChange={(bg) => onChange({ ...s, bg: bg || undefined })} label={sectionBgT[lang].title} list={["#f3ecff", "#dcc6ff", "#1f0433"]} />}
               </div>
             </Part>
           </div>
@@ -3107,8 +3107,8 @@ function SampleSwitch({ lang }: { lang: Lang }) {
    mint/teal, Bastah's Lavender in each. The discount colours fill a badge with white or Dark words (onColor): reds and
    pinks first, then Cobalt, Dark and Lavender. The title colours are words on the light page, so each has 3:1 or more
    on white (Lavender, the brand, about 3:1): Lavender, Royal, Forest, Cobalt, Crimson, Raspberry, Plum, Dark. */
-const SALE_SWATCHES = ["#e11d48", "#c62839", "#b0265e", "#2f54c8", "#1f0433", "#ae72ff"];
-const TITLE_SWATCHES = ["#ae72ff", "#3c1c54", "#2e7d32", "#2f54c8", "#c62839", "#b0265e", "#7a2e8e", "#1f0433"];
+const SALE_SWATCHES = ["#e11d48", "#b0265e", "#2f54c8", "#1f0433", "#ae72ff"];
+const TITLE_SWATCHES = ["#ae72ff", "#2e7d32", "#2f54c8", "#c62839", "#b0265e", "#1f0433"];
 
 function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: string; store: string; text?: string }) {
   const fill = color || store || "#ae72ff";
@@ -3253,12 +3253,12 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
       {/* The page background: a color, or a picture / GIF / video he attaches (the color still shows through its veil) */}
       <div data-attn="background" className={attn === "background" ? "attention" : ""}>
       <Part lang={lang} force={attn === "background"} label={popT[lang].pageBgTitle}>
-        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f5f4f6", "#f3ecff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
+        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
       </Part>
       </div>
       <div data-attn="text" className={attn === "text" ? "attention" : ""}>
       <Part lang={lang} force={attn === "text"} label={t.text}>
-        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1f0433", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} accept={isDarkPageText} refuse={t.textTooLight} />
+        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1f0433"]} accept={isDarkPageText} refuse={t.textTooLight} />
       </Part>
       {/* outside the boxes, so it shows while he changes the background too */}
       <Bad show={!readsOn(th.text, th.background)} text={popT[lang].lowContrastText} />
@@ -4193,7 +4193,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
 const draftColor = "#ae72ff";
 /* Dark second, so "Add color" after the Lavender slide gives a Dark one (before: orange then espresso, and the old dark teal before that).
    Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
-const bgSwatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#2e7d32", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+const bgSwatches = ["#ae72ff", "#1f0433", "#2e7d32", "#2f6fde", "#d9534f"];
 /* a new color slide takes the first color of the list that no other slide has yet (an empty color is the store color) */
 const nextColor = (list: HeroBg[]) => {
   const used = list.filter((b) => b.kind === "color").map((b) => (b.color || draftColor).toLowerCase());
@@ -5356,7 +5356,6 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
 /* a dropdown heading (links under it) whose link goes to a block customers don't see: the store shows it as plain words */
 const headingLinkUnseen = { en: "Customers see this heading as plain words: the section it leads to is hidden or empty.", ar: "يرى العملاء هذا العنوان كنص فقط: القسم الذي يقود إليه مخفي أو فارغ." };
 /* a message of the bar whose link goes to a block customers don't see: the store shows the message without its link */
-const announceLinkUnseen = { en: "Customers see this message without its link: the section it leads to is hidden or empty.", ar: "يرى العملاء هذه الرسالة بلا رابط: القسم الذي يقود إليه مخفي أو فارغ." };
 function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const t = dc[lang].sub.announcement;
   const a = cfg.announcement;
@@ -5461,11 +5460,6 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
               <input value={m.lead?.[lang] ?? ""} onChange={(e) => edit(i, { lead: { en: m.lead?.en ?? "", ar: m.lead?.ar ?? "", [lang]: e.target.value } })} aria-label={t.lead} maxLength={ANNOUNCE_LEAD_MAX} className={`${input} h-11 font-bold`} />
               <CharCount value={m.lead?.[lang] ?? ""} text={m.lead} max={ANNOUNCE_LEAD_MAX} />
               <RudeNote lang={lang} text={m.lead?.[lang] ?? ""} />
-            </Field>
-            <Field label={t.linkLabel} hint={t.linkHint}>
-              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} labels={[m.text.en, m.text.ar]} />
-              {/* the store shows the message, as plain words */}
-              {linkUnseen(m.link, [m.text.en, m.text.ar]) && <p className="mt-1.5 text-[11px] font-semibold text-amber-700">{announceLinkUnseen[lang]}</p>}
             </Field>
             <Blocked when={a.motion === "ticker"} why={why(lang, `لا يعمل مع «${t.ticker}» (من «${t.motion}»).`, `Doesn't work with “${t.ticker}” (in “${t.motion}”).`)}>
               <div className="space-y-3">{msgColors(m, (patch) => edit(i, patch))}</div>
@@ -5774,7 +5768,7 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       <Part lang={lang} label={w.bg} hint={w.bgHint} preview={hd.background ? hd.background : w.samePage} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: ground }} />}>
         <div className="space-y-3">
           <Seg value={hd.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : "#1f0433" })} options={[{ key: "auto", label: w.samePage }, { key: "own", label: pp.pickColor }]} />
-          {hd.background && <ColorPicker value={hd.background} onChange={(background) => set({ background })} label={w.bg} bad={dc[lang].identity.hexBad} list={["#1f0433", "#3c1c54", "#111111", "#ffffff", "#f3ecff", "#ae72ff"]} />}
+          {hd.background && <ColorPicker value={hd.background} onChange={(background) => set({ background })} label={w.bg} bad={dc[lang].identity.hexBad} list={["#1f0433", "#3c1c54", "#ffffff"]} />}
         </div>
       </Part>
       <ColorChip lang={lang} label={w.text} value={hd.text || undefined} auto={autoInk} on={ground} onChange={(text) => set({ text })} onReset={() => set({ text: "" })} />
@@ -5814,13 +5808,13 @@ function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: St
         <Part lang={lang} label={t.luxe.footerBg} preview={colorPreview(f.background)} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.bg }} />}>
           <div className="space-y-3">
             <Seg value={f.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : bgHex })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
-            {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#f5f4f6", "#16120f", "#ffffff"]} /> : autoRow(auto.bg)}
+            {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#1f0433", "#3c1c54", "#f5f4f6"]} /> : autoRow(auto.bg)}
           </div>
         </Part>
         <Part lang={lang} label={t.luxe.footerText} preview={f.text && drawn.autoText ? pp.autoColor : colorPreview(f.text)} flag={f.text && drawn.autoText ? pp.lowContrast : undefined} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
           <div className="space-y-3">
             <Seg value={f.text ? "own" : "auto"} onChange={(k) => set({ text: k === "auto" ? "" : hexOr(drawn.text, autoText) })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
-            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#ffffff", "#dcc6ff", "#1f0433", "#e9e1d3", "#c9a46a"]} /> : autoRow(autoText)}
+            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#ffffff", "#dcc6ff", "#1f0433", "#e9e1d3"]} /> : autoRow(autoText)}
           </div>
           <Bad show={!!f.text && drawn.autoText} text={pp.lowContrast} />
         </Part>
@@ -6577,7 +6571,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
                 <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `لا يعمل مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Doesn't work with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <div className="space-y-3">
                     <Part lang={lang} label={lx.bannerPanelColor}>
-                      <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f3ecff", "#fff5f8", "#f4efe6", "#1f0433", "#12100d", "#ae72ff", "#b03a5b"]} />
+                      <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f4efe6", "#1f0433", "#ae72ff", "#b03a5b"]} />
                       {x.panelColor && (
                         <button type="button" onClick={() => edit(i, { panelColor: "" })} className="mt-2 text-sm font-semibold text-primary hover:underline">{lx.bannerPanelAuto}</button>
                       )}
@@ -6647,10 +6641,10 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
       </Blocked>
       <Stepper lang={lang} label={lx.ribbonSize} value={s.settings.size ?? 18} auto={s.settings.size === undefined} min={12} max={120} onChange={(size) => set({ size })} onReset={() => set({ size: undefined })} />
       <Part lang={lang} label={lx.ribbonBg}>
-        <FillPicker lang={lang} value={s.settings.background} fallback="#1f0433" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#16120f", "#ffffff"]} />
+        <FillPicker lang={lang} value={s.settings.background} fallback="#1f0433" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#1f0433", "#3c1c54", "#ffffff"]} />
       </Part>
       <Part lang={lang} label={lx.ribbonText}>
-        <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#dcc6ff", "#ae72ff", "#ffffff", "#c9a46a", "#1f0433"]} />
+        <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#dcc6ff", "#ffffff", "#c9a46a", "#1f0433"]} />
         {/* hard to read on his band: one color gives way to an automatic one, a gradient keeps his (decision #23) */}
         <Bad show={!!s.settings.color && !!s.settings.background && !readsOn(s.settings.color, s.settings.background)} text={isGradient(s.settings.background) ? popT[lang].lowContrastKept : popT[lang].lowContrast} />
       </Part>
@@ -6818,7 +6812,7 @@ function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: News
       <Part lang={lang} label={pp.nBg}>
         <div className="space-y-3">
           {inFoot && <Seg value={st.background ? "own" : "footer"} onChange={(k) => set({ background: k === "footer" ? "" : "#2b1b47" })} options={[{ key: "footer", label: footSignT[lang].footerColors }, { key: "own", label: pp.pickColor }]} />}
-          {(!inFoot || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />}
+          {(!inFoot || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#ae72ff", "#ffffff"]} />}
         </div>
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
@@ -6840,7 +6834,7 @@ function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: News
             {text(pop.text, (t) => setPop({ text: t }), pp.popText, true, "popup", <SubFontField lang={lang} value={pop.textFont} onChange={(textFont) => setPop({ textFont })} />)}
             {text(pop.button, (button) => setPop({ button }), pp.popButton, false, "popup")}
             <Part lang={lang} label={pp.popBg} field="popup">
-              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#fff6ea", "#dcc6ff", "#ffe36e", "#2b1b47"]} />
+              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#dcc6ff", "#ffe36e", "#2b1b47"]} />
             </Part>
             <Part lang={lang} label={pp.popAccent} field="popup">
               <ColorPicker value={pop.accent} onChange={(accent) => setPop({ accent })} label={pp.popAccent} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />
@@ -6854,7 +6848,7 @@ function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: News
       })()}
       <SubscribersBox lang={lang} />
       <Part lang={lang} label={pp.nButtonColor}>
-        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#ae72ff", "#c9b6ff", "#ffffff"]} />
+        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#ae72ff", "#ffffff"]} />
       </Part>
     </>
   );

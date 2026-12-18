@@ -123,7 +123,6 @@ export type Content = {
     hexHint: string;
     hexInvalid: string;
     nameLabel: string;
-    nameHint: string;
     namePh: string;
     descLabel: string;
     descHint: string;
@@ -239,7 +238,7 @@ export type Content = {
       errName: string;
       errAddress: string;
     };
-    service: { label: string; hint: string; phoneLabel: string; phonePh: string; invalid: string; previewHint: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; waInvalid: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
+    service: { label: string; hint: string; phoneLabel: string; phonePh: string; invalid: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; waInvalid: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
     link: {
       label: string;
       hint: string;
@@ -638,7 +637,6 @@ export const content: Record<Lang, Content> = {
       hexHint: "Type any hex code, like #ae72ff or 0af, or pick a color.",
       hexInvalid: "That isn't a valid hex code. Use 3 or 6 characters, like #ae72ff.",
       nameLabel: "Store name",
-      nameHint: "Choose a distinctive name for your brand.",
       namePh: "For example: Olive & Co",
       descLabel: "Store description",
       descHint: "Add a short, attractive description for your visitors.",
@@ -754,7 +752,6 @@ export const content: Record<Lang, Content> = {
         phoneLabel: "Phone number",
         phonePh: "7X XXX XXXX",
         invalid: "Enter a valid mobile number, e.g. 0791234567",
-        previewHint: "Your number appears in your store footer",
         contact: "Contact us",
         useSame: "Use the same number registered in your account",
         registered: "Registered number",
@@ -1219,7 +1216,6 @@ export const content: Record<Lang, Content> = {
       hexHint: "اكتب أي رمز لون مثل #ae72ff أو 0af، أو اختر لونًا.",
       hexInvalid: "هذا ليس رمز لون صحيحًا. استخدم 3 أو 6 خانات مثل #ae72ff.",
       nameLabel: "اسم المتجر",
-      nameHint: "اختر اسمًا مميزًا لعلامتك التجارية.",
       namePh: "مثال: زيتون وشركاه",
       descLabel: "وصف المتجر",
       descHint: "أضف وصفًا موجزًا وجذابًا يظهر لزوّار متجرك.",
@@ -1333,7 +1329,6 @@ export const content: Record<Lang, Content> = {
         phoneLabel: "رقم الجوال",
         phonePh: "7X XXX XXXX",
         invalid: "أدخل رقم جوال صحيح، مثل 0791234567",
-        previewHint: "سيظهر رقمك في تذييل متجرك",
         contact: "تواصل معنا",
         useSame: "استخدام نفس الرقم المسجَّل في حسابك",
         registered: "الرقم المسجّل",

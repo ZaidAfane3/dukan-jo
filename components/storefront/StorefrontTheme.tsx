@@ -2364,8 +2364,9 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   const item = (m: (typeof list)[number], key: string, extra = "") => {
     /* his text color, unless it vanishes on the bar's color: then the automatic one */
     const color = inkOn(m);
-    /* a message whose link goes to a block customers don't see (the one rule: linkShows) shows as plain words */
-    const lead = m.link && m.link.trim() && !design && linkShows(m.link, [m.text.en, m.text.ar]);
+    /* a message is plain words: its "where it goes when pressed" setting was removed (owner, 18 Dec 2026), so a link an
+       older design saved is not followed either (the bar's side links keep theirs) */
+    const lead = false as boolean;
     /* <bdi>: his words keep their own direction ("خصم 20%" in an English store, or inside the left-to-right ticker).
        The bold words first, then the message in a lighter weight. */
     const words = m.bold ? <><bdi className="font-extrabold">{m.bold}</bdi>{m.label.trim() && <> <bdi className="font-normal">{m.label}</bdi></>}</> : <bdi>{m.label}</bdi>;

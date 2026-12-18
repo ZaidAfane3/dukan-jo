@@ -7,7 +7,7 @@ import { brandName } from "../content";
 import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy, storageEventIs } from "../demoSandbox";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
@@ -908,10 +908,17 @@ export function Designer() {
     if (triedIn.current.has(target)) setTrying(triedIn.current.get(target) ?? null);
   };
 
+  const saveKey = useRef<() => void>(() => {});
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
+      /* Ctrl/Cmd+S saves his design (as the Save button), not the browser's "save page" */
+      if (k === "s") {
+        e.preventDefault();
+        if (!document.querySelector('[role="dialog"]')) saveKey.current();
+        return;
+      }
       const redo = (k === "z" && e.shiftKey) || k === "y";
       if (k !== "z" && k !== "y") return;
       /* A picture or dialog is open on top: leave the keys to it */
@@ -1658,6 +1665,10 @@ export function Designer() {
   /* a store that was never saved can be saved as it is: that first save opens it to customers. Until it can open, Save
      keeps the changes as the draft (saveAsDraft), so it works whenever there are changes. */
   const canSave = notReadyToOpen ? dirty : dirty || (live && !isOpen);
+  /* Ctrl/Cmd+S (the keys effect above): the Save button's own press, when it can be pressed */
+  saveKey.current = () => {
+    if (canSave || saving.state === "error" || saving.state === "offline") save();
+  };
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
   /* what the Preview tab shows: the design as it is here now, saved or not (see showNowInPreview) */
@@ -1974,12 +1985,13 @@ export function Designer() {
           aria-describedby={notReadyToOpen ? "dz-draft-line" : undefined}
           className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-success-fill text-fg" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
         >
-          {/* the only save button, so even on a phone it says what it does (a short word); until the store can open it
-              keeps a draft, and says so */}
+          {/* the only save button, so even on a phone it says what it does (a short word). It always says Save: until the
+              store can open it keeps a draft (the line beside it says why), and "Save as draft" is offered only when he
+              leaves with changes not saved (owner, 18 Dec 2026) */}
           <span className="inline-flex items-center justify-center gap-1.5">
             {railIcons.save}
-            <span className="sm:hidden">{notReadyToOpen ? t.saveDraftShort : t.saveShort}</span>
-            <span className="hidden sm:inline">{notReadyToOpen ? t.saveDraft : t.save}</span>
+            <span className="sm:hidden">{t.saveShort}</span>
+            <span className="hidden sm:inline">{t.save}</span>
           </span>
         </StatefulButton>
 
@@ -2002,7 +2014,7 @@ export function Designer() {
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
                 {TRANSLATE_WORDS[lang].menu}
               </button>
-              <a href={templateMode ? "/store?original=1" : `/store?theme=${originalTheme.id}`} target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
+              <a href={templateMode ? "/store?original=1" : `/store?theme=${themeAddress(originalTheme.id)}`} target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
               {!templateMode && (
                 /* the design the store is built on, as it first came, back in the draft: one step Undo can take back, saved only with Save */
                 <button
