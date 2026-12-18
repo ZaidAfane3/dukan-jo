@@ -126,7 +126,8 @@ export function Delivery() {
      save never turns it into "free" without him writing 0 */
   const [fee, setFee] = useState("");
   /* the cities his own courier delivers to (English names); every city until he chooses */
-  const [cities, setCities] = useState<string[]>(KNOWN_CITIES.en);
+  /* none picked until he picks (owner, 18 Dec 2026: "by default cities he delivers to isn't selected") */
+  const [cities, setCities] = useState<string[]>([]);
   /* with Bastah Ship: the faster speeds he offers (standard always). A speed Bastah's team switched off is kept as he
      chose it (not shown), so it comes back offered when they switch it on again */
   const [speeds, setSpeeds] = useState<FastLevel[]>([]);
@@ -169,7 +170,7 @@ export function Delivery() {
         setName(v.shipping.name);
         setPhone(v.shipping.phone);
         setFee(v.shipping.fee !== undefined ? String(v.shipping.fee) : "");
-        setCities(ownCities(v.shipping.cities).en);
+        setCities(savedCities(v.shipping.cities));
         const saved = savedOwnSpeeds(v.shipping.options);
         setOpts(saved.map((o) => ({ ...o, price: String(o.price) })));
         setOwnFree(savedFreeOwn(v.shipping.free, saved));

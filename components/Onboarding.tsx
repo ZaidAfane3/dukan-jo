@@ -5,7 +5,7 @@ import { QTY_DIGITS, StockChoice } from "./StockChoice";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content } from "./content";
-import { inLang, KNOWN_CITIES, orderPays, ownCities, savedCities, SHIP_STEP, type Payment } from "./safeOrder";
+import { inLang, orderPays, savedCities, SHIP_STEP, type Payment } from "./safeOrder";
 import { useProofs } from "./proofStatus";
 import { proofSent } from "./sellWhy";
 import { FlagJO } from "./Flag";
@@ -1415,7 +1415,7 @@ function ShippingStep({ store, onSave }: StepProps) {
   const [phone, setPhone] = useState(shownMobile(own?.phone ?? ""));
   /* what customers pay for delivery: the same field, limit and saved value as the Delivery page (0 is free) */
   const [fee, setFee] = useState(own?.fee !== undefined ? String(own.fee) : "");
-  const [cities, setCities] = useState<string[]>(own ? ownCities(own.cities).en : KNOWN_CITIES.en);
+  const [cities, setCities] = useState<string[]>(savedCities(own?.cities)); /* none picked until he picks (owner, 18 Dec 2026) */
   /* the proofs go to Bastah's server as soon as they are picked (components/partnerProofs.tsx) */
   const { proofs, error, busy, ready: proofsReady, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string; proof?: string }>({});
