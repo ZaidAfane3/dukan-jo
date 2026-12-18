@@ -90,4 +90,9 @@ describe("commissionIn", () => {
     /* 2.5% of 100 */
     expect(commissionIn(orders, span, 250)).toBe(2.5);
   });
+  it("keeps each order's own rate, so a new store rate never changes older orders", () => {
+    const orders = [{ ...order({ channel: 1, pay: "cash", total: 100, delivery: 0 }), commissionBp: 250 }, order({ channel: 1, pay: "cash", total: 100, delivery: 0 })];
+    /* the kept 2.5% on the first, the store's 5% now only on the one without a kept rate */
+    expect(commissionIn(orders, span, 500)).toBe(7.5);
+  });
 });

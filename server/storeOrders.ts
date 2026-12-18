@@ -688,6 +688,10 @@ export type MerchantStoreOrder = {
   archived?: number;
   boardAt?: number;
   doneAt?: number;
+  /* Bastah's commission rate kept with the order when it was placed (hundredths of a percent): Reports works its
+     commission out at this rate, so a later rate change never changes older orders (owner, 18 Dec 2026); left out on an
+     order placed before rates were kept (the store's rate now, as server/commission.ts) */
+  commissionBp?: number;
 };
 
 export type ShipState = "waiting" | "delivered" | "failed";
@@ -740,6 +744,7 @@ function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     ...(r.archived_now ? { archived: ms(r.archived_now) } : {}),
     ...(r.board_at ? { boardAt: ms(r.board_at) } : {}),
     ...(r.status === "delivered" && r.done_at ? { doneAt: ms(r.done_at) } : {}),
+    ...(r.commission_bp != null && Number.isFinite(Number(r.commission_bp)) ? { commissionBp: Number(r.commission_bp) } : {}),
   };
 }
 
@@ -811,7 +816,7 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed,
+             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, commission_bp,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
 
 /** How many store orders the Orders page asks for at a time */

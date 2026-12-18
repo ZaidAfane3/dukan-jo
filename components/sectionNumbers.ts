@@ -186,12 +186,13 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
 /** Bastah's commission on the period's orders (server/commission.ts, components/commission.ts): the orders placed on his
     online store and delivered (an order he added himself owes none, nor does a test order or a refunded one), on its
     products after the discount without the delivery fee, at `rateBp` hundredths of a percent. The server keeps each
-    order's own rate; this uses the store's rate now, so it is the commission as the Wallet would show it today. */
-export function commissionIn(orders: CountedOrder[], span: Span, rateBp: number): number {
+    order's own rate (commissionBp) and that is the rate used, so a later rate change never changes older orders (owner,
+    18 Dec 2026); `rateBp`, the store's rate now, only for an order without one (as the server does). */
+export function commissionIn(orders: (CountedOrder & { commissionBp?: number })[], span: Span, rateBp: number): number {
   let n = 0;
   for (const o of orders) {
     if (o.channel !== 1 || o.status !== "delivered" || isTestOrder(o) || !inSpan(o, span)) continue;
-    n += commissionOf(o.total - (o.delivery ?? 0), rateBp);
+    n += commissionOf(o.total - (o.delivery ?? 0), o.commissionBp ?? rateBp);
   }
   return roundFils(n);
 }
