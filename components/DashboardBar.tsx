@@ -111,7 +111,17 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       section: "orders",
       sub: ordersCopy[lang].menu.map((label, i) => ({ label, href: ["/orders", "/orders/invoices"][i] })),
     },
-    { key: "products", label: nav[3], icon: tt("products"), href: "/products", section: "products" },
+    /* Products folds into its list and SKU, which is shown but can't be opened yet («قريبًا» beside it; owner, 18 Dec 2026) */
+    {
+      key: "products",
+      label: nav[3],
+      icon: tt("products"),
+      section: "products",
+      sub: [
+        { label: ar ? "كل المنتجات" : "All products", href: "/products" },
+        { label: "SKU", href: null },
+      ],
+    },
     /* the store's money: sales by way to pay, Bastah's commission and the Bastah Card (components/Wallet.tsx) */
     { key: "wallet", label: ar ? "المحفظة" : "Wallet", icon: tt("card"), href: "/wallet", section: "wallet" },
     {
@@ -598,7 +608,7 @@ export function DashboardBar({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   /* the menu holding the open page starts open (mock-up renderSide: «fold open on») */
-  const [openKey, setOpenKey] = useState<string | null>(parentOf ?? (["orders", "marketing", "store", "pages"].includes(active) ? active : null));
+  const [openKey, setOpenKey] = useState<string | null>(parentOf ?? (["orders", "products", "marketing", "store", "pages"].includes(active) ? active : null));
 
   /* Folding lasts only until the next visit: every page load starts with the sidebar open (owner, 10 Dec; mock-up
      sidebar-fold.js:58-60). The page padding follows it through html[data-side]. The old remembered value is removed. */
@@ -735,7 +745,10 @@ export function DashboardBar({
                           </li>
                         ) : (
                           <li key={s.label}>
-                            <span aria-disabled="true" title={sb.soon} className="cursor-not-allowed opacity-60">{s.label}</span>
+                            <span aria-disabled="true" title={sb.soon} className="cursor-not-allowed">
+                              <span className="min-w-0 flex-1 truncate opacity-60">{s.label}</span>
+                              <span className="flex-none rounded-full bg-silver px-2 py-px text-[11px] font-semibold leading-4 text-fg/70">{sb.soon}</span>
+                            </span>
                           </li>
                         );
                       })}

@@ -1077,7 +1077,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const signProduct = ownProduct !== null;
   const signupTo = useMemo(() => (signSlug ? { slug: signSlug, page: signPage, product: signProduct } : undefined), [signSlug, signPage, signProduct]);
   /* the coupon's discount in the cart (CartPanel onDiscount): the free-delivery bar and the product page count the
-     products after it, as the cart and the server do (freeDeliveryFor) */
+     products after it, as the cart and the server do */
   const [cartOff, setCartOff] = useState(0);
   /* and why a delivered order doesn't get free delivery although it reaches the amount (CartPanel onFreeMiss): the bar
      and the product page then say why, never "free" while delivery is charged */

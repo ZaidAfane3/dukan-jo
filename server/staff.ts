@@ -205,9 +205,6 @@ export function totpStep(secret: string, code: string): number | null {
   return found;
 }
 
-/** True when the code matches now, or one step either side (clock drift) */
-export const totpOk = (secret: string, code: string): boolean => totpStep(secret, code) !== null;
-
 /** Checks a sign-in code and uses it up: a code (and any older one) is accepted once, so a code that was seen or caught
     on its way can't be given again in the 90 seconds it stays right. `table`: whose code it is. False for a wrong code
     and for one already used. The step is kept on the account (totp_last_step), so two tries at once can't both pass. */

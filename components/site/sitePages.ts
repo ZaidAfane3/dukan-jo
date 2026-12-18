@@ -36,10 +36,6 @@ export const SITE_PAGES: SitePage[] = [
   { path: "/contact", title: bi("Contact", "تواصل معنا"), priority: 0.5 },
 ];
 
-/** The first part of every page above: names no store may take (components/safe.ts) */
-/* "guides" stays reserved after the Guides pages were deleted (16 Dec 2026), so no store takes the old address */
-export const SITE_SECTIONS = ["solutions", "industries", "guides", "faq", "about", "contact"];
-
 const PATHS = new Set(SITE_PAGES.map((p) => p.path));
 export const industryTitle = (s: IndustrySlug) => INDUSTRY_TITLES[s];
 

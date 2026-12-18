@@ -41,11 +41,11 @@ export type DashVariant =
 /* ------------------------------------------------------------------ the frame */
 
 /* the menu holding the open page starts open (DashboardBar openKey): its place among the 8 rows and its sub-pages */
-const GROUPS = { orders: [1, 2], marketing: [4, 5], store: [5, 5], pages: [6, 2] } as const;
+const GROUPS = { orders: [1, 2], products: [2, 2], marketing: [4, 5], store: [5, 5], pages: [6, 2] } as const;
 type Group = keyof typeof GROUPS;
 /* the 8 rows: Home, Orders, Products, Wallet, Marketing, Store, Info pages, Reports (the 4 groups have a chevron) */
 const NAV_W = ["w-11", "w-12", "w-16", "w-12", "w-16", "w-10", "w-[4.5rem]", "w-14"];
-const HAS_SUB = [false, true, false, false, true, true, true, false];
+const HAS_SUB = [false, true, true, false, true, true, true, false];
 const SUB_W = ["w-28", "w-20", "w-24", "w-32", "w-28"];
 /* an empty character keeps each row at the real row's line height (14px x 1.55, 13px x 1.55 for sub-pages) */
 const Z = "​";
@@ -1242,7 +1242,7 @@ const PAGES: Record<DashVariant, { body: () => React.JSX.Element; main: string; 
   orders: { body: Orders, main: WIDE, group: "orders", crumb: "w-24" },
   archive: { body: Archive, main: WIDE, group: "orders", crumb: "w-14" },
   invoice: { body: Invoice, main: WIDE, group: "orders", crumb: "w-32" },
-  products: { body: Products, main: WIDE, crumb: "w-16" },
+  products: { body: Products, main: WIDE, group: "products", crumb: "w-16" },
   reports: { body: Reports, main: WIDE, crumb: "w-14" },
   wallet: { body: Wallet, main: `${WIDE} space-y-7`, crumb: "w-12" },
   objection: { body: Objection, main: `${WIDE} space-y-6`, crumb: "w-12" },
