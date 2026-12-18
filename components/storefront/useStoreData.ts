@@ -5,7 +5,7 @@ import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
 import { publicSettings, usePublicSettings } from "../platformPublic";
-import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
+import { legalOf, pagesForShow, starterLegalPages, type LegalPage, type PublicSettings } from "../diwan/platformSettings";
 import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
 import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
@@ -90,7 +90,9 @@ export type StoreData = {
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   /* address: its readable address in the store's links (pageAddress.ts), when it has one */
-  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string }[];
+  /* legal: which of Bastah's three policies it is (returns, terms, privacy: platformSettings.ts legalOf), for the links
+     the checkout and the thank-you show and the returns promise (sections.tsx sellsOf) */
+  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage }[];
   /* `blank`: a published page with nothing to show in this language (pageShows): customers have no link to it */
   hiddenPages?: (StoreData["pages"][number] & { blank?: true })[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
@@ -273,7 +275,8 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   const pageOf = (p: ShowPage) => {
     /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
     const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
-    return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}) };
+    const legal = legalOf(p);
+    return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}), ...(legal ? { legal } : {}) };
   };
   /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked */
   const pageList = allPages.map(pageOf);

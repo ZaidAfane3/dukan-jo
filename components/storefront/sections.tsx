@@ -82,11 +82,14 @@ export type Ctx = {
 /** What the store really offers now, for the promises its pages make (the perks, the cover line, the ribbon, the free
     delivery offer): the ways to pay its checkout takes (his choice among what Bastah has on: safeOrder orderPays) and
     whether it delivers to a door (safeOrder storeDelivery), worked out as the checkout does (Cart.tsx) */
-export type Sells = { pays: StorePay[]; delivers: boolean };
-export function sellsOf(platform: Pick<PublicSettings, "payment_methods" | "dukkan_ship">, d: Pick<StoreData, "shipMode" | "ownFee" | "ownCities" | "pays">): Sells {
+/* `returns`: the store's return policy customers can open in this language (its page id), null when it has none (pages
+   test 18 Dec 2026: a store with its return policy hidden still promised «إرجاع سهل»); left out, not known (kept) */
+export type Sells = { pays: StorePay[]; delivers: boolean; returns?: number | null };
+export function sellsOf(platform: Pick<PublicSettings, "payment_methods" | "dukkan_ship">, d: Pick<StoreData, "shipMode" | "ownFee" | "ownCities" | "pays"> & { pages?: StoreData["pages"] }): Sells {
   return {
     pays: orderPays(storePays(platform), d.pays),
     delivers: storeDelivery(d.shipMode, { price: platform.dukkan_ship.price, cities: shipCityLists(platform) }, { fee: typeof d.ownFee === "number" ? d.ownFee : undefined, cities: d.ownCities }) !== null,
+    returns: d.pages?.find((pg) => pg.legal === "returns")?.id ?? null,
   };
 }
 
@@ -1170,7 +1173,8 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
     const x = ctx.data.products.find((y) => String(y.id) === basketParts(key).id);
     return t + (x ? n * priceOf(x) : 0);
   }, 0) - (ctx.off ?? 0));
-  const perks: { icon: React.ReactNode; t: React.ReactNode; d?: React.ReactNode; bar?: number }[] = [];
+  /* open: a page the promise opens (a returns promise: the store's return policy) */
+  const perks: { icon: React.ReactNode; t: React.ReactNode; d?: React.ReactNode; bar?: number; open?: number }[] = [];
   /* free delivery is only promised by a store that delivers to a door, on a product it delivers */
   if (fd?.on && ctx.sells.delivers && !p.noShip) {
     perks.push(
@@ -1190,8 +1194,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
     /* the payment and delivery promises follow what the store offers (see perkLineWith) */
     const d = perkLine(x, ctx.lang);
     if (d === null) continue;
+    const open = promisesReturns(x) && typeof ctx.sells.returns === "number" && ctx.openPage ? ctx.sells.returns : undefined;
     // eslint-disable-next-line @next/next/no-img-element
-    perks.push({ icon: x.icon === "image" && x.image ? <img src={x.image} alt="" className="h-5 w-5 object-contain" /> : perkIcon[x.icon as keyof typeof perkIcon] ?? icons.truck, t, d: d || undefined });
+    perks.push({ icon: x.icon === "image" && x.image ? <img src={x.image} alt="" className="h-5 w-5 object-contain" /> : perkIcon[x.icon as keyof typeof perkIcon] ?? icons.truck, t, d: d || undefined, ...(open !== undefined ? { open } : {}) });
   }
   /* only a WhatsApp chat gets the product's name written in the message */
   const askHref = ask ? (/wa\.me\//i.test(ask) ? `${ask}${ask.includes("?") ? "&" : "?"}text=${encodeURIComponent(w.askText(p.name))}` : ask) : "";
@@ -1433,7 +1438,11 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             {x.icon}
           </span>
           <span className="min-w-0 flex-1 text-sm leading-snug">
-            <span className="block font-bold"><Say>{x.t}</Say></span>
+            {x.open !== undefined ? (
+              <button type="button" onClick={() => ctx.openPage?.(x.open as number)} className="block text-start font-bold underline decoration-sf-text/30 underline-offset-4 hover:decoration-sf-text"><Say>{x.t}</Say></button>
+            ) : (
+              <span className="block font-bold"><Say>{x.t}</Say></span>
+            )}
             {x.d && <span className="mt-0.5 block text-[13px] text-sf-text/72"><Say>{x.d}</Say></span>}
             {x.bar !== undefined && (
               <span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-sf-text/10">
@@ -2378,6 +2387,11 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
 const STOCK_PAY_LINES = new Set(["cards, cliq or cash", "بطاقة أو كليك أو نقدًا", "or cash on delivery", "أو عند الاستلام"]);
 /* words that promise home delivery (the ribbon's "Fast delivery", a perk's "Free shipping") */
 const DELIVERY_WORDS = /توصيل|يوصل|نوصل|شحن مجاني|deliver|shipping/i;
+/* words that promise returns or exchanges (the perk's «إرجاع سهل» / "Easy returns", a ribbon's "Returns within 14 days"):
+   only a store with a return policy its customers can open makes them (Sells.returns) */
+export const RETURN_WORDS = /إرجاع|ارجاع|استرجاع|استرداد|استبدال|\breturns?\b|\bexchanges?\b|\brefunds?\b/i;
+/** Whether a perk promises returns: its returns icon, or words about returns in its title */
+const promisesReturns = (p: { icon?: string; title?: Partial<Record<Lang, string>> }) => p.icon === "returns" || RETURN_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`);
 const payNames = { en: { card: "cards", cliq: "CliQ", cash: "cash" }, ar: { card: "بطاقة", cliq: "كليك", cash: "نقدًا" } };
 const payOnly = { en: { card: "By card", cliq: "By CliQ", cash: "Cash on delivery" }, ar: { card: "بالبطاقة", cliq: "عبر كليك", cash: "الدفع عند الاستلام" } };
 function payLine(pays: StorePay[], lang: Lang): string {
@@ -2390,23 +2404,27 @@ function payLine(pays: StorePay[], lang: Lang): string {
 }
 type PerkItem = { icon?: string; title?: Partial<Record<Lang, string>>; desc: Partial<Record<Lang, string>> };
 /** A perk's line as shown in `lang`: the live payment line in place of a stock one; null hides the perk (no way to pay,
-    or a delivery promise from a store that does not deliver) */
+    a delivery promise from a store that does not deliver, or a returns promise from a store with no return policy its
+    customers can open) */
 const perkLineWith = (sells: Sells) => (p: PerkItem, lang: Lang): string | null => {
   if (!sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`))) return null;
+  if (sells.returns === null && promisesReturns(p)) return null;
   const shown = inLang(p.desc, lang);
   if (!STOCK_PAY_LINES.has(shown.trim().toLowerCase())) return shown;
   return sells.pays.length ? payLine(sells.pays, lang) : null;
 };
 /** Why customers don't see this perk in `lang` (perkLineWith): "delivery" when it promises delivery from a store that does
-    not deliver to a door, "pay" when it promises ways to pay and none is on, null when they see it. The designer's perk
+    not deliver to a door, "pay" when it promises ways to pay and none is on, "returns" when it promises returns and the
+    store has no return policy customers can open, null when they see it. The designer's perk
     card says it, since the preview leaves it out like the live store (designer notes: a perk missing on the live store) */
-export function perkHiddenBy(p: PerkItem, lang: Lang, sells: Sells): "delivery" | "pay" | null {
+export function perkHiddenBy(p: PerkItem, lang: Lang, sells: Sells): "delivery" | "pay" | "returns" | null {
   if (perkLineWith(sells)(p, lang) !== null) return null;
+  if (sells.returns === null && promisesReturns(p) && (sells.delivers || !(p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`)))) return "returns";
   return !sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`)) ? "delivery" : "pay";
 }
 /** The ribbon's words in `lang`: one promising delivery is left out by a store that does not deliver */
 const ribbonWords = (items: Partial<Record<Lang, string>>[], lang: Lang, sells: Sells): string[] => {
-  return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => inLang(x, lang)).filter(Boolean);
+  return items.filter((x) => (sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)) && (sells.returns !== null || !RETURN_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`))).map((x) => inLang(x, lang)).filter(Boolean);
 };
 /* The cover line the default design starts with promises delivery across Jordan; a store that does not deliver shows it
    without that promise (a line the merchant wrote himself stays his own words) */
@@ -2448,23 +2466,36 @@ function Perks({ s, ctx }: { s: Extract<SectionConfig, { type: "perks" }>["setti
   return (
     <section className={ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div className={`grid gap-3 ${ctx.compact ? "" : ""}`} style={ctx.compact ? undefined : { gridTemplateColumns: `repeat(${Math.min(items.length, 4)}, minmax(0, 1fr))` }}>
-        {items.map((p, i) => (
-          <div key={i} className={`flex items-center ${lay} ${card} px-5`} style={box}>
-            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl" style={onTint(ctx, 11)}>
-              {p.icon === "image" && p.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img {...imgLoad} {...pictureProps(p.image, PIC_SIZES.small)} alt="" className="h-full w-full object-cover" />
-              ) : (
-                ic[p.icon as keyof typeof ic] ?? icons.truck
-              )}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-bold">{inLang(p.title, ctx.lang)}</span>
-              {/* quieter than the title, but never under 4.5:1 on the card */}
-              <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{inLang(p.desc, ctx.lang)}</span>
-            </span>
-          </div>
-        ))}
+        {items.map((p, i) => {
+          const inner = (
+            <>
+              <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl" style={onTint(ctx, 11)}>
+                {p.icon === "image" && p.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img {...imgLoad} {...pictureProps(p.image, PIC_SIZES.small)} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  ic[p.icon as keyof typeof ic] ?? icons.truck
+                )}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold">{inLang(p.title, ctx.lang)}</span>
+                {/* quieter than the title, but never under 4.5:1 on the card */}
+                <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{inLang(p.desc, ctx.lang)}</span>
+              </span>
+            </>
+          );
+          /* a returns promise opens the store's return policy (pages test 18 Dec 2026) */
+          const policy = promisesReturns(p) && typeof ctx.sells.returns === "number" && ctx.openPage ? ctx.sells.returns : null;
+          return policy !== null ? (
+            <button key={i} type="button" onClick={() => ctx.openPage?.(policy)} className={`flex w-full items-center ${lay} ${s.align === "center" || end ? "" : "text-start"} ${card} px-5 transition-opacity hover:opacity-90`} style={box}>
+              {inner}
+            </button>
+          ) : (
+            <div key={i} className={`flex items-center ${lay} ${card} px-5`} style={box}>
+              {inner}
+            </div>
+          );
+        })}
       </div>
     </section>
   );
