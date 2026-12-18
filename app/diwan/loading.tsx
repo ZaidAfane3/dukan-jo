@@ -1,5 +1,5 @@
 /* Shown while Diwan itself loads (its frame checks the staff session first): Diwan's own frame in grey, the side menu
-   (the brand, the pages under their group names, who is signed in), the top bar (the trail, the search pill, the round
+   (Diwan's logo itself, then the pages under their group names, who is signed in), the top bar (the trail, the search pill, the round
    buttons, "New announcement", the language) and a page's heading and lists, at the real frame's sizes
    (components/diwan/Shell.tsx), instead of the shop-front skeleton of app/loading.tsx.
    Plain markup on purpose, with no client code (not even components/diwan/ui.tsx): coming from the website, Diwan's code
@@ -13,12 +13,10 @@ export default function Loading() {
       <span className="sr-only [html[lang=en]_&]:hidden">جارٍ التحميل…</span>
       <span className="sr-only hidden [html[lang=en]_&]:block">Loading…</span>
       <div aria-hidden className="sticky top-0 hidden h-screen w-[268px] shrink-0 flex-col border-e border-dk-line px-3.5 py-[18px] lg:flex">
-        <div className="flex items-center gap-2.5 px-2 pb-3.5 pt-1">
-          <span className="h-[38px] w-[34px] shrink-0 rounded-[17px_17px_9px_9px] bg-fg/10" />
-          <span className="space-y-1.5">
-            <span className={`${bone} h-4 w-16`} />
-            <span className={`${bone} h-2.5 w-24`} />
-          </span>
+        {/* Diwan's logo already, where the frame shows it (a plain picture, no client code) */}
+        <div className="flex items-center px-2 pb-[18px] pt-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/diwan/svg/diwan-lockup-horizontal.svg" alt="" width={192} height={40} draggable={false} className="block h-10 w-auto max-w-none select-none" />
         </div>
         <div className="flex flex-col gap-[3px]">
           {[0, 3, 3, 3, 3, 4].map((n, g) => (
