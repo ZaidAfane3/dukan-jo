@@ -4682,9 +4682,9 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const setId = (patch: Partial<StorefrontConfig["identity"]>) => setCfg((c) => ({ ...c, identity: { ...c.identity, ...patch } }));
   /* the store's own details (its name, description and color, kept with the store, not the design) */
   const setStore = (patch: Partial<Draft["identity"]>) => update((d) => ({ ...d, identity: { ...d.identity, ...patch } }));
-  /* the description of the language the boxes write (the designer's, or a store in one language's own: translations.ts TextLang) */
-  const descLang = useTextLang(lang);
-  const descNow = (descLang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
+  /* the description of the language the designer is in (a store in the other language only: its own, as the panels get its
+     two descriptions swapped, translations.ts arabicView) */
+  const descNow = (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
@@ -4766,7 +4766,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       {/* one box per language, like the small line under the name: the English designer writes the English description and
           the Arabic one the Arabic, so writing one never replaces the other (setup.ts SavedSetup descriptionEn) */}
       <Part lang={lang} label={t.identity.description} preview={descNow} spot="footer:about">
-        <textarea value={descNow} onChange={(e) => setStore(descLang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
+        <textarea value={descNow} onChange={(e) => setStore(lang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
         <CharCount value={descNow} max={200} />
         <RudeNote lang={lang} text={descNow} />
       </Part>

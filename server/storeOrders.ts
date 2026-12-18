@@ -530,8 +530,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* Bastah's commission rate and hours to pay as they are for this store now: a later change applies to orders
            placed after it (the terms), never to this one */
         card.rateBp, card.payHours,
-        /* the language the customer ordered in: his order emails come in it (server/orderNotices.ts); Arabic for a store
-           in one language, that language (server/storeEnglish.ts) */
+        /* the language the customer ordered in: his order emails come in it (server/orderNotices.ts); for a store in one
+           language, always that language (server/storeEnglish.ts) */
         orderLang,
         /* the discounts it got (their codes and names are the shop's own words, made safe), and the customer's
            fingerprints for the next order's discounts */

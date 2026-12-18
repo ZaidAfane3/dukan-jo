@@ -634,7 +634,7 @@ function IdentityStep({ store, onSave }: StepProps) {
             </div>
             <div className={`mt-4 p-4 ${card3d}`} style={{ transform: "translateZ(35px)" }}>
               <p className="truncate font-bold" style={{ color }}>{name || c.defaultName}</p>
-              <p className="mt-1 line-clamp-2 min-h-[2.5rem] whitespace-pre-line text-sm text-muted">{description || " "}</p>
+              <p dir="auto" className="mt-1 line-clamp-2 min-h-[2.5rem] whitespace-pre-line text-start text-sm text-muted">{description || " "}</p>
               <div className="mt-4 flex gap-2" aria-hidden>
                 {[0, 1, 2, 3, 4].map((i) => (
                   <span key={i} className="h-8 w-8 rounded-full bg-fg/10" />
