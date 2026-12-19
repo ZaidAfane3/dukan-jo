@@ -1,9 +1,9 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
-  campaignLang, campaignProblems, CAMPAIGNS_PER_DAY, cleanAudience, cleanContent, cleanUnsubMessage, MOBILE_SENDING, ordersFiltered,
-  PAUSE_DAYS, UNSUB_REASONS, unsubMessageTooLong, unsubReason,
-  type CampaignAudience, type CampaignChannel, type CampaignContent, type CampaignProblem, type UnsubMessage, type UnsubReason,
+  campaignLang, campaignProblems, CAMPAIGNS_PER_DAY, cleanAudience, cleanContent, MOBILE_SENDING, ordersFiltered,
+  PAUSE_DAYS, UNSUB_REASONS, unsubReason,
+  type CampaignAudience, type CampaignChannel, type CampaignContent, type CampaignProblem, type UnsubReason,
 } from "@/components/campaignRules";
 import { savedMobile } from "@/components/phone";
 import { cleanSetup } from "@/components/safeAccount";
@@ -158,16 +158,16 @@ const stateOf = (row: { paused_until: unknown } | undefined): UnsubState => {
   return until.getTime() > Date.now() ? { state: "paused", until: until.toISOString() } : { state: "none", until: null };
 };
 
-/** What the unsubscribe page shows: the store's name and logo, the merchant's own words for the page (empty: the
-    page's default), and whether this address is unsubscribed or paused now (null: the link is not a real one) */
-export async function unsubInfo(t: unknown): Promise<({ store: string; logo: string; message: UnsubMessage } & UnsubState) | null> {
+/** What the unsubscribe page shows: the store's name and logo (its words are always the default ones: owner, 19 Dec
+    2026, the merchant no longer writes his own), and whether this address is unsubscribed or paused now (null: the link is not a real one) */
+export async function unsubInfo(t: unknown): Promise<({ store: string; logo: string } & UnsubState) | null> {
   const k = readUnsubToken(t);
   if (!k) return null;
   const pool = await db();
   const shop = await shopOf(pool, k.accountId);
   if (!shop) return null;
   const { rows } = await pool.query(`SELECT paused_until FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2`, [k.accountId, k.hash]);
-  return { store: shop.store, logo: shop.logo, message: await unsubMessageOf(k.accountId), ...stateOf(rows[0]) };
+  return { store: shop.store, logo: shop.logo, ...stateOf(rows[0]) };
 }
 
 /* wrong addresses typed for one link, at most: a link someone else got hold of can't be used to find out, by trying,
@@ -224,29 +224,6 @@ export async function unsubscribe(t: unknown, email: unknown, action: UnsubActio
 
 const countReason = (q: Q, accountId: string, reason: UnsubReason) =>
   q.query(`INSERT INTO store_unsub_reasons (account_id, reason, n) VALUES ($1, $2, 1) ON CONFLICT (account_id, reason) DO UPDATE SET n = store_unsub_reasons.n + 1`, [accountId, reason]);
-
-/* ---------------- the merchant's words on his unsubscribe page ---------------- */
-
-/** His own words for his store's unsubscribe page, per language ("" where he wrote none) */
-export async function unsubMessageOf(accountId: string): Promise<UnsubMessage> {
-  const { rows } = await (await db()).query(`SELECT message_ar, message_en FROM store_unsub_pages WHERE account_id = $1`, [accountId]);
-  /* cleaned again on the way out, as everything shown to visitors is */
-  return cleanUnsubMessage({ ar: text(rows[0]?.message_ar), en: text(rows[0]?.message_en) });
-}
-
-/** Saves his words from { ar, en } (plain text, cleaned; empty: the page's default words). A text over
-    UNSUB_MESSAGE_MAX is refused, never cut: "long" with the languages that are. */
-export async function saveUnsubMessage(accountId: string, body: Record<string, unknown>): Promise<{ result: "ok"; message: UnsubMessage } | { result: "long"; langs: ("ar" | "en")[] }> {
-  const m = cleanUnsubMessage(body);
-  const long = unsubMessageTooLong(m);
-  if (long.length) return { result: "long", langs: long };
-  await (await db()).query(
-    `INSERT INTO store_unsub_pages (account_id, message_ar, message_en) VALUES ($1, $2, $3)
-     ON CONFLICT (account_id) DO UPDATE SET message_ar = EXCLUDED.message_ar, message_en = EXCLUDED.message_en, updated_at = now()`,
-    [accountId, sealed(m.ar), sealed(m.en)],
-  );
-  return { result: "ok", message: m };
-}
 
 /** Whether this address unsubscribed from the store's campaigns or paused them (a pause not ended yet). A newsletter
     sign-up never lifts either (owner decision 2026-11-24): only "Subscribe again" on the unsubscribe page, with the
@@ -449,7 +426,6 @@ export async function listCampaigns(accountId: string, before: string | null) {
     /* Diwan's campaign_tracking: off, the page shows no Opened / Clicked */
     tracking: (await readSetting("campaign_tracking")).on,
     slug: shop?.slug ?? "",
-    unsubPage: await unsubMessageOf(accountId),
   };
 }
 

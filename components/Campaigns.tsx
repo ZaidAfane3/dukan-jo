@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AUDIENCE_DAYS, AUDIENCE_MIN_ORDERS, CAMPAIGN_MAX, CAMPAIGNS_PER_DAY, campaignLang, campaignProblems, cleanAudience, cleanContent, EVERYONE,
-  mobileText, ordersFiltered, PAUSE_DAYS, smsParts, storeHome, UNSUB_MESSAGE_DEFAULT, UNSUB_MESSAGE_MAX, UNSUB_REASONS, type CampaignAudience,
-  type CampaignChannel, type CampaignContent, type CampaignField, type CampaignProblem, type CampaignWho, type UnsubMessage, type UnsubReason,
+  mobileText, ordersFiltered, PAUSE_DAYS, smsParts, storeHome, UNSUB_REASONS, type CampaignAudience,
+  type CampaignChannel, type CampaignContent, type CampaignField, type CampaignProblem, type CampaignWho, type UnsubReason,
 } from "./campaignRules";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
@@ -20,7 +20,6 @@ import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 import { EmptyState } from "./dash/EmptyState";
-import { useStoreLanguage } from "./storefront/storeLanguageNow";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
@@ -58,7 +57,7 @@ type Full = Row & Omit<CampaignContent, "channel">;
 /* unsubscribed: for good; paused: now, until their pause ends; reasons: how many times each was given. Counts only. */
 type Stats = { total: number; drafts: number; sent: number; lastAt: string | null; unsubscribed: number; paused: number; reasons: Record<UnsubReason, number> };
 /* tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked */
-type Info = { stats: Stats; today: { used: number; max: number }; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string; unsubPage: UnsubMessage };
+type Info = { stats: Stats; today: { used: number; max: number }; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string };
 
 const arCustomers = (n: number) => (n === 1 ? "عميل واحد" : n === 2 ? "عميلان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} عملاء` : n === 0 ? "0 عملاء" : `${n} عميلًا`);
 const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
@@ -83,15 +82,6 @@ const copy = {
       reasons: "Reasons they gave",
       reason: { "too-many": "Too many emails", "not-relevant": "Not relevant to them", "never-signed-up": "Never signed up", other: "Another reason" } as Record<UnsubReason, string>,
       note: "They're left out of your campaigns; people who paused get them again when the pause ends. You only see counts, never who they are.",
-    },
-    page: {
-      title: "Unsubscribe page",
-      sub: "A few words of your own on the page people see when they unsubscribe from your emails. Leave a box empty to show the default words.",
-      ar: "In Arabic",
-      en: "In English",
-      hint: `Plain text, up to ${UNSUB_MESSAGE_MAX} characters. Shown in the language the reader uses.`,
-      save: "Save",
-      long: `Up to ${UNSUB_MESSAGE_MAX} characters.`,
     },
     noSender: "Email sending isn't set up on this server yet. You can write and save campaigns, but they can't be sent.",
     list: "All campaigns",
@@ -240,15 +230,6 @@ const copy = {
       reasons: "الأسباب التي ذكروها",
       reason: { "too-many": "رسائل كثيرة", "not-relevant": "الرسائل لا تهمّهم", "never-signed-up": "لم يشتركوا أصلًا", other: "سبب آخر" } as Record<UnsubReason, string>,
       note: "يُستبعدون من حملاتك، ومن أوقفها مؤقتًا تعود إليه عند انتهاء المدة. ترى الأعداد فقط، ولا ترى من هم أبدًا.",
-    },
-    page: {
-      title: "صفحة إلغاء الاشتراك",
-      sub: "كلمات قصيرة منك على الصفحة التي يراها من يلغي اشتراكه في رسائلك. اترك الخانة فارغة لعرض النص الافتراضي.",
-      ar: "بالعربية",
-      en: "بالإنجليزية",
-      hint: `نص عادي، حتى ${UNSUB_MESSAGE_MAX} حرفًا. يظهر باللغة التي يستخدمها القارئ.`,
-      save: "حفظ",
-      long: `حتى ${UNSUB_MESSAGE_MAX} حرفًا.`,
     },
     noSender: "إرسال البريد غير مفعّل على هذا الخادم بعد. يمكنك كتابة الحملات وحفظها، لكن لا يمكن إرسالها.",
     list: "جميع الحملات",
@@ -430,7 +411,6 @@ const infoOf = (d: Record<string, any>): Info => ({
   mobileOn: !!d.mobileOn,
   tracking: d.tracking === true,
   slug: String(d.slug ?? ""),
-  unsubPage: { ar: String(d.unsubPage?.ar ?? ""), en: String(d.unsubPage?.en ?? "") },
 });
 
 /* how many customers an audience reaches now. The server counts at most two at a time for one account and answers 429
@@ -457,7 +437,7 @@ function samples(lang: Lang): { rows: Row[]; info: Info } {
     { ...base, id: "s2", channel: "email", status: "sending", subject: ar ? "وصل العود الجديد" : "New oud arrived", preview: ar ? "اكتشف عودنا الجديد…" : "Discover our new oud…", recipients: 860, sent: 412, opened: 0, clicked: 0, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
     { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكراً لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
   ];
-  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 3, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGNS_PER_DAY }, emailOn: true, mobileOn: false, tracking: true, slug: "your-store", unsubPage: { ar: "", en: "" } } };
+  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 3, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGNS_PER_DAY }, emailOn: true, mobileOn: false, tracking: true, slug: "your-store" } };
 }
 
 /* ---------------- the page ---------------- */
@@ -693,7 +673,7 @@ export function Campaigns() {
         </section>
 
         {/* Below the mock-up's cards, what the app does that the mock-up doesn't draw (kept until the owner decides): his
-            numbers with today's sending limit, who stopped his emails, and his unsubscribe page */}
+            numbers with today's sending limit, and who stopped his emails */}
         <section className="grid gap-4 sm:grid-cols-3" aria-live="polite">
           {[
             { k: c.cards.total, v: stats?.total, hint: info ? c.today(info.today.used, info.today.max) : "" },
@@ -709,7 +689,6 @@ export function Campaigns() {
         </section>
         {shown && stats && (!!stats.unsubscribed || !!stats.paused || UNSUB_REASONS.some((x) => stats.reasons?.[x])) && <LeftCard stats={stats} c={c} lang={lang} />}
 
-        {shown && info && <UnsubPageBox key={live ? "live" : "tour"} c={c} lang={lang} saved={info.unsubPage} tour={live === false} />}
       </main>
 
       {form && info && (
@@ -736,7 +715,7 @@ export function Campaigns() {
   );
 }
 
-/* ---------------- who stopped his emails, and his unsubscribe page ---------------- */
+/* ---------------- who stopped his emails ---------------- */
 
 const num = (n: number, lang: Lang) => n.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en");
 
@@ -763,78 +742,6 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
         </>
       )}
       <p className="mt-3 text-xs text-muted">{l.note}</p>
-    </section>
-  );
-}
-
-/* his own words on his store's unsubscribe page, one per language (PUT /api/campaigns/unsubscribe-page). What the
-   server saved comes with the list; the boxes keep what he types while the list is read again. */
-function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: UnsubMessage; tour: boolean }) {
-  const p = c.page;
-  /* the boxes of his store's languages only (its «لغة المتجر» / "Store language": storeEnglish.ts); a box not shown keeps its
-     saved words */
-  const storeLang = useStoreLanguage();
-  const boxes: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
-  const [text, setText] = useState<UnsubMessage>(saved);
-  /* Save shows the words reaching the server (StatefulButton.tsx) */
-  const saving = useSaveState();
-  const [problem, setProblem] = useState("");
-  const [long, setLong] = useState<("ar" | "en")[]>([]);
-  const save = async () => {
-    const m = { ar: cleanLines(text.ar, UNSUB_MESSAGE_MAX * 2), en: cleanLines(text.en, UNSUB_MESSAGE_MAX * 2) };
-    const over = (["ar", "en"] as const).filter((l) => m[l].length > UNSUB_MESSAGE_MAX);
-    setLong(over);
-    setProblem("");
-    if (over.length) return;
-    saving.start();
-    const r = await call("/api/campaigns/unsubscribe-page", "PUT", m);
-    if (r?.status === 200 && r.data.message) {
-      setText({ ar: String(r.data.message.ar ?? ""), en: String(r.data.message.en ?? "") });
-      return saving.finish(true);
-    }
-    /* not kept: the button says "Try again", and the boxes or the line beside it say why */
-    saving.finish(false);
-    if (r?.status === 400 && Array.isArray(r.data.langs)) return setLong(r.data.langs.filter((l: unknown) => l === "ar" || l === "en"));
-    setProblem(whyOf(c, r));
-  };
-  const off = tour ? demoOffText(lang) : undefined;
-  return (
-    <section className={card} aria-labelledby="cp-unsub-page">
-      <h2 id="cp-unsub-page" className="text-base font-bold">{p.title}</h2>
-      <p className="mt-1 text-sm text-muted">{p.sub}</p>
-      <div className={`mt-4 grid gap-4 ${boxes.length > 1 ? "md:grid-cols-2" : ""}`}>
-        {boxes.map((l) => (
-          <div key={l}>
-            <label className={label} htmlFor={`cp-unsub-${l}`}>{p[l]}</label>
-            <textarea
-              id={`cp-unsub-${l}`}
-              dir={l === "ar" ? "rtl" : "ltr"}
-              lang={l}
-              rows={3}
-              value={text[l]}
-              placeholder={UNSUB_MESSAGE_DEFAULT[l]}
-              maxLength={UNSUB_MESSAGE_MAX * 2}
-              disabled={tour}
-              onChange={(e) => {
-                const v = e.target.value;
-                setText((t) => ({ ...t, [l]: v }));
-                saving.reset();
-                setLong((x) => x.filter((y) => y !== l));
-              }}
-              aria-invalid={long.includes(l)}
-              className={`${field} h-auto resize-y py-3 leading-relaxed ${long.includes(l) ? bad : ""}`}
-            />
-            {long.includes(l) ? <p className="mt-1.5 text-xs text-rose-600">{p.long}</p> : <LengthCounter value={text[l]} max={UNSUB_MESSAGE_MAX} lang={lang} hideMessage />}
-          </div>
-        ))}
-      </div>
-      <p className="mt-2 text-xs text-muted">{p.hint}</p>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={off} className={`${btn} bg-ink text-onink hover:bg-deep ${demoOff}`}>
-          {p.save}
-        </StatefulButton>
-        {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
-      </div>
     </section>
   );
 }

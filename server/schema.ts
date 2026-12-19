@@ -1318,7 +1318,8 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, reason)
   );
   /* store_unsub_pages: the merchant's own short words on his store's unsubscribe page, one per language (plain text,
-     sealed, components/campaignRules.ts UNSUB_MESSAGE_MAX). Empty: the page's default words. Kept in a table of its own,
+     sealed). No longer written or read (owner, 19 Dec 2026: the page always shows its default words); kept so older
+     databases need no change. Kept in a table of its own,
      not in store_data, so the browser's saving of the store's data can never write it without the server's cleaning. */
   CREATE TABLE IF NOT EXISTS store_unsub_pages (
     account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,

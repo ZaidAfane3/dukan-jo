@@ -129,20 +129,12 @@ export const UNSUB_REASONS = ["too-many", "not-relevant", "never-signed-up", "ot
 export type UnsubReason = (typeof UNSUB_REASONS)[number];
 export const unsubReason = (v: unknown): UnsubReason | null => ((UNSUB_REASONS as readonly unknown[]).includes(v) ? (v as UnsubReason) : null);
 
-/** The most characters of the merchant's words on his unsubscribe page, in each language */
-export const UNSUB_MESSAGE_MAX = 300;
 export type UnsubMessage = { ar: string; en: string };
-/** The page's words where the merchant wrote none (also the placeholder of his box on Marketing > Campaigns) */
+/** The unsubscribe page's words (the merchant no longer writes his own: owner, 19 Dec 2026) */
 export const UNSUB_MESSAGE_DEFAULT: UnsubMessage = {
   ar: "يؤسفنا أن نراك تغادر. إن كانت رسائلنا تصلك كثيرًا، يمكنك إيقافها مؤقتًا بدلًا من إلغاء الاشتراك.",
   en: "We're sorry to see you go. If our emails come too often, you can pause them for a while instead of unsubscribing.",
 };
-/** His words as they are kept: plain text, cleaned like his other texts, never cut (`unsubMessageTooLong` says so) */
-export const cleanUnsubMessage = (v: unknown): UnsubMessage => {
-  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  return { ar: cleanLines(o.ar, UNSUB_MESSAGE_MAX * ROOM), en: cleanLines(o.en, UNSUB_MESSAGE_MAX * ROOM) };
-};
-export const unsubMessageTooLong = (m: UnsubMessage): ("ar" | "en")[] => (["ar", "en"] as const).filter((l) => m[l].length > UNSUB_MESSAGE_MAX);
 
 /** An SMS message's length: its characters and how many SMS it takes (160 Latin characters in one, 153 per part
     after; 70 in one and 67 per part when it holds Arabic or other characters an SMS can't write in its plain alphabet) */

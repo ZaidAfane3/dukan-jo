@@ -77,12 +77,10 @@ const words = {
 type State = "ask" | "unsubscribed" | "paused" | "back";
 type Action = "unsubscribe" | "pause" | "undo";
 
-export function Unsubscribe({ token, store, logo, message, state: first, until: firstUntil, lang }: {
+export function Unsubscribe({ token, store, logo, state: first, until: firstUntil, lang }: {
   token: string;
   store: string;
   logo: string;
-  /* the merchant's own words in this language ("" for the default ones) */
-  message: string;
   state: "none" | "paused" | "unsubscribed";
   until: string | null;
   lang: "ar" | "en";
@@ -183,7 +181,7 @@ export function Unsubscribe({ token, store, logo, message, state: first, until: 
         ) : state === "ask" ? (
           <>
             <p className="mt-3 font-semibold leading-relaxed">{w.ask(store)}</p>
-            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{message || UNSUB_MESSAGE_DEFAULT[lang]}</p>
+            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{UNSUB_MESSAGE_DEFAULT[lang]}</p>
             <form onSubmit={submit}>
               {emailField}
               <div className="mt-4">

@@ -93,7 +93,6 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/campaigns/audience` | GET | merchant, own data | read only | own + account ceiling | - | query | own |
 | `/api/campaigns` | GET, POST | merchant, own data | yes | account ceiling | JSON max 64_000 B | query | own |
 | `/api/campaigns/test` | POST | merchant, own data | yes | account ceiling | JSON max 64_000 B | - | own |
-| `/api/campaigns/unsubscribe-page` | GET, PUT | merchant, own data | yes | own + account ceiling | JSON max 8_000 B | - | own |
 | `/api/diwan/account/email` | GET, POST | staff | yes | own + staff ceiling | JSON max 1_000 B, staff password again | - | own |
 | `/api/diwan/activity` | GET | staff (audit.read) | read only | staff ceiling | - | query | own |
 | `/api/diwan/announcements/[id]` | PUT, PATCH, DELETE | staff (announce) | yes | staff ceiling | JSON max 50_000 / 500 B | URL part | own |
