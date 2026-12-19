@@ -10,9 +10,9 @@
 
 import { commissionMoves, orderCommission } from "./commission";
 import { jordanDayNumber, jordanDays } from "./jordanTime";
-import { deliveryWaived, lineCostAtSale, owesMovesOf } from "./orderFacts";
-import type { Order, Product } from "./records";
-import { customerTotals, fromFils, isTestOrder, orderSplit, refundsIn, salesDay, salesFigures, soldIn, toFils, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
+import { owesMovesOf } from "./orderFacts";
+import { FREE_DELIVERY_OFFER, type Order, type Product } from "./records";
+import { customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
 
 const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 const inDays = (t: number, s: Span) => t > 0 && t >= s.from && t < s.to;
@@ -24,6 +24,13 @@ export function promotionNames(o: Pick<Order, "discountNames" | "shipNames" | "c
   const names = [...(o.discountNames ?? []), ...(o.shipNames ?? [])];
   return Array.from(new Set(names.length ? names : o.coupon?.code ? [o.coupon.code] : []));
 }
+
+/** A discount's name as the card and the files write it: the store's older automatic free delivery offer (no code, no
+    name: records.ts FREE_DELIVERY_OFFER) as the Discounts page names that kind, «توصيل مجاني» / "Free delivery" */
+export const promotionName = (key: string, lang: "ar" | "en"): string => (key === FREE_DELIVERY_OFFER ? FREE_DELIVERY_WORDS[lang] : key);
+/* the Discounts page's own name of the kind (discountsContent.ts types.ship.t; kept here so this file stays free of React,
+   a test holds them equal) */
+export const FREE_DELIVERY_WORDS = { ar: "توصيل مجاني", en: "Free delivery" } as const;
 
 /** One row of a list: what it is, its amount or count, and how many orders it came from */
 export type Row = { key: string; amount: number; orders: number };
@@ -96,7 +103,8 @@ export type SectionNumbers = {
 
 export function sectionNumbers(orders: CountedOrder[], products: Product[], span: Span): SectionNumbers {
   const find = productFinder(products);
-  const placed = orders.filter((o) => inSpan(o, span) && !isTestOrder(o));
+  /* placed in the period, as they stood at its end (storeNumbers.ts orderAt): a closed period never changes */
+  const placed = orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, span.to)).filter((o) => !isTestOrder(o));
   /* sold in the period: the orders that became sales in it (storeNumbers.ts soldIn), whatever they are now */
   const sold = orders.filter((o) => soldIn(o, span));
 
@@ -291,72 +299,103 @@ export function commissionIn(
   return { fee: fromFils(fee), rates: Array.from(rates).sort((a, b) => a - b), answered, adjusted: fromFils(adjusted), base: fromFils(base), orders: count };
 }
 
-/** One sold order's profit in whole fils (owner, 19 Dec 2026), or null when any of its lines has no cost kept at sale
-    (or it has only a total): its net sales − its cost of goods − Bastah's commission on it (a store order: at its own
-    kept rate, as it was placed, so a later answer or rate never changes a closed period: an answer is its own entry on
-    the answer day, profitIn) − the free delivery he paid for on it. Delivery fees customers paid pass through: never a
-    cost, never income. */
-export function orderProfit(o: CountedOrder & OrderCommission, rateBp: number): number | null {
+/** One order's profit entries, each on its own day, in whole fils (owner, 19 Dec 2026, the ONE profit identity:
+    profit = net sales after refunds − total costs, where total costs are exactly the cost rows shown), or null when any
+    of its lines has no cost kept at sale (or it has only a total): such an order is left out of the profit entirely,
+    with all its later entries. The entries:
+    - its sale (storeNumbers.ts saleEntries): + its net sales − its cost of goods − the sales tax inside it, on the day it
+      became a sale; each later move out of a sale (a refund, a cancel or a move back) the same taken off on its day (the
+      goods come back, the tax is given back), and a move back into a sale put back on its day;
+    - its free delivery (storeNumbers.ts freeDeliveryEntries): − on the sale day, given back on the day a sale that never
+      went out was cancelled;
+    - Bastah's commission (commissionEntries, the very entries of the Commission row): − each time it began to owe, + each
+      time it was given back, and Bastah's answers to objections on their own days. An order that never owed has none.
+    Delivery fees customers paid pass through: never a cost, never income. */
+export function profitEntries(o: CountedOrder & OrderCommission, rateBp: number): { at: number; fils: number }[] | null {
   const s = orderSplit(o);
   if (s.totalOnly) return null;
-  let cogs = 0;
-  for (const line of o.items ?? []) {
-    const cost = lineCostAtSale(line);
-    if (cost === null || !Number.isFinite(cost) || cost < 0) return null;
-    cogs += toFils(cost) * line.qty;
-  }
-  const fee = owesCommission(o) ? toFils(orderCommission(fromFils(s.net), o.commissionBp ?? rateBp)) : 0;
-  const free = deliveryWaived(o);
-  return s.net - cogs - fee - (free ? toFils(free.fee) : 0);
+  const c = orderCogs(o);
+  if (!c.complete) return null;
+  const margin = s.net - c.fils - (orderVat(o) ?? 0);
+  const out: { at: number; fils: number }[] = [];
+  for (const e of saleEntries(o)) out.push({ at: e.at, fils: e.d * margin });
+  for (const e of freeDeliveryEntries(o)) out.push({ at: e.at, fils: -e.fils });
+  for (const e of commissionEntries(o, rateBp, "sold")) out.push({ at: e.at, fils: -toFils(e.fee) });
+  return out;
 }
 
-/** The profit of `span`, in whole fils: the sum of orderProfit over the orders that became sales in it whose every cost
-    is known; the others are left out whole, their net sales said apart (`unknown`, as salesFigures' costUnknownSales).
-    And Bastah's answers given in `span` to objections on those costed orders (commissionEntries `d` 0, whenever the
-    order was sold): a waived or corrected commission is profit on the answer day, never a change to the sale's period.
-    A period with none costed has a profit of 0. Any period is the sum of its days. */
+/** One order's profit over all time in whole fils (profitEntries added up), or null when a cost is not known */
+export function orderProfit(o: CountedOrder & OrderCommission, rateBp: number): number | null {
+  const es = profitEntries(o, rateBp);
+  return es === null ? null : es.reduce((n, e) => n + e.fils, 0);
+}
+
+/** The profit of `span`, in whole fils: the profit entries in it (profitEntries) of the orders whose every cost is
+    known; the others are left out whole, their net sales said apart (`unknown`: the net sales of those that became
+    sales in it, as salesFigures' costUnknownSales). `costed`: the orders that became sales in it with every cost known.
+    A period with none costed has a profit of 0. Any period is the sum of its days, and a closed one never changes. */
 export function profitIn(orders: (CountedOrder & OrderCommission)[], span: Span, rateBp: number): { profit: number; costed: number; unknown: number } {
   let profit = 0;
   let costed = 0;
   let unknown = 0;
   for (const o of orders) {
-    const sold = soldIn(o, span);
-    const p = orderProfit(o, rateBp);
-    if (sold) {
-      if (p === null) unknown += orderSplit(o).net;
-      else {
-        profit += p;
-        costed += 1;
-      }
+    const es = profitEntries(o, rateBp);
+    if (soldIn(o, span)) {
+      if (es === null) unknown += orderSplit(o).net;
+      else costed += 1;
     }
-    if (p === null || !o.commissionAnswered) continue;
-    for (const c of commissionEntries(o, rateBp, "sold")) if (c.d === 0 && inDays(c.at, span)) profit -= toFils(c.fee);
+    if (es === null) continue;
+    for (const e of es) if (inDays(e.at, span)) profit += e.fils;
   }
   return { profit, costed, unknown };
 }
 
-/** The Summary's money (components/ReportSections.tsx, and the older section reports in Reports.tsx), every sales row
-    on the day the order became a sale (storeNumbers.ts soldIn), so its rows add up: gross − discounts = net, net +
-    delivery = total charged, total costs = cost of goods + commission + free delivery he paid for. The profit is the one
-    of the orders whose every cost is known (profitIn; the others' net sales are `figures.costUnknownSales`). `refunds`:
-    the period's refunds (storeNumbers.ts refundsIn), for net sales after refunds. `wallet`: the Wallet's commission for
-    the same days (by the day delivered), apart, so the page can show it beside the row when they differ. */
+/** The Summary's money (components/ReportSections.tsx, the Reports page's overview, the Sales file), the one identity
+    (owner, 19 Dec 2026): gross − discounts = net; net + delivery = total charged; net − refunds = net sales after
+    refunds; total costs = cost of goods (less the goods coming back) + Bastah's commission (the same dated entries as
+    the Wallet: owes, back, answers) + free delivery he paid for + the sales tax due (a store registered for sales tax:
+    the tax inside its sales less the tax given back with refunds); and net sales after refunds − total costs = profit,
+    to the fils, whenever every cost is known (orders with a cost not known are left out of the profit entirely: their
+    net sales are `figures.costUnknownSales`). Every entry on its own day, so any period is the sum of its days and a
+    closed one never changes. `wallet`: the Wallet's commission for the same days, apart. `vat`: the sales tax due, null
+    when no order of the period kept a rate. `estimated`: some of the free delivery (and so of the costs and the profit)
+    is an estimate (his own courier). */
 export function summaryFigures(
   orders: (CountedOrder & OrderCommission)[],
   products: Product[],
   span: Span,
   rateBp: number,
-): { figures: SalesFigures; commission: ReturnType<typeof commissionIn>; wallet: ReturnType<typeof commissionIn>; costs: number; profit: number; refunds: ReturnType<typeof refundsIn>; afterRefunds: number } {
+): {
+  figures: SalesFigures;
+  commission: ReturnType<typeof commissionIn>;
+  wallet: ReturnType<typeof commissionIn>;
+  cogs: number;
+  freeDelivery: number;
+  vat: number | null;
+  vatRefunds: number;
+  costs: number;
+  profit: number;
+  estimated: boolean;
+  refunds: ReturnType<typeof refundsIn>;
+  afterRefunds: number;
+} {
   const figures = salesFigures(orders, products, span);
   const commission = commissionIn(orders, span, rateBp, "sold");
-  const costs = figures.fils.cogs + toFils(commission.fee) + figures.fils.freeDelivery;
   const refunds = refundsIn(orders, span);
+  const cogs = figures.fils.cogs - toFils(refunds.cogs);
+  const vat = figures.vat === null && !refunds.vat ? null : toFils(figures.vat ?? 0) - toFils(refunds.vat);
+  const costs = cogs + toFils(commission.fee) + figures.fils.freeDelivery + (vat ?? 0);
   return {
     figures,
     commission,
     wallet: commissionIn(orders, span, rateBp, "delivered"),
+    cogs: fromFils(cogs),
+    freeDelivery: figures.freeDelivery,
+    vat: vat === null ? null : fromFils(vat),
+    vatRefunds: refunds.vat,
     costs: fromFils(costs),
     profit: fromFils(profitIn(orders, span, rateBp).profit),
+    estimated: figures.freeDeliveryEstimated,
     refunds,
     afterRefunds: fromFils(figures.fils.net - toFils(refunds.net)),
   };

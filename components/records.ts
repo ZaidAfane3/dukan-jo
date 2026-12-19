@@ -440,11 +440,16 @@ function discountOf(x: Record<string, unknown>): Pick<Order, "discount" | "disco
   return { discount: amount, ...(names.length ? { discountNames: names } : {}) };
 }
 
-/* An order's free delivery discounts by name: from the discounts it got (dtype "ship", a code or the name customers saw),
-   else as kept */
+/** The name kept for a free delivery offer with no code and no name (the store's older automatic "free delivery over X"
+    offer): the pages write it as the Discounts page names that kind, «توصيل مجاني» / "Free delivery"
+    (sectionNumbers.ts promotionName) */
+export const FREE_DELIVERY_OFFER = "*free-delivery*";
+
+/* An order's free delivery discounts by name: from the discounts it got (dtype "ship", a code or the name customers saw;
+   one with neither: FREE_DELIVERY_OFFER), else as kept */
 function shipNamesOf(x: Record<string, unknown>): Pick<Order, "shipNames"> {
   const ship = (Array.isArray(x.discounts) ? x.discounts : []).filter((d): d is Record<string, unknown> => !!d && typeof d === "object" && (d as Record<string, unknown>).dtype === "ship");
-  const named = ship.length ? ship.map((d) => (typeof d.code === "string" && d.code) || d.name) : Array.isArray(x.shipNames) ? x.shipNames : [];
+  const named = ship.length ? ship.map((d) => (typeof d.code === "string" && d.code) || (typeof d.name === "string" && d.name) || FREE_DELIVERY_OFFER) : Array.isArray(x.shipNames) ? x.shipNames : [];
   const names = named.map((n) => cleanLine(n, 80)).filter(Boolean).slice(0, 5);
   return names.length ? { shipNames: names } : {};
 }

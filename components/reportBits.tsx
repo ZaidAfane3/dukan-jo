@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { MERCHANT_MONEY, moneyDecimals } from "./moneyText";
+import { percentChange } from "./storeNumbers";
 
 /* Small pieces the home page (Dashboard.tsx), Abandoned carts and Reports share. They live here, not in Reports.tsx, so
    the pages that only need a counting number or a refresh button don't load the whole Reports page with them. */
@@ -132,11 +133,18 @@ export function InfoTip({ info: h }: { info: HelpInfo }) {
 export const changeTone = (value: number, lowerIsBetter = false): "good" | "bad" | "flat" =>
   value === 0 ? "flat" : value > 0 !== lowerIsBetter ? "good" : "bad";
 
+/** A figure's change from the period before, as the Reports page's change badges show it: a whole percent, rounded
+    once, half away from zero, from the exact pair of amounts (storeNumbers.ts percentChange(now, before, 0)); null when
+    there is nothing earlier (or no figure) to compare with. The one change every Change badge is fed. */
+export const changeOf = (now: number | null, before: number | null): number | null =>
+  now === null || before === null ? null : percentChange(now, before, 0);
+
 /** The Reports page's change badge (components/reports.css .rp-delta): "+18%" up, "−4%" down, green when that is good
-    news and red when it is bad (changeTone); `value` null: nothing earlier to compare with, so no badge (a made-up %
-    would be wrong), only `none` for screen readers */
+    news and red when it is bad (changeTone); `value` the whole percent from changeOf, printed as it is (never rounded a
+    second time); null: nothing earlier to compare with, so no badge (a made-up % would be wrong), only `none` for
+    screen readers */
 export function Change({ value, none, lowerIsBetter }: { value: number | null; none: string; lowerIsBetter?: boolean }) {
   if (value === null) return <span className="rp-sr">{none}</span>;
-  const r = Math.round(value);
+  const r = value === 0 ? 0 : value;
   return <span className={`rp-delta ${changeTone(r, lowerIsBetter)}`}>{`${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`}</span>;
 }

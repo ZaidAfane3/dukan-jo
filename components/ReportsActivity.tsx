@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { reportsCopy } from "./reportsContent";
-import { fromFils, isTestOrder, orderSplit, salesDay, saleState, type CountedOrder } from "./storeNumbers";
+import { firstSale, fromFils, isTestOrder, orderSplit, type CountedOrder } from "./storeNumbers";
 import { jordanDayNumber, jordanParts } from "./jordanTime";
 import { merchantMoney } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
@@ -54,7 +54,7 @@ export function activityData(orders: CountedOrder[], history: { day: string; vis
   const hours: ActivityData["hours"] = { orders: grid(), sales: grid(), visits: weekHours?.length === 7 ? weekHours.map((r) => r.slice(0, 24)) : grid() };
   const add = (m: Map<number, number>, k: number, v: number) => m.set(k, (m.get(k) ?? 0) + v);
   /* sales are added up in whole fils (storeNumbers.ts orderSplit: net sales) and turned into JOD at the end; each order
-     counts on the day it was placed, its sale on the day its money counts on (salesDay) */
+     counts on the day it was placed, its sale on the day its money counts on (firstSale) */
   for (const o of orders) {
     if (!o.created || isTestOrder(o)) continue;
     const at = jordanParts(o.created);
@@ -64,10 +64,12 @@ export function activityData(orders: CountedOrder[], history: { day: string; vis
       /* by hour: the last 30 days, today included */
       if (day > today - 30) hours.orders[at.wd][at.h] += 1;
     }
-    if (saleState(o) !== "sale") continue;
-    const t = salesDay(o);
+    /* the day it became a sale, whatever it is now (a sale stays a sale on its day: storeNumbers.ts firstSale, as the
+       chart, the KPI and the Sales file), so a past day never changes after a later refund or cancel */
+    const t = firstSale(o);
+    if (t === null || !(t > 0)) continue;
     const sday = jordanDayNumber(t);
-    if (!(t > 0) || sday > today) continue;
+    if (sday > today) continue;
     const sale = orderSplit(o).net;
     if (sale) add(days.sales, sday, sale);
     if (sday > today - 30) {

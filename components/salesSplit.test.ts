@@ -147,7 +147,7 @@ function rng(seed: number) {
 }
 
 describe("property: the split always adds up, to the fils", () => {
-  it("over 5000 random orders: gross − discounts = net, net + delivery = charged, profit = the costed orders' net − cogs − commission − free delivery", () => {
+  it("over 5000 random orders: gross − discounts = net, net + delivery = charged, profit = the costed orders' net − cogs − their commission (the Commission row's) − free delivery", () => {
     const r = rng(20261219);
     const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
     const STATUSES = ["delivered", "delivered", "delivered", "processing", "pending", "cancelled", "refunded"] as const;
@@ -229,8 +229,9 @@ describe("property: the split always adds up, to the fils", () => {
         if (!lines.length || lines.some((l) => (l as { cost?: number }).cost === undefined)) unknown += t - d;
         else {
           const c = lines.reduce((a, l) => a + Math.round(((l as { cost?: number }).cost as number) * 1000) * l.qty, 0);
-          /* a store order not delivered yet (paid by card) owes commission at its rate once sold */
-          const of = o.channel === 1 ? divFils((t - d) * (o.commissionBp ?? 250), 10_000) : 0;
+          /* its commission is the Commission row's own (R13): a store order owes it once delivered (a card order paid
+             but not delivered yet owes none, and loses none from its profit) */
+          const of = own;
           profit += t - d - c - of - (o.waived ? Math.round(o.waived.fee * 1000) : 0);
         }
       }

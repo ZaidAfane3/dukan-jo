@@ -38,6 +38,31 @@ function words(ar: boolean) {
     if (y1 === y2) return `${M[m1]} ${d1} – ${M[m2]} ${d2}, ${y1}`;
     return `${M[m1]} ${d1}, ${y1} – ${M[m2]} ${d2}, ${y2}`;
   };
+  /* a period as it is written: its own name, the month, quarter or year, or the range */
+  const periodName = (p: Period): string => {
+    const day = (k: string) => {
+      const [y, m, d] = k.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    };
+    switch (p.kind) {
+      case "last7":
+        return t("آخر 7 أيام", "Last 7 days");
+      case "last30":
+        return t("آخر 30 يومًا", "Last 30 days");
+      case "thisMonth":
+        return t("هذا الشهر", "This month");
+      case "last365":
+        return t("آخر 365 يومًا", "Last 365 days");
+      case "month":
+        return `${(ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[p.month - 1]} ${p.year}`;
+      case "quarter":
+        return ar ? `${AR_QUARTERS[p.quarter - 1]} ${p.year}` : `Q${p.quarter} ${p.year}`;
+      case "year":
+        return String(p.year);
+      case "custom":
+        return rangeText(day(p.from), day(p.to));
+    }
+  };
   return {
     eyebrow: t("التقارير", "Reports"),
     /* the title's last word is in the accent font */
@@ -71,29 +96,17 @@ function words(ar: boolean) {
        writes dates ("Dec 1 – 15, 2026"); Western digits in both */
     rangeText,
     /* a period as it is written: its own name, the month, quarter or year, or the range */
-    periodName: (p: Period): string => {
+    periodName,
+    /* a report file's period line: its name with the real first and last Jordan day it covers (yyyy-mm-dd), worked out
+       when the file is made («آخر 7 أيام: 13 – 19 ديسمبر 2026», "Last 7 days: Dec 13 – 19, 2026"); a custom range is its
+       days already */
+    periodDays: (p: Period, from: string, to: string): string => {
       const day = (k: string) => {
         const [y, m, d] = k.split("-").map(Number);
         return new Date(y, m - 1, d);
       };
-      switch (p.kind) {
-        case "last7":
-          return t("آخر 7 أيام", "Last 7 days");
-        case "last30":
-          return t("آخر 30 يومًا", "Last 30 days");
-        case "thisMonth":
-          return t("هذا الشهر", "This month");
-        case "last365":
-          return t("آخر 365 يومًا", "Last 365 days");
-        case "month":
-          return `${(ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[p.month - 1]} ${p.year}`;
-        case "quarter":
-          return ar ? `${AR_QUARTERS[p.quarter - 1]} ${p.year}` : `Q${p.quarter} ${p.year}`;
-        case "year":
-          return String(p.year);
-        case "custom":
-          return rangeText(day(p.from), day(p.to));
-      }
+      const days = rangeText(day(from), day(to));
+      return p.kind === "custom" ? days : `${periodName(p)}: ${days}`;
     },
     manage: t("إدارة التقارير", "Manage reports"),
     create: t("إنشاء تقرير", "Create report"),
@@ -171,8 +184,8 @@ function words(ar: boolean) {
       gross: {
         title: t("إجمالي المبيعات", "Gross sales"),
         desc: t(
-          "قيمة المنتجات المباعة قبل الخصومات: سعر كل منتج × كميته، دون رسوم التوصيل. الطلب الذي أضفته بنفسك بإجمالي فقط (بلا منتجات) يدخل بإجماليه. الطلبات الملغاة والمستردة والتجريبية لا تدخل فيه.",
-          "What the products you sold were worth before discounts: each product's price × its quantity, without delivery fees. An order you added yourself with only a total (no products) counts with its total. Cancelled, refunded and test orders aren't in it.",
+          "قيمة المنتجات المباعة قبل الخصومات: سعر كل منتج × كميته، دون رسوم التوصيل. الطلب الذي أضفته بنفسك بإجمالي فقط (بلا منتجات) يدخل بإجماليه. الطلبات التي أُلغيت قبل أن تصير مبيعة، والطلبات التجريبية، لا تدخل فيه. والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع.",
+          "What the products you sold were worth before discounts: each product's price × its quantity, without delivery fees. An order you added yourself with only a total (no products) counts with its total. Orders cancelled before they became a sale, and test orders, aren't in it. An order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day.",
         ),
         formula: [t("إجمالي المبيعات", "Gross sales"), "=", t("سعر المنتج", "Product price"), "×", t("الكمية", "Quantity")],
       },
@@ -187,18 +200,18 @@ function words(ar: boolean) {
       costs: {
         title: t("إجمالي التكاليف", "Total costs"),
         desc: t(
-          "كل ما تعرفه بسطة من تكاليف مبيعاتك: تكلفة المنتجات المباعة، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء ليست تكلفة: تمرّ إلى شركة التوصيل.",
-          "Every cost of your sales that Bastah knows: the cost of the products sold, Bastah's commission and the free delivery you paid for. Delivery fees customers paid aren't a cost: they pass on to the courier.",
+          "كل ما تعرفه بسطة من تكاليف مبيعاتك، وهي سطور الملخص نفسها: تكلفة المنتجات المباعة (بعد طرح البضاعة المرتجعة)، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته، وضريبة المبيعات المستحقة إن كان لمتجرك رقم ضريبي. كل منها في يومه، فلا تتغير أرقام فترة انتهت. رسوم التوصيل التي دفعها العملاء ليست تكلفة: تمرّ إلى شركة التوصيل.",
+          "Every cost of your sales that Bastah knows, the Summary's own lines: the cost of the products sold (less the goods that came back), Bastah's commission, the free delivery you paid for, and the sales tax due when your store has a tax number. Each on its own day, so a period that ended never changes. Delivery fees customers paid aren't a cost: they pass on to the courier.",
         ),
-        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("عمولة بسطة", "Bastah commission"), "+", t("توصيل مجاني تحمّلته", "Free delivery you paid for")],
+        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("عمولة بسطة", "Bastah commission"), "+", t("توصيل مجاني تحمّلته", "Free delivery you paid for"), "+", t("ضريبة المبيعات المستحقة", "Sales tax due")],
       },
       profit: {
         title: t("صافي الربح", "Net profit"),
         desc: t(
-          "ما يبقى لك من الطلبات المباعة التي تُعرف تكلفة كل منتجاتها: صافي مبيعاتها بعد تكلفة منتجاتها وعمولة بسطة عليها والتوصيل المجاني الذي تحمّلته فيها. الطلب الذي فيه منتج تكلفته غير معروفة لا يدخل في الربح كله، ويظهر صافي مبيعاته وحده، كي لا يظهر ربحًا كاملًا. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح.",
-          "What you keep of the sold orders whose every product has a known cost: their net sales after the cost of their products, Bastah's commission on them and the free delivery you paid for on them. An order with any product whose cost isn't known is left out of the profit whole, and its net sales are shown apart, so it never shows as 100% profit. Delivery fees customers paid aren't in the profit.",
+          "ما يبقى لك: صافي المبيعات بعد المرتجعات ناقص إجمالي التكاليف، من الطلبات التي تُعرف تكلفة كل منتجاتها. الطلب المسترجع يُطرح ربحه في يوم استرجاعه، وتعود عمولته وضريبته وبضاعته في اليوم نفسه. الطلب الذي فيه منتج تكلفته غير معروفة لا يدخل في الربح كله، ويظهر صافي مبيعاته وحده، كي لا يظهر ربحًا كاملًا. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح، وضريبة المبيعات ليست مالك.",
+          "What you keep: net sales after refunds less total costs, from the orders whose every product has a known cost. A refunded order's profit is taken off on the day of the refund, with its commission, tax and goods coming back that day. An order with any product whose cost isn't known is left out of the profit whole, and its net sales are shown apart, so it never shows as 100% profit. Delivery fees customers paid aren't in the profit, and sales tax isn't your money.",
         ),
-        formula: [t("صافي الربح", "Net profit"), "=", t("صافي المبيعات", "Net sales"), "−", t("تكلفة المنتجات", "Cost of goods"), "−", t("عمولة بسطة", "Bastah commission"), "−", t("توصيل مجاني تحمّلته", "Free delivery you paid for")],
+        formula: [t("صافي الربح", "Net profit"), "=", t("صافي المبيعات بعد المرتجعات", "Net sales after refunds"), "−", t("إجمالي التكاليف", "Total costs")],
       },
       summary: {
         title: t("ملخص الأداء", "Performance summary"),
@@ -217,10 +230,10 @@ function words(ar: boolean) {
       cogs: {
         title: t("تكلفة المنتجات المباعة", "Cost of goods sold"),
         desc: t(
-          "ما كلّفتك المنتجات التي بعتها، من سعر التكلفة المحفوظ مع كل منتج في الطلب يوم بيعه، فلا يغيّره تعديل سعر التكلفة لاحقًا. المنتجات التي لم تُحفظ لها تكلفة لا تدخل فيه.",
-          "What the products you sold cost you, from the cost saved with each product on the order the day it sold, so a later change of the cost price never changes it. Products with no cost saved aren't in it.",
+          "ما كلّفتك المنتجات التي بعتها، من سعر التكلفة المحفوظ مع كل منتج في الطلب يوم بيعه، فلا يغيّره تعديل سعر التكلفة لاحقًا، ناقص تكلفة البضاعة التي عادت إليك بالمرتجعات في يوم الاسترجاع. المنتجات التي لم تُحفظ لها تكلفة لا تدخل فيه.",
+          "What the products you sold cost you, from the cost saved with each product on the order the day it sold, so a later change of the cost price never changes it, less the cost of the goods that came back with refunds, on the day of the refund. Products with no cost saved aren't in it.",
         ),
-        formula: [t("تكلفة المنتجات", "Cost of goods"), "=", t("التكلفة يوم البيع", "Cost on the day sold"), "×", t("الكمية المباعة", "Quantity sold")],
+        formula: [t("تكلفة المنتجات", "Cost of goods"), "=", t("التكلفة يوم البيع", "Cost on the day sold"), "×", t("الكمية المباعة", "Quantity sold"), "−", t("تكلفة البضاعة المرتجعة", "Cost of goods returned")],
       },
       delivery: {
         title: t("رسوم التوصيل", "Delivery fees"),
@@ -240,8 +253,8 @@ function words(ar: boolean) {
       freeDelivery: {
         title: t("توصيل مجاني تحمّلته", "Free delivery you paid for"),
         desc: t(
-          "رسوم التوصيل التي أعفى منها خصم توصيل مجاني في الطلبات المباعة. تدفعها أنت لشركة التوصيل، فهي تكلفة عليك. دقيقة مع شحن بسطة، وتقديرية مع مندوبك الخاص.",
-          "The delivery fees a free delivery discount waived on your sold orders. You still pay the courier for them, so they're your cost. Exact with Bastah Ship, an estimate with your own courier.",
+          "رسوم التوصيل التي أعفى منها خصم توصيل مجاني في الطلبات المباعة، في يوم البيع. تدفعها أنت لشركة التوصيل، فهي تكلفة عليك حتى لو استُرجع الطلب بعد خروجه. والطلب المبيع الذي أُلغي قبل أن يخرج للتوصيل تُعاد تكلفته في يوم الإلغاء. دقيقة مع شحن بسطة، وتقديرية مع مندوبك الخاص.",
+          "The delivery fees a free delivery discount waived on your sold orders, on the day of the sale. You still pay the courier for them, so they're your cost, even if the order is refunded after it went out. A sold order cancelled before it went out gives it back on the day it was cancelled. Exact with Bastah Ship, an estimate with your own courier.",
         ),
       },
       commission: {
@@ -295,6 +308,17 @@ function words(ar: boolean) {
       },
       /* free delivery with his own courier: what Bastah knows of his fee, not what he paid */
       estimated: t("تقديري لمندوبك الخاص", "Estimated for your own courier"),
+      /* the costs and the profit carry that estimate too */
+      withEstimate: t("فيه توصيل مجاني تقديري لمندوبك الخاص", "Includes an estimated free delivery for your own courier"),
+      /* the sales tax due: a store with a tax number (prices include the tax; it is not his money) */
+      vat: {
+        title: t("ضريبة المبيعات المستحقة", "Sales tax due"),
+        desc: t(
+          "ضريبة المبيعات التي في أسعار ما بعته (الأسعار شاملة للضريبة)، بنسبة كل منتج المحفوظة يوم بيعه، ناقص الضريبة التي أعدتها مع المرتجعات في يوم الاسترجاع. ليست مالك: تُطرح من الربح. تظهر لمتجر له رقم ضريبي. رسوم التوصيل بلا ضريبة.",
+          "The sales tax inside the prices of what you sold (prices include the tax), at each product's rate saved the day it sold, less the tax you gave back with refunds on the day of the refund. It isn't your money: it is taken off the profit. Shown for a store with a tax number. Delivery fees have no tax.",
+        ),
+        formula: [t("ضريبة المبيعات المستحقة", "Sales tax due"), "=", t("الضريبة في المبيعات", "Tax inside sales"), "−", t("ضريبة المرتجعات", "Tax on refunds")],
+      },
 
       sales: {
         title: t("صافي المبيعات", "Net sales"),
@@ -508,7 +532,9 @@ function words(ar: boolean) {
         store: t("المتجر", "Store"),
         type: t("نوع التقرير", "Report type"),
         period: t("الفترة", "Period"),
-        created: t("تاريخ الإنشاء", "Created"),
+        /* when he saved the report, and when this file was made from it (Jordan time) */
+        saved: t("حُفظ التقرير", "Report saved"),
+        made: t("أُنشئ الملف", "File made"),
         fallbackName: t("تقرير", "Report"),
         brand: t("بسطة", "Bastah"),
         day: t("اليوم", "Day"),

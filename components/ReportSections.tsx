@@ -21,14 +21,14 @@ import { ordersCopy, type StatusKey } from "./ordersContent";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
 import { storeToday, type Product } from "./records";
-import { AnimatedNumber, Change, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
-import { sectionNumbers, summaryFigures, type OrderCommission, type Row, type Way } from "./sectionNumbers";
+import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
+import { promotionName, sectionNumbers, summaryFigures, type OrderCommission, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { rateText } from "./commission";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
-import { customersReport, divFils, fromFils, ordersReport, percentChange, toFils, type CountedOrder, type Span } from "./storeNumbers";
+import { customersReport, divFils, fromFils, ordersReport, toFils, type CountedOrder, type Span } from "./storeNumbers";
 import { JORDAN_TZ } from "./jordanTime";
 
 export type SectionTab = "summary" | "sales" | "orders";
@@ -241,10 +241,10 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   }, [orders, products, span.from, span.to, prev.from, prev.to, rate]);
 
   const { f, fp, o, op, c, cp, x, xp, sum, sumPrev } = n;
-  /* a figure's change from the period before; null when there is nothing earlier (or no figure) to compare with */
-  const d = (now: number | null, before: number | null) => (now === null || before === null ? null : percentChange(now, before));
-  /* `lowerIsBetter`: a cost or a rate of things going wrong, where a rise is bad news (red) and a fall good (green) */
-  const badge = (now: number | null, before: number | null, lowerIsBetter = false) => <Change value={d(now, before)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
+  /* a figure's change from the period before (reportBits.tsx changeOf: a whole percent rounded once; null when there is
+     nothing earlier, or no figure, to compare with). `lowerIsBetter`: a cost or a rate of things going wrong, where a
+     rise is bad news (red) and a fall good (green) */
+  const badge = (now: number | null, before: number | null, lowerIsBetter = false) => <Change value={changeOf(now, before)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
   const channelName = (key: string) => {
@@ -254,11 +254,15 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   };
 
   if (tab === "summary") {
-    /* every row by the day the order was placed (net sales − total costs = net profit); the Wallet's commission for
-       these days (by the day delivered) is a note under the commission row when it differs */
+    /* every entry on its own day (sectionNumbers.ts summaryFigures): net sales after refunds − total costs = net profit
+       whenever every cost is known; the Wallet's commission for these days (by the day delivered) is a note under the
+       commission row when it differs */
     const { commission: fee, wallet, costs: totalCosts, profit: netProfit, refunds, afterRefunds } = sum;
-    /* nothing sold has every cost known: how to see a profit; else the orders left out of it, with their amount */
-    const profitNote = f.orders > 0 && f.costedOrders === 0 ? s.addCosts : f.costUnknownSales > 0 ? s.costless(money(f.costUnknownSales)) : undefined;
+    /* nothing sold has every cost known: how to see a profit; else the orders left out of it, with their amount; and
+       an estimated free delivery (his own courier) inside it */
+    const profitNote =
+      [f.orders > 0 && f.costedOrders === 0 ? s.addCosts : f.costUnknownSales > 0 ? s.costless(money(f.costUnknownSales)) : "", sum.estimated ? s.withEstimate : ""].filter(Boolean).join(" · ") ||
+      undefined;
     const feePrev = sumPrev.commission;
     const before = { costs: sumPrev.costs, profit: sumPrev.profit };
     /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
@@ -284,11 +288,13 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
       { info: s.afterRefunds, value: afterRefunds, before: sumPrev.afterRefunds, aside: true },
       { info: s.delivery, value: f.delivery, before: fp.delivery },
       { info: s.charged, value: f.charged, before: fp.charged },
-      { info: s.cogs, value: f.cogs, before: fp.cogs, tone: "bad", note: f.cogsUnknown ? s.unknownCost(f.cogsUnknown) : undefined },
+      { info: s.cogs, value: sum.cogs, before: sumPrev.cogs, tone: "bad", note: f.cogsUnknown ? s.unknownCost(f.cogsUnknown) : undefined },
       { info: s.commission, value: fee.fee, before: feePrev.fee, tone: "bad", note: rateLine },
       { info: s.commissionBase, value: fee.base, before: feePrev.base, aside: true },
-      { info: s.freeDelivery, value: f.freeDelivery, before: fp.freeDelivery, tone: "bad", note: freeNote },
-      { info: s.costs, value: totalCosts, before: before.costs, tone: "bad" },
+      { info: s.freeDelivery, value: sum.freeDelivery, before: sumPrev.freeDelivery, tone: "bad", note: freeNote },
+      /* a store with a tax number: the sales tax inside its sales, less the tax given back with refunds (not his money) */
+      ...(sum.vat !== null || sumPrev.vat !== null ? [{ info: s.vat, value: sum.vat ?? 0, before: sumPrev.vat ?? 0, tone: "bad" as const }] : []),
+      { info: s.costs, value: totalCosts, before: before.costs, tone: "bad", note: sum.estimated ? s.withEstimate : undefined },
       { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: profitNote },
     ];
     return (
@@ -388,7 +394,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
           <List rows={x.products.map((r) => valueRow(r, r.key, s.units(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.promotions} size={4}>
-          <List rows={x.promotions.map((r) => valueRow(r, r.key, s.ordersN(r.orders)))} empty={s.noData} />
+          <List rows={x.promotions.map((r) => valueRow(r, promotionName(r.key, lang), s.ordersN(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.options} size={4}>
           <List rows={x.options.map((r) => valueRow(r, `${r.name} · ${optionName(r)}`, s.units(r.orders)))} empty={s.noData} />

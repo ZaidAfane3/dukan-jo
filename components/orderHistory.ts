@@ -10,7 +10,7 @@
 
    Plain functions with no React, no browser and no database: the server and the tests share them. */
 
-import type { OrderFacts, RefundFact, StateMove } from "./orderFacts";
+import type { OrderFacts, OrderStep, RefundFact, StateMove } from "./orderFacts";
 export type { StateMove };
 import { saleState, type CountedOrder } from "./storeNumbers";
 
@@ -77,6 +77,22 @@ export function factsOf(o: Now & { created?: number }, rows: readonly HistoryRow
     return saleState({ status: status as CountedOrder["status"], channel: o.channel, pay: o.pay, payment });
   };
   let was = state();
+  /* what it was after each change (a store order: its payment too), and the first time it went out */
+  const steps: OrderStep[] = [];
+  const step = (at: number) => {
+    if (status === null) return;
+    const s: OrderStep = { at, status: status as CountedOrder["status"], ...(store ? { payment: storePayment(o.pay, status, raw) } : {}) };
+    const last = steps[steps.length - 1];
+    if (last && last.status === s.status && last.payment === s.payment) return;
+    if (last && last.at === at) steps[steps.length - 1] = s;
+    else steps.push(s);
+  };
+  const out_ = (st: string | null) => st === "shipping" || st === "delivered";
+  let sentAt: number | undefined;
+  if (rows.length) {
+    step(o.created ?? rows[0].at);
+    if (out_(status)) sentAt = o.created ?? rows[0].at;
+  }
   let paidAt: number | undefined;
   let cancelledAt: number | undefined;
   let refundedAt: number | undefined;
@@ -98,6 +114,8 @@ export function factsOf(o: Now & { created?: number }, rows: readonly HistoryRow
         toRefunded.push({ at: r.at, sold: before === "sale" });
       }
     } else raw = r.to;
+    step(r.at);
+    if (sentAt === undefined && out_(status)) sentAt = r.at;
     was = state();
     if (was === "sale" && before !== "sale") {
       if (out.soldAt === undefined) out.soldAt = r.at;
@@ -106,7 +124,11 @@ export function factsOf(o: Now & { created?: number }, rows: readonly HistoryRow
     } else if (was !== "sale" && before === "sale") moves.push({ at: r.at, on: false });
   }
   /* the history is known: every later move in or out of a sale (none: it never changed after it was first sold) */
-  if (rows.length) out.moves = moves;
+  if (rows.length) {
+    out.moves = moves;
+    out.steps = steps;
+    if (sentAt !== undefined) out.sentAt = sentAt;
+  }
   if (rows.length && store) out.owes = owesMoves({ ...o, created: o.created }, rows);
   /* the last dates only while the order is still so now */
   const now = saleState(o);

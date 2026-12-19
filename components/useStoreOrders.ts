@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { serverMode } from "./notifications";
-import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
+import { SAVES_CONFIRMED } from "./serverSync";
+import { cleanOrder, cleanProduct, FREE_DELIVERY_OFFER, parseList, type Product } from "./records";
 import type { OrderCommission } from "./sectionNumbers";
 import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
@@ -80,8 +81,27 @@ export const withHandFacts = (orders: CountedOrder[], facts: Map<number, OrderFa
     channel-1 order kept in his browser is from his own store preview: no commission, as in the Wallet. */
 export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>, tour: boolean): StoreOrderRow[] => {
   const rows = withHandFacts(orders, facts);
-  return tour ? rows.map((o) => (o.channel === 1 ? { ...o, store: true as const } : o)) : rows;
+  return tour ? rows.map((o) => (o.channel === 1 ? { ...o, store: true as const, ...tourFacts(o) } : o)) : rows;
 };
+
+/* The Bastah Ship fee and his own courier's of the tour's made-up store (demoData.ts), for its free delivery */
+const TOUR_FEES = { dukkan: 3, own: 2.5 } as const;
+
+/** The facts a real store's order would have (the tour keeps no history; facts are never kept in his browser's copy): a
+    delivered store order became a sale (and went out) the day it was delivered, as a real cash order does, so the tour's
+    Wallet, Reports and files date it alike; and its free delivery over 25 (demoData.ts: the older automatic offer) is a
+    fee he paid the courier: exact with Bastah Ship, an estimate with his own courier. */
+export function tourFacts(o: CountedOrder): WithFacts {
+  const out: OrderFacts = {};
+  if (o.status === "delivered" && o.doneAt) {
+    out.soldAt = o.doneAt;
+    out.moves = [];
+    out.sentAt = o.doneAt;
+  }
+  const way = o.shipBy === "own" ? "own" : "dukkan";
+  if (o.shipNames?.includes(FREE_DELIVERY_OFFER) && !o.delivery) out.waived = { fee: TOUR_FEES[way], exact: way === "dukkan" };
+  return Object.keys(out).length ? { facts: out } : {};
+}
 
 /** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */
 export function serverRows(list: unknown): StoreOrderRow[] {
@@ -178,12 +198,31 @@ export function useStoreOrders(): StoreOrders {
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);
     /* an order or product changed in another tab (a new order from his store preview, a cost price added) */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, "seen-orders", "seen-products") && setLocal(readLocal());
+    let later = 0;
+    const onStorage = (e: StorageEvent) => {
+      if (!storageEventIs(e, "seen-orders", "seen-products")) return;
+      setLocal(readLocal());
+      /* an order he keeps himself changed elsewhere: its facts (the server's, from its status history) are read again
+         once that tab has had time to save it; until then the numbers count what it is now (storeNumbers.ts saleEntries) */
+      if (storageEventIs(e, "seen-orders")) {
+        window.clearTimeout(later);
+        later = window.setTimeout(() => void load(true), 3_000);
+      }
+    };
+    /* this tab's change of his orders reached the server: read their facts again at once (finding: a hand order moved
+       past "New" was in no figure while its facts were behind) */
+    const onSaved = (e: Event) => {
+      const keys = (e as CustomEvent<string[]>).detail;
+      if (Array.isArray(keys) && keys.includes("seen-orders")) void load(true);
+    };
     window.addEventListener("storage", onStorage);
+    window.addEventListener(SAVES_CONFIRMED, onSaved);
     return () => {
       window.clearInterval(timer);
+      window.clearTimeout(later);
       document.removeEventListener("visibilitychange", inView);
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener(SAVES_CONFIRMED, onSaved);
       live.current?.abort();
       live.current = null;
     };

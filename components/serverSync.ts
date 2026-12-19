@@ -411,6 +411,9 @@ let saveNowPressed = 0;
 export const SAVE_REFUSED = "dukkan-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
 
+/** Fired on window when the server confirmed a save; detail is the keys it now has (string[]) */
+export const SAVES_CONFIRMED = "dukkan-saves-confirmed";
+
 /** Fired on window when changes could not reach the server and wait to be sent again (detail true: no connection, or
     the server is busy), and when they have gone since (detail false). SaveNotice.tsx says so. */
 export const SAVE_WAITING = "dukkan-save-waiting";
@@ -1130,6 +1133,10 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     else batch.forEach((_, k) => !keep.has(k) && settle(owner, k, sent.get(k)));
   }
 
+  /* the keys the server now has: pages that read what the server works out from them (an order's facts:
+     useStoreOrders) read it again */
+  const done = Array.from(batch.keys()).filter((k) => !again.has(k));
+  if (done.length && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: done }));
   if (!again.size) {
     /* a key waiting for its pictures keeps the growing wait between tries */
     if (!wait) failures = 0;

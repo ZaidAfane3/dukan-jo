@@ -40,7 +40,8 @@ const asSent = (r: Record<string, unknown>, facts?: OrderFacts) => serverRows(JS
 describe("an answer in January to an objection on a December order", () => {
   const before = row();
   const waived = row({ commission_fixed: "0", commission_answered_at: new Date(answeredAt).toISOString() });
-  const facts: OrderFacts = { soldAt: delivered, moves: [{ at: delivered, on: true }], owes: [{ at: delivered, on: true }] };
+  /* as factsOf gives it: a sale on the day delivered, no later move in or out of a sale, owing from that day */
+  const facts: OrderFacts = { soldAt: delivered, moves: [], owes: [{ at: delivered, on: true }] };
 
   it("the server sends when Bastah answered", () => {
     expect(merchantRow(waived)).toMatchObject({ commission: 0, commissionAnswered: true, commissionAnsweredAt: answeredAt });

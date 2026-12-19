@@ -12,6 +12,9 @@ import { LogoMark, resolveLogo } from "./storefront/parts";
 import { loadConfig } from "./storefront/storage";
 import type { LogoConfig } from "./storefront/config";
 import { merchantMoney } from "./moneyText";
+import { rateText } from "./commission";
+import { taxRegistered } from "./reportFacts";
+import { fromFils, orderVatByRate } from "./storeNumbers";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
 import { load as loadPages } from "./InfoPages";
@@ -55,6 +58,9 @@ export type SheetData = {
   discount?: number;
   /* the discounts that took it off (a code, or the name customers saw) */
   discountNames?: string[];
+  /* the sales tax inside its prices, by rate (storeNumbers.ts orderVatByRate, the one function the reports read): each
+     line's own kept rate; none kept: not given */
+  vat?: { bp: number; amount: number }[];
   total: number;
   note?: string;
   /* the customer's note for the courier, typed at checkout (a delivered order only): on the slip for whoever delivers it */
@@ -141,6 +147,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   /* an order added by hand has no lines, only its total: the subtotal is what the total says */
   const subtotal = items.length ? items.reduce((n, it) => n + it.qty * it.price, 0) : Math.max(0, o.total - delivery + discount);
   const facts = storeFacts(L);
+  const vat = orderVatByRate(o);
   const carrier = pickup ? w.pickup : o.ship || setup?.shipping?.mode === "seen" ? w.carrier1 : setup?.shipping?.mode === "own" ? setup.shipping.name || w.ownCourier : undefined;
   return {
     invoiceNo: String(o.id),
@@ -154,6 +161,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     subtotal,
     delivery,
     ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
+    ...(vat ? { vat: vat.map((v) => ({ bp: v.bp, amount: fromFils(v.vat) })) } : {}),
     total: o.total,
     note: o.note || undefined,
     deliveryNote: (!pickup && o.deliveryNote) || undefined,
@@ -180,6 +188,9 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const L: Lang = s.invoiceLang === "en" ? "en" : "ar";
   const w = invoiceWords[L];
   const rtl = L === "ar";
+  /* the sales tax lines of a store registered for it (reportFacts.ts taxRegistered): the rates with tax in them */
+  const taxed = taxRegistered(s);
+  const taxLines = (data.vat ?? []).filter((v) => v.bp > 0);
   const title = s.customTitle.trim() || w.title;
   /* the store's name and logo, and its link for the QR code, read after the page loads (they are in this browser) */
   const [mine, setMine] = useState<SheetStore | null>(null);
@@ -310,7 +321,12 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                 <span dir="ltr">− {money(data.discount)}</span>
               </p>
             )}
-            {s.zeroTax && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
+            {/* a store registered for sales tax: the tax inside the prices at each rate its lines kept, the same amount the
+                reports count; the 0% line only when there is no tax to show and he asked for it */}
+            {taxed && taxLines.map((v) => (
+              <p key={v.bp} className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.taxIn.replace("{rate}", rateText(v.bp))}</span><span dir="ltr">{money(v.amount)}</span></p>
+            ))}
+            {s.zeroTax && !(taxed && taxLines.length) && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
             <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
           </div>
         )}

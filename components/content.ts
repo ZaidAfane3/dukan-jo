@@ -840,7 +840,7 @@ export const content: Record<Lang, Content> = {
         /* the sales split (owner, 19 Dec 2026), as everywhere in Reports (reportsContent.ts sec) */
         totalSales: {
           title: "Gross sales",
-          desc: "What the products sold were worth before discounts: each product's price × its quantity, without delivery fees. Cancelled and refunded orders aren't in it.",
+          desc: "What the products sold were worth before discounts: each product's price × its quantity, without delivery fees. Orders cancelled before they became a sale, and test orders, aren't in it. An order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day.",
           formula: ["Gross sales", "=", "Product price", "×", "Quantity"],
         },
         netSales: { title: "Net sales", desc: "What the products sold came to after discounts, without delivery fees.", formula: ["Net sales", "=", "Gross sales", "−", "Discounts"] },
@@ -1410,7 +1410,7 @@ export const content: Record<Lang, Content> = {
       help: {
         totalSales: {
           title: "إجمالي المبيعات",
-          desc: "قيمة المنتجات المباعة قبل الخصومات: سعر كل منتج × كميته، دون رسوم التوصيل. الطلبات الملغاة والمستردة لا تدخل فيه.",
+          desc: "قيمة المنتجات المباعة قبل الخصومات: سعر كل منتج × كميته، دون رسوم التوصيل. الطلبات التي أُلغيت قبل أن تصير مبيعة، والطلبات التجريبية، لا تدخل فيه. والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع.",
           formula: ["إجمالي المبيعات", "=", "سعر المنتج", "×", "الكمية"],
         },
         netSales: { title: "صافي المبيعات", desc: "قيمة المنتجات المباعة بعد الخصومات، دون رسوم التوصيل.", formula: ["صافي المبيعات", "=", "إجمالي المبيعات", "−", "الخصومات"] },

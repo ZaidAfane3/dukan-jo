@@ -45,10 +45,23 @@ export type OrderFacts = {
   refundedAt?: number;
   refunds?: RefundFact[];
   waived?: { fee: number; exact: boolean };
+  /** the first time it went out to the customer (out for delivery or delivered), from its history; absent while the
+      history is known and it never went out. A free delivery is a cost only once the order went out (the courier was
+      paid): storeNumbers.ts freeDeliveryEntries. */
+  sentAt?: number;
+  /** what it was after each change, oldest first, from the moment it was placed: its status and (a store order) its
+      payment. A closed period counts its orders as they stood at its end (storeNumbers.ts orderAt), never as they are
+      now. Present only when its status history is known. */
+  steps?: OrderStep[];
 };
+
+/** One state of an order in its history: from `at` on it was `status` (and, a store order, its payment was `payment`) */
+export type OrderStep = { at: number; status: Order["status"]; payment?: "test" | "unpaid" | "paid" };
 
 /** An order as the pages read it, with its facts when the server sent them */
 export type WithFacts = { facts?: OrderFacts };
+
+const STATUSES: readonly Order["status"][] = ["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"];
 
 const good = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
@@ -94,6 +107,12 @@ export const saleMovesOf = (order: Order & WithFacts): readonly StateMove[] | nu
 /** A store order's moves in and out of owing commission, or null when its status history is not known */
 export const owesMovesOf = (order: Order & WithFacts): readonly StateMove[] | null => order.facts?.owes ?? null;
 
+/** Its states over time (oldest first), or null when its status history is not known */
+export const stepsOf = (order: Order & WithFacts): readonly OrderStep[] | null => order.facts?.steps ?? null;
+/** The first time it went out (out for delivery or delivered): a time, "never" when its history is known and it never
+    did, or null when its history is not known */
+export const sentDate = (order: Order & WithFacts): number | "never" | null => (order.facts?.sentAt ?? (order.facts?.moves ? "never" : null));
+
 /** When its money came in (the last time it became a sale, while it is one), or null when not known */
 export const paidDate = (order: Order & WithFacts): number | null => order.facts?.paidAt ?? null;
 /** When it was cancelled (while it is), or null */
@@ -112,7 +131,7 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
   const x = v as Record<string, unknown>;
   const time = (t: unknown) => (good(t) && t > 0 && t < 8.64e15 ? t : undefined);
   const out: OrderFacts = {};
-  for (const k of ["soldAt", "paidAt", "cancelledAt", "refundedAt"] as const) {
+  for (const k of ["soldAt", "paidAt", "cancelledAt", "refundedAt", "sentAt"] as const) {
     const t = time(x[k]);
     if (t !== undefined) out[k] = t;
   }
@@ -138,6 +157,16 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
   if (moves) out.moves = moves;
   const owes = movesOf(x.owes);
   if (owes) out.owes = owes;
+  if (Array.isArray(x.steps)) {
+    const steps: OrderStep[] = [];
+    for (const s of x.steps.slice(0, 200) as Record<string, unknown>[]) {
+      const at = time(s?.at);
+      if (!s || at === undefined || typeof s.status !== "string" || !STATUSES.includes(s.status as Order["status"])) continue;
+      const payment = s.payment === "test" || s.payment === "unpaid" || s.payment === "paid" ? s.payment : undefined;
+      steps.push({ at, status: s.status as Order["status"], ...(payment ? { payment } : {}) });
+    }
+    if (steps.length) out.steps = steps.sort((a, b) => a.at - b.at);
+  }
   const w = x.waived as Record<string, unknown> | undefined;
   if (w && typeof w === "object" && good(w.fee) && w.fee > 0) out.waived = { fee: w.fee, exact: w.exact === true };
   return Object.keys(out).length ? out : undefined;

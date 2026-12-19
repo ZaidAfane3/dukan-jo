@@ -149,9 +149,12 @@ describe("one store, every screen and file: the same figure to the fils", () => 
     expect(sum.figures.fils).toEqual(dash.fils);
     /* commission (2.5% of 72, 25, 25: 1.800 + 0.625 + 0.625) when owed; 1003's 0.625 began on 6 Dec and came back on 10 Dec */
     expect(toFils(sum.commission.fee)).toBe(3_050);
-    /* profit of the orders whose every cost is known: 1001 72 − 24 − 1.800; 1002 25 − 10 − 0.625 − 3 free delivery; 1003
-       and 1005 25 − 10 − 0.625 each; H2 40 − 12 = 46.200 + 11.375 + 14.375 + 14.375 + 28 = 114.325 (H1 and H3 left out) */
-    expect(toFils(sum.profit)).toBe(114_325);
+    /* profit of the orders whose every cost is known (R13): 1001 72 − 24 − 1.800; 1002 25 − 10 − 0.625 − 3 free
+       delivery; 1005 25 − 10 − 0.625; H2 40 − 12 = 46.200 + 11.375 + 14.375 + 28 = 99.950. 1003 was sold on 6 Dec (+25 −
+       10 − 0.625) and refunded on 10 Dec (−25 + 10 goods back + 0.625 commission back): 0 over the month (H1 and H3 left
+       out). The cost of goods follows the refund too: 66 − 10 = 56. */
+    expect(toFils(sum.profit)).toBe(99_950);
+    expect(toFils(sum.cogs)).toBe(56_000);
     /* the refund of 1003 on its own day, and net sales after it */
     expect(sum.refunds).toMatchObject({ count: 1, net: 25 });
     expect(toFils(sum.afterRefunds)).toBe(209_345 - 25_000);
@@ -164,13 +167,13 @@ describe("one store, every screen and file: the same figure to the fils", () => 
       expect(f["Total charged to customers (JOD)"]).toBe(dash.fils.charged);
       expect(f["Cash (JOD)"] + f["CliQ (JOD)"] + f["Card (JOD)"] + f["Way to pay not recorded (JOD)"]).toBe(dash.fils.charged);
       expect(f["Bastah commission (JOD)"]).toBe(toFils(sum.commission.fee));
-      expect(f["Cost of goods (JOD)"]).toBe(dash.fils.cogs);
+      expect(f["Cost of goods (JOD)"]).toBe(toFils(sum.cogs));
       expect(f["Free delivery you paid for (JOD)"]).toBe(dash.fils.freeDelivery);
       /* only the refund that gave money back */
       expect(f["Refunds (count)"]).toBe(1000);
       expect(f["Refunds (amount given back, delivery included) (JOD)"]).toBe(28_000);
       /* the Profit column always has a total, the sum of its days = the Summary's */
-      expect(f["Profit (JOD)"]).toBe(114_325);
+      expect(f["Profit (JOD)"]).toBe(99_950);
     }
   });
 

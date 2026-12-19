@@ -7,7 +7,8 @@ import { EmptyState } from "./dash/EmptyState";
 import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { cleanProduct, parseList, type Product } from "./records";
+import { cleanInvoice, cleanProduct, parseList, type Product } from "./records";
+import { taxRegistered } from "./reportFacts";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -15,7 +16,7 @@ import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
 import { arCount } from "./undo";
 import { sourceNames, type VisitCounts, type VisitStats } from "./visitStats";
-import { STATUS_KEYS, ordersCopy } from "./ordersContent";
+import { INVOICE_KEY, STATUS_KEYS, ordersCopy } from "./ordersContent";
 import {
   PAY_KEYS,
   customersReport,
@@ -39,7 +40,7 @@ import { summaryFigures } from "./sectionNumbers";
 import { jordanDayKey, jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
-import { AnimatedNumber, Change, changeTone, InfoTip, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
+import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
@@ -387,6 +388,7 @@ const real = {
     retry: "Try again",
     /* under the old page's total costs, which has no commission row */
     withCommission: (amount: string) => `Includes Bastah's commission: ${amount}`,
+    noTaxNumber: "No tax number for this store",
     orders: { title: "Orders", desc: "Every order placed in the period, whatever its status. Card or CliQ test orders (nothing was charged) are not counted, here or in any report." },
     average: { title: "Average sold order", desc: "The net sales of one sold order on average (products after discounts, without delivery fees).", formula: ["Average sold order", "=", "Net sales", "÷", "Sold orders"] },
     cancel: { title: "Cancellation rate", desc: "The share of the period's orders that were cancelled.", formula: ["Cancellation rate", "=", "Cancelled orders", "÷", "All orders", "×", "100"] },
@@ -433,6 +435,7 @@ const real = {
     failed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
     withCommission: (amount: string) => `يشمل عمولة بسطة: ${amount}`,
+    noTaxNumber: "لا يوجد رقم ضريبي لهذا المتجر",
     orders: { title: "الطلبات", desc: "كل الطلبات التي وصلت خلال الفترة، أيًّا كانت حالتها. لا تُحتسب الطلبات التجريبية بالبطاقة أو كليك (لم يُخصم فيها أي مبلغ)، هنا ولا في أي تقرير." },
     average: { title: "متوسط الطلب", desc: "صافي مبيعات الطلب المباع الواحد في المتوسط (المنتجات بعد الخصومات، دون رسوم التوصيل).", formula: ["متوسط الطلب", "=", "صافي المبيعات", "÷", "الطلبات المباعة"] },
     cancel: { title: "معدل الإلغاء", desc: "نسبة الطلبات الملغاة من طلبات الفترة.", formula: ["معدل الإلغاء", "=", "الطلبات الملغاة", "÷", "كل الطلبات", "×", "100"] },
@@ -1452,7 +1455,8 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const figures = useMemo(() => {
     const placed = (s: Span) => data.orders.filter((o) => o.created > 0 && o.created >= s.from && o.created < s.to && !isTestOrder(o)).length;
     const history = visits.stats?.history ?? null;
-    const d = (a: number, b: number) => percentChange(a, b);
+    /* the KPI badges' whole percent, rounded once from the exact pair (reportBits.tsx changeOf) */
+    const d = (a: number, b: number) => changeOf(a, b);
     const sales = [salesFigures(data.orders, data.products, span).net, salesFigures(data.orders, data.products, prev).net];
     const count = [placed(span), placed(prev)];
     const fresh = [customersReport(data.orders, span).newCustomers, customersReport(data.orders, prev).newCustomers];
@@ -1758,6 +1762,15 @@ function SectionReports() {
   const prevSpan = previousSpan(range as RangeKind, at);
   const rate = useCommissionRate();
   const realNow = sample ? null : summaryFigures(data.orders, data.products, span, rate);
+  /* a store registered for sales tax (its invoice settings: reportFacts.ts taxRegistered) */
+  const [taxed, setTaxed] = useState(false);
+  useEffect(() => {
+    try {
+      setTaxed(taxRegistered(cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"))));
+    } catch {
+      /* storage blocked: as a store with no tax number, unless its sales kept a rate */
+    }
+  }, []);
   const realPrev = sample ? null : summaryFigures(data.orders, data.products, prevSpan, rate);
   /* the reports worked out from the orders wait for them (Visitors and abandoned carts don't) */
   const needsOrders = !sample && section !== 3 && section !== 4;
@@ -1832,13 +1845,18 @@ function SectionReports() {
     rows[1].info = sw.discounts;
     set(2, fNow.net, d(fNow.net, fPrev.net), salesNotes.length ? salesNotes.join(" · ") : undefined);
     rows[2].info = sw.net;
-    set(3, fNow.cogs, d(fNow.cogs, fPrev.cogs), fNow.cogsUnknown ? sw.unknownCost(fNow.cogsUnknown) : undefined);
+    set(3, realNow.cogs, d(realNow.cogs, realPrev.cogs), fNow.cogsUnknown ? sw.unknownCost(fNow.cogsUnknown) : undefined);
     rows[3].info = sw.cogs;
     /* «تكاليف الشحن» here is what he pays couriers himself: the free delivery he paid for (delivery fees customers paid
        pass on to the courier and are not his cost) */
-    set(4, fNow.freeDelivery, d(fNow.freeDelivery, fPrev.freeDelivery), fNow.freeDeliveryEstimated ? sw.estimated : undefined);
+    set(4, realNow.freeDelivery, d(realNow.freeDelivery, realPrev.freeDelivery), fNow.freeDeliveryEstimated ? sw.estimated : undefined);
     rows[4].info = sw.freeDelivery;
-    set(5, null, null, rw.notTracked);
+    /* «الضرائب»: the sales tax due of a store with a tax number (in the costs, taken off the profit: summaryFigures);
+       a store with none says so */
+    if (taxed || realNow.vat !== null || realPrev.vat !== null) {
+      set(5, realNow.vat ?? 0, d(realNow.vat ?? 0, realPrev.vat ?? 0));
+      rows[5].info = sw.vat;
+    } else set(5, null, null, rw.noTaxNumber);
     set(6, null, null, rw.notTracked);
     /* the total includes Bastah's commission, which has no row of its own on this page: said under it */
     set(7, figuresNow.costs, d(figuresNow.costs, figuresPrev.costs), rw.withCommission(money2(realNow.commission.fee)));
