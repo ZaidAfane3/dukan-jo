@@ -26,8 +26,8 @@ import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, refundDate, STEP1
 import { ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { storeToday } from "./records";
-import { commissionIn, orderCommissionOf, summaryFigures, wayOf, type OrderCommission } from "./sectionNumbers";
-import { customerKey, divFils, fromFils, inventoryReport, isSale, isTestOrder, orderSplit, ordersReport, orderVat, periodSpans, refundsIn, salesFigures, saleState, toFils, type CountedOrder, type Period, type Span } from "./storeNumbers";
+import { commissionEntries, commissionIn, orderCommissionOf, owesCommission, profitIn, promotionNames, wayOf, type OrderCommission } from "./sectionNumbers";
+import { customerKey, customerTotals, divFils, fromFils, inventoryReport, isSale, isTestOrder, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, refundsIn, saleEntries, salesFigures, saleState, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDays, JORDAN_TZ, keyOfDayNumber } from "./jordanTime";
 import type { VisitStats } from "./visitStats";
 
@@ -58,15 +58,64 @@ export const jordanMidnight = (day: string): number => dayNumberStart(dayNumberO
 /** A Jordan day `n` days after `day` */
 export const addDays = (day: string, n: number): string => keyOfDayNumber((dayNumberOfKey(day) ?? 0) + n);
 
-export type ReportPeriod = { from: string; to: string; span: Span; days: { day: string; span: Span }[] };
+/** A file's rows are Jordan days up to this many; a longer period has one row per month (owner, 19 Dec 2026: never a
+    silent cut), and the file says so in a line above its table */
+export const DAY_ROWS_MAX = 400;
+
+/** A report period: its first and last Jordan day, its span, and its rows (`days`): each Jordan day (yyyy-mm-dd), or each
+    month (yyyy-mm, `monthly`) when it has more than DAY_ROWS_MAX days, with the span each row covers. The rows cover
+    the whole span, so they always add up to it. */
+export type ReportPeriod = { from: string; to: string; span: Span; days: { day: string; span: Span }[]; monthly: boolean };
 
 /** A saved report's period (components/storeNumbers.ts Period: the last 7 or 30 days, this month, any month, quarter or
-    year, or a custom range; storeNumbers.ts periodSpans, the one rule the Reports page uses too) as Jordan days: its
-    first and last day, the span of time it covers and each day's own span */
+    year, or a custom range; storeNumbers.ts periodSpans, the one rule the Reports page uses too) as its rows */
 export function reportPeriod(p: Period, now: Date): ReportPeriod {
   const { span } = periodSpans(p, now);
-  const days = jordanDays(span, 400).map((d) => ({ day: keyOfDayNumber(d.day), span: { from: d.from, to: d.to } }));
-  return { from: jordanDayKey(span.from), to: jordanDayKey(Math.max(span.from, span.to - 1)), span, days };
+  const all = jordanDays(span, Infinity);
+  const head = { from: jordanDayKey(span.from), to: jordanDayKey(Math.max(span.from, span.to - 1)), span };
+  if (all.length <= DAY_ROWS_MAX) return { ...head, days: all.map((d) => ({ day: keyOfDayNumber(d.day), span: { from: d.from, to: d.to } })), monthly: false };
+  const months: { day: string; span: Span }[] = [];
+  for (const d of all) {
+    const key = keyOfDayNumber(d.day).slice(0, 7);
+    const last = months[months.length - 1];
+    if (last && last.day === key) last.span.to = d.to;
+    else months.push({ day: key, span: { from: d.from, to: d.to } });
+  }
+  return { ...head, days: months, monthly: true };
+}
+
+/** The orders each row of the period needs, found in one pass (owner, 19 Dec 2026: a file is built in O(orders + rows),
+    never by reading every order again for each day): every order goes into each row one of its own moments falls in (it
+    was placed, it became a sale, a later refund or sale again, its commission began or was given back). A row's figures
+    read only its own orders, and every figure counts an order only by one of those moments, so a row's figures are the
+    same as over all the orders. */
+export function rowOrders(x: Pick<Ctx, "orders" | "period" | "rateBp">): ReportOrder[][] {
+  const rows = x.period.days;
+  const out: ReportOrder[][] = rows.map(() => []);
+  const { from, to } = x.period.span;
+  const rowOf = (t: number): number => {
+    if (!(t >= from && t < to)) return -1;
+    let lo = 0;
+    let hi = rows.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (rows[mid].span.from <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  for (const o of x.orders) {
+    const at = new Set<number>();
+    const add = (t: number) => {
+      const i = rowOf(t);
+      if (i >= 0) at.add(i);
+    };
+    add(o.created);
+    for (const e of saleEntries(o)) add(e.at);
+    for (const e of commissionEntries(o, x.rateBp, "sold")) add(e.at);
+    for (const i of at) out[i].push(o);
+  }
+  return out;
 }
 
 /* ============================== the money: the Reports page's own functions ==============================
@@ -104,7 +153,10 @@ export type SalesSplit = {
 
 /** The sales split of the sales in `span` (storeNumbers.ts salesFigures) */
 export function salesSplit(orders: ReportOrder[], products: Product[], span: Span): SalesSplit {
-  const s = salesFigures(orders, products, span);
+  return splitOf(salesFigures(orders, products, span));
+}
+
+function splitOf(s: SalesFigures): SalesSplit {
   return {
     sold: s.orders,
     gross: s.gross,
@@ -122,10 +174,10 @@ export function salesSplit(orders: ReportOrder[], products: Product[], span: Spa
   };
 }
 
-/** The profit of the sales in `span` (sectionNumbers.ts summaryFigures, as the Summary shows it); null when something
-    sold and nothing of it has a cost saved */
-export function salesProfit(orders: ReportOrder[], products: Product[], span: Span, rateBp: number): number | null {
-  return summaryFigures(orders, products, span, rateBp).profit;
+/** The profit of the sales in `span` (sectionNumbers.ts profitIn, as the Summary shows it): the orders whose every cost
+    is known; 0 when none is */
+export function salesProfit(orders: ReportOrder[], _products: Product[], span: Span, rateBp: number): number {
+  return fromFils(profitIn(orders, span, rateBp).profit);
 }
 
 /** Bastah's commission of the sales in `span`, on the day each became a sale (sectionNumbers.ts commissionIn "sold", as
@@ -195,10 +247,14 @@ export type Column<R> = {
   ar: string;
   en: string;
   kind: Kind;
+  /* words added to its name in this file (an estimate in it) */
+  more?: (rows: R[], x: Ctx) => string;
   on?: true;
   legacy?: true;
   step1?: true;
   sum?: true;
+  /* not a sum, but read off the whole period's row (FileDef.total) on the "Total" line: an average over the span */
+  whole?: true;
   value: (r: R, x: Ctx) => Raw;
   /* the "Total" line's value when it is not a plain sum (an average, a rate) */
   total?: (rows: R[], x: Ctx) => Raw;
@@ -212,6 +268,9 @@ export type FileDef<R> = {
   /* "untracked": not kept for this store; { note }: the one line the file has instead of rows */
   rows: (x: Ctx) => R[] | "untracked" | { note: string };
   totals?: boolean;
+  /* the "Total" line as one row of the whole period, worked out by the same function over the whole span (the one the
+     Reports page reads), never added up from the rows */
+  total?: (x: Ctx) => R;
   extras?: (x: Ctx) => { top: [string, string][]; bottom: [string, string][]; more: { title: string; rows: string[][] }[] };
 };
 
@@ -230,6 +289,7 @@ const STATE_NAMES: Record<StatementState, readonly [string, string]> = {
   paid: ["مدفوعة", "Paid"],
   held: ["معلّقة: اعتراض مفتوح", "Set aside: objection open"],
   waived: ["أُلغيت العمولة", "Commission waived"],
+  back: ["أُعيدت العمولة: أُرجع أو أُلغي أو لم يعد موصلًا", "Commission back: refunded, cancelled or moved back"],
 };
 const REASON_NAMES: Record<ObjectionReason, readonly [string, string]> = {
   cancelled: ["الطلب أُلغي", "Order was cancelled"],
@@ -248,23 +308,50 @@ const pair = (x: Ctx, p: readonly [string, string]) => x.t(p[0], p[1]);
 
 /* ============================== 1. Sales (one row per day) ============================== */
 
-type SalesRow = { day: string; m: SalesSplit; commission: number; profit: number | null; refunds: { count: number; amount: number } };
+type SalesRow = {
+  day: string;
+  m: SalesSplit;
+  commission: number;
+  profit: number;
+  /* the net sales of the orders with a cost not known, left out of the profit */
+  unknownCost: number;
+  refunds: { count: number; amount: number; net: number };
+  afterRefunds: number;
+  /* some of its free delivery is an estimate (his own courier) */
+  estimated: boolean;
+};
+
+/** One row of the Sales file: the figures of `span` over `orders`, each from its one shared function */
+function salesRow(day: string, orders: ReportOrder[], products: Product[], span: Span, rateBp: number): SalesRow {
+  const f = salesFigures(orders, products, span);
+  const p = profitIn(orders, span, rateBp);
+  /* on the day of the refund, whichever day the order was sold on */
+  const refunds = refundsIn(orders, span);
+  return {
+    day,
+    m: splitOf(f),
+    commission: commissionIn(orders, span, rateBp, "sold").fee,
+    profit: fromFils(p.profit),
+    unknownCost: fromFils(p.unknown),
+    refunds,
+    afterRefunds: fromFils(f.fils.net - toFils(refunds.net)),
+    estimated: f.freeDeliveryEstimated,
+  };
+}
 
 function salesRows(x: Ctx): SalesRow[] {
-  return x.period.days.map(({ day, span }) => ({
-    day,
-    m: salesSplit(x.orders, x.products, span),
-    commission: salesCommission(x.orders, span, x.rateBp),
-    profit: salesProfit(x.orders, x.products, span, x.rateBp),
-    /* the refunds made that day that still stood at the end of the report's period */
-    refunds: refundsIn(x.orders, span, x.period.span.to),
-  }));
+  const by = rowOrders(x);
+  return x.period.days.map(({ day, span }, i) => salesRow(day, by[i], x.products, span, x.rateBp));
 }
+
+/* free delivery with his own courier is an estimate (owner): said in the column's name when the file has some */
+const ESTIMATED: readonly [string, string] = [" (تقديري لمندوبك الخاص)", " (estimated for your own courier)"];
 
 const SALES: FileDef<SalesRow> = {
   section: 0,
   totals: true,
   rows: salesRows,
+  total: (x) => salesRow("", x.orders, x.products, x.period.span, x.rateBp),
   columns: [
     col<SalesRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
     col<SalesRow>({ id: "sold", ar: "الطلبات المباعة", en: "Sold orders", kind: "count", on: true, sum: true, value: (r) => r.m.sold }),
@@ -282,14 +369,19 @@ const SALES: FileDef<SalesRow> = {
     col<SalesRow>({ id: "commission", ar: "عمولة بسطة", en: "Bastah commission", kind: "money", on: true, sum: true, value: (r) => r.commission }),
     col<SalesRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", sum: true, value: (r) => r.m.cogs }),
     col<SalesRow>({ id: "cogsUnknown", ar: "قطع تكلفتها غير معروفة", en: "Units with cost unknown", kind: "count", sum: true, value: (r) => r.m.cogsUnknown }),
-    col<SalesRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery you paid for", kind: "money", step1: true, sum: true, value: (r) => r.m.free }),
+    col<SalesRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery you paid for", kind: "money", step1: true, sum: true, value: (r) => r.m.free, more: (rows, x) => (rows.some((r) => r.estimated) ? pair(x, ESTIMATED) : "") }),
+    /* from the orders whose every cost is known; the others' net sales in the next column */
     col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", sum: true, value: (r) => r.profit }),
+    col<SalesRow>({ id: "unknownCost", ar: "مبيعات تكلفتها غير معروفة", en: "Sales with cost unknown", kind: "money", sum: true, value: (r) => r.unknownCost }),
     col<SalesRow>({ id: "handTotalOnly", ar: "طلبات يدوية بالمجموع فقط", en: "Hand orders counted by total only", kind: "count", sum: true, value: (r) => r.m.handTotalOnly }),
-    /* on the day of the refund (order_refunds), whichever day the order was sold on; only money given back */
+    /* on the day of the refund, whichever day the order was sold on (a sale stays on its own day: storeNumbers.ts
+       refundsIn); an undone refund is put back on the day it was undone */
     col<SalesRow>({ id: "refundsCount", ar: "المرتجعات (عدد)", en: "Refunds (count)", kind: "count", step1: true, sum: true, value: (r) => r.refunds.count }),
-    col<SalesRow>({ id: "refundsAmount", ar: "المرتجعات (مبلغ)", en: "Refunds (amount)", kind: "money", step1: true, sum: true, value: (r) => r.refunds.amount }),
-    /* the tax inside the net sales (prices include it); empty for a store that keeps no rate */
-    col<SalesRow>({ id: "vat", ar: "ضريبة المبيعات", en: "VAT", kind: "money", step1: true, sum: true, value: (r) => r.m.vat }),
+    col<SalesRow>({ id: "refundsAmount", ar: "المرتجعات (المبلغ المُعاد مع التوصيل)", en: "Refunds (amount given back, delivery included)", kind: "money", step1: true, sum: true, value: (r) => r.refunds.amount }),
+    col<SalesRow>({ id: "refundsNet", ar: "المرتجعات (من صافي المبيعات)", en: "Refunds (of net sales)", kind: "money", step1: true, sum: true, value: (r) => r.refunds.net }),
+    col<SalesRow>({ id: "afterRefunds", ar: "صافي المبيعات بعد المرتجعات", en: "Net sales after refunds", kind: "money", step1: true, sum: true, value: (r) => r.afterRefunds }),
+    /* the tax inside the net sales (prices include it); 0 on a day with none */
+    col<SalesRow>({ id: "vat", ar: "ضريبة المبيعات", en: "VAT", kind: "money", step1: true, sum: true, value: (r) => r.m.vat ?? 0 }),
   ],
 };
 
@@ -297,17 +389,23 @@ const SALES: FileDef<SalesRow> = {
 
 type OrdersRow = { day: string; placed: ReportOrder[]; r: ReturnType<typeof ordersReport>; m: SalesSplit; units: number };
 
+/** One row of the Orders file: `span` over `orders` */
+const ordersRow = (day: string, orders: ReportOrder[], products: Product[], span: Span): OrdersRow => ({
+  day,
+  placed: orders.filter((o) => inSpan(o, span) && !isTestOrder(o)),
+  r: ordersReport(orders, span),
+  m: salesSplit(orders, products, span),
+  units: inventoryReport(products, orders, span).sold,
+});
+
 const ORDERS: FileDef<OrdersRow> = {
   section: 1,
   totals: true,
-  rows: (x) =>
-    x.period.days.map(({ day, span }) => ({
-      day,
-      placed: x.orders.filter((o) => inSpan(o, span) && !isTestOrder(o)),
-      r: ordersReport(x.orders, span),
-      m: salesSplit(x.orders, x.products, span),
-      units: inventoryReport(x.products, x.orders, span).sold,
-    })),
+  rows: (x) => {
+    const by = rowOrders(x);
+    return x.period.days.map(({ day, span }, i) => ordersRow(day, by[i], x.products, span));
+  },
+  total: (x) => ordersRow("", x.orders, x.products, x.period.span),
   columns: [
     col<OrdersRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
     col<OrdersRow>({ id: "placed", ar: "الطلبات", en: "Orders placed", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.r.all }),
@@ -329,8 +427,8 @@ const ORDERS: FileDef<OrdersRow> = {
       kind: "money",
       on: true,
       legacy: true,
+      whole: true,
       value: (r) => averageSoldOrder(r.m.net, r.m.sold),
-      total: (rows) => averageSoldOrder(rows.reduce((f, r) => f + toFils(r.m.net), 0) / 1000, rows.reduce((n, r) => n + r.m.sold, 0)),
     }),
   ],
 };
@@ -373,6 +471,9 @@ function wayText(o: ReportOrder, x: Ctx): string {
 /** When a delivered order was delivered: the first time (the server's, as the Wallet counts it), else the day he marked it */
 const deliveredAt = (o: ReportOrder): number | null => (o.status === "delivered" ? (o.commissionAt ?? o.doneAt ?? null) : null);
 
+/** The free delivery an order's line shows: none on a cancelled or test order (it never went out, or was never charged) */
+const lineFree = (o: ReportOrder) => (o.status === "cancelled" || isTestOrder(o) ? null : deliveryWaived(o));
+
 /* no "Total" line: the file lists cancelled, refunded and test orders too, so adding its columns up would not be sales */
 const LINES: FileDef<LineRow> = {
   section: 7,
@@ -392,7 +493,7 @@ const LINES: FileDef<LineRow> = {
     col<LineRow>({ id: "products", ar: "المنتجات والكميات", en: "Products and quantities", kind: "text", on: true, value: (r, x) => productsText(r.o, x) }),
     col<LineRow>({ id: "gross", ar: "إجمالي المبيعات", en: "Gross sales", kind: "money", on: true, sum: true, value: (r) => r.m.gross }),
     col<LineRow>({ id: "discount", ar: "خصم المنتجات", en: "Product discount", kind: "money", on: true, sum: true, value: (r) => r.m.discount }),
-    col<LineRow>({ id: "discountCode", ar: "كود الخصم", en: "Discount code", kind: "text", value: (r) => (r.o.discountNames?.length ? r.o.discountNames.join("، ") : (r.o.coupon?.code ?? "")) }),
+    col<LineRow>({ id: "discountCode", ar: "كود الخصم", en: "Discount code", kind: "text", value: (r) => promotionNames(r.o).join("، ") }),
     col<LineRow>({ id: "delivery", ar: "رسوم التوصيل", en: "Delivery fee", kind: "money", on: true, sum: true, value: (r) => r.m.delivery }),
     col<LineRow>({ id: "way", ar: "طريقة التوصيل والسرعة", en: "Delivery way and speed", kind: "text", value: (r, x) => wayText(r.o, x) }),
     col<LineRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, sum: true, value: (r) => r.m.charged }),
@@ -404,7 +505,7 @@ const LINES: FileDef<LineRow> = {
       en: "Commission rate",
       kind: "text",
       value: (r, x) => {
-        if (r.o.channel !== 1 || isTestOrder(r.o)) return "";
+        if (!owesCommission(r.o) || isTestOrder(r.o)) return "";
         const c = orderCommissionOf(r.o, x.rateBp);
         if (c && c.bp === null) return x.t("حدّدها رد بسطة على الاعتراض", "Set by Bastah's answer to an objection");
         return `${rateText(c?.bp ?? r.o.commissionBp ?? x.rateBp)}%`;
@@ -429,46 +530,40 @@ const LINES: FileDef<LineRow> = {
         return v === null ? null : fromFils(v);
       },
     }),
-    col<LineRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery paid for", kind: "money", step1: true, sum: true, value: (r) => deliveryWaived(r.o)?.fee ?? null }),
+    /* only on orders that count (not cancelled, not a test order: owner); his own courier's is an estimate, said in the
+       cell and in the column's name */
+    col<LineRow>({
+      id: "freeDelivery",
+      ar: "توصيل مجاني تحمّلته",
+      en: "Free delivery paid for",
+      kind: "money",
+      step1: true,
+      value: (r, x) => {
+        const w = lineFree(r.o);
+        return w === null ? null : w.exact ? w.fee : `${money(w.fee)} ${x.t("(تقديري)", "(estimated)")}`;
+      },
+      more: (rows, x) => (rows.some((r) => lineFree(r.o)?.exact === false) ? pair(x, ESTIMATED) : ""),
+    }),
   ],
 };
 
 /* ============================== 4. Customers (one row per customer) ============================== */
 
-type CustomerRow = { name: string; city: string; orders: number; spent: number; first: number; last: number; lost: number };
+type CustomerRow = { name: string; city: string; orders: number; spent: number; net: number; first: number; last: number; lost: number };
 
 function customerRows(x: Ctx): CustomerRow[] {
-  /* the period's customers: cancelled, refunded and card or CliQ test orders are not purchases (customersReport);
-     an order with no phone or email belongs to no one. The key is never written in the file. */
-  const people = new Map<string, CustomerRow & { at: number; f: number }>();
-  const ever = new Map<string, { first: number; last: number }>();
-  for (const o of x.orders) {
-    if (!isSale(o) || isTestOrder(o) || !o.created) continue;
-    const k = customerKey(o);
-    if (!k) continue;
-    const e = ever.get(k) ?? { first: o.created, last: o.created };
-    e.first = Math.min(e.first, o.created);
-    e.last = Math.max(e.last, o.created);
-    ever.set(k, e);
-    if (!inSpan(o, x.period.span)) continue;
-    const p = people.get(k) ?? { name: o.customer, city: "", orders: 0, spent: 0, first: 0, last: 0, lost: 0, at: 0, f: 0 };
-    if (o.created >= p.at) {
-      p.name = o.customer;
-      p.at = o.created;
-      if (o.city) p.city = o.city;
-    }
-    if (!p.city && o.city) p.city = o.city;
-    p.orders += 1;
-    p.f += toFils(o.total);
-    people.set(k, p);
-  }
+  /* the period's customers: their orders that became sales in it (storeNumbers.ts customerTotals, as customersReport
+     counts them, on the day of the sale); an order with no phone or email belongs to no one. The key is never written
+     in the file. */
+  const { people } = customerTotals(x.orders, x.period.span);
+  const lost = new Map<string, number>();
   for (const o of x.orders) {
     if (isSale(o) || isTestOrder(o) || !inSpan(o, x.period.span)) continue;
-    const p = people.get(customerKey(o));
-    if (p) p.lost += 1;
+    const k = customerKey(o);
+    if (people.has(k)) lost.set(k, (lost.get(k) ?? 0) + 1);
   }
   return Array.from(people.entries())
-    .map(([k, p]) => ({ name: p.name, city: p.city, orders: p.orders, spent: p.f / 1000, first: ever.get(k)?.first ?? p.at, last: ever.get(k)?.last ?? p.at, lost: p.lost }))
+    .map(([k, p]) => ({ name: p.name, city: p.city, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net), first: p.first, last: p.last, lost: lost.get(k) ?? 0 }))
     .sort((a, b) => b.orders - a.orders || b.spent - a.spent);
 }
 
@@ -480,7 +575,8 @@ const CUSTOMERS: FileDef<CustomerRow> = {
     col<CustomerRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", on: true, legacy: true, value: (r) => r.city }),
     col<CustomerRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, value: (r) => r.orders }),
     col<CustomerRow>({ id: "spent", ar: "المشتريات", en: "Spent", kind: "money", on: true, legacy: true, value: (r) => r.spent }),
-    col<CustomerRow>({ id: "average", ar: "متوسط الطلب", en: "Average order", kind: "money", on: true, value: (r) => averageSoldOrder(r.spent, r.orders) }),
+    /* «متوسط الطلب»: net sales ÷ sold orders, as everywhere (owner) */
+    col<CustomerRow>({ id: "average", ar: "متوسط الطلب", en: "Average sold order", kind: "money", on: true, value: (r) => averageSoldOrder(r.net, r.orders) }),
     col<CustomerRow>({ id: "first", ar: "تاريخ أول طلب", en: "First order date", kind: "date", value: (r) => r.first }),
     col<CustomerRow>({ id: "last", ar: "تاريخ آخر طلب", en: "Last order date", kind: "date", on: true, value: (r) => r.last }),
     col<CustomerRow>({ id: "lost", ar: "ملغاة / مسترجعة", en: "Cancelled / refunded", kind: "count", value: (r) => r.lost }),
@@ -489,31 +585,16 @@ const CUSTOMERS: FileDef<CustomerRow> = {
 
 /* ============================== 5. Payments (one row per way to pay) ============================== */
 
-type PayRow = { key: "cash" | "cliq" | "card" | "none"; orders: number; received: number; toCollect: number; test: number };
+type PayRow = { key: "cash" | "cliq" | "card" | "none"; orders: number; received: number; toCollect: number; total: number; test: number; refunded: number };
 
 function payRows(x: Ctx): PayRow[] {
-  const out: Record<PayRow["key"], PayRow> = {
-    cash: { key: "cash", orders: 0, received: 0, toCollect: 0, test: 0 },
-    cliq: { key: "cliq", orders: 0, received: 0, toCollect: 0, test: 0 },
-    card: { key: "card", orders: 0, received: 0, toCollect: 0, test: 0 },
-    none: { key: "none", orders: 0, received: 0, toCollect: 0, test: 0 },
-  };
-  for (const o of x.orders) {
-    if (!inSpan(o, x.period.span)) continue;
-    const r = out[o.pay ?? "none"];
-    if (isTestOrder(o)) {
-      r.test += 1;
-      continue;
-    }
-    const s = saleState(o);
-    if (s === "none") continue;
-    r.orders += 1;
-    if (s === "sale") r.received += toFils(o.total);
-    else r.toCollect += toFils(o.total);
-  }
+  /* the one function the Reports page's Payments card reads (storeNumbers.ts paymentsReport): received on the day of
+     the sale, still to collect on the day placed; refunds on their own day (refundsIn) */
+  const p = paymentsReport(x.orders, x.period.span);
+  const back = refundsIn(x.orders, x.period.span).byPay;
   return (["cliq", "cash", "card", "none"] as const)
-    .map((k) => ({ ...out[k], received: out[k].received / 1000, toCollect: out[k].toCollect / 1000 }))
-    .filter((r) => r.key !== "none" || r.orders > 0 || r.test > 0)
+    .map((k) => ({ key: k, orders: p[k].count, received: p[k].received, toCollect: p[k].toCollect, total: p[k].sum, test: p[k].test, refunded: back[k] }))
+    .filter((r) => r.key !== "none" || r.orders !== 0 || r.test !== 0 || r.total !== 0 || r.refunded !== 0)
     .sort((a, b) => b.orders - a.orders);
 }
 
@@ -526,16 +607,17 @@ const PAYMENTS: FileDef<PayRow> = {
     col<PayRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.orders }),
     col<PayRow>({ id: "received", ar: "المستلم (طلبات مدفوعة)", en: "Received (paid orders)", kind: "money", on: true, sum: true, value: (r) => r.received }),
     col<PayRow>({ id: "toCollect", ar: "ما زال للتحصيل", en: "Still to collect", kind: "money", on: true, sum: true, value: (r) => r.toCollect }),
-    col<PayRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, legacy: true, sum: true, value: (r) => (toFils(r.received) + toFils(r.toCollect)) / 1000 }),
+    col<PayRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.total }),
     col<PayRow>({ id: "test", ar: "طلبات تجريبية غير محسوبة", en: "Test orders not counted", kind: "count", sum: true, value: (r) => r.test }),
-    /* the money given back in the period by refunds that still stood at its end (storeNumbers.ts refundsIn) */
-    col<PayRow>({ id: "refunded", ar: "المسترجع", en: "Refunded", kind: "money", step1: true, sum: true, value: (r, x) => refundsIn(x.orders, x.period.span, x.period.span.to).byPay[r.key] }),
+    /* the money given back in the period (storeNumbers.ts refundsIn: an undone one put back on its day) */
+    col<PayRow>({ id: "refunded", ar: "المسترجع", en: "Refunded", kind: "money", step1: true, sum: true, value: (r) => r.refunded }),
   ],
 };
 
 /* ============================== 6. Inventory (one row per product) ============================== */
 
-type StockRow = { p: Product; units: number };
+/* `p` null: a product sold in the period that he no longer has (deleted), its own row with its units only */
+type StockRow = { p: Product | null; name: string; units: number };
 
 function stockText(p: Product, x: Ctx): string {
   const name = (c: { ar: string; en: string }) => (x.lang === "ar" ? c.ar || c.en : c.en || c.ar);
@@ -549,18 +631,16 @@ function stockText(p: Product, x: Ctx): string {
 
 function stockRows(x: Ctx): StockRow[] {
   const live = x.products.filter((p) => !p.deletedAt);
-  const byId = new Map(live.map((p) => [p.id, p]));
-  const byName = new Map(live.map((p) => [p.name, p]));
+  /* units sold in the period: the one count the Reports page shows (storeNumbers.ts inventoryReport), so the file's
+     total is its figure; a product sold that he no longer has gets its own row */
+  const sold = inventoryReport(x.products, x.orders, x.period.span).units;
   const units = new Map<number, number>();
-  /* units sold in the period, as Reports counts them (storeNumbers.ts inventoryReport): not cancelled, refunded or test */
-  for (const o of x.orders) {
-    if (!isSale(o) || isTestOrder(o) || !inSpan(o, x.period.span)) continue;
-    for (const l of o.items ?? []) {
-      const p = (l.id !== undefined ? byId.get(l.id) : undefined) ?? byName.get(l.name);
-      if (p) units.set(p.id, (units.get(p.id) ?? 0) + l.qty);
-    }
+  const gone: StockRow[] = [];
+  for (const u of sold) {
+    if (u.id !== null) units.set(u.id, (units.get(u.id) ?? 0) + u.qty);
+    else gone.push({ p: null, name: u.name, units: u.qty });
   }
-  return live.map((p) => ({ p, units: units.get(p.id) ?? 0 }));
+  return [...live.map((p) => ({ p, name: p.name, units: units.get(p.id) ?? 0 })), ...gone];
 }
 
 /* a product's SKU, then its sizes' and colours' own ("S: AB-1 · M: AB-2") */
@@ -569,22 +649,22 @@ function skuText(p: Product): string {
   return [p.sku ?? "", ...own].filter(Boolean).join(" · ");
 }
 
-const stockStatus = (p: Product, x: Ctx) =>
-  p.unlimited ? x.t("متوفر", "In stock") : p.quantity <= 0 ? x.t("نفد", "Sold out") : p.quantity <= p.lowAt ? x.t("قارب على النفاد", "Running low") : x.t("متوفر", "In stock");
+const stockStatus = (p: Product | null, x: Ctx) =>
+  !p ? x.t("لم يعد في منتجاتك", "No longer in your products") : p.unlimited ? x.t("متوفر", "In stock") : p.quantity <= 0 ? x.t("نفد", "Sold out") : p.quantity <= p.lowAt ? x.t("قارب على النفاد", "Running low") : x.t("متوفر", "In stock");
 
 const INVENTORY: FileDef<StockRow> = {
   section: 6,
   totals: true,
   rows: stockRows,
   columns: [
-    col<StockRow>({ id: "product", ar: "المنتج", en: "Product", kind: "text", on: true, legacy: true, value: (r) => r.p.name }),
-    col<StockRow>({ id: "category", ar: "التصنيف", en: "Category", kind: "text", value: (r) => r.p.categories?.join("، ") || r.p.category || "" }),
-    col<StockRow>({ id: "brand", ar: "العلامة التجارية", en: "Brand", kind: "text", value: (r) => r.p.brand ?? "" }),
-    col<StockRow>({ id: "price", ar: "السعر الأصلي", en: "Regular price", kind: "money", on: true, legacy: true, value: (r) => r.p.price }),
-    col<StockRow>({ id: "sale", ar: "سعر التخفيض", en: "Sale price", kind: "money", on: true, legacy: true, value: (r) => r.p.sale }),
-    col<StockRow>({ id: "cost", ar: "سعر التكلفة", en: "Cost price", kind: "money", value: (r) => r.p.cost }),
-    col<StockRow>({ id: "inStock", ar: "المتوفر", en: "In stock", kind: "text", on: true, legacy: true, value: (r, x) => (r.p.unlimited ? x.t("بلا حد", "No limit") : Math.max(0, r.p.quantity)) }),
-    col<StockRow>({ id: "options", ar: "المخزون لكل مقاس / لون", en: "Stock per size / colour", kind: "text", value: (r, x) => stockText(r.p, x) }),
+    col<StockRow>({ id: "product", ar: "المنتج", en: "Product", kind: "text", on: true, legacy: true, value: (r) => r.name }),
+    col<StockRow>({ id: "category", ar: "التصنيف", en: "Category", kind: "text", value: (r) => (r.p ? r.p.categories?.join("، ") || r.p.category || "" : "") }),
+    col<StockRow>({ id: "brand", ar: "العلامة التجارية", en: "Brand", kind: "text", value: (r) => r.p?.brand ?? "" }),
+    col<StockRow>({ id: "price", ar: "السعر الأصلي", en: "Regular price", kind: "money", on: true, legacy: true, value: (r) => r.p?.price ?? null }),
+    col<StockRow>({ id: "sale", ar: "سعر التخفيض", en: "Sale price", kind: "money", on: true, legacy: true, value: (r) => r.p?.sale ?? null }),
+    col<StockRow>({ id: "cost", ar: "سعر التكلفة", en: "Cost price", kind: "money", value: (r) => r.p?.cost ?? null }),
+    col<StockRow>({ id: "inStock", ar: "المتوفر", en: "In stock", kind: "text", on: true, legacy: true, value: (r, x) => (!r.p ? null : r.p.unlimited ? x.t("بلا حد", "No limit") : Math.max(0, r.p.quantity)) }),
+    col<StockRow>({ id: "options", ar: "المخزون لكل مقاس / لون", en: "Stock per size / colour", kind: "text", value: (r, x) => (r.p ? stockText(r.p, x) : "") }),
     col<StockRow>({ id: "status", ar: "الحالة", en: "Status", kind: "text", on: true, legacy: true, value: (r, x) => stockStatus(r.p, x) }),
     col<StockRow>({
       id: "value",
@@ -592,12 +672,12 @@ const INVENTORY: FileDef<StockRow> = {
       en: "Stock value at cost",
       kind: "money",
       sum: true,
-      value: (r) => (r.p.unlimited || r.p.cost === null ? null : (toFils(r.p.cost) * Math.max(0, r.p.quantity)) / 1000),
+      value: (r) => (!r.p ? 0 : r.p.unlimited || r.p.cost === null ? null : (toFils(r.p.cost) * Math.max(0, r.p.quantity)) / 1000),
     }),
     col<StockRow>({ id: "units", ar: "القطع المباعة في الفترة", en: "Units sold in period", kind: "count", on: true, sum: true, value: (r) => r.units }),
-    col<StockRow>({ id: "shown", ar: "ظاهر / مخفي", en: "Shown / hidden", kind: "text", value: (r, x) => (r.p.hidden ? x.t("مخفي", "Hidden") : x.t("ظاهر", "Shown")) }),
+    col<StockRow>({ id: "shown", ar: "ظاهر / مخفي", en: "Shown / hidden", kind: "text", value: (r, x) => (!r.p ? "" : r.p.hidden ? x.t("مخفي", "Hidden") : x.t("ظاهر", "Shown")) }),
     /* his product code (and each size's / colour's own), and the stock as it was at the end of the period's last day */
-    col<StockRow>({ id: "sku", ar: "رمز المنتج (SKU)", en: "SKU", kind: "text", step1: true, value: (r) => skuText(r.p) }),
+    col<StockRow>({ id: "sku", ar: "رمز المنتج (SKU)", en: "SKU", kind: "text", step1: true, value: (r) => (r.p ? skuText(r.p) : "") }),
     col<StockRow>({
       id: "stockAtEnd",
       ar: "المخزون في نهاية الفترة",
@@ -605,6 +685,7 @@ const INVENTORY: FileDef<StockRow> = {
       kind: "text",
       step1: true,
       value: (r, x) => {
+        if (!r.p) return "";
         /* the server's stock history (server/reportData.ts stockAt); without it (the tour): as it is now */
         const v = x.stockAtEnd ? (r.p.id in x.stockAtEnd ? x.stockAtEnd[r.p.id] : null) : r.p.unlimited ? null : Math.max(0, r.p.quantity);
         return v === null ? x.t("بلا حد", "No limit") : v;
@@ -659,15 +740,23 @@ const VISITORS: FileDef<VisitRow> = {
     if (!x.visits) return "untracked";
     const byDay = new Map(x.visits.days.map((d) => [d.day, d]));
     const history = new Map((x.visits.history ?? []).map((d) => [d.day, d.visits]));
-    return x.period.days.map(({ day, span }) => {
-      const v = byDay.get(day);
-      return {
-        day,
-        visitors: v?.visitors ?? 0,
-        visits: v?.visits ?? history.get(day) ?? 0,
-        views: v?.views ?? 0,
-        orders: x.orders.filter((o) => inSpan(o, span) && !isTestOrder(o)).length,
-      };
+    const by = rowOrders(x);
+    return x.period.days.map(({ day, span }, i) => {
+      const orders = by[i].filter((o) => inSpan(o, span) && !isTestOrder(o)).length;
+      if (!x.period.monthly) {
+        const v = byDay.get(day);
+        return { day, visitors: v?.visitors ?? 0, visits: v?.visits ?? history.get(day) ?? 0, views: v?.views ?? 0, orders };
+      }
+      /* a month's row: its days added up */
+      const r = { day, visitors: 0, visits: 0, views: 0, orders };
+      for (const k of new Set([...byDay.keys(), ...history.keys()])) {
+        if (k.slice(0, 7) !== day) continue;
+        const v = byDay.get(k);
+        r.visitors += v?.visitors ?? 0;
+        r.visits += v?.visits ?? history.get(k) ?? 0;
+        r.views += v?.views ?? 0;
+      }
+      return r;
     });
   },
   columns: [
@@ -717,22 +806,30 @@ const STATEMENT: FileDef<StatementOrder> = {
     if (!s) return { top: [], bottom: [], more: [] };
     const m = (n: number) => money(n);
     const cur = x.t("د.أ", "JOD");
+    /* the currency in the line's name and a bare number in its cell, so a spreadsheet reads -5.00 as a number (a cell
+       "-5.00 JOD" is text starting like a formula, written with a ' first) */
+    const line = (ar: string, en: string, n: number): [string, string] => [`${x.t(ar, en)} (${cur})`, m(n)];
     return {
       top: [
-        [x.t("الرصيد في بداية الفترة", "Opening balance"), `${m(s.opening)} ${cur}`],
+        line("الرصيد في بداية الفترة", "Opening balance", s.opening),
         /* every figure as it stood then, never as it is today */
         [x.t("الأرقام كما كانت في", "Figures as they stood on"), cellText("datetime", s.asOf, x)],
       ],
       bottom: [
-        [x.t("الرصيد في بداية الفترة", "Opening balance"), `${m(s.opening)} ${cur}`],
+        line("الرصيد في بداية الفترة", "Opening balance", s.opening),
         /* no + or − in front: a cell starting with + is a formula to a spreadsheet (and would be written with a ' first) */
-        [x.t("عمولة الطلبات الموصلة في الفترة (تُضاف)", "Commission on orders delivered in the period (added)"), `${m(s.commission)} ${cur}`],
+        line("عمولة الطلبات التي بدأت عمولتها في الفترة: وُصّلت ودُفعت (تُضاف)", "Commission on orders delivered and paid in the period (added)", s.commission),
+        /* a refund, cancel or move back in the period of an order whose commission began before (or in) it: its own line,
+           so an earlier statement never changes */
+        ...(s.back !== 0
+          ? [line("عمولة أُعيدت: طلبات أُرجعت أو أُلغيت أو لم تعد موصلة في الفترة (تُطرح)", "Commission back: orders refunded, cancelled or moved back in the period (taken off)", s.back)]
+          : []),
         /* only when Bastah answered, in the period, an objection on an order delivered before it */
         ...(s.adjusted !== 0
-          ? [[x.t("ردود بسطة على اعتراضات لطلبات سابقة (تُضاف، والسالب يُطرح)", "Bastah's answers to objections on earlier orders (added; below 0 taken off)"), `${m(s.adjusted)} ${cur}`] as [string, string]]
+          ? [line("ردود بسطة على اعتراضات لطلبات سابقة (تُضاف، والسالب يُطرح)", "Bastah's answers to objections on earlier orders (added; below 0 taken off)", s.adjusted)]
           : []),
-        [x.t("المدفوع لبسطة في الفترة (يُطرح)", "Paid to Bastah in the period (taken off)"), `${m(s.paid)} ${cur}`],
-        [x.t("الرصيد في نهاية الفترة", "Closing balance"), `${m(s.closing)} ${cur}`],
+        line("المدفوع لبسطة في الفترة (يُطرح)", "Paid to Bastah in the period (taken off)", s.paid),
+        line("الرصيد في نهاية الفترة", "Closing balance", s.closing),
       ],
       more: [
         {
@@ -797,9 +894,15 @@ export function dayText(day: string, lang: Lang): string {
   return new Intl.DateTimeFormat(dateLocale(lang), { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+/** A month as the files write it ("December 2026") */
+export function monthText(month: string, lang: Lang): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat(dateLocale(lang), { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, 15)));
+}
+
 function cellText(kind: Kind, v: Raw, x: Ctx): string {
   if (v === null || v === undefined || v === "") return "";
-  if (typeof v === "string") return kind === "day" ? dayText(v, x.lang) : v;
+  if (typeof v === "string") return kind === "day" ? (v.length === 7 ? monthText(v, x.lang) : dayText(v, x.lang)) : v;
   switch (kind) {
     case "money":
       return money(v);
@@ -833,15 +936,23 @@ export function buildFile(section: number, ids: readonly string[], period: Perio
   const want = new Set(ids);
   const cols = def.columns.filter((c) => want.has(c.id) && (!c.step1 || STEP1_DATA));
   const cur = x.t("د.أ", "JOD");
-  const head = cols.map((c) => `${input.lang === "ar" ? c.ar : c.en}${c.kind === "money" ? ` (${cur})` : ""}`);
   const data = def.rows(x);
+  const list = Array.isArray(data) ? data : [];
+  const head = cols.map((c) => `${input.lang === "ar" ? c.ar : c.en}${c.more ? c.more(list, x) : ""}${c.kind === "money" ? ` (${cur})` : ""}`);
   const extras = def.extras ? def.extras(x) : { top: [], bottom: [], more: [] };
+  /* a long period's day files have one row per month, and say so above the table */
+  if (x.period.monthly && cols.some((c) => c.kind === "day")) {
+    extras.top = [[x.t("الصفوف", "Rows"), x.t(`صف لكل شهر: الفترة أطول من ${DAY_ROWS_MAX} يوم`, `One row per month: the period is longer than ${DAY_ROWS_MAX} days`)], ...extras.top];
+  }
   if (data === "untracked") return { rows: [head, [x.t("لا يُتتبّع بعد لهذا المتجر", "Not tracked yet for this store"), ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
   if (!Array.isArray(data)) return { rows: [head, [data.note, ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
   const rows = [head, ...data.map((r) => cols.map((c) => cellText(c.kind, c.value(r, x), x)))];
   if (!data.length) rows.push([x.t("لا بيانات في هذه الفترة", "No data in this period"), ...head.slice(1).map(() => "")]);
-  else if (def.totals && cols.some((c) => c.sum || c.total)) {
+  else if (def.totals && cols.some((c) => c.sum || c.total || c.whole)) {
+    /* the whole period by the same function the rows and the Reports page use (FileDef.total) */
+    const whole = def.total ? def.total(x) : null;
     const line = cols.map((c) => {
+      if (whole !== null && (c.sum || c.total || c.whole)) return cellText(c.kind, c.value(whole, x), x);
       if (c.total) return cellText(c.kind, c.total(data, x), x);
       if (!c.sum) return "";
       const vals = data.map((r) => c.value(r, x));
@@ -852,7 +963,7 @@ export function buildFile(section: number, ids: readonly string[], period: Perio
     });
     /* "Total" in the first cell with nothing to add up; when every picked column has a total, in a first column of its own */
     const label = x.t("المجموع", "Total");
-    const at = cols.findIndex((c) => !c.sum && !c.total);
+    const at = cols.findIndex((c) => !c.sum && !c.total && !c.whole);
     if (at >= 0) line[at] = label;
     else {
       for (const r of rows) r.unshift("");

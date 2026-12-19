@@ -63,7 +63,7 @@ const ORDERS: ReportOrder[] = [
   { id: 1004, customer: "Alice", phone: PHONES[0], email: EMAILS[0], emailKey: "a1b2c3d4e5f60718", total: 23, status: "shipping", channel: 1, items: [{ id: 1, name: "Shirt", qty: 1, price: 20, size: "M", colour: { id: "c1", ar: "أحمر", en: "Red", hex: "#ff0000" } }], fulfil: "delivery", city: "Zarqa", pay: "cash", delivery: 3, shipBy: "own", speedName: { en: "Evening", ar: "مسائي" }, payment: "unpaid", commissionBp: 250, created: at("19", "09:00") },
   /* 19 Dec: Bob's order, cancelled */
   { id: 1005, customer: "Bob", phone: PHONES[2], total: 13, status: "cancelled", channel: 1, items: [{ id: 2, name: "Mug", qty: 2, price: 5.5 }], pay: "cash", delivery: 2, fulfil: "pickup", shipBy: "pickup", payment: "unpaid", commissionBp: 250, created: at("19", "10:00") },
-] as ReportOrder[];
+].map((o) => (o.channel === 1 ? { ...o, store: true } : o)) as ReportOrder[];
 
 const VISITS = {
   lastHour: { visitors: 0, visits: 0, views: 0 },
@@ -149,12 +149,13 @@ describe("each file type's columns and values for a sample store", () => {
       "Profit (JOD)": "19.10",
     });
     const d17 = rows.find((r) => r.Day === "17 December 2026");
-    /* an order added by hand with only a total has no lines: no units, its sales left out of the profit */
-    expect(d17).toMatchObject({ "Gross sales (products) (JOD)": "12.345", "Hand orders counted by total only": "1", "Units with cost unknown": "0", "Profit (JOD)": "" });
+    /* an order added by hand with only a total has no lines: no units, its sales left out of the profit (0 profit, its
+       net sales said in "Sales with unknown cost") */
+    expect(d17).toMatchObject({ "Gross sales (products) (JOD)": "12.345", "Hand orders counted by total only": "1", "Units with cost unknown": "0", "Profit (JOD)": "0.00" });
     const d19 = rows.find((r) => r.Day === "19 December 2026");
     expect(d19).toMatchObject({ "Sold orders": "0", "Still on the way (orders)": "1", "Still on the way (net sales) (JOD)": "20.00" });
     const total = rows[rows.length - 1];
-    expect(total).toMatchObject({ Day: "Total", "Sold orders": "2", "Gross sales (products) (JOD)": "52.345", "Net sales (products) (JOD)": "48.345", "Total charged to customers (JOD)": "51.345", "Profit (JOD)": "" });
+    expect(total).toMatchObject({ Day: "Total", "Sold orders": "2", "Gross sales (products) (JOD)": "52.345", "Net sales (products) (JOD)": "48.345", "Total charged to customers (JOD)": "51.345", "Profit (JOD)": "19.10" });
     /* the step-1 columns are offered now that the data is kept */
     expect(head.some((h) => h.startsWith("VAT"))).toBe(true);
     expect(head.some((h) => h.startsWith("Refunds"))).toBe(true);
@@ -164,7 +165,8 @@ describe("each file type's columns and values for a sample store", () => {
   it("Orders: one row per day", () => {
     const { rows } = file(1);
     const d19 = rows.find((r) => r.Day === "19 December 2026");
-    expect(d19).toMatchObject({ "Orders placed": "2", Sold: "0", Cancelled: "1", "Still open": "1", "Store orders": "2", "Own courier": "1", Pickup: "1", "Units sold": "1", "Average sold order (JOD)": "0.00" });
+    /* units sold: on the day the order became a sale (the order on its way is not one yet) */
+    expect(d19).toMatchObject({ "Orders placed": "2", Sold: "0", Cancelled: "1", "Still open": "1", "Store orders": "2", "Own courier": "1", Pickup: "1", "Units sold": "0", "Average sold order (JOD)": "0.00" });
     const d18 = rows.find((r) => r.Day === "18 December 2026");
     /* the test order is not counted */
     expect(d18).toMatchObject({ "Orders placed": "1", Delivered: "1", "Bastah Ship": "1", "Units sold": "2", "Average sold order (JOD)": "36.00" });
@@ -209,7 +211,9 @@ describe("each file type's columns and values for a sample store", () => {
 
   it("Customers: one row per customer, by phone or email, never showing either", () => {
     const { rows } = file(2);
-    expect(rows[0]).toMatchObject({ Customer: "Alice", City: "Zarqa", Orders: "2", "Spent (JOD)": "62.00", "Average order (JOD)": "31.00", "First order date": "18 Dec 2026", "Last order date": "19 Dec 2026", "Cancelled / refunded": "0" });
+    /* her purchases are the orders that became sales in the period (the one on its way is not one yet); the average is
+       net sales ÷ sold orders, as «متوسط الطلب» everywhere */
+    expect(rows[0]).toMatchObject({ Customer: "Alice", City: "Amman", Orders: "1", "Spent (JOD)": "39.00", "Average sold order (JOD)": "36.00", "First order date": "18 Dec 2026", "Last order date": "18 Dec 2026", "Cancelled / refunded": "0" });
     expect(rows[1]).toMatchObject({ Orders: "1", "Spent (JOD)": "12.345" });
     expect(rows.length).toBe(2);
   });
@@ -225,7 +229,7 @@ describe("each file type's columns and values for a sample store", () => {
 
   it("Inventory: one row per product", () => {
     const { rows } = file(6);
-    expect(rows[0]).toMatchObject({ Product: "Shirt", Category: "Tops", Brand: "Acme", "Regular price (JOD)": "20.00", "Sale price (JOD)": "18.00", "Cost price (JOD)": "8.00", "In stock": "5", "Stock per size / colour": "S: 2 · M: 3", Status: "In stock", "Stock value at cost (JOD)": "40.00", "Units sold in period": "3", "Shown / hidden": "Shown" });
+    expect(rows[0]).toMatchObject({ Product: "Shirt", Category: "Tops", Brand: "Acme", "Regular price (JOD)": "20.00", "Sale price (JOD)": "18.00", "Cost price (JOD)": "8.00", "In stock": "5", "Stock per size / colour": "S: 2 · M: 3", Status: "In stock", "Stock value at cost (JOD)": "40.00", "Units sold in period": "2", "Shown / hidden": "Shown" });
     expect(rows[1]).toMatchObject({ Product: "Mug", "In stock": "No limit", "Stock value at cost (JOD)": "", "Units sold in period": "0", "Shown / hidden": "Hidden" });
   });
 
@@ -248,9 +252,10 @@ describe("each file type's columns and values for a sample store", () => {
     expect(rows[0]).toMatchObject({ "Commission (JOD)": "0.00", State: "Commission waived", "Objection no.": "#7", "Objection reason": "Order was returned", "Bastah's answer": "Commission waived", Rate: "Set by Bastah's answer" });
     expect(rows[1]).toMatchObject({ "Base (JOD)": "36.00", Rate: "2.5%", "Commission (JOD)": "0.90", State: "Due", "Paid on it (JOD)": "0.00", "Left to pay (JOD)": "0.90" });
     /* opening: 2.500 delivered 2 Dec − 1.000 paid 3 Dec = 1.500; closing: 1.500 + 0.900 − 1.500 = 0.900 */
-    expect(b.top[0]).toEqual(["Opening balance", "1.50 JOD"]);
+    /* money written as a bare number, its currency in the label (a negative balance stays a number in the CSV) */
+    expect(b.top[0]).toEqual(["Opening balance (JOD)", "1.50"]);
     expect(b.top[1][0]).toBe("Figures as they stood on");
-    expect(b.bottom.map((l) => l[1])).toEqual(["1.50 JOD", "0.90 JOD", "1.50 JOD", "0.90 JOD"]);
+    expect(b.bottom.map((l) => l[1])).toEqual(["1.50", "0.90", "1.50", "0.90"]);
     expect(b.more[0].rows).toEqual([
       ["Date", "Amount (JOD)", "Way", "Reference"],
       ["16 December 2026", "1.50", "Bank transfer", "TX-2"],
@@ -371,8 +376,8 @@ describe("privacy: no phone, address or email in any file", () => {
   it("the commission statement's CSV has its balances and the payments table", async () => {
     const t = await reportTable({ id: 1, name: "Statement", section: 8, range: 0, format: 0 }, reportInputs());
     const csv = reportCsv(t as NonNullable<typeof t>);
-    expect(csv).toContain("Opening balance,1.50 JOD");
-    expect(csv).toContain("Closing balance,0.90 JOD");
+    expect(csv).toContain("Opening balance (JOD),1.50");
+    expect(csv).toContain("Closing balance (JOD),0.90");
     expect(csv).toContain("Payments to Bastah (confirmed only)");
     expect(calls.some((c) => c === "/api/wallet/statement?from=2026-12-13&to=2026-12-19")).toBe(true);
   });
