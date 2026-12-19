@@ -1,0 +1,115 @@
+/* A store's orders as the numbers read them, from the server's answer and his own saved list (no React, no browser
+   APIs: the pages (components/useStoreOrders.ts) and the server's closing of a month (server/closedMonths.ts) read them
+   the same way). */
+
+import { cleanOrder, FREE_DELIVERY_OFFER } from "./records";
+import type { OrderCommission } from "./sectionNumbers";
+import type { CountedOrder } from "./storeNumbers";
+import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
+import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
+
+/* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
+   orders kept in his browser ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
+   the orders customers placed on his public store, kept on Bastah's server (GET /api/orders, the same list the Orders
+   page shows). Without the server's ones the home page and Reports showed 0 orders while the Orders page had them. */
+
+/** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
+    was placed while payment is not open (nothing was charged). */
+/* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
+/* commissionBp: the commission rate kept with the order on the server; commission, commissionAnswered, commissionAt: a
+   delivered order's commission as the Wallet counts it, whether Bastah's answer to an objection set it, and the time it
+   counts from (server/storeOrders.ts MerchantStoreOrder) */
+/* facts: what its status history says and the fee a free delivery waived (components/orderFacts.ts), when the server
+   sent them */
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } } & OrderCommission & WithFacts;
+
+/** The commission parts of a server row, each checked */
+function commissionPartsOf(r: Record<string, unknown>): OrderCommission {
+  const num = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
+  return {
+    ...(num(r.commissionBp, 10_000) ? { commissionBp: r.commissionBp as number } : {}),
+    ...(num(r.commission, 1e9) ? { commission: r.commission as number } : {}),
+    ...(r.commissionAnswered === true ? { commissionAnswered: true as const } : {}),
+    ...(r.commissionAnswered === true && num(r.commissionAnsweredAt, 8.64e15) && (r.commissionAnsweredAt as number) > 0 ? { commissionAnsweredAt: r.commissionAnsweredAt as number } : {}),
+    ...(num(r.commissionAt, 8.64e15) && (r.commissionAt as number) > 0 ? { commissionAt: r.commissionAt as number } : {}),
+  };
+}
+
+/** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
+    at (an older order, or an answer without it: standard) */
+export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
+function shipOf(v: unknown): { ship?: Ship } {
+  if (!v || typeof v !== "object") return {};
+  const s = v as Record<string, unknown>;
+  if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
+  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}), level: SHIP_LEVELS.includes(s.level as ShipLevel) ? (s.level as ShipLevel) : "standard" } };
+}
+
+function speedNameOf(v: unknown): { speedName?: { en: string; ar: string } } {
+  const n = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
+}
+
+const factsPart = (v: unknown): WithFacts => {
+  const facts = cleanFacts(v);
+  return facts ? { facts } : {};
+};
+
+/** The facts the server sent for the orders he keeps himself (GET /api/orders?all=1 `handFacts`), by their number */
+export function handFactsOf(v: unknown): Map<number, OrderFacts> {
+  const out = new Map<number, OrderFacts>();
+  if (!v || typeof v !== "object") return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    const n = Number(k);
+    const facts = cleanFacts(x);
+    if (Number.isSafeInteger(n) && n > 0 && facts) out.set(n, facts);
+  }
+  return out;
+}
+
+/** His browser's orders with the facts the server read for them (never kept in his browser's copy): every one of them,
+    added by hand or from his own store preview (the server's store orders come apart, with their own facts, by
+    serverRows), so a preview order is dated by its sale day and refunds like any other (owner, 19 Dec 2026) */
+export const withHandFacts = (orders: CountedOrder[], facts: Map<number, OrderFacts>): StoreOrderRow[] =>
+  facts.size ? orders.map((o) => (facts.has(o.id) ? { ...o, facts: facts.get(o.id) } : o)) : orders;
+
+/** His browser's orders as the numbers read them: with their facts (withHandFacts); in the platform tour its made-up
+    store orders (channel 1) are store orders Bastah counts commission on, as the tour's Wallet does. Outside the tour a
+    channel-1 order kept in his browser is from his own store preview: no commission, as in the Wallet. */
+export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>, tour: boolean): StoreOrderRow[] => {
+  const rows = withHandFacts(orders, facts);
+  return tour ? rows.map((o) => (o.channel === 1 ? { ...o, store: true as const, ...tourFacts(o) } : o)) : rows;
+};
+
+/* The Bastah Ship fee and his own courier's of the tour's made-up store (demoData.ts), for its free delivery */
+const TOUR_FEES = { dukkan: 3, own: 2.5 } as const;
+
+/** The facts a real store's order would have (the tour keeps no history; facts are never kept in his browser's copy): a
+    delivered store order became a sale (and went out) the day it was delivered, as a real cash order does, so the tour's
+    Wallet, Reports and files date it alike; and its free delivery over 25 (demoData.ts: the older automatic offer) is a
+    fee he paid the courier: exact with Bastah Ship, an estimate with his own courier. */
+export function tourFacts(o: CountedOrder): WithFacts {
+  const out: OrderFacts = {};
+  if (o.status === "delivered" && o.doneAt) {
+    out.soldAt = o.doneAt;
+    out.moves = [];
+    out.sentAt = o.doneAt;
+  }
+  const way = o.shipBy === "own" ? "own" : "dukkan";
+  if (o.shipNames?.includes(FREE_DELIVERY_OFFER) && !o.delivery) out.waived = { fee: TOUR_FEES[way], exact: way === "dukkan" };
+  return Object.keys(out).length ? { facts: out } : {};
+}
+
+/** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */
+export function serverRows(list: unknown): StoreOrderRow[] {
+  if (!Array.isArray(list)) return [];
+  const out: StoreOrderRow[] = [];
+  for (const x of list) {
+    if (!x || typeof x !== "object") continue;
+    const r = x as Record<string, unknown>;
+    const o = cleanOrder(r);
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, store: true, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) });
+  }
+  return out;
+}
+

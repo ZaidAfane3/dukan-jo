@@ -22,7 +22,7 @@ import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
 import { storeToday, type Product } from "./records";
 import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
-import { promotionName, sectionNumbers, summaryFigures, type OrderCommission, type Row, type Way } from "./sectionNumbers";
+import { promotionName, SECTION_TOP, sectionNumbers, summaryFigures, type OrderCommission, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { rateText } from "./commission";
@@ -403,13 +403,13 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
         </Card>
         {activityOn && <ReportsActivity data={activity} lang={lang} start="hours" help={<InfoTip info={s.peak} />} campaignsHref="/marketing/campaigns" />}
         <Card info={s.topProducts} size={4}>
-          <List rows={x.products.map((r) => valueRow(r, r.key, s.units(r.orders)))} empty={s.noData} />
+          <List rows={x.products.slice(0, SECTION_TOP).map((r) => valueRow(r, r.key, s.units(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.promotions} size={4}>
           <List rows={x.promotions.map((r) => valueRow(r, promotionName(r.key, lang), s.ordersN(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.options} size={4}>
-          <List rows={x.options.map((r) => valueRow(r, `${r.name} · ${optionName(r)}`, s.units(r.orders)))} empty={s.noData} />
+          <List rows={x.options.slice(0, SECTION_TOP).map((r) => valueRow(r, `${r.name} · ${optionName(r)}`, s.units(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.categories} size={4}>
           <List rows={x.categories.map((r) => valueRow(r, r.key ? shownCategory(r.key, cats, lang) : s.otherCategory, s.ordersN(r.orders)))} empty={s.noData} />

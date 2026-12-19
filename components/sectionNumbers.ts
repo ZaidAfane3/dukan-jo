@@ -44,9 +44,7 @@ function tally(map: Map<string, Row>, key: string, amount: number, orders = 1) {
 }
 /* every amount is added up in whole fils, and turned into JOD here */
 const sorted = (map: Map<string, Row>, by: "amount" | "orders" = "amount") =>
-  Array.from(map.values())
-    .map((r) => ({ ...r, amount: fromFils(r.amount) }))
-    .sort((a, b) => b[by] - a[by] || b.orders - a.orders || a.key.localeCompare(b.key));
+  sortRows(Array.from(map.values()).map((r) => ({ ...r, amount: fromFils(r.amount) })), by);
 
 /** Where an order came from: "online" (the store's own page), or an order he added himself by where the customer asked
     for it ("source:N", ordersContent sources) or with no source saved ("manual") */
@@ -100,6 +98,15 @@ export type SectionNumbers = {
   customers: number;
   customerOrders: number;
 };
+
+/** How many products and options the sections show (the lists keep every one) */
+export const SECTION_TOP = 10;
+
+/** The rows by key in the sections' order (most amount first, then most orders, then by key): the one sort sectionNumbers
+    and a period made of saved months use */
+export const sortRows = (rows: Row[], by: "amount" | "orders" = "amount"): Row[] => rows.sort((a, b) => b[by] - a[by] || b.orders - a.orders || a.key.localeCompare(b.key));
+/** The options in their order (most amount first, then most units) */
+export const sortOptions = <T extends Row>(rows: T[]): T[] => rows.sort((a, b) => b.amount - a.amount || b.orders - a.orders);
 
 export function sectionNumbers(orders: CountedOrder[], products: Product[], span: Span): SectionNumbers {
   const find = productFinder(products);
@@ -180,12 +187,10 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
     days: days.map((d) => ({ ...d, sales: fromFils(d.sales) })),
     salesByChannel: sorted(salesByChannel),
     ordersByChannel: sorted(ordersByChannel, "orders"),
-    /* products by what they brought in; `orders` holds their units */
-    products: sorted(byProduct).slice(0, 10),
-    options: Array.from(byOption.values())
-      .map((r) => ({ ...r, amount: fromFils(r.amount) }))
-      .sort((a, b) => b.amount - a.amount || b.orders - a.orders)
-      .slice(0, 10),
+    /* products by what they brought in; `orders` holds their units. Every one (the page shows the first SECTION_TOP),
+       so the months of a quarter or a year add up (components/closedMonths.ts) */
+    products: sorted(byProduct),
+    options: sortOptions(Array.from(byOption.values()).map((r) => ({ ...r, amount: fromFils(r.amount) }))),
     categories: sorted(byCategory),
     brands: sorted(byBrand),
     promotions: sorted(promotions),
