@@ -47,20 +47,27 @@ export const DELIVERED_AT = deliveredAtOf();
     the merchant's order rows (server/storeOrders.ts merchantRow, which Reports sums) both read. */
 export const ANSWERED_FEE = `CASE WHEN ob.status = 'open' THEN NULL WHEN oo.decision = 'waive' THEN 0 WHEN oo.decision = 'correct' THEN oo.corrected END`;
 
-/** Before Diwan changes a commission rate or hours to pay (Bastah's default, or one store's own), every order still
-    without its own (placed before orders kept theirs: store_orders.commission_bp / commission_hours NULL) is given the
-    values it has now, so the change only ever reaches orders placed after it (owner, 14 Dec 2026: an order keeps the
-    rate it was placed at). `accountId`: one store's change; left out: the default's, for every store without its own
-    value. Run inside the change's own transaction. */
+/** Before Diwan changes a commission rate, hours to pay or grace days (Bastah's default, or one store's own), every order
+    still without its own (placed before orders kept theirs: store_orders.commission_bp / commission_hours /
+    commission_grace_days NULL) is given the values it has now, so the change only ever reaches orders placed after it
+    (owner, 14 Dec 2026: an order keeps the rate it was placed at; 19 Dec 2026: "if we change the commission today, last
+    week's commission and data must never change"). `accountId`: one store's change; left out: the default's, for every
+    store without its own value. Run inside the change's own transaction. */
 export async function keepOrderTerms(c: Q, def: CommissionSettings, accountId?: string | number): Promise<void> {
-  const own = (col: "rate_bp" | "pay_hours") => `(SELECT s.${col} FROM shop_commission s WHERE s.account_id = o.account_id)`;
+  const own = (col: "rate_bp" | "pay_hours" | "grace_days") => `(SELECT s.${col} FROM shop_commission s WHERE s.account_id = o.account_id)`;
   await c.query(
     `UPDATE store_orders o SET commission_bp = COALESCE(o.commission_bp, ${own("rate_bp")}, $1),
-                               commission_hours = COALESCE(o.commission_hours, ${own("pay_hours")}, $2)
-      WHERE (o.commission_bp IS NULL OR o.commission_hours IS NULL)${accountId === undefined ? "" : " AND o.account_id = $3"}`,
-    accountId === undefined ? [def.rateBp, def.payHours] : [def.rateBp, def.payHours, accountId],
+                               commission_hours = COALESCE(o.commission_hours, ${own("pay_hours")}, $2),
+                               commission_grace_days = COALESCE(o.commission_grace_days, ${own("grace_days")}, $3)
+      WHERE (o.commission_bp IS NULL OR o.commission_hours IS NULL OR o.commission_grace_days IS NULL)${accountId === undefined ? "" : " AND o.account_id = $4"}`,
+    accountId === undefined ? [def.rateBp, def.payHours, def.graceDays] : [def.rateBp, def.payHours, def.graceDays, accountId],
   );
 }
+
+/** Whether a change of the commission values reaches the terms an order keeps (rate, hours to pay, grace days): the
+    orders placed before it are given theirs first (keepOrderTerms) */
+export const termsChanged = (a: Partial<CommissionSettings>, b: Partial<CommissionSettings>): boolean =>
+  a.rateBp !== b.rateBp || a.payHours !== b.payHours || a.graceDays !== b.graceDays;
 
 /** The commission values for one store: its own commission, hours to pay and grace days (set on its Diwan page) where
     it has them, Diwan's default for the rest. The Bastah Card thresholds are always Diwan's, the same for every store
@@ -161,13 +168,16 @@ export type OrderRow = {
   total: number;
   bp: number | null;
   hours: number | null;
+  /* the grace days kept with the order (store_orders.commission_grace_days); null: placed before they were kept (the
+     store's value now) */
+  grace: number | null;
   placed: number;
   delivered: number | null;
 };
 
 /** One delivered order's commission, when it is due, how much of it the confirmed payments cover, and its objection:
     `open` while disputed in an open one (set aside), `decision` once Bastah answered */
-type Owed = { id: string; fee: number; dueAt: number; covered: number; open: boolean; decision: ObjectionDecision | null; was: number | null };
+type Owed = { id: string; fee: number; dueAt: number; graceDays: number; covered: number; open: boolean; decision: ObjectionDecision | null; was: number | null };
 
 /** A delivered order the merchant objected to (server/objections.ts): open (set aside, with what the payments covered of it
     when he raised it), or answered (its decision, the commission counted for it now, and how long the objection was
@@ -193,6 +203,8 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
         fee,
         /* TODO(return period): + the store's return period, once there is one (see the top of this file) */
         dueAt: (o.delivered as number) + (o.hours ?? s.payHours) * HOUR + (answered ? answered.pausedMs : 0),
+        /* its own grace days, kept when it was placed: a later change in Diwan never changes them */
+        graceDays: o.grace ?? s.graceDays,
         covered: 0,
         open: !!h?.open,
         decision: answered ? answered.decision : null,
@@ -217,7 +229,7 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
   const late = roundFils(open.filter((x) => x.dueAt <= now).reduce((n, x) => n + x.fee - x.covered, 0));
   const setAside = roundFils(owed.filter((x) => x.open).reduce((n, x) => n + x.fee - x.covered, 0));
   /* pay by: the first time something is due, or (when something is already late) the end of its grace period */
-  const times = open.map((x) => (x.dueAt <= now ? x.dueAt + s.graceDays * DAY : x.dueAt));
+  const times = open.map((x) => (x.dueAt <= now ? x.dueAt + x.graceDays * DAY : x.dueAt));
   const payBy = times.length ? Math.min(...times) : null;
   const total = roundFils(owed.reduce((n, x) => n + x.fee, 0));
   return { owed, amount, late, payBy, total, held: setAside };
@@ -233,7 +245,7 @@ function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: n
   /* partly paid: what is left of it, which is what "due now" counts for it */
   const left = x.covered > 0 ? { left: roundFils(x.fee - x.covered) } : {};
   if (now < x.dueAt) return { state: "due", fee, ...left, hoursLeft: Math.max(1, Math.ceil((x.dueAt - now) / HOUR)) };
-  return { state: "late", fee, ...left, graceLeft: Math.max(0, Math.ceil((x.dueAt + s.graceDays * DAY - now) / DAY)) };
+  return { state: "late", fee, ...left, graceLeft: Math.max(0, Math.ceil((x.dueAt + x.graceDays * DAY - now) / DAY)) };
 }
 
 /** The store's disputed orders, by order id (the ledger's `held`) */
@@ -272,7 +284,7 @@ export async function commissionSummary(accountId: string | number, q?: Q) {
 
 export async function ordersOf(accountId: string | number, c: Q): Promise<OrderRow[]> {
   const { rows } = await c.query(
-    `SELECT o.id, o.number, o.status, o.payment_method, o.payment_status, o.subtotal, o.discount, o.total, o.commission_bp, o.commission_hours,
+    `SELECT o.id, o.number, o.status, o.payment_method, o.payment_status, o.subtotal, o.discount, o.total, o.commission_bp, o.commission_hours, o.commission_grace_days,
             o.created_at, CASE WHEN o.status = 'delivered' THEN ${DELIVERED_AT} END AS delivered
        FROM store_orders o
       WHERE o.account_id = $1 AND o.status <> 'cancelled' AND ${COUNTED}`,
@@ -289,6 +301,7 @@ export async function ordersOf(accountId: string | number, c: Q): Promise<OrderR
     total: Number(r.total),
     bp: r.commission_bp == null ? null : Number(r.commission_bp),
     hours: r.commission_hours == null ? null : Number(r.commission_hours),
+    grace: r.commission_grace_days == null ? null : Number(r.commission_grace_days),
     placed: new Date(r.created_at).getTime(),
     delivered: r.delivered ? new Date(r.delivered).getTime() : null,
   }));
