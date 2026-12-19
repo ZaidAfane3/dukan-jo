@@ -9,6 +9,8 @@ import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizePages } from "@/components/safeDesign";
 import { colourName, inLang, KNOWN_CITIES, lineColour } from "@/components/safeOrder";
 import { latin } from "@/components/digits";
+import { JORDAN_TZ } from "@/components/jordanTime";
+import { sheetVat, vatOrderOfRow } from "@/components/sheetVat";
 import { jordanNumber } from "@/components/phone";
 import { SITE_HOST, storeUrl } from "@/components/siteAddress";
 import type { SheetData } from "@/components/InvoiceSheet";
@@ -287,6 +289,9 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   const discount = Number(o.discount) || 0;
   const created = o.created_at instanceof Date ? o.created_at : new Date(text(o.created_at));
   const pay = text(o.payment_method);
+  /* the sales tax inside its prices by the rate each line kept, as the merchant's A4 invoice and the reports count it
+     (R25: components/sheetVat.ts, the order read as the reports read it) */
+  const vat = sheetVat(vatOrderOfRow(o));
 
   return {
     settings,
@@ -295,7 +300,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
     data: {
       invoiceNo: text(o.number),
       orderNo: text(o.number),
-      date: created.toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Amman" }),
+      date: created.toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
       customer: text(o.customer_name).trim(),
       /* the city, then only the start of the street (the merchant's own invoice has the whole address) */
       customerAddress: pickup ? w.pickup : [city ? inLang(city, KNOWN_CITIES, L) : "", streetStart(text(o.address))].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
@@ -305,6 +310,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       subtotal: Number(o.subtotal) || 0,
       delivery: pickup ? 0 : Number(o.delivery_fee) || 0,
       ...(discount ? { discount } : {}),
+      ...(vat ? { vat } : {}),
       total: Number(o.total) || 0,
       note: maskPhones(text(o.notes).trim()) || undefined,
       /* his note for the courier (a delivered order only) */

@@ -14,7 +14,8 @@ import type { LogoConfig } from "./storefront/config";
 import { merchantMoney } from "./moneyText";
 import { rateText } from "./commission";
 import { taxRegistered } from "./reportFacts";
-import { fromFils, orderVatByRate } from "./storeNumbers";
+import { sheetVat } from "./sheetVat";
+import { JORDAN_TZ } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
 import { load as loadPages } from "./InfoPages";
@@ -58,8 +59,8 @@ export type SheetData = {
   discount?: number;
   /* the discounts that took it off (a code, or the name customers saw) */
   discountNames?: string[];
-  /* the sales tax inside its prices, by rate (storeNumbers.ts orderVatByRate, the one function the reports read): each
-     line's own kept rate; none kept: not given */
+  /* the sales tax inside its prices, by rate (sheetVat.ts sheetVat: storeNumbers.ts orderVatByRate, the one function the
+     reports read, shared with the customer's invoice link): each line's own kept rate; none kept: not given */
   vat?: { bp: number; amount: number }[];
   total: number;
   note?: string;
@@ -147,12 +148,13 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   /* an order added by hand has no lines, only its total: the subtotal is what the total says */
   const subtotal = items.length ? items.reduce((n, it) => n + it.qty * it.price, 0) : Math.max(0, o.total - delivery + discount);
   const facts = storeFacts(L);
-  const vat = orderVatByRate(o);
+  const vat = sheetVat(o);
   const carrier = pickup ? w.pickup : o.ship || setup?.shipping?.mode === "seen" ? w.carrier1 : setup?.shipping?.mode === "own" ? setup.shipping.name || w.ownCourier : undefined;
   return {
     invoiceNo: String(o.id),
     orderNo: String(o.id),
-    date: new Date(o.created).toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }),
+    /* Jordan time, whatever the browser's time zone (R25), as the customer's invoice link and the reports date it */
+    date: new Date(o.created).toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
     customer: o.customer,
     customerAddress: pickup ? w.pickup : [o.address, o.city ? inLang(o.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
     carrier,
@@ -161,7 +163,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     subtotal,
     delivery,
     ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
-    ...(vat ? { vat: vat.map((v) => ({ bp: v.bp, amount: fromFils(v.vat) })) } : {}),
+    ...(vat ? { vat } : {}),
     total: o.total,
     note: o.note || undefined,
     deliveryNote: (!pickup && o.deliveryNote) || undefined,

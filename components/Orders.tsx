@@ -23,6 +23,7 @@ import { dropUndos, listUndo, offerUndo } from "./undo";
 import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { JORDAN_TZ } from "./jordanTime";
 import { Skeleton } from "./Skeleton";
 import { SpeedBadge } from "./ShipSpeed";
 import { EmptyState } from "./dash/EmptyState";
@@ -620,10 +621,10 @@ export function Orders() {
       })()
     : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
   const dateOf =(t: number, time = false) => {
-    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(t));
+    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
     if (!time) return day;
     /* Date and time side by side, without the word "at" that some languages add between them */
-    return `${day} ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(t))}`;
+    return `${day} ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }).format(new Date(t))}`;
   };
 
   /* «إنشاء الطلب» in the manual order panel: a new order kept like the others he adds himself, numbered after every
