@@ -152,7 +152,7 @@ function words(ar: boolean) {
           "ما يبقى لك من المنتجات التي لها سعر تكلفة، بعد تكلفتها وعمولة بسطة. المنتجات بلا سعر تكلفة لا تُحسب، كي لا تظهر ربحًا كاملًا.",
           "What you keep on the products that have a cost price, after their cost and Bastah's commission. Products with no cost price are left out, so they never show as 100% profit.",
         ),
-        formula: [t("صافي الربح", "Net profit"), "=", t("ما دُفع في منتجات لها تكلفة", "Paid for products with a cost"), "−", t("تكلفتها", "Their cost"), "−", t("عمولة بسطة", "Bastah commission")],
+        formula: [t("صافي الربح", "Net profit"), "=", t("ما دُفع في منتجات لها تكلفة", "Paid for products with a cost"), "−", t("تكلفتها", "Their cost"), "−", t("عمولة بسطة عليها", "Bastah commission on them")],
       },
       summary: {
         title: t("ملخص الأداء", "Performance summary"),
@@ -183,13 +183,17 @@ function words(ar: boolean) {
       commission: {
         title: t("عمولة بسطة", "Bastah commission"),
         desc: t(
-          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك بلا عمولة.",
-          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself have none.",
+          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك بلا عمولة. يُحسب الطلب في يوم تسليمه، كما في المحفظة.",
+          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself have none. An order counts on the day it was delivered, as in your Wallet.",
         ),
         formula: [t("عمولة بسطة", "Bastah commission"), "=", t("المنتجات بعد الخصم", "Products after discounts"), "×", t("نسبة العمولة", "Commission rate")],
       },
-      /* under the commission line: the rate it was worked out at (the store's rate now, from the Wallet) */
+      /* under the commission line: the rate it was worked out at (each order keeps the rate it was placed at: one rate
+         when every order of the period had it, none delivered yet: the store's rate now), or that the orders had
+         different rates; and when Bastah's answer to an objection set some of it */
       rateNote: (rate: string) => t(`بنسبة ${rate}% من كل طلب مُسلَّم`, `${rate}% of each delivered order`),
+      rateMixed: t("بنسبة كل طلب يوم وصوله", "At each order's rate from the day it was placed"),
+      rateAnswered: t("مع ردّ بسطة على اعتراضك", "With Bastah's answer to your objection"),
       /* no cost price on anything sold: the profit is not known, and this says how to get it */
       addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح.", "Add cost prices to your products to see profit."),
       /* what customers paid for products with no cost price: in net sales, not in the profit, so the cards add up */
@@ -332,7 +336,7 @@ function words(ar: boolean) {
           "How the period's orders reach your customers: Bastah Ship, your own courier, or pickup from the store.",
         ),
       },
-      wayNames: { dukkan: t("شحن بسطة", "Bastah Ship"), own: t("مندوبك الخاص", "Your own courier"), pickup: t("استلام من المتجر", "Pickup from the store"), none: t("لم تُختر بعد", "Not chosen yet") },
+      wayNames: { dukkan: t("شحن بسطة", "Bastah Ship"), own: t("مندوبك الخاص", "Your own courier"), pickup: t("استلام من المتجر", "Pickup from the store"), nothing: t("لا شيء للتوصيل", "Nothing to deliver"), none: t("لم تُختر بعد", "Not chosen yet") },
       pending: {
         title: t("طلبات بانتظار التجهيز", "Orders waiting to go out"),
         desc: t(

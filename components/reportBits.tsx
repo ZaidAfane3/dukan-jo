@@ -126,11 +126,17 @@ export function InfoTip({ info: h }: { info: HelpInfo }) {
   );
 }
 
-/** The Reports page's change badge (components/reports.css .rp-delta): "+18%" up, "−4%" down; `value` null: nothing
-    earlier to compare with, so no badge (a made-up % would be wrong), only `none` for screen readers */
-export function Change({ value, none }: { value: number | null; none: string }) {
+/** Whether a change is good news, bad news or none: a rise is good, a fall bad, except on a figure where lower is better
+    (`lowerIsBetter`: discounts, costs, commission, refund or cancellation rate, orders with no courier), where a rise is
+    bad and a fall good. The one rule every change badge on the Reports pages is coloured by. */
+export const changeTone = (value: number, lowerIsBetter = false): "good" | "bad" | "flat" =>
+  value === 0 ? "flat" : value > 0 !== lowerIsBetter ? "good" : "bad";
+
+/** The Reports page's change badge (components/reports.css .rp-delta): "+18%" up, "−4%" down, green when that is good
+    news and red when it is bad (changeTone); `value` null: nothing earlier to compare with, so no badge (a made-up %
+    would be wrong), only `none` for screen readers */
+export function Change({ value, none, lowerIsBetter }: { value: number | null; none: string; lowerIsBetter?: boolean }) {
   if (value === null) return <span className="rp-sr">{none}</span>;
   const r = Math.round(value);
-  const cls = r > 0 ? "up" : r < 0 ? "down" : "flat";
-  return <span className={`rp-delta ${cls}`}>{`${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`}</span>;
+  return <span className={`rp-delta ${changeTone(r, lowerIsBetter)}`}>{`${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`}</span>;
 }

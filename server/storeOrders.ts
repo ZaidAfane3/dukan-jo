@@ -8,6 +8,8 @@ import { latin } from "@/components/digits";
 import { cleanCategoryList } from "@/components/storefront/categories";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
+import { orderCommission } from "@/components/commission";
+import { roundFils } from "@/components/moneyText";
 import {
   checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
@@ -24,7 +26,7 @@ import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollow
 import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
 import { customerLang } from "./storeEnglish";
-import { cardOf, cliqOpenFor, gatePays, keepCliqIfOnlyWay, storeCommission } from "./commission";
+import { ANSWERED_FEE, cardOf, cliqOpenFor, deliveredAtOf, gatePays, keepCliqIfOnlyWay, storeCommission } from "./commission";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 
@@ -692,6 +694,14 @@ export type MerchantStoreOrder = {
      commission out at this rate, so a later rate change never changes older orders (owner, 18 Dec 2026); left out on an
      order placed before rates were kept (the store's rate now, as server/commission.ts) */
   commissionBp?: number;
+  /* a delivered order's commission as the Wallet's ledger counts it (server/commission.ts ledger: Bastah's answer to an
+     objection applied), and the time it counts from (the first time it was delivered: the Wallet's day for it); left
+     out on an order not delivered. `commission` is also left out on an older order with no kept rate and no answer
+     (Reports works it out at the store's rate now, as the ledger does); `commissionAnswered`: Bastah waived or
+     corrected it, answering an objection */
+  commission?: number;
+  commissionAnswered?: true;
+  commissionAt?: number;
 };
 
 export type ShipState = "waiting" | "delivered" | "failed";
@@ -708,7 +718,8 @@ function appliedOf(v: unknown): AppliedDiscount[] {
     return [{ id: d.id.slice(0, 60), code: typeof d.code === "string" ? d.code.slice(0, 20) : "", name: typeof d.name === "string" ? d.name.slice(0, 80) : "", dtype: d.dtype, amount: Number.isFinite(amount) && amount > 0 ? amount : 0 }];
   });
 }
-function merchantRow(r: QueryResultRow): MerchantStoreOrder {
+/** One store order as the merchant reads it (exported for its tests) */
+export function merchantRow(r: QueryResultRow): MerchantStoreOrder {
   return {
     serverId: String(r.id),
     id: Number(r.number),
@@ -745,7 +756,20 @@ function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     ...(r.board_at ? { boardAt: ms(r.board_at) } : {}),
     ...(r.status === "delivered" && r.done_at ? { doneAt: ms(r.done_at) } : {}),
     ...(r.commission_bp != null && Number.isFinite(Number(r.commission_bp)) ? { commissionBp: Number(r.commission_bp) } : {}),
+    ...commissionOfRow(r),
   };
+}
+
+/** A delivered order's commission and its time, as the Wallet counts them (MerchantStoreOrder.commission): the one rule
+    of components/commission.ts orderCommission, with Bastah's answer to an objection (commission_fixed: ANSWERED_FEE) */
+function commissionOfRow(r: QueryResultRow): Pick<MerchantStoreOrder, "commission" | "commissionAnswered" | "commissionAt"> {
+  if (r.status !== "delivered") return {};
+  const at = r.commission_at ? { commissionAt: new Date(r.commission_at).getTime() } : {};
+  const answered = r.commission_fixed == null ? null : roundFils(Number(r.commission_fixed));
+  const bp = r.commission_bp != null && Number.isFinite(Number(r.commission_bp)) ? Number(r.commission_bp) : null;
+  /* an older order with no kept rate and no answer: Reports works it out at the store's rate now (as the ledger does) */
+  if (answered === null && bp === null) return at;
+  return { commission: orderCommission(Number(r.subtotal) - Number(r.discount), bp ?? 0, answered), ...(answered !== null ? { commissionAnswered: true } : {}), ...at };
 }
 
 /* ---------------- the archive (components/orderArchive.ts) ---------------- */
@@ -817,7 +841,10 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
              customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, commission_bp,
-             board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
+             board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at,
+             CASE WHEN status = 'delivered' THEN ${deliveredAtOf("")} END AS commission_at,
+             (SELECT ${ANSWERED_FEE} FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
+               WHERE oo.order_id = store_orders.id) AS commission_fixed`;
 
 /** How many store orders the Orders page asks for at a time */
 export const ORDERS_PAGE = 100;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { serverMode } from "./notifications";
 import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
+import type { OrderCommission } from "./sectionNumbers";
 import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
 import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
@@ -16,8 +17,21 @@ import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 /** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
     was placed while payment is not open (nothing was charged). */
 /* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
-/* commissionBp: the commission rate kept with the order on the server (server/storeOrders.ts MerchantStoreOrder) */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string }; commissionBp?: number };
+/* commissionBp: the commission rate kept with the order on the server; commission, commissionAnswered, commissionAt: a
+   delivered order's commission as the Wallet counts it, whether Bastah's answer to an objection set it, and the time it
+   counts from (server/storeOrders.ts MerchantStoreOrder) */
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } } & OrderCommission;
+
+/** The commission parts of a server row, each checked */
+function commissionPartsOf(r: Record<string, unknown>): OrderCommission {
+  const num = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
+  return {
+    ...(num(r.commissionBp, 10_000) ? { commissionBp: r.commissionBp as number } : {}),
+    ...(num(r.commission, 1e9) ? { commission: r.commission as number } : {}),
+    ...(r.commissionAnswered === true ? { commissionAnswered: true as const } : {}),
+    ...(num(r.commissionAt, 8.64e15) && (r.commissionAt as number) > 0 ? { commissionAt: r.commissionAt as number } : {}),
+  };
+}
 
 /** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
     at (an older order, or an answer without it: standard) */
@@ -42,7 +56,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...(typeof r.commissionBp === "number" && Number.isFinite(r.commissionBp) && r.commissionBp >= 0 && r.commissionBp <= 10_000 ? { commissionBp: r.commissionBp } : {}) });
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r) });
   }
   return out;
 }
