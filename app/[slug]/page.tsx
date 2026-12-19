@@ -12,7 +12,7 @@ import { productCategories } from "@/components/records";
 import { productId } from "@/components/safeOrder";
 import { cleanCategoryList, matchCategory, storeCategories, withCategoryNames, withOtherCategory } from "@/components/storefront/categories";
 import { LANG_COOKIE } from "@/server/lang";
-import { pageNotIn } from "@/components/storefront/pageLanguage";
+import { pagesOpenIn } from "@/components/storefront/pageLanguage";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
 import { pageIdOfParam, pageParam } from "@/components/pageAddress";
@@ -68,7 +68,7 @@ function storeCanonical(store: { setup: { slug: string }; products: Record<strin
   const inLang = (u: string) => (lang === "en" ? `${u}${u.includes("?") ? "&" : "?"}lang=en` : u);
   const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
   if (typeof q.p === "string" && has(store.products, q.p)) return inLang(`${home}?p=${encodeURIComponent(q.p)}`);
-  const page = typeof q.page === "string" ? shownPage(store.pages, q.page) : null;
+  const page = typeof q.page === "string" ? shownPage(pagesOpenIn(store.pages, lang), q.page) : null;
   if (page) return inLang(`${home}?page=${encodeURIComponent(pageParam(page))}`);
   const cat = storeCategory(store.products, q.category, lang, store.categories);
   if (cat) return inLang(`${home}?category=${encodeURIComponent(cat)}`);
@@ -83,12 +83,12 @@ function shownPage(pages: unknown[] | null, v: string): { id: number; address?: 
 }
 
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
-function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null; onlyLang?: "en" | "ar" }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
+function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
   const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
   const has = (list: unknown[] | null, n: number | null) => n !== null && !!list?.some((x) => !!x && typeof x === "object" && Number((x as { id?: unknown }).id) === n);
   const product = has(store.products, id(q.p)) ? id(q.p) : null;
-  /* a store in both languages: a page of his with no title in this language is not in it (pageLanguage.ts) */
-  const here = store.onlyLang ? store.pages : store.pages?.filter((x) => !x || typeof x !== "object" || !pageNotIn(x as Parameters<typeof pageNotIn>[0], lang)) ?? null;
+  /* a page of his with no title in this language is not in it (pageLanguage.ts), in a store in one language too */
+  const here = pagesOpenIn(store.pages, lang);
   const page = product === null && typeof q.page === "string" ? shownPage(here, q.page)?.id ?? null : null;
   const cat = product === null && page === null ? storeCategory(store.products, q.category, lang, store.categories) : null;
   /* an address naming a product or a page customers can't open (deleted, hidden, or never there) is the store's own

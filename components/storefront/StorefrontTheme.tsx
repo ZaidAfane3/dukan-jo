@@ -17,6 +17,7 @@ import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
+import { storeLinkLang } from "./pageLanguage";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
@@ -64,10 +65,13 @@ const CATEGORY_PARAM = "category";
 /* a page in the address: its readable address when it has one (`pages`: the store's pages), else its number */
 type Paged = readonly { id: number; address?: string }[];
 const pagePart = (id: number, pages: Paged) => encodeURIComponent(pageParam(pages.find((p) => p.id === id) ?? { id }));
-function storeAddress(slug: string, v: View, pages: Paged = []): string {
+/* `lang`: the language the view is shown in, kept in the address (?lang=) where a link without it would open in another
+   one (pageLanguage.ts storeLinkLang) */
+function storeAddress(slug: string, v: View, pages: Paged = [], lang?: "ar" | "en"): string {
   const q = v.product !== null ? `?p=${v.product}` : v.page !== null ? `?page=${pagePart(v.page, pages)}` : v.cat ? `?${CATEGORY_PARAM}=${encodeURIComponent(v.cat)}` : "";
-  return `/${encodeURIComponent(slug)}${q}`;
+  return `/${encodeURIComponent(slug)}${q}${lang ? `${q ? "&" : "?"}lang=${lang}` : ""}`;
 }
+
 /* `pages`: the store's pages, to find one by its readable address (an address naming none of them: NaN, "not found") */
 function viewInAddress(pages: Paged = []): View & { q: string; cat: string } {
   try {
@@ -305,6 +309,17 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      browser for this store (visitorBasket.ts). Both are taken back once the store's products are in (`settled`); until
      then the basket's count and total are not shown, so a kept basket never flashes as empty. */
   const routed = (!!visitor || addressed) && !design && !skeleton;
+  /* the address names its language (?lang=, a shared link): read once the page is in the browser (the server's drawing
+     and the browser's first one agree without it), for the language the store's links keep (storeLinkLang) */
+  const [addressNamesLang, setAddressNamesLang] = useState(false);
+  useEffect(() => {
+    try {
+      setAddressNamesLang(new URLSearchParams(window.location.search).has("lang"));
+    } catch {
+      /* no address to read */
+    }
+  }, []);
+  const linkLang = storeLinkLang(lang, onlyLang, addressNamesLang);
   const basketStore = routed && visitor ? basketStorageKey(visitor.setup.slug) : "";
   const [settled, setSettled] = useState(!routed);
   /* the lines the kept basket lost when the page opened again (see readBasket), told in the cart */
@@ -638,7 +653,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      preview's keeps the rest of its own address (?theme=…). */
   const addressFor = (v: View): string | undefined => {
     if (!routed) return undefined;
-    if (visitor) return storeAddress(visitor.setup.slug, v, data.pages);
+    if (visitor) return storeAddress(visitor.setup.slug, v, data.pages, linkLang);
     try {
       return addressOf(v, data.pages);
     } catch {
@@ -1099,7 +1114,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const addressSlug = routed ? (visitor ? visitor.setup.slug : "/") : "";
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pagesKey = data.pages.map((p) => `${p.id}:${p.address ?? ""}`).join(",");
-  const hrefs = useMemo(() => (addressSlug ? { product: (id: number) => addressFor({ product: id, page: null }), category: categoryHref, page: pageHref } : null), [addressSlug, pagesKey]);
+  const hrefs = useMemo(() => (addressSlug ? { product: (id: number) => addressFor({ product: id, page: null }), category: categoryHref, page: pageHref } : null), [addressSlug, pagesKey, linkLang]);
   const showSectionS = useCallback((id: string) => {
     if (!latest.current.design) latest.current.showSection(id);
   }, []);

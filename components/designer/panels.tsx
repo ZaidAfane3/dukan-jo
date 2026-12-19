@@ -37,7 +37,7 @@ import { videoOf } from "../storefront/video";
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
-import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, pageLinkNote, pageLinkState, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
+import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, pageLinkNote, pageLinkState, useCategoryList, useStoreLangs, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
 import { coverFirstAnywhere, emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, shopAt, showOnWords, type PartData, type Sells } from "../storefront/sections";
 import { useShownRatings } from "../storefront/ratings";
@@ -1306,6 +1306,11 @@ const hiddenWords = { en: "The button stays hidden from customers until you choo
 /* a picture tile whose page he deleted (owner, 19 Dec 2026): it keeps that link, so customers don't see it (config.ts
    hideDeadPageLinks) until he picks another place; said on its card while the card is closed too */
 const tilePageGoneWords = { en: "Hidden from customers: its page was deleted. Choose where it goes.", ar: "مخفية عن العملاء: حُذفت صفحتها. اختر وجهتها من جديد." };
+/* its page has no title in a language of the store (storefront/pageLanguage.ts): hidden from the customers reading it */
+const tilePageUntitledWords = {
+  en: { ar: "Hidden from customers reading Arabic: its page has no Arabic title. Give the page an Arabic title.", en: "Hidden from customers reading English: its page has no English title. Give the page an English title." },
+  ar: { ar: "مخفية عن العملاء بالعربية: صفحتها بلا عنوان بالعربية. أضف للصفحة عنوانًا بالعربية.", en: "مخفية عن العملاء بالإنجليزية: صفحتها بلا عنوان بالإنجليزية. أضف للصفحة عنوانًا بالإنجليزية." },
+};
 const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
 const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100";
 /* the note on a closed item card: opens the card, then the part inside it that the note points at */
@@ -5236,6 +5241,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const navCats = useStoreCategories(lang);
   const navList = useCategoryList();
   const navProducts = useStoreProducts();
+  /* the store's languages: a link to a page with no title in one of them is hidden from its customers */
+  const storeLangs = useStoreLangs();
   /* the header link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<number | null>(null);
   /* a link just added opens by itself, the others stay closed under their names */
@@ -5312,9 +5319,10 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                         {megaWords[lang].gone}
                       </button>
                     );
-                  /* a link to one of his pages that was deleted (red) or is hidden (amber): customers don't see it (pages
-                     test #1, #11); the same words as the picker, so it is seen with the card folded too */
-                  const pageState = !noName && !l.menu ? pageLinkState(l.to) : null;
+                  /* a link to one of his pages that was deleted (red), is hidden or has no title in a language of the
+                     store (amber): customers (in that language) don't see it (pages test #1, #11; pageLanguage.ts); the
+                     same words as the picker, so it is seen with the card folded too */
+                  const pageState = !noName && !l.menu ? pageLinkState(l.to, storeLangs) : null;
                   if (pageState === "gone")
                     return (
                       <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
@@ -5322,7 +5330,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                         {pageLinkNote(lang, pageState)}
                       </button>
                     );
-                  if (pageState === "hidden")
+                  if (pageState)
                     return (
                       <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100">
                         <span aria-hidden>⚠</span>
@@ -6288,6 +6296,8 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
   const tileCats = useStoreCategories(lang);
   const tileList = useCategoryList();
   const tileProducts = useStoreProducts();
+  /* the store's languages: a tile to a page with no title in one of them is hidden from its customers (pageLanguage.ts) */
+  const storeLangs = useStoreLangs();
   const tileGone = (l?: string) => {
     const named = categoryOfLink(l);
     if (named !== null) return !matchCategory(named, tileCats, tileList);
@@ -6352,7 +6362,12 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 set({ items: items.filter((_, j) => j !== i) });
               }}
               removeLabel={t.removeTile}
-              note={pageLinkState(x.link) === "gone" ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{tilePageGoneWords[lang]}</button> : undefined}
+              note={(() => {
+                /* its page deleted, or with no title in a language of the store: hidden from those customers */
+                const st = pageLinkState(x.link, storeLangs);
+                const say = st === "gone" ? tilePageGoneWords[lang] : st === "untitled-ar" || st === "untitled-en" ? tilePageUntitledWords[lang][st === "untitled-ar" ? "ar" : "en"] : "";
+                return say ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{say}</button> : undefined;
+              })()}
             >
               {cropping && cropping.key === x.key && (
                 <ImageCropper

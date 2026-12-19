@@ -73,6 +73,14 @@ export function fitPageTitle(v: string, max = PAGE_TITLE_MAX): string {
   const at = cut.search(/\s\S*$/);
   return (at > 0 ? cut.slice(0, at) : v.slice(0, max)).trimEnd();
 }
+/** What a page's title box keeps of a change (`was`: the title before it), the one guard of every title box (the Info
+    pages editor, the designer's page panel): null when it stays as it was, one more letter typed at the limit (the
+    count says why: cutting back to the last whole word would take ~10 letters away on one key), else the title within
+    the limit (a longer paste ends at its last whole word: fitPageTitle) */
+export function typedPageTitle(v: string, was: string, max = PAGE_TITLE_MAX): string | null {
+  if (v.length > max && v.length - was.length === 1) return null;
+  return fitPageTitle(v, max);
+}
 /** The signs a title can't keep: < and > are taken out of every text of the store when it is saved (safe.ts cleanText),
     so he is told while he types, not after */
 export const titleHasDroppedSigns = (v: string) => /[<>]/.test(v);
@@ -1523,8 +1531,8 @@ function Editor({
                   /* at the limit one more letter is not taken (the count and the line under the box say why); a longer
                      paste ends at its last whole word, and he is told */
                   const v = e.target.value;
-                  if (v.length > PAGE_TITLE_MAX && v.length - draft.title.length === 1) return;
-                  const kept = fitPageTitle(v);
+                  const kept = typedPageTitle(v, draft.title);
+                  if (kept === null) return;
                   setTitleCut(kept !== v);
                   setDraft({ ...draft, title: kept });
                   if (errors.title) setErrors((x) => ({ ...x, title: undefined }));
