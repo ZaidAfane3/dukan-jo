@@ -370,8 +370,9 @@ export type CartRow = {
   items: number;
   products: string[];
   image: string;
-  /* each product with its quantity and picture ("" when it has none), for the card's stacked pictures and the export */
-  lines: { name: string; qty: number; image: string }[];
+  /* each product with its quantity, picture ("" when it has none) and size (clothing and shoes), for the card's stacked
+     pictures and the export */
+  lines: { name: string; qty: number; image: string; size?: string }[];
   /* the city he picked at checkout, or "" (none picked yet, or a cart kept before cities were) */
   city: string;
   total: number;
@@ -382,6 +383,8 @@ export type CartRow = {
   /* its automatic reminders (autoOf): what comes next, and when (`at`, for "next") */
   auto: { state: AutoState; at: string | null };
   recovered: boolean;
+  /* when it became an order (the report files' "Order it became"), null while it has not */
+  recoveredAt: string | null;
   order: number | null;
 };
 
@@ -464,7 +467,9 @@ export async function listStoreCarts(
       items: items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
       products: items.map((it) => String(it.name ?? "")).filter(Boolean),
       image: typeof items[0]?.image === "string" ? (items[0].image as string) : "",
-      lines: items.map((it) => ({ name: String(it.name ?? ""), qty: Number(it.qty) || 0, image: typeof it.image === "string" ? it.image : "" })).filter((l) => l.name && l.qty > 0),
+      lines: items
+        .map((it) => ({ name: String(it.name ?? ""), qty: Number(it.qty) || 0, image: typeof it.image === "string" ? it.image : "", ...(typeof it.size === "string" && it.size ? { size: it.size.slice(0, 12) } : {}) }))
+        .filter((l) => l.name && l.qty > 0),
       city: String(x.city ?? ""),
       total: Number(x.subtotal) || 0,
       createdAt: new Date(x.created_at as string).toISOString(),
@@ -473,6 +478,7 @@ export async function listStoreCarts(
       remindedAt: remindedAt ? remindedAt.toISOString() : null,
       auto: autoOf({ recovered, email: !!email, on: autoOn, closed, full, since: mine?.onSince ?? null, updated, remindedAt, reminders, promised: x.promised == null ? null : Number(x.promised), steps, now }),
       recovered,
+      recoveredAt: x.recovered_at ? new Date(x.recovered_at as string).toISOString() : null,
       order: x.order_number == null ? null : Number(x.order_number),
     };
   });

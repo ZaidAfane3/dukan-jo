@@ -1,0 +1,27 @@
+import { answer } from "@/server/auth";
+import { documentsRoute } from "@/server/documents";
+import { commissionStatementOf } from "@/server/commissionStatement";
+import { storeToday } from "@/components/records";
+
+export const dynamic = "force-dynamic";
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const real = (d: string) => DAY.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+
+/* The merchant's Bastah commission statement (the Reports file «كشف عمولة بسطة», server/commissionStatement.ts) for the
+   Jordan days ?from=yyyy-mm-dd&to=yyyy-mm-dd (inclusive, at most a year and a few days; none: this month so far): the
+   balance owed at the start, each order delivered in it with its commission, the payments Bastah confirmed in it and the
+   balance at the end. Only the signed-in account's own store. */
+export const GET = documentsRoute(async (req, me) => {
+  const q = req.nextUrl.searchParams;
+  const today = storeToday();
+  let from = q.get("from") ?? "";
+  let to = q.get("to") ?? "";
+  if (!real(from) || !real(to)) {
+    from = `${today.slice(0, 7)}-01`;
+    to = today;
+  }
+  if (from > to) [from, to] = [to, from];
+  if (Date.parse(to) - Date.parse(from) > 400 * 86_400_000) return answer({ result: "invalid" }, 400);
+  return answer({ result: "ok", statement: await commissionStatementOf(String(me.id), from, to) });
+});

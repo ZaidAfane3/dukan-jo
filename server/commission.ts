@@ -167,7 +167,7 @@ export type OrderRow = {
 
 /** One delivered order's commission, when it is due, how much of it the confirmed payments cover, and its objection:
     `open` while disputed in an open one (set aside), `decision` once Bastah answered */
-type Owed = { id: string; fee: number; dueAt: number; covered: number; open: boolean; decision: ObjectionDecision | null; was: number | null };
+export type Owed = { id: string; fee: number; dueAt: number; covered: number; open: boolean; decision: ObjectionDecision | null; was: number | null };
 
 /** A delivered order the merchant objected to (server/objections.ts): open (set aside, with what the payments covered of it
     when he raised it), or answered (its decision, the commission counted for it now, and how long the objection was
@@ -223,7 +223,7 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
   return { owed, amount, late, payBy, total, held: setAside };
 }
 
-function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: number): Pick<WalletRow, "state" | "hoursLeft" | "graceLeft" | "fee" | "left"> {
+export function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: number): Pick<WalletRow, "state" | "hoursLeft" | "graceLeft" | "fee" | "left"> {
   if (o.status === "refunded") return { state: "back", fee: null };
   const fee = x ? x.fee : commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp);
   if (!x) return { state: "after", fee };

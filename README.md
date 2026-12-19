@@ -14,7 +14,10 @@ PostgreSQL.
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
-  (the overview, and «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`),
+  (the overview, «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`, and report
+  files: nine types as CSV or PDF, each with the columns the merchant ticks, from one column list in
+  `components/reportColumns.ts`, including the order lines and the Bastah commission statement; never a customer's
+  phone, address or email),
   settings, support tickets. A customer's email always reaches the merchant masked (`sa***@gmail.com`,
   `components/safeEmail.ts`); the emails to customers go from the server. The merchant writes to one customer through
   Bastah too: «راسل العميل» / "Message customer" on an order, and a reply to a contact-form message from the bell
