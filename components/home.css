@@ -216,6 +216,54 @@ html[dir=rtl] .lp .tile__more svg{transform:scaleX(-1)}
 .lp .frame--crop{aspect-ratio:16 / 11}
 .lp .frame--crop img{width:100%;height:100%;object-fit:cover;object-position:top right}
 html[dir=ltr] .lp .frame--crop img{object-position:top right}
+/* The dashboard row's picture (components/DashMenuPicture.tsx, owner's brief 19 Dec 2026): the dashboard's side menu drawn
+   large, the open row marked, three of its items lifted out as tilted tiles (Lavender, Emerald, white). Everything inside is
+   in em, so the stage's one font-size scales the whole picture to its column; below 480px of column it takes a narrower
+   arrangement so the names stay readable. inset-inline-* mirrors it in English by itself. The icons are the menu's own
+   two-tone DkIcon (Dark outline over its Lavender-tint shape), drawn at the menu's own 20px in a full-size row; the open row
+   looks like the real menu's open row (.dk-nav.on in app/globals.css: Lavender wash, Purple words, the icon
+   unchanged), not the brief's Dark row (owner, 19 Dec 2026). A tile's icon is the same drawing scaled up whole, so its
+   tint shape stays where the menu has it. */
+.lp .dm{--dm-dark:var(--ink);--dm-lavender:var(--brand);--dm-emerald:rgb(var(--emerald));--dm-silver:var(--line);--dm-white:var(--card);--dm-row-ink:rgb(var(--dk-ink-2));--dm-on-bg:rgb(var(--dk-tint));--dm-on-ink:rgb(var(--dk-brand-ink));container-type:inline-size;width:100%;max-width:640px;margin-inline:auto}
+.lp .dm-stage{position:relative;width:40em;height:33.75em;margin-inline:auto;font-size:min(16px,2.5cqw);color:var(--dm-dark)}
+.lp .dm-menu{position:absolute;inset-inline-start:.625em;top:.25em;box-sizing:border-box;width:18.125em;padding:1em .875em;border-radius:1.875em;background:var(--dm-white);box-shadow:0 1.875em 3.75em rgb(var(--dark) / .14),inset 0 0 0 1px var(--dm-silver);display:flex;flex-direction:column;gap:.125em}
+.lp .dm-row{position:relative;isolation:isolate;display:flex;align-items:center;gap:.875em;height:2.875em;padding:0 .875em;border-radius:.9375em;color:var(--dm-row-ink)}
+.lp .dm-row:before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--dm-on-bg);opacity:0}
+.lp .dm-row.is-active{color:var(--dm-on-ink)}
+.lp .dm-row.is-active:before{opacity:1}
+.lp .dm-ico{flex:none;display:grid;place-items:center;width:1.25em;height:1.25em}
+.lp .dm-ico>svg{display:block;width:100%;height:100%}
+.lp .dm-label{font-size:1em;line-height:1.5;font-weight:500;white-space:nowrap}
+.lp .dm-row.is-active .dm-label{font-weight:600}
+.lp .dm-tile{position:absolute;inset-inline-end:var(--x);top:var(--y);box-sizing:border-box;width:var(--s);height:var(--s);border-radius:1.625em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.625em;box-shadow:0 .875em 1.875em rgb(var(--dark) / .14);transform:rotate(var(--r))}
+.lp .dm-tile .dm-ico{width:calc(var(--s) * .36);height:calc(var(--s) * .36)}
+.lp .dm-tile .dm-label{font-weight:700}
+.lp .dm-tile-a{--x:2.5em;--y:1.25em;--s:10.625em;--r:-8deg;background:var(--dm-lavender)}
+.lp .dm-tile-b{--x:10.625em;--y:12.5em;--s:10em;--r:6deg;background:var(--dm-emerald)}
+.lp .dm-tile-c{--x:1.875em;--y:21.875em;--s:9.375em;--r:-5deg;background:var(--dm-white);box-shadow:0 .875em 1.875em rgb(var(--dark) / .1),inset 0 0 0 1px var(--dm-silver)}
+@container (max-width:479px){.lp .dm-stage{width:26em;height:33.5em;font-size:min(13px,calc(100cqw / 26))}
+.lp .dm-menu{inset-inline-start:0;top:0}
+.lp .dm-tile{border-radius:1.25em;gap:.375em}
+.lp .dm-tile .dm-label{font-size:.9em}
+.lp .dm-tile-a{--x:.5em;--y:1.5em;--s:6.75em}
+.lp .dm-tile-b{--x:.5em;--y:12.75em;--s:6.75em}
+.lp .dm-tile-c{--x:.5em;--y:24em;--s:6.5em}}
+/* the entrance: the classes come from the script only (once, the first time it is on screen); without it the picture is
+   simply shown. Only transform and opacity move, and the open row's words fade to Purple as its background comes */
+.lp .dm-stage.is-waiting .dm-menu{opacity:0;transform:translateY(1.5em)}
+.lp .dm-stage.is-waiting .dm-row>.dm-ico,.lp .dm-stage.is-waiting .dm-row>.dm-label{opacity:0;transform:translateY(.5em)}
+.lp .dm-stage.is-waiting .dm-row.is-active{color:var(--dm-row-ink)}
+.lp .dm-stage.is-waiting .dm-row.is-active:before{opacity:0;transform:scale(.92)}
+.lp .dm-stage.is-waiting .dm-tile{opacity:0;transform:translate(var(--fx,0px),var(--fy,0px)) scale(.2) rotate(0deg)}
+.lp .dm-stage.is-playing .dm-menu{transition:opacity .6s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
+.lp .dm-stage.is-playing .dm-row>.dm-ico,.lp .dm-stage.is-playing .dm-row>.dm-label{transition:opacity .4s ease,transform .4s cubic-bezier(.2,.7,.2,1);transition-delay:calc(150ms + var(--i) * 40ms)}
+.lp .dm-stage.is-playing .dm-row.is-active{transition:color .3s ease .8s}
+.lp .dm-stage.is-playing .dm-row.is-active:before{transition:opacity .35s ease .8s,transform .35s cubic-bezier(.2,.7,.2,1) .8s}
+.lp .dm-stage.is-playing .dm-tile{transition:opacity .25s ease,transform .8s cubic-bezier(.2,.9,.25,1.1);transition-delay:calc(1050ms + var(--n) * 160ms)}
+@media(prefers-reduced-motion:reduce){.lp .dm-stage.is-waiting *,.lp .dm-stage.is-waiting *:before{opacity:1!important;transform:none!important}
+.lp .dm-stage.is-waiting .dm-tile{transform:rotate(var(--r))!important}
+.lp .dm-stage.is-waiting .dm-row:not(.is-active):before{opacity:0!important}
+.lp .dm-stage.is-waiting .dm-row.is-active{color:var(--dm-on-ink)}}
 .lp .media-pad{background:linear-gradient(160deg,var(--brand-tint),var(--card) 70%);border-radius:var(--r-lg);padding:clamp(20px,4vw,44px);position:relative}
 .lp .media-pad--dark{background:radial-gradient(500px 300px at 80% 0%,rgb(var(--lavender) / .35),transparent 70%),var(--night)}
 .lp .media-pad .phone{position:relative;width:min(260px,60%);margin-inline:auto}

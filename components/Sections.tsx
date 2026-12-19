@@ -7,6 +7,7 @@ import { linkAttrs, partGap, SOCIAL_NAMES, withSupport, type SocialKind, type Fe
 import { useHomeLink, useSite } from "./useSiteContent";
 import type { IndustrySlug } from "./site/sitePages";
 import { BuyingPhone, OrderTracking, ReceiptPrinter } from "./LiveCards";
+import { DashMenuPicture } from "./DashMenuPicture";
 
 /* The landing page's sections under the hero, in order (components/HomePage.tsx): the payment methods strip, the
    features grid, the buying / delivery / dashboard rows, the themes, the industries, the registration, the questions,
@@ -228,7 +229,7 @@ function RowText({ r, side, children }: { r: Row; side: "r" | "l"; children?: Re
 }
 
 /** Three rows, the picture on alternate sides: the phone that buys from a store (#payments), the order on its way
-    (#shipping) and the dashboard's products page with a button to the demo */
+    (#shipping) and the dashboard's side menu with a button to the demo */
 export function Experience() {
   const { s, lang } = useSite();
   const homeLink = useHomeLink();
@@ -271,10 +272,9 @@ export function Experience() {
               </div>
             )}
           </RowText>
-          <div className="row__media" data-rv="l">
-            <div className="frame frame--crop">
-              <Shot name="dash-products" widths={[480, 800, 1200, 1600, 2000]} fallback={1200} sizes="(max-width: 900px) 100vw, 640px" alt={e.dashboard.alt} width={2880} height={1800} />
-            </div>
+          {/* the side menu drawn large (DashMenuPicture.tsx); it has its own one-time entrance, so no data-rv slide here */}
+          <div className="row__media">
+            <DashMenuPicture lang={lang} />
           </div>
         </div>
       </div>
