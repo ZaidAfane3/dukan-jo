@@ -8,7 +8,7 @@ import type { VisitSource, VisitStats } from "./visitStats";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 20;
+export const DEMO_SEED_VERSION = 21;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
