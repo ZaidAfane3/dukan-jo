@@ -17,10 +17,13 @@
                 confirmed in it
    Every sum is in whole fils, so they always close exactly.
 
-   An order counts on the Jordan day it was first delivered (the Wallet's rule); a payment on the day Bastah recorded it
-   as paid (payments.paid_on). No React, no browser or server APIs: the server, the files and the tests share it. */
+   An order counts on the moment it began to owe (delivered, and a card or CliQ one marked paid); a payment on the moment
+   Bastah recorded it (payments.created_at; the day the merchant says he paid, payments.paid_on, is shown beside it), and
+   a correction of a payment on the moment it was corrected (paymentEntries). No React, no browser or server APIs: the
+   server, the files and the tests share it. */
 
 import type { ObjectionDecision, ObjectionReason } from "./commission";
+import { dayNumberOfKey, dayNumberStart } from "./jordanTime";
 import { storeToday } from "./records";
 import { fromFils, toFils } from "./storeNumbers";
 
@@ -47,10 +50,75 @@ export type StatementOrder = {
   objection: { n: number; reason: ObjectionReason; decision: ObjectionDecision | null; corrected: number | null } | null;
 };
 
-/** One payment to Bastah that Bastah's team confirmed received (payments, purpose 'commission'): its day (Jordan,
-    yyyy-mm-dd), amount, way and the reference written with it */
-export type StatementPayment = { day: string; amount: number; method: "bank" | "cliq" | "cash" | "card"; reference: string };
+/** One entry of the payments to Bastah that Bastah's team confirmed received (payments, purpose 'commission'), counted
+    on the moment Bastah RECORDED it (owner, 19 Dec 2026, R15: never by an earlier "paid on" day written later, so a
+    closed statement never changes): `at` that moment (ms; left out: the start of `day`), `day` its Jordan day
+    (yyyy-mm-dd), `paidOn` the day the merchant paid as Bastah wrote it (information only; left out: `day`), the amount,
+    way and reference written with it. `entry`: "paid" a payment as recorded; a later correction of it is two entries on
+    the day of the correction: "reversed" (the amount recorded before, below 0) and "corrected" (the amount now). */
+export type StatementPayment = {
+  day: string;
+  at?: number;
+  paidOn?: string;
+  amount: number;
+  method: "bank" | "cliq" | "cash" | "card";
+  reference: string;
+  entry?: PaymentEntryKind;
+};
 export const STATEMENT_METHODS: readonly StatementPayment["method"][] = ["bank", "cliq", "cash", "card"];
+export type PaymentEntryKind = "paid" | "reversed" | "corrected";
+export const PAYMENT_ENTRIES: readonly PaymentEntryKind[] = ["paid", "reversed", "corrected"];
+
+/** A payment's values at one time: what the statement shows of it, and whether it paid Bastah's commission then */
+export type PaymentVersion = { amount: number; method: StatementPayment["method"]; reference: string; paidOn: string; commission: boolean };
+/** A payment as it is now (payments): its id and the moment Bastah recorded it (created_at) */
+export type PaymentRecord = PaymentVersion & { id: string; recorded: number };
+/** One correction of a payment (payment_edits, PATCH /api/diwan/payments/[id]): when, and its values before and after */
+export type PaymentEdit = { payment: string; at: number; before: PaymentVersion; after: PaymentVersion };
+
+/** The moment a payment entry counts from (a row with no time: the start of its Jordan day) */
+export const paymentAt = (p: Pick<StatementPayment, "day" | "at">): number => p.at ?? dayNumberStart(dayNumberOfKey(p.day) ?? 0);
+
+/** The commission payment entries of a store, replayed from its payments and their corrections (the one rule the
+    statement and the Wallet's "Commission paid" read): each payment as first recorded (its values before its first
+    correction), on the moment it was recorded, when it paid the commission then; each correction that changed what the
+    statement shows (amount, way, reference, paid-on day, or whether it pays the commission): the old entry reversed
+    and the new one entered, both on the moment of the correction. Over all time they add up to the payments as they are
+    now. Oldest first. */
+export function paymentEntries(records: readonly PaymentRecord[], edits: readonly PaymentEdit[]): StatementPayment[] {
+  const out: StatementPayment[] = [];
+  const by = new Map<string, PaymentEdit[]>();
+  for (const e of [...edits].sort((a, b) => a.at - b.at)) by.set(e.payment, [...(by.get(e.payment) ?? []), e]);
+  const entry = (v: PaymentVersion, at: number, kind: PaymentEntryKind, sign: 1 | -1): StatementPayment => ({
+    day: jordanDay(at),
+    at,
+    paidOn: v.paidOn,
+    amount: fromFils(sign * toFils(v.amount)),
+    method: v.method,
+    reference: v.reference,
+    entry: kind,
+  });
+  const same = (a: PaymentVersion, b: PaymentVersion) =>
+    a.commission === b.commission && toFils(a.amount) === toFils(b.amount) && a.method === b.method && a.reference === b.reference && a.paidOn === b.paidOn;
+  for (const p of records) {
+    const list = by.get(p.id) ?? [];
+    const first = list[0]?.before ?? p;
+    if (first.commission) out.push(entry(first, p.recorded, "paid", 1));
+    for (const e of list) {
+      if (same(e.before, e.after)) continue;
+      if (e.before.commission) out.push(entry(e.before, e.at, "reversed", -1));
+      if (e.after.commission) out.push(entry(e.after, e.at, "corrected", 1));
+    }
+  }
+  return out.sort((a, b) => paymentAt(a) - paymentAt(b));
+}
+
+/** What the entries add up to from `from` (included) to `to` (left out), in whole fils */
+export const paidFilsBetween = (entries: readonly StatementPayment[], from: number, to: number): number =>
+  entries.reduce((f, p) => {
+    const at = paymentAt(p);
+    return at >= from && at < to ? f + toFils(p.amount) : f;
+  }, 0);
 
 export type CommissionStatement = {
   from: string;
@@ -66,13 +134,13 @@ export type CommissionStatement = {
   /** the commission given back in the period: orders that stopped owing in it (refunded, cancelled or moved back after
       they were delivered), each on the day it happened, never by changing an earlier statement (owner, 19 Dec 2026) */
   back: number;
-  /** the payments confirmed in the period */
+  /** the payments Bastah recorded in the period (and corrections made in it: the old amount back, the new one in) */
   paid: number;
   /** owed at `asOf`: opening + commission − back + adjusted − paid */
   closing: number;
   /** the orders delivered in the period, oldest first */
   orders: StatementOrder[];
-  /** the payments confirmed in the period, oldest first */
+  /** the payment entries recorded in the period, oldest first */
   payments: StatementPayment[];
 };
 
@@ -99,7 +167,7 @@ export function closeStatement(v: { from: string; to: string; asOf: number; open
     paid: fromFils(paid),
     closing: fromFils(v.closingFils),
     orders: [...v.orders].sort((a, b) => a.delivered - b.delivered || a.n - b.n),
-    payments: [...v.payments].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)),
+    payments: [...v.payments].sort((a, b) => paymentAt(a) - paymentAt(b)),
   };
 }
 
@@ -185,7 +253,18 @@ export function cleanStatement(v: unknown): CommissionStatement | null {
     const d = day(x?.day);
     const amount = num(x?.amount);
     if (!d || amount === null || !STATEMENT_METHODS.includes(x.method as StatementPayment["method"])) return null;
-    payments.push({ day: d, amount, method: x.method as StatementPayment["method"], reference: typeof x.reference === "string" ? x.reference.slice(0, 120) : "" });
+    const at = num(x.at);
+    const paidOn = day(x.paidOn);
+    const entry = PAYMENT_ENTRIES.includes(x.entry as PaymentEntryKind) ? (x.entry as PaymentEntryKind) : null;
+    payments.push({
+      day: d,
+      ...(at !== null ? { at } : {}),
+      ...(paidOn ? { paidOn } : {}),
+      amount,
+      method: x.method as StatementPayment["method"],
+      reference: typeof x.reference === "string" ? x.reference.slice(0, 120) : "",
+      ...(entry ? { entry } : {}),
+    });
   }
   const [opening, commission, adjusted, paid, closing, back] = money as number[];
   /* they must close to the fils, or the answer is not used (a file is never made of numbers that don't add up) */

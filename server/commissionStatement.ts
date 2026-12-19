@@ -1,11 +1,10 @@
 import type { QueryResultRow } from "pg";
 import type { CommissionSettings } from "@/components/diwan/platformSettings";
 import type { ObjectionDecision, ObjectionReason } from "@/components/commission";
-import { closeStatement, type CommissionStatement, type StatementOrder, type StatementPayment, type StatementState } from "@/components/commissionStatement";
+import { closeStatement, paidFilsBetween, paymentAt, type CommissionStatement, type StatementOrder, type StatementPayment, type StatementState } from "@/components/commissionStatement";
 import { roundFils } from "@/components/moneyText";
-import { dayNumberOfKey, dayNumberStart, jordanDayKey } from "@/components/jordanTime";
 import { fromFils, toFils } from "@/components/storeNumbers";
-import { feeOf, owesNow, HELD_COLS, heldFrom, historyOrdersOf, ledger, stateOf, storeCommission, type Held, type HistoryOrderRow, type OrderRow, type Q } from "./commission";
+import { heldFrom, historyOrdersOf, ledger, objectionRowsOf, owesInPeriod, owesNow, owingFromOf, paymentEntriesOf, periodBounds, stateOf, storeCommission, type Held, type HistoryOrderRow, type OrderRow, type Q } from "./commission";
 import { db } from "./db";
 
 /* The Bastah commission statement of a store (the Reports file «كشف عمولة بسطة», components/commissionStatement.ts), from
@@ -14,7 +13,7 @@ import { db } from "./db";
    (stateOf). Nothing is counted here that the Wallet does not count.
 
    Every figure is AS IT STOOD at a moment, never as it is today: the Wallet's ledger worked out with only what had
-   happened by then (the orders delivered before it, the payments confirmed up to its day, the objections raised before
+   happened by then (the orders owing before it, the payments recorded before it, the objections raised before
    it, open until Bastah answered, and the time it was then for due / late):
    - the opening balance: at the first moment of the period's first Jordan day;
    - each order's commission, state, "paid on it" and "left to pay", and the closing balance: at the end of the period's
@@ -27,7 +26,12 @@ import { db } from "./db";
    (`adjusted`) − the period's payments = closing, to the fils.
 
    The payments are the ones Bastah's team confirmed received toward the commission (payments, purpose 'commission'), the
-   same rows the ledger's `paid` adds up, each on the Jordan day it was recorded as paid (paid_on). */
+   same rows the ledger's `paid` adds up, each on the moment Bastah RECORDED it (payments.created_at; owner, 19 Dec 2026,
+   R15), never by an earlier "paid on" day written later (shown beside it as information); a correction of a payment is
+   the old amount reversed and the new one entered on the moment of the correction (payment_edits), so a closed
+   statement made again later gives the same numbers (server/commission.ts paymentEntriesOf).
+   An order's time to pay counts from when it began to owe (owingFromOf: a card or CliQ order marked paid after delivery,
+   from that moment; R16), as the Wallet counts it. */
 
 /** One objection row: HELD_COLS and the objection's number, reason and corrected amount */
 type ObjectionRow = QueryResultRow;
@@ -41,7 +45,9 @@ const owingAt = (o: Pick<HistoryOrderRow, "owes">, t: number): boolean => {
 
 /** The order as the Wallet's ledger reads it at a moment: owing (delivered and paid) or not, as it stood then */
 const asAt = (o: HistoryOrderRow, t: number): OrderRow =>
-  owingAt(o, t) ? { ...o, status: "delivered", payment: "paid", delivered: o.delivered ?? o.owes.find((m) => m.on)?.at ?? o.placed } : { ...o, status: "none", delivered: null };
+  owingAt(o, t)
+    ? { ...o, status: "delivered", payment: "paid", delivered: o.delivered ?? o.owes.find((m) => m.on)?.at ?? o.placed, owingFrom: o.owingFrom ?? owingFromOf(o, o.owes) }
+    : { ...o, status: "none", delivered: null };
 
 /** The statement of the Jordan days `from` to `to` (inclusive) from the store's rows, as they stood (see above). `now`:
     the time now (a period running to today ends now). Each order owes commission while its status history says it
@@ -59,15 +65,10 @@ export function statementAsOf(
 ): CommissionStatement {
   /* rows read without their history (owes) owe as they are now, from the day delivered */
   const orders: HistoryOrderRow[] = given.map((o) => (Array.isArray(o.owes) ? (o as HistoryOrderRow) : { ...o, owes: owesNow(o), history: [] }));
-  const start = dayNumberStart(dayNumberOfKey(from) ?? 0);
-  const end = Math.max(start, Math.min(now, dayNumberStart((dayNumberOfKey(to) ?? 0) + 1)));
-  /* the payments confirmed by a moment's day: before the period's first day, and up to its last one */
-  const paidBy = (dayOk: (d: string) => boolean) => payments.reduce((f, p) => (dayOk(p.day) ? f + toFils(p.amount) : f), 0);
-  /* (a period running to today: up to today) */
-  const lastDay = end > start ? jordanDayKey(end - 1) : from;
-  const upTo = lastDay < to ? lastDay : to;
-  const paidBefore = paidBy((d) => d < from);
-  const paidToEnd = paidBy((d) => d <= upTo);
+  const { start, end } = periodBounds(from, to, now);
+  /* the payment entries recorded by a moment (each on the moment Bastah recorded it, never by its paid-on day: R15) */
+  const paidBefore = paidFilsBetween(payments, -Infinity, start);
+  const paidToEnd = paidFilsBetween(payments, -Infinity, end);
   /* the ledger as it stood at a moment: the orders owing then, the payments by then, the objections then */
   const heldEnd = heldFrom(objections, end);
   /* (only the orders owing then: the rest add nothing to the ledger) */
@@ -91,37 +92,31 @@ export function statementAsOf(
     });
   }
   const owedEnd = new Map(closing.owed.map((x) => [x.id, x]));
-  /* each time an order began to owe in the period (one row), and each time one stopped (its commission back) */
-  const rows: StatementOrder[] = [];
-  let backFils = 0;
-  for (const o of orders) {
-    const fee = feeOf(o, s, heldEnd.get(o.id));
-    for (const m of o.owes) {
-      if (m.at < start || m.at >= end) continue;
-      if (!m.on) {
-        backFils += toFils(fee);
-        continue;
-      }
-      const x = owedEnd.get(o.id);
-      const answered = x?.decision === "waive" || x?.decision === "correct";
-      const st = x ? stateOf(asAt(o, end), x, s, end) : null;
-      rows.push({
-        n: o.number,
-        placed: o.placed,
-        delivered: o.delivered ?? m.at,
-        base: roundFils(o.subtotal - o.discount),
-        bp: answered ? null : (o.bp ?? s.rateBp),
-        fee,
-        dueAt: x?.dueAt ?? (o.delivered ?? m.at) + (o.hours ?? s.payHours) * 3_600_000,
-        /* no longer owing at the period's end (refunded, cancelled or moved back in it): its commission came back */
-        state: st ? (st.state as StatementState) : "back",
-        covered: x ? x.covered : 0,
-        left: x ? roundFils(x.fee - x.covered) : 0,
-        objection: obOf.get(o.id) ?? null,
-      });
-    }
-  }
-  const shown = payments.filter((p) => p.day >= from && p.day <= upTo);
+  /* each time an order began to owe in the period (one row), and each time one stopped (its commission back), each move
+     at the commission as it stood at its own moment (owesInPeriod, the Wallet's rule too) */
+  const moves = owesInPeriod(orders, s, objections, start, end);
+  const rows: StatementOrder[] = moves.rows.map(({ o, m, fee, held, ended }) => {
+    /* still owing at the period's end: its state then; stopped in it (refunded, cancelled or moved back): came back */
+    const x = ended === null ? owedEnd.get(o.id) : undefined;
+    const answered = !!held && !held.open && (held.decision === "waive" || held.decision === "correct");
+    const st = x ? stateOf(asAt(o, end), x, s, end) : null;
+    const owingFrom = o.owingFrom ?? owingFromOf(o, o.owes) ?? m.at;
+    return {
+      n: o.number,
+      placed: o.placed,
+      delivered: o.delivered ?? m.at,
+      base: roundFils(o.subtotal - o.discount),
+      bp: answered ? null : (o.bp ?? s.rateBp),
+      fee,
+      dueAt: x?.dueAt ?? owingFrom + (o.hours ?? s.payHours) * 3_600_000 + (answered ? (held as Held).pausedMs : 0),
+      state: st ? (st.state as StatementState) : "back",
+      covered: x ? x.covered : 0,
+      left: x ? roundFils(x.fee - x.covered) : 0,
+      objection: obOf.get(o.id) ?? null,
+    };
+  });
+  const backFils = moves.backFils;
+  const shown = payments.filter((p) => paymentAt(p) >= start && paymentAt(p) < end);
   return closeStatement({
     from,
     to,
@@ -139,25 +134,6 @@ export async function commissionStatementOf(accountId: string, from: string, to:
   const c = q ?? ((await db()) as unknown as Q);
   const now = Date.now();
   const s = await storeCommission(accountId, c);
-  const [orders, pays, objections] = await Promise.all([
-    historyOrdersOf(accountId, c),
-    c.query(
-      `SELECT paid_on::text AS day, amount, method, reference FROM payments
-        WHERE account_id = $1 AND purpose = 'commission' ORDER BY paid_on, id`,
-      [accountId],
-    ),
-    c.query(
-      `SELECT ${HELD_COLS}, oo.objection_id, oo.reason, oo.corrected
-         FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
-        WHERE ob.account_id = $1`,
-      [accountId],
-    ),
-  ]);
-  const payments: StatementPayment[] = pays.rows.map((r) => ({
-    day: String(r.day),
-    amount: roundFils(Number(r.amount)),
-    method: String(r.method) as StatementPayment["method"],
-    reference: String(r.reference ?? ""),
-  }));
-  return statementAsOf(orders, s, payments, objections.rows, from, to, now);
+  const [orders, payments, objections] = await Promise.all([historyOrdersOf(accountId, c), paymentEntriesOf(accountId, c), objectionRowsOf(accountId, c)]);
+  return statementAsOf(orders, s, payments, objections, from, to, now);
 }

@@ -47,7 +47,9 @@ const fake: Q = {
     if (sql.includes("FROM store_orders o")) return { rows: ORDERS };
     /* no status history: each order as it is now */
     if (sql.includes("FROM order_status_history")) return { rows: [] };
-    if (sql.includes("FROM payments")) return { rows: PAYMENTS };
+    /* each payment recorded on its own paid-on day (none recorded late here; none corrected) */
+    if (sql.includes("FROM payments p")) return { rows: PAYMENTS.map((p, i) => ({ id: String(i + 1), paid_on: p.day, amount: p.amount, method: p.method, reference: p.reference, purpose: "commission", created_at: at(p.day, "09:00") })) };
+    if (sql.includes("FROM payment_edits")) return { rows: [] };
     if (sql.includes("oo.reason")) return { rows: HELD };
     if (sql.includes("commission_objection_orders oo")) return { rows: HELD };
     throw new Error(`unexpected query: ${sql}`);
@@ -76,7 +78,7 @@ describe("commissionStatementOf (the Wallet's ledger over the period)", () => {
     expect(s.closing).toBe(1.818);
     expect(s.adjusted).toBe(0);
     expect(toFils(s.opening) + toFils(s.commission) + toFils(s.adjusted) - toFils(s.paid)).toBe(toFils(s.closing));
-    expect(s.payments).toEqual([{ day: "2026-12-17", amount: 1, method: "bank", reference: "TX-2" }]);
+    expect(s.payments).toEqual([{ day: "2026-12-17", at: Date.parse(at("2026-12-17", "09:00")), paidOn: "2026-12-17", amount: 1, method: "bank", reference: "TX-2", entry: "paid" }]);
     /* as it stood at the end of 19 December */
     expect(s.asOf).toBe(Date.parse("2026-12-20T00:00:00+03:00"));
   });

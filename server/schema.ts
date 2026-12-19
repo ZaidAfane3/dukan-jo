@@ -1010,6 +1010,30 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS edited_by BIGINT REFERENCES staff (id);
+  /* Each correction of a payment (owner, 19 Dec 2026, R15): when, by whom, and its values before and after, so the
+     commission statement can replay a payment's history (server/commission.ts paymentEntriesOf): a correction is the old
+     amount reversed and the new one entered on the moment it was made, and a closed statement never changes. Written in
+     the same step as the correction (app/api/diwan/payments/[id] PATCH). Corrections made before this was kept are only
+     in the activity log: those payments count as they are now, from when they were recorded. */
+  CREATE TABLE IF NOT EXISTS payment_edits (
+    id            BIGSERIAL PRIMARY KEY,
+    payment_id    BIGINT NOT NULL REFERENCES payments (id) ON DELETE CASCADE,
+    account_id    BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    staff_id      BIGINT REFERENCES staff (id),
+    old_amount    NUMERIC(10, 3) NOT NULL,
+    old_method    TEXT NOT NULL,
+    old_reference TEXT NOT NULL DEFAULT '',
+    old_paid_on   DATE NOT NULL,
+    old_purpose   TEXT,
+    new_amount    NUMERIC(10, 3) NOT NULL,
+    new_method    TEXT NOT NULL,
+    new_reference TEXT NOT NULL DEFAULT '',
+    new_paid_on   DATE NOT NULL,
+    new_purpose   TEXT
+  );
+  CREATE INDEX IF NOT EXISTS payment_edits_account ON payment_edits (account_id, at);
+  CREATE INDEX IF NOT EXISTS payment_edits_payment ON payment_edits (payment_id);
   /* ---------- whether a store order's delivery fee was left for the store to confirm (server/storeOrders.ts) ----------
      fee_open: true when his own courier had no fee set and the delivery was not free (the customer was told "Confirmed by
      the store"), false when not. Empty on orders placed before it was kept: the Orders page works it out from the

@@ -46,7 +46,9 @@ describe.skipIf(!URL_)("report readers on a local Postgres (rolled back)", () =>
         CREATE TEMP TABLE shop_commission (account_id BIGINT, rate_bp INTEGER, pay_hours INTEGER, grace_days INTEGER) ON COMMIT DROP;
         CREATE TEMP TABLE store_orders (id BIGINT, account_id BIGINT, number INTEGER, status TEXT, payment_method TEXT, payment_status TEXT, subtotal NUMERIC(12, 3), discount NUMERIC(12, 3), total NUMERIC(12, 3),
           commission_bp INTEGER, commission_hours INTEGER, commission_grace_days INTEGER, created_at TIMESTAMPTZ, first_delivered_at TIMESTAMPTZ, delivered_at TIMESTAMPTZ, ship_at TIMESTAMPTZ, updated_at TIMESTAMPTZ) ON COMMIT DROP;
-        CREATE TEMP TABLE payments (id BIGSERIAL PRIMARY KEY, account_id BIGINT, purpose TEXT, paid_on DATE, amount NUMERIC(12, 3), method TEXT, reference TEXT) ON COMMIT DROP;
+        CREATE TEMP TABLE payments (id BIGSERIAL PRIMARY KEY, account_id BIGINT, purpose TEXT, paid_on DATE, amount NUMERIC(12, 3), method TEXT, reference TEXT, created_at TIMESTAMPTZ DEFAULT now()) ON COMMIT DROP;
+        CREATE TEMP TABLE payment_edits (id BIGSERIAL PRIMARY KEY, payment_id BIGINT, account_id BIGINT, at TIMESTAMPTZ DEFAULT now(), staff_id BIGINT,
+          old_amount NUMERIC(10, 3), old_method TEXT, old_reference TEXT, old_paid_on DATE, old_purpose TEXT, new_amount NUMERIC(10, 3), new_method TEXT, new_reference TEXT, new_paid_on DATE, new_purpose TEXT) ON COMMIT DROP;
         CREATE TEMP TABLE commission_objections (id BIGINT, account_id BIGINT, status TEXT, created_at TIMESTAMPTZ, reviewed_at TIMESTAMPTZ) ON COMMIT DROP;
         CREATE TEMP TABLE commission_objection_orders (objection_id BIGINT, order_id BIGINT, reason TEXT, decision TEXT, corrected NUMERIC(12, 3), covered NUMERIC(12, 3)) ON COMMIT DROP;
       `);
@@ -87,7 +89,16 @@ describe.skipIf(!URL_)("report readers on a local Postgres (rolled back)", () =>
           (21, $1, 2001, 'delivered', 'cash', 'paid', 100, 0, 103, 250, 72, 7, $2, $3), (22, $1, 2002, 'delivered', 'cash', 'paid', 40, 0, 43, 250, 72, 7, $2, $4)`,
         [A, at("2026-12-01"), at("2026-12-02"), at("2026-12-05")],
       );
-      await c.query(`INSERT INTO payments (account_id, purpose, paid_on, amount, method, reference) VALUES ($1, 'commission', '2026-12-03', 1, 'cliq', 'A'), ($1, 'commission', '2026-12-15', 2.5, 'bank', 'B')`, [A]);
+      /* each recorded on its paid-on day, except the second: 2.000 recorded 15 Dec, corrected to 2.500 on 16 Dec (R15) */
+      const pays = await c.query(
+        `INSERT INTO payments (account_id, purpose, paid_on, amount, method, reference, created_at) VALUES ($1, 'commission', '2026-12-03', 1, 'cliq', 'A', $2), ($1, 'commission', '2026-12-15', 2.5, 'bank', 'B', $3) RETURNING id`,
+        [A, at("2026-12-03"), at("2026-12-15")],
+      );
+      await c.query(
+        `INSERT INTO payment_edits (payment_id, account_id, at, old_amount, old_method, old_reference, old_paid_on, old_purpose, new_amount, new_method, new_reference, new_paid_on, new_purpose)
+         VALUES ($1, $2, $3, 2, 'bank', 'B', '2026-12-15', 'commission', 2.5, 'bank', 'B', '2026-12-15', 'commission')`,
+        [pays.rows[1].id, A, at("2026-12-16")],
+      );
       await c.query(`INSERT INTO commission_objections (id, account_id, status, created_at, reviewed_at) VALUES (77, $1, 'answered', $2, $3)`, [A, at("2026-12-06"), at("2026-12-18")]);
       await c.query(`INSERT INTO commission_objection_orders (objection_id, order_id, reason, decision, corrected, covered) VALUES (77, 22, 'returned', 'waive', NULL, 0)`);
       const { commissionStatementOf } = await import("./commissionStatement");
@@ -100,6 +111,11 @@ describe.skipIf(!URL_)("report readers on a local Postgres (rolled back)", () =>
       ]);
       const b = await commissionStatementOf(String(A), "2026-12-11", "2026-12-18", c);
       expect(b).toMatchObject({ opening: 2.5, commission: 0, adjusted: -1, paid: 2.5, closing: -1 });
+      expect(b.payments.map((p) => [p.day, p.paidOn, p.amount, p.entry])).toEqual([
+        ["2026-12-15", "2026-12-15", 2, "paid"],
+        ["2026-12-16", "2026-12-15", -2, "reversed"],
+        ["2026-12-16", "2026-12-15", 2.5, "corrected"],
+      ]);
     } finally {
       await c.query("ROLLBACK").catch(() => {});
       await c.end();
