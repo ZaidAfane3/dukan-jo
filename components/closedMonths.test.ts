@@ -15,6 +15,7 @@ import {
   addMonths,
   chainStatement,
   cleanClosed,
+  CLOSED_CARTS_NOTE,
   closeMonth,
   mergeFigures,
   mergeStatements,
@@ -336,5 +337,30 @@ describe("a quarter or a year is its months added up", () => {
     const dec = summaryFigures(ordersAt(plans, T), PRODUCTS, periodSpans(monthPeriod("2026-12"), T).span, RATE);
     /* January–June: no saved month (before the store's first order) is worked out live from the orders, which have none */
     expect(F(y.figures.sum.figures.net)).toBe(sum + F(dec.figures.net));
+  });
+});
+
+describe("the browser closes a month exactly as the server does", () => {
+  it("the tour's closed months = the shared closing function chained month by month, kept once", async () => {
+    const { browserSource } = await import("./tourClosedMonths");
+    const plans = randomStore(61);
+    const T = t("2026-12-03");
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const orders = ordersAt(plans, T);
+    const src = browserSource({ orders, products: PRODUCTS, visits: null, now: T });
+    const got = await src.closed(["2026-11", "2026-12"]);
+    /* the open month is never closed */
+    expect([...got.keys()]).toEqual(["2026-11"]);
+    /* by hand: every month from the first order's, each opening on the one before's closing (as server/closedMonths.ts) */
+    let prev: ClosedMonthData | null = null;
+    for (const m of ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]) {
+      const input: MonthInput = { ...inputAt(plans, m, T), orders, carts: null, cartsNote: CLOSED_CARTS_NOTE };
+      const want = closeMonth(m, input, { hashKey: (k) => k, openingFils: prev?.statement ? toFils(prev.statement.closing) : null });
+      prev = want;
+    }
+    expect(JSON.stringify(got.get("2026-11"))).toBe(JSON.stringify(prev));
+    /* asked again (a second look at the page): the same object, not worked out again */
+    expect((await src.closed(["2026-11"])).get("2026-11")).toBe(got.get("2026-11"));
   });
 });
