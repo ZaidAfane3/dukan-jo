@@ -1303,6 +1303,9 @@ function usePartData(lang: Lang): { partData: PartData; sells: Sells } {
    destination say, and the note's look (it opens the place to choose a destination) */
 /* a button with words and nowhere to go: the store leaves the button out (the rest of the block stays) */
 const hiddenWords = { en: "The button stays hidden from customers until you choose where it goes.", ar: "الزر مخفي عن العملاء حتى تختار إلى أين يأخذهم." };
+/* a picture tile whose page he deleted (owner, 19 Dec 2026): it keeps that link, so customers don't see it (config.ts
+   hideDeadPageLinks) until he picks another place; said on its card while the card is closed too */
+const tilePageGoneWords = { en: "Hidden from customers: its page was deleted. Choose where it goes.", ar: "مخفية عن العملاء: حُذفت صفحتها. اختر وجهتها من جديد." };
 const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
 const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100";
 /* the note on a closed item card: opens the card, then the part inside it that the note points at */
@@ -6349,6 +6352,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 set({ items: items.filter((_, j) => j !== i) });
               }}
               removeLabel={t.removeTile}
+              note={pageLinkState(x.link) === "gone" ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{tilePageGoneWords[lang]}</button> : undefined}
             >
               {cropping && cropping.key === x.key && (
                 <ImageCropper

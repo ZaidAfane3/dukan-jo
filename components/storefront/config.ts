@@ -1194,14 +1194,16 @@ const isListLink = (o: Record<string, unknown>) =>
   !o.menu && !("image" in o) && !Array.isArray(o.links) && (isBi(o.label) ? !("color" in o) : typeof o.en === "string" && typeof o.ar === "string");
 /* a picture tile (Tile), a dropdown's picture card (NavMenuCard) or a dropdown link with its picture and no links under it:
    a picture with its name that leads somewhere. Customers never get one whose page is gone (hideDeadPageLinks); deleting
-   the page in the designer keeps it, with no destination (dropPageLinks), so his picture is not lost. */
+   the page in the designer keeps it, still leading to that page (dropPageLinks), so his picture is not lost and it stays
+   hidden until he picks another place. */
 const isPictureLink = (o: Record<string, unknown>) =>
   !o.menu && typeof o.image === "string" && isBi(o.label) && !("color" in o) && !(Array.isArray(o.links) && o.links.length > 0);
 const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v as Bi).en === "string" && typeof (v as Bi).ar === "string";
 
 /** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the
-    footer or a dropdown that leads to it is taken out; a button, a picture or a header link with a dropdown keeps its
-    place with no destination; the basket's terms tick box stays with no page. `found` gets the words of each link that led
+    footer or a dropdown that leads to it is taken out; a button, a slide or a header link with a dropdown keeps its
+    place with no destination; a picture tile or a dropdown's picture card keeps its link (hidden from customers until
+    he picks another place: isPictureLink); the basket's terms tick box stays with no page. `found` gets the words of each link that led
     there (and of the tick box). */
 export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = []): StorefrontConfig {
   const target = `page:${id}`;
@@ -1226,6 +1228,13 @@ export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = [
     if (leads(o)) found.push(words(o));
     for (const [k, x] of Object.entries(o)) {
       if (linkKeys.includes(k) && typeof x === "string" && x.trim() === target) {
+        /* a picture tile or a dropdown's picture card keeps its link to the deleted page: customers don't get it
+           (hideDeadPageLinks), and the designer shows the picture marked until he picks another place (owner, 19 Dec
+           2026), never an ordinary picture with no link */
+        if (k === "link" && isPictureLink(o)) {
+          out[k] = x;
+          continue;
+        }
         changed = true;
         /* a header link's "to" is left out (no destination), a button's link is emptied */
         if (k !== "to") out[k] = "";

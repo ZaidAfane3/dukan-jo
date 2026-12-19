@@ -10,7 +10,7 @@ import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
 import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import { useStoreLanguage } from "./storeLanguageNow";
-import { onlyInOther } from "./pageLanguage";
+import { pageNotIn } from "./pageLanguage";
 import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
@@ -95,8 +95,9 @@ export type StoreData = {
   /* legal: which of Bastah's three policies it is (returns, terms, privacy: platformSettings.ts legalOf), for the links
      the checkout and the thank-you show and the returns promise (sections.tsx sellsOf) */
   pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; /* its old addresses, which still open it (pageAddress.ts) */ was?: string[] }[];
-  /* `blank`: a published page with nothing to show in this language (pageShows): customers have no link to it */
-  hiddenPages?: (StoreData["pages"][number] & { blank?: true })[];
+  /* `blank`: a published page with nothing to show in this language (pageShows), or `untitled`: with no title in it (a
+     store in both languages: pageLanguage.ts): customers have no link to it */
+  hiddenPages?: (StoreData["pages"][number] & { blank?: true; untitled?: true })[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -282,11 +283,11 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}), ...(legal ? { legal } : {}), ...(Array.isArray(p.was) && p.was.length ? { was: p.was } : {}) };
   };
   /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked.
-     A store in both languages, a page of his written in the other language only: not in this one at all (owner, 19 Dec
-     2026), the same as the footer leaving it out. A link to it is not shown (hideDeadPageLinks), its address and the
+     A store in both languages, a page of his with no title in this language: not in this one at all (owner, 19 Dec
+     2026), the same as the footer leaving it out (pageLanguage.ts). A link to it is not shown (hideDeadPageLinks), its address and the
      language button pressed on it show the store's "page not found", never the other language's words. The merchant
      writes both versions. */
-  const notHere = (p: ShowPage) => both && onlyInOther(p, lang);
+  const notHere = (p: ShowPage) => both && pageNotIn(p, lang);
   const pageList = allPages.map(pageOf);
   const shownPages = pageList.filter((pg, i) => pageShows(pg) && !notHere(allPages[i]));
 
@@ -311,7 +312,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     pages: shownPages,
     /* the merchant's own pages he turned off, or with nothing in this language (never a visitor's): the designer still
        shows one he is editing */
-    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.filter((pg, i) => !pageShows(pg) || notHere(allPages[i])).map((pg) => ({ ...pg, blank: true as const }))],
+    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.flatMap((pg, i) => (notHere(allPages[i]) ? [{ ...pg, blank: true as const, untitled: true as const }] : !pageShows(pg) ? [{ ...pg, blank: true as const }] : []))],
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {

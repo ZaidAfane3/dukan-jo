@@ -2211,7 +2211,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <div className="mx-auto max-w-3xl">
                 {shownHidden && (
                   <p className="mb-5 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-                    {"blank" in shownPage && shownPage.blank
+                    {"untitled" in shownPage && shownPage.untitled
+                      ? lang === "ar" ? "هذه الصفحة بلا عنوان بالعربية: لا يراها العملاء بالعربية ولا يرون أي رابط إليها حتى تضيف لها عنوانًا بالعربية" : "This page has no title in English: customers don't see it in English, or any link to it, until you give it an English title"
+                      : "blank" in shownPage && shownPage.blank
                       ? lang === "ar" ? "هذه الصفحة فارغة بالعربية: لا يرى العملاء أي رابط إليها حتى تضيف لها عنوانًا أو نصًا بالعربية" : "This page is empty in English: customers see no link to it until you give it a title or text in English"
                       : lang === "ar" ? "هذه الصفحة مخفية: لا يراها العملاء حتى تشغّل «منشورة»" : "This page is hidden: customers can't see it until you turn on Published"}
                   </p>

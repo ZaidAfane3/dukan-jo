@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultConfig, dropPageLinks, hideDeadPageLinks, newChip, newChips, relinkPages, type StorefrontConfig } from "./config";
-import { onlyInOther } from "./pageLanguage";
+import { pageNotIn } from "./pageLanguage";
 import { keptOldAddresses, pageAtParam, pageIdOfParam } from "../pageAddress";
 import { sanitizePages } from "../safeDesign";
 
@@ -87,10 +87,26 @@ describe("picture tiles and dropdown cards to a page that is gone (owner, 19 Dec
     const out = hideDeadPageLinks(cfg(), open);
     expect((out.sections[2].settings as { slides: { image: string; link: string }[] }).slides).toEqual([{ image: "/s.jpg", link: "" }]);
   });
-  it("deleting the page in the designer keeps his tile, with no destination", () => {
-    const out = dropPageLinks(cfg(), 5);
+  it("deleting the page in the designer keeps his tile and card leading to it, so customers still don't get them", () => {
+    const found: { en: string; ar: string }[] = [];
+    const out = dropPageLinks(cfg(), 5, found);
     const t1 = out.sections[0];
-    expect(t1.type === "tiles" && t1.settings.items.map((x) => x.link)).toEqual(["", "page:6", "products"]);
+    expect(t1.type === "tiles" && t1.settings.items.map((x) => x.link)).toEqual(["page:5", "page:6", "products"]);
+    const menu = out.nav.links[0].menu;
+    expect(menu?.cards?.map((c) => c.link)).toEqual(["page:5", "page:6"]);
+    expect(menu?.links?.find((l) => l.id === "p1")?.link).toBe("page:5");
+    /* the heading's own link still goes, and the slide keeps showing with none */
+    expect(menu?.links?.find((l) => l.id === "h1")?.link).toBe("");
+    expect((out.sections[2].settings as { slides: { link: string }[] }).slides[0].link).toBe("");
+    expect(found.map((b) => b.en)).toContain("Gone");
+    const shown = hideDeadPageLinks(out, open);
+    const t = shown.sections[0];
+    expect(t.type === "tiles" && t.settings.items.map((x) => x.label.en)).toEqual(["Kept", "Shop"]);
+    expect(shown.nav.links[0].menu?.cards?.map((c) => c.id)).toEqual(["c2"]);
+  });
+  it("leaves a tile he made with no link as it is", () => {
+    const s = [{ id: "t", type: "tiles", visible: true, settings: { title: bi("T"), columns: 4, items: [tile("", "Mine")] } }];
+    expect(hideDeadPageLinks(s, open)).toBe(s);
   });
 });
 
@@ -102,22 +118,21 @@ describe("new coloured buttons (owner, 19 Dec 2026)", () => {
   });
 });
 
-describe("a page written in one language only (owner, 19 Dec 2026)", () => {
-  const page = (title: Partial<Record<"en" | "ar", string>>, content: Partial<Record<"en" | "ar", string>> = {}) => ({ title, content });
-  it("is not in the other language at all, either way", () => {
-    expect(onlyInOther(page({ ar: "من نحن" }, { ar: "نص" }), "en")).toBe(true);
-    expect(onlyInOther(page({ ar: "من نحن" }, { ar: "نص" }), "ar")).toBe(false);
-    expect(onlyInOther(page({ en: "About" }, { en: "Text" }), "ar")).toBe(true);
-    expect(onlyInOther(page({ en: "About" }), "en")).toBe(false);
+describe("a page with no title in a language (owner, 19 Dec 2026)", () => {
+  const page = (title: Partial<Record<"en" | "ar", string>>) => ({ title });
+  it("is not in that language at all, either way, whatever text it has", () => {
+    expect(pageNotIn(page({ ar: "من نحن" }), "en")).toBe(true);
+    expect(pageNotIn(page({ ar: "من نحن" }), "ar")).toBe(false);
+    expect(pageNotIn(page({ en: "About" }), "ar")).toBe(true);
+    expect(pageNotIn({ title: { ar: "من نحن" }, content: { en: "Text" } } as { title: { ar: string } }, "en")).toBe(true);
+    expect(pageNotIn(page({ ar: "من نحن", en: "  " }), "en")).toBe(true);
   });
-  it("is in a language where it has a title or a text", () => {
-    expect(onlyInOther(page({ ar: "من نحن", en: "About" }, { ar: "نص" }), "en")).toBe(false);
-    expect(onlyInOther(page({ ar: "من نحن" }, { en: "Text" }), "en")).toBe(false);
-    expect(onlyInOther(page({}, {}), "en")).toBe(false);
-    expect(onlyInOther(page({ ar: "  " }, { ar: " " }), "en")).toBe(false);
+  it("is in a language where it has a title", () => {
+    expect(pageNotIn(page({ ar: "من نحن", en: "About" }), "en")).toBe(false);
+    expect(pageNotIn(page({ ar: "من نحن", en: "About" }), "ar")).toBe(false);
   });
   it("never counts a policy Bastah writes", () => {
-    expect(onlyInOther({ ...page({ ar: "سياسة" }, { ar: "نص" }), auto: true }, "en")).toBe(false);
+    expect(pageNotIn({ ...page({ ar: "سياسة" }), auto: true }, "en")).toBe(false);
   });
 });
 
