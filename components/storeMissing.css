@@ -1,0 +1,114 @@
+/* The "store not found" page (components/StoreNotice.tsx MissingPage, no store at the address): a big 404 whose 0 is a
+   magnifying glass looking at the dashed outline of a missing stall, and the one link «سجل متجرك الآن» drawn as a
+   raised Lavender key. The owner's brief Bastah-store-not-found-prompt.md (19 Dec 2026), its styles as given, with the
+   colours taken from the tokens of app/globals.css. Only this page uses these classes. Light only. */
+.nf {
+  container-type: inline-size;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+/* The 404. Everything is sized in em from this one font-size, so it scales as one piece. */
+.nf-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: min(190px, 42cqw);
+  line-height: 1;
+  font-weight: 700;
+  color: rgb(var(--primary)); /* Purple text #6D33D6: the 4s and the dashed outline (currentColor) */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.nf-four { display: block; }
+.nf-zero {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 0.926em;
+  height: 1.053em;
+  margin: 0.137em -0.074em 0 0;
+  overflow: visible;
+}
+/* the lens is white (the page around it is Neutral), the ring and handle Dark, the grip Lavender */
+.nf-lens { fill: rgb(var(--card)); }
+.nf-ring { fill: none; stroke: rgb(var(--dark)); }
+.nf-handle { stroke: rgb(var(--dark)); }
+.nf-grip { stroke: rgb(var(--lavender)); }
+
+/* The glass looks left and right, finds only an outline, and stops as the zero. Then the two 4s slide out from behind it. */
+.nf-glass { animation: nf-sweep 1.9s cubic-bezier(0.45, 0.05, 0.3, 1) both; }
+.nf-ghost { animation: nf-hold 1.9s cubic-bezier(0.45, 0.05, 0.3, 1) both; }
+.nf-four { animation: nf-four 0.6s cubic-bezier(0.2, 0.9, 0.25, 1.12) 1.75s both; }
+.nf-four-a { --nf-from: 0.4em; }
+.nf-four-b { --nf-from: -0.4em; }
+
+@keyframes nf-sweep {
+  0% { opacity: 0; transform: translate(-64px, 6px); }
+  12% { opacity: 1; transform: translate(-64px, 6px); }
+  45% { transform: translate(56px, -4px); }
+  75% { transform: translate(-26px, 3px); }
+  100% { opacity: 1; transform: translate(0, 0); }
+}
+/* The exact opposite of nf-sweep, so the outline stays still while the glass passes over it. Keep the two in step. */
+@keyframes nf-hold {
+  0%, 12% { transform: translate(64px, -6px); }
+  45% { transform: translate(-56px, 4px); }
+  75% { transform: translate(26px, -3px); }
+  100% { transform: translate(0, 0); }
+}
+@keyframes nf-four {
+  from { opacity: 0; transform: translateX(var(--nf-from)) scale(0.8); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-glass, .nf-ghost, .nf-four { animation: none; }
+}
+
+/* The button: a raised key. The link itself is the purple edge; the face sits on top of it and moves. */
+.nf-key {
+  --nf-dir: -1;
+  display: inline-block;
+  margin-top: 26px;
+  padding-bottom: 7px;
+  border-radius: 18px;
+  background: rgb(var(--primary)); /* Purple text #6D33D6: the key's edge */
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* the arrow points forward: left in Arabic, right in English. :dir() follows the nearest dir (the page's own), not
+   the <html> element's, which may say otherwise for a moment while the language changes */
+.nf-key:dir(ltr) { --nf-dir: 1; }
+.nf-key-face {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 60px;
+  padding: 0 28px;
+  border-radius: 18px;
+  background: rgb(var(--ink)); /* Lavender */
+  color: rgb(var(--on-ink)); /* Dark */
+  transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.nf-key-label { font-size: 17px; line-height: 26px; font-weight: 700; white-space: nowrap; }
+/* the website's own arrow (components/Nav.tsx Arrow), drawn pointing right: turned to point left in Arabic */
+.nf-key-arrow {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  transform: translateX(calc(var(--nf-shift, 0px) * var(--nf-dir))) scaleX(var(--nf-dir));
+  transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.nf-key-arrow svg { display: block; width: 100%; height: 100%; stroke-width: 2.8; }
+@media (hover: hover) {
+  .nf-key:hover .nf-key-face { transform: translateY(-2px); }
+  .nf-key:hover .nf-key-arrow { --nf-shift: 4px; }
+}
+.nf-key:active .nf-key-face { transform: translateY(5px); transition-duration: 0.06s; }
+.nf-key:focus-visible { outline: 3px solid rgb(var(--dark)); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .nf-key-face, .nf-key-arrow { transition: none; }
+}

@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { brandName } from "./content";
 import { MaintenanceArt } from "./MaintenanceArt";
 import { OwnerBar } from "./MaintenancePage";
+import { Arrow } from "./Nav";
 import { usePrefs } from "./Prefs";
 import { isStoreAddress } from "./safe";
 import { usePageTitle } from "./pageTitle";
 import { STORE_PREFIX } from "./siteAddress";
+import "./storeMissing.css";
 
 /* The short pages shown instead of a store: suspended by Bastah, not open yet, no store at this address, or no page at
    all (app/not-found.tsx). */
@@ -80,10 +82,41 @@ function SadMark() {
   );
 }
 
-/** An address that leads nowhere: a big 404 and a sad store, then one part (where a store would be) says there is no
-    store there, a longer one that the page doesn't exist. In the visitor's language. No store at the address: only a
-    clickable line «سجل متجرك الآن» / "Register your store now" (to sign-up), no buttons. Any other missing page: one
-    button to Bastah's main page.
+/* The "store not found" picture (owner's brief Bastah-store-not-found-prompt.md, 19 Dec 2026; styles in
+   storeMissing.css): a big 404 whose 0 is a magnifying glass. On load the glass sweeps right and left over the dashed
+   outline of a missing stall (which stays still, seen only through the lens), stops as the 0, and the two 4s slide out
+   from behind it, once. Left to right in both languages, and hidden from screen readers: the title says the same. The
+   lens's clip path gets an id of its own, so two of these on one page never share it. */
+function StoreMissingArt() {
+  const lens = `nf-lens-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  return (
+    <div className="nf-art" dir="ltr" aria-hidden="true">
+      <span className="nf-four nf-four-a">4</span>
+      <svg className="nf-zero" viewBox="0 0 176 200">
+        <defs><clipPath id={lens}><circle cx="80" cy="92" r="57" /></clipPath></defs>
+        <g className="nf-glass">
+          <circle className="nf-lens" cx="80" cy="92" r="62" />
+          <g clipPath={`url(#${lens})`}>
+            <g className="nf-ghost">
+              <svg x="40" y="56" width="80" height="74.7" viewBox="45 14 150 140">
+                <path d="M64 18 H176 L190 44 a10 8 0 0 1 -20 0 a10 8 0 0 1 -20 0 a10 8 0 0 1 -20 0 a10 8 0 0 1 -20 0 a10 8 0 0 1 -20 0 a10 8 0 0 1 -20 0 a10 8 0 0 1 -20 0 L64 18 Z M72.5 54 V96 M167.5 54 V96 M62 96 H178 a4 4 0 0 1 4 4 V104 a4 4 0 0 1 -4 4 H62 a4 4 0 0 1 -4 -4 V100 a4 4 0 0 1 4 -4 Z M66 108 V151 H174 V108" fill="none" stroke="currentColor" strokeWidth="3.5" strokeDasharray="7 7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </g>
+          </g>
+          <circle className="nf-ring" cx="80" cy="92" r="62" strokeWidth="12" />
+          <path className="nf-handle" d="M126.7 138.7 L166.3 178.3" strokeWidth="20.4" strokeLinecap="round" />
+          <path className="nf-grip" d="M141.7 153.7 L166.3 178.3" strokeWidth="12.4" strokeLinecap="round" />
+        </g>
+      </svg>
+      <span className="nf-four nf-four-b">4</span>
+    </div>
+  );
+}
+
+/** An address that leads nowhere, in the visitor's language. No store at the address: one centred column, the 404 with
+    the magnifying glass (StoreMissingArt), the title, two lines, and one link «سجل متجرك الآن» / "Register your store
+    now" (to sign-up) drawn as a raised key, all of it this page's own (storeMissing.css). Any other missing page: a big
+    404 and a sad store, the words that the page doesn't exist, and one button to Bastah's main page.
     The words depend on the address, which is read in the browser once the page is there: the not-found page is drawn
     ahead of time (app/not-found.tsx, for every address at once), so an address read while drawing would be another one
     than in the browser, and the page then failed to take over its own HTML (React error 418). `kind`: known ahead
@@ -116,6 +149,24 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
   const back = store && store.slug === storeSlug ? store : null;
   /* the tab says what happened, in the visitor's language ("Store not found · Bastah"), not only the site's name */
   usePageTitle(`${w.title.replace(/!$/, "")} · ${brandName(lang)}`);
+  if (which === "store" && !back) return (
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
+      <main className="grid flex-1 place-items-center px-5 py-16">
+        {/* the picture, the title, the two lines and the link, centred; only the picture moves, the rest is there at once */}
+        <div className="nf max-w-xl">
+          <StoreMissingArt />
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-fg/80 sm:text-4xl">{w.title}</h1>
+          {w.lines.map((l) => <p key={l} className="mt-2 leading-relaxed text-muted first-of-type:mt-5">{l}</p>)}
+          <a href="/signup" className="nf-key">
+            <span className="nf-key-face">
+              <span className="nf-key-label">{missing.register[lang]}</span>
+              <span className="nf-key-arrow"><Arrow flip={false} /></span>
+            </span>
+          </a>
+        </div>
+      </main>
+    </div>
+  );
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
       <main className="grid flex-1 place-items-center px-5 py-16">
@@ -133,15 +184,10 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
                 {back.name ? <>{missing.storeHomeNamed[lang].split("{name}")[0]}<bdi>{back.name}</bdi>{missing.storeHomeNamed[lang].split("{name}")[1]}</> : missing.storeHome[lang]}
               </a>
             )}
-            {which === "store" && !back ? (
-              /* no store at this address: one clickable line to start a store, not a button */
-              <a href="/signup" className="text-base font-bold text-primary underline underline-offset-4 transition hover:opacity-80">{missing.register[lang]}</a>
-            ) : (
-              /* the home page the words speak of: Bastah's own */
-              <a href="/" className={back ? "inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30" : "inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep"}>
-                {missing.home[lang]}
-              </a>
-            )}
+            {/* the home page the words speak of: Bastah's own */}
+            <a href="/" className={back ? "inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30" : "inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep"}>
+              {missing.home[lang]}
+            </a>
           </div>
         </div>
       </main>
