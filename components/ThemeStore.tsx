@@ -191,8 +191,9 @@ export function ThemeStore() {
           </motion.aside>
 
           <section aria-label={w.store.title} className="min-w-0 flex-1">
-            {/* the filter's button (the count is under the cards; no sort: owner, 18 Dec 2026) */}
-            <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3">
+            {/* the filter's button (the count is under the cards; no sort: owner, 18 Dec 2026), on a wide screen at the end of
+                the row, the side the filter column folds out on (owner, 19 Dec 2026) */}
+            <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3 lg:justify-end">
               {/* a wide screen: the panel button folds the column away and back */}
               <button type="button" onClick={toggleColumn} aria-expanded={!hidden} aria-label={hidden ? fw.show : fw.hide} title={hidden ? fw.show : fw.hide} className={`relative hidden h-10 w-10 shrink-0 place-items-center rounded-[14px] border text-fg transition duration-300 hover:-translate-y-px hover:border-brand-2 hover:bg-dk-tint hover:shadow-[0_8px_18px_-10px_rgb(var(--lavender))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0 lg:grid ${hidden ? "border-dk-line bg-card" : "border-brand-2 bg-dk-tint"}`}>
                 <PanelIcon open={!hidden} reduced={reduced} />
