@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { productVat } from "./reportFacts";
 import { productsCopy } from "./productsContent";
-import { vatOnOpen } from "./Products";
+import { vatOnOpen, vatToSave } from "./Products";
+import { SALES_TAX_DEFAULTS } from "./diwan/platformSettings";
 
 const tax = { rates: [1600, 1000, 0], standard: 1600 };
 
@@ -26,5 +27,37 @@ describe("product form: a VAT rate Bastah removed", () => {
   it("says so in Arabic and English", () => {
     expect(productsCopy.en.vatGone("7", "16")).toBe("7% is no longer offered: the standard 16% is used");
     expect(productsCopy.ar.vatGone("7", "16")).toBe("نسبة 7% لم تعد متاحة، تُستخدم النسبة الأساسية 16%");
+  });
+});
+
+/* audit round 3, finding 24: the form decided "removed" once, from the settings known when it opened (the defaults or an
+   old cached copy until the server answers), and the next save kept that: a valid 12% moved to the standard 16% */
+
+describe("product form: VAT worked out from stale settings never sticks", () => {
+  const diwan = { rates: [1600, 1200, 0], standard: 1600 };
+
+  it("opened on the defaults, 12% looks removed; Diwan's real list keeps it (the form works it out again)", () => {
+    expect(SALES_TAX_DEFAULTS.rates.includes(1200)).toBe(false);
+    expect(vatOnOpen("1200", SALES_TAX_DEFAULTS)).toEqual({ vat: "", removed: 1200 });
+    expect(vatOnOpen("1200", diwan)).toEqual({ vat: "1200", removed: null });
+  });
+
+  it("a save before the server answered, VAT untouched: the product keeps its own 12%, not the standard", () => {
+    const draft = vatOnOpen("1200", SALES_TAX_DEFAULTS).vat;
+    const saved = vatToSave(draft, { touched: false, heard: false, stored: 1200 });
+    expect(saved).toBe(1200);
+    expect(productVat({ vatBp: saved }, diwan)).toBe(1200);
+  });
+
+  it("once the server answered, the draft (worked out again on Diwan's list) is saved", () => {
+    expect(vatToSave(vatOnOpen("1200", diwan).vat, { touched: false, heard: true, stored: 1200 })).toBe(1200);
+    /* a rate Diwan really removed moves to the standard */
+    expect(vatToSave(vatOnOpen("700", diwan).vat, { touched: false, heard: true, stored: 700 })).toBeUndefined();
+  });
+
+  it("the merchant's own pick is always saved", () => {
+    expect(vatToSave("", { touched: true, heard: false, stored: 1200 })).toBeUndefined();
+    expect(vatToSave("0", { touched: true, heard: false, stored: 1200 })).toBe(0);
+    expect(vatToSave("", { touched: false, heard: false, stored: undefined })).toBeUndefined();
   });
 });

@@ -283,3 +283,30 @@ describe("the old free delivery offer and the uses count", () => {
     expect(runningNextCoupon([n({ id: "z" })], ALL_FEATURES)?.id).toBe("z");
   });
 });
+
+describe("priceDiscounts: a percent is taken once on its own lines' total, then shared by line value", () => {
+  it("a 50% product discount on 2 x 0.105 takes 0.105 off whether the goods are on one line or two", () => {
+    const c = coupon({ method: "auto", code: "", dtype: "prod", value: 50, picks: [7] });
+    const two = run({ list: [c], lines: [{ id: 7, qty: 1, price: 0.105 }, { id: 7, qty: 1, price: 0.105 }] });
+    const one = run({ list: [c], lines: [{ id: 7, qty: 2, price: 0.105 }] });
+    expect(one.discount).toBe(0.105);
+    expect(two.discount).toBe(0.105);
+    /* the lines' parts add up to the discount exactly, the leftover fils on the first line on a tie */
+    expect(two.lineOff).toEqual([0.053, 0.052]);
+  });
+
+  it("shares by line value: 10% of 3 lines 1.005 / 2.005 / 0.005 is 0.302, split 0.101 / 0.201 / 0 (the 2 leftover fils to the largest remainders)", () => {
+    const c = coupon({ method: "auto", code: "", dtype: "prod", value: 10, picks: [1, 2, 3] });
+    const r = run({ list: [c], lines: [{ id: 1, qty: 1, price: 1.005 }, { id: 9, qty: 1, price: 4 }, { id: 2, qty: 1, price: 2.005 }, { id: 3, qty: 1, price: 0.005 }] });
+    expect(r.productOff).toBe(0.302);
+    expect(r.lineOff).toEqual([0.101, 0, 0.201, 0]);
+    expect(r.lineOff.reduce((a, b) => a + Math.round(b * 1000), 0)).toBe(302);
+  });
+
+  it("buy X get Y 'pct' over two got lines: 50% of 0.105 + 0.105 is 0.105, not 0.053 + 0.053", () => {
+    const b = coupon({ method: "auto", code: "", dtype: "bxgy", buyPicks: [1], getPicks: [2, 3], buyQty: 1, getQty: 2, getKind: "pct", getVal: 50 });
+    const r = run({ list: [b], lines: [{ id: 1, qty: 1, price: 5 }, { id: 2, qty: 1, price: 0.105 }, { id: 3, qty: 1, price: 0.105 }] });
+    expect(r.productOff).toBe(0.105);
+    expect(r.lineOff).toEqual([0, 0.053, 0.052]);
+  });
+});

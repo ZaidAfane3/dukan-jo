@@ -18,6 +18,7 @@ import { usePublicSettings } from "./platformPublic";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
 import { PIC_SIZES, pictureProps } from "./picture";
 import { maskEmail } from "./safeEmail";
+import { merchantMoney } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
 import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFramesArt";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
@@ -278,8 +279,9 @@ function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: numb
   );
 }
 
-/** An amount as the mock-up writes it: two decimals, thousands with commas, Latin digits */
-const money = (n: number) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** An amount as the merchant's pages write it (moneyText.ts merchantMoney): at least two decimals, all three when it has
+    fils ("14.475", never "14.48", as the Abandoned carts file writes it), thousands with commas, Latin digits */
+export const money = (n: number) => merchantMoney(Number(n) || 0);
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
 const formOf = (n: number): Form => {
   const rest = n % 100;
