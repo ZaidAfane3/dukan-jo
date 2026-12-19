@@ -75,7 +75,7 @@
 .pp-fw { position: relative; flex: 1; min-width: 0; }
 .pp-fbtn { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 8px 12px; font: 600 12.5px/1.2 var(--display); color: var(--ink); transition: border-color 0.25s var(--ease); }
 .pp-fbtn:hover { border-color: var(--ink-2); }
-.pp-fbtn .pp-fl { flex: 1; min-width: 0; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-fbtn .pp-fl { flex: 1; min-width: 0; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
 .pp-fbtn > svg:last-child { transition: transform 0.3s var(--ease); }
 .pp-fw.open .pp-fbtn > svg:last-child { transform: rotate(180deg); }
 .pp-fc { font: 600 11px/1 var(--display); background: var(--soft); color: var(--muted); border-radius: 999px; padding: 4px 8px; direction: ltr; }
@@ -117,8 +117,8 @@
 .pp-th { width: 48px; height: 48px; border-radius: 12px; overflow: hidden; flex: none; background: var(--soft); }
 .pp-rm { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .pp-rn { display: flex; align-items: center; gap: 6px; font: 600 13.5px/1.35 var(--display); min-width: 0; }
-.pp-rn > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.pp-rmeta { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-rn > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; padding-block: 0.2em; margin-block: -0.2em; }
+.pp-rmeta { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
 .pp-rp { font-size: 13px; text-align: start; }
 .pp-money small { font-size: 10.5px; color: var(--muted); font-weight: 500; }
 .pp-rp s { color: var(--muted); font-size: 12px; margin-inline-start: 4px; text-decoration-thickness: 1.5px; }

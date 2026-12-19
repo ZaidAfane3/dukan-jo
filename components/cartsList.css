@@ -27,8 +27,8 @@
 .cl-avatar { grid-area: av; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #AE72FF; color: #1F0433; font-size: 17px; font-weight: 700; }
 .cl-avatar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .cl-who { grid-area: who; min-width: 0; display: flex; flex-direction: column; }
-.cl-name { font-size: 15px; line-height: 24px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cl-contact { font-size: 12px; line-height: 18px; color: #6A5C78; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-name { font-size: 15px; line-height: 24px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.2em; margin-block: -0.2em; }
+.cl-contact { font-size: 12px; line-height: 18px; color: #6A5C78; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.2em; margin-block: -0.2em; }
 .cl-items { grid-area: items; min-width: 0; display: flex; align-items: center; gap: 10px; }
 .cl-thumbs { flex: none; display: inline-flex; }
 .cl-thumb { width: 30px; height: 30px; border-radius: 9px; object-fit: cover; background: #E8E4EB; box-shadow: 0 0 0 2px #FFFFFF; }

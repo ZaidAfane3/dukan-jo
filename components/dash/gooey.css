@@ -18,7 +18,7 @@
 /* the pill that stands in for a <select> (gooey.js:41-45) */
 .dk-gx-trig { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; height: var(--gx-h, 44px); padding: 0 18px; border: 0; border-radius: 999px; background: var(--gx-bg); color: var(--gx-fg); font: 500 14px/1.2 var(--font-plex), var(--font-sans), system-ui, sans-serif; letter-spacing: .1px; cursor: pointer; text-align: start; vertical-align: middle; transition: box-shadow .2s; }
 .dk-gx-trig.dk-gx-sm { --gx-h: 36px; padding: 0 14px; font-size: 13px; }
-.dk-gx-trig > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dk-gx-trig > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding-block: 0.2em; margin-block: -0.2em; }
 .dk-gx-trig.is-ph > span { color: var(--gx-mute); }
 .dk-gx-trig svg, .dk-gx-head svg { width: 17px; height: 17px; flex: none; stroke: var(--gx-chev-c); transition: rotate var(--gx-chev, .3s ease); }
 /* while open, the liquid layer draws the pill's face on top: the real one steps aside */
@@ -34,7 +34,7 @@
 .dk-gx-panel { transform-origin: 0 0; will-change: translate, scale; }
 .dk-gx-head { position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 18px; border: 0; background: none; color: var(--gx-fg); font: 500 14px/1.2 var(--font-plex), var(--font-sans), system-ui, sans-serif; cursor: pointer; text-align: start; }
 .dk-gx-head.dk-gx-sm { padding: 0 14px; font-size: 13px; }
-.dk-gx-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-gx-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.2em; margin-block: -0.2em; }
 .dk-gx-layer.is-open .dk-gx-head svg { rotate: 180deg; }
 /* a face that is not a select's (the account chip): only drawn, clicks pass to the real chip under it */
 .dk-gx-head.is-face { padding: 0; display: block; }
@@ -51,7 +51,7 @@
 .dk-gx-stag > :nth-child(2) { --i: 1; } .dk-gx-stag > :nth-child(3) { --i: 2; } .dk-gx-stag > :nth-child(4) { --i: 3; }
 .dk-gx-stag > :nth-child(5) { --i: 4; } .dk-gx-stag > :nth-child(6) { --i: 5; } .dk-gx-stag > :nth-child(7) { --i: 6; } .dk-gx-stag > :nth-child(8) { --i: 7; }
 .dk-gx-row { margin: 0 10px; height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; border-radius: 14px; color: var(--gx-row-fg); font: 400 14.5px/1.2 var(--font-plex), var(--font-sans), system-ui, sans-serif; cursor: pointer; width: calc(100% - 20px); border: 0; background: none; text-align: start; }
-.dk-gx-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.dk-gx-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; min-width: 0; padding-block: 0.2em; margin-block: -0.2em; }
 .dk-gx-row.is-act { background: var(--gx-act); color: var(--gx-act-fg); }
 .dk-gx-row[aria-disabled="true"] { opacity: .4 !important; cursor: default; }
 /* the chosen row's Lavender dot */

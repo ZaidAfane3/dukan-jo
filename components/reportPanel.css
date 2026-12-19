@@ -60,7 +60,7 @@
 .rp-cr .rp-page, .rp-cr.is-pdf .rp-sheet { opacity: 0; transform: translateY(35px); }
 .rp-cr.is-pdf .rp-page { opacity: 1; transform: none; }
 .rp-cr .rp-doc-icon { flex: none; display: block; width: 18px; height: 22px; }
-.rp-cr .rp-doc-name { font-size: 12px; line-height: 19px; font-weight: 700; color: #1F0433; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-cr .rp-doc-name { font-size: 12px; line-height: 19px; font-weight: 700; color: #1F0433; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.2em; margin-block: -0.2em; }
 .rp-cr .rp-doc-name:empty::before { content: ""; display: block; width: 96px; height: 9px; margin: 5px 0; border-radius: 4px; background: #E8E4EB; }
 .rp-cr .rp-doc-meta { flex: none; font-size: 10px; line-height: 18px; color: #6A5C78; white-space: nowrap; }
 .rp-cr .rp-doc-bar { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-bottom: 1px solid #E8E4EB; }
