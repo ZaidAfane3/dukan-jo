@@ -15,7 +15,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { reportsCopy } from "./reportsContent";
-import { isTestOrder, saleState, type CountedOrder } from "./storeNumbers";
+import { fromFils, isTestOrder, orderSplit, salesDay, saleState, type CountedOrder } from "./storeNumbers";
+import { jordanDayNumber, jordanParts } from "./jordanTime";
 import { merchantMoney } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
 
@@ -29,8 +30,9 @@ const ROW_WD = [6, 0, 1, 2, 3, 4, 5];
 export type Metric = "orders" | "sales" | "visits";
 type Mode = "calendar" | "hours";
 
-/** What the card draws: each day's orders, sales and visits (by day number: days since 1 Jan 1970 of the local date),
-    and the last 30 days by weekday and hour. visits null: not counted for this store (not signed in, or the tour). */
+/** What the card draws: each day's orders, net sales and visits (by day number: days since 1 Jan 1970 of the Jordan
+    date, jordanTime.ts), and the last 30 days by Jordan weekday and hour. visits null: not counted for this store (not
+    signed in, or the tour). */
 export type ActivityData = {
   today: number;
   days: Record<Metric, Map<number, number>>;
@@ -38,8 +40,8 @@ export type ActivityData = {
   visitsKnown: boolean;
 };
 
-/** The day number of a local date */
-export const dayNumber = (d: Date) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
+/** The day number of a moment's Jordan date */
+export const dayNumber = (d: Date) => jordanDayNumber(d.getTime());
 /* Sunday 0 (day 0, 1 Jan 1970, was a Thursday) */
 const weekday = (day: number) => (((day + 4) % 7) + 7) % 7;
 const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
@@ -51,20 +53,30 @@ export function activityData(orders: CountedOrder[], history: { day: string; vis
   const days: ActivityData["days"] = { orders: new Map(), sales: new Map(), visits: new Map() };
   const hours: ActivityData["hours"] = { orders: grid(), sales: grid(), visits: weekHours?.length === 7 ? weekHours.map((r) => r.slice(0, 24)) : grid() };
   const add = (m: Map<number, number>, k: number, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+  /* sales are added up in whole fils (storeNumbers.ts orderSplit: net sales) and turned into JOD at the end; each order
+     counts on the day it was placed, its sale on the day its money counts on (salesDay) */
   for (const o of orders) {
     if (!o.created || isTestOrder(o)) continue;
-    const at = new Date(o.created);
-    const day = dayNumber(at);
-    if (day > today) continue;
-    const sale = saleState(o) === "sale" ? o.total : 0;
-    add(days.orders, day, 1);
-    if (sale) add(days.sales, day, sale);
-    /* by hour: the last 30 days, today included */
-    if (day > today - 30) {
-      hours.orders[at.getDay()][at.getHours()] += 1;
-      hours.sales[at.getDay()][at.getHours()] += sale;
+    const at = jordanParts(o.created);
+    const day = jordanDayNumber(o.created);
+    if (day <= today) {
+      add(days.orders, day, 1);
+      /* by hour: the last 30 days, today included */
+      if (day > today - 30) hours.orders[at.wd][at.h] += 1;
+    }
+    if (saleState(o) !== "sale") continue;
+    const t = salesDay(o);
+    const sday = jordanDayNumber(t);
+    if (!(t > 0) || sday > today) continue;
+    const sale = orderSplit(o).net;
+    if (sale) add(days.sales, sday, sale);
+    if (sday > today - 30) {
+      const sat = jordanParts(t);
+      hours.sales[sat.wd][sat.h] += sale;
     }
   }
+  for (const [k, v] of days.sales) days.sales.set(k, fromFils(v));
+  hours.sales = hours.sales.map((row) => row.map(fromFils));
   for (const h of history ?? []) {
     const t = Date.parse(`${h.day}T00:00:00Z`);
     if (Number.isFinite(t)) days.visits.set(Math.floor(t / DAY), h.visits);

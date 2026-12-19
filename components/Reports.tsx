@@ -24,15 +24,19 @@ import {
   ordersReport,
   paymentsReport,
   percentChange,
+  periodSpans,
   previousSpan,
   rangeSpan,
   salesFigures,
   salesSeries,
   type CountedOrder,
   type PayKey,
+  type Period,
   type RangeKind,
   type Span,
 } from "./storeNumbers";
+import { summaryFigures } from "./sectionNumbers";
+import { jordanDayKey, jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
 import { AnimatedNumber, Change, changeTone, InfoTip, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
@@ -40,7 +44,7 @@ import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
-import { ReportSections, SECTION_TABS, type SectionTab } from "./ReportSections";
+import { ReportSections, SECTION_TABS, useCommissionRate, type SectionTab } from "./ReportSections";
 import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
 import { IC } from "./walletBits";
@@ -374,25 +378,17 @@ const real = {
     cartsFailed: "Your abandoned carts couldn't be loaded. Check your connection and try again.",
     cartsOpen: "Open abandoned carts",
     cartsReminders: { title: "Reminders sent", desc: "The reminder emails sent to customers about the carts they left." },
-    cogsUnknown: (n: number) => `${n === 1 ? "1 sold item has" : `${n} sold items have`} no known cost (no cost on the product, or the product was deleted), so ${n === 1 ? "it is" : "they are"} left out.`,
-    profitHigh: "Some sold items have no cost on their product, so the real profit is lower than this.",
-    /* the profit counts only the products that have a cost price (storeNumbers.ts salesFigures) */
-    profitFrom: (n: number, m: number) => `${n} of the ${m} products sold ${n === 1 ? "has" : "have"} a cost price: the profit is from ${n === 1 ? "it" : "those"} only`,
-    /* so net sales − costs − this = profit, and the cards add up */
-    costless: (amount: string) => `Not in the profit: ${amount} paid for products with no cost price`,
-    addCosts: "Add cost prices to your products to see profit.",
+    /* the profit counts only the products sold with a known cost (storeNumbers.ts salesFigures) */
+    profitFrom: (n: number, m: number) => `${n} of the ${m} products sold ${n === 1 ? "has" : "have"} a known cost: the profit is from ${n === 1 ? "it" : "those"} only`,
     /* what counts as a sale (storeNumbers.ts saleState), the same rule as the home page */
     expected: "Orders waiting for delivery: {n} · expected {amount}",
     notCharged: "Card or CliQ test orders not counted (nothing was charged): {n}",
-    netSalesHelp: { title: "Net sales", desc: "What customers paid for delivered orders, and for orders you added yourself once they're marked paid, after coupons. Orders still on their way are shown apart as expected. Cancelled or refunded orders, and card or CliQ test orders (nothing was charged), are not counted.", formula: ["Net sales", "=", "Total sales", "−", "Discounts"] },
-    profitHelp: { title: "Net profit", desc: "What you made on the products that have a cost price: what customers paid for them (after coupons, without the delivery fee), minus their cost. Products with no cost price are left out, so they never count as 100% profit. What you pay the courier isn't tracked yet.", formula: ["Net profit", "=", "Paid for products with a cost", "−", "Their cost"] },
     failed: "Your orders couldn't be loaded. Check your connection and try again.",
     retry: "Try again",
-    shippingNone: "Not saved on these orders",
-    shippingPaid: "Paid by customers; taken out of the profit",
-    courierNote: "What you pay the courier isn't tracked yet: this is the profit on your products.",
+    /* under the old page's total costs, which has no commission row */
+    withCommission: (amount: string) => `Includes Bastah's commission: ${amount}`,
     orders: { title: "Orders", desc: "Every order placed in the period, whatever its status. Card or CliQ test orders (nothing was charged) are not counted, here or in any report." },
-    average: { title: "Average order", desc: "What a delivered order brought in on average (the orders counted in net sales).", formula: ["Average order", "=", "Net sales", "÷", "Orders"] },
+    average: { title: "Average sold order", desc: "The net sales of one sold order on average (products after discounts, without delivery fees).", formula: ["Average sold order", "=", "Net sales", "÷", "Sold orders"] },
     cancel: { title: "Cancellation rate", desc: "The share of the period's orders that were cancelled.", formula: ["Cancellation rate", "=", "Cancelled orders", "÷", "All orders", "×", "100"] },
     cancelItems: ["Cancelled orders", "All orders"],
     byStatus: { title: "Orders by status", desc: "Where the period's orders are now." },
@@ -430,23 +426,15 @@ const real = {
     cartsFailed: "تعذّر تحميل السلات المتروكة. تحقق من الاتصال وحاول مرة أخرى.",
     cartsOpen: "فتح السلات المتروكة",
     cartsReminders: { title: "تذكيرات تم إرسالها", desc: "رسائل التذكير التي أُرسلت للعملاء عن السلات التي تركوها." },
-    cogsUnknown: (n: number) => `${n === 1 ? "قطعة مباعة واحدة تكلفتها" : `${n} من القطع المباعة تكلفتها`} غير معروفة (لا تكلفة على المنتج، أو حُذف المنتج)، فلم تُحسب.`,
-    profitHigh: "بعض القطع المباعة لا تكلفة على منتجها، فالربح الحقيقي أقل من هذا.",
     profitFrom: (n: number, m: number) =>
-      `${n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : n} من أصل ${arCount(m, { one: "منتج واحد", two: "منتجين مباعين", few: "منتجات مباعة", many: "منتجًا مباعًا" })} ${n === 1 ? "له" : "لها"} سعر تكلفة، والربح ${n === 1 ? "منه" : "منها"} وحده${n === 1 ? "" : "ا"}`,
-    costless: (amount: string) => `لا يدخل في الربح: ${amount} دُفعت في منتجات بلا سعر تكلفة`,
-    addCosts: "أضف سعر التكلفة لمنتجاتك لترى الربح.",
+      `${n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : n} من أصل ${arCount(m, { one: "منتج واحد", two: "منتجين مباعين", few: "منتجات مباعة", many: "منتجًا مباعًا" })} ${n === 1 ? "تكلفته معروفة" : "تكلفتها معروفة"}، والربح ${n === 1 ? "منه" : "منها"} وحده${n === 1 ? "" : "ا"}`,
     expected: "طلبات بانتظار التوصيل: {n} · المتوقَّع {amount}",
     notCharged: "طلبات تجريبية بالبطاقة أو كليك لا تُحتسب (لم يُخصم أي مبلغ): {n}",
-    netSalesHelp: { title: "صافي المبيعات", desc: "ما دفعه العملاء في الطلبات التي تم توصيلها، وفي الطلبات التي أضفتها بنفسك بعد أن تصبح مدفوعة، بعد الكوبونات. الطلبات التي لم تصل بعد تظهر وحدها كمبلغ متوقَّع. لا تُحتسب الطلبات الملغاة أو المستردة، ولا الطلبات التجريبية بالبطاقة أو كليك (لم يُخصم فيها أي مبلغ).", formula: ["صافي المبيعات", "=", "إجمالي المبيعات", "−", "الخصومات"] },
-    profitHelp: { title: "صافي الأرباح", desc: "ما ربحته من المنتجات التي لها سعر تكلفة: ما دفعه العملاء فيها (بعد الكوبونات ودون رسوم التوصيل) ناقص تكلفتها. المنتجات بلا سعر تكلفة لا تُحتسب، فلا تظهر أبدًا كربح كامل. ما تدفعه لشركة التوصيل لا يُتتبّع بعد.", formula: ["صافي الأرباح", "=", "ما دُفع في المنتجات ذات التكلفة", "−", "تكلفتها"] },
     failed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
-    shippingNone: "غير محفوظة على هذه الطلبات",
-    shippingPaid: "دفعها العملاء؛ تُطرح من الربح",
-    courierNote: "ما تدفعه لشركة التوصيل لا يُتتبّع بعد: هذا هو الربح من منتجاتك.",
+    withCommission: (amount: string) => `يشمل عمولة بسطة: ${amount}`,
     orders: { title: "الطلبات", desc: "كل الطلبات التي وصلت خلال الفترة، أيًّا كانت حالتها. لا تُحتسب الطلبات التجريبية بالبطاقة أو كليك (لم يُخصم فيها أي مبلغ)، هنا ولا في أي تقرير." },
-    average: { title: "متوسط الطلب", desc: "ما جلبه الطلب الواحد الذي تم توصيله في المتوسط (الطلبات المحسوبة في صافي المبيعات).", formula: ["متوسط الطلب", "=", "صافي المبيعات", "÷", "الطلبات"] },
+    average: { title: "متوسط الطلب", desc: "صافي مبيعات الطلب المباع الواحد في المتوسط (المنتجات بعد الخصومات، دون رسوم التوصيل).", formula: ["متوسط الطلب", "=", "صافي المبيعات", "÷", "الطلبات المباعة"] },
     cancel: { title: "معدل الإلغاء", desc: "نسبة الطلبات الملغاة من طلبات الفترة.", formula: ["معدل الإلغاء", "=", "الطلبات الملغاة", "÷", "كل الطلبات", "×", "100"] },
     cancelItems: ["الطلبات الملغاة", "كل الطلبات"],
     byStatus: { title: "الطلبات حسب الحالة", desc: "أين وصلت طلبات الفترة الآن." },
@@ -921,7 +909,8 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     const f = salesFigures(data.orders, data.products, span);
     const fBefore = salesFigures(data.orders, data.products, prev);
     const st = ordersCopy[lang].statuses;
-    const dayName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short" }).format(new Date(t));
+    /* each bar is a Jordan day's first moment, so its name is written in Jordan time */
+    const dayName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", timeZone: JORDAN_TZ }).format(new Date(t));
     const peak = Math.max(...o.byDay.map((d) => d.orders), 1);
     return (
       <div className={grid}>
@@ -1026,8 +1015,6 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
    its made-up page.
    ==================================================================== */
 
-/* the page's periods: «7 أيام», «30 يوماً» (chosen first, as in the mock-up), «السنة» (the last 365 days) */
-const PERIOD_KINDS: RangeKind[] = [0, 1, 3];
 
 /* The page's icons, two-tone like every Bastah icon (the mock-up's ico + TINT): a Dark line over one pale shape */
 const ICON = {
@@ -1050,7 +1037,7 @@ function visitsIn(history: { day: string; visits: number }[], span: Span): numbe
   let n = 0;
   for (const h of history) {
     const [y, m, d] = h.day.split("-").map(Number);
-    const t = new Date(y, m - 1, d).getTime();
+    const t = jordanDayStart(y, m, d);
     if (t >= span.from && t < span.to) n += h.visits;
   }
   return n;
@@ -1062,10 +1049,12 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
   const w = reportsCopy[lang];
   const gradient = useId();
   const [hover, setHover] = useState<number | null>(null);
+  /* this Jordan month's net sales day by day, and last month's (any day of it: its 15th) */
+  const today = jordanParts(now.getTime());
   const thisMonth = salesSeries(orders, now, "daily").sales;
-  const lastMonth = salesSeries(orders, new Date(now.getFullYear(), now.getMonth() - 1, 15), "daily").sales;
+  const lastMonth = salesSeries(orders, jordanDayStart(today.y, today.m - 1, 15), "daily").sales;
   /* this month's line stops at today */
-  const shown = thisMonth.slice(0, now.getDate());
+  const shown = thisMonth.slice(0, today.d);
   const n = Math.max(thisMonth.length, lastMonth.length);
   const max = Math.max(...shown, ...lastMonth, 0);
   const W = 600;
@@ -1077,7 +1066,7 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
   const p = line(shown);
   const p2 = line(lastMonth);
   const money = (v: number) => `${merchantMoney(v)} ${w.currency}`;
-  const dayName = (i: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long" }).format(new Date(now.getFullYear(), now.getMonth(), i + 1));
+  const dayName = (i: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: JORDAN_TZ }).format(new Date(jordanDayStart(today.y, today.m, i + 1)));
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const i = Math.round(((e.clientX - box.left) / box.width) * (n - 1));
@@ -1247,44 +1236,41 @@ function BestSellers({ orders, products, span, lang, wide }: { orders: CountedOr
   );
 }
 
-/* ---------- «فترة مخصصة» / "Custom range": the period's fourth choice, a start and an end day he picks ---------- */
+/* ---------- «فترة أخرى» / "Other period": any month, quarter or year, or a custom range ---------- */
 
-/** A custom range: two local days, YYYY-MM-DD (the date picker's own format); a single day has from = to */
-type DayRange = { from: string; to: string };
-const CUSTOM = 3;
-const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const dayOf = (s: string) => {
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
-/** The range's whole days, as rangeSpan gives the fixed periods (from the start of the first day to the end of the last),
-    and the period just before it of the same number of days (a range of 10 days compares with the 10 days before it).
-    Built from the calendar, not by adding 24 hours, so a clock change does not shift a day. */
-function customSpans(r: DayRange): { span: Span; prev: Span } {
-  const a = dayOf(r.from);
-  const b = dayOf(r.to);
-  const days = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() - a.getTime()) / 86_400_000);
-  const span = { from: a.getTime(), to: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() };
-  return { span, prev: { from: new Date(a.getFullYear(), a.getMonth(), a.getDate() - days).getTime(), to: span.from } };
-}
+/** The page's fixed periods, in the switch's order (reportsContent periods) */
+const PAGE_PERIODS: readonly Period[] = [{ kind: "last7" }, { kind: "last30" }, { kind: "thisMonth" }, { kind: "last365" }];
+/** The switch's last choice: the other period picked in its popover */
+const OTHER = PAGE_PERIODS.length;
+type OtherKind = "month" | "quarter" | "year" | "custom";
+const OTHER_KINDS: readonly OtherKind[] = ["month", "quarter", "year", "custom"];
 
-/* The custom range's popover, under the period switch (as the Wallet's range): the shared date picker's start / end pair
-   (components/dash/DatePicker.tsx, easyui's Date Picker motion), its calendar opened straight away on the start. Both
-   days picked: the range is used and the popover closes; Escape, or a press outside it, closes it and keeps the period
-   as it was. The focus goes back to the «فترة مخصصة» choice. */
-function CustomRange({ lang, min, max, onPick, onClose }: { lang: "ar" | "en"; min?: string; max: string; onPick: (r: DayRange) => void; onClose: (focusBack: boolean) => void }) {
+/* The other period's popover, under the period switch (as the Wallet's range): a switch of what to pick (a month, a
+   quarter, a year or a custom range), then the month and year, the quarter and year or the year, from the store's first
+   order's year to this one (none in the future), and «عرض»; a custom range is the shared date picker's start / end pair
+   (components/dash/DatePicker.tsx, easyui's Date Picker motion), used as soon as both days are picked. Escape, or a press
+   outside it, closes it and keeps the period as it was. The focus goes back to the «فترة أخرى» choice. Every day is a
+   Jordan day. */
+function OtherRange({ lang, now, firstYear, min, max, current, onPick, onClose }: { lang: "ar" | "en"; now: number; firstYear: number; min?: string; max: string; current: Period | null; onPick: (p: Period) => void; onClose: (focusBack: boolean) => void }) {
   const w = reportsCopy[lang];
   const box = useRef<HTMLDivElement>(null);
-  /* each opening starts empty (the range in use stays on the switch): the first day picked is the start, the second the
-     end, so a new start is never applied with the old end */
+  const today = jordanParts(now);
+  const [kind, setKind] = useState<OtherKind>(current && current.kind !== "last7" && current.kind !== "last30" && current.kind !== "thisMonth" && current.kind !== "last365" ? current.kind : "month");
+  const [year, setYear] = useState(current && "year" in current ? current.year : today.y);
+  const [month, setMonth] = useState(current?.kind === "month" ? current.month : today.m);
+  const [quarter, setQuarter] = useState(current?.kind === "quarter" ? current.quarter : Math.ceil(today.m / 3));
+  /* each opening of the custom range starts empty: the first day picked is the start, the second the end */
   const [draft, setDraft] = useState({ start: "", end: "" });
   const done = useRef(false);
   const timer = useRef(0);
+  const years = Array.from({ length: Math.max(1, today.y - firstYear + 1) }, (_, i) => today.y - i);
+  /* no month or quarter after this one */
+  const lastMonth = year === today.y ? today.m : 12;
+  const lastQuarter = year === today.y ? Math.ceil(today.m / 3) : 4;
+  const m = Math.min(month, lastMonth);
+  const q = Math.min(quarter, lastQuarter);
 
   useEffect(() => {
-    /* the calendar opens on the start field at once; registered before the calendar's own listeners, so one Escape
-       closes the calendar and this popover together */
-    box.current?.querySelector<HTMLButtonElement>(".dk-dp-field")?.click();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -1306,31 +1292,86 @@ function CustomRange({ lang, min, max, onPick, onClose }: { lang: "ar" | "en"; m
     };
   }, [onClose]);
 
+  /* the custom range's calendar opens on the start field as soon as it is chosen */
+  useEffect(() => {
+    if (kind === "custom") box.current?.querySelector<HTMLButtonElement>(".dk-dp-field")?.click();
+  }, [kind]);
+
+  const pick = (p: Period) => {
+    onPick(p);
+    onClose(true);
+  };
+  const yearSelect = (
+    <label className="rp-range-f">
+      <span>{w.pickYear}</span>
+      <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
+        {years.map((y) => (
+          <option key={y} value={y}>{y}</option>
+        ))}
+      </select>
+    </label>
+  );
+
   return (
-    <div ref={box} className="rp-range" role="dialog" aria-label={w.customTitle}>
-      <p>{w.customTitle}</p>
-      {/* above the pair: the calendar hangs from the pair and would cover anything under it */}
-      <small>{w.customHint}</small>
-      <DateRangePicker
-        lang={lang}
-        start={draft.start}
-        end={draft.end}
-        min={min}
-        max={max}
-        labels={{ start: w.customStart, end: w.customEnd }}
-        className="rp-dr"
-        onChange={(r) => {
-          setDraft(r);
-          if (!r.start || !r.end || done.current) return;
-          /* both days picked: a short beat so the calendar's pill lands, then the page shows the range */
-          done.current = true;
-          window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => {
-            onPick({ from: r.start, to: r.end });
-            onClose(true);
-          }, 200);
-        }}
-      />
+    <div ref={box} className="rp-range" role="dialog" aria-label={w.otherTitle}>
+      <p>{w.otherTitle}</p>
+      <Seg label={w.otherTitle} rtl={lang === "ar"} value={kind} onPick={setKind} options={OTHER_KINDS.map((k) => [k, w.otherKinds[k]] as [OtherKind, string])} />
+      {kind === "custom" ? (
+        <>
+          {/* above the pair: the calendar hangs from the pair and would cover anything under it */}
+          <small>{w.customHint}</small>
+          <DateRangePicker
+            lang={lang}
+            start={draft.start}
+            end={draft.end}
+            min={min}
+            max={max}
+            labels={{ start: w.customStart, end: w.customEnd }}
+            className="rp-dr"
+            onChange={(r) => {
+              setDraft(r);
+              if (!r.start || !r.end || done.current) return;
+              /* both days picked: a short beat so the calendar's pill lands, then the page shows the range */
+              done.current = true;
+              window.clearTimeout(timer.current);
+              timer.current = window.setTimeout(() => pick({ kind: "custom", from: r.start, to: r.end }), 200);
+            }}
+          />
+        </>
+      ) : (
+        /* not a form: picking a period only changes what the page shows (the tour locks forms: DemoBoot.tsx) */
+        <div className="rp-range-row">
+          {kind === "month" && (
+            <label className="rp-range-f">
+              <span>{w.pickMonth}</span>
+              <select value={m} onChange={(e) => setMonth(Number(e.target.value))}>
+                {Array.from({ length: lastMonth }, (_, i) => i + 1).map((x) => (
+                  <option key={x} value={x}>{w.monthName(x)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {kind === "quarter" && (
+            <label className="rp-range-f">
+              <span>{w.pickQuarter}</span>
+              <select value={q} onChange={(e) => setQuarter(Number(e.target.value))}>
+                {Array.from({ length: lastQuarter }, (_, i) => i + 1).map((x) => (
+                  <option key={x} value={x}>{w.quarterName(x)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {yearSelect}
+          <button
+            type="button"
+            className="rp-btn rp-btn--ink rp-btn--sm"
+            onClick={() => pick(kind === "month" ? { kind, year, month: m } : kind === "quarter" ? { kind, year, quarter: q } : { kind: "year", year })}
+          >
+            {w.apply}
+          </button>
+        </div>
+      )}
+      <small>{w.jordanTime}</small>
     </div>
   );
 }
@@ -1339,10 +1380,11 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const w = reportsCopy[lang];
   const rtl = lang === "ar";
   const features = usePublicSettings().reports_features;
-  /* 0–2: the fixed periods (PERIOD_KINDS), 3: the custom range */
+  /* 0–3: the fixed periods (PAGE_PERIODS), OTHER: the other period picked */
   const [period, setPeriod] = useState(1);
-  /* the custom range picked, kept while he is on the page (the fixed periods aren't saved either) */
-  const [custom, setCustom] = useState<DayRange | null>(null);
+  /* the other period picked (a month, quarter, year or custom range), kept while he is on the page (the fixed periods
+     aren't saved either) */
+  const [other, setOther] = useState<Period | null>(null);
   const [picking, setPicking] = useState(false);
   const periodBox = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<PanelKind>(null);
@@ -1384,32 +1426,34 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
 
   /* "now" moves on with each read of the orders (every minute), so a page left open past midnight follows the new day */
   const now = data.at ?? new Date();
-  const kind = PERIOD_KINDS[period === CUSTOM ? 1 : period];
-  const customOn = period === CUSTOM && !!custom;
-  const { span, prev } = customOn ? customSpans(custom!) : { span: rangeSpan(kind, now), prev: previousSpan(kind, now) };
-  const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-  /* the custom range's limits: no day after today, none before the store's first order (any past day when it has none) */
-  const today = isoDay(now);
-  const firstOrder = useMemo(() => {
+  const chosen: Period = period === OTHER && other ? other : PAGE_PERIODS[period === OTHER ? 1 : period];
+  const { span, prev } = periodSpans(chosen, now);
+  /* the abandoned carts' period: 7 days, 30 days, or any other (they show the last 30) */
+  const cartsPeriod = chosen.kind === "last7" ? 0 : chosen.kind === "last30" ? 1 : 2;
+  /* today in Jordan: the activity card moves on to a new day at Jordan's midnight */
+  const dayKey = jordanDayKey(now.getTime());
+  /* the custom range's limits: no day after today, none before the store's first order (any past day when it has none);
+     the years offered: from the first order's year to this one */
+  const today = dayKey;
+  const firstAt = useMemo(() => {
     let t = Infinity;
     for (const o of data.orders) if (o.created > 0 && o.created < t) t = o.created;
-    return Number.isFinite(t) ? isoDay(new Date(Math.min(t, now.getTime()))) : undefined;
+    return Number.isFinite(t) ? Math.min(t, now.getTime()) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.orders]);
+  const firstOrder = firstAt === null ? undefined : jordanDayKey(firstAt);
+  const firstYear = jordanParts(firstAt ?? now.getTime()).y;
   const closePicker = useCallback((focusBack: boolean) => {
     setPicking(false);
-    if (focusBack) requestAnimationFrame(() => periodBox.current?.querySelector<HTMLButtonElement>(`[data-v="${CUSTOM}"]`)?.focus({ preventScroll: true }));
+    if (focusBack) requestAnimationFrame(() => periodBox.current?.querySelector<HTMLButtonElement>(`[data-v="${OTHER}"]`)?.focus({ preventScroll: true }));
   }, []);
-  const periodOptions: ["0" | "1" | "2" | "3", string][] = [
-    ...w.periods.map((t, i) => [String(i) as "0" | "1" | "2", t] as ["0" | "1" | "2", string]),
-    ["3", custom ? w.rangeText(dayOf(custom.from), dayOf(custom.to)) : w.custom],
-  ];
+  const periodOptions: [string, string][] = [...w.periods.map((t, i) => [String(i), t] as [string, string]), [String(OTHER), other ? w.periodName(other) : w.otherPeriod]];
 
   const figures = useMemo(() => {
     const placed = (s: Span) => data.orders.filter((o) => o.created > 0 && o.created >= s.from && o.created < s.to && !isTestOrder(o)).length;
     const history = visits.stats?.history ?? null;
     const d = (a: number, b: number) => percentChange(a, b);
-    const sales = [salesFigures(data.orders, data.products, span).sales, salesFigures(data.orders, data.products, prev).sales];
+    const sales = [salesFigures(data.orders, data.products, span).net, salesFigures(data.orders, data.products, prev).net];
     const count = [placed(span), placed(prev)];
     const fresh = [customersReport(data.orders, span).newCustomers, customersReport(data.orders, prev).newCustomers];
     const seen = history ? [visitsIn(history, span), visitsIn(history, prev)] : null;
@@ -1479,31 +1523,34 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
             ref={periodBox}
             className="rp-period"
             onClickCapture={(e) => {
-              if ((e.target as Element).closest(`[data-v="${CUSTOM}"]`)) setPicking((o) => !o);
+              if ((e.target as Element).closest(`[data-v="${OTHER}"]`)) setPicking((o) => !o);
             }}
           >
             <Seg
               label={w.periodLabel}
               rtl={rtl}
-              value={String(period) as "0" | "1" | "2" | "3"}
+              value={String(period)}
               onPick={(v) => {
                 const n = Number(v);
-                if (n !== CUSTOM) {
+                if (n !== OTHER) {
                   setPeriod(n);
                   setPicking(false);
-                } else if (custom) setPeriod(CUSTOM);
+                } else if (other) setPeriod(OTHER);
                 else setPicking(true);
               }}
               options={periodOptions}
             />
             {picking && (
-              <CustomRange
+              <OtherRange
                 lang={lang}
+                now={now.getTime()}
+                firstYear={firstYear}
                 min={firstOrder}
                 max={today}
-                onPick={(r) => {
-                  setCustom(r);
-                  setPeriod(CUSTOM);
+                current={other}
+                onPick={(p) => {
+                  setOther(p);
+                  setPeriod(OTHER);
                 }}
                 onClose={closePicker}
               />
@@ -1565,7 +1612,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
               products={data.products}
               span={span}
               prev={prev}
-              period={period}
+              period={cartsPeriod}
               activity={activity}
               activityOn={features.activity}
             />
@@ -1708,19 +1755,18 @@ function SectionReports() {
   const at = (!sample && data.at) || updatedAt || new Date();
   const span = rangeSpan(range as RangeKind, at);
   const prevSpan = previousSpan(range as RangeKind, at);
-  const realNow = sample ? null : salesFigures(data.orders, data.products, span);
-  const realPrev = sample ? null : salesFigures(data.orders, data.products, prevSpan);
+  const rate = useCommissionRate();
+  const realNow = sample ? null : summaryFigures(data.orders, data.products, span, rate);
+  const realPrev = sample ? null : summaryFigures(data.orders, data.products, prevSpan, rate);
   /* the reports worked out from the orders wait for them (Visitors and abandoned carts don't) */
   const needsOrders = !sample && section !== 3 && section !== 4;
   const money2 = (n: number) => `${merchantMoney(n)} ${cur}`;
 
+  /* the period's first and last Jordan days, written in Jordan time */
   const formatDate = (d: Date) =>
-    new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", year: "numeric" }).format(d);
-  const days = [7, 30, 0][range];
-  const end = new Date();
-  const start = new Date(end);
-  if (days) start.setDate(end.getDate() - (days - 1));
-  else start.setDate(1);
+    new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", year: "numeric", timeZone: JORDAN_TZ }).format(d);
+  const start = new Date(span.from);
+  const end = new Date(span.to - 1);
   const rangeText = `${formatDate(start)} - ${formatDate(end)}`;
   const timeText = updatedAt ? updatedAt.toLocaleTimeString(dateLocale(lang)) : "";
 
@@ -1749,44 +1795,57 @@ function SectionReports() {
 
   if (realNow && realPrev) {
     const rw = real[lang];
-    /* Net sales is what customers paid (the orders' totals, after coupons); total sales is the same before coupons.
-       The costs are the ones that are known: products with a cost, and delivery fees saved on the orders */
-    const costsOf = (f: typeof realNow) => f.cogs + (f.shipping ?? 0);
-    /* a profit that is not known (nothing sold has a cost price) has nothing to compare */
+    const sw = reportsCopy[lang].sec;
+    /* the sales split and the profit, from the one shared maths the Reports page's sections use (storeNumbers.ts
+       salesFigures, sectionNumbers.ts summaryFigures): gross − discounts = net; costs = cost of goods + Bastah's
+       commission + free delivery he paid for; profit = net − what has no known cost − costs. Delivery fees customers
+       paid pass on to the courier: not a cost */
+    const fNow = realNow.figures;
+    const fPrev = realPrev.figures;
+    /* a profit that is not known (nothing sold has a cost saved) has nothing to compare */
     const d = (now: number | null, before: number | null) => (now === null || before === null ? null : percentChange(now, before));
-    const figuresNow = { net: realNow.sales, gross: realNow.gross, profit: realNow.profit, costs: costsOf(realNow) };
-    const figuresPrev = { net: realPrev.sales, gross: realPrev.gross, profit: realPrev.profit, costs: costsOf(realPrev) };
+    const figuresNow = { net: fNow.net, gross: fNow.gross, profit: realNow.profit, costs: realNow.costs };
+    const figuresPrev = { net: fPrev.net, gross: fPrev.gross, profit: realPrev.profit, costs: realPrev.costs };
     const keys = ["net", "gross", "profit", "costs"] as const;
     keys.forEach((k, i) => Object.assign(cards[i], { value: figuresNow[k], delta: d(figuresNow[k], figuresPrev[k]) }));
     /* what is not a sale yet, or never one, said under net sales; which products the profit comes from, under it */
     const salesNotes = [
-      realNow.expected.orders ? rw.expected.replace("{n}", String(realNow.expected.orders)).replace("{amount}", money2(realNow.expected.sales)) : "",
-      realNow.notCharged ? rw.notCharged.replace("{n}", String(realNow.notCharged)) : "",
+      fNow.expected.orders ? rw.expected.replace("{n}", String(fNow.expected.orders)).replace("{amount}", money2(fNow.expected.sales)) : "",
+      fNow.notCharged ? rw.notCharged.replace("{n}", String(fNow.notCharged)) : "",
     ].filter(Boolean);
-    const p = realNow.products;
-    Object.assign(cards[0], { info: rw.netSalesHelp, notes: salesNotes });
-    /* what was paid for things with no cost price is in net sales but not in the profit: said with its amount, so net
-       sales − costs − it = profit */
+    const p = fNow.products;
+    Object.assign(cards[0], { info: sw.net, notes: salesNotes });
+    Object.assign(cards[1], { info: sw.gross });
+    Object.assign(cards[3], { info: sw.costs });
+    /* what was sold with no known cost is in net sales but not in the profit: said with its amount, so net sales − it −
+       costs = profit */
     const profitNotes =
       realNow.profit === null
         ? []
-        : [p.withCost < p.all ? rw.profitFrom(p.withCost, p.all) : "", realNow.costless > 0 ? rw.costless(money2(realNow.costless)) : ""].filter(Boolean);
-    Object.assign(cards[2], { info: rw.profitHelp, notes: profitNotes });
+        : [p.withCost < p.all ? rw.profitFrom(p.withCost, p.all) : "", fNow.costUnknownSales > 0 ? sw.costless(money2(fNow.costUnknownSales)) : ""].filter(Boolean);
+    Object.assign(cards[2], { info: sw.profit, notes: profitNotes });
     const set = (i: number, value: number | null, delta: number | null, note?: string) => Object.assign(rows[i], { value, delta, note });
-    set(0, realNow.gross, d(realNow.gross, realPrev.gross));
-    set(1, realNow.discounts, d(realNow.discounts, realPrev.discounts));
-    set(2, realNow.sales, d(realNow.sales, realPrev.sales), salesNotes.length ? salesNotes.join(" · ") : undefined);
-    rows[2].info = rw.netSalesHelp;
-    set(3, realNow.cogs, d(realNow.cogs, realPrev.cogs), realNow.cogsUnknown ? rw.cogsUnknown(realNow.cogsUnknown) : undefined);
-    set(4, realNow.shipping, realNow.shipping === null ? null : d(realNow.shipping, realPrev.shipping ?? 0), realNow.shipping === null ? rw.shippingNone : rw.shippingPaid);
+    set(0, fNow.gross, d(fNow.gross, fPrev.gross), fNow.totalOnly ? sw.totalOnly(fNow.totalOnly) : undefined);
+    rows[0].info = sw.gross;
+    set(1, fNow.discounts, d(fNow.discounts, fPrev.discounts));
+    rows[1].info = sw.discounts;
+    set(2, fNow.net, d(fNow.net, fPrev.net), salesNotes.length ? salesNotes.join(" · ") : undefined);
+    rows[2].info = sw.net;
+    set(3, fNow.cogs, d(fNow.cogs, fPrev.cogs), fNow.cogsUnknown ? sw.unknownCost(fNow.cogsUnknown) : undefined);
+    rows[3].info = sw.cogs;
+    /* «تكاليف الشحن» here is what he pays couriers himself: the free delivery he paid for (delivery fees customers paid
+       pass on to the courier and are not his cost) */
+    set(4, fNow.freeDelivery, d(fNow.freeDelivery, fPrev.freeDelivery), fNow.freeDeliveryEstimated ? sw.estimated : undefined);
+    rows[4].info = sw.freeDelivery;
     set(5, null, null, rw.notTracked);
     set(6, null, null, rw.notTracked);
-    set(7, figuresNow.costs, d(figuresNow.costs, figuresPrev.costs));
-    /* the courier's real cost is not recorded, so the profit always says what it leaves out */
-    if (realNow.profit === null) Object.assign(rows[8], { value: null, delta: null, note: rw.addCosts, href: "/products", info: rw.profitHelp });
+    /* the total includes Bastah's commission, which has no row of its own on this page: said under it */
+    set(7, figuresNow.costs, d(figuresNow.costs, figuresPrev.costs), rw.withCommission(money2(realNow.commission.fee)));
+    rows[7].info = sw.costs;
+    if (realNow.profit === null) Object.assign(rows[8], { value: null, delta: null, note: sw.addCosts, href: "/products", info: sw.profit });
     else {
-      set(8, realNow.profit, d(realNow.profit, realPrev.profit), [...profitNotes, rw.courierNote].join(". "));
-      rows[8].info = rw.profitHelp;
+      set(8, realNow.profit, d(realNow.profit, realPrev.profit), profitNotes.length ? profitNotes.join(". ") : undefined);
+      rows[8].info = sw.profit;
     }
   }
 
@@ -1985,7 +2044,7 @@ function SectionReports() {
                     <div className={`flex flex-1 flex-col items-center justify-center gap-3 transition-opacity duration-300 ${busy[card.id] ? "opacity-40" : ""}`}>
                       {card.value === null ? (
                         /* nothing sold has a cost price: no profit number (it would be the whole sale), a way to get one */
-                        <a href="/products" className="max-w-xs text-center text-sm font-semibold text-primary hover:underline">{real[lang].addCosts}</a>
+                        <a href="/products" className="max-w-xs text-center text-sm font-semibold text-primary hover:underline">{reportsCopy[lang].sec.addCosts}</a>
                       ) : (
                         <>
                           <Delta value={card.delta !== undefined ? card.delta : change(seed, card.slot, sample)} lowerIsBetter={card.color === COST_TONE} />

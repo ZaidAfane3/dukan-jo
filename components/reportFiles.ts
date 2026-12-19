@@ -13,19 +13,29 @@ import { merchantMoney } from "./moneyText";
 import { merchantCall } from "./merchantApi";
 import type { Product } from "./records";
 import { reportsCopy } from "./reportsContent";
-import { customerKey, isSale, isTestOrder, ordersReport, paymentsReport, rangeSpan, salesFigures, type CountedOrder, type RangeKind, type Span } from "./storeNumbers";
+import { cleanPeriod, customerKey, isSale, isTestOrder, ordersReport, paymentsReport, periodSpans, RANGE_PERIODS, salesFigures, type CountedOrder, type Period } from "./storeNumbers";
+import { jordanDayKey, jordanDays, JORDAN_TZ } from "./jordanTime";
 import type { VisitStats } from "./visitStats";
 
 export const REPORTS_KEY = "seen-reports";
 /* the newest 50 are kept */
 const KEEP = 50;
 export const REPORT_TYPES = 7;
-export const REPORT_RANGES = 3;
+/* the periods (reportsContent files.ranges): 0–2 the fixed ones, 3–6 any month, quarter, year and a custom range */
+export const REPORT_RANGES = 7;
+/** The first of the periods that keep their month, quarter, year or days in `period` */
+export const PICKED_RANGE = 3;
 
 /** A report he made: its name, what it reports (Sales, Orders, Customers, Visitors, Abandoned carts, Payments,
-    Inventory), the period (the last 7 days, the last 30 days, this month) and the file (0 CSV, 1 PDF). id: when it was
-    made (ms), which also names it in the list. */
-export type SavedReport = { id: number; name: string; section: number; range: number; format: number };
+    Inventory), the period (0 the last 7 days, 1 the last 30 days, 2 this month; 3 any month, 4 any quarter, 5 any year,
+    6 a custom range, kept with its `period`) and the file (0 CSV, 1 PDF). id: when it was made (ms), which also names it
+    in the list. Every day is a Jordan day. */
+export type SavedReport = { id: number; name: string; section: number; range: number; format: number; period?: Period };
+
+/** The period a report covers: a fixed one (worked out again from the day the file is made), else the one kept */
+export const reportPeriod = (r: Pick<SavedReport, "range" | "period">): Period => (r.range < PICKED_RANGE ? RANGE_PERIODS[r.range] : r.period ?? RANGE_PERIODS[1]);
+/** The kinds of period the picked ranges keep, in their order (3–6) */
+const PICKED_KINDS: readonly Period["kind"][] = ["month", "quarter", "year", "custom"];
 
 const whole = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < max ? v : null);
 
@@ -43,7 +53,10 @@ export function readReports(): SavedReport[] {
       const range = whole(r.range, REPORT_RANGES);
       const format = whole(r.format, 2) ?? 0;
       if (typeof r.id !== "number" || !Number.isSafeInteger(r.id) || name.length < 2 || section === null || range === null) continue;
-      out.push({ id: r.id, name, section, range, format });
+      /* a picked period keeps its month, quarter, year or days, of the kind its range names */
+      const period = range >= PICKED_RANGE ? cleanPeriod(r.period) : null;
+      if (range >= PICKED_RANGE && period?.kind !== PICKED_KINDS[range - PICKED_RANGE]) continue;
+      out.push({ id: r.id, name, section, range, format, ...(period ? { period } : {}) });
     }
     return out;
   } catch {
@@ -65,7 +78,8 @@ export function writeReports(list: SavedReport[]): boolean {
     characters a file name can't have */
 export function reportFileName(name: string, ext: "csv" | "pdf", lang: "ar" | "en", now = new Date()): string {
   const base = name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || reportsCopy[lang].files.fileWords.fallbackName;
-  const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  /* the Jordan date */
+  const d = jordanDayKey(now.getTime());
   return `${base} ${d}.${ext}`;
 }
 
@@ -86,17 +100,8 @@ type Table = { meta: [string, string][]; rows: string[][] };
 
 const money = (n: number) => merchantMoney(n).replace(/,/g, "");
 
-/* each day of a span, as its own span */
-function daysOf(span: Span): Span[] {
-  const out: Span[] = [];
-  const s = new Date(span.from);
-  for (let i = 0; i < 400; i++) {
-    const from = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i).getTime();
-    if (from >= span.to) break;
-    out.push({ from, to: new Date(s.getFullYear(), s.getMonth(), s.getDate() + i + 1).getTime() });
-  }
-  return out;
-}
+/* each Jordan day of a span, as its own span (a year at most: 366 days) */
+const daysOf = (span: { from: number; to: number }) => jordanDays(span, 366);
 
 /** A report's table: the lines above it (its name, the store, the type, the period, when it was made) and its rows,
     the first being the column names. Abandoned carts are read from the server, so it waits; null when they (or the
@@ -105,24 +110,27 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   const w = reportsCopy[input.lang].files;
   const f = w.fileWords;
   const cur = reportsCopy[input.lang].currency;
-  const span = rangeSpan(r.range as RangeKind, input.now);
-  const dayText = (t: number) => new Intl.DateTimeFormat(dateLocale(input.lang), { day: "numeric", month: "long", year: "numeric" }).format(new Date(t));
+  const period = reportPeriod(r);
+  const { span } = periodSpans(period, input.now);
+  /* days and times in Jordan time, wherever the browser is */
+  const dayText = (t: number) => new Intl.DateTimeFormat(dateLocale(input.lang), { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
   const meta: [string, string][] = [
     [f.report, r.name],
     [f.store, input.storeName],
     [f.type, w.types[r.section]],
-    [f.period, w.ranges[r.range]],
-    [f.created, new Date(r.id).toLocaleString(dateLocale(input.lang))],
+    [f.period, r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[input.lang].periodName(period)],
+    [f.created, new Date(r.id).toLocaleString(dateLocale(input.lang), { timeZone: JORDAN_TZ })],
   ];
   const withMoney = (s: string) => `${s} (${cur})`;
   let rows: string[][];
   const days = daysOf(span);
 
   if (r.section === 0) {
-    rows = [[f.day, withMoney(f.totalSales), withMoney(f.discounts), withMoney(f.netSales)]];
+    /* the sales split, as on the page (storeNumbers.ts salesFigures): gross − discounts = net; net + delivery = charged */
+    rows = [[f.day, withMoney(f.totalSales), withMoney(f.discounts), withMoney(f.netSales), withMoney(f.delivery), withMoney(f.charged)]];
     for (const d of days) {
       const s = salesFigures(input.orders, input.products, d);
-      rows.push([dayText(d.from), money(s.gross), money(s.discounts), money(s.sales)]);
+      rows.push([dayText(d.from), money(s.gross), money(s.discounts), money(s.net), money(s.delivery), money(s.charged)]);
     }
   } else if (r.section === 1) {
     rows = [[f.day, f.orders, f.cancelled, withMoney(f.average)]];
@@ -156,10 +164,8 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     rows = [[f.day, f.visits, f.views]];
     if (!input.visits) rows.push([f.notTracked, "", ""]);
     else {
-      const key = (t: number) => {
-        const d = new Date(t);
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      };
+      /* the server keeps each day's visits by its Jordan date */
+      const key = jordanDayKey;
       const byDay = new Map(input.visits.days.map((d) => [d.day, d]));
       for (const d of days) {
         const v = byDay.get(key(d.from));
@@ -169,6 +175,8 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   } else if (r.section === 4) {
     rows = [[f.customer, f.products, withMoney(f.total), f.cartStatus]];
     if (!input.signedIn) rows.push([f.notTracked, "", "", ""]);
+    /* the server keeps carts for the fixed periods only (server/storeCarts.ts: 7 days, 30 days, this month) */
+    else if (r.range >= PICKED_RANGE) rows.push([f.cartsFixedOnly, "", "", ""]);
     else {
       const carts = await allCarts(r.range);
       if (!carts) return null;

@@ -12,7 +12,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cleanLine } from "./safe";
 import { dateLocale } from "./content";
 import { reportsCopy } from "./reportsContent";
-import { downloadCsv, printReport, readReports, reportFileName, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
+import { downloadCsv, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
+import { DateRangePicker } from "./dash/DatePicker";
+import { jordanDayKey, jordanParts } from "./jordanTime";
+import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 import { storageEventIs } from "./demoSandbox";
@@ -37,6 +40,14 @@ export function TwoTone({ d, tint, size = 20 }: { d: string; tint?: string; size
 export const FileIcon = ({ size = 20 }: { size?: number }) => <TwoTone d={FILE_D} tint={FILE_TINT} size={size} />;
 
 export type PanelKind = "manage" | "create" | null;
+
+/* the store's first order (ms), for the years and days a period can be picked from; null when it has none (or its orders
+   are still loading) */
+function firstOrderAt(input: ReportInputs | null): number | null {
+  let t = Infinity;
+  for (const o of input?.orders ?? []) if (o.created > 0 && o.created < t) t = o.created;
+  return Number.isFinite(t) ? t : null;
+}
 
 /** inputs: what a file is made from, now; null while the store's numbers are still loading (a file then would be empty) */
 export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind; setOpen: (v: PanelKind) => void; lang: "ar" | "en"; inputs: () => ReportInputs | null }) {
@@ -70,7 +81,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     return true;
   };
 
-  const create = async (v: { name: string; section: number; range: number; format: number }) => {
+  const create = async (v: { name: string; section: number; range: number; format: number; period?: Period }) => {
     const r: SavedReport = { id: Date.now(), ...v };
     const next = [r, ...readReports()];
     writeReports(next);
@@ -106,7 +117,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
           {open === "manage" ? (
             <Manage list={list} lang={lang} making={making} onDownload={download} onDelete={remove} onCreate={() => setOpen("create")} />
           ) : (
-            <CreateForm lang={lang} onCancel={() => setOpen(null)} onCreate={create} />
+            <CreateForm lang={lang} onCancel={() => setOpen(null)} onCreate={create} firstAt={firstOrderAt(inputs())} />
           )}
         </Drawer>
       )}
@@ -181,7 +192,7 @@ function Manage({ list, lang, making, onDownload, onDelete, onCreate }: { list: 
                 <span className="rp-rlm">
                   <b dir="auto">{r.name}</b>
                   <small>
-                    {w.types[r.section]} · {w.ranges[r.range]} · {day(r.id)}
+                    {w.types[r.section]} · {r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[lang].periodName(reportPeriod(r))} · {day(r.id)}
                   </small>
                 </span>
                 <button type="button" className="rp-ri" onClick={() => onDownload(r)} disabled={making === r.id} aria-label={`${w.download} ${r.name}`} title={w.download}>
@@ -243,12 +254,36 @@ const css = (v: Record<string, string | number>) => v as React.CSSProperties;
 /* the CSV / PDF choice: format 0 = CSV, 1 = PDF (what he had chosen is what's saved, as before) */
 const PDF = 1;
 
-function CreateForm({ lang, onCancel, onCreate }: { lang: "ar" | "en"; onCancel: () => void; onCreate: (v: { name: string; section: number; range: number; format: number }) => void }) {
+function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; onCancel: () => void; onCreate: (v: { name: string; section: number; range: number; format: number; period?: Period }) => void; firstAt: number | null }) {
   const w = reportsCopy[lang].files;
   /* the mock-up's starting values: the first type, the last 30 days, a CSV */
   const [name, setName] = useState("");
   const [section, setSection] = useState(0);
   const [range, setRange] = useState(1);
+  /* any month, quarter or year (Jordan time): from the store's first order's year to this one, none in the future */
+  const now = Date.now();
+  const today = jordanParts(now);
+  const firstYear = jordanParts(firstAt ?? now).y;
+  const years = Array.from({ length: Math.max(1, today.y - firstYear + 1) }, (_, i) => today.y - i);
+  const [year, setYear] = useState(today.y);
+  const [month, setMonth] = useState(today.m);
+  const [quarter, setQuarter] = useState(Math.ceil(today.m / 3));
+  const [days, setDays] = useState({ start: "", end: "" });
+  const lastMonth = year === today.y ? today.m : 12;
+  const lastQuarter = year === today.y ? Math.ceil(today.m / 3) : 4;
+  /* the period the picked range keeps (3 any month, 4 any quarter, 5 any year, 6 a custom range); null: its days are not
+     both picked yet */
+  const picked: Period | null =
+    range === PICKED_RANGE
+      ? { kind: "month", year, month: Math.min(month, lastMonth) }
+      : range === PICKED_RANGE + 1
+        ? { kind: "quarter", year, quarter: Math.min(quarter, lastQuarter) }
+        : range === PICKED_RANGE + 2
+          ? { kind: "year", year }
+          : range === PICKED_RANGE + 3 && days.start && days.end
+            ? { kind: "custom", from: days.start, to: days.end }
+            : null;
+  const [noDays, setNoDays] = useState(false);
   const [format, setFormat] = useState(0);
   const [bad, setBad] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -279,10 +314,24 @@ function CreateForm({ lang, onCancel, onCreate }: { lang: "ar" | "en"; onCancel:
       input.current?.focus();
       return;
     }
-    onCreate({ name: clean, section, range, format });
+    if (range >= PICKED_RANGE && !picked) {
+      setNoDays(true);
+      return;
+    }
+    onCreate({ name: clean, section, range, format, ...(range >= PICKED_RANGE && picked ? { period: picked } : {}) });
   };
   const typed = name.trim();
-  const meta = `${w.types[section]} · ${w.ranges[range]}`;
+  const meta = `${w.types[section]} · ${range >= PICKED_RANGE && picked ? reportsCopy[lang].periodName(picked) : w.ranges[range]}`;
+  const yearField = (
+    <label className="rp-field">
+      <span className="rp-label">{w.pickYear}</span>
+      <select className="rp-select" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+        {years.map((y) => (
+          <option key={y} value={y}>{y}</option>
+        ))}
+      </select>
+    </label>
+  );
   const pdf = format === PDF;
   return (
     <section ref={root} className={`rp rp-cr${pdf ? " is-pdf" : ""}`} dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} aria-labelledby="rp-title">
@@ -339,6 +388,55 @@ function CreateForm({ lang, onCancel, onCreate }: { lang: "ar" | "en"; onCancel:
                 </select>
               </label>
             </div>
+            {/* the month, quarter, year or days of a picked period (Jordan days) */}
+            {range === PICKED_RANGE && (
+              <div className="rp-row">
+                <label className="rp-field">
+                  <span className="rp-label">{w.pickMonth}</span>
+                  <select className="rp-select" value={Math.min(month, lastMonth)} onChange={(e) => setMonth(Number(e.target.value))}>
+                    {Array.from({ length: lastMonth }, (_, i) => i + 1).map((m) => (
+                      <option key={m} value={m}>{reportsCopy[lang].monthName(m)}</option>
+                    ))}
+                  </select>
+                </label>
+                {yearField}
+              </div>
+            )}
+            {range === PICKED_RANGE + 1 && (
+              <div className="rp-row">
+                <label className="rp-field">
+                  <span className="rp-label">{w.pickQuarter}</span>
+                  <select className="rp-select" value={Math.min(quarter, lastQuarter)} onChange={(e) => setQuarter(Number(e.target.value))}>
+                    {Array.from({ length: lastQuarter }, (_, i) => i + 1).map((q) => (
+                      <option key={q} value={q}>{reportsCopy[lang].quarterName(q)}</option>
+                    ))}
+                  </select>
+                </label>
+                {yearField}
+              </div>
+            )}
+            {range === PICKED_RANGE + 2 && <div className="rp-row">{yearField}</div>}
+            {range === PICKED_RANGE + 3 && (
+              <div className="rp-field">
+                <DateRangePicker
+                  lang={lang}
+                  start={days.start}
+                  end={days.end}
+                  min={firstAt === null ? undefined : jordanDayKey(firstAt)}
+                  max={jordanDayKey(now)}
+                  labels={{ start: w.pickFrom, end: w.pickTo }}
+                  onChange={(r) => {
+                    setDays(r);
+                    setNoDays(false);
+                  }}
+                />
+                {noDays && (
+                  <p className="rp-err" role="alert">
+                    {reportsCopy[lang].customHint}
+                  </p>
+                )}
+              </div>
+            )}
             <fieldset className="rp-field">
               <legend className="rp-label">{w.format}</legend>
               <div className="rp-formats">

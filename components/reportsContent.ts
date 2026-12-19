@@ -2,6 +2,7 @@
    mock-up's own words (redesign: V.reports, wip/heatmap.js, wip/home-products-reports.js section 14), Arabic and English
    in step. The older section reports (?section=) keep their words in content.ts reports and Reports.tsx. */
 
+import type { Period } from "./storeNumbers";
 import { arCount } from "./undo";
 
 /* Arabic counted nouns (1 طلب واحد · 2 طلبان · 3–10 طلبات · 11–99 طلبًا · 100 طلب), English one or many */
@@ -16,16 +17,48 @@ const lastMonths = (n: number, ar: boolean) =>
 /* month names for the custom range's text (the date picker's own, components/dash/DatePicker.tsx) */
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const AR_MONTHS_LONG = AR_MONTHS;
+const EN_MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const AR_QUARTERS = ["الربع الأول", "الربع الثاني", "الربع الثالث", "الربع الرابع"];
 
 function words(ar: boolean) {
   const t = (a: string, e: string) => (ar ? a : e);
+  const rangeText = (from: Date, to: Date) => {
+    const M = ar ? AR_MONTHS : EN_MONTHS;
+    const [d1, m1, y1, d2, m2, y2] = [from.getDate(), from.getMonth(), from.getFullYear(), to.getDate(), to.getMonth(), to.getFullYear()];
+    const one = y1 === y2 && m1 === m2 && d1 === d2;
+    if (ar) {
+      if (one) return `${d1} ${M[m1]} ${y1}`;
+      if (y1 === y2 && m1 === m2) return `${d1} – ${d2} ${M[m1]} ${y1}`;
+      if (y1 === y2) return `${d1} ${M[m1]} – ${d2} ${M[m2]} ${y1}`;
+      return `${d1} ${M[m1]} ${y1} – ${d2} ${M[m2]} ${y2}`;
+    }
+    if (one) return `${M[m1]} ${d1}, ${y1}`;
+    if (y1 === y2 && m1 === m2) return `${M[m1]} ${d1} – ${d2}, ${y1}`;
+    if (y1 === y2) return `${M[m1]} ${d1} – ${M[m2]} ${d2}, ${y1}`;
+    return `${M[m1]} ${d1}, ${y1} – ${M[m2]} ${d2}, ${y2}`;
+  };
   return {
     eyebrow: t("التقارير", "Reports"),
     /* the title's last word is in the accent font */
     title: [t("أرقامك ", "Your numbers, "), t("بوضوح", "clearly")] as const,
     sub: t("المبيعات، الزوار، الدفع، والأوقات الأنشط.", "Sales, visitors, payments and your busiest hours."),
-    /* the page's period: the last 7 days, the last 30 days (chosen first), the last 365 days */
-    periods: [t("7 أيام", "7 days"), t("30 يوماً", "30 days"), t("السنة", "Year")],
+    /* the page's period: the last 7 days, the last 30 days (chosen first), this month, the last 365 days; then «فترة أخرى»
+       opens the choice of any month, quarter or year, or a custom range (every day a Jordan day) */
+    periods: [t("7 أيام", "7 days"), t("30 يوماً", "30 days"), t("هذا الشهر", "This month"), t("السنة", "Year")],
+    otherPeriod: t("فترة أخرى", "Other period"),
+    otherTitle: t("اختر الفترة", "Choose the period"),
+    otherKinds: { month: t("أي شهر", "Any month"), quarter: t("أي ربع سنة", "Any quarter"), year: t("أي سنة", "Any year"), custom: t("فترة مخصصة", "Custom range") },
+    pickMonth: t("الشهر", "Month"),
+    pickQuarter: t("ربع السنة", "Quarter"),
+    pickYear: t("السنة", "Year"),
+    apply: t("عرض", "Show"),
+    jordanTime: t("الأيام بتوقيت الأردن.", "Days are in Jordan time."),
+    /* «ديسمبر 2026», «الربع الرابع 2026», «2026» */
+    monthText: (y: number, m: number) => `${(ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[m - 1]} ${y}`,
+    quarterText: (y: number, q: number) => (ar ? `${AR_QUARTERS[q - 1]} ${y}` : `Q${q} ${y}`),
+    monthName: (m: number) => (ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[m - 1],
+    quarterName: (q: number) => (ar ? AR_QUARTERS[q - 1] : `Q${q}`),
     periodLabel: t("الفترة", "Period"),
     /* the fourth choice: a start and an end day he picks (the shared date picker's pair); once picked, the choice shows
        the range itself (rangeText) */
@@ -36,20 +69,31 @@ function words(ar: boolean) {
     customHint: t("ليوم واحد، اختر اليوم نفسه مرتين.", "For one day, pick the same day twice."),
     /* «1 – 15 ديسمبر 2026», «28 نوفمبر – 15 ديسمبر 2026», «28 ديسمبر 2025 – 3 يناير 2026»; English as the date picker
        writes dates ("Dec 1 – 15, 2026"); Western digits in both */
-    rangeText: (from: Date, to: Date) => {
-      const M = ar ? AR_MONTHS : EN_MONTHS;
-      const [d1, m1, y1, d2, m2, y2] = [from.getDate(), from.getMonth(), from.getFullYear(), to.getDate(), to.getMonth(), to.getFullYear()];
-      const one = y1 === y2 && m1 === m2 && d1 === d2;
-      if (ar) {
-        if (one) return `${d1} ${M[m1]} ${y1}`;
-        if (y1 === y2 && m1 === m2) return `${d1} – ${d2} ${M[m1]} ${y1}`;
-        if (y1 === y2) return `${d1} ${M[m1]} – ${d2} ${M[m2]} ${y1}`;
-        return `${d1} ${M[m1]} ${y1} – ${d2} ${M[m2]} ${y2}`;
+    rangeText,
+    /* a period as it is written: its own name, the month, quarter or year, or the range */
+    periodName: (p: Period): string => {
+      const day = (k: string) => {
+        const [y, m, d] = k.split("-").map(Number);
+        return new Date(y, m - 1, d);
+      };
+      switch (p.kind) {
+        case "last7":
+          return t("آخر 7 أيام", "Last 7 days");
+        case "last30":
+          return t("آخر 30 يومًا", "Last 30 days");
+        case "thisMonth":
+          return t("هذا الشهر", "This month");
+        case "last365":
+          return t("آخر 365 يومًا", "Last 365 days");
+        case "month":
+          return `${(ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[p.month - 1]} ${p.year}`;
+        case "quarter":
+          return ar ? `${AR_QUARTERS[p.quarter - 1]} ${p.year}` : `Q${p.quarter} ${p.year}`;
+        case "year":
+          return String(p.year);
+        case "custom":
+          return rangeText(day(p.from), day(p.to));
       }
-      if (one) return `${M[m1]} ${d1}, ${y1}`;
-      if (y1 === y2 && m1 === m2) return `${M[m1]} ${d1} – ${d2}, ${y1}`;
-      if (y1 === y2) return `${M[m1]} ${d1} – ${M[m2]} ${d2}, ${y1}`;
-      return `${M[m1]} ${d1}, ${y1} – ${M[m2]} ${d2}, ${y2}`;
     },
     manage: t("إدارة التقارير", "Manage reports"),
     create: t("إنشاء تقرير", "Create report"),
@@ -122,37 +166,39 @@ function words(ar: boolean) {
       tabsLabel: t("أقسام التقارير", "Report sections"),
       tabs: { summary: t("الملخص", "Summary"), sales: t("المبيعات", "Sales"), orders: t("الطلبات", "Orders") },
       back: t("العودة إلى النظرة العامة", "Back to the overview"),
+      /* the sales split (owner, 19 Dec 2026), the same on the home page, here and in the files (storeNumbers.ts
+         orderSplit / salesFigures): gross − discounts = net; net + delivery = total charged */
       gross: {
         title: t("إجمالي المبيعات", "Gross sales"),
         desc: t(
-          "قيمة الطلبات المباعة قبل الخصومات: سعر كل منتج × كميته، مع رسوم التوصيل. الطلبات الملغاة والمستردة لا تدخل فيه.",
-          "What your sold orders were worth before discounts: each product's price × its quantity, plus delivery fees. Cancelled and refunded orders aren't in it.",
+          "قيمة المنتجات المباعة قبل الخصومات: سعر كل منتج × كميته، دون رسوم التوصيل. الطلب الذي أضفته بنفسك بإجمالي فقط (بلا منتجات) يدخل بإجماليه. الطلبات الملغاة والمستردة والتجريبية لا تدخل فيه.",
+          "What the products you sold were worth before discounts: each product's price × its quantity, without delivery fees. An order you added yourself with only a total (no products) counts with its total. Cancelled, refunded and test orders aren't in it.",
         ),
-        formula: [t("إجمالي المبيعات", "Gross sales"), "=", t("صافي المبيعات", "Net sales"), "+", t("الخصومات", "Discounts")],
+        formula: [t("إجمالي المبيعات", "Gross sales"), "=", t("سعر المنتج", "Product price"), "×", t("الكمية", "Quantity")],
       },
       net: {
         title: t("صافي المبيعات", "Net sales"),
         desc: t(
-          "ما دفعه العملاء فعلًا بعد الخصومات، مع رسوم التوصيل. يُحسب الطلب حين يُسلَّم، والطلب الذي أضفته بنفسك حين يصبح مدفوعًا.",
-          "What customers actually paid after discounts, delivery fees included. An order counts once it's delivered, and one you added yourself once it's paid.",
+          "قيمة المنتجات المباعة بعد الخصومات، دون رسوم التوصيل. يُحسب الطلب حين يُسلَّم، والطلب الذي أضفته بنفسك حين يصبح مدفوعًا.",
+          "What the products you sold came to after discounts, without delivery fees. An order counts once it's delivered, and one you added yourself once it's paid.",
         ),
         formula: [t("صافي المبيعات", "Net sales"), "=", t("إجمالي المبيعات", "Gross sales"), "−", t("الخصومات", "Discounts")],
       },
       costs: {
         title: t("إجمالي التكاليف", "Total costs"),
         desc: t(
-          "كل ما تعرفه بسطة من تكاليف طلباتك: ما كلّفتك المنتجات، ورسوم التوصيل، وعمولة بسطة.",
-          "Every cost of your orders that Bastah knows: what the products cost you, delivery fees and Bastah's commission.",
+          "كل ما تعرفه بسطة من تكاليف مبيعاتك: تكلفة المنتجات المباعة، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء ليست تكلفة: تمرّ إلى شركة التوصيل.",
+          "Every cost of your sales that Bastah knows: the cost of the products sold, Bastah's commission and the free delivery you paid for. Delivery fees customers paid aren't a cost: they pass on to the courier.",
         ),
-        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("رسوم التوصيل", "Delivery fees"), "+", t("عمولة بسطة", "Bastah commission")],
+        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("عمولة بسطة", "Bastah commission"), "+", t("توصيل مجاني تحمّلته", "Free delivery you paid for")],
       },
       profit: {
         title: t("صافي الربح", "Net profit"),
         desc: t(
-          "ما يبقى لك من المنتجات التي لها سعر تكلفة، بعد تكلفتها وعمولة بسطة. المنتجات بلا سعر تكلفة لا تُحسب، كي لا تظهر ربحًا كاملًا.",
-          "What you keep on the products that have a cost price, after their cost and Bastah's commission. Products with no cost price are left out, so they never show as 100% profit.",
+          "ما يبقى لك من صافي المبيعات بعد تكلفة المنتجات وعمولة بسطة والتوصيل المجاني الذي تحمّلته. المبيعات التي لا تُعرف تكلفتها لا تدخل فيه، كي لا تظهر ربحًا كاملًا. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح.",
+          "What you keep of your net sales after the cost of the products, Bastah's commission and the free delivery you paid for. Sales whose cost isn't known are left out, so they never show as 100% profit. Delivery fees customers paid aren't in the profit.",
         ),
-        formula: [t("صافي الربح", "Net profit"), "=", t("ما دُفع في منتجات لها تكلفة", "Paid for products with a cost"), "−", t("تكلفتها", "Their cost"), "−", t("عمولة بسطة عليها", "Bastah commission on them")],
+        formula: [t("صافي الربح", "Net profit"), "=", t("صافي المبيعات", "Net sales"), "−", t("تكلفة المنتجات", "Cost of goods"), "−", t("عمولة بسطة", "Bastah commission"), "−", t("توصيل مجاني تحمّلته", "Free delivery you paid for")],
       },
       summary: {
         title: t("ملخص الأداء", "Performance summary"),
@@ -163,21 +209,39 @@ function words(ar: boolean) {
       },
       discounts: {
         title: t("الخصومات", "Discounts"),
-        desc: t("ما خصمته أكواد الخصم والعروض التلقائية من الطلبات المباعة.", "What discount codes and automatic offers took off your sold orders."),
+        desc: t(
+          "ما خصمته أكواد الخصم والعروض التلقائية من المنتجات في الطلبات المباعة. التوصيل المجاني ليس خصمًا هنا: يظهر في «توصيل مجاني تحمّلته».",
+          "What discount codes and automatic offers took off the products of your sold orders. A free delivery isn't a discount here: it shows under “Free delivery you paid for”.",
+        ),
       },
       cogs: {
         title: t("تكلفة المنتجات المباعة", "Cost of goods sold"),
         desc: t(
-          "ما كلّفتك المنتجات التي بعتها، من سعر التكلفة المكتوب في كل منتج. المنتجات بلا سعر تكلفة لا تدخل فيه.",
-          "What the products you sold cost you, from the cost price on each product. Products with no cost price aren't in it.",
+          "ما كلّفتك المنتجات التي بعتها، من سعر التكلفة المحفوظ مع كل منتج في الطلب يوم بيعه، فلا يغيّره تعديل سعر التكلفة لاحقًا. المنتجات التي لم تُحفظ لها تكلفة لا تدخل فيه.",
+          "What the products you sold cost you, from the cost saved with each product on the order the day it sold, so a later change of the cost price never changes it. Products with no cost saved aren't in it.",
         ),
-        formula: [t("تكلفة المنتجات", "Cost of goods"), "=", t("سعر التكلفة", "Cost price"), "×", t("الكمية المباعة", "Quantity sold")],
+        formula: [t("تكلفة المنتجات", "Cost of goods"), "=", t("التكلفة يوم البيع", "Cost on the day sold"), "×", t("الكمية المباعة", "Quantity sold")],
       },
       delivery: {
         title: t("رسوم التوصيل", "Delivery fees"),
         desc: t(
-          "رسوم التوصيل التي دفعها العملاء في الطلبات المباعة. تذهب إلى شركة التوصيل، فتُحسب تكلفة.",
-          "The delivery fees customers paid on your sold orders. They go to the courier, so they count as a cost.",
+          "ما دفعه العملاء للتوصيل في الطلبات المباعة (التوصيل المجاني = 0). تمرّ إلى شركة التوصيل، فلا تُحسب تكلفة ولا ربحًا.",
+          "What customers paid for delivery on your sold orders (a free delivery is 0). It passes on to the courier, so it's neither a cost nor profit.",
+        ),
+      },
+      charged: {
+        title: t("إجمالي ما دفعه العملاء", "Total charged to customers"),
+        desc: t(
+          "ما طُلب من العملاء في الطلبات المباعة: صافي المبيعات مع رسوم التوصيل. الطلب الذي أضفته بنفسك يُحسب بعد مرحلة «جديد» حتى قبل وصول المال.",
+          "What your customers were charged on sold orders: net sales plus delivery fees. An order you added yourself counts once it's past “New”, even before the money arrives.",
+        ),
+        formula: [t("إجمالي ما دفعه العملاء", "Total charged to customers"), "=", t("صافي المبيعات", "Net sales"), "+", t("رسوم التوصيل", "Delivery fees")],
+      },
+      freeDelivery: {
+        title: t("توصيل مجاني تحمّلته", "Free delivery you paid for"),
+        desc: t(
+          "رسوم التوصيل التي أعفى منها خصم توصيل مجاني في الطلبات المباعة. تدفعها أنت لشركة التوصيل، فهي تكلفة عليك. دقيقة مع شحن بسطة، وتقديرية مع مندوبك الخاص.",
+          "The delivery fees a free delivery discount waived on your sold orders. You still pay the courier for them, so they're your cost. Exact with Bastah Ship, an estimate with your own courier.",
         ),
       },
       commission: {
@@ -186,7 +250,14 @@ function words(ar: boolean) {
           "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك بلا عمولة. يُحسب الطلب في يوم طلبه مثل باقي أسطر الملخص، أما المحفظة فتحسبه في يوم تسليمه، فإن اختلف رقمها لهذه الأيام ظهر تحت هذا السطر.",
           "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself have none. An order counts on the day it was placed, like every line of this summary; your Wallet counts it on the day it was delivered, so when its figure for these days differs, it shows under this line.",
         ),
-        formula: [t("عمولة بسطة", "Bastah commission"), "=", t("المنتجات بعد الخصم", "Products after discounts"), "×", t("نسبة العمولة", "Commission rate")],
+        formula: [t("عمولة بسطة", "Bastah commission"), "=", t("أساس العمولة", "Commission base"), "×", t("نسبة العمولة", "Commission rate")],
+      },
+      commissionBase: {
+        title: t("أساس العمولة", "Commission base"),
+        desc: t(
+          "صافي مبيعات طلبات متجرك الإلكتروني المُسلَّمة التي تُحسب عليها العمولة: المنتجات بعد الخصم ودون رسوم التوصيل. لا يساوي صافي المبيعات بالضرورة: الطلبات التي تضيفها بنفسك بلا عمولة، وقد يُعفى طلب أو تُصحَّح عمولته بعد اعتراضك.",
+          "The net sales of your delivered online-store orders that owe commission: products after discounts, without delivery fees. It isn't always your net sales: orders you add yourself owe none, and Bastah's answer to an objection can waive or correct an order's commission.",
+        ),
       },
       /* under the commission line: the rate it was worked out at (each order keeps the rate it was placed at: one rate
          when every order of the period had it, none delivered yet: the store's rate now), or that the orders had
@@ -196,16 +267,26 @@ function words(ar: boolean) {
       /* the Wallet's commission for the same days (it counts an order on the day it was delivered), when it differs */
       walletNote: (amount: string) => t(`في المحفظة لهذه الأيام: ${amount} (تُحسب يوم التسليم)`, `In your Wallet for these days: ${amount} (counted on the day delivered)`),
       rateAnswered: t("مع ردّ بسطة على اعتراضك", "With Bastah's answer to your objection"),
-      /* no cost price on anything sold: the profit is not known, and this says how to get it */
-      addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح.", "Add cost prices to your products to see profit."),
-      /* what customers paid for products with no cost price: in net sales, not in the profit, so the cards add up */
-      costless: (amount: string) => t(`لا يدخل في الربح: ${amount} دُفعت في منتجات بلا سعر تكلفة`, `Not in the profit: ${amount} paid for products with no cost price`),
+      /* no cost saved on anything sold: the profit is not known, and this says how to get it (the cost is saved with
+         each order line when it sells, so it shows on orders placed after a cost price is added) */
+      addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح في الطلبات القادمة.", "Add cost prices to your products to see profit on your next orders."),
+      /* net sales with no known cost: in net sales, not in the profit, so the cards add up */
+      costless: (amount: string) => t(`لا يدخل في الربح: ${amount} من مبيعات تكلفتها غير معروفة`, `Not in the profit: ${amount} of sales whose cost isn't known`),
       unknownCost: (n: number) =>
-        t(`${n === 1 ? "قطعة مباعة واحدة" : `${n} من القطع المباعة`} بلا سعر تكلفة، فلم تُحسب`, `${n === 1 ? "1 sold item has" : `${n} sold items have`} no cost price, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
+        t(`${n === 1 ? "قطعة مباعة واحدة" : `${n} من القطع المباعة`} تكلفتها غير معروفة، فلم تُحسب`, `${n === 1 ? "1 sold item has" : `${n} sold items have`} no known cost, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
+      /* orders he added himself with only a total (no products): counted as gross sales with no discount or delivery */
+      totalOnly: (n: number) =>
+        t(`${n === 1 ? "طلب يدوي واحد" : `${n} من الطلبات اليدوية`} بلا منتجات، حُسب بإجماليه`, `${n === 1 ? "1 order you added" : `${n} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
+      /* free delivery with his own courier: what Bastah knows of his fee, not what he paid */
+      estimated: t("تقديري لمندوبك الخاص", "Estimated for your own courier"),
 
       sales: {
-        title: t("المبيعات", "Sales"),
-        desc: t("ما دفعه العملاء في الطلبات المباعة، يومًا بيوم خلال الفترة.", "What customers paid on sold orders, day by day across the period."),
+        title: t("صافي المبيعات", "Net sales"),
+        desc: t(
+          "قيمة المنتجات المباعة بعد الخصومات ودون رسوم التوصيل، يومًا بيوم خلال الفترة (بتوقيت الأردن).",
+          "What the products you sold came to after discounts, without delivery fees, day by day across the period (Jordan time).",
+        ),
+        formula: [t("صافي المبيعات", "Net sales"), "=", t("إجمالي المبيعات", "Gross sales"), "−", t("الخصومات", "Discounts")],
       },
       orders: {
         title: t("عدد الطلبات", "Number of orders"),
@@ -215,9 +296,12 @@ function words(ar: boolean) {
         ),
       },
       average: {
-        title: t("متوسط قيمة الطلب", "Average order value"),
-        desc: t("ما يدفعه العميل في الطلب الواحد في المتوسط.", "What a customer pays per order, on average."),
-        formula: [t("متوسط قيمة الطلب", "Average order value"), "=", t("صافي المبيعات", "Net sales"), "÷", t("الطلبات المباعة", "Sold orders")],
+        title: t("متوسط الطلب", "Average sold order"),
+        desc: t(
+          "صافي مبيعات الطلب المباع الواحد في المتوسط (المنتجات بعد الخصومات، دون رسوم التوصيل).",
+          "The net sales of one sold order on average (products after discounts, without delivery fees).",
+        ),
+        formula: [t("متوسط الطلب", "Average sold order"), "=", t("صافي المبيعات", "Net sales"), "÷", t("الطلبات المباعة", "Sold orders")],
       },
       repeat: {
         title: t("معدل تكرار الشراء", "Repeat purchase rate"),
@@ -250,8 +334,8 @@ function words(ar: boolean) {
       salesByChannel: {
         title: t("المبيعات حسب القناة", "Sales by channel"),
         desc: t(
-          "من أين جاءت مبيعاتك: متجرك الإلكتروني، أو الطلبات التي أضفتها بنفسك حسب مصدرها (واتساب، إنستغرام…).",
-          "Where your sales came from: your online store, or the orders you added yourself by where they came from (WhatsApp, Instagram…).",
+          "من أين جاء صافي مبيعاتك: متجرك الإلكتروني، أو الطلبات التي أضفتها بنفسك حسب مصدرها (واتساب، إنستغرام…).",
+          "Where your net sales came from: your online store, or the orders you added yourself by where they came from (WhatsApp, Instagram…).",
         ),
       },
       /* the same title as the activity card's by-hour view, which it is */
@@ -272,8 +356,8 @@ function words(ar: boolean) {
       promotions: {
         title: t("مبيعات العروض", "Discount sales"),
         desc: t(
-          "أكواد الخصم والعروض التلقائية التي استُخدمت في الطلبات المباعة، ومبلغ تلك الطلبات.",
-          "The discount codes and automatic offers used on your sold orders, and what those orders brought in.",
+          "أكواد الخصم والعروض التلقائية التي استُخدمت في الطلبات المباعة، وصافي مبيعات تلك الطلبات.",
+          "The discount codes and automatic offers used on your sold orders, and those orders' net sales.",
         ),
       },
       options: {
@@ -376,7 +460,13 @@ function words(ar: boolean) {
       format: t("صيغة الملف", "File format"),
       formats: ["Excel (CSV)", "PDF"],
       types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory")],
-      ranges: [t("آخر 7 أيام", "Last 7 days"), t("آخر 30 يومًا", "Last 30 days"), t("هذا الشهر", "This month")],
+      /* the fixed periods (0–2), then the ones with a month, quarter, year or two days to pick (3–6) */
+      ranges: [t("آخر 7 أيام", "Last 7 days"), t("آخر 30 يومًا", "Last 30 days"), t("هذا الشهر", "This month"), t("أي شهر", "Any month"), t("أي ربع سنة", "Any quarter"), t("أي سنة", "Any year"), t("فترة مخصصة", "Custom range")],
+      pickMonth: t("الشهر", "Month"),
+      pickQuarter: t("ربع السنة", "Quarter"),
+      pickYear: t("السنة", "Year"),
+      pickFrom: t("من يوم", "From"),
+      pickTo: t("إلى يوم", "To"),
       saved: t("تم حفظ التقرير", "Report saved"),
       printHint: t("اختر «حفظ بصيغة PDF» في نافذة الطباعة", "Choose “Save as PDF” in the print window"),
       downloaded: t("تم تنزيل التقرير", "Report downloaded"),
@@ -393,12 +483,15 @@ function words(ar: boolean) {
         fallbackName: t("تقرير", "Report"),
         brand: t("بسطة", "Bastah"),
         day: t("اليوم", "Day"),
-        totalSales: t("إجمالي المبيعات", "Total sales"),
+        /* the sales split (storeNumbers.ts salesFigures), as the page names it */
+        totalSales: t("إجمالي المبيعات", "Gross sales"),
         discounts: t("الخصومات", "Discounts"),
         netSales: t("صافي المبيعات", "Net sales"),
+        delivery: t("رسوم التوصيل", "Delivery fees"),
+        charged: t("إجمالي ما دفعه العملاء", "Total charged to customers"),
         orders: t("الطلبات", "Orders"),
         cancelled: t("ملغاة", "Cancelled"),
-        average: t("متوسط الطلب", "Average order"),
+        average: t("متوسط الطلب", "Average sold order"),
         customer: t("العميل", "Customer"),
         spent: t("المشتريات", "Spent"),
         city: t("المدينة", "City"),
@@ -423,6 +516,7 @@ function words(ar: boolean) {
         /* a report with no rows says why, instead of an empty table */
         none: t("لا بيانات في هذه الفترة", "No data in this period"),
         notTracked: t("لا يُتتبّع بعد لهذا المتجر", "Not tracked yet for this store"),
+        cartsFixedOnly: t("السلات المتروكة متاحة لآخر 7 أيام أو آخر 30 يومًا أو هذا الشهر فقط", "Abandoned carts are kept for the last 7 days, the last 30 days or this month only"),
       },
     },
   };
