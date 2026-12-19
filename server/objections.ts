@@ -4,7 +4,7 @@ import {
 import { latin } from "@/components/digits";
 import { storeToday } from "@/components/records";
 import { roundFils } from "@/components/moneyText";
-import { heldOf, ledger, ordersOf, paidOf, storeCommission, type Q } from "./commission";
+import { heldOf, ledger, ordersOf, paidOf, storeCommission, type OrderRow, type Q } from "./commission";
 import { db } from "./db";
 import { readSettings } from "./settings";
 
@@ -40,15 +40,20 @@ export async function objectionData(accountId: string, from: string, to: string)
     const d = storeToday(new Date(t));
     return d >= from && d <= to;
   };
+  /* each order is dated by when it began to owe (owingFromOf: a card or CliQ order marked paid after delivery, from then;
+     one delivered again after a refund or a move back, from then: R24), the moment the Wallet's period commission and the
+     statement count it at, so a period's tape lists exactly the orders they count in it (owner, 20 Dec 2026, R36) */
+  const began = (o: OrderRow) => o.owingFrom ?? (o.delivered as number);
   const lines: TapeLine[] = [];
   for (const x of l.owed) {
     const o = byId.get(x.id);
     if (!o || o.delivered === null) continue;
     const owing = x.covered < x.fee;
-    if (!owing && !inPeriod(o.delivered)) continue;
+    if (!owing && !inPeriod(began(o))) continue;
     lines.push({
       n: o.number,
-      at: o.delivered,
+      /* the day it was delivered, as the statement's row writes it (stintDeliveredAt: delivered again, that day) */
+      at: o.stintDelivered ?? o.delivered,
       dueAt: x.dueAt,
       base: roundFils(o.subtotal - o.discount),
       bp: o.bp ?? s.rateBp,
@@ -74,7 +79,7 @@ export async function objectionData(accountId: string, from: string, to: string)
     const o = byId.get(x.id);
     if (!o) continue;
     sales += o.subtotal - o.discount;
-    const ago = Math.floor((now - (o.delivered as number)) / WEEK);
+    const ago = Math.floor((now - began(o)) / WEEK);
     if (ago >= 0 && ago < WEEKS) weeks[WEEKS - 1 - ago] = roundFils(weeks[WEEKS - 1 - ago] + x.fee);
   }
   return {

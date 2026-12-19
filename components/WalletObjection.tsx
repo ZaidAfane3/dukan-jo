@@ -20,6 +20,7 @@ import { Drawer, Money, OrderPanel, SumRow, xIcon } from "./OrderBoard";
 import { boardCopy } from "./ordersContent";
 import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import { Skeleton } from "./Skeleton";
+import { ratePercent, toFils } from "./storeNumbers";
 import "./wallet.css";
 /* the order panel's look (the Orders page's own side panel, shown here read-only) */
 import "./orders.css";
@@ -49,6 +50,14 @@ type Pick = { reason: ObjectionReason | ""; claimed: string };
 /** The most orders one objection disputes: the server's limit (app/api/wallet/objection/route.ts ORDERS_MAX), so a pick
     past it is stopped here, with tooMany's words, instead of refused on sending */
 const ORDERS_MAX = 100;
+
+/** «العمولة من المبيعات» / "Commission of sales": the commission as a share of the sales, to one decimal by the one
+    integer rule every Bastah percentage uses (storeNumbers ratePercent on whole fils, halves away from zero: R29, R36),
+    so 0.007 of 0.400 is 1.8%, never a float's 1.7%. "—" with no sales. */
+export const salesPercent = (owed: number, sales: number): string => {
+  const whole = toFils(sales);
+  return whole > 0 ? `${ratePercent(toFils(owed), whole).toFixed(1)}%` : "—";
+};
 
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
 const HOUR = 3_600_000;
@@ -674,7 +683,7 @@ export function ObjectionPage() {
                       <div>
                         <dt>{t("العمولة من المبيعات", "Commission of sales")}</dt>
                         <dd>
-                          <bdi dir="ltr">{s.sales > 0 ? `${((s.owed / s.sales) * 100).toFixed(1)}%` : "—"}</bdi>
+                          <bdi dir="ltr">{salesPercent(s.owed, s.sales)}</bdi>
                         </dd>
                       </div>
                       <div>

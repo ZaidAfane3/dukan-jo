@@ -4,7 +4,7 @@ import type { ObjectionDecision, ObjectionReason } from "@/components/commission
 import { closeStatement, paidFilsBetween, paymentAt, type CommissionStatement, type StatementOrder, type StatementPayment, type StatementState } from "@/components/commissionStatement";
 import { roundFils } from "@/components/moneyText";
 import { fromFils, toFils } from "@/components/storeNumbers";
-import { heldFrom, historyOrdersOf, ledger, objectionRowsOf, owesInPeriod, owesNow, owingFromOf, paymentEntriesOf, periodBounds, stateOf, storeCommission, type Held, type HistoryOrderRow, type OrderRow, type Q } from "./commission";
+import { dueAtOf, heldFrom, historyOrdersOf, ledger, objectionRowsOf, owesInPeriod, owesNow, owingFromOf, paymentEntriesOf, periodBounds, stateOf, stintDeliveredAt, storeCommission, type Held, type HistoryOrderRow, type OrderRow, type Q } from "./commission";
 import { db } from "./db";
 
 /* The Bastah commission statement of a store (the Reports file «كشف عمولة بسطة», components/commissionStatement.ts), from
@@ -112,11 +112,13 @@ export function statementAsOf(
     return {
       n: o.number,
       placed: o.placed,
-      delivered: o.delivered ?? m.at,
+      /* the day this stint was delivered: its first delivery, or the day it was delivered again (R36); rows sort by it */
+      delivered: stintDeliveredAt(o, m.at),
       base: roundFils(o.subtotal - o.discount),
       bp: answered ? null : (o.bp ?? s.rateBp),
       fee,
-      dueAt: x?.dueAt ?? owingFrom + (o.hours ?? s.payHours) * 3_600_000 + (answered ? (held as Held).pausedMs : 0),
+      /* an ended stint: the Wallet's own rule (dueAtOf), paused only by an objection answered inside this stint (R36) */
+      dueAt: x?.dueAt ?? dueAtOf(o, owingFrom, s, held),
       state: st ? (st.state as StatementState) : "back",
       covered: x ? x.covered : 0,
       left: x ? roundFils(x.fee - x.covered) : 0,

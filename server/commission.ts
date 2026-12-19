@@ -180,6 +180,9 @@ export type OrderRow = {
   delivered: number | null;
   /* when it began to owe, for its time to pay (owingFromOf); left out: `delivered` */
   owingFrom?: number | null;
+  /* when the stint of owing it is in now was delivered (stintDeliveredAt: its first delivery, or the day it was
+     delivered again after a refund or a move back); left out: `delivered` */
+  stintDelivered?: number | null;
 };
 
 /** When an order began to owe commission, the moment its time to pay counts from (owner, 19 Dec 2026, R16; 20 Dec 2026,
@@ -200,14 +203,40 @@ export function owingFromOf(o: Pick<OrderRow, "pay" | "delivered">, owes: readon
   return o.pay === "cash" || first === null ? delivered : Math.max(delivered, first);
 }
 
+/** The day the stint of owing that began at `at` was delivered (owner, 20 Dec 2026, R36), the date the commission
+    statement's row and the objection page's tape write for it: the order's first delivery (`delivered`) for its first
+    stint of owing; for a later one (a refund undone, moved back to Delivered: R24) its latest move to Delivered at or
+    before `at`, so a later month's row never shows an earlier month's delivery. A card or CliQ order marked paid after
+    delivery keeps its real delivery date. */
+export function stintDeliveredAt(o: Pick<OrderRow, "delivered"> & { owes: readonly StateMove[]; history: readonly HistoryRow[] }, at: number): number {
+  if (o.owes.filter((m) => m.on && m.at <= at).length <= 1) return o.delivered ?? at;
+  let last: number | null = null;
+  for (const r of o.history) if (r.field === "status" && r.to === "delivered" && r.at <= at) last = r.at;
+  return last ?? o.delivered ?? at;
+}
+
 /** One delivered order's commission, when it is due, how much of it the confirmed payments cover, and its objection:
     `open` while disputed in an open one (set aside), `decision` once Bastah answered */
 export type Owed = { id: string; fee: number; dueAt: number; graceDays: number; covered: number; open: boolean; decision: ObjectionDecision | null; was: number | null };
 
 /** A delivered order the merchant objected to (server/objections.ts): open (set aside, with what the payments covered of it
-    when he raised it), or answered (its decision, the commission counted for it now, and how long the objection was
-    open: its time to pay stood still meanwhile, so it comes back with the time it had left) */
-export type Held = { open: boolean; covered: number; decision: ObjectionDecision | null; fee: number | null; pausedMs: number };
+    when he raised it), or answered (its decision, the commission counted for it now, and when the objection was raised
+    and answered: its time to pay stood still meanwhile, so it comes back with the time it had left: pausedFor) */
+export type Held = { open: boolean; covered: number; decision: ObjectionDecision | null; fee: number | null; raised: number; answeredAt: number | null };
+
+/** How long an answered objection stood an order's time to pay still, counted only inside the stint of owing that time
+    counts from (`owingFrom`: owingFromOf) (owner, 20 Dec 2026, R36): from when it was raised, or from the stint's start
+    if that is later, to when Bastah answered. An objection raised and answered in an earlier stint (before a refund
+    undone or a move back to Delivered) pauses nothing of a later one. 0 while open or with no objection. */
+export const pausedFor = (h: Held | undefined, owingFrom: number): number =>
+  h && !h.open && h.answeredAt !== null ? Math.max(0, h.answeredAt - Math.max(h.raised, owingFrom)) : 0;
+
+/** When an order's commission is due: `hours` (its own kept hours to pay, else the store's) after it began to owe
+    (`owingFrom`), plus the time an answered objection paused it in that stint (pausedFor). The one rule the Wallet's
+    ledger and the commission statement's rows (server/commissionStatement.ts) read.
+    TODO(return period): + the store's return period, once there is one (see the top of this file) */
+export const dueAtOf = (o: Pick<OrderRow, "hours">, owingFrom: number, s: Pick<CommissionSettings, "payHours">, h?: Held): number =>
+  owingFrom + (o.hours ?? s.payHours) * HOUR + pausedFor(h, owingFrom);
 
 /** The commission a store owes, of all time: each delivered order's (oldest due first) and the confirmed payments
     spread over them. Disputed orders (`held`): while their objection is open, the payments keep covering what they
@@ -233,9 +262,9 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
       return {
         id: o.id,
         fee,
-        /* from when it began to owe (owingFromOf: a card or CliQ order marked paid after delivery, from that moment)
-           TODO(return period): + the store's return period, once there is one (see the top of this file) */
-        dueAt: (o.owingFrom ?? (o.delivered as number)) + (o.hours ?? s.payHours) * HOUR + (answered ? answered.pausedMs : 0),
+        /* from when it began to owe (owingFromOf: a card or CliQ order marked paid after delivery, from that moment),
+           paused only by an answered objection inside that stint (dueAtOf, R36) */
+        dueAt: dueAtOf(o, o.owingFrom ?? (o.delivered as number), s, h),
         /* its own grace days, kept when it was placed: a later change in Diwan never changes them */
         graceDays: o.grace ?? s.graceDays,
         covered: 0,
@@ -306,7 +335,8 @@ export function heldFrom(rows: readonly QueryResultRow[], asOf = Infinity): Map<
       covered: Number(r.covered) || 0,
       decision,
       fee: open || r.fee == null ? null : roundFils(Number(r.fee)),
-      pausedMs: !open && answeredAt !== null ? Math.max(0, answeredAt - raised) : 0,
+      raised,
+      answeredAt: open ? null : answeredAt,
     });
   }
   return out;
@@ -420,7 +450,12 @@ export async function ordersOf(accountId: string | number, c: Q): Promise<OrderR
       [accountId, late.map((o) => o.id)],
     );
     const by = historyRowsBy(hist.rows);
-    for (const o of late) o.owingFrom = owingFromOf(o, owesOf(o, by.get(o.id) ?? []));
+    for (const o of late) {
+      const history = by.get(o.id) ?? [];
+      const owes = owesOf(o, history);
+      o.owingFrom = owingFromOf(o, owes);
+      if (o.owingFrom !== null) o.stintDelivered = stintDeliveredAt({ delivered: o.delivered, owes, history }, o.owingFrom);
+    }
   }
   return list;
 }

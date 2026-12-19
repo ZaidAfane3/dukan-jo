@@ -90,8 +90,8 @@ describe("commissionStatementOf (the Wallet's ledger over the period)", () => {
       bp: r.commission_bp, hours: r.commission_hours, grace: null, placed: Date.parse(r.created_at), delivered: r.delivered ? Date.parse(r.delivered) : null,
     }));
     const held = new Map([
-      ["3", { open: false, covered: 0, decision: "waive" as const, fee: 0, pausedMs: 0 }],
-      ["4", { open: true, covered: 0, decision: null, fee: null, pausedMs: 0 }],
+      ["3", { open: false, covered: 0, decision: "waive" as const, fee: 0, raised: 0, answeredAt: 0 }],
+      ["4", { open: true, covered: 0, decision: null, fee: null, raised: 0, answeredAt: null }],
     ]);
     const l = ledger(rows, SETTING_DEFAULTS.commission, 3.5, Date.now(), held);
     expect(s.commission).toBe(l.total);
