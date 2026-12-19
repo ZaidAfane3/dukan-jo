@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AUDIENCE_DAYS, AUDIENCE_MIN_ORDERS, CAMPAIGN_MAX, CAMPAIGNS_PER_DAY, campaignLang, campaignProblems, cleanAudience, cleanContent, EVERYONE,
+  AUDIENCE_DAYS, AUDIENCE_MIN_ORDERS, CAMPAIGN_MAX, campaignLang, campaignProblems, cleanAudience, cleanContent, EVERYONE,
   mobileText, ordersFiltered, PAUSE_DAYS, smsParts, storeHome, UNSUB_REASONS, type CampaignAudience,
   type CampaignChannel, type CampaignContent, type CampaignField, type CampaignProblem, type CampaignWho, type UnsubReason,
 } from "./campaignRules";
@@ -17,6 +17,7 @@ import { usePrefs } from "./Prefs";
 import { cleanLines } from "./safe";
 import { accountHeader, leaveUnasked } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import { CAMPAIGN_LIMIT_DEFAULTS } from "./diwan/platformSettings";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 import { EmptyState } from "./dash/EmptyState";
@@ -27,7 +28,8 @@ import { InfoNote, marketingNotes } from "./dash/InfoNote";
    /api/campaigns/audience). His numbers on top, every campaign in a list (newest first; one that is sending shows its
    progress, read again every few seconds), and one form for a new campaign or a draft: by email (subject, heading,
    message, an optional button to a page of his store) or by SMS / WhatsApp (written and saved only: no provider yet),
-   the extra filters for who gets it, and how many customers that is now, counted by the server as he changes them.
+   the extra filters for who gets it, and how many customers that is now, counted by the server as he changes them
+   (and how many the anti-spam gap leaves out: one of his campaigns reached them within Diwan's gap days).
    "Send now" saves the draft, asks once with the number, and starts it. In the tour (or signed out) the page shows
    sample campaigns and nothing can be saved or sent. */
 
@@ -43,6 +45,8 @@ type Row = {
   sent: number;
   failed: number;
   skipped: number;
+  /* left out when it started: one of the store's campaigns reached them within Diwan's gap days (anti-spam) */
+  tooSoon: number;
   /* readers who opened it and who pressed its button, each counted once (null: it carries no counting: started before
      the counting, by SMS / WhatsApp, or while Diwan's campaign_tracking was off) */
   opened: number | null;
@@ -56,11 +60,15 @@ type Row = {
 type Full = Row & Omit<CampaignContent, "channel">;
 /* unsubscribed: for good; paused: now, until their pause ends; reasons: how many times each was given. Counts only. */
 type Stats = { total: number; drafts: number; sent: number; lastAt: string | null; unsubscribed: number; paused: number; reasons: Record<UnsubReason, number> };
-/* tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked */
-type Info = { stats: Stats; today: { used: number; max: number }; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string };
+/* tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked. today.max and gapDays: Diwan's
+   campaign_limits (campaigns a day; days between two campaigns to the same customer, 0: no gap) */
+type Info = { stats: Stats; today: { used: number; max: number }; gapDays: number; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string };
 
 const arCustomers = (n: number) => (n === 1 ? "عميل واحد" : n === 2 ? "عميلان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} عملاء` : n === 0 ? "0 عملاء" : `${n} عميلًا`);
 const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
+/* "every 3 days" / "in the last 3 days", and their Arabic twins (1, 2, 3-10, 11+ days) */
+const enDays = (n: number) => (n === 1 ? "day" : `${n} days`);
+const arDays = (n: number) => (n === 1 ? "يوم" : n === 2 ? "يومين" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يومًا`);
 
 const copy = {
   en: {
@@ -157,7 +165,8 @@ const copy = {
       test: "Send a test to me",
       testing: "Sending the test…",
       testDone: (to: string) => `A test was sent to ${to}.`,
-      limit: (u: number, m: number) => `You can send ${m} campaigns a day. Sent today: ${u}.`,
+      limit: (u: number, m: number, g: number) => `You can send ${m} campaigns a day${g ? `, and each customer gets at most one from your store every ${enDays(g)}` : ""}. Sent today: ${u}.`,
+      tooSoon: (n: number, g: number) => `${n === 1 ? "1 more customer" : `${n.toLocaleString("en")} more customers`} got one of your campaigns in the last ${enDays(g)}, so they're left out of this one.`,
       confirmTitle: "Send this campaign now?",
       confirmBody: (n: number) => `It goes to ${enCustomers(n)} by email, starting now. Once it starts it can't be changed or taken back.`,
       confirmSend: (n: number) => `Send to ${enCustomers(n)}`,
@@ -177,7 +186,6 @@ const copy = {
       empty: "Write something first.",
     },
     why: {
-      "daily-limit": `You've started ${CAMPAIGNS_PER_DAY} campaigns today, the most in a day. You can send this one tomorrow; it's saved as a draft.`,
       "no-recipients": "Nobody matches these filters right now (or they all unsubscribed). Change the filters and try again.",
       "no-sender": "Email isn't set up on this server yet, so nothing can be sent. Your draft is saved.",
       "mobile-soon": "Sending by SMS or WhatsApp is coming soon. Your draft is saved.",
@@ -191,6 +199,8 @@ const copy = {
       offline: "Couldn't reach the server. Check your connection and try again.",
       error: "Something went wrong. Try again.",
     } as Record<string, string>,
+    dailyLimit: (m: number) => `You've started ${m} campaigns today, the most in a day. You can send this one tomorrow; it's saved as a draft.`,
+    tooSoon: (g: number) => `Everyone this campaign is for got one of your campaigns in the last ${enDays(g)}. Each customer gets at most one every ${enDays(g)}, so send it later; it's saved as a draft.`,
     details: {
       title: "Campaign details",
       started: "Started",
@@ -200,6 +210,8 @@ const copy = {
       failed: "Failed",
       skipped: "Not sent",
       skippedHint: "Unsubscribed meanwhile, or not reached because it was stopped.",
+      tooSoon: "Left out",
+      tooSoonHint: "Left out: they got another of your campaigns shortly before, and each customer gets at most one every few days.",
       audience: "Audience",
       button: "Button",
       link: "Link",
@@ -305,7 +317,8 @@ const copy = {
       test: "أرسل نسخة تجريبية إليّ",
       testing: "جارٍ إرسال النسخة التجريبية…",
       testDone: (to: string) => `أُرسلت نسخة تجريبية إلى ${to}.`,
-      limit: (u: number, m: number) => `يمكنك إرسال ${m} حملات في اليوم. أُرسل اليوم: ${u}.`,
+      limit: (u: number, m: number, g: number) => `يمكنك إرسال ${m} حملات في اليوم${g ? `، ولا تصل العميل أكثر من حملة واحدة من متجرك كل ${arDays(g)}` : ""}. أُرسل اليوم: ${u}.`,
+      tooSoon: (n: number, g: number) => `ويُستبعد منها ${arCustomers(n)} وصلتهم إحدى حملاتك خلال آخر ${arDays(g)}.`,
       confirmTitle: "إرسال هذه الحملة الآن؟",
       confirmBody: (n: number) => `ستُرسل إلى ${arCustomers(n)} بالبريد الإلكتروني، بدءًا من الآن. بعد أن تبدأ لا يمكن تعديلها أو التراجع عنها.`,
       confirmSend: (n: number) => `أرسل إلى ${arCustomers(n)}`,
@@ -325,7 +338,6 @@ const copy = {
       empty: "اكتب شيئًا أولًا.",
     },
     why: {
-      "daily-limit": `بدأت ${CAMPAIGNS_PER_DAY} حملات اليوم، وهو الحد الأقصى في اليوم. يمكنك إرسال هذه الحملة غدًا، وهي محفوظة كمسودة.`,
       "no-recipients": "لا يوجد عملاء يطابقون هذه التصفية الآن (أو ألغوا جميعًا اشتراكهم). غيّر التصفية وحاول مجددًا.",
       "no-sender": "إرسال البريد غير مفعّل على هذا الخادم بعد، فلا يمكن إرسال شيء. مسودتك محفوظة.",
       "mobile-soon": "الإرسال عبر الرسائل النصية أو واتساب قريبًا. مسودتك محفوظة.",
@@ -339,6 +351,8 @@ const copy = {
       offline: "تعذّر الوصول إلى الخادم. تحقّق من اتصالك وحاول مجددًا.",
       error: "حدث خطأ. حاول مجددًا.",
     } as Record<string, string>,
+    dailyLimit: (m: number) => `بدأت ${m} حملات اليوم، وهو الحد الأقصى في اليوم. يمكنك إرسال هذه الحملة غدًا، وهي محفوظة كمسودة.`,
+    tooSoon: (g: number) => `كل من تستهدفهم هذه الحملة وصلتهم إحدى حملاتك خلال آخر ${arDays(g)}. لا تصل العميل أكثر من حملة واحدة كل ${arDays(g)}، فأرسلها لاحقًا، وهي محفوظة كمسودة.`,
     details: {
       title: "تفاصيل الحملة",
       started: "بدأت",
@@ -348,6 +362,8 @@ const copy = {
       failed: "فشلت",
       skipped: "لم تُرسل",
       skippedHint: "ألغوا الاشتراك أثناء الإرسال، أو لم تصلهم لأن الحملة أُوقفت.",
+      tooSoon: "استُبعدوا",
+      tooSoonHint: "استُبعدوا: وصلتهم حملة أخرى من متجرك قبلها بقليل، ولا تصل العميل أكثر من حملة واحدة كل بضعة أيام.",
       audience: "الجمهور",
       button: "الزر",
       link: "الرابط",
@@ -403,10 +419,15 @@ async function call(path: string, method: "GET" | "POST" | "PUT" | "DELETE", bod
     return null;
   }
 }
-const whyOf = (c: Copy, r: { status: number; data: Record<string, any> } | null) => (r ? c.why[String(r.data.result)] ?? c.why.error : c.why.offline);
+const whyOf = (c: Copy, r: { status: number; data: Record<string, any> } | null) =>
+  !r ? c.why.offline
+  : r.data.result === "daily-limit" ? c.dailyLimit(Number(r.data.max) || 0)
+  : r.data.result === "too-soon" ? c.tooSoon(Number(r.data.gapDays) || 0)
+  : c.why[String(r.data.result)] ?? c.why.error;
 const infoOf = (d: Record<string, any>): Info => ({
   stats: d.stats,
   today: d.today,
+  gapDays: Number(d.gapDays) || 0,
   emailOn: !!d.emailOn,
   mobileOn: !!d.mobileOn,
   tracking: d.tracking === true,
@@ -430,14 +451,14 @@ async function countOf(channel: CampaignChannel, a: CampaignAudience, signal?: A
 function samples(lang: Lang): { rows: Row[]; info: Info } {
   const ar = lang === "ar";
   const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
-  const base = { audience: EVERYONE, note: null, skipped: 0, failed: 0 };
+  const base = { audience: EVERYONE, note: null, skipped: 0, failed: 0, tooSoon: 0 };
   /* the mock-up's three campaigns of the perfume store, with its numbers (38% / 4.1% opened and clicked, and so on) */
   const rows: Row[] = [
-    { ...base, id: "s1", channel: "email", status: "sent", subject: ar ? "عروض الجمعة البيضاء" : "White Friday offers", preview: ar ? "خصومات على عطورنا المختارة…" : "Offers on our chosen perfumes…", recipients: 1240, sent: 1240, opened: 471, clicked: 51, createdAt: at(9), updatedAt: at(8), startedAt: at(8), finishedAt: at(7.9) },
+    { ...base, id: "s1", channel: "email", status: "sent", subject: ar ? "عروض الجمعة البيضاء" : "White Friday offers", preview: ar ? "خصومات على عطورنا المختارة…" : "Offers on our chosen perfumes…", recipients: 1240, sent: 1240, tooSoon: 37, opened: 471, clicked: 51, createdAt: at(9), updatedAt: at(8), startedAt: at(8), finishedAt: at(7.9) },
     { ...base, id: "s2", channel: "email", status: "sending", subject: ar ? "وصل العود الجديد" : "New oud arrived", preview: ar ? "اكتشف عودنا الجديد…" : "Discover our new oud…", recipients: 860, sent: 412, opened: 0, clicked: 0, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
     { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكراً لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
   ];
-  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 3, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGNS_PER_DAY }, emailOn: true, mobileOn: false, tracking: true, slug: "your-store" } };
+  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 3, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGN_LIMIT_DEFAULTS.perDay }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, emailOn: true, mobileOn: false, tracking: true, slug: "your-store" } };
 }
 
 /* ---------------- the page ---------------- */
@@ -901,7 +922,9 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string } | null>(null);
   const [step, setStep] = useState<{ confirm: number } | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [count, setCount] = useState<{ n: number | null; state: "counting" | "ok" | "failed" }>({ n: null, state: "counting" });
+  /* tooSoon: customers the filters match but the anti-spam gap leaves out (one of the store's campaigns reached them
+     within Diwan's gap days) */
+  const [count, setCount] = useState<{ n: number | null; state: "counting" | "ok" | "failed"; tooSoon?: number }>({ n: null, state: "counting" });
   const home = storeHome(info.slug || "your-store");
   const content = useMemo(() => cleanContent({ ...s }), [s]);
   const dirty = JSON.stringify(s) !== saved.current;
@@ -926,11 +949,12 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
       if (tour) {
         const base = s.channel === "mobile" ? 186 : 248;
         const n = Math.round(base * (aud.who === "subscribers" ? 0.35 : aud.who === "buyers" ? 0.8 : 1) * (aud.days ? Math.min(1, aud.days / 400 + 0.2) : 1) / aud.minOrders);
-        return !gone && setCount({ n, state: "ok" });
+        /* a sample: a few got the tour's last campaign within the gap */
+        return !gone && setCount({ n, state: "ok", tooSoon: Math.round(n * 0.08) });
       }
       const r = await countOf(s.channel, aud, stop.signal);
       if (gone) return;
-      if (r?.status === 200 && typeof r.data.count === "number") setCount({ n: r.data.count, state: "ok" });
+      if (r?.status === 200 && typeof r.data.count === "number") setCount({ n: r.data.count, state: "ok", tooSoon: Number(r.data.tooSoon) || 0 });
       else setCount((x) => ({ n: x.n, state: "failed" }));
     }, 350);
     return () => {
@@ -1019,8 +1043,8 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     const r = await countOf(s.channel, aud);
     setBusy(null);
     if (r?.status !== 200 || typeof r.data.count !== "number") return setMessage({ tone: "bad", text: whyOf(c, r) });
-    if (r.data.count === 0) return setMessage({ tone: "bad", text: c.why["no-recipients"] });
-    setCount({ n: r.data.count, state: "ok" });
+    if (r.data.count === 0) return setMessage({ tone: "bad", text: Number(r.data.tooSoon) > 0 ? c.tooSoon(Number(r.data.gapDays) || 0) : c.why["no-recipients"] });
+    setCount({ n: r.data.count, state: "ok", tooSoon: Number(r.data.tooSoon) || 0 });
     setStep({ confirm: r.data.count });
   };
 
@@ -1094,7 +1118,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
           <p className="text-base font-bold">{f.confirmTitle}</p>
           <p className="text-sm leading-relaxed text-muted">{f.confirmBody(step.confirm)}</p>
           <p className="rounded-xl bg-soft px-4 py-3 text-sm font-semibold" dir="auto">{s.subject}</p>
-          <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max)}</p>
+          <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max, info.gapDays)}</p>
         </div>
       ) : (
         <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-5">
@@ -1215,12 +1239,13 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
               <p className="font-semibold">
                 {count.state === "failed" ? f.countFail : count.state === "counting" && count.n === null ? f.counting : (s.channel === "mobile" ? f.willMobile : f.willEmail)(count.n ?? 0)}
               </p>
+              {count.state === "ok" && !!count.tooSoon && info.gapDays > 0 && <p className="mt-0.5 text-xs opacity-80">{f.tooSoon(count.tooSoon, info.gapDays)}</p>}
               <p className="mt-0.5 text-xs opacity-80">{f.unsubNote}</p>
             </div>
           </div>
 
           {errors.empty && <p role="alert" className="text-sm text-rose-600">{errors.empty}</p>}
-          {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max)}</p>}
+          {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max, info.gapDays)}</p>}
           {message && (
             <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
               {message.text}
@@ -1263,6 +1288,8 @@ function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; 
             [d.sent, x.sent],
             [d.failed, x.failed],
             [d.skipped, x.skipped],
+            /* left out by the anti-spam gap when it started: shown only when some were */
+            ...(x.tooSoon > 0 ? [[d.tooSoon, x.tooSoon]] : []),
             /* opened and clicked, as on its card, while Diwan counts them and this campaign carries the counting */
             ...(tracking && x.opened !== null ? [[c.nums.opened, x.sent && x.status !== "sending" ? pctOf(x.opened, x.sent) : "—"], [c.nums.clicked, x.sent && x.status !== "sending" ? pctOf(x.clicked ?? 0, x.sent) : "—"]] : []),
           ].map(([k, v]) => (
@@ -1273,6 +1300,7 @@ function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; 
           ))}
         </dl>
         {x.skipped > 0 && <p className="-mt-3 text-xs text-muted">{d.skippedHint}</p>}
+        {x.tooSoon > 0 && <p className="-mt-3 text-xs text-muted">{d.tooSoonHint}</p>}
         <dl className="space-y-1 text-sm">
           {x.startedAt && <div className="flex flex-wrap gap-2"><dt className="text-muted">{d.started}:</dt><dd>{dateOf(x.startedAt, lang)}</dd></div>}
           {x.finishedAt && <div className="flex flex-wrap gap-2"><dt className="text-muted">{d.finished}:</dt><dd>{dateOf(x.finishedAt, lang)}</dd></div>}

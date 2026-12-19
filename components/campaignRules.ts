@@ -24,9 +24,6 @@ export const CAMPAIGN_MAX = {
   buttonUrl: 500,
 };
 
-/** The most campaigns one store can start in a day (Jordan time) */
-export const CAMPAIGNS_PER_DAY = 3;
-
 /* ---------------- who gets it ----------------
    Everyone: the store's buyers (someone with an order that wasn't cancelled or refunded) and its newsletter
    subscribers (by email), each address once. A mobile campaign reaches
