@@ -144,7 +144,32 @@ html[dir=rtl] .lp .hero:before{transform:scaleX(-1)}
 .lp .hero__copy .lead{margin-inline:auto;margin-top:30px}
 .lp .hero__copy .actions{justify-content:center}
 .lp .hero__note{margin-top:18px;font-size:15px;color:var(--muted);display:inline-flex;align-items:center;gap:8px}
-.lp .hero__note svg{width:16px;height:16px;color:var(--brand-deep)}
+/* The registration line's map pin (Hero.tsx RegistrationPin; owner brief Bastah-registration-pin-prompt.md, 19 Dec 2026):
+   at the line's start in both languages, never mirrored. --rgp-size is the picture's width: the real line is one 15px line
+   (the brief's demo had two bigger ones), so 88px, 72px on phones. It drops in and sticks, a ring spreads where it
+   lands, the flag opens and waves three times, then rests; once, transform and opacity only. On the home page it waits
+   for the hero's own fade-in (heroIn) so the drop is seen. Named .rgp (the brief said .rp, already the payment card). */
+.lp .rgp-line{display:inline-flex;align-items:center;gap:18px}
+.lp .rgp{display:block;flex:none;width:var(--rgp-size,88px);max-width:none;height:auto;aspect-ratio:124 / 134;overflow:visible}
+@media (max-width:600px){.lp .rgp{--rgp-size:72px}.lp .rgp-line{gap:14px}}
+.lp .rgp-head-hi{stop-color:rgb(var(--lavender-wash))}
+.lp .rgp-head-mid{stop-color:rgb(var(--lavender))}
+.lp .rgp-head-lo{stop-color:rgb(var(--purple-text))}
+.lp .rgp-ring{stroke:rgb(var(--lavender))}
+.lp .rgp-shadow{fill:rgb(var(--dark) / .3)}
+.lp .rgp-needle{stroke:rgb(var(--control))}
+.lp .rgp-edge{stroke:rgb(var(--silver))}
+.lp.is-home .hero__note{--rgp-wait:.6s}
+.lp .rgp-pin{transform-origin:34px 124px;animation:rgp-drop 1.1s cubic-bezier(.3,.7,.3,1) var(--rgp-wait,0s) both}
+.lp .rgp-shadow{transform-box:fill-box;transform-origin:center;animation:rgp-shadow .35s ease-out calc(var(--rgp-wait,0s) + .3s) both}
+.lp .rgp-ring{transform-box:fill-box;transform-origin:center;animation:rgp-ring .8s cubic-bezier(.2,.7,.2,1) calc(var(--rgp-wait,0s) + .5s) both}
+.lp .rgp-flag{transform-origin:27px 47px;animation:rgp-open .6s cubic-bezier(.2,.9,.25,1.1) calc(var(--rgp-wait,0s) + .45s) both,rgp-wave 3s ease-in-out calc(var(--rgp-wait,0s) + 1.05s) 1}
+@keyframes rgp-drop{0%{opacity:0;transform:translateY(-30px) rotate(0deg)}20%{opacity:1}50%{opacity:1;transform:translateY(0) rotate(0deg)}65%{transform:translateY(0) rotate(5deg)}80%{transform:translateY(0) rotate(-3deg)}91%{transform:translateY(0) rotate(1.5deg)}to{opacity:1;transform:translateY(0) rotate(0deg)}}
+@keyframes rgp-shadow{0%{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+@keyframes rgp-ring{0%{opacity:0;transform:scale(.2)}30%{opacity:1}to{opacity:1;transform:scale(1)}}
+@keyframes rgp-open{0%{opacity:0;transform:scaleX(.05)}to{opacity:1;transform:scaleX(1)}}
+@keyframes rgp-wave{0%,to{transform:skewY(0deg) scaleX(1)}16%{transform:skewY(2.6deg) scaleX(.97)}33%{transform:skewY(-2.2deg) scaleX(1)}50%{transform:skewY(2deg) scaleX(.975)}66%{transform:skewY(-1.5deg) scaleX(1)}83%{transform:skewY(1deg) scaleX(.985)}}
+@media (prefers-reduced-motion:reduce){.lp .rgp-pin,.lp .rgp-shadow,.lp .rgp-ring,.lp .rgp-flag{animation:none}}
 .lp .stage{position:relative;margin-top:clamp(44px,6vw,72px);padding-bottom:clamp(24px,4vw,56px)}
 .lp .browser{position:relative;border-radius:18px;background:var(--card);box-shadow:var(--shadow-lg);border:1px solid var(--line);overflow:hidden;max-width:1080px;margin-inline:auto}
 .lp .browser__bar{display:flex;align-items:center;gap:8px;height:38px;padding-inline:14px;background:var(--soft);border-bottom:1px solid var(--line);direction:ltr}
