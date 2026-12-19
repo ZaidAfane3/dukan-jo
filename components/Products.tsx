@@ -45,7 +45,7 @@ import { merchantMoney } from "./moneyText";
 import { publicSettings, usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
-import { storeArabicOnly } from "./storeEnglish";
+import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
@@ -275,13 +275,13 @@ function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listB
   let uses: { names: string[]; count: number };
   try {
     const cfg = loadConfig();
-    /* each link named as his store shows it (a store in Arabic only: in Arabic) */
+    /* each link named as his store shows it (a store in one language: in it) */
     uses = designLinksTo(cfg, (l) => {
       const c = categoryOfLink(l);
       if (c !== null) return lostCat(c);
       const id = productOfLink(l);
       return id !== null && lostIds.includes(id);
-    }, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
+    }, lang, myOnlyLang(publicSettings().store_english.on));
   } catch {
     return "";
   }
@@ -325,7 +325,8 @@ export function Products() {
   const catSaving = useSaveState();
   /* his store in both languages (its English on): each category gets an Arabic and an English name */
   const englishFeature = usePublicSettings().store_english.on;
-  const catsBoth = useMemo(() => catsOpen && !storeArabicOnly(loadConfig(), englishFeature), [catsOpen, englishFeature]);
+  /* the languages his store is in (storeEnglish.ts): the categories window and the colours ask names in those only */
+  const catsLangs = useStoreLanguage();
   /* his list, so a product's categories are named in the page's language (read again whenever it changes, here or in
      another tab) */
   const catNames = useCategoryItems();
@@ -918,7 +919,7 @@ export function Products() {
     };
     /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
        Product grid or its tab, by its title) and the discounts it leaves without it */
-    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, storeArabicOnly(loadConfig(), englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
+    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, myOnlyLang(englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
     if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
     else go();
   };
@@ -1447,6 +1448,7 @@ export function Products() {
                           <ColoursEditor
                             key={opening}
                             lang={lang}
+                            languages={catsLangs}
                             colours={draft.colours}
                             onChange={(v) => { set("colours", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }}
                             sizes={draft.sizes}
@@ -1571,7 +1573,7 @@ export function Products() {
           </section>
         </div>
         )}
-        {catsOpen && <ProductCategories lang={lang} both={catsBoth} products={items} state={catSaving.state} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
+        {catsOpen && <ProductCategories lang={lang} languages={catsLangs} products={items} state={catSaving.state} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}

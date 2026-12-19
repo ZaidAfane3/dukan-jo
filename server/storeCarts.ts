@@ -1,23 +1,24 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { storeHome } from "@/components/campaignRules";
 import { jordanMobile } from "@/components/phone";
 import { cartSteps, CART_AUTO_DEFAULT, checkCartAuto, cleanCartText, fitCartAuto, laterHours, type CartAuto, type CartAutoProblem } from "@/components/cartReminderRules";
 import { discountAllowed } from "@/components/discounts";
 import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from "@/components/records";
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
+import { maskEmail } from "@/components/safeEmail";
 import { colourIdOf, ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { htmlOf, type Email } from "./emailLayout";
-import { cartReminderEmail } from "./emailWords";
+import { htmlOf } from "./emailLayout";
+import { reminderEmail } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 import { catalogOf, findShop, isOpen } from "./storeOrders";
-import { customerLang } from "./storeEnglish";
+import { customerLang, storeLangOf } from "./storeEnglish";
+import type { StoreLanguage } from "@/components/storeEnglish";
 
 /* Carts customers leave on a store (table store_carts, server/schema.ts), for Marketing > Abandoned carts.
 
@@ -153,7 +154,7 @@ export async function saveStoreCart(
   if (!shop) return { status: 404, body: { result: "none" } };
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
   const id = shop.account_id;
-  /* the language he shops in (his reminder's), Arabic for a store in Arabic only (server/storeEnglish.ts) */
+  /* the language he shops in (his reminder's), the store's own for a store in one language (server/storeEnglish.ts) */
   const lang = (await customerLang(pool, id, body.lang)) ?? "ar";
   const kh = keyHash(id, key);
   purgeSometimes(pool);
@@ -361,7 +362,8 @@ export type CartRow = {
   id: string;
   /* the name he typed, or "" */
   name: string;
-  /* his email, else his mobile (+9627XXXXXXXX) */
+  /* his email masked ("sa***@gmail.com", components/safeEmail.ts: the merchant never gets a customer's full email, owner
+     18 Dec 2026; the reminders go from here to the address kept), else his mobile (+9627XXXXXXXX) */
   contact: string;
   channel: "email" | "phone";
   /* pieces in the cart, its products' names and the first one's picture (a file's address, or "") */
@@ -457,7 +459,7 @@ export async function listStoreCarts(
     return {
       id: String(x.id),
       name: String(x.name ?? ""),
-      contact: email || String(x.phone ?? ""),
+      contact: email ? maskEmail(email) : String(x.phone ?? ""),
       channel: email ? "email" : "phone",
       items: items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
       products: items.map((it) => String(it.name ?? "")).filter(Boolean),
@@ -558,18 +560,18 @@ async function usableCoupons(q: Q, accountId: string): Promise<Coupon[]> {
 }
 
 /** The merchant's page: his choice (a new store: CART_AUTO_DEFAULT, off), Diwan's switch and limits (the steps he can
-    pick), the codes he can put in, and whether his store has English customers (the English message box) */
-export async function cartAutoOf(accountId: string): Promise<{ settings: CartAuto; limits: { on: boolean; max: number; gapHours: number }; coupons: ReminderCoupon[]; english: boolean }> {
+    pick), the codes he can put in, and the languages his store is in (the message boxes he is asked: server/storeEnglish.ts) */
+export async function cartAutoOf(accountId: string): Promise<{ settings: CartAuto; limits: { on: boolean; max: number; gapHours: number }; coupons: ReminderCoupon[]; languages: StoreLanguage }> {
   const pool = await db();
   kickCartReminders();
-  const [limits, mine, coupons, lang] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), customerLang(pool, accountId, "en")]);
+  const [limits, mine, coupons, languages] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), storeLangOf(pool, accountId)]);
   const { onSince: _since, ...settings } = mine ?? { ...CART_AUTO_DEFAULT, onSince: null };
   return {
     /* his steps as Diwan allows them now (fitCartAuto): a step past Diwan's most has no picker, and a save keeps these */
     settings: fitCartAuto(settings, limits),
     limits: { on: limits.on, max: limits.max, gapHours: limits.gapHours },
     coupons: coupons.map((c) => ({ id: c.id, code: c.code, name: c.name })),
-    english: lang === "en",
+    languages,
   };
 }
 
@@ -610,43 +612,6 @@ async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: 
   const setupRow = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
   const store = cleanSetup(parse(setupRow.rows[0]?.value as string | undefined))?.name || s.name || s.slug;
   return { slug: s.slug, store, open: isOpen(s) };
-}
-
-/* One reminder email, as it is sent and as the merchant's preview shows it: the store's choice (`auto`), the cart's lines
-   and total, the code (or ""), and how many reminders this cart can get in all (`max`) */
-function reminderEmail(lang: "ar" | "en", o: { store: string; slug: string; url: string; items: Record<string, unknown>[]; total: number; auto: CartAuto; code: string; max: number }): Omit<Email, "to"> {
-  const words = cartReminderEmail(lang, {
-    store: o.store,
-    count: o.items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
-    products: o.items.map((it) => String(it.name ?? "")).filter(Boolean),
-    url: o.url,
-    items: o.auto.items
-      ? o.items.map((it) => ({
-          name: String(it.name ?? ""),
-          qty: Number(it.qty) || 0,
-          price: Number(it.price) || 0,
-          ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),
-          ...(isObj(it.colour) ? { colour: it.colour as { ar?: string; en?: string } } : {}),
-          ...(typeof it.image === "string" ? { image: it.image } : {}),
-        }))
-      : null,
-    total: o.total,
-    message: o.auto.message ? o.auto.text[lang] : "",
-    code: o.code,
-    max: o.max,
-  });
-  return {
-    lang,
-    subject: words.subject,
-    heading: words.heading,
-    text: words.text,
-    ...(words.receipt ? { receipt: words.receipt } : {}),
-    ...(words.details ? { details: words.details } : {}),
-    button: words.button,
-    sender: o.store,
-    contact: storeHome(o.slug),
-    foot: { lang, text: words.foot },
-  };
 }
 
 /** The merchant's preview (Marketing > Automatic reminders): the email his customer gets with the choices on his page

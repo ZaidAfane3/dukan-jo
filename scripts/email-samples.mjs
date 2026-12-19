@@ -5,8 +5,8 @@
      English, each drawn at a computer's width and at a phone's width side by side, with its sender, subject and its
      plain-text copy;
    - emails/<name>.<lang>.html: each email on its own, to open in a browser;
-   - bastah-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark, and
-     sample-*.jpg: the sample products' pictures, so the preview shows them without the live site (a real email loads
+   - bastah-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark,
+     diwan-lockup-800.png: Diwan's logo on the emails to Diwan's team, and sample-*.jpg: the sample products' pictures, so the preview shows them without the live site (a real email loads
      them from Bastah's own address, server/emailLayout.ts EMAIL_BRAND_URL).
 
    The emails are drawn by the very code that sends them: server/emailLayout.ts (the look) and server/emailWords.ts (the
@@ -226,10 +226,12 @@ const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$
 fs.mkdirSync(path.join(OUT, "emails"), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("bastah-email-") && f.endsWith(".png")))
   fs.copyFileSync(path.join(ROOT, "public/brand", f), path.join(OUT, f));
+/* Diwan's logo, on the emails to Diwan's team (server/emailLayout.ts EMAIL_DIWAN_LOGO_URL) */
+fs.copyFileSync(path.join(ROOT, "public/diwan/png/diwan-lockup-800.png"), path.join(OUT, "diwan-lockup-800.png"));
 /* the sample products' pictures, next to index.html like the brand pictures */
 for (const p of SAMPLE_PICTURES) fs.copyFileSync(path.join(ROOT, "public", p), path.join(OUT, `sample-${path.basename(p)}`));
 const local = (html, up) =>
-  SAMPLE_PICTURES.reduce((h, p) => h.split(site(p)).join(`${up}sample-${path.basename(p)}`), html.split(L.EMAIL_BRAND_URL).join(up));
+  SAMPLE_PICTURES.reduce((h, p) => h.split(site(p)).join(`${up}sample-${path.basename(p)}`), html.split(L.EMAIL_BRAND_URL).join(up).split(L.EMAIL_DIWAN_URL).join(up));
 
 const data = EMAILS.map(([group, name, when, build, note]) => {
   const id = slugOf(name);

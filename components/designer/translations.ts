@@ -217,9 +217,9 @@ export const TRANSLATE_WORDS = {
     nowIn: "The designer is now in English, to write the texts in English. Nothing you changed is lost.",
     back: "العودة إلى العربية",
     menu: "العربية",
-    /* his store is in Arabic only (English off: components/storeEnglish.ts), and the designer is in English. (Only shown in
-       English: in Arabic he writes the texts his customers read.) */
-    arabicOnly: "Your store is in Arabic only: the preview shows it as your customers see it, and the boxes here change its Arabic texts. To write English texts too, turn on English in Store identity.",
+    /* his store is in Arabic only (its Store language: components/storeEnglish.ts), and the designer is in English. (Only
+       shown in the designer's other language: in the store's own he writes the texts his customers read.) */
+    oneLang: "Your store is in Arabic only: the preview shows it as your customers see it, and the boxes here change its Arabic texts. To write English texts too, choose Arabic and English as the Store language in Store identity.",
   },
   ar: {
     here: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالعربية فقط، فالزوار الذين يتصفحون متجرك بالإنجليزية سيرون النص القديم.`,
@@ -229,6 +229,8 @@ export const TRANSLATE_WORDS = {
     nowIn: "المصمّم الآن بالعربية لتكتب النصوص بها. لم يضِع شيء من تعديلاتك.",
     back: "Back to English",
     menu: "English",
+    /* his store is in English only, and the designer is in Arabic (the mirror of the English note) */
+    oneLang: "متجرك بالإنجليزية فقط: تعرضه المعاينة كما يراه عملاؤك، والخانات هنا تغيّر نصوصه الإنجليزية. لتكتب نصوصًا عربية أيضًا، اختر «العربية والإنجليزية» في «لغة المتجر» ضمن «هوية المتجر».",
   },
 };
 

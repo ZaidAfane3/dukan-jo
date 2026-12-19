@@ -16,7 +16,8 @@ import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 /** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
     was placed while payment is not open (nothing was charged). */
 /* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } };
+/* commissionBp: the commission rate kept with the order on the server (server/storeOrders.ts MerchantStoreOrder) */
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string }; commissionBp?: number };
 
 /** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
     at (an older order, or an answer without it: standard) */
@@ -41,7 +42,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName) });
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...(typeof r.commissionBp === "number" && Number.isFinite(r.commissionBp) && r.commissionBp >= 0 && r.commissionBp <= 10_000 ? { commissionBp: r.commissionBp } : {}) });
   }
   return out;
 }
@@ -91,9 +92,9 @@ export function useStoreOrders(): StoreOrders {
   const loaded = useRef(false);
 
   const load = useCallback(async (fresh: boolean) => {
-    if (demoActive()) return;
     setLocal(readLocal());
-    if (!serverMode()) {
+    /* the platform tour counts its made-up store's orders (kept in this browser), never the server's */
+    if (demoActive() || !serverMode()) {
       loaded.current = true;
       setState("ready");
       setAt(new Date());
@@ -119,8 +120,9 @@ export function useStoreOrders(): StoreOrders {
   }, []);
 
   useEffect(() => {
-    if (demoActive()) return;
     void load(false);
+    /* the tour's orders never change behind its back: one read is enough */
+    if (demoActive()) return;
     const inView = () => document.visibilityState === "visible" && void load(false);
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);

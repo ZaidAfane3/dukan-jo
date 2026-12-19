@@ -41,20 +41,9 @@ const P = {
 
 export type IconName = keyof typeof P;
 
-/** Diwan's mark: an arch, the doorway of a diwan (the sitting room where guests are received), drawn in two lines */
-export function DiwanMark({ className = "h-7 w-7" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <path d="M7 27V15.5C7 9.8 11.2 5.6 16 3c4.8 2.6 9 6.8 9 12.5V27" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M12 27v-9.5c0-3 1.8-5.2 4-6.6 2.2 1.4 4 3.6 4 6.6V27" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity=".55" />
-      <path d="M4 27h24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /* ---------------- The arch ----------------
-   A diwan is the hall where guests are received, and its doorway is an arch: the one shape Diwan repeats, on purpose and
-   in two places only: the mark and the window of the welcome. */
+   A diwan is the hall where guests are received, and its doorway is an arch: the shape Diwan repeats, on purpose: the
+   window of the welcome and the empty state. Diwan's logo is the owner's own files (public/diwan/svg), not drawn here. */
 
 /** An empty arch (Diwan's doorway), for "nothing here yet": two-tone like every icon (owner's icon rule), a Dark line
     over the doorway filled Lavender tint, no tile. Diwan's empty state (ui.tsx Empty) draws it by default. */

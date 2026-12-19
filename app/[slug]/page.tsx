@@ -12,6 +12,7 @@ import { productCategories } from "@/components/records";
 import { productId } from "@/components/safeOrder";
 import { cleanCategoryList, matchCategory, storeCategories, withCategoryNames, withOtherCategory } from "@/components/storefront/categories";
 import { LANG_COOKIE } from "@/server/lang";
+import { pageNotIn } from "@/components/storefront/pageLanguage";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
 import { pageIdOfParam, pageParam } from "@/components/pageAddress";
@@ -82,13 +83,19 @@ function shownPage(pages: unknown[] | null, v: string): { id: number; address?: 
 }
 
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
-function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
+function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null; onlyLang?: "en" | "ar" }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
   const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
   const has = (list: unknown[] | null, n: number | null) => n !== null && !!list?.some((x) => !!x && typeof x === "object" && Number((x as { id?: unknown }).id) === n);
   const product = has(store.products, id(q.p)) ? id(q.p) : null;
-  const page = product === null && typeof q.page === "string" ? shownPage(store.pages, q.page)?.id ?? null : null;
+  /* a store in both languages: a page of his with no title in this language is not in it (pageLanguage.ts) */
+  const here = store.onlyLang ? store.pages : store.pages?.filter((x) => !x || typeof x !== "object" || !pageNotIn(x as Parameters<typeof pageNotIn>[0], lang)) ?? null;
+  const page = product === null && typeof q.page === "string" ? shownPage(here, q.page)?.id ?? null : null;
   const cat = product === null && page === null ? storeCategory(store.products, q.category, lang, store.categories) : null;
-  return { product, page, cat };
+  /* an address naming a product or a page customers can't open (deleted, hidden, or never there) is the store's own
+     "page not found" from the first drawing (StorefrontTheme reads the address the same way), the page middleware.ts
+     answers with a 404 */
+  const lost = (id(q.p) !== null && product === null) || (typeof q.page === "string" && q.page !== "" && page === null);
+  return { product, page, cat, ...(lost ? { lost } : {}) };
 }
 
 /* The store is drawn on the server in the visitor's language: the one the address asks (?lang=en or ?lang=ar, a shared
@@ -106,11 +113,11 @@ async function visitorLang(q: Record<string, string | string[] | undefined>): Pr
    browser's choice is English too. A browser whose choice is not English (its cookie was older) stays hidden until
    the page's code switches it, like any page (Prefs shows it then, or 3 s after everything has loaded). */
 const showEnglish = `try{var d=document.documentElement;if(localStorage.getItem("seen-lang")==="en"){delete d.dataset.boot}else{d.dataset.boot="1";addEventListener("load",function(){setTimeout(function(){delete d.dataset.boot},3000)})}}catch(e){}`;
-/* A store in Arabic only is drawn in Arabic for every visitor, so there is nothing to wait for: shown at once, like a store
-   drawn in English for an English reader (its own direction is the store's: StorefrontTheme onlyArabic) */
-const showArabicOnly = `try{delete document.documentElement.dataset.boot}catch(e){}`;
-/** The script that shows the page as soon as it arrives, for a store drawn in this language */
-const showScript = (lang: "en" | "ar", arabicOnly: boolean) => (lang === "en" ? showEnglish : arabicOnly ? showArabicOnly : null);
+/* A store in one language (Arabic or English) is drawn in it for every visitor, so there is nothing to wait for: shown at
+   once, like a store drawn in English for an English reader (its own direction is the store's: StorefrontTheme onlyLang) */
+const showOneLanguage = `try{delete document.documentElement.dataset.boot}catch(e){}`;
+/** The script that shows the page as soon as it arrives, for a store drawn in this language (`one`: the store is in one language only) */
+const showScript = (lang: "en" | "ar", one: boolean) => (one ? showOneLanguage : lang === "en" ? showEnglish : null);
 
 /* A phone, from the browser's name (or its hint), so the store's first drawing is the phone layout */
 async function onPhone(): Promise<boolean> {
@@ -132,8 +139,10 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
     return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · بسطة" : "بسطة"), robots: { index: false, follow: false } };
   }
   /* the category's name as the page draws it: the "Other" group is named in the visitor's language */
-  const lang = store.arabicOnly ? "ar" : await visitorLang(await props.searchParams);
+  const lang = store.onlyLang ?? (await visitorLang(await props.searchParams));
   const canonical = storeCanonical(store, await props.searchParams, lang);
+  /* an address naming a page or product customers can't open: the store's "not found", kept out of search engines */
+  const lost = !!firstView(store, await props.searchParams, lang).lost;
   /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
   const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
@@ -155,6 +164,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
     title: product && typeof product.name === "string" && product.name ? `${product.name} · ${storeName}` : cat ? `${cat} · ${storeName}` : storeName,
     description: (cat ? description : storeDesc.slice(0, 160)) || undefined,
     alternates: { canonical },
+    ...(lost ? { robots: { index: false, follow: true } } : {}),
     /* the shared card says which language the page is in (an English page: en_US) */
     ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName, locale: lang === "en" ? "en_US" : "ar_JO" }),
   };
@@ -171,10 +181,10 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
   if (early?.status !== "open") return <StoreBody slug={params.slug} searchParams={props.searchParams} />;
   const q = await props.searchParams;
   /* the language and the view the store itself will be drawn with (StoreBody works them out the same way) */
-  const lang = !early.arabicOnly ? await visitorLang(q) : "ar";
+  const lang = early.onlyLang ?? (await visitorLang(q));
   return (
     <>
-      {showScript(lang, !!early.arabicOnly) && <StoreBootScript code={showScript(lang, !!early.arabicOnly)!} />}
+      {showScript(lang, !!early.onlyLang) && <StoreBootScript code={showScript(lang, !!early.onlyLang)!} />}
       <Suspense fallback={<PublicStore store={withoutLongWords(early, q)} view={firstView(early, q, lang)} phone={await onPhone()} lang={lang} skeleton />}>
         <StoreBody slug={params.slug} searchParams={props.searchParams} early />
       </Suspense>
@@ -201,9 +211,9 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
   /* a product's own address (?p=<id>) carries its structured data (components/jsonLd.tsx): the product, its offer and
      where it sits in the store, for search engines, in the page's first HTML */
   const q = await searchParams;
-  /* a store in Arabic only (its English off: components/storeEnglish.ts) is Arabic for everyone, whatever the visitor's
-     language or the address (?lang=en) asks */
-  const lang = store.status === "open" && !store.arabicOnly ? await visitorLang(q) : "ar";
+  /* a store in one language (its «لغة المتجر» / "Store language": components/storeEnglish.ts) is in it for everyone,
+     whatever the visitor's language or the address (?lang=) asks */
+  const lang = store.status === "open" ? (store.onlyLang ?? (await visitorLang(q))) : "ar";
   const view = store.status === "open" ? firstView(store, q, lang) : undefined;
   const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
   const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
@@ -212,7 +222,7 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
   return (
     <>
       {ld && <JsonLd data={ld} />}
-      {!early && store.status === "open" && showScript(lang, !!store.arabicOnly) && <StoreBootScript code={showScript(lang, !!store.arabicOnly)!} />}
+      {!early && store.status === "open" && showScript(lang, !!store.onlyLang) && <StoreBootScript code={showScript(lang, !!store.onlyLang)!} />}
       <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} />
     </>
   );

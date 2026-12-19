@@ -7,11 +7,13 @@ import { usePrefs } from "./Prefs";
 import { dateLocale } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
-import { storeToday } from "./records";
+import { cleanOrder, parseList, storeToday } from "./records";
+import { demoActive, demoOffText } from "./demoSandbox";
+import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { FILE_MAX, Line, money, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import {
-  hoursText, OBJECTION_NOTE_MAX, OBJECTION_REASONS, ordersText, rateText,
+  commissionOf, hoursText, OBJECTION_NOTE_MAX, OBJECTION_REASONS, ordersText, rateText,
   type ObjectionCase, type ObjectionData, type ObjectionReason, type TapeLine,
 } from "./commission";
 import { Drawer, Money, OrderPanel, SumRow, xIcon } from "./OrderBoard";
@@ -50,6 +52,55 @@ const ORDERS_MAX = 100;
 
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
 const HOUR = 3_600_000;
+
+/** What the platform tour shows (no server has its store): the made-up store's delivered store orders (demoData.ts),
+    counted as the Wallet's tour counts them (components/Wallet.tsx tourWallet) and laid out as the server lays out a real
+    store's statement (server/objections.ts objectionData): every order still owing, and the period's paid ones. The tour
+    raises nothing (its «تأكيد» is off). */
+function tourObjection(from: string, to: string): ObjectionData {
+  const c = SETTING_DEFAULTS.commission;
+  const now = Date.now();
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const inPeriod = (t: number) => {
+    const d = storeToday(new Date(t));
+    return d >= from && d <= to;
+  };
+  let orders: NonNullable<ReturnType<typeof cleanOrder>>[] = [];
+  try {
+    orders = parseList(localStorage.getItem("seen-orders"), cleanOrder).filter((o) => o.channel === 1 && o.status === "delivered");
+  } catch {
+    /* no orders: an empty statement */
+  }
+  const weeks = Array.from({ length: 8 }, () => 0);
+  const stats = { delivered: 0, sales: 0, owed: 0, paid: 0, due: 0, weeks };
+  const tape: TapeLine[] = [];
+  for (const o of orders) {
+    const at = o.doneAt ?? o.created;
+    const base = r3(o.total - (o.delivery ?? 0));
+    const fee = commissionOf(base, c.rateBp);
+    const dueAt = at + c.payHours * HOUR;
+    const owing = dueAt > now;
+    stats.delivered += 1;
+    stats.sales += base;
+    stats.owed += fee;
+    if (owing) stats.due += fee;
+    else stats.paid += fee;
+    const ago = Math.floor((now - at) / (7 * 24 * HOUR));
+    if (ago >= 0 && ago < 8) weeks[7 - ago] = r3(weeks[7 - ago] + fee);
+    if (owing || inPeriod(at)) tape.push({ n: o.id, at, dueAt, base, bp: c.rateBp, fee, covered: owing ? 0 : fee, state: owing ? "due" : "paid", objected: false });
+  }
+  tape.sort((a, b) => a.at - b.at || a.n - b.n);
+  return {
+    tape,
+    tapeCut: 0,
+    stats: { ...stats, sales: r3(stats.sales), owed: r3(stats.owed), paid: r3(stats.paid), due: r3(stats.due) },
+    latest: null,
+    on: true,
+    reviewDays: SETTING_DEFAULTS.commission_objection.reviewDays,
+    rateBp: c.rateBp,
+    rateOwn: false,
+  };
+}
 
 /** «3 أيام عمل» / "3 working days" */
 function workDays(n: number, lang: Lang): string {
@@ -101,6 +152,9 @@ export function ObjectionPage() {
     lang === "ar" ? `تعترض على ${n} طلب · ${money(amount)} د.أ` : `Objecting to ${n} ${n === 1 ? "order" : "orders"} · ${money(amount)} JOD`;
 
   const [data, setData] = useState<ObjectionData | null>(null);
+  /* the platform tour: its made-up statement, and nothing is raised */
+  const [tour, setTour] = useState(false);
+  useEffect(() => setTour(demoActive()), []);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(0);
   /* a fresh objection after an answered one: the steps instead of the last case */
@@ -136,7 +190,9 @@ export function ObjectionPage() {
     const slow = window.setTimeout(() => peekN.current === n && setPeek({ n, state: "loading" }), 250);
     const r = onServer() ? await merchantCall(`/api/orders?number=${n}`, "GET") : null;
     window.clearTimeout(slow);
-    const row = r?.status === 200 ? serverRows(r.data.orders)[0] : undefined;
+    /* the tour: the order from its own made-up orders */
+    const own = demoActive() ? parseList(localStorage.getItem("seen-orders"), cleanOrder).find((o) => o.id === n) : undefined;
+    const row: StoreOrderRow | undefined = own ? { ...own, channel: 1 } : r?.status === 200 ? serverRows(r.data.orders)[0] : undefined;
     if (row) seen.current.set(n, row);
     /* closed, or another order opened meanwhile: this answer is kept for later, not shown */
     if (peekN.current === n) setPeek({ n, state: row ? "ready" : "failed" });
@@ -154,6 +210,11 @@ export function ObjectionPage() {
   const load = useCallback(async () => {
     setFailed(false);
     const today = storeToday();
+    if (demoActive()) {
+      setNow(Date.now());
+      setData(tourObjection(`${today.slice(0, 7)}-01`, today));
+      return;
+    }
     /* the statement: every order still owing, and the ones delivered this month */
     const r = await merchantCall(`/api/wallet/objection?from=${today.slice(0, 7)}-01&to=${today}`, "GET");
     if (r?.status === 200 && r.data.objection) {
@@ -163,7 +224,7 @@ export function ObjectionPage() {
   }, []);
   useEffect(() => {
     if (!key.current) key.current = newKey();
-    if (onServer()) void load();
+    if (onServer() || demoActive()) void load();
     else setFailed(true);
   }, [load]);
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
@@ -238,7 +299,7 @@ export function ObjectionPage() {
   };
 
   const raise = async () => {
-    if (send.state === "loading") return;
+    if (send.state === "loading" || demoActive()) return;
     setError("");
     send.start();
     const proof = file
@@ -847,6 +908,8 @@ export function ObjectionPage() {
                           loadingText={t("جارٍ الرفع", "Raising")}
                           successText={t("رُفع", "Raised")}
                           autoFocus
+                          disabled={tour}
+                          title={tour ? demoOffText(lang) : undefined}
                           onClick={() => void raise()}
                         >
                           {t("تأكيد", "Confirm")}

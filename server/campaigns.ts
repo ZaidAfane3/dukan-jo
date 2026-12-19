@@ -1,21 +1,22 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
-  campaignLang, campaignProblems, CAMPAIGNS_PER_DAY, cleanAudience, cleanContent, cleanUnsubMessage, MOBILE_SENDING, ordersFiltered,
-  PAUSE_DAYS, UNSUB_REASONS, unsubMessageTooLong, unsubReason,
-  type CampaignAudience, type CampaignChannel, type CampaignContent, type CampaignProblem, type UnsubMessage, type UnsubReason,
+  campaignLang, campaignProblems, cleanAudience, cleanContent, MOBILE_SENDING, ordersFiltered,
+  UNSUB_REASONS, unsubReason,
+  type CampaignAudience, type CampaignChannel, type CampaignContent, type CampaignProblem, type UnsubReason,
 } from "@/components/campaignRules";
 import { savedMobile } from "@/components/phone";
 import { cleanSetup } from "@/components/safeAccount";
 import { visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
-import { countTry, limitReached, reserveTry } from "./auth";
+import { reserveTry } from "./auth";
 import { blind, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
+import type { CampaignLimits } from "@/components/diwan/platformSettings";
 import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
@@ -28,8 +29,11 @@ import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
    the buyers' Jordan mobiles, the same way.
 
    Starting one ("Send now", startCampaign) fixes its recipients in one transaction: the campaign must still be a draft
-   (so a double click or a second tab starts it once), the store not suspended, email set up, and the store under its 3
-   campaigns a day (one that failed with none sent doesn't count). Then a worker in this server (kickCampaigns) sends it
+   (so a double click or a second tab starts it once), the store not suspended, email set up, and the store under its
+   campaigns a day (one that failed with none sent doesn't count). Anti-spam (owner, 19 Dec 2026): a customer gets at most
+   one of the same store's campaigns every gapDays days; anyone who got (or is still getting) one of its campaigns that
+   started within them is left out of the new one and counted in its too_soon (recentlyReached). Both numbers are
+   Diwan's (platform setting campaign_limits: perDay, gapDays; 3 and 3 to start). Then a worker in this server (kickCampaigns) sends it
    in batches of BATCH through Resend's batch sending, each request on its turn of the one clock all bulk email shares
    (server/resendPace.ts: one request every PACE_MS for all stores' campaigns and «ذكّر الكل» together; Resend allows a
    few requests a second for the whole of Bastah, and sign-in codes must still get through). Every batch carries its own
@@ -43,10 +47,15 @@ import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
 
    Every email: the store's name as the sender and on top, the merchant's words as plain text (escaped by email.ts, a
    paragraph per line), his button only to a page of his own store, and the line saying why it came with the link to
-   unsubscribe from this store's campaigns (/unsubscribe: the reader types the address the email came to, then pauses the
-   store's emails for PAUSE_DAYS or unsubscribes from them, with an optional reason kept only as a count), plus a
-   List-Unsubscribe header naming that same page, so mail apps offer their own "Unsubscribe" too. There is no one-click
-   unsubscribe (no List-Unsubscribe-Post): the owner wants every unsubscribe confirmed by the address typed on the page.
+   unsubscribe from this store's campaigns, plus List-Unsubscribe and List-Unsubscribe-Post headers. Owner, 19 Dec 2026:
+   unsubscribing is ONE click (it reversed the earlier rule that every unsubscribe be confirmed by the address typed):
+   - the mail app's own "Unsubscribe" (RFC 8058, as Gmail and Yahoo ask of bulk senders) POSTs
+     "List-Unsubscribe=One-Click" to the header's address (app/api/public/unsubscribe?t=…) and the address is
+     unsubscribed there and then;
+   - the link in the email opens /unsubscribe, which changes nothing by itself on the server (a mail scanner that opens
+     every link with GET unsubscribes nobody); the page's own script then POSTs the unsubscribe as it loads and shows
+     "You're unsubscribed" with an "Undo" for that same address, and an optional reason in one line, kept only as a count.
+   The signed link (unsubToken) is the only proof needed: it names this store and this address's fingerprint, nothing else.
    Bastah's staff can stop a campaign that is sending (Diwan > Campaigns, stopCampaign): the rest is not sent and the merchant is told. Staff see counts, never the recipients.
 
    Opened and clicked (the mock-up's numbers on each campaign): while Diwan's campaign_tracking is on, a campaign started
@@ -88,6 +97,14 @@ const TOKEN = /^(\d{1,18})-([0-9a-f]{64})-([0-9a-f]{32})$/;
 export const unsubToken = (accountId: string, hash: string) => `${accountId}-${hash}-${unsubSig(accountId, hash)}`;
 /** The page a campaign email's "Unsubscribe" opens (app/unsubscribe) */
 export const unsubPage = (token: string, lang: Lang) => `https://${SITE_HOST}/unsubscribe?t=${token}&l=${lang}`;
+/** The List-Unsubscribe address (app/api/public/unsubscribe): a POST of "List-Unsubscribe=One-Click" unsubscribes at
+    once (RFC 8058); a GET only leads on to the page above */
+const unsubOneClick = (token: string, lang: Lang) => `https://${SITE_HOST}/api/public/unsubscribe?t=${token}&l=${lang}`;
+/** A campaign email's mail headers: the mail app's own "Unsubscribe", one click (RFC 8058, see the top of this file) */
+export const unsubHeaders = (token: string, lang: Lang) => ({
+  "List-Unsubscribe": `<${unsubOneClick(token, lang)}>`,
+  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+});
 
 /** The shop and the fingerprint a link names, when its signature is right; else null */
 export function readUnsubToken(t: unknown): { accountId: string; hash: string } | null {
@@ -150,107 +167,68 @@ export async function noteCampaignView(t: unknown, click: boolean): Promise<{ ur
    that hasn't ended. A pause that ended keeps nobody out. */
 const OUT = `(paused_until IS NULL OR paused_until > now())`;
 
-export type UnsubState = { state: "none" | "paused" | "unsubscribed"; until: string | null };
-const stateOf = (row: { paused_until: unknown } | undefined): UnsubState => {
-  if (!row) return { state: "none", until: null };
-  if (row.paused_until == null) return { state: "unsubscribed", until: null };
-  const until = new Date(row.paused_until as string);
-  return until.getTime() > Date.now() ? { state: "paused", until: until.toISOString() } : { state: "none", until: null };
-};
+/** Where an address stands after a choice on the unsubscribe page (the page never offers a pause any more) */
+export type UnsubState = { state: "none" | "unsubscribed" };
 
-/** What the unsubscribe page shows: the store's name and logo, the merchant's own words for the page (empty: the
-    page's default), and whether this address is unsubscribed or paused now (null: the link is not a real one) */
-export async function unsubInfo(t: unknown): Promise<({ store: string; logo: string; message: UnsubMessage } & UnsubState) | null> {
+/** What the unsubscribe page shows: the store's name and logo (null: the link is not a real one, or the store is gone).
+    Reading it changes nothing: the page's own script unsubscribes. */
+export async function unsubInfo(t: unknown): Promise<{ store: string; logo: string } | null> {
   const k = readUnsubToken(t);
   if (!k) return null;
-  const pool = await db();
-  const shop = await shopOf(pool, k.accountId);
-  if (!shop) return null;
-  const { rows } = await pool.query(`SELECT paused_until FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2`, [k.accountId, k.hash]);
-  return { store: shop.store, logo: shop.logo, message: await unsubMessageOf(k.accountId), ...stateOf(rows[0]) };
+  const shop = await shopOf(await db(), k.accountId);
+  return shop ? { store: shop.store, logo: shop.logo } : null;
 }
 
-/* wrong addresses typed for one link, at most: a link someone else got hold of can't be used to find out, by trying,
-   which address it was sent to */
-const GUESSES = 10;
-const GUESS_MINUTES = 60;
+export type UnsubAction = "unsubscribe" | "undo";
+export type UnsubResult = { result: "ok"; state: UnsubState } | { result: "none" };
 
-export type UnsubAction = "unsubscribe" | "pause" | "undo";
-export type UnsubResult = { result: "ok"; state: UnsubState } | { result: "none" | "mismatch" | "slow-down" };
-
-/** What the reader chose on the unsubscribe page for the address a link names, when `email`, the address he typed, is
-    the one the link was sent to (compared by its fingerprint in this store, so spaces and capitals don't matter):
-    "unsubscribe" from the store's campaigns, "pause" them for PAUSE_DAYS (from now: a second pause starts it again), or
-    "undo" either ("Subscribe again"). `reason`, one of UNSUB_REASONS, is counted for the store, with nothing of who gave
-    it, when the pause or unsubscribe changed something (not for pressing the same button twice). "none": the link is
-    not a real one; "mismatch": another address (which one it was sent to is never told); "slow-down": too many wrong
-    addresses for this link. */
-export async function unsubscribe(t: unknown, email: unknown, action: UnsubAction = "unsubscribe", reason: unknown = null): Promise<UnsubResult> {
+/** Unsubscribes the address a link names from the store's campaigns for good ("unsubscribe": one click, from the mail
+    app's own button or the page as it loads; a pause not ended becomes an unsubscribe), or undoes it ("undo": that
+    address only, a pause too). The same twice changes nothing more. "none": the link is not a real one (or the store
+    is gone). */
+export async function unsubscribe(t: unknown, action: UnsubAction = "unsubscribe"): Promise<UnsubResult> {
   const k = readUnsubToken(t);
   if (!k) return { result: "none" };
-  const guessKey = `unsubscribe-guess:${k.accountId}:${k.hash}`;
-  if (limitReached(guessKey, GUESSES, GUESS_MINUTES)) return { result: "slow-down" };
-  const typed = visitorEmail(email);
-  const want = Buffer.from(k.hash);
-  const got = Buffer.from(typed ? contactHash(k.accountId, "email", typed) : "");
-  if (want.length !== got.length || !timingSafeEqual(want, got)) {
-    countTry(guessKey, GUESS_MINUTES);
-    return { result: "mismatch" };
-  }
   const pool = await db();
   const { rows } = await pool.query(`SELECT 1 FROM accounts WHERE id = $1`, [k.accountId]);
   if (!rows.length) return { result: "none" };
   if (action === "undo") {
     await pool.query(`DELETE FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2`, [k.accountId, k.hash]);
-    return { result: "ok", state: { state: "none", until: null } };
+    return { result: "ok", state: { state: "none" } };
   }
-  /* the row as it was (every part of one statement sees the table as it was before it) and as it is now */
-  const { rows: r } = await pool.query(
-    `WITH was AS (SELECT paused_until FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2),
-          put AS (
-            INSERT INTO store_unsubscribes (account_id, contact_hash, paused_until)
-            VALUES ($1, $2, CASE WHEN $3::boolean THEN now() + make_interval(days => ${PAUSE_DAYS}) END)
-            ON CONFLICT (account_id, contact_hash) DO UPDATE SET paused_until = EXCLUDED.paused_until RETURNING paused_until
-          )
-     SELECT (SELECT count(*)::int FROM was) AS had, (SELECT paused_until FROM was) AS was, (SELECT paused_until FROM put) AS put`,
-    [k.accountId, k.hash, action === "pause"],
+  /* a row already for good stays as it was (its reason_given too) */
+  await pool.query(
+    `INSERT INTO store_unsubscribes (account_id, contact_hash, paused_until) VALUES ($1, $2, NULL)
+     ON CONFLICT (account_id, contact_hash) DO UPDATE SET paused_until = NULL WHERE store_unsubscribes.paused_until IS NOT NULL`,
+    [k.accountId, k.hash],
   );
-  const before = stateOf(r[0]?.had ? { paused_until: r[0].was } : undefined);
-  const after = stateOf({ paused_until: r[0]?.put ?? null });
+  return { result: "ok", state: { state: "unsubscribed" } };
+}
+
+/** The reason (one of UNSUB_REASONS) the reader picked after unsubscribing: counted for the store with nothing of who
+    gave it, once per unsubscribe (the row only notes that one was given, never which), and only while that address is
+    unsubscribed. "ok" also when nothing was counted (a second pick, or not unsubscribed now); "none": not a real link;
+    "invalid": not one of the reasons. */
+export async function unsubReasonGiven(t: unknown, reason: unknown): Promise<"ok" | "none" | "invalid"> {
   const why = unsubReason(reason);
-  if (why && before.state !== after.state) await countReason(pool, k.accountId, why);
-  return { result: "ok", state: after };
+  if (!why) return "invalid";
+  const k = readUnsubToken(t);
+  if (!k) return "none";
+  const pool = await db();
+  const r = await pool.query(
+    `UPDATE store_unsubscribes SET reason_given = true WHERE account_id = $1 AND contact_hash = $2 AND paused_until IS NULL AND NOT reason_given RETURNING 1`,
+    [k.accountId, k.hash],
+  );
+  if (r.rowCount) await countReason(pool, k.accountId, why);
+  return "ok";
 }
 
 const countReason = (q: Q, accountId: string, reason: UnsubReason) =>
   q.query(`INSERT INTO store_unsub_reasons (account_id, reason, n) VALUES ($1, $2, 1) ON CONFLICT (account_id, reason) DO UPDATE SET n = store_unsub_reasons.n + 1`, [accountId, reason]);
 
-/* ---------------- the merchant's words on his unsubscribe page ---------------- */
-
-/** His own words for his store's unsubscribe page, per language ("" where he wrote none) */
-export async function unsubMessageOf(accountId: string): Promise<UnsubMessage> {
-  const { rows } = await (await db()).query(`SELECT message_ar, message_en FROM store_unsub_pages WHERE account_id = $1`, [accountId]);
-  /* cleaned again on the way out, as everything shown to visitors is */
-  return cleanUnsubMessage({ ar: text(rows[0]?.message_ar), en: text(rows[0]?.message_en) });
-}
-
-/** Saves his words from { ar, en } (plain text, cleaned; empty: the page's default words). A text over
-    UNSUB_MESSAGE_MAX is refused, never cut: "long" with the languages that are. */
-export async function saveUnsubMessage(accountId: string, body: Record<string, unknown>): Promise<{ result: "ok"; message: UnsubMessage } | { result: "long"; langs: ("ar" | "en")[] }> {
-  const m = cleanUnsubMessage(body);
-  const long = unsubMessageTooLong(m);
-  if (long.length) return { result: "long", langs: long };
-  await (await db()).query(
-    `INSERT INTO store_unsub_pages (account_id, message_ar, message_en) VALUES ($1, $2, $3)
-     ON CONFLICT (account_id) DO UPDATE SET message_ar = EXCLUDED.message_ar, message_en = EXCLUDED.message_en, updated_at = now()`,
-    [accountId, sealed(m.ar), sealed(m.en)],
-  );
-  return { result: "ok", message: m };
-}
-
 /** Whether this address unsubscribed from the store's campaigns or paused them (a pause not ended yet). A newsletter
-    sign-up never lifts either (owner decision 2026-11-24): only "Subscribe again" on the unsubscribe page, with the
-    address typed, does (server/storeSignups.ts). `email` as visitorEmail gives it, the way peopleOf compares it. */
+    sign-up never lifts either (owner decision 2026-11-24): only "Undo" on the unsubscribe page, from that address's own
+    link, does (server/storeSignups.ts). `email` as visitorEmail gives it, the way peopleOf compares it. */
 export async function optedOut(accountId: string, email: string): Promise<boolean> {
   if (!email) return false;
   const { rows } = await (await db()).query(`SELECT 1 FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2 AND ${OUT}`, [accountId, contactHash(accountId, "email", email)]);
@@ -335,10 +313,32 @@ const matches = (p: Person, a: CampaignAudience, now: number) =>
   (a.days === 0 || p.last >= now - a.days * 86_400_000) &&
   p.orders >= (a.minOrders > 1 ? a.minOrders : 0);
 
-/** How many of the store's customers a campaign with this audience would reach now */
-export async function countAudience(accountId: string, channel: CampaignChannel, audience: CampaignAudience): Promise<number> {
+/** The fingerprints, among this store's customers, that got one of its campaigns that started within the last
+    `gapDays` days, or are still to get one that is sending (waiting, sending or sent; not failed or skipped): the
+    anti-spam gap (see the top of this file). Empty when gapDays is 0. A fingerprint is per channel (contactHash). */
+async function recentlyReached(q: Q, accountId: string, gapDays: number): Promise<Set<string>> {
+  if (gapDays <= 0) return new Set();
+  const { rows } = await q.query(
+    `SELECT DISTINCT r.contact_hash FROM store_campaign_recipients r JOIN store_campaigns c ON c.id = r.campaign_id
+      WHERE c.account_id = $1 AND c.started_at > now() - make_interval(days => $2::int) AND r.status IN ('waiting', 'sending', 'sent')`,
+    [accountId, gapDays],
+  );
+  return new Set(rows.map((r) => String(r.contact_hash)));
+}
+
+/** How a store's campaigns are limited now (Diwan's campaign_limits) */
+export const campaignLimits = (): Promise<CampaignLimits> => readSetting("campaign_limits");
+
+/** How many of the store's customers a campaign with this audience would reach now (`count`), and how many more match
+    it but are left out because one of the store's campaigns reached them within the last `gapDays` days (`tooSoon`) */
+export async function countAudience(accountId: string, channel: CampaignChannel, audience: CampaignAudience): Promise<{ count: number; tooSoon: number; gapDays: number }> {
   const now = Date.now();
-  return (await peopleOf(await db(), accountId, channel)).filter((p) => matches(p, audience, now)).length;
+  const pool = await db();
+  const { gapDays } = await campaignLimits();
+  const [people, recent] = await Promise.all([peopleOf(pool, accountId, channel), recentlyReached(pool, accountId, gapDays)]);
+  const them = people.filter((p) => matches(p, audience, now));
+  const tooSoon = them.filter((p) => recent.has(p.hash)).length;
+  return { count: them.length - tooSoon, tooSoon, gapDays };
 }
 
 /* ---------------- the merchant's campaigns ---------------- */
@@ -356,6 +356,8 @@ export type CampaignRow = {
   sent: number;
   failed: number;
   skipped: number;
+  /* left out when it started: one of the store's campaigns reached them within Diwan's gap days (anti-spam) */
+  tooSoon: number;
   /* readers who opened it and who pressed its button, each once (null: it carries no counting) */
   opened: number | null;
   clicked: number | null;
@@ -388,6 +390,7 @@ function rowOf(r: Record<string, unknown>): Campaign {
     sent: Number(r.sent) || 0,
     failed: Number(r.failed) || 0,
     skipped: Number(r.skipped) || 0,
+    tooSoon: Number(r.too_soon) || 0,
     opened: r.tracked === true ? Number(r.opened) || 0 : null,
     clicked: r.tracked === true ? Number(r.clicked) || 0 : null,
     note: r.note ? String(r.note) : null,
@@ -397,7 +400,7 @@ function rowOf(r: Record<string, unknown>): Campaign {
     finishedAt: iso(r.finished_at),
   };
 }
-const COLUMNS = `id, channel, status, subject, heading, body, button_label, button_url, audience, recipients, sent, failed, skipped, note,
+const COLUMNS = `id, channel, status, subject, heading, body, button_label, button_url, audience, recipients, sent, failed, skipped, too_soon, note,
                  created_at, updated_at, started_at, finished_at, tracked, opened, clicked`;
 /* the list carries no full texts (they can be long): one campaign's come with campaignOf */
 const listed = (c: Campaign): CampaignRow => {
@@ -407,14 +410,14 @@ const listed = (c: Campaign): CampaignRow => {
 
 /* the start of today in Jordan, where the daily allowance starts again */
 const TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman')`;
-/* the campaigns that use one of today's CAMPAIGNS_PER_DAY: every one started today, except one that reached nobody
+/* the campaigns that use one of today's allowance (campaign_limits.perDay): every one started today, except one that reached nobody
    because sending failed for all of them (email not set up, the sending domain refused): the merchant did nothing wrong.
    One stopped by Bastah still counts. */
 const USED_TODAY = `started_at >= ${TODAY} AND NOT (status = 'failed' AND sent = 0)`;
 
 /** The merchant's campaigns, newest first, a page at a time (`before`: the id the page before gave as `next`), and his
     numbers: how many campaigns, drafts and messages sent, when the last one started, how many he started today (of
-    CAMPAIGNS_PER_DAY), how many people unsubscribed and how many paused now, how many times each reason was given, and
+    Diwan's campaign_limits.perDay; and its gapDays), how many people unsubscribed and how many paused now, how many times each reason was given, and
     his words for the unsubscribe page. Counts only: never anyone's address. */
 export async function listCampaigns(accountId: string, before: string | null) {
   const pool = await db();
@@ -437,19 +440,20 @@ export async function listCampaigns(accountId: string, before: string | null) {
   ).rows[0];
   const shop = await shopOf(pool, accountId);
   const why = await pool.query(`SELECT reason, n FROM store_unsub_reasons WHERE account_id = $1`, [accountId]);
+  const limits = await campaignLimits();
   const reasons = Object.fromEntries(UNSUB_REASONS.map((x) => [x, 0])) as Record<UnsubReason, number>;
   for (const w of why.rows) if (unsubReason(w.reason)) reasons[w.reason as UnsubReason] = Number(w.n) || 0;
   return {
     campaigns,
     next: more ? campaigns[campaigns.length - 1].id : null,
     stats: { total: Number(s?.total) || 0, drafts: Number(s?.drafts) || 0, sent: Number(s?.sent) || 0, lastAt: iso(s?.last), unsubscribed: Number(s?.unsubscribed) || 0, paused: Number(s?.paused) || 0, reasons },
-    today: { used: Number(s?.today) || 0, max: CAMPAIGNS_PER_DAY },
+    today: { used: Number(s?.today) || 0, max: limits.perDay },
+    gapDays: limits.gapDays,
     emailOn: emailOn(),
     mobileOn: MOBILE_SENDING,
     /* Diwan's campaign_tracking: off, the page shows no Opened / Clicked */
     tracking: (await readSetting("campaign_tracking")).on,
     slug: shop?.slug ?? "",
-    unsubPage: await unsubMessageOf(accountId),
   };
 }
 
@@ -511,10 +515,11 @@ export type StartResult =
   | { status: 400; body: { result: "invalid"; problems: CampaignProblem[] } }
   | { status: 404; body: { result: "none" } }
   /* not-draft: it started already (a second press, another tab); no-recipients: nobody to send to; mobile-soon: SMS /
-     WhatsApp can't be sent yet */
+     WhatsApp can't be sent yet; too-soon: everyone it is for got one of the store's campaigns within gapDays */
   | { status: 409; body: { result: "not-draft" | "no-recipients" | "mobile-soon"; status?: CampaignStatus } }
+  | { status: 409; body: { result: "too-soon"; gapDays: number; tooSoon: number } }
   | { status: 423; body: { result: "suspended" } }
-  /* the store started CAMPAIGNS_PER_DAY campaigns today */
+  /* the store started campaign_limits.perDay campaigns today */
   | { status: 429; body: { result: "daily-limit"; max: number } }
   /* email is not set up on this server (RESEND_API_KEY / EMAIL_FROM) */
   | { status: 503; body: { result: "no-sender" } };
@@ -544,12 +549,18 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     if (problems.length) return await done({ status: 400 as const, body: { result: "invalid" as const, problems } });
     if (cur.channel === "mobile" && !MOBILE_SENDING) return await done({ status: 409 as const, body: { result: "mobile-soon" as const } });
     if (!emailOn()) return await done({ status: 503 as const, body: { result: "no-sender" as const } });
+    const limits = await campaignLimits();
     const today = await c.query(`SELECT count(*)::int AS n FROM store_campaigns WHERE account_id = $1 AND ${USED_TODAY}`, [accountId]);
-    if (Number(today.rows[0]?.n) >= CAMPAIGNS_PER_DAY) return await done({ status: 429 as const, body: { result: "daily-limit" as const, max: CAMPAIGNS_PER_DAY } });
+    if (Number(today.rows[0]?.n) >= limits.perDay) return await done({ status: 429 as const, body: { result: "daily-limit" as const, max: limits.perDay } });
 
     const now = Date.now();
     const lang = campaignLang(cur);
-    const people = (await peopleOf(c, accountId, cur.channel)).filter((p) => matches(p, cur.audience, now));
+    const them = (await peopleOf(c, accountId, cur.channel)).filter((p) => matches(p, cur.audience, now));
+    /* the anti-spam gap: read under the store's lock, so a campaign started a moment ago (committed) counts too */
+    const recent = await recentlyReached(c, accountId, limits.gapDays);
+    const people = them.filter((p) => !recent.has(p.hash));
+    const tooSoon = them.length - people.length;
+    if (!people.length && tooSoon) return await done({ status: 409 as const, body: { result: "too-soon" as const, gapDays: limits.gapDays, tooSoon } });
     if (!people.length) return await done({ status: 409 as const, body: { result: "no-recipients" as const } });
     /* in parts, so a big list never makes one huge query */
     for (let i = 0; i < people.length; i += 2_000) {
@@ -562,9 +573,9 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
       );
     }
     const up = await c.query(
-      `UPDATE store_campaigns SET status = 'sending', recipients = $3, sender = $4, started_at = now(), updated_at = now(), note = NULL, tracked = $5
+      `UPDATE store_campaigns SET status = 'sending', recipients = $3, sender = $4, started_at = now(), updated_at = now(), note = NULL, tracked = $5, too_soon = $6
         WHERE id = $1 AND account_id = $2 RETURNING ${COLUMNS}`,
-      [id, accountId, people.length, plainText(shop.store), cur.channel === "email" && (await readSetting("campaign_tracking")).on],
+      [id, accountId, people.length, plainText(shop.store), cur.channel === "email" && (await readSetting("campaign_tracking")).on, tooSoon],
     );
     await c.query("COMMIT");
     started = listed(rowOf(up.rows[0]));
@@ -623,8 +634,7 @@ function emailOf(accountId: string, sender: string, c: CampaignContent, to: stri
     ...(c.buttonLabel && c.buttonUrl ? { button: { label: c.buttonLabel, url: counted ? clickUrl(counted) : c.buttonUrl } } : {}),
     ...(counted ? { pixel: openUrl(counted) } : {}),
     foot: { lang, text: foot.text, link: { label: foot.unsubscribe, url: unsubPage(token, lang) } },
-    /* the mail app's own "Unsubscribe" opens the same page (no one-click POST: see the top of this file) */
-    headers: { "List-Unsubscribe": `<${unsubPage(token, lang)}>` },
+    headers: unsubHeaders(token, lang),
   };
 }
 

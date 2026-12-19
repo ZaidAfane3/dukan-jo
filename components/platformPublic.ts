@@ -15,7 +15,7 @@ export { THEME_PAYS, type ThemePay };
    before Diwan could change them). The server is asked once per page load, again when a page that shows them opens, and
    when the tab comes back into view, at most once a minute, so a change in Diwan reaches pages that stay open. */
 
-const CACHE = "dukkan-platform";
+const CACHE = "bastah-platform";
 const MIN_GAP = 60_000;
 
 const DEFAULTS: PublicSettings = Object.fromEntries(PUBLIC_KEYS.map((k) => [k, SETTING_DEFAULTS[k]])) as PublicSettings;

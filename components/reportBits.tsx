@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { MERCHANT_MONEY, moneyDecimals } from "./moneyText";
 
 /* Small pieces the home page (Dashboard.tsx), Abandoned carts and Reports share. They live here, not in Reports.tsx, so
@@ -78,4 +78,59 @@ export function RefreshButton({ busy, onClick, label, title }: { busy: boolean; 
       </svg>
     </button>
   );
+}
+
+/** What a figure's «?» says: its name in bold, one or two plain sentences, and where it applies how it is worked out
+    (the formula's parts, with "=", "+", "−", "×", "÷" between them) */
+export type HelpInfo = { title: string; desc: string; formula?: string[] };
+
+const OPS = new Set(["=", "+", "−", "×", "÷"]);
+
+/**
+ * The "?" next to a figure on the Reports pages. Hover it, focus it with the keyboard, or tap it to see what the number
+ * means and, where it applies, how it is worked out; Escape lets go.
+ */
+export function InfoTip({ info: h }: { info: HelpInfo }) {
+  const tipId = useId();
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-describedby={tipId}
+        aria-label={h.title}
+        onKeyDown={(e) => e.key === "Escape" && (e.currentTarget as HTMLButtonElement).blur()}
+        className="grid h-5 w-5 place-items-center rounded-full bg-primary/20 text-[11px] font-bold text-primary outline-none transition hover:bg-ink hover:text-onink focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        ?
+      </button>
+      <span
+        id={tipId}
+        role="tooltip"
+        className="pointer-events-none invisible absolute start-0 top-full z-30 mt-2 w-72 max-w-[80vw] translate-y-1 rounded-xl border border-fg/15 bg-card p-4 text-start font-normal opacity-0 shadow-2xl transition duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100"
+      >
+        <span className="block text-sm font-bold">{h.title}</span>
+        <span className="mt-2 block text-sm leading-relaxed text-muted">{h.desc}</span>
+        {h.formula && (
+          <span className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-soft px-3 py-2 text-xs font-semibold">
+            {h.formula.map((part, i) =>
+              OPS.has(part) ? (
+                <span key={i} aria-hidden className={part === "−" ? "text-rose-500" : part === "+" ? "text-success" : part === "×" || part === "÷" ? "text-primary" : "text-muted"}>{part}</span>
+              ) : (
+                <span key={i}>{part}</span>
+              ),
+            )}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** The Reports page's change badge (components/reports.css .rp-delta): "+18%" up, "−4%" down; `value` null: nothing
+    earlier to compare with, so no badge (a made-up % would be wrong), only `none` for screen readers */
+export function Change({ value, none }: { value: number | null; none: string }) {
+  if (value === null) return <span className="rp-sr">{none}</span>;
+  const r = Math.round(value);
+  const cls = r > 0 ? "up" : r < 0 ? "down" : "flat";
+  return <span className={`rp-delta ${cls}`}>{`${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`}</span>;
 }

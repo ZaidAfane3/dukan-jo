@@ -18,7 +18,7 @@ import { Notice } from "@/components/StoreNotice";
 import { StoreOpenedGreeting } from "@/components/StoreOpenedPopup";
 import { demoActive } from "@/components/demoSandbox";
 import { usePublicSettings } from "@/components/platformPublic";
-import { storeArabicOnly } from "@/components/storeEnglish";
+import { storeOnlyLang } from "@/components/storeEnglish";
 import { DESIGN_NOW_CHANGED, designFromOpener, inDesignerFrame, type DesignNow } from "@/components/storefront/designNow";
 import { setDesignerPages } from "@/components/InfoPages";
 
@@ -99,13 +99,13 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   }, [preview]);
   /* he opened his store here («افتح متجرك الآن»): the congratulations, if it is the first time (StoreOpenedPopup.tsx) */
   const [opened, setOpened] = useState(false);
-  /* his own store with English off (Diwan's store_english on): Arabic only, as his customers see it; never the sample
-     designs (original, starter, demo), which follow the page's language */
+  /* his own store in one language (its «لغة المتجر» / "Store language" while Diwan's store_english is on): in it, as his
+     customers see it; never the sample designs (original, starter, demo), which follow the page's language */
   const englishFeature = usePublicSettings().store_english.on;
-  const arabicOnly = !demo && storeArabicOnly(config, englishFeature);
+  const onlyLang = demo ? null : storeOnlyLang(config, englishFeature);
   /* the designer's store as typed there, with its line in the language this preview shows (the designer sends both, so
      switching the language here never shows the other language's line) */
-  const shownLang = arabicOnly ? "ar" : lang;
+  const shownLang = onlyLang ?? lang;
   const storeNow = now ? { ...now.store, description: shownLang === "en" ? now.store.descriptionEn : now.store.description } : undefined;
   /* the loading screen's store, when the address names one the server knows (see PreviewAddress) */
   const early = useMemo(() => {
@@ -249,8 +249,8 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
         {showcase ? (
           <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
-          /* his store in Arabic only (English off) shows here as his customers see it (components/storeEnglish.ts) */
-          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} store={storeNow} />
+          /* his store in one language shows here as his customers see it (components/storeEnglish.ts) */
+          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyLang={onlyLang ?? undefined} store={storeNow} />
         )}
       </div>
     </div>

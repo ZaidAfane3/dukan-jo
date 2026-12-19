@@ -148,10 +148,10 @@ export function designWithCategoryRenames<T>(cfg: T, r: CategoryRenames): T {
 
 /* Words of his store design (a title, a link's name: Arabic and English) as his store shows them, to name a list or a
    link to him: in a store in both languages, in the dashboard's language (else the other one, which the store shows
-   too); in a store in Arabic only (`arabicOnly`: storeEnglish.ts storeArabicOnly), in Arabic only, as its English words
+   too); in a store in one language (`onlyLang`: storeEnglish.ts storeOnlyLang), in that one only, as its other words
    show nowhere ("" when it has none) */
-const storeWords = (lang: "en" | "ar", arabicOnly: boolean) => {
-  const order: ("en" | "ar")[] = arabicOnly ? ["ar"] : lang === "ar" ? ["ar", "en"] : ["en", "ar"];
+const storeWords = (lang: "en" | "ar", onlyLang: "ar" | "en" | null) => {
+  const order: ("en" | "ar")[] = onlyLang ? [onlyLang] : lang === "ar" ? ["ar", "en"] : ["en", "ar"];
   return (b: unknown): string => {
     if (!b || typeof b !== "object") return "";
     const o = b as Record<string, unknown>;
@@ -167,8 +167,8 @@ const storeWords = (lang: "en" | "ar", arabicOnly: boolean) => {
     then, so he is told before he saves: by the store grid's own rule (categories.ts listShowsAll, sections.tsx
     Products), with `products` (his products on show once saved, named as the store names them) and `list` (his
     categories list once saved): no category left, or none left that a product on show is in. */
-export function designListsLosing(designs: unknown[], r: CategoryRenames, products: { id: number; category: string; categories?: string[] }[], list: CategoryItem[], lang: "en" | "ar", arabicOnly = false): { names: string[]; count: number; emptied: number } {
-  const say = storeWords(lang, arabicOnly);
+export function designListsLosing(designs: unknown[], r: CategoryRenames, products: { id: number; category: string; categories?: string[] }[], list: CategoryItem[], lang: "en" | "ar", onlyLang: "ar" | "en" | null = null): { names: string[]; count: number; emptied: number } {
+  const say = storeWords(lang, onlyLang);
   const names: string[] = [];
   const seen = new Set<string>();
   let count = 0;
@@ -206,8 +206,8 @@ export function designListsLosing(designs: unknown[], r: CategoryRenames, produc
 /** The links of a design that lead to one of `gone` (a category or a product the store is about to lose: menu test #5),
     named as he sees them: the link's own words where it has some (the header's "Menswear › Old Collection", a footer
     link's name), else nothing. `count`: every such link, named or not (buttons, tiles, pictures). */
-export function designLinksTo(cfg: Partial<StorefrontConfig>, gone: (link: string) => boolean, lang: "en" | "ar", arabicOnly = false): { names: string[]; count: number } {
-  const say = storeWords(lang, arabicOnly);
+export function designLinksTo(cfg: Partial<StorefrontConfig>, gone: (link: string) => boolean, lang: "en" | "ar", onlyLang: "ar" | "en" | null = null): { names: string[]; count: number } {
+  const say = storeWords(lang, onlyLang);
   const names: string[] = [];
   let count = 0;
   const hit = (link: unknown, name: string) => {

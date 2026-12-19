@@ -16,6 +16,7 @@ import { downloadCsv, printReport, readReports, reportFileName, reportTable, REP
 import { EmptyState } from "./dash/EmptyState";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 import { storageEventIs } from "./demoSandbox";
+import "./reportPanel.css";
 
 /* The panels' icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (reports.css .rp-tt) */
 const FILE_D = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2ZM14 2V5C14 6.65685 15.3431 8 17 8H20M8 13H12M8 17H16";
@@ -101,7 +102,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   return (
     <div className="rp-layer">
       {open && (
-        <Drawer label={open === "manage" ? w.manageTitle : w.createTitle} onClose={() => setOpen(null)} closeLabel={open === "manage" ? w.close : w.cancel}>
+        <Drawer label={open === "manage" ? w.manageTitle : w.createTitle} onClose={() => setOpen(null)} closeLabel={open === "manage" ? w.close : w.cancel} bare={open === "create"}>
           {open === "manage" ? (
             <Manage list={list} lang={lang} making={making} onDownload={download} onDelete={remove} onCreate={() => setOpen("create")} />
           ) : (
@@ -116,8 +117,8 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
 }
 
 /* A side panel: slides in from the end side over a dimmed page; Esc, the ✕ or a tap on the page closes it, and the
-   focus goes back to the button that opened it */
-function Drawer({ label, onClose, closeLabel, children }: { label: string; onClose: () => void; closeLabel: string; children: React.ReactNode }) {
+   focus goes back to the button that opened it. bare: the panel draws its own header (the create panel, CreateForm) */
+function Drawer({ label, onClose, closeLabel, bare, children }: { label: string; onClose: () => void; closeLabel: string; bare?: boolean; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   /* the latest close, so the keys listener and the focus it gives back are set up once per opening */
   const close = useRef(onClose);
@@ -150,14 +151,16 @@ function Drawer({ label, onClose, closeLabel, children }: { label: string; onClo
     <>
       <div className="rp-scrim" onClick={onClose} aria-hidden />
       <div ref={box} className="rp-drawer" role="dialog" aria-modal="true" aria-label={label}>
-        <header>
-          <FileIcon size={22} />
-          <b>{label}</b>
-          <span style={{ flex: 1 }} />
-          <button type="button" className="rp-x" onClick={onClose} aria-label={closeLabel}>
-            ✕
-          </button>
-        </header>
+        {!bare && (
+          <header>
+            <FileIcon size={22} />
+            <b>{label}</b>
+            <span style={{ flex: 1 }} />
+            <button type="button" className="rp-x" onClick={onClose} aria-label={closeLabel}>
+              ✕
+            </button>
+          </header>
+        )}
         {children}
       </div>
     </>
@@ -203,6 +206,43 @@ function Manage({ list, lang, making, onDownload, onDelete, onCreate }: { list: 
   );
 }
 
+/* «إنشاء تقرير»: the owner's spec of 18 Dec 2026 (Downloads/Bastah-create-report-prompt.md; styles in reportPanel.css).
+   Solid file icons on the two format cards, and a live preview under the form: a spreadsheet for CSV, a printed page
+   for PDF, showing the name, the type and the period as he fills them in. The drawings' hex colours are the spec's own
+   (it fixes them), as are the grey placeholder bars: decoration, never figures. */
+
+const FILE_SHAPE = "M4 1 H27 L39 13 V46 a3 3 0 0 1 -3 3 H4 a3 3 0 0 1 -3 -3 V4 a3 3 0 0 1 3 -3 Z";
+const FILE_FOLD = "M27 1 L39 13 H30 a3 3 0 0 1 -3 -3 Z";
+function FormatIcon({ pdf, className }: { pdf: boolean; className: string }) {
+  return (
+    <svg className={className} viewBox="0 0 40 50" aria-hidden="true">
+      <path d={FILE_SHAPE} fill={pdf ? "#B42318" : "#1B6E37"} />
+      <path d={FILE_FOLD} fill="#FFFFFF" fillOpacity="0.38" />
+      {pdf ? (
+        <path d="M7 14 H24 M7 19 H26 M7 24 H18" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
+      ) : (
+        <path d="M7 13 H26 V25 H7 Z M7 19 H26 M13.3 13 V25 M19.6 13 V25" fill="none" stroke="#FFFFFF" strokeWidth="1.5" strokeLinejoin="round" />
+      )}
+      <text x="20" y="42.5" textAnchor="middle" direction="ltr" fontFamily="Readex Pro, system-ui, sans-serif" fontSize="10" fontWeight="700" fill="#FFFFFF">
+        {pdf ? "PDF" : "CSV"}
+      </text>
+    </svg>
+  );
+}
+
+/* the preview's grey cells: widths as in the spec (the sheet's rows, the page's chart bars and table rows) */
+const SHEET_ROWS = [
+  [70, 55, 60, 45], [80, 40, 55, 35], [65, 50, 45, 40], [75, 35, 60, 30], [60, 45, 50, 45],
+  [85, 40, 40, 35], [70, 55, 55, 30], [65, 35, 45, 40], [75, 45, 50, 35],
+];
+const BARS = [38, 52, 44, 70, 58, 84, 66, 92, 74, 60];
+const TABLE_ROWS = [[70, 60, 55], [80, 50, 60], [65, 45, 50], [75, 55, 45], [60, 40, 55]];
+const TABLE_FLEX = [3, 2, 2];
+const css = (v: Record<string, string | number>) => v as React.CSSProperties;
+
+/* the CSV / PDF choice: format 0 = CSV, 1 = PDF (what he had chosen is what's saved, as before) */
+const PDF = 1;
+
 function CreateForm({ lang, onCancel, onCreate }: { lang: "ar" | "en"; onCancel: () => void; onCreate: (v: { name: string; section: number; range: number; format: number }) => void }) {
   const w = reportsCopy[lang].files;
   /* the mock-up's starting values: the first type, the last 30 days, a CSV */
@@ -212,11 +252,25 @@ function CreateForm({ lang, onCancel, onCreate }: { lang: "ar" | "en"; onCancel:
   const [format, setFormat] = useState(0);
   const [bad, setBad] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const playTimer = useRef<number | undefined>(undefined);
   /* the name is the first thing he types: it has the focus as the panel opens */
   useEffect(() => {
     const t = window.setTimeout(() => input.current?.focus(), 60);
     return () => window.clearTimeout(t);
   }, []);
+  /* the spec's rpPlay: the preview rises in (about 1 s) as the panel opens and each time the format changes; nothing
+     with reduced motion. "is-playing" is set here, outside React's className, and taken off after 1.3 s */
+  useEffect(() => {
+    const el = root.current;
+    if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    el.classList.remove("is-playing");
+    void el.getBoundingClientRect();
+    el.classList.add("is-playing");
+    window.clearTimeout(playTimer.current);
+    playTimer.current = window.setTimeout(() => el.classList.remove("is-playing"), 1300);
+  }, [format]);
+  useEffect(() => () => window.clearTimeout(playTimer.current), []);
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault();
     const clean = cleanLine(name.replace(/\s+/g, " "), 60);
@@ -227,77 +281,127 @@ function CreateForm({ lang, onCancel, onCreate }: { lang: "ar" | "en"; onCancel:
     }
     onCreate({ name: clean, section, range, format });
   };
-  /* the format cards move with the arrow keys, like any radio group */
-  const fmtKeys = (e: React.KeyboardEvent) => {
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-    e.preventDefault();
-    const next = format ? 0 : 1;
-    setFormat(next);
-    (e.currentTarget.querySelectorAll("button")[next] as HTMLButtonElement | undefined)?.focus();
-  };
+  const typed = name.trim();
+  const meta = `${w.types[section]} · ${w.ranges[range]}`;
+  const pdf = format === PDF;
   return (
-    <form onSubmit={submit} noValidate className="contents">
-      <div className="body">
-        <label className="rp-label" htmlFor="rp-name">{w.name}</label>
-        <input
-          ref={input}
-          id="rp-name"
-          className={`rp-field${bad ? " bad" : ""}`}
-          value={name}
-          maxLength={60}
-          placeholder={w.placeholder}
-          aria-invalid={bad}
-          aria-describedby={bad ? "rp-name-err" : undefined}
-          onChange={(e) => {
-            setName(e.target.value);
-            setBad(false);
-          }}
-        />
-        {bad && (
-          <p id="rp-name-err" className="rp-err" role="alert">
-            {w.nameError}
-          </p>
-        )}
-        <div className="rp-r2">
-          <div>
-            <label className="rp-label" htmlFor="rp-type">{w.type}</label>
-            {/* PARITY: use Gooey (the dark gooey menu) */}
-            <select id="rp-type" className="rp-field" value={section} onChange={(e) => setSection(Number(e.target.value))}>
-              {w.types.map((t, i) => (
-                <option key={t} value={i}>{t}</option>
-              ))}
-            </select>
+    <section ref={root} className={`rp rp-cr${pdf ? " is-pdf" : ""}`} dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} aria-labelledby="rp-title">
+      <form onSubmit={submit} noValidate className="contents">
+        <header className="rp-head">
+          <svg className="rp-head-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M8 13h8" /><path d="M8 17h5" /></svg>
+          <h2 className="rp-title" id="rp-title">{w.createTitle}</h2>
+          <button className="rp-close" type="button" aria-label={w.cancel} onClick={onCancel}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </header>
+        <div className="rp-body">
+          <div className="rp-form">
+            <div className="rp-field">
+              <label className="rp-label" htmlFor="rp-name">{w.name}</label>
+              <input
+                ref={input}
+                id="rp-name"
+                className={`rp-input${bad ? " bad" : ""}`}
+                type="text"
+                value={name}
+                maxLength={60}
+                placeholder={w.placeholder}
+                aria-invalid={bad}
+                aria-describedby={bad ? "rp-name-err" : undefined}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setBad(false);
+                }}
+              />
+              {bad && (
+                <p id="rp-name-err" className="rp-err" role="alert">
+                  {w.nameError}
+                </p>
+              )}
+            </div>
+            <div className="rp-row">
+              <label className="rp-field">
+                <span className="rp-label">{w.type}</span>
+                {/* PARITY: use Gooey (the dark gooey menu) */}
+                <select id="rp-type" className="rp-select" data-rp="type" value={section} onChange={(e) => setSection(Number(e.target.value))}>
+                  {w.types.map((t, i) => (
+                    <option key={t} value={i}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="rp-field">
+                <span className="rp-label">{w.period}</span>
+                {/* PARITY: use Gooey (the dark gooey menu) */}
+                <select id="rp-range" className="rp-select" data-rp="period" value={range} onChange={(e) => setRange(Number(e.target.value))}>
+                  {w.ranges.map((t, i) => (
+                    <option key={t} value={i}>{t}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <fieldset className="rp-field">
+              <legend className="rp-label">{w.format}</legend>
+              <div className="rp-formats">
+                {w.formats.map((f, i) => (
+                  <label key={f} className={`rp-format${format === i ? " is-on" : ""}`}>
+                    <input type="radio" name="rp-format" value={i} checked={format === i} onChange={() => setFormat(i)} />
+                    <FormatIcon pdf={i === PDF} className="rp-file" />
+                    <span className="rp-format-name" dir="ltr">{f}</span>
+                    <span className="rp-radio" />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           </div>
-          <div>
-            <label className="rp-label" htmlFor="rp-range">{w.period}</label>
-            {/* PARITY: use Gooey (the dark gooey menu) */}
-            <select id="rp-range" className="rp-field" value={range} onChange={(e) => setRange(Number(e.target.value))}>
-              {w.ranges.map((t, i) => (
-                <option key={t} value={i}>{t}</option>
-              ))}
-            </select>
+          <div className="rp-preview" aria-hidden="true">
+            <div className="rp-sheet">
+              <div className="rp-doc-bar">
+                <FormatIcon pdf={false} className="rp-doc-icon" />
+                <span className="rp-doc-name" dir="auto">{typed}</span>
+                <span className="rp-doc-meta">{meta}</span>
+              </div>
+              <div className="rp-grid">
+                <div className="rp-grid-row rp-grid-letters"><b /><span>A</span><span>B</span><span>C</span><span>D</span></div>
+                {SHEET_ROWS.map((row, r) => (
+                  <div key={r} className={`rp-grid-row${r ? "" : " rp-grid-head"} rp-step`} style={css({ "--i": r })}>
+                    <b>{r + 1}</b>
+                    {row.map((v, c) => (
+                      <span key={c}><i style={css({ "--w": `${v}%` })} /></span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="rp-page">
+              <div className="rp-page-top">
+                <div className="rp-page-titles">
+                  <span className="rp-doc-name" dir="auto">{typed}</span>
+                  <span className="rp-doc-meta">{meta}</span>
+                </div>
+                <FormatIcon pdf className="rp-doc-icon" />
+              </div>
+              <div className="rp-chart">
+                {BARS.map((h, i) => (
+                  <i key={i} style={css({ "--h": `${h}%`, "--i": i })} />
+                ))}
+              </div>
+              <div className="rp-table">
+                {TABLE_ROWS.map((row, r) => (
+                  <div key={r} className={`rp-table-row rp-step${r ? "" : " rp-table-head"}`} style={css({ "--i": r + 6 })}>
+                    {row.map((v, c) => (
+                      <span key={c} style={css({ "--f": TABLE_FLEX[c] })}><i style={css({ "--w": `${v}%` })} /></span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
-        <p className="rp-label" id="rp-fmt-l">{w.format}</p>
-        {/* PARITY: use Pill (the gliding pill between the two cards) */}
-        <div className="rp-fmt" role="radiogroup" aria-labelledby="rp-fmt-l" onKeyDown={fmtKeys}>
-          {w.formats.map((f, i) => (
-            <button key={f} type="button" role="radio" aria-checked={format === i} tabIndex={format === i ? 0 : -1} onClick={() => setFormat(i)}>
-              <span className="rp-fi">{i ? "PDF" : "CSV"}</span>
-              <b>{f}</b>
-              <small>{w.formatHints[i]}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-      <footer>
-        <button type="button" className="rp-btn rp-btn--ghost" onClick={onCancel}>
-          {w.cancel}
-        </button>
-        <button type="submit" className="rp-btn rp-btn--ink">
-          {w.createTitle}
-        </button>
-      </footer>
-    </form>
+        <footer className="rp-foot">
+          <button className="rp-create" type="submit">{w.createTitle}</button>
+          <button className="rp-cancel" type="button" onClick={onCancel}>{w.cancel}</button>
+        </footer>
+      </form>
+    </section>
   );
 }

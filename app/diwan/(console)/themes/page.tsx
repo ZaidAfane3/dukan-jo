@@ -11,7 +11,7 @@ import { ThemePreview } from "@/components/ThemePreview";
 import { latin } from "@/components/digits";
 import { defaultConfig } from "@/components/storefront/config";
 import { designFrom } from "@/components/storefront/storage";
-import { defaultTheme, designTheme, madaTheme, themes, withListing, type ThemeInfo } from "@/components/themes";
+import { defaultTheme, designTheme, madaTheme, themeAddress, themes, withListing, type ThemeInfo } from "@/components/themes";
 import { LISTING_LIMITS, NEXT_STATUS, themeIdOk, type Bi, type ListingRow, type ThemeStatus } from "@/components/themeListing";
 
 /* The theme store, run by Bastah's staff. Every theme merchants can buy is listed here (components/themeListing.ts):
@@ -354,7 +354,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
                 <div className="flex justify-between gap-2"><dt>{t("Last changed", "آخر تعديل")}</dt><dd>{f.dateTime(row.updatedAt)}</dd></div>
               </dl>
               {(row.status === "live" || row.releasedAt) && (
-                <a href={`/store?theme=${row.id}`} target="_blank" rel="noreferrer" className="block rounded-xl border border-fg/15 px-3 py-2 text-center text-sm font-semibold hover:bg-soft">
+                <a href={`/store?theme=${themeAddress(row.id)}`} target="_blank" rel="noreferrer" className="block rounded-xl border border-fg/15 px-3 py-2 text-center text-sm font-semibold hover:bg-soft">
                   {t("Open the full sample store", "فتح المتجر التجريبي كاملًا")}
                 </a>
               )}

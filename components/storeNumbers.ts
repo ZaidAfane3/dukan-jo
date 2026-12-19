@@ -298,10 +298,12 @@ export function ordersReport(orders: CountedOrder[], span: Span): OrdersReport {
 /* ============================== customers ============================== */
 
 /** Who placed an order: the phone's last 9 digits (so 07…, +962 7… and 9627… are the same person), else the email. "" when
-    the order has neither. */
-export function customerKey(o: Pick<Order, "phone" | "email">): string {
+    the order has neither. A store order's email comes masked (components/safeEmail.ts), so it is told apart by its
+    `emailKey` (the server's fingerprint of the full address), never by the masked text two customers may share. */
+export function customerKey(o: Pick<Order, "phone" | "email" | "emailKey">): string {
   const digits = (o.phone ?? "").replace(/\D/g, "");
   if (digits.length >= 7) return `p:${digits.slice(-9)}`;
+  if (o.emailKey) return `k:${o.emailKey}`;
   const email = (o.email ?? "").trim().toLowerCase();
   return email ? `e:${email}` : "";
 }

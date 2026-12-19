@@ -13,12 +13,16 @@ PostgreSQL.
   the default) and English (`/en/...`).
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
-  marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports,
-  settings, support tickets.
+  marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
+  (the overview, and «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`),
+  settings, support tickets. A customer's email always reaches the merchant masked (`sa***@gmail.com`,
+  `components/safeEmail.ts`); the emails to customers go from the server. The merchant writes to one customer through
+  Bastah too: «راسل العميل» / "Message customer" on an order, and a reply to a contact-form message from the bell
+  (`server/customerMail.ts`), sent under the store's name with no Reply-To, so neither side sees the other's address.
 - **Store designer** (`/design`) and the **theme store** (`/themes`, `/themes/mine`).
 - **Public stores** at `/<store-address>`, with cart, checkout, order lookup and reviews.
 - **Diwan** (`/diwan`), the staff console: stores, payments, tickets, complaints, announcements, campaigns to merchants,
-  pop-ups, pages, themes, Bastah Ship, staff and platform settings.
+  pop-ups, pages, themes, Bastah Ship, staff and platform settings. It has its own logo, tab icon and tab titles («… · ديوان» / "… · Diwan").
 - **Platform tour** (`/demo`): a made-up perfume store to try the dashboard with fake data.
 
 ## Typography
@@ -92,12 +96,27 @@ starts from it. `loadConfig()` in `components/storefront/storage.ts` picks a sto
 **Themes** are separate from the template. A theme is a function that builds a store design (the same JSON the designer
 edits). Using one replaces a store's own design and does not change the template.
 
-- Theme store `/themes` and My themes `/themes/mine`, in the Store group of the dashboard sidebar.
+- Theme store `/themes` and My themes `/themes/mine`, in the Store group of the dashboard sidebar. The theme store shows
+  short cards (picture, name, price, one button; the eye or the picture opens the preview window with the description and
+  what is inside), a price filter (Free / Paid) in a side column that folds away on a wide screen and opens as a drawer on
+  a phone, and a Sort (relevance, newest, price). The filter and sort are kept in the address
+  (`?price=free&sort=newest`, `components/themeFilters.ts`).
 - Catalog and ownership: `components/themes.ts`. Themes today: Bastah (default), Bastah Founders (free,
   `components/storefront/madaTheme.ts`), Misk (`atelierTheme.ts`) and Lamma (`lammaTheme.ts`). Diwan can add more.
 
+**Store language** («لغة المتجر»): Arabic, English, or Arabic and English, chosen in the setup's Store identity step and
+in the designer's Store identity (kept in the design as `header.storeLanguage`, `components/storeEnglish.ts`; a new store
+is in Arabic). A store in one language shows only that language to every visitor, with no language button, and its
+checkout, order page and emails follow it; the merchant's forms ask the store's texts in that language only. Diwan's
+`store_english` platform setting turns the choice on; with it off every store is in both languages.
+
 **The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
-`components/demoData.ts`). The store designer opens in it but is view-only.
+`components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data
+there: two years of orders (most in the last three months, so Reports can compare periods), new and returning
+customers, discounts, sizes and colours, brands and cost prices, Bastah Ship / own courier / pickup, refunds, abandoned
+carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet and its objection statement.
+A new dashboard feature gets its sample data in `demoData.ts` too (`components/demoData.test.ts` checks the basics).
+Nothing a visitor does in the tour is saved on the server.
 
 ## Accounts and the database
 
@@ -133,6 +152,7 @@ These are the logos and icons the prototype uses today. Remember that most of th
 | Logo | What it is | File |
 | --- | --- | --- |
 | <img src="app/icon.svg" width="48" alt="Bastah"> | Bastah mark, also the browser tab icon | `app/icon.svg` |
+| <img src="public/diwan/svg/diwan-lockup-horizontal.svg" height="28" alt="Diwan"> | Diwan logo (the owner's files, used as they came): the one-line lockup in Diwan's side menu, the symbol alone when the menu is folded, the stacked lockup on the sign-in page, the icon as Diwan's browser tab icon and home-screen app (`public/diwan/manifest.webmanifest`), and the PNG lockup on the emails Diwan sends its team | `public/diwan/svg/` (SVG: lockups, symbol, icon, words, on-dark and one-colour versions), `public/diwan/png/` (icon 16 to 512, lockups for emails) |
 | <img src="public/logos/visa.png" height="28" alt="Visa"> | Visa, payment methods | `public/logos/visa.png` |
 | <img src="public/logos/applepay.png" height="28" alt="Apple Pay"> | Apple Pay, payment methods | `public/logos/applepay.png` |
 | <img src="public/logos/cliq.png" height="40" alt="CliQ"> | CliQ, payment methods | `public/logos/cliq.png` (`cliq-tight.png` is the same logo without the empty space, used in the footer) |

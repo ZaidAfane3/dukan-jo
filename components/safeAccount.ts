@@ -83,7 +83,9 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
     name: cleanLine(s.name, ACCOUNT_LIMITS.storeName),
     description: cleanLines(s.description, ACCOUNT_LIMITS.description),
     ...(cleanLines(s.descriptionEn, ACCOUNT_LIMITS.description) ? { descriptionEn: cleanLines(s.descriptionEn, ACCOUNT_LIMITS.description) } : {}),
-    color: safeColor(s.color, "#ae72ff"),
+    /* Salla's dark teal was the colour every new store started with until 15 Dec 2026, never one he picked: such a store
+       shows Bastah's Lavender instead (owner, 18 Dec 2026) */
+    color: ((c) => (c === "#004956" ? "#ae72ff" : c))(safeColor(s.color, "#ae72ff")),
     phone: savedPhone(s.phone),
     /* left out until the setup step was answered (then "" means no WhatsApp) */
     ...(typeof s.whatsapp === "string" ? { whatsapp: savedPhone(s.whatsapp) } : {}),

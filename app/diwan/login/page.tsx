@@ -8,8 +8,8 @@ import { LoginForm } from "./LoginForm";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  /* Arabic first; LoginForm sets it again in the staff's language */
-  title: "ديوان | تسجيل الدخول",
+  /* Arabic first, ending in Diwan's name; LoginForm sets it again in the staff's language */
+  title: "تسجيل الدخول · ديوان",
   robots: { index: false, follow: false },
 };
 

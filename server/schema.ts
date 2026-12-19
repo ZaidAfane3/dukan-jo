@@ -1169,7 +1169,7 @@ export const DIWAN_SCHEMA = `
      words, sealed like the store's other data. audience: who it is for (components/campaignRules.ts cleanAudience).
      recipients, sent, failed, skipped: counts only (skipped: unsubscribed meanwhile, or never reached because it was
      stopped). sender: the store's name when it started, the emails' sender (fixed, so a batch sent again is the very same
-     email). started_at counts towards the store's 3 campaigns a day (not one that failed with none sent). They go with the account. */
+     email). started_at counts towards the store's campaigns a day (Diwan's campaign_limits.perDay; not one that failed with none sent). They go with the account. */
   CREATE TABLE IF NOT EXISTS store_campaigns (
     id           BIGSERIAL PRIMARY KEY,
     account_id   BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
@@ -1193,6 +1193,9 @@ export const DIWAN_SCHEMA = `
     started_at   TIMESTAMPTZ,
     finished_at  TIMESTAMPTZ
   );
+  /* too_soon: customers its audience matched but left out when it started, because one of the store's campaigns
+     reached them within Diwan's campaign_limits.gapDays (anti-spam, owner 19 Dec 2026). A count only. */
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS too_soon INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX IF NOT EXISTS store_campaigns_account ON store_campaigns (account_id, id DESC);
   CREATE INDEX IF NOT EXISTS store_campaigns_started ON store_campaigns (account_id, started_at) WHERE started_at IS NOT NULL;
   CREATE INDEX IF NOT EXISTS store_campaigns_sending ON store_campaigns (started_at) WHERE status = 'sending';
@@ -1305,9 +1308,13 @@ export const DIWAN_SCHEMA = `
     at         TIMESTAMPTZ NOT NULL DEFAULT now()
   );
   /* paused_until: set when the reader chose "pause this store's emails for 30 days" instead (NULL: unsubscribed for
-     good). Until then he is left out like the others; after it he gets the store's campaigns again. Rows kept before
+     good). The page no longer offers a pause (owner, 19 Dec 2026: one-click unsubscribe); rows paused before still keep
+     the reader out until their pause ends. Until then he is left out like the others; after it he gets the store's campaigns again. Rows kept before
      this column are unsubscribes for good, as they were. */
   ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS paused_until TIMESTAMPTZ;
+  /* reason_given: this unsubscribe's reader already picked a reason (the one-line choice on the unsubscribe page after
+     unsubscribing), so a second pick counts nothing more; never which reason. Undo removes the row with it. */
+  ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS reason_given BOOLEAN NOT NULL DEFAULT false;
   /* store_unsub_reasons: how many times readers gave each reason when they paused or unsubscribed (the optional choice
      on the unsubscribe page): a count per store and reason only, with nothing of who gave it (no address, no
      fingerprint, no date). The merchant sees these counts on Marketing > Campaigns. */
@@ -1318,7 +1325,8 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, reason)
   );
   /* store_unsub_pages: the merchant's own short words on his store's unsubscribe page, one per language (plain text,
-     sealed, components/campaignRules.ts UNSUB_MESSAGE_MAX). Empty: the page's default words. Kept in a table of its own,
+     sealed). No longer written or read (owner, 19 Dec 2026: the page always shows its default words); kept so older
+     databases need no change. Kept in a table of its own,
      not in store_data, so the browser's saving of the store's data can never write it without the server's cleaning. */
   CREATE TABLE IF NOT EXISTS store_unsub_pages (
     account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,

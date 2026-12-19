@@ -6,6 +6,7 @@
 
 import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
+import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
 import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
@@ -276,6 +277,10 @@ export type Order = {
   /* The customer's email. A store order has his phone or his email, or both (owner, 15 Dec 2026: an order nobody delivers
      may have the email alone, then `phone` is ""; a delivered one always has the phone) */
   email?: string;
+  /* A store order's email comes masked (components/safeEmail.ts: "sa***@gmail.com", owner 18 Dec 2026), so two customers
+     may look the same: `emailKey` tells them apart (the server's fingerprint of the full address at this store, never
+     the address). Left out on orders he added himself (their email is his own typing) and with no email. */
+  emailKey?: string;
   total: number;
   status: StatusKey;
   channel: 0 | 1;
@@ -348,7 +353,9 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     id,
     customer: cleanLine(x.customer, ORDER_MAX.customer) || "—",
     phone: cleanLine(x.phone, 20).replace(/[^\d+ ]/g, ""),
-    ...(visitorEmail(x.email) ? { email: visitorEmail(x.email) } : {}),
+    /* an address typed (an order he added himself), or a store order's as the server masked it */
+    ...(visitorEmail(x.email) || maskedEmail(x.email) ? { email: visitorEmail(x.email) || maskedEmail(x.email) } : {}),
+    ...(typeof x.emailKey === "string" && /^[0-9a-f]{16,64}$/.test(x.emailKey) ? { emailKey: x.emailKey } : {}),
     total: money(x.total) ?? 0,
     status: oneOf(x.status, STATUS_KEYS, "pending"),
     channel: x.channel === 1 ? 1 : 0,
@@ -381,12 +388,13 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
 export const phoneDigits = (v: string) => latin(v).replace(/\D/g, "").replace(/^(00962|962|0)/, "");
 
 /** The Orders page's search: an order whose number, customer name, phone or email has what was typed. A phone is found
-    however it is typed (079…, 79… or +962 79…). The server searches its store orders with this too (server/storeOrders.ts). */
+    however it is typed (079…, 79… or +962 79…); a whole email typed finds a store order by its masked address
+    (components/safeEmail.ts emailMatches). The server searches its store orders with this too (server/storeOrders.ts). */
 export function orderMatches(x: { id: number; customer: string; phone: string; email?: string }, query: string): boolean {
   const q = query.trim().toLowerCase().replace(/^#/, "");
   if (!q) return true;
   const qd = phoneDigits(q);
-  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || !!x.email?.includes(q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
+  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || emailMatches(x.email, q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
 }
 
 /** An order's coupon as saved: a valid code and a discount, or nothing */

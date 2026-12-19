@@ -6,15 +6,17 @@
    size, in the form's size order). The product's stock is all of them together (safeOrder.ts "colours"). Reorder with the
    arrows, remove with ×, at most 12.
    Less to fill (owner, 16 Dec 2026): a usual colour (quick add, or a usual swatch picked for a colour not named yet) has
-   no name box, only its name as text in the dashboard's language; it still saves both its names. His own colour has ONE
-   name box, in the dashboard's language: what he types is that language's name, and the other language's name follows
-   it, unless that one already says something else (an older colour named in both). */
+   no name box, only its name as text in the dashboard's language; it still saves both its names. His own colour has a
+   name box per language his store is in (owner, 18 Dec 2026: «لغة المتجر», storeEnglish.ts): ONE in a store in one
+   language, in that language, where the other language's name follows what he types unless that one already says
+   something else (an older colour named in both); an Arabic and an English box in a store in both. */
 
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { latin } from "./digits";
 import { COLOUR_MAX } from "./safeOrder";
 import { XIcon } from "./productFields";
+import { formLangs, STORE_LANGUAGE_WORDS, type StoreLanguage } from "./storeEnglish";
 
 /** One colour as the form edits it. `cells`: a stock per size, in the same order as the form's sizes (Products.tsx moves
     them with the sizes); `qty`: its stock without sizes. Typed, so strings. */
@@ -123,8 +125,11 @@ const count = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
 /** A colour's stock as typed: its cells together (with sizes) or its quantity */
 export const colourTotal = (c: ColourDraft, sized: boolean, sizeCount: number) => (sized ? c.cells.slice(0, sizeCount).reduce((n, v) => n + count(v), 0) : count(c.qty));
 
-export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited, pics, error, addPhoto, onBusy }: {
+export function ColoursEditor({ lang, languages = "both", colours, onChange, sizes, sized, unlimited, pics, error, addPhoto, onBusy }: {
   lang: Lang;
+  /* the languages his store is in (its «لغة المتجر» / "Store language": storeEnglish.ts): his own colour's name is asked
+     in those (one box in a store in one language, an Arabic and an English box in a store in both) */
+  languages?: StoreLanguage;
   colours: ColourDraft[];
   onChange: (next: ColourDraft[]) => void;
   /* the form's sizes, in its order (their names head the grid's columns) */
@@ -164,15 +169,18 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
   }, []);
   const edit = (id: string, patch: Partial<ColourDraft>) => onChange(colours.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const named = (c: ColourDraft) => (lang === "ar" ? c.ar || c.en : c.en || c.ar) || w.colour;
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  /* his own colour's one name box: the dashboard's language's name (empty: the other one's, so an old colour named only in
-     the other language shows its name). Typing sets this language's name; the other one follows while it is empty or
-     the same text (or the box was showing it), and is kept when it already says something else. */
-  const typeName = (c: ColourDraft, v: string) => {
-    const mine = c[lang];
-    const twin = c[other];
-    const follows = !mine.trim() || !twin.trim() || twin === mine;
-    edit(c.id, follows ? { ar: v, en: v } : { [lang]: v });
+  /* the name boxes of his own colour: one per language his store is in (the dashboard's first) */
+  const nameLangs = formLangs(languages, lang);
+  /* a name box shows its language's name (empty, in a store in one language: the other one's, so an old colour named only
+     in the other language shows its name). Typing sets this language's name; in a store in one language the other one
+     follows while it is empty or the same text (or the box was showing it), and is kept when it already says something
+     else; in a store in both, each box is its own language only. */
+  const shownName = (c: ColourDraft, l: Lang) => (nameLangs.length > 1 ? c[l] : c[l] || c[l === "ar" ? "en" : "ar"]);
+  const typeName = (c: ColourDraft, v: string, l: Lang) => {
+    const mine = c[l];
+    const twin = c[l === "ar" ? "en" : "ar"];
+    const follows = nameLangs.length === 1 && (!mine.trim() || !twin.trim() || twin === mine);
+    edit(c.id, follows ? { ar: v, en: v } : { [l]: v });
   };
   const add = (preset?: { ar: string; en: string; hex: string }) => {
     if (colours.length >= COLOUR_MAX.count) return;
@@ -288,17 +296,30 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
                     </div>
                   )}
                 </div>
-                {/* a usual colour: its name as text; his own: one name box in the dashboard's language */}
+                {/* a usual colour: its name as text; his own: a name box in each of his store's languages */}
                 {preset ? (
                   <span className="block h-10 min-w-[110px] flex-1 truncate px-3 text-sm font-semibold leading-10 text-dk-ink">{lang === "ar" ? preset.ar : preset.en}</span>
                 ) : (
-                  <input data-first="" value={c[lang] || c[other]} onChange={(e) => typeName(c, e.target.value)} maxLength={COLOUR_MAX.name} placeholder={w.name} aria-label={`${w.name} (${i + 1})`} dir={lang === "ar" ? "rtl" : "ltr"} className="pp-field h-10 min-w-[110px] flex-1" />
+                  nameLangs.map((l, n) => (
+                    <input
+                      key={l}
+                      data-first={n === 0 ? "" : undefined}
+                      value={shownName(c, l)}
+                      onChange={(e) => typeName(c, e.target.value, l)}
+                      maxLength={COLOUR_MAX.name}
+                      placeholder={nameLangs.length > 1 ? `${w.name} (${STORE_LANGUAGE_WORDS[lang].options[l]})` : w.name}
+                      aria-label={`${w.name}${nameLangs.length > 1 ? ` (${STORE_LANGUAGE_WORDS[lang].options[l]})` : ""} (${i + 1})`}
+                      dir={l === "ar" ? "rtl" : "ltr"}
+                      lang={l}
+                      className="pp-field h-10 min-w-[110px] flex-1"
+                    />
+                  ))
                 )}
                 {/* without sizes: its own quantity (none while the stock is unlimited) */}
                 {!sized && !unlimited && (
                   <span className="relative block w-[150px]">
                     <input data-first={preset ? "" : undefined} value={c.qty} onChange={(e) => edit(c.id, { qty: digits(e.target.value) })} inputMode="numeric" dir="ltr" placeholder={w.qty} aria-label={`${w.qty}: ${named(c)}`} className="pp-field h-10 pe-16 text-start" />
-                    {(c.ar.trim() || c.en.trim()) && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{lang === "ar" ? "نفد" : "Sold out"}</em>}
+                    {(c.ar.trim() || c.en.trim()) && c.qty.trim() !== "" && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{lang === "ar" ? "نفد" : "Sold out"}</em>}
                   </span>
                 )}
                 <div className="ms-auto flex items-center gap-1">

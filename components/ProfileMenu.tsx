@@ -80,8 +80,14 @@ export function ProfileMenu() {
     };
     read();
     /* A change made in the store designer (another tab or page) shows up here too. */
+    /* ...and so does his store arriving from Bastah's server after this page opened ("seen-setup", same tab): until
+       then the chip said «متجري» (owner, 18 Dec 2026: "this always appears") */
     window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
+    window.addEventListener("seen-setup", read);
+    return () => {
+      window.removeEventListener("storage", read);
+      window.removeEventListener("seen-setup", read);
+    };
   }, [open]);
 
   /* «تم نسخ الرابط» for a moment, then the words go back (mock-up: 1.6s) */

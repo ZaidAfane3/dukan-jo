@@ -79,6 +79,8 @@ export default function SettingsPage() {
                 clicks: each its own switch, for every store (merchants see only what is on here) */}
             <OrderNotices e={d.settings.order_notices} />
             <CampaignTracking e={d.settings.campaign_tracking} />
+            {/* how many campaigns a store can start in a day, and the days between two to the same customer */}
+            <CampaignLimitsCard e={d.settings.campaign_limits} />
             {/* the merchant Reports page's newer parts, each on or off for every store */}
             <ReportsSwitches e={d.settings.reports_features} />
             {/* the Discounts page's kinds and options, each on or off for every store */}
@@ -525,6 +527,64 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
   );
 }
 
+/* How often a store may send campaigns (owner, 19 Dec 2026; server/campaigns.ts): the campaigns one store can start in
+   a day, and the days a customer waits between two of the same store's campaigns (0: no gap). 3 and 3 are the owner's
+   numbers. */
+function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
+  const t = useT();
+  const s = useSaver("campaign_limits", e);
+  const v = s.value;
+  /* the boxes keep what is typed; the saved values change only on Save */
+  const asText = (x: typeof v) => ({ perDay: String(x.perDay), gapDays: String(x.gapDays) });
+  const [typed, setTyped] = useState<{ perDay: string; gapDays: string }>(() => asText(e.value));
+  useEffect(() => setTyped(asText(v)), [v]);
+  const range = { perDay: [1, LIMITS.campaignsPerDayMax], gapDays: [0, LIMITS.campaignGapDaysMax] } as const;
+  const num = (k: "perDay" | "gapDays") => wholeIn(typed[k], range[k][0], range[k][1]);
+  const rows = [
+    { k: "perDay" as const, label: t("Campaigns one store can start in a day", "عدد الحملات التي يبدؤها المتجر الواحد في اليوم") },
+    { k: "gapDays" as const, label: t("Days between two campaigns to the same customer (0: no gap)", "عدد الأيام بين حملتين للعميل نفسه (0: بلا فاصل)") },
+  ];
+  return (
+    <Section
+      title={t("Store campaigns: how often", "حملات المتاجر: كم مرة")}
+      sub={t(
+        "Stops stores spamming their customers. A customer gets at most one campaign from the same store in the days set here: when a campaign starts, customers who got one of that store's campaigns within those days are left out, and the merchant sees how many.",
+        "يمنع المتاجر من إغراق عملائها بالرسائل. يصل العميل حملة واحدة على الأكثر من المتجر نفسه خلال الأيام المحددة هنا: عند بدء حملة يُستبعد العملاء الذين وصلتهم حملة من هذا المتجر خلال هذه الأيام، ويرى التاجر عددهم.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ perDay: num("perDay") ?? NaN, gapDays: num("gapDays") ?? NaN })}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {rows.map((r) => {
+          const bad = num(r.k) === null;
+          return (
+            <div key={r.k}>
+              <label htmlFor={`campaign-limit-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
+              <input
+                id={`campaign-limit-${r.k}`}
+                dir="ltr"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                className={`${field} w-32`}
+                value={typed[r.k]}
+                aria-invalid={bad}
+                aria-describedby={bad ? `campaign-limit-${r.k}-bad` : undefined}
+                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
+              />
+              {bad && <p id={`campaign-limit-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from ${range[r.k][0]} to ${range[r.k][1]}.`, `عدد صحيح من ${range[r.k][0]} إلى ${range[r.k][1]}.`)}</p>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted">{t("3 campaigns a day and 3 days between campaigns are the owner's numbers.", "3 حملات في اليوم و3 أيام بين الحملات أرقام المالك.")}</p>
+    </Section>
+  );
+}
+
 /* The limit on guessing stores' discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only wrong
    codes count and a right code is never refused for others' guesses. 10 wrong codes and 2 hours are the owner's numbers;
    the store ceiling is a sample. Wrong codes are counted per visitor at each store, never across all stores (owner, 17 Dec
@@ -913,20 +973,21 @@ function CustomDomains({ e }: { e: Entry<"custom_domains"> }) {
   );
 }
 
-/* A store's «اللغة الإنجليزية» / "English" switch (owner, 16 Dec 2026; components/storeEnglish.ts): on, a store is Arabic
-   only until its merchant turns English on in the designer (then the language button shows); off, the switch is hidden and
-   every store is in both languages, as before. The store's page, its checkout and its emails follow it on the server
-   (app/[slug], server/storeEnglish.ts). */
+/* A store's «لغة المتجر» / "Store language" (owner, 16 and 18 Dec 2026; components/storeEnglish.ts): on, each store is in
+   the language its merchant chose (Arabic, English or both; a new store starts in Arabic), in the setup's Store identity
+   step or the designer, and his forms ask his words in it only; off, the choice is hidden and every store is in both
+   languages, as before. The store's page, its checkout and its emails follow it on the server (app/[slug],
+   server/storeEnglish.ts). */
 function StoreEnglish({ e }: { e: Entry<"store_english"> }) {
   const t = useT();
   return (
     <OnOffSetting
       k="store_english"
       e={e}
-      name={t("English for stores", "اللغة الإنجليزية للمتاجر")}
+      name={t("Store language", "لغة المتجر")}
       sub={t(
-        "On: every store is in Arabic only until its merchant turns on English in the designer (Store identity). Then a language button shows on his store, and he is told to write the English texts himself. Off: the switch is hidden and every store shows in both languages, in the visitor's language, as before.",
-        "عند التفعيل: يكون كل متجر بالعربية فقط حتى يفعّل التاجر «اللغة الإنجليزية» من المصمم (هوية المتجر)، فيظهر زر اللغة في متجره ويُنبَّه إلى أن يكتب النصوص الإنجليزية بنفسه. عند الإيقاف: يختفي هذا الخيار ويظهر كل متجر باللغتين بلغة الزائر كما كان سابقًا.",
+        "On: each merchant picks his store's language (Arabic, English, or Arabic and English) in the setup's Store identity step or the designer; a new store starts in Arabic. A store in one language shows only that language to every visitor, with no language button, and its forms ask the texts in that language only. With both, a language button shows and he is told to write every text in both languages. Off: the choice is hidden and every store shows in both languages, in the visitor's language, as before.",
+        "عند التفعيل: يختار كل تاجر «لغة المتجر» (العربية أو الإنجليزية أو العربية والإنجليزية) من خطوة «هوية المتجر» في الإعداد أو من المصمم، ويبدأ كل متجر جديد بالعربية. المتجر بلغة واحدة يظهر بها فقط لكل زائر دون زر لتغيير اللغة، وتطلب نماذجه النصوص بهذه اللغة فقط. ومع اللغتين يظهر زر اللغة ويُنبَّه التاجر إلى أن يكتب كل نص باللغتين. عند الإيقاف: يختفي هذا الخيار ويظهر كل متجر باللغتين بلغة الزائر كما كان سابقًا.",
       )}
     />
   );

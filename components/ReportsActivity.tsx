@@ -162,11 +162,12 @@ export function Seg<T extends string>({ label, options, value, onPick, rtl }: { 
 
 type Cell = { c: number; r: number; v: number; day?: number; title: string };
 
-export function ReportsActivity({ data, lang, campaignsHref }: { data: ActivityData; lang: "ar" | "en"; campaignsHref: string }) {
+/* `start`: the view it opens on (Report sections' «أوقات الذروة» opens by hour); `help`: a «?» beside its title */
+export function ReportsActivity({ data, lang, campaignsHref, start = "calendar", help }: { data: ActivityData; lang: "ar" | "en"; campaignsHref: string; start?: Mode; help?: React.ReactNode }) {
   const w = reportsCopy[lang].heat;
   const cur = reportsCopy[lang].currency;
   const rtl = lang === "ar";
-  const [mode, setMode] = useState<Mode>("calendar");
+  const [mode, setMode] = useState<Mode>(start);
   const [metric, setMetric] = useState<Metric>("orders");
   const [active, setActive] = useState<{ c: number; r: number } | null>(null);
   /* the entrance plays once per view; resizes and hovers draw without it */
@@ -392,7 +393,10 @@ export function ReportsActivity({ data, lang, campaignsHref }: { data: ActivityD
     <section ref={card} className="rp-card rp-s7 rp-reveal rp-hm">
       <div className="rp-hm-hd">
         <div>
-          <h2>{mode === "hours" ? w.hoursTitle : w.title}</h2>
+          <h2>
+            {help}
+            {mode === "hours" ? w.hoursTitle : w.title}
+          </h2>
           <p>{mode === "hours" ? w.hoursSub : w.perDay[metric]}</p>
         </div>
         <div className="rp-hm-sw">

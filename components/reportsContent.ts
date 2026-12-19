@@ -53,9 +53,9 @@ function words(ar: boolean) {
     },
     manage: t("إدارة التقارير", "Manage reports"),
     create: t("إنشاء تقرير", "Create report"),
-    /* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become one button, not open yet */
+    /* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become one button; it opens
+       the three sections below (sec), the owner's model being a store-performance report (18 Dec 2026) */
     sections: t("أقسام التقارير", "Report sections"),
-    soon: t("قريبًا", "Coming soon"),
     currency: t("د.أ", "JOD"),
     kpis: [t("صافي المبيعات", "Net sales"), t("الطلبات", "Orders"), t("الزيارات", "Visits"), t("عملاء جدد", "New customers")],
     /* a change badge with nothing earlier to compare with */
@@ -116,6 +116,241 @@ function words(ar: boolean) {
       },
     },
 
+    /* «أقسام التقارير»: Summary, Sales and Orders (components/ReportSections.tsx). Each card's «?» is a title, one or two
+       plain sentences and, where there is one, how it is worked out (the formula's parts with = + − × ÷ between them) */
+    sec: {
+      tabsLabel: t("أقسام التقارير", "Report sections"),
+      tabs: { summary: t("الملخص", "Summary"), sales: t("المبيعات", "Sales"), orders: t("الطلبات", "Orders") },
+      back: t("العودة إلى النظرة العامة", "Back to the overview"),
+      gross: {
+        title: t("إجمالي المبيعات", "Gross sales"),
+        desc: t(
+          "قيمة الطلبات المباعة قبل الخصومات: سعر كل منتج × كميته، مع رسوم التوصيل. الطلبات الملغاة والمستردة لا تدخل فيه.",
+          "What your sold orders were worth before discounts: each product's price × its quantity, plus delivery fees. Cancelled and refunded orders aren't in it.",
+        ),
+        formula: [t("إجمالي المبيعات", "Gross sales"), "=", t("صافي المبيعات", "Net sales"), "+", t("الخصومات", "Discounts")],
+      },
+      net: {
+        title: t("صافي المبيعات", "Net sales"),
+        desc: t(
+          "ما دفعه العملاء فعلًا بعد الخصومات، مع رسوم التوصيل. يُحسب الطلب حين يُسلَّم، والطلب الذي أضفته بنفسك حين يصبح مدفوعًا.",
+          "What customers actually paid after discounts, delivery fees included. An order counts once it's delivered, and one you added yourself once it's paid.",
+        ),
+        formula: [t("صافي المبيعات", "Net sales"), "=", t("إجمالي المبيعات", "Gross sales"), "−", t("الخصومات", "Discounts")],
+      },
+      costs: {
+        title: t("إجمالي التكاليف", "Total costs"),
+        desc: t(
+          "كل ما تعرفه بسطة من تكاليف طلباتك: ما كلّفتك المنتجات، ورسوم التوصيل، وعمولة بسطة.",
+          "Every cost of your orders that Bastah knows: what the products cost you, delivery fees and Bastah's commission.",
+        ),
+        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("رسوم التوصيل", "Delivery fees"), "+", t("عمولة بسطة", "Bastah commission")],
+      },
+      profit: {
+        title: t("صافي الربح", "Net profit"),
+        desc: t(
+          "ما يبقى لك من المنتجات التي لها سعر تكلفة، بعد تكلفتها وعمولة بسطة. المنتجات بلا سعر تكلفة لا تُحسب، كي لا تظهر ربحًا كاملًا.",
+          "What you keep on the products that have a cost price, after their cost and Bastah's commission. Products with no cost price are left out, so they never show as 100% profit.",
+        ),
+        formula: [t("صافي الربح", "Net profit"), "=", t("ما دُفع في منتجات لها تكلفة", "Paid for products with a cost"), "−", t("تكلفتها", "Their cost"), "−", t("عمولة بسطة", "Bastah commission")],
+      },
+      summary: {
+        title: t("ملخص الأداء", "Performance summary"),
+        desc: t(
+          "أرقام الفترة سطرًا سطرًا، وبجانب كل منها نسبة تغيّره عن الفترة التي قبلها بنفس عدد الأيام.",
+          "The period's figures line by line, each with how much it changed from the period just before it, of the same number of days.",
+        ),
+      },
+      discounts: {
+        title: t("الخصومات", "Discounts"),
+        desc: t("ما خصمته أكواد الخصم والعروض التلقائية من الطلبات المباعة.", "What discount codes and automatic offers took off your sold orders."),
+      },
+      cogs: {
+        title: t("تكلفة المنتجات المباعة", "Cost of goods sold"),
+        desc: t(
+          "ما كلّفتك المنتجات التي بعتها، من سعر التكلفة المكتوب في كل منتج. المنتجات بلا سعر تكلفة لا تدخل فيه.",
+          "What the products you sold cost you, from the cost price on each product. Products with no cost price aren't in it.",
+        ),
+        formula: [t("تكلفة المنتجات", "Cost of goods"), "=", t("سعر التكلفة", "Cost price"), "×", t("الكمية المباعة", "Quantity sold")],
+      },
+      delivery: {
+        title: t("رسوم التوصيل", "Delivery fees"),
+        desc: t(
+          "رسوم التوصيل التي دفعها العملاء في الطلبات المباعة. تذهب إلى شركة التوصيل، فتُحسب تكلفة.",
+          "The delivery fees customers paid on your sold orders. They go to the courier, so they count as a cost.",
+        ),
+      },
+      commission: {
+        title: t("عمولة بسطة", "Bastah commission"),
+        desc: t(
+          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك بلا عمولة.",
+          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself have none.",
+        ),
+        formula: [t("عمولة بسطة", "Bastah commission"), "=", t("المنتجات بعد الخصم", "Products after discounts"), "×", t("نسبة العمولة", "Commission rate")],
+      },
+      /* under the commission line: the rate it was worked out at (the store's rate now, from the Wallet) */
+      rateNote: (rate: string) => t(`بنسبة ${rate}% من كل طلب مُسلَّم`, `${rate}% of each delivered order`),
+      /* no cost price on anything sold: the profit is not known, and this says how to get it */
+      addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح.", "Add cost prices to your products to see profit."),
+      /* what customers paid for products with no cost price: in net sales, not in the profit, so the cards add up */
+      costless: (amount: string) => t(`لا يدخل في الربح: ${amount} دُفعت في منتجات بلا سعر تكلفة`, `Not in the profit: ${amount} paid for products with no cost price`),
+      unknownCost: (n: number) =>
+        t(`${n === 1 ? "قطعة مباعة واحدة" : `${n} من القطع المباعة`} بلا سعر تكلفة، فلم تُحسب`, `${n === 1 ? "1 sold item has" : `${n} sold items have`} no cost price, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
+
+      sales: {
+        title: t("المبيعات", "Sales"),
+        desc: t("ما دفعه العملاء في الطلبات المباعة، يومًا بيوم خلال الفترة.", "What customers paid on sold orders, day by day across the period."),
+      },
+      orders: {
+        title: t("عدد الطلبات", "Number of orders"),
+        desc: t(
+          "كل الطلبات التي وصلت في الفترة أيًّا كانت حالتها، يومًا بيوم. الطلبات التجريبية بالبطاقة أو كليك (لم يُخصم فيها شيء) لا تُحسب.",
+          "Every order placed in the period, whatever its status, day by day. Card or CliQ test orders (nothing was charged) aren't counted.",
+        ),
+      },
+      average: {
+        title: t("متوسط قيمة الطلب", "Average order value"),
+        desc: t("ما يدفعه العميل في الطلب الواحد في المتوسط.", "What a customer pays per order, on average."),
+        formula: [t("متوسط قيمة الطلب", "Average order value"), "=", t("صافي المبيعات", "Net sales"), "÷", t("الطلبات المباعة", "Sold orders")],
+      },
+      repeat: {
+        title: t("معدل تكرار الشراء", "Repeat purchase rate"),
+        desc: t(
+          "نسبة عملاء الفترة الذين اشتروا أكثر من مرة خلالها. نميّز العميل برقم هاتفه أو بريده.",
+          "The share of the period's customers who bought more than once in it. A customer is told apart by phone number or email.",
+        ),
+        formula: [t("معدل تكرار الشراء", "Repeat rate"), "=", t("عملاء اشتروا أكثر من مرة", "Customers who came back"), "÷", t("كل العملاء", "All customers"), "×", "100"],
+      },
+      repeatItems: [t("عملاء اشتروا أكثر من مرة", "Customers who came back"), t("كل العملاء", "All customers")],
+      refund: {
+        title: t("معدل الاسترداد", "Refund rate"),
+        desc: t("نسبة طلبات الفترة التي أُعيد لعملائها مبلغها.", "The share of the period's orders whose money was given back to the customer."),
+        formula: [t("معدل الاسترداد", "Refund rate"), "=", t("الطلبات المستردة", "Refunded orders"), "÷", t("كل الطلبات", "All orders"), "×", "100"],
+      },
+      refundItems: [t("الطلبات المستردة", "Refunded orders"), t("كل الطلبات", "All orders")],
+      recovery: {
+        title: t("معدل استرجاع السلات المتروكة", "Abandoned cart recovery rate"),
+        desc: t(
+          "نسبة السلات المتروكة التي عاد أصحابها وأتمّوا الطلب.",
+          "The share of abandoned carts whose customer came back and placed the order.",
+        ),
+        formula: [t("معدل الاسترجاع", "Recovery rate"), "=", t("سلات أصبحت طلبات", "Carts that became orders"), "÷", t("كل السلات المتروكة", "All abandoned carts"), "×", "100"],
+      },
+      recoveryItems: [t("سلات أصبحت طلبات", "Carts that became orders"), t("كل السلات المتروكة", "All abandoned carts")],
+      /* the carts are counted for 7 or 30 days only (server/storeCarts.ts): a year or a custom range shows the last 30 */
+      last30: t("آخر 30 يومًا", "Last 30 days"),
+      cartsOff: t("تُحفظ السلات المتروكة لمتجر مسجّل الدخول ومفتوح على رابطه.", "Abandoned carts are kept for a store that is signed in and open at its link."),
+      cartsFailed: t("تعذّر تحميل السلات المتروكة.", "Your abandoned carts couldn't be loaded."),
+      salesByChannel: {
+        title: t("المبيعات حسب القناة", "Sales by channel"),
+        desc: t(
+          "من أين جاءت مبيعاتك: متجرك الإلكتروني، أو الطلبات التي أضفتها بنفسك حسب مصدرها (واتساب، إنستغرام…).",
+          "Where your sales came from: your online store, or the orders you added yourself by where they came from (WhatsApp, Instagram…).",
+        ),
+      },
+      /* the same title as the activity card's by-hour view, which it is */
+      peak: {
+        title: t("أوقات الذروة", "Busiest times"),
+        desc: t(
+          "في أي يوم وساعة تصلك الطلبات أكثر. كلما كان المربع أغمق كانت الطلبات أكثر.",
+          "Which days and hours bring you the most orders. The darker the square, the more orders.",
+        ),
+      },
+      topProducts: {
+        title: t("الأكثر مبيعًا بالقيمة", "Top products by sales"),
+        desc: t(
+          "المنتجات التي جلبت أكبر مبلغ في الفترة: سعرها × الكمية المباعة، قبل الخصومات.",
+          "The products that brought in the most in the period: their price × the quantity sold, before discounts.",
+        ),
+      },
+      promotions: {
+        title: t("مبيعات العروض", "Discount sales"),
+        desc: t(
+          "أكواد الخصم والعروض التلقائية التي استُخدمت في الطلبات المباعة، ومبلغ تلك الطلبات.",
+          "The discount codes and automatic offers used on your sold orders, and what those orders brought in.",
+        ),
+      },
+      options: {
+        title: t("الخيارات الأكثر مبيعًا", "Top product options"),
+        desc: t(
+          "الألوان والمقاسات التي جلبت أكبر مبلغ في الفترة، مع اسم منتجها.",
+          "The colours and sizes that brought in the most in the period, with their product's name.",
+        ),
+      },
+      categories: {
+        title: t("المبيعات حسب التصنيف", "Sales by category"),
+        desc: t(
+          "مبيعات الفترة على تصنيفات منتجاتك (قبل الخصومات). المنتج الذي له أكثر من تصنيف يُحسب في أولها.",
+          "The period's sales over your products' categories (before discounts). A product in several categories counts in its first one.",
+        ),
+      },
+      brands: {
+        title: t("المبيعات حسب العلامة التجارية", "Sales by brand"),
+        desc: t(
+          "مبيعات الفترة على العلامات التجارية التي كتبتها في منتجاتك (قبل الخصومات).",
+          "The period's sales over the brands you wrote on your products (before discounts).",
+        ),
+      },
+      noBrands: t("اكتب العلامة التجارية في منتجاتك لترى مبيعات كل علامة.", "Write the brand on your products to see each brand's sales."),
+
+      perCustomer: {
+        title: t("متوسط الطلبات لكل عميل", "Average orders per customer"),
+        desc: t(
+          "كم طلبًا طلبه العميل الواحد في المتوسط خلال الفترة. الطلبات الملغاة والمستردة والطلبات بلا هاتف أو بريد لا تُحسب.",
+          "How many orders one customer placed on average in the period. Cancelled and refunded orders, and orders with no phone or email, aren't counted.",
+        ),
+        formula: [t("متوسط الطلبات لكل عميل", "Orders per customer"), "=", t("طلبات العملاء", "Customers' orders"), "÷", t("عدد العملاء", "Customers")],
+      },
+      /* under the average: what it comes from */
+      perCustomerFrom: (o: number, c: number) =>
+        ar ? `${orders(o, true)} من ${arCount(c, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}` : `${orders(o, false)} from ${c.toLocaleString("en-US")} ${c === 1 ? "customer" : "customers"}`,
+      noCourier: {
+        title: t("طلبات بلا شركة توصيل", "Orders with no courier"),
+        desc: t(
+          "طلبات توصيل لم تُسلَّم بعد ولم يُختر لها شحن بسطة ولا مندوبك. اختر لها طريقة التوصيل من صفحة الطلبات لتخرج إلى العميل.",
+          "Delivery orders not delivered yet that have no courier chosen: neither Bastah Ship nor your own. Choose one on the Orders page so they go out.",
+        ),
+      },
+      openOrders: t("فتح الطلبات", "Open orders"),
+      cancel: {
+        title: t("معدل الإلغاء", "Cancellation rate"),
+        desc: t("نسبة الطلبات الملغاة من طلبات الفترة.", "The share of the period's orders that were cancelled."),
+        formula: [t("معدل الإلغاء", "Cancellation rate"), "=", t("الطلبات الملغاة", "Cancelled orders"), "÷", t("كل الطلبات", "All orders"), "×", "100"],
+      },
+      cancelItems: [t("الطلبات الملغاة", "Cancelled orders"), t("كل الطلبات", "All orders")],
+      ordersByChannel: {
+        title: t("الطلبات حسب القناة", "Orders by channel"),
+        desc: t(
+          "كم طلبًا جاء من متجرك الإلكتروني، وكم طلبًا أضفته بنفسك حسب مصدره.",
+          "How many orders came from your online store, and how many you added yourself, by where they came from.",
+        ),
+      },
+      ways: {
+        title: t("الطلبات حسب طريقة التسليم", "Orders by delivery way"),
+        desc: t(
+          "كيف تصل طلبات الفترة إلى عملائك: شحن بسطة، أو مندوبك الخاص، أو الاستلام من المتجر.",
+          "How the period's orders reach your customers: Bastah Ship, your own courier, or pickup from the store.",
+        ),
+      },
+      wayNames: { dukkan: t("شحن بسطة", "Bastah Ship"), own: t("مندوبك الخاص", "Your own courier"), pickup: t("استلام من المتجر", "Pickup from the store"), none: t("لم تُختر بعد", "Not chosen yet") },
+      pending: {
+        title: t("طلبات بانتظار التجهيز", "Orders waiting to go out"),
+        desc: t(
+          "طلبات الفترة التي لم تخرج إلى العميل بعد: جديدة، أو قيد المراجعة، أو قيد التجهيز.",
+          "The period's orders that haven't gone out to the customer yet: new, in review, or being prepared.",
+        ),
+      },
+      /* a channel: the online store, an order he added with no source saved */
+      online: t("المتجر الإلكتروني", "Online store"),
+      manual: t("أضفته بنفسك", "Added by you"),
+      otherCategory: t("بلا تصنيف", "No category"),
+      units: (n: number) => (ar ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${n.toLocaleString("en-US")} ${n === 1 ? "unit" : "units"}`),
+      ordersN: (n: number) => orders(n, ar),
+      /* under a big count: "order" / «طلب» (Arabic keeps «طلب» under any number) */
+      orderUnit: (n: number) => (ar ? "طلب" : n === 1 ? "order" : "orders"),
+      noData: t("لا بيانات في هذه الفترة", "No data in this period"),
+    },
+
     /* «إدارة التقارير» and «إنشاء تقرير» (wip/home-products-reports.js section 14) */
     files: {
       /* the panels' titles (the same words as the buttons that open them) */
@@ -134,7 +369,6 @@ function words(ar: boolean) {
       period: t("الفترة", "Period"),
       format: t("صيغة الملف", "File format"),
       formats: ["Excel (CSV)", "PDF"],
-      formatHints: [t("يُفتح في Excel وGoogle Sheets", "Opens in Excel and Google Sheets"), t("للطباعة والمشاركة", "To print and share")],
       types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory")],
       ranges: [t("آخر 7 أيام", "Last 7 days"), t("آخر 30 يومًا", "Last 30 days"), t("هذا الشهر", "This month")],
       saved: t("تم حفظ التقرير", "Report saved"),

@@ -51,13 +51,14 @@
 .af-basket { transform-origin: 50% 100%; }
 .af-badge, .af-arm { transform-origin: 50% 50%; }
 .af.is-waiting .af-frame { opacity: 0; }
-.af.is-playing .af-frame { animation: af-in 0.5s both; animation-delay: calc(var(--af-k) * 1.1s); }
-.af.is-playing .af-basket { animation: af-pop 0.4s both; animation-delay: calc(var(--af-j) * 0.12s + 0.3s); }
-.af.is-playing .af-badge { animation: af-pop 0.35s 0.8s both; }
-.af.is-playing .af-mail { animation: af-fly 0.8s 1.45s both; }
-.af.is-playing .af-trail, .af.is-playing .af-speed { animation: af-fade 0.35s 2.15s both; }
-.af.is-playing .af-person { animation: af-walk 0.9s 2.55s both; }
-.af.is-playing .af-arm { animation: af-wave 1.1s 3.45s both; }
+/* twice as quick as before (owner, 18 Dec 2026: "make the animation faster"): about 2.3 s in all, was 4.5 s */
+.af.is-playing .af-frame { animation: af-in 0.3s both; animation-delay: calc(var(--af-k) * 0.55s); }
+.af.is-playing .af-basket { animation: af-pop 0.25s both; animation-delay: calc(var(--af-j) * 0.06s + 0.15s); }
+.af.is-playing .af-badge { animation: af-pop 0.2s 0.4s both; }
+.af.is-playing .af-mail { animation: af-fly 0.45s 0.7s both; }
+.af.is-playing .af-trail, .af.is-playing .af-speed { animation: af-fade 0.2s 1.05s both; }
+.af.is-playing .af-person { animation: af-walk 0.5s 1.25s both; }
+.af.is-playing .af-arm { animation: af-wave 0.6s 1.7s both; }
 @keyframes af-in { from { opacity: 0; transform: translateY(16px); } }
 @keyframes af-pop { from { opacity: 0; transform: scale(0.3); } 70% { transform: scale(1.1); } }
 @keyframes af-fade { from { opacity: 0; } }

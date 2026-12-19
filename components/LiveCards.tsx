@@ -333,7 +333,7 @@ const HOLD = [BT_ENTER + 2000, BT_LOAD + 2000, BT_RIDE + 2200];
 /* once delivered the story plays one more time from the start (owner, 16 Dec 2026), after this pause */
 const REPLAY_AFTER = 3200;
 /* the last step this visitor saw of the sample order, per order number, kept in this browser only */
-const seenKey = (order: string) => `dukkan-track-seen-${order.replace(/\D/g, "") || order}`;
+const seenKey = (order: string) => `bastah-track-seen-${order.replace(/\D/g, "") || order}`;
 const readSeen = (order: string) => {
   try {
     const n = Number(window.localStorage.getItem(seenKey(order)));

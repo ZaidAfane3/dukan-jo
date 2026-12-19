@@ -1,0 +1,99 @@
+/* Abandoned carts: the list of carts under the top card («الكل» and the three stages, then one row per cart with its
+   three steps: left, reminded, came back), components/AbandonedCarts.tsx CartsList. The owner's spec of 18 Dec 2026
+   (Downloads/Bastah-carts-list-prompt.md and its demo Bastah-carts-list-demo.html).
+   The rules below are the owner's, byte for byte, with one change: the font, "Readex Pro" in the spec, is the app's own
+   Readex Pro from next/font (app/layout.tsx --font-sans), as components/deliveryOptions.css does. The hex colours are the
+   owner's art and stay as they are (CLAUDE.md: a hard-coded hex needs a comment; this is it). Everything is under .cl,
+   so nothing reaches another page. The last block (not in the spec) only mirrors the two right-to-left rules for the
+   English page. */
+
+.cl { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; color: #1F0433; font-family: var(--font-sans), "Readex Pro", system-ui, sans-serif; }
+.cl *, .cl *::before { box-sizing: border-box; }
+
+/* the filter */
+.cl-tabs { align-self: flex-start; max-width: 100%; display: flex; padding: 5px; border-radius: 25px; background: #F5F4F6; overflow-x: auto; scrollbar-width: none; }
+.cl-tabs::-webkit-scrollbar { display: none; }
+.cl-tab { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: transparent; color: #6A5C78; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.cl-tab.is-on { background: #FFFFFF; color: #1F0433; font-weight: 700; box-shadow: 0 1px 4px rgba(31, 4, 51, 0.12); }
+.cl-tab-count { font-size: 12px; font-weight: 700; color: #B9A9CC; }
+.cl-tab.is-on .cl-tab-count { color: #6D33D6; }
+.cl-tab:focus-visible, .cl-remind:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
+
+/* the list and one row */
+.cl-list { margin: 0; padding: 10px 0; list-style: none; border-radius: 28px; background: #FFFFFF; border: 1px solid #E8E4EB; }
+.cl-row { display: grid; grid-template-columns: 40px minmax(150px, 1.5fr) minmax(140px, 1fr) 104px 104px minmax(236px, 1.3fr) 178px; grid-template-areas: "av who items amount time journey act"; align-items: center; column-gap: 18px; padding: 14px 28px; }
+.cl-row + .cl-row { border-top: 1px solid #E8E4EB; }
+.cl-row[hidden] { display: none; }
+.cl-avatar { grid-area: av; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #AE72FF; color: #1F0433; font-size: 17px; font-weight: 700; }
+.cl-avatar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.cl-who { grid-area: who; min-width: 0; display: flex; flex-direction: column; }
+.cl-name { font-size: 15px; line-height: 24px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-contact { font-size: 12px; line-height: 18px; color: #6A5C78; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-items { grid-area: items; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.cl-thumbs { flex: none; display: inline-flex; }
+.cl-thumb { width: 30px; height: 30px; border-radius: 9px; object-fit: cover; background: #E8E4EB; box-shadow: 0 0 0 2px #FFFFFF; }
+.cl-thumb + .cl-thumb { margin-inline-start: -10px; }
+.cl-count { font-size: 13px; line-height: 20px; color: #6A5C78; white-space: nowrap; }
+.cl-amount { grid-area: amount; font-size: 12px; line-height: 24px; color: #6A5C78; text-align: right; white-space: nowrap; }
+.cl-amount b { font-size: 16px; font-weight: 700; color: #1F0433; }
+.cl-time { grid-area: time; font-size: 13px; line-height: 20px; color: #6A5C78; white-space: nowrap; }
+.cl-act { grid-area: act; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.cl-remind { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: #1F0433; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: opacity 0.15s ease; }
+.cl-remind svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cl-remind.is-sending { opacity: 0.55; pointer-events: none; }
+.cl-remind[hidden] { display: none; }
+.cl-open { flex: none; width: 18px; height: 18px; fill: none; stroke: #B9A9CC; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the three steps: left, reminded, came back */
+.cl-journey { grid-area: journey; min-width: 0; display: flex; align-items: center; gap: 14px; }
+.cl-steps { flex: none; display: flex; align-items: center; gap: 4px; }
+.cl-step { position: relative; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #E8E4EB; color: #B9A9CC; }
+.cl-step::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #6D33D6; transform: scale(0); transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1), background-color 0.2s ease; }
+.cl-step svg { position: relative; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.cl-link { position: relative; flex: none; width: 22px; height: 2.5px; border-radius: 2px; background: #E8E4EB; overflow: hidden; }
+.cl-link::before { content: ""; position: absolute; inset: 0; background: #6D33D6; transform: scaleX(0); transform-origin: right center; transition: transform 0.25s ease-out; }
+.cl-step-2::before { transition-delay: 0.12s; }
+.cl-link-2::before { transition-delay: 0.24s; }
+.cl-step-3::before { transition-delay: 0.36s; }
+.cl-status { font-size: 13px; line-height: 20px; font-weight: 700; white-space: nowrap; }
+
+.is-left .cl-step-1::before { background: #1F0433; transform: scale(1); }
+.is-left .cl-step-1 { color: #FFFFFF; }
+.is-reminded .cl-step-1::before, .is-reminded .cl-step-2::before, .is-returned .cl-step-1::before, .is-returned .cl-step-2::before { transform: scale(1); }
+.is-reminded .cl-step-1, .is-reminded .cl-step-2, .is-returned .cl-step-1, .is-returned .cl-step-2 { color: #FFFFFF; }
+.is-reminded .cl-link-1::before, .is-returned .cl-link-1::before { transform: scaleX(1); }
+.is-returned .cl-link-2::before { background: #9EEC98; transform: scaleX(1); }
+.is-returned .cl-step-3::before { background: #9EEC98; transform: scale(1); }
+.is-returned .cl-step-3 { color: #1F0433; }
+.is-reminded .cl-status { color: #6D33D6; }
+.is-returned .cl-status { color: #1B6E37; }
+
+/* narrower: two lines, then three */
+@container (max-width: 1080px) {
+  .cl-row { grid-template-columns: 40px minmax(0, 1fr) auto auto; grid-template-areas: "av who amount act" "av items time journey"; row-gap: 10px; }
+  .cl-avatar { align-self: start; }
+  .cl-journey { justify-content: flex-end; }
+}
+@container (max-width: 640px) {
+  .cl-list { border-radius: 22px; }
+  .cl-row { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "av who amount" "items items time" "journey journey act"; column-gap: 12px; padding: 14px 16px; }
+  .cl-journey { justify-content: flex-start; }
+}
+
+/* entrance, once when the list first comes into view */
+.cl.is-waiting .cl-row { opacity: 0; transform: translateY(12px); }
+.cl.is-waiting .cl-step::before, .cl.is-waiting .cl-link::before { transform: scale(0); transition: none; }
+.cl.is-playing .cl-row { transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); transition-delay: calc(var(--i, 0) * 50ms); }
+.cl.is-playing .cl-step-1::before { transition-delay: calc(var(--i, 0) * 50ms + 200ms); }
+.cl.is-playing .cl-link-1::before { transition-delay: calc(var(--i, 0) * 50ms + 280ms); }
+.cl.is-playing .cl-step-2::before { transition-delay: calc(var(--i, 0) * 50ms + 360ms); }
+.cl.is-playing .cl-link-2::before { transition-delay: calc(var(--i, 0) * 50ms + 440ms); }
+.cl.is-playing .cl-step-3::before { transition-delay: calc(var(--i, 0) * 50ms + 520ms); }
+@media (prefers-reduced-motion: reduce) {
+  .cl-step::before, .cl-link::before, .cl-remind { transition: none; }
+}
+
+/* the English page (left to right): the email lines up with the name at the left, and the short lines fill from step 1,
+   now at the left */
+.cl[dir="ltr"] .cl-contact { text-align: left; }
+.cl[dir="ltr"] .cl-link::before { transform-origin: left center; }

@@ -7,10 +7,13 @@ import { DashboardBar } from "./DashboardBar";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePageTitle } from "./pageTitle";
+import { SITE_HOST } from "./siteAddress";
+import { storeToday } from "./records";
 import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
+import type { StoreLanguage } from "./storeEnglish";
 import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanCartText, FIRST_HOURS, fitCartAuto, laterHours, type CartAuto } from "./cartReminderRules";
 
 /* Marketing > Automatic reminders (owner, 16 Dec 2026: «make it تذكيرات تلقائية, not one button that sends to all, so it
@@ -79,7 +82,7 @@ const words = {
     subject: "Subject",
     previewNote: "A sample cart from your first products. The real email shows each customer's own cart.",
     previewFail: "The preview couldn't load. Check your connection.",
-    arabicOnly: "Your store is in Arabic only, so every customer gets the Arabic email.",
+    oneLang: (l: "ar" | "en"): string => (l === "ar" ? "Your store is in Arabic only, so every customer gets the Arabic email." : "Your store is in English only, so every customer gets the English email."),
     email: "Reminders go by email only, to customers who typed their email at checkout. WhatsApp is coming soon.",
   },
   ar: {
@@ -136,7 +139,7 @@ const words = {
     subject: "الموضوع",
     previewNote: "سلة تجريبية من أول منتجاتك. الرسالة الحقيقية تعرض سلة كل عميل.",
     previewFail: "تعذّر تحميل المعاينة. تحقّق من اتصالك.",
-    arabicOnly: "متجرك بالعربية فقط، فيصل كل العملاء الرسالة بالعربية.",
+    oneLang: (l: "ar" | "en"): string => (l === "ar" ? "متجرك بالعربية فقط، فيصل كل العملاء الرسالة بالعربية." : "متجرك بالإنجليزية فقط، فيصل كل العملاء الرسالة بالإنجليزية."),
     email: "التذكير بالبريد الإلكتروني فقط، للعملاء الذين كتبوا بريدهم عند الدفع. التذكير عبر واتساب قريبًا.",
   },
 };
@@ -206,7 +209,8 @@ export function CartAutoReminders() {
   const [saved, setSaved] = useState<CartAuto>(CART_AUTO_DEFAULT);
   const [limits, setLimits] = useState<Limits>({ on: CART_REMINDER_DEFAULTS.on, max: CART_REMINDER_DEFAULTS.max, gapHours: CART_REMINDER_DEFAULTS.gapHours });
   const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [english, setEnglish] = useState(true);
+  /* the languages his store is in (server/storeEnglish.ts): the message is asked in those only */
+  const [languages, setLanguages] = useState<StoreLanguage>("both");
   const [problem, setProblem] = useState("");
   const saving = useSaveState();
 
@@ -221,12 +225,33 @@ export function CartAutoReminders() {
       setSaved(s);
       setLimits(l);
       setCoupons(Array.isArray(r.data.coupons) ? (r.data.coupons as Coupon[]) : []);
-      setEnglish(r.data.english !== false);
+      setLanguages(r.data.languages === "ar" || r.data.languages === "en" ? r.data.languages : "both");
       setReady(true);
     } else setFailed(true);
   }, []);
   useEffect(() => {
     if (demoActive()) {
+      /* the tour store's reminders are on, with a short message and its welcome code (its code discounts, as kept) */
+      let list: Coupon[] = [];
+      try {
+        const raw: unknown = JSON.parse(localStorage.getItem("seen-coupons") ?? "[]");
+        /* the ones a customer can use today: on, with a code, started and not ended */
+        const today = storeToday();
+        const now = (c: Record<string, unknown>) => (typeof c.start !== "string" || !c.start || c.start <= today) && (typeof c.end !== "string" || !c.end || c.end >= today);
+        if (Array.isArray(raw)) list = raw.flatMap((c) => (c && typeof c === "object" && c.active === true && typeof c.code === "string" && c.code && typeof c.id === "string" && now(c) ? [{ id: c.id as string, code: c.code as string, name: typeof c.name === "string" ? c.name : "" }] : []));
+      } catch {
+        /* no codes to offer */
+      }
+      const tourAuto: CartAuto = {
+        ...CART_AUTO_DEFAULT,
+        on: true,
+        message: true,
+        text: { ar: "نسيت شيئًا جميلًا في سلتك! أكمل طلبك قبل أن تنفد الكمية.", en: "You left something lovely in your cart! Finish your order before it sells out." },
+        coupon: list[0]?.id ?? "",
+      };
+      setCoupons(list);
+      setV(tourAuto);
+      setSaved(tourAuto);
       setTour(true);
       setReady(true);
       return;
@@ -375,7 +400,7 @@ export function CartAutoReminders() {
                     {v.message && (
                       <div className="mt-3 space-y-3">
                         <p className="text-xs leading-relaxed text-muted">{t.messageHint}</p>
-                        {(english ? (["ar", "en"] as const) : (["ar"] as const)).map((l) => {
+                        {(languages === "both" ? (["ar", "en"] as const) : [languages]).map((l) => {
                           const n = cleanCartText(v.text)[l].length;
                           const over = long.includes(l);
                           return (
@@ -399,7 +424,7 @@ export function CartAutoReminders() {
                             </div>
                           );
                         })}
-                        {!english && <p className="text-xs text-muted">{t.arabicOnly}</p>}
+                        {languages !== "both" && <p className="text-xs text-muted">{t.oneLang(languages)}</p>}
                       </div>
                     )}
                   </div>
@@ -455,7 +480,7 @@ export function CartAutoReminders() {
               </div>
             </form>
 
-            <Preview t={t} lang={lang} v={v} live={live} tour={tour} english={english} steps={steps.length} />
+            <Preview t={t} lang={lang} v={v} live={live} tour={tour} languages={languages} steps={steps.length} code={coupons.find((c) => c.id === v.coupon)?.code ?? ""} />
           </div>
         )}
       </main>
@@ -465,8 +490,45 @@ export function CartAutoReminders() {
 
 /* Beside the form: the email as his customer gets it, drawn by the server from the choices on the page now (a moment
    after each change). The email is shown in a frame with no scripts (sandboxed), its height fitted to it. */
-function Preview({ t, lang, v, live, tour, english, steps }: { t: Words; lang: Lang; v: CartAuto; live: boolean; tour: boolean; english: boolean; steps: number }) {
-  const [plang, setPlang] = useState<"ar" | "en">(lang);
+/* The platform tour's sample cart, as the server picks a real store's (server/storeCarts.ts previewCartAuto): its store's
+   name and link, and its first two products for sale now, at their prices, with their pictures */
+function tourSample(): { store: string; slug: string; items: Record<string, unknown>[]; total: number } {
+  let store = "";
+  let slug = "";
+  let items: Record<string, unknown>[] = [];
+  try {
+    const setup = JSON.parse(localStorage.getItem("seen-setup") ?? "{}") as { name?: unknown; slug?: unknown };
+    store = typeof setup.name === "string" ? setup.name : "";
+    slug = typeof setup.slug === "string" ? setup.slug : "";
+    const list: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
+    if (Array.isArray(list))
+      items = list
+        .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !x.hidden)
+        .map((x) => {
+          const sizes = Array.isArray(x.sizes) ? (x.sizes as { name?: unknown; quantity?: unknown }[]) : [];
+          const size = sizes.find((z) => Number(z.quantity) > 0);
+          return { x, size, left: sizes.length ? (size ? 1 : 0) : Number(x.quantity) || 0 };
+        })
+        .filter((r) => r.left > 0)
+        .slice(0, 2)
+        .map(({ x, size }, i) => ({
+          name: String(x.name ?? ""),
+          qty: i + 1,
+          price: Number(x.sale ?? x.price) || 0,
+          ...(size && typeof size.name === "string" ? { size: size.name } : {}),
+          ...(Array.isArray(x.images) && typeof x.images[0] === "string" ? { image: x.images[0] } : {}),
+        }));
+  } catch {
+    /* the email's own sample lines */
+  }
+  const total = Math.round(items.reduce((n, it) => n + Number(it.qty) * Number(it.price), 0) * 1000) / 1000;
+  return { store, slug, items, total };
+}
+
+function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words; lang: Lang; v: CartAuto; live: boolean; tour: boolean; languages: StoreLanguage; steps: number; code: string }) {
+  const [picked, setPlang] = useState<"ar" | "en">(lang);
+  /* a store in one language: its customers get the email in it, so the preview shows that one (no choice) */
+  const plang = languages === "both" ? picked : languages;
   const [wide, setWide] = useState(true);
   const [mail, setMail] = useState<{ subject: string; from: string; html: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -494,6 +556,23 @@ function Preview({ t, lang, v, live, tour, english, steps }: { t: Words; lang: L
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, live]);
 
+  /* the platform tour: no server has its store, so the page draws the email itself, with the very code the server sends
+     it with (loaded only in the tour) */
+  useEffect(() => {
+    if (!tour) return;
+    let gone = false;
+    void Promise.all([import("@/server/emailWords"), import("@/server/emailLayout")]).then(([{ reminderEmail }, { htmlOf }]) => {
+      if (gone) return;
+      const s = tourSample();
+      const email = reminderEmail(plang, { store: s.store, slug: s.slug, url: `https://${SITE_HOST}/${s.slug}`, items: s.items, total: s.total, auto: v, code, max: steps });
+      setMail({ subject: email.subject, from: s.store, html: htmlOf(email).split(`https://${SITE_HOST}/`).join("/") });
+    });
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tour, code]);
+
   /* the frame as tall as the email in it */
   const fit = () => {
     const doc = frame.current?.contentDocument;
@@ -511,20 +590,22 @@ function Preview({ t, lang, v, live, tour, english, steps }: { t: Words; lang: L
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-bold">{t.preview}</h2>
         <div className="flex flex-wrap gap-2">
-          <div role="radiogroup" aria-label={t.previewLang} className="inline-flex gap-0.5 rounded-full bg-dk-soft p-[3px]">
-            <button type="button" role="radio" aria-checked={plang === "ar"} onClick={() => setPlang("ar")} className={seg(plang === "ar")}>العربية</button>
-            <button type="button" role="radio" aria-checked={plang === "en"} onClick={() => setPlang("en")} className={seg(plang === "en")}>English</button>
-          </div>
+          {languages === "both" && (
+            <div role="radiogroup" aria-label={t.previewLang} className="inline-flex gap-0.5 rounded-full bg-dk-soft p-[3px]">
+              <button type="button" role="radio" aria-checked={plang === "ar"} onClick={() => setPlang("ar")} className={seg(plang === "ar")}>العربية</button>
+              <button type="button" role="radio" aria-checked={plang === "en"} onClick={() => setPlang("en")} className={seg(plang === "en")}>English</button>
+            </div>
+          )}
           <div role="radiogroup" aria-label={`${t.desktop} / ${t.phone}`} className="inline-flex gap-0.5 rounded-full bg-dk-soft p-[3px]">
             <button type="button" role="radio" aria-checked={wide} onClick={() => setWide(true)} className={seg(wide)}>{t.desktop}</button>
             <button type="button" role="radio" aria-checked={!wide} onClick={() => setWide(false)} className={seg(!wide)}>{t.phone}</button>
           </div>
         </div>
       </div>
-      {!english && plang === "en" && <p className="mt-2 text-xs text-muted">{t.arabicOnly}</p>}
+      {languages !== "both" && <p className="mt-2 text-xs text-muted">{t.oneLang(languages)}</p>}
 
-      {!live ? (
-        <p className="mt-6 rounded-xl bg-dk-soft px-4 py-10 text-center text-sm text-muted">{tour ? demoOffText(lang) : t.previewFail}</p>
+      {!live && !tour ? (
+        <p className="mt-6 rounded-xl bg-dk-soft px-4 py-10 text-center text-sm text-muted">{t.previewFail}</p>
       ) : failed && !mail ? (
         <p role="alert" className="mt-6 rounded-xl bg-dk-soft px-4 py-10 text-center text-sm text-muted">{t.previewFail}</p>
       ) : (
