@@ -9,6 +9,8 @@ import type { CountedOrder } from "@/components/storeNumbers";
 import type { StatusKey as StoreStatus } from "@/components/ordersContent";
 import type { SalesTax } from "@/components/diwan/platformSettings";
 import { plainText } from "./crypto";
+import { markedAt, type MarkBook } from "@/components/closedMonths";
+import { bookOf } from "./closedMarks";
 
 /* What the reports need, written when it happens (owner's report rebuild, step 1, 19 Dec 2026; the tables:
    server/schema.ts order_status_history, order_refunds, stock_history; the rules: components/reportFacts.ts). Each
@@ -133,30 +135,34 @@ export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
     Each ?all=1 page reads only the history and refunds of its own store orders (`store`), and those of the orders he
     keeps himself (with the seen-orders list) only when `hand` is true (the first page, the only one that sends them), so
     a store read in many pages reads each row once, never the whole account's history once per page (R32). */
-export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"]; created?: number }[], hand = true): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
+export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"]; created?: number }[], hand = true, book?: MarkBook | null): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
   const out = { store: new Map<string, OrderFacts>(), hand: new Map<number, OrderFacts>() };
   if (!hand && !store.length) return out;
   const ids = store.map((o) => o.serverId);
   /* this page's store orders, and with the first page his own orders too (server/schema.ts: by store_order_id, indexed) */
   const which = `account_id = $1 AND (${hand ? "source = 'hand' OR " : ""}(source = 'store' AND store_order_id = ANY($2::bigint[])))`;
-  const [hist, refunds, saved] = await Promise.all([
-    c.query(`SELECT order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
-    c.query(`SELECT order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
+  const [hist, refunds, saved, marks] = await Promise.all([
+    c.query(`SELECT id, order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
+    c.query(`SELECT id, order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
     hand ? c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]) : Promise.resolve({ rows: [] as { value: string }[] }),
+    bookOf(accountId, c as never, book),
   ]);
+  /* each change at the moment the closed months' watermarks count it (components/closedMonths.ts markedAt): one a
+     closed month did not see (written just before its end, committed after it closed) counts in a later month */
+  const at = (kind: "h" | "r" | "u", id: unknown, v: unknown) => markedAt(marks, kind, Number(id), new Date(v as string).getTime());
   const keyOf = (r: { source: string; store_order_id: unknown; order_no: unknown }) => (r.source === "store" ? `s:${String(r.store_order_id)}` : `h:${Number(r.order_no)}`);
   const rowsBy = new Map<string, HistoryRow[]>();
   for (const r of hist.rows) {
     const k = keyOf(r);
     const list = rowsBy.get(k) ?? [];
-    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: new Date(r.changed_at).getTime() });
+    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: at("h", r.id, r.changed_at) });
     rowsBy.set(k, list);
   }
   const refundsBy = new Map<string, RefundRow[]>();
   for (const r of refunds.rows) {
     const k = keyOf(r);
     const list = refundsBy.get(k) ?? [];
-    list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: new Date(r.refunded_at).getTime(), undoneAt: r.undone_at ? new Date(r.undone_at).getTime() : null });
+    list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: at("r", r.id, r.refunded_at), undoneAt: r.undone_at ? at("u", r.id, r.undone_at) : null });
     refundsBy.set(k, list);
   }
   for (const o of store) {

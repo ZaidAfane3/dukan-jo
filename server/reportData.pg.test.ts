@@ -51,6 +51,7 @@ describe.skipIf(!URL_)("report readers on a local Postgres (rolled back)", () =>
           old_amount NUMERIC(10, 3), old_method TEXT, old_reference TEXT, old_paid_on DATE, old_purpose TEXT, new_amount NUMERIC(10, 3), new_method TEXT, new_reference TEXT, new_paid_on DATE, new_purpose TEXT) ON COMMIT DROP;
         CREATE TEMP TABLE commission_objections (id BIGINT, account_id BIGINT, status TEXT, created_at TIMESTAMPTZ, reviewed_at TIMESTAMPTZ) ON COMMIT DROP;
         CREATE TEMP TABLE commission_objection_orders (objection_id BIGINT, order_id BIGINT, reason TEXT, decision TEXT, corrected NUMERIC(12, 3), covered NUMERIC(12, 3)) ON COMMIT DROP;
+        CREATE TEMP TABLE closed_months (account_id BIGINT, month TEXT, closed_at TIMESTAMPTZ, data TEXT, marks TEXT, UNIQUE (account_id, month)) ON COMMIT DROP;
       `);
       const A = 990_001;
       /* a card store order delivered 4 Dec, paid 8 Dec; one of his own orders sold 1 Dec; a deleted one of his (not in his list) */

@@ -1902,6 +1902,11 @@ export const DIWAN_SCHEMA = `
     data        TEXT NOT NULL,
     UNIQUE (account_id, month)
   );
+  /* marks: what the closing saw (components/closedMonths.ts MonthMarks, JSON: the highest ids of the store's status
+     changes, refunds, payments, payment corrections and objections, and the refunds undone and objections answered in
+     the month): a change it did not see counts in a later month (markedAt), never in none and never in two. Only ids,
+     nothing private, so not sealed. A new column only: no row is changed. */
+  ALTER TABLE closed_months ADD COLUMN IF NOT EXISTS marks TEXT;
 
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}

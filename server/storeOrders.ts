@@ -32,6 +32,7 @@ import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from
 import { INVOICE_KEY } from "@/components/ordersContent";
 import { lineFacts, stockMoves, taxNumberAtSale, waivedFee, type LineFacts } from "@/components/reportFacts";
 import { noteOrderChange, noteStatusMove, noteStockMoves, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
+import type { MarkBook } from "@/components/closedMonths";
 import type { OrderFacts } from "@/components/orderFacts";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
@@ -927,6 +928,7 @@ export async function allStoreOrders(
   max = 10_000,
   q?: { query: PoolClient["query"] },
   before: string | null = null,
+  book?: MarkBook | null,
 ): Promise<{ orders: MerchantStoreOrder[]; hand: Record<number, OrderFacts>; next: string | null }> {
   const pool = q ?? (await db());
   const a = await storeArchive(accountId, pool);
@@ -939,7 +941,7 @@ export async function allStoreOrders(
   const page = rows.slice(0, max);
   const orders = page.map(merchantRow);
   /* this page's orders' history only; his own orders' facts only with the first page, the one that sends them (R32) */
-  const facts = await orderFactsFor(pool, accountId, orders, older === null);
+  const facts = await orderFactsFor(pool, accountId, orders, older === null, book);
   return {
     orders: orders.map((o) => (facts.store.has(o.serverId) ? { ...o, facts: { ...facts.store.get(o.serverId), ...(o.facts ?? {}) } } : o)),
     hand: Object.fromEntries(facts.hand),

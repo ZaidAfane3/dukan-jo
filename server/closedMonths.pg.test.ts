@@ -18,6 +18,10 @@ vi.mock("./storeVisits", () => ({
     if (store.visitsFail) throw new Error("visits not read");
     return null;
   },
+  monthVisitDays: async () => {
+    if (store.visitsFail) throw new Error("visits not read");
+    return [];
+  },
 }));
 vi.mock("./reportData", () => ({ stockAt: async () => ({}) }));
 vi.mock("./commission", () => ({ storeCommission: async () => ({ rateBp: 250, payHours: 72, graceDays: 7 }) }));
@@ -70,8 +74,14 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
           month TEXT NOT NULL CHECK (month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
           closed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           data TEXT NOT NULL,
+          marks TEXT,
           UNIQUE (account_id, month)
         ) ON COMMIT DROP;
+        CREATE TEMP TABLE order_status_history (id BIGSERIAL PRIMARY KEY, account_id BIGINT) ON COMMIT DROP;
+        CREATE TEMP TABLE order_refunds (id BIGSERIAL PRIMARY KEY, account_id BIGINT, undone_at TIMESTAMPTZ) ON COMMIT DROP;
+        CREATE TEMP TABLE payments (id BIGSERIAL PRIMARY KEY, account_id BIGINT) ON COMMIT DROP;
+        CREATE TEMP TABLE payment_edits (id BIGSERIAL PRIMARY KEY, account_id BIGINT) ON COMMIT DROP;
+        CREATE TEMP TABLE commission_objections (id BIGSERIAL PRIMARY KEY, account_id BIGINT, reviewed_at TIMESTAMPTZ) ON COMMIT DROP;
       `);
       const A = "990002";
       await c.query(`INSERT INTO accounts (id, created_at) VALUES ($1, $2)`, [A, new Date(t("2026-10-05"))]);
@@ -86,7 +96,7 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
       store.orders = own;
 
       const { closedMonths, periodStatement, keepKey, storeInputs } = await import("./closedMonths");
-      const { closeMonth, CLOSED_CARTS_NOTE } = await import("@/components/closedMonths");
+      const { closeMonth, closedVisits, CLOSED_CARTS_NOTE } = await import("@/components/closedMonths");
       const now1 = t("2026-12-02");
       const count = async () => (await c.query(`SELECT count(*)::int AS n FROM closed_months WHERE account_id = $1`, [A])).rows[0].n as number;
       /* never closed from data that is not whole: not every order read, or the visits not read. Nothing saved; the
@@ -112,14 +122,17 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
       }
       const nov = a.get("2026-11");
       expect(nov).toBeTruthy();
-      expect(JSON.stringify(b.get("2026-11"))).toBe(JSON.stringify(nov));
+      /* the request that lost a month's race never closes the months after it from its own snapshot: it has what the
+         other saved, or serves them live until a later request reads them */
+      if (b.has("2026-11")) expect(JSON.stringify(b.get("2026-11"))).toBe(JSON.stringify(nov));
+      expect(JSON.stringify((await closedMonths(A, ["2026-11"], now1, q)).get("2026-11"))).toBe(JSON.stringify(nov));
       expect(nov?.figures.sum.figures.net).toBe(40);
       expect(nov?.figures.o.all).toBe(1);
       /* never a phone, only the server's keyed fingerprint */
       expect(JSON.stringify(nov)).not.toContain("0791111111");
       /* what was saved is exactly the shared closing function's answer from the server's data (the tour closes with it too) */
       const base = await storeInputs(A, q as never);
-      const want = closeMonth("2026-11", { orders: base.orders, products: base.products, visits: null, carts: null, cartsNote: CLOSED_CARTS_NOTE, stockAtEnd: {}, statement: (await (await import("./commissionStatement")).commissionStatementOf(A, "2026-11-01", "2026-11-30", q as never)), rateBp: 250, now: now1 }, { hashKey: keepKey, openingFils: 1500 });
+      const want = closeMonth("2026-11", { orders: base.orders, products: base.products, visits: closedVisits("2026-11", []), carts: null, cartsNote: CLOSED_CARTS_NOTE, stockAtEnd: {}, statement: (await (await import("./commissionStatement")).commissionStatementOf(A, "2026-11-01", "2026-11-30", q as never)), rateBp: 250, now: now1 }, { hashKey: keepKey, openingFils: 1500 });
       expect(JSON.stringify(nov)).toBe(JSON.stringify(JSON.parse(JSON.stringify(want))));
       /* the statement chain: November opens on October's closing */
       const oct = (await closedMonths(A, ["2026-10"], now1, q)).get("2026-10");

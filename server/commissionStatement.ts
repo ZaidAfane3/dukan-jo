@@ -6,6 +6,8 @@ import { roundFils } from "@/components/moneyText";
 import { fromFils, toFils } from "@/components/storeNumbers";
 import { dueAtOf, heldFrom, historyOrdersOf, ledger, objectionRowsOf, owesInPeriod, owesNow, owingFromOf, paymentEntriesOf, periodBounds, stateOf, stintDeliveredAt, storeCommission, type Held, type HistoryOrderRow, type OrderRow, type Q } from "./commission";
 import { db } from "./db";
+import type { MarkBook } from "@/components/closedMonths";
+import { bookOf } from "./closedMarks";
 
 /* The Bastah commission statement of a store (the Reports file «كشف عمولة بسطة», components/commissionStatement.ts), from
    the Wallet's own functions (server/commission.ts): its delivered orders (ordersOf), the objections on them (heldFrom),
@@ -139,11 +141,14 @@ export function statementAsOf(
   });
 }
 
-/** The statement of a store for the Jordan days `from` to `to` (inclusive) */
-export async function commissionStatementOf(accountId: string, from: string, to: string, q?: Q): Promise<CommissionStatement> {
+/** The statement of a store for the Jordan days `from` to `to` (inclusive). Each change is read at the moment the closed
+    months' watermarks count it (`book`: the store's, server/closedMarks.ts; read here when not given), so a change a
+    closed month did not see is in the month after it, never in none. */
+export async function commissionStatementOf(accountId: string, from: string, to: string, q?: Q, book?: MarkBook | null): Promise<CommissionStatement> {
   const c = q ?? ((await db()) as unknown as Q);
   const now = Date.now();
+  const marks = await bookOf(accountId, c, book);
   const s = await storeCommission(accountId, c);
-  const [orders, payments, objections] = await Promise.all([historyOrdersOf(accountId, c), paymentEntriesOf(accountId, c), objectionRowsOf(accountId, c)]);
+  const [orders, payments, objections] = await Promise.all([historyOrdersOf(accountId, c, marks), paymentEntriesOf(accountId, c, marks), objectionRowsOf(accountId, c, marks)]);
   return statementAsOf(orders, s, payments, objections, from, to, now);
 }

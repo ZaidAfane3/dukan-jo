@@ -52,6 +52,8 @@ const fake: Q = {
     if (sql.includes("FROM payment_edits")) return { rows: [] };
     if (sql.includes("oo.reason")) return { rows: HELD };
     if (sql.includes("commission_objection_orders oo")) return { rows: HELD };
+    /* no month closed yet: no watermarks (server/closedMarks.ts) */
+    if (sql.includes("FROM closed_months")) return { rows: [] };
     throw new Error(`unexpected query: ${sql}`);
   },
 };

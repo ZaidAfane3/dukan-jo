@@ -1,20 +1,24 @@
 /* Closed months on the server (owner, 20 Dec 2026; table closed_months, server/schema.ts). A store's month is closed
-   the first time any request needs it after it ended in Jordan time (Reports, its files, the commission statement):
-   there is no timer (deploy files are not touched). Closing works the month out ONCE from the server's own data, with
-   the same shared functions the pages use (components/closedMonths.ts closeMonth): the store's orders with their status
-   history, the orders he keeps himself (his saved "seen-orders" with their history), his products, his visits, the
-   stock at the month's end and the commission statement as it stood. It is saved with INSERT … ON CONFLICT DO NOTHING,
-   so two requests closing the same month at once save it once, and the saved row is read back: what every later
-   request reads, never worked out again. Each month opens its statement on the month before's closing balance, so the
-   months before it are closed first (back to the month the store was made in; earlier months are empty and not kept). */
+   the first time any request needs it after it ended in Jordan time and settled (components/closedMonths.ts SETTLE_MS,
+   30 minutes) (Reports, its files, the commission statement): there is no timer (deploy files are not touched). Closing
+   works the month out ONCE from the server's own data, with the same shared functions the pages use
+   (components/closedMonths.ts closeMonth): the store's orders with their status history, the orders he keeps himself
+   (his saved "seen-orders" with their history), his products, his visits, the stock at the month's end and the
+   commission statement as it stood, all read in ONE snapshot (REPEATABLE READ), so his saved list and its history are
+   seen together, never one without the other. With it is saved what that snapshot saw, the month's watermarks
+   (server/closedMarks.ts readMarks): a change the closing did not see (stamped before the month's end but committed
+   after the closing read it) counts in a later month (components/closedMonths.ts markedAt), never in none and never in
+   two. It is saved with INSERT … ON CONFLICT DO NOTHING, so two requests closing the same month at once save it once,
+   and the saved row is read back: what every later request reads, never worked out again. Each month opens its
+   statement on the month before's closing balance, so the months before it are closed first (back to the month the
+   store was made in; earlier months are empty, "before your store opened", and not kept). */
 
-import { chainStatement, closeMonth, cleanClosed, CLOSED_CARTS_NOTE, mergeStatements, monthEnded, monthOf, monthSpan, addMonths, type ClosedMonthData, type MonthInput, type MonthKey } from "@/components/closedMonths";
+import { chainStatement, closeBefore, closeMonth, cleanClosed, closable, closedVisits, CLOSED_CARTS_NOTE, mergeStatements, monthOf, monthSpan, addMonths, periodsEndingIn, withStatementEnd, statementEnds, type ClosedMonthData, type MarkBook, type MonthInput, type MonthKey, type MonthMarks } from "@/components/closedMonths";
 import { cleanOrder, cleanProduct, cleanList, type Product } from "@/components/records";
 import { localRows, serverRows, handFactsOf, type StoreOrderRow } from "@/components/storeOrderRows";
 import { jordanDayKey } from "@/components/jordanTime";
 import type { CommissionStatement } from "@/components/commissionStatement";
-import { toFils } from "@/components/storeNumbers";
-import type { VisitStats } from "@/components/visitStats";
+import { periodSpans, toFils, type Period } from "@/components/storeNumbers";
 import type { ReportOrder } from "@/components/reportColumns";
 import { STORE_ORDERS_PAGES, ALL_ORDERS_PAGE } from "@/components/orderCut";
 import { blind, seal } from "./crypto";
@@ -23,11 +27,11 @@ import { allStoreOrders } from "./storeOrders";
 import { stockAt } from "./reportData";
 import { commissionStatementOf } from "./commissionStatement";
 import { storeCommission, type Q } from "./commission";
-import { visitStats } from "./storeVisits";
+import { monthVisitDays } from "./storeVisits";
+import { bookOf, markBook, readMarks } from "./closedMarks";
 
 /** A customer's key as a closed month keeps it: the server's keyed fingerprint (never the phone or email itself) */
 export const keepKey = (k: string): string => blind(`closed-month-customer:${k}`);
-
 
 const parse = (v: unknown): unknown => {
   if (typeof v !== "string") return null;
@@ -40,14 +44,16 @@ const parse = (v: unknown): unknown => {
 
 /** What a store's months are worked out from, as its data is now. `cutBefore`: not every store order could be read
     (more than components/orderCut.ts allows): the moment the oldest one read was placed (the orders before it are
-    missing, with whatever happened to them later); null when every order was read. */
-export async function storeInputs(accountId: string, c: Q): Promise<{ orders: ReportOrder[]; products: Product[]; rateBp: number; cutBefore: number | null }> {
+    missing, with whatever happened to them later); null when every order was read. Every change is read at the moment
+    the closed months' watermarks count it (`book`: read here when not given). */
+export async function storeInputs(accountId: string, c: Q, book?: MarkBook | null): Promise<{ orders: ReportOrder[]; products: Product[]; rateBp: number; cutBefore: number | null }> {
+  const marks = await bookOf(accountId, c, book);
   const store: StoreOrderRow[] = [];
   let hand = new Map<number, ReturnType<typeof handFactsOf> extends Map<number, infer F> ? F : never>();
   let before: string | null = null;
   let cut = false;
   for (let page = 0; page < STORE_ORDERS_PAGES; page++) {
-    const got = await allStoreOrders(accountId, ALL_ORDERS_PAGE, c as never, before);
+    const got = await allStoreOrders(accountId, ALL_ORDERS_PAGE, c as never, before, marks);
     for (const o of serverRows(JSON.parse(JSON.stringify(got.orders)))) store.push(o);
     if (page === 0) hand = handFactsOf(got.hand);
     before = got.next;
@@ -64,11 +70,37 @@ export async function storeInputs(accountId: string, c: Q): Promise<{ orders: Re
   return { orders: [...store, ...localRows(own, hand, false)] as ReportOrder[], products, rateBp: s.rateBp, cutBefore: cut ? (Number.isFinite(oldest) ? oldest : Date.now()) : null };
 }
 
-/** One month's input, read from the server's data */
-async function monthInput(accountId: string, month: MonthKey, base: Awaited<ReturnType<typeof storeInputs>>, visits: VisitStats | null, now: number, c: Q): Promise<MonthInput> {
+const lastDayOf = (m: MonthKey) => jordanDayKey(monthSpan(m).to - 1);
+/* a period's first Jordan day and its last (to its end) */
+const daysOf = (p: Period, now: number) => {
+  const span = periodSpans(p, now).span;
+  return { from: jordanDayKey(span.from), to: jordanDayKey(Math.max(span.from, span.to - 1)) };
+};
+
+/** A month's input for closing it, read from the server's data (in the closing's snapshot): its own statement, its stock
+    at its end, its days' visits (closedVisits), the closed-carts line; closing the last month of a quarter (and of a
+    year), that period's own statement too, read at its end (C3) */
+async function monthInput(accountId: string, month: MonthKey, base: Awaited<ReturnType<typeof storeInputs>>, visitDays: Parameters<typeof closedVisits>[1], now: number, c: Q, book: MarkBook): Promise<MonthInput> {
   const span = monthSpan(month);
-  const [stockAtEnd, statement] = await Promise.all([stockAt(c as never, accountId, span.to), commissionStatementOf(accountId, jordanDayKey(span.from), jordanDayKey(span.to - 1), c)]);
-  return { orders: base.orders, products: base.products, visits, carts: null, cartsNote: CLOSED_CARTS_NOTE, stockAtEnd, statement, rateBp: base.rateBp, now };
+  const ending = periodsEndingIn(month);
+  const whole = async (p: Period | null) => {
+    if (!p) return null;
+    const d = daysOf(p, now);
+    return commissionStatementOf(accountId, d.from, d.to, c, book);
+  };
+  const [stockAtEnd, statement, quarter, year] = await Promise.all([stockAt(c as never, accountId, span.to), commissionStatementOf(accountId, jordanDayKey(span.from), jordanDayKey(span.to - 1), c, book), whole(ending.quarter), whole(ending.year)]);
+  return {
+    orders: base.orders,
+    products: base.products,
+    visits: closedVisits(month, visitDays),
+    carts: null,
+    cartsNote: CLOSED_CARTS_NOTE,
+    stockAtEnd,
+    statement,
+    rateBp: base.rateBp,
+    now,
+    ...(ending.quarter || ending.year ? { endStatements: { quarter, year } } : {}),
+  };
 }
 
 /** The months saved for a store, by month */
@@ -89,13 +121,34 @@ async function firstMonth(accountId: string, c: Q): Promise<MonthKey | null> {
   return rows[0]?.created_at ? monthOf(new Date(rows[0].created_at).getTime()) : null;
 }
 
-/** The closed months asked for (those that have ended), closing every one not closed yet (and every ended month before
-    it back to the store's first, so each statement opens on the last one's closing): the saved rows, read back. A month
-    before the store was made has nothing in it and is worked out empty, never kept. A month not ended yet is not in the
-    answer (it is the open month: worked out live). */
+/* the pool (its own connection is taken for a snapshot), or a caller's own connection, used as it is (a test's
+   transaction) */
+const isPool = (q: unknown): q is { connect: () => Promise<Q & { release: () => void }> } => !!q && typeof (q as { connect?: unknown }).connect === "function" && "idleCount" in (q as object);
+
+/** `run` over one snapshot of the database (REPEATABLE READ): every read inside sees the same moment */
+async function inSnapshot<T>(q: Q, run: (c: Q) => Promise<T>): Promise<T> {
+  if (!isPool(q)) return run(q);
+  const c = await q.connect();
+  try {
+    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const out = await run(c);
+    await c.query("COMMIT");
+    return out;
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+/** The closed months asked for (those that have ended and settled), closing every one not closed yet (and every ended
+    month before it back to the store's first, so each statement opens on the last one's closing): the saved rows, read
+    back. A month before the store was made has nothing in it (closeBefore: "before your store opened", visits 0), never
+    kept. A month not closable yet is not in the answer (worked out live, from its own input). */
 export async function closedMonths(accountId: string, asked: readonly MonthKey[], now = Date.now(), q?: Q): Promise<Map<MonthKey, ClosedMonthData>> {
   const c = q ?? ((await db()) as unknown as Q);
-  const ended = Array.from(new Set(asked.filter((m) => monthEnded(m, now)))).sort();
+  const ended = Array.from(new Set(asked.filter((m) => closable(m, now)))).sort();
   const out = new Map<MonthKey, ClosedMonthData>();
   if (!ended.length) return out;
   const first = await firstMonth(accountId, c);
@@ -103,76 +156,94 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
   /* every ended month from the store's first up to the last asked (the chain of statements) */
   const chain: MonthKey[] = [];
   for (let m = first; m <= ended[ended.length - 1]; m = addMonths(m, 1)) chain.push(m);
-  let saved = await savedMonths(accountId, chain, c);
+  const saved = await savedMonths(accountId, chain, c);
   const missing = chain.filter((m) => !saved.has(m));
   if (missing.length) {
-    const base = await storeInputs(accountId, c);
-    let visitsFailed = false;
-    const visits = await visitStats(accountId).catch(() => {
-      visitsFailed = true;
-      return null;
-    });
-    /* never a month closed from data that is not whole: not every order read, or its visits not read. Nothing is saved;
-       the months not closed yet are served live (with the note), and closed on a later request once it can be read */
-    if (base.cutBefore !== null || visitsFailed) {
-      for (const m of ended) {
-        const d = saved.get(m) ?? (m < first ? emptyMonth(m, now) : null);
-        if (d) out.set(m, d);
-      }
-      return out;
+    /* every month's input read in ONE snapshot, with the marks of what it saw; nothing is saved from data that is not
+       whole (not every order read, or its visits not read): those months are served live (with the note) and closed on
+       a later request once they can be read */
+    let visits: Map<MonthKey, Parameters<typeof closedVisits>[1]> | null = new Map();
+    try {
+      const days = await monthVisitDays(accountId, `${missing[0]}-01`, lastDayOf(missing[missing.length - 1]));
+      for (const m of missing) visits.set(m, days.filter((d) => d.day.slice(0, 7) === m));
+    } catch {
+      visits = null;
     }
-    let prev: ClosedMonthData | null = null;
-    for (const m of chain) {
-      const have = saved.get(m);
-      if (have) {
-        prev = have;
-        continue;
+    const read = visits
+      ? await inSnapshot(c, async (s) => {
+          const book = await markBook(accountId, s);
+          const base = await storeInputs(accountId, s, book);
+          if (base.cutBefore !== null) return null;
+          const list: { month: MonthKey; input: MonthInput; marks: MonthMarks }[] = [];
+          for (const m of missing) list.push({ month: m, input: await monthInput(accountId, m, base, (visits as Map<MonthKey, Parameters<typeof closedVisits>[1]>).get(m) ?? [], now, s, book), marks: await readMarks(accountId, m, s) });
+          return list;
+        })
+      : null;
+    if (read) {
+      let prev: ClosedMonthData | null = null;
+      const byMonth = new Map(read.map((r) => [r.month, r]));
+      for (const m of chain) {
+        const have = saved.get(m);
+        if (have) {
+          prev = have;
+          continue;
+        }
+        const r = byMonth.get(m) as (typeof read)[number];
+        const data = closeMonth(m, r.input, { hashKey: keepKey, openingFils: prev?.statement ? toFils(prev.statement.closing) : null });
+        /* saved once: a request closing it at the same moment keeps the one saved first */
+        const ins = await c.query(
+          `INSERT INTO closed_months (account_id, month, closed_at, data, marks) VALUES ($1, $2, to_timestamp($3 / 1000.0), $4, $5) ON CONFLICT (account_id, month) DO NOTHING RETURNING month`,
+          [accountId, m, now, seal(JSON.stringify(data)), JSON.stringify(r.marks)],
+        );
+        /* read back: the row kept (ours, or the one saved first) is the next month's opening */
+        const kept = (await savedMonths(accountId, [m], c)).get(m) ?? data;
+        saved.set(m, kept);
+        prev = kept;
+        /* another request closed it first, from its own snapshot: the months after it are never closed from ours (its
+           marks may have moved a change ours counted); they are what that request saved, or closed on a later one */
+        if (!ins.rows.length) {
+          const rest = await savedMonths(accountId, chain.filter((x) => x > m), c);
+          for (const [k, d] of rest) saved.set(k, d);
+          break;
+        }
       }
-      const input = await monthInput(accountId, m, base, visits, now, c);
-      const data = closeMonth(m, input, { hashKey: keepKey, openingFils: prev?.statement ? toFils(prev.statement.closing) : null });
-      /* saved once: a request closing it at the same moment keeps the one saved first */
-      await c.query(`INSERT INTO closed_months (account_id, month, closed_at, data) VALUES ($1, $2, to_timestamp($3 / 1000.0), $4) ON CONFLICT (account_id, month) DO NOTHING`, [accountId, m, now, seal(JSON.stringify(data))]);
-      /* read back: the row kept (ours, or the one saved first) is the next month's opening */
-      const kept = (await savedMonths(accountId, [m], c)).get(m) ?? data;
-      saved.set(m, kept);
-      prev = kept;
     }
-    saved = new Map(chain.map((m) => [m, saved.get(m) as ClosedMonthData]));
   }
-  /* a month before the store was made: empty, never kept */
   for (const m of ended) {
-    const d = saved.get(m) ?? (m < first ? emptyMonth(m, now) : null);
+    const d = saved.get(m) ?? (m < first ? closeBefore(m) : null);
     if (d) out.set(m, d);
   }
   return out;
 }
 
-/** A month with nothing in it (before the store was made) */
-function emptyMonth(month: MonthKey, now: number): ClosedMonthData {
-  return closeMonth(month, { orders: [], products: [], visits: null, carts: null, cartsNote: CLOSED_CARTS_NOTE, statement: null, rateBp: 0, now }, { hashKey: keepKey });
-}
-
 /** The closing balance of the last closed month before `month` (the open month's statement opens there), or null when
-    there is none (the store's first month) */
-export async function lastClosing(accountId: string, month: MonthKey, now = Date.now(), q?: Q): Promise<number | null> {
+    there is none (the store's first month, or the month before is not closed). `known`: the closed months already read. */
+export async function lastClosing(accountId: string, month: MonthKey, now = Date.now(), q?: Q, known?: ReadonlyMap<MonthKey, ClosedMonthData>, tried?: ReadonlySet<MonthKey>): Promise<number | null> {
   const prev = addMonths(month, -1);
-  const got = (await closedMonths(accountId, [prev], now, q)).get(prev);
+  const got = known?.has(prev) || tried?.has(prev) ? known?.get(prev) : (await closedMonths(accountId, [prev], now, q)).get(prev);
   return got?.statement ? toFils(got.statement.closing) : null;
 }
 
 /** The commission statement of the Jordan days `from` to `to` (inclusive). Whole months read the closed ones as saved and
-    the open one live, opening on the last closed month's closing balance (components/closedMonths.ts chainStatement),
-    added up (mergeStatements); any other span of days is worked out as it stood (server/commissionStatement.ts). */
-export async function periodStatement(accountId: string, from: string, to: string, now = Date.now(), q?: Q): Promise<CommissionStatement> {
+    each other one live, its own days, opening on the last closed month's closing balance (components/closedMonths.ts
+    chainStatement), added up (mergeStatements), each row read at the period's end (a whole quarter or year closed: its
+    end saved when its last month closed; else the period's own statement now: withStatementEnd, C3); a month before the
+    store was made adds nothing; any other span of days is worked out as it stood (server/commissionStatement.ts).
+    `known`: the closed months already read for this request, and `tried`: the months already asked for (closed or not:
+    never asked again, so a month that cannot be closed is not read again for each statement). */
+export async function periodStatement(accountId: string, from: string, to: string, now = Date.now(), q?: Q, known?: ReadonlyMap<MonthKey, ClosedMonthData>, tried?: ReadonlySet<MonthKey>): Promise<CommissionStatement> {
   const c = q ?? ((await db()) as unknown as Q);
   const today = jordanDayKey(now);
   const fm = from.slice(0, 7);
   const tm = to.slice(0, 7);
-  const lastDay = jordanDayKey(monthSpan(tm).to - 1);
+  const lastDay = lastDayOf(tm);
   if (!from.endsWith("-01") || !(to === lastDay || (to === today && tm === monthOf(now)))) return commissionStatementOf(accountId, from, to, c);
   const months: MonthKey[] = [];
   for (let m = fm; m <= tm; m = addMonths(m, 1)) months.push(m);
-  const closed = await closedMonths(accountId, months, now, c);
+  const closed = new Map(known ?? []);
+  const ask = months.filter((m) => !closed.has(m) && !tried?.has(m));
+  if (ask.length) for (const [m, d] of await closedMonths(accountId, ask, now, c)) closed.set(m, d);
+  const book = await markBook(accountId, c);
   const list: CommissionStatement[] = [];
   for (const m of months) {
     const d = closed.get(m);
@@ -180,11 +251,20 @@ export async function periodStatement(accountId: string, from: string, to: strin
       list.push(d.statement);
       continue;
     }
-    if (d) return commissionStatementOf(accountId, from, to, c);
-    /* the open month: live, opening where the last closed month ended */
-    const s = await commissionStatementOf(accountId, `${m}-01`, m === tm ? to : jordanDayKey(monthSpan(m).to - 1), c);
-    const prev = list.length ? toFils(list[list.length - 1].closing) : await lastClosing(accountId, m, now, c);
+    /* before the store was made: nothing in it */
+    if (d?.before) continue;
+    /* a month not closed (the open one, or one served live): its own days, opening where the last closed month ended */
+    const s = await commissionStatementOf(accountId, `${m}-01`, m === tm ? to : lastDayOf(m), c, book);
+    const prev = list.length ? toFils(list[list.length - 1].closing) : await lastClosing(accountId, m, now, c, closed, tried);
     list.push(prev === null ? s : chainStatement(s, prev));
   }
-  return mergeStatements(list);
+  if (!list.length) return commissionStatementOf(accountId, from, to, c, book);
+  const merged = mergeStatements(list);
+  if (list.length < 2) return merged;
+  /* each row's state, paid on it and left to pay at the period's end: a closed quarter's or year's saved end, else the
+     period's own statement over its days now */
+  const last = closed.get(months[months.length - 1]);
+  const whole = fm.endsWith("-01") && months.length === 12 ? "year" : months.length === 3 && (Number(fm.slice(5)) - 1) % 3 === 0 ? "quarter" : null;
+  const savedEnd = whole ? last?.ends?.[whole]?.statement : undefined;
+  return withStatementEnd(merged, savedEnd ?? statementEnds(await commissionStatementOf(accountId, from, to, c, book)));
 }

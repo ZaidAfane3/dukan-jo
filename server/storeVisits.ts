@@ -273,6 +273,35 @@ export function visitStats(accountId: string): Promise<VisitStats> {
   return stats;
 }
 
+/** Each Jordan day from `from` to `to` (yyyy-mm-dd, inclusive) that had visitors, with its visitors, visits and page
+    views, from everything the server keeps of them: the rolled-up days (store_visit_days, kept for good) and the days
+    still raw (yesterday and today), in one snapshot so a roll-up finishing in between never counts a day twice or loses
+    it. What a closed month keeps for its Visitors file (closed months C7: never "Not kept" for a day the server has). */
+export async function monthVisitDays(accountId: string, from: string, to: string): Promise<{ day: string; visitors: number; visits: number; views: number }[]> {
+  const pool = await db();
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const saved = await c.query(`SELECT day::text AS day, visitors, visits, views FROM store_visit_days WHERE account_id = $1 AND day >= $2::date AND day <= $3::date`, [accountId, from, to]);
+    const raw = await c.query(
+      `SELECT ${DAY_OF("at")}::text AS day, count(DISTINCT visitor)::int AS visitors, (count(*) FILTER (WHERE new_visit))::int AS visits, count(*)::int AS views
+         FROM store_visits WHERE account_id = $1 AND ${DAY_OF("at")} >= $2::date AND ${DAY_OF("at")} <= $3::date GROUP BY 1`,
+      [accountId, from, to],
+    );
+    await c.query("COMMIT");
+    const by = new Map<string, { day: string; visitors: number; visits: number; views: number }>();
+    for (const r of raw.rows) by.set(String(r.day), { day: String(r.day), visitors: Number(r.visitors), visits: Number(r.visits), views: Number(r.views) });
+    /* a day rolled up is no longer raw (the same transaction deletes its raw rows): the saved row is the day */
+    for (const r of saved.rows) by.set(String(r.day), { day: String(r.day), visitors: Number(r.visitors), visits: Number(r.visits), views: Number(r.views) });
+    return Array.from(by.values()).sort((a, b) => a.day.localeCompare(b.day));
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 async function readVisitStats(accountId: string): Promise<VisitStats> {
   const pool = await db();
   rollUpSoon(pool);

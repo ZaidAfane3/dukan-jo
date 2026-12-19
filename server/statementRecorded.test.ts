@@ -146,6 +146,8 @@ describe("commissionStatementOf reads when each payment was recorded and its cor
         if (sql.includes("FROM payment_edits"))
           return { rows: [{ payment_id: "6", at: iso(t("2026-12-05")), old_amount: "1.000", old_method: "cliq", old_reference: "A", old_paid_on: "2026-11-20", old_purpose: "commission", new_amount: "1.500", new_method: "cliq", new_reference: "A", new_paid_on: "2026-11-20", new_purpose: "commission" }] };
         if (sql.includes("commission_objection_orders oo")) return { rows: [] };
+        /* no month closed yet: no watermarks (server/closedMarks.ts) */
+        if (sql.includes("FROM closed_months")) return { rows: [] };
         throw new Error(`unexpected query: ${sql}`);
       },
     };

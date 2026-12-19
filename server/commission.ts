@@ -9,6 +9,8 @@ import { owesMoves, factsOf, storePayment, type HistoryRow, type StateMove } fro
 import { collectInPeriod, orderAt, toFils, type CountedOrder } from "@/components/storeNumbers";
 import { dayNumberOfKey, dayNumberStart } from "@/components/jordanTime";
 import { paidFilsBetween, paymentEntries, type PaymentEdit, type PaymentRecord, type PaymentVersion, type StatementPayment } from "@/components/commissionStatement";
+import { markedAt, type MarkBook } from "@/components/closedMonths";
+import { bookOf } from "./closedMarks";
 import { db } from "./db";
 import { readSettings } from "./settings";
 import { giveStoreNumber, storeNumberText } from "./storeNumber";
@@ -32,6 +34,7 @@ import { giveStoreNumber, storeNumberText } from "./storeNumber";
 
 export type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 const pool = async (q?: Q): Promise<Q> => q ?? ((await db()) as unknown as Q);
+/* (the closed months' watermarks: components/closedMonths.ts markedAt, read by server/closedMarks.ts) */
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -344,14 +347,21 @@ export function heldFrom(rows: readonly QueryResultRow[], asOf = Infinity): Map<
 
 /** The store's objection rows (HELD_COLS, and each one's number, reason and corrected amount): what heldFrom reads, at
     any moment, for the Wallet and the commission statement */
-export async function objectionRowsOf(accountId: string | number, q?: Q): Promise<QueryResultRow[]> {
-  const { rows } = await (await pool(q)).query(
-    `SELECT ${HELD_COLS}, oo.objection_id, oo.reason, oo.corrected
-       FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
-      WHERE ob.account_id = $1`,
-    [accountId],
-  );
-  return rows;
+export async function objectionRowsOf(accountId: string | number, q?: Q, book?: MarkBook | null): Promise<QueryResultRow[]> {
+  const c = await pool(q);
+  const [{ rows }, marks] = await Promise.all([
+    c.query(
+      `SELECT ${HELD_COLS}, oo.objection_id, oo.reason, oo.corrected
+         FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
+        WHERE ob.account_id = $1`,
+      [accountId],
+    ),
+    bookOf(accountId, c, book),
+  ]);
+  /* raised and answered at the moment the closed months' marks count them (components/closedMonths.ts markedAt) */
+  if (!marks.length) return rows;
+  const moved = (kind: "o" | "a", v: unknown, id: number) => (v ? new Date(markedAt(marks, kind, id, new Date(v as string).getTime())) : v);
+  return rows.map((r) => ({ ...r, created_at: moved("o", r.created_at, Number(r.objection_id)), reviewed_at: moved("a", r.reviewed_at, Number(r.objection_id)) }));
 }
 
 /** The store's disputed orders now, by order id (the ledger's `held`) */
@@ -461,12 +471,13 @@ export async function ordersOf(accountId: string | number, c: Q): Promise<OrderR
 }
 
 /** Status history rows (order_status_history) by store order id, oldest first */
-function historyRowsBy(rows: readonly QueryResultRow[]): Map<string, HistoryRow[]> {
+function historyRowsBy(rows: readonly QueryResultRow[], book?: MarkBook | null): Map<string, HistoryRow[]> {
   const by = new Map<string, HistoryRow[]>();
   for (const r of rows) {
     const k = String(r.store_order_id);
     const list = by.get(k) ?? [];
-    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: new Date(r.changed_at).getTime() });
+    /* at the moment the closed months' marks count it (markedAt) */
+    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: markedAt(book, "h", Number(r.id), new Date(r.changed_at).getTime()) });
     by.set(k, list);
   }
   return by;
@@ -491,8 +502,8 @@ export type HistoryOrderRow = OrderRow & { owes: StateMove[]; history: HistoryRo
 export const owesNow = (o: OrderRow): StateMove[] =>
   o.status === "delivered" && o.delivered !== null && !(o.pay !== "cash" && o.payment !== "paid") ? [{ at: o.delivered, on: true }] : [];
 
-export async function historyOrdersOf(accountId: string | number, c: Q): Promise<HistoryOrderRow[]> {
-  const [orders, hist] = await Promise.all([
+export async function historyOrdersOf(accountId: string | number, c: Q, book?: MarkBook | null): Promise<HistoryOrderRow[]> {
+  const [orders, hist, marks] = await Promise.all([
     c.query(
       `SELECT o.id, o.number, o.status, o.payment_method, o.payment_status, o.subtotal, o.discount, o.total, o.commission_bp, o.commission_hours, o.commission_grace_days,
               o.created_at, COALESCE(o.first_delivered_at, o.delivered_at, CASE WHEN o.status = 'delivered' THEN COALESCE(o.ship_at, o.updated_at) END) AS delivered
@@ -500,9 +511,10 @@ export async function historyOrdersOf(accountId: string | number, c: Q): Promise
         WHERE o.account_id = $1`,
       [accountId],
     ),
-    c.query(`SELECT store_order_id, field, from_value, to_value, changed_at FROM order_status_history WHERE account_id = $1 AND source = 'store' ORDER BY id`, [accountId]),
+    c.query(`SELECT id, store_order_id, field, from_value, to_value, changed_at FROM order_status_history WHERE account_id = $1 AND source = 'store' ORDER BY id`, [accountId]),
+    bookOf(accountId, c, book),
   ]);
-  const rowsBy = historyRowsBy(hist.rows);
+  const rowsBy = historyRowsBy(hist.rows, marks);
   return orders.rows.map((r) => {
     const o: OrderRow = {
       id: String(r.id),
@@ -544,8 +556,8 @@ const versionOf = (amount: unknown, method: unknown, reference: unknown, paidOn:
     recorded it (payments.created_at) and each correction on its own moment (payment_edits): the one source the
     statement and the Wallet's "Commission paid" read. A payment corrected before payment_edits was kept counts as it is
     now, from when it was recorded. */
-export async function paymentEntriesOf(accountId: string | number, c: Q): Promise<StatementPayment[]> {
-  const [pays, edits] = await Promise.all([
+export async function paymentEntriesOf(accountId: string | number, c: Q, book?: MarkBook | null): Promise<StatementPayment[]> {
+  const [pays, edits, marks] = await Promise.all([
     c.query(
       `SELECT p.id, p.paid_on::text AS paid_on, p.amount, p.method, p.reference, p.purpose, p.created_at FROM payments p
         WHERE p.account_id = $1
@@ -554,16 +566,19 @@ export async function paymentEntriesOf(accountId: string | number, c: Q): Promis
       [accountId],
     ),
     c.query(
-      `SELECT payment_id, at, old_amount, old_method, old_reference, old_paid_on::text AS old_paid_on, old_purpose,
+      `SELECT id, payment_id, at, old_amount, old_method, old_reference, old_paid_on::text AS old_paid_on, old_purpose,
               new_amount, new_method, new_reference, new_paid_on::text AS new_paid_on, new_purpose
          FROM payment_edits WHERE account_id = $1 ORDER BY at, id`,
       [accountId],
     ),
+    bookOf(accountId, c, book),
   ]);
-  const records: PaymentRecord[] = pays.rows.map((r) => ({ id: String(r.id), recorded: new Date(r.created_at).getTime(), ...versionOf(r.amount, r.method, r.reference, r.paid_on, r.purpose) }));
+  /* each on the moment the closed months' marks count it (markedAt): one recorded after a month closed with a time
+     inside it counts in a later month */
+  const records: PaymentRecord[] = pays.rows.map((r) => ({ id: String(r.id), recorded: markedAt(marks, "p", Number(r.id), new Date(r.created_at).getTime()), ...versionOf(r.amount, r.method, r.reference, r.paid_on, r.purpose) }));
   const changes: PaymentEdit[] = edits.rows.map((r) => ({
     payment: String(r.payment_id),
-    at: new Date(r.at).getTime(),
+    at: markedAt(marks, "e", Number(r.id), new Date(r.at).getTime()),
     before: versionOf(r.old_amount, r.old_method, r.old_reference, r.old_paid_on, r.old_purpose),
     after: versionOf(r.new_amount, r.new_method, r.new_reference, r.new_paid_on, r.new_purpose),
   }));
