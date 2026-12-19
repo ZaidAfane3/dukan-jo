@@ -267,6 +267,9 @@ function words(ar: boolean) {
       /* the Wallet's commission for the same days (it counts an order on the day it was delivered), when it differs */
       walletNote: (amount: string) => t(`في المحفظة لهذه الأيام: ${amount} (تُحسب يوم التسليم)`, `In your Wallet for these days: ${amount} (counted on the day delivered)`),
       rateAnswered: t("مع ردّ بسطة على اعتراضك", "With Bastah's answer to your objection"),
+      /* Bastah's answers given in these days to objections (waived or corrected commission), on the day of the answer,
+         whichever day the order was delivered: already inside the commission line (below 0: taken off) */
+      rateAdjusted: (amount: string) => t(`يشمل ردود بسطة على اعتراضاتك في هذه الأيام: ${amount}`, `Includes Bastah's answers to your objections in these days: ${amount}`),
       /* no cost saved on anything sold: the profit is not known, and this says how to get it (the cost is saved with
          each order line when it sells, so it shows on orders placed after a cost price is added) */
       addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح في الطلبات القادمة.", "Add cost prices to your products to see profit on your next orders."),

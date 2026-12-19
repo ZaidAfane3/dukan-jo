@@ -1,5 +1,5 @@
 import type { CommissionPayee, CommissionSettings } from "./diwan/platformSettings";
-import { percentOf } from "./moneyText";
+import { percentOf, roundFils } from "./moneyText";
 
 /* Bastah's commission and the Bastah Card: the rules the server (server/commission.ts), the merchant's Wallet
    (components/Wallet.tsx) and Diwan share. Plain TypeScript, no browser or server APIs.
@@ -35,6 +35,39 @@ export const commissionOf = (base: number, rateBp: number): number => percentOf(
     order rows that Reports sums, server/storeOrders.ts merchantRow): Bastah's answer to an objection on it when that
     answer changed it (`answered`: 0 waived, or the corrected amount), else its products after the discount at its rate */
 export const orderCommission = (base: number, rateBp: number, answered: number | null = null): number => answered ?? commissionOf(base, rateBp);
+
+/** One dated change of an order's commission (whole fils, signed): `d` +1 it began to owe (delivered and paid), −1 it
+    stopped (refunded, cancelled or moved back), 0 Bastah's answer to an objection on it (the difference it made).
+    `answered`: the amount is the one Bastah's answer set. */
+export type CommissionMove = { at: number; d: 1 | -1 | 0; fils: number; answered: boolean };
+
+/** An order's commission, each change on its own day (owner, 19 Dec 2026: "last week's data never changes"; the one rule
+    Reports' commission, its Summary, profit and files read): the commission `was` (at its kept rate) each time it began
+    or stopped owing (`owes`: its moves, oldest first), and Bastah's answer to an objection on it (`answer`: the fee it
+    set, 0 when waived, and when it was given) as its own entry ON THE ANSWER DAY: the answer's fee − `was`, when the
+    order owed then; moves after the answer go at the answer's fee. So an answer never changes the period the order was
+    delivered in, and over all time the entries add up to what the Wallet's ledger counts for it now. The commission
+    statement's `adjusted` line (server/commissionStatement.ts) is the same difference, seen from its balances. An answer
+    with no time known (none here: commission_objections.reviewed_at is set with every answer) counts from the start. */
+export function commissionMoves(owes: readonly { at: number; on: boolean }[], was: number, answer: { fee: number; at: number | null } | null): CommissionMove[] {
+  const fils = (v: number) => Math.round(roundFils(v) * 1000);
+  const before = fils(was);
+  if (!answer || answer.at === null) {
+    const f = answer ? fils(answer.fee) : before;
+    return owes.map((m) => ({ at: m.at, d: m.on ? 1 : -1, fils: (m.on ? 1 : -1) * f, answered: !!answer }));
+  }
+  const t = answer.at;
+  const after = fils(answer.fee);
+  let owing = false;
+  const out: CommissionMove[] = owes.map((m) => {
+    const late = m.at > t;
+    if (!late) owing = m.on;
+    const f = late ? after : before;
+    return { at: m.at, d: m.on ? 1 : -1, fils: (m.on ? 1 : -1) * f, answered: late };
+  });
+  if (owing && after !== before) out.push({ at: t, d: 0, fils: after - before, answered: true });
+  return out.sort((a, b) => a.at - b.at);
+}
 
 /** The rate as people read it: "2.5", "3", "2.75" (a percent, Latin digits) */
 export const rateText = (rateBp: number): string => String(Math.round(rateBp) / 100);

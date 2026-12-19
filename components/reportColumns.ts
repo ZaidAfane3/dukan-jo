@@ -312,6 +312,8 @@ type SalesRow = {
   day: string;
   m: SalesSplit;
   commission: number;
+  /* of it: Bastah's answers given that day to objections (waived or corrected commission), whichever day the order was */
+  answers: number;
   profit: number;
   /* the net sales of the orders with a cost not known, left out of the profit */
   unknownCost: number;
@@ -327,10 +329,12 @@ function salesRow(day: string, orders: ReportOrder[], products: Product[], span:
   const p = profitIn(orders, span, rateBp);
   /* on the day of the refund, whichever day the order was sold on */
   const refunds = refundsIn(orders, span);
+  const c = commissionIn(orders, span, rateBp, "sold");
   return {
     day,
     m: splitOf(f),
-    commission: commissionIn(orders, span, rateBp, "sold").fee,
+    commission: c.fee,
+    answers: c.adjusted,
     profit: fromFils(p.profit),
     unknownCost: fromFils(p.unknown),
     refunds,
@@ -367,6 +371,8 @@ const SALES: FileDef<SalesRow> = {
     col<SalesRow>({ id: "onWayCount", ar: "طلبات في الطريق", en: "Still on the way (orders)", kind: "count", sum: true, value: (r) => r.m.onWay.orders }),
     col<SalesRow>({ id: "onWayAmount", ar: "قيمة الطلبات في الطريق (صافي المبيعات)", en: "Still on the way (net sales)", kind: "money", sum: true, value: (r) => r.m.onWay.amount }),
     col<SalesRow>({ id: "commission", ar: "عمولة بسطة", en: "Bastah commission", kind: "money", on: true, sum: true, value: (r) => r.commission }),
+    /* already inside the commission column: an answer is on the day Bastah gave it, never on the order's own day */
+    col<SalesRow>({ id: "commissionAnswers", ar: "منها ردود بسطة على اعتراضات", en: "Of which Bastah's answers to objections", kind: "money", sum: true, value: (r) => r.answers }),
     col<SalesRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", sum: true, value: (r) => r.m.cogs }),
     col<SalesRow>({ id: "cogsUnknown", ar: "قطع تكلفتها غير معروفة", en: "Units with cost unknown", kind: "count", sum: true, value: (r) => r.m.cogsUnknown }),
     col<SalesRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery you paid for", kind: "money", step1: true, sum: true, value: (r) => r.m.free, more: (rows, x) => (rows.some((r) => r.estimated) ? pair(x, ESTIMATED) : "") }),

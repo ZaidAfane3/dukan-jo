@@ -722,11 +722,14 @@ export type MerchantStoreOrder = {
   commissionBp?: number;
   /* a delivered order's commission as the Wallet's ledger counts it (server/commission.ts ledger: Bastah's answer to an
      objection applied), and the time it counts from (the first time it was delivered: the Wallet's day for it); left
-     out on an order not delivered. `commission` is also left out on an older order with no kept rate and no answer
-     (Reports works it out at the store's rate now, as the ledger does); `commissionAnswered`: Bastah waived or
-     corrected it, answering an objection */
+     out on an order not delivered (but for one Bastah answered: then the amount the answer set). `commission` is also
+     left out on an older order with no kept rate and no answer (Reports works it out at the store's rate now, as the
+     ledger does); `commissionAnswered`: Bastah waived or corrected it, answering an objection */
   commission?: number;
   commissionAnswered?: true;
+  /* when Bastah gave that answer (commission_objections.reviewed_at): Reports counts what it changed on that day, never
+     in the order's own period (owner, 19 Dec 2026: last week's data never changes) */
+  commissionAnsweredAt?: number;
   commissionAt?: number;
   /* what its history says and the fee a free delivery waived (components/orderFacts.ts OrderFacts): the waived fee on
      every list; the dates and refunds only with ?all=1 (allStoreOrders), which the dashboard and Reports read */
@@ -794,14 +797,17 @@ export function merchantRow(r: QueryResultRow): MerchantStoreOrder {
 
 /** A delivered order's commission and its time, as the Wallet counts them (MerchantStoreOrder.commission): the one rule
     of components/commission.ts orderCommission, with Bastah's answer to an objection (commission_fixed: ANSWERED_FEE) */
-function commissionOfRow(r: QueryResultRow): Pick<MerchantStoreOrder, "commission" | "commissionAnswered" | "commissionAt"> {
-  if (r.status !== "delivered") return {};
-  const at = r.commission_at ? { commissionAt: new Date(r.commission_at).getTime() } : {};
+function commissionOfRow(r: QueryResultRow): Pick<MerchantStoreOrder, "commission" | "commissionAnswered" | "commissionAnsweredAt" | "commissionAt"> {
   const answered = r.commission_fixed == null ? null : roundFils(Number(r.commission_fixed));
+  /* Bastah's answer and when it was given (commission_objections.reviewed_at), whatever the order's status is now:
+     Reports counts the answer's difference on that day, and a later refund gives back the answered amount */
+  const answer = answered === null ? {} : { commissionAnswered: true as const, ...(r.commission_answered_at ? { commissionAnsweredAt: new Date(r.commission_answered_at).getTime() } : {}) };
+  if (r.status !== "delivered") return answered === null ? {} : { commission: answered, ...answer };
+  const at = r.commission_at ? { commissionAt: new Date(r.commission_at).getTime() } : {};
   const bp = r.commission_bp != null && Number.isFinite(Number(r.commission_bp)) ? Number(r.commission_bp) : null;
   /* an older order with no kept rate and no answer: Reports works it out at the store's rate now (as the ledger does) */
   if (answered === null && bp === null) return at;
-  return { commission: orderCommission(Number(r.subtotal) - Number(r.discount), bp ?? 0, answered), ...(answered !== null ? { commissionAnswered: true } : {}), ...at };
+  return { commission: orderCommission(Number(r.subtotal) - Number(r.discount), bp ?? 0, answered), ...answer, ...at };
 }
 
 /* ---------------- the archive (components/orderArchive.ts) ---------------- */
@@ -876,7 +882,9 @@ const ROW = `id, number, created_at, status, items, subtotal, discount, discount
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at,
              CASE WHEN status = 'delivered' THEN ${deliveredAtOf("")} END AS commission_at,
              (SELECT ${ANSWERED_FEE} FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
-               WHERE oo.order_id = store_orders.id) AS commission_fixed`;
+               WHERE oo.order_id = store_orders.id) AS commission_fixed,
+             (SELECT ob.reviewed_at FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
+               WHERE oo.order_id = store_orders.id AND (${ANSWERED_FEE}) IS NOT NULL) AS commission_answered_at`;
 
 /** How many store orders the Orders page asks for at a time */
 export const ORDERS_PAGE = 100;

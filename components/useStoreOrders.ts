@@ -32,6 +32,7 @@ function commissionPartsOf(r: Record<string, unknown>): OrderCommission {
     ...(num(r.commissionBp, 10_000) ? { commissionBp: r.commissionBp as number } : {}),
     ...(num(r.commission, 1e9) ? { commission: r.commission as number } : {}),
     ...(r.commissionAnswered === true ? { commissionAnswered: true as const } : {}),
+    ...(r.commissionAnswered === true && num(r.commissionAnsweredAt, 8.64e15) && (r.commissionAnsweredAt as number) > 0 ? { commissionAnsweredAt: r.commissionAnsweredAt as number } : {}),
     ...(num(r.commissionAt, 8.64e15) && (r.commissionAt as number) > 0 ? { commissionAt: r.commissionAt as number } : {}),
   };
 }

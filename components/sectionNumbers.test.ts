@@ -122,12 +122,12 @@ describe("commissionIn", () => {
       order({ channel: 0, total: 200 }),
     ];
     /* 2.5% of 100 */
-    expect(commissionIn(orders, span, 250)).toEqual({ fee: 2.5, rates: [250], answered: 0, base: 100, orders: 1 });
+    expect(commissionIn(orders, span, 250)).toEqual({ fee: 2.5, rates: [250], answered: 0, adjusted: 0, base: 100, orders: 1 });
   });
   it("keeps each order's own rate, so a new store rate never changes older orders, and says when the rates differ", () => {
     const orders = [{ ...order({ channel: 1, pay: "cash", total: 100, delivery: 0 }), commissionBp: 250 }, order({ channel: 1, pay: "cash", total: 100, delivery: 0 })];
     /* the kept 2.5% on the first, the store's 5% now only on the one without a kept rate */
-    expect(commissionIn(orders, span, 500)).toEqual({ fee: 7.5, rates: [250, 500], answered: 0, base: 200, orders: 2 });
+    expect(commissionIn(orders, span, 500)).toEqual({ fee: 7.5, rates: [250, 500], answered: 0, adjusted: 0, base: 200, orders: 2 });
   });
   it("counts what the Wallet counts: Bastah's answer to an objection, on the day the order was delivered (review 19 Dec 2026)", () => {
     const placed = start - 3 * DAY;

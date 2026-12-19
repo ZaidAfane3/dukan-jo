@@ -262,10 +262,11 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
     const feePrev = sumPrev.commission;
     const before = { costs: sumPrev.costs, profit: sumPrev.profit };
     /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
-       store's rate now), else each order's own; and when Bastah's answer to an objection set some of it */
+       store's rate now), else each order's own; and when Bastah's answer to an objection set some of it (an answer given
+       in these days: how much it changed, on the answer's day) */
     const rateLine = [
       fee.rates.length > 1 ? s.rateMixed : s.rateNote(rateText(fee.rates[0] ?? rate)),
-      fee.answered ? s.rateAnswered : "",
+      fee.adjusted ? s.rateAdjusted(money(fee.adjusted)) : fee.answered ? s.rateAnswered : "",
       wallet.fee !== fee.fee ? s.walletNote(money(wallet.fee)) : "",
     ]
       .filter(Boolean)
