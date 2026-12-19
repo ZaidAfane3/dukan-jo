@@ -27,6 +27,8 @@ import type { Email, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "
    - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Bastah's own campaign to merchants
    - orderNoticeFrame      server/orderNotices.ts, the parts of a store's order-step email the merchant doesn't write
    - invoiceEmail          server/invoiceEmails.ts, a store's invoice to its customer (a button to the invoice's page)
+   - customerMailFrame     server/customerMail.ts, the parts around a merchant's own message to one customer («راسل العميل»
+                           on an order, a reply to a contact-form message)
    - objectionAnsweredEmail, announcementEmail   NOT SENT YET: sample only, for the owner's preview (the bell has them)
 
    Notices go out in the language the reader uses Bastah in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
@@ -853,6 +855,35 @@ export function campaignFoot(lang: EmailLang, store: string): { text: string; un
       };
 }
 
+/** The parts around a merchant's own message to one customer, sent by Bastah from its address under the store's name
+    (server/customerMail.ts; owner, 19 Dec 2026: the customer's email stays hidden from the merchant): «راسل العميل» on an
+    order (`order`: its number, shown in the details box) or his reply to a message from the store's contact form. The
+    subject of a reply, the button to the store and the line under the email (why it came; replies to it aren't read,
+    so the customer writes again from the store's page). The merchant's message is the email's text. */
+export function customerMailFrame(lang: EmailLang, store: string, o: { order?: number | string } = {}): { replySubject: string; details?: EmailDetail[]; button: string; foot: string } {
+  const s = line(store, 80);
+  const details = o.order != null ? [{ label: lang === "ar" ? "الطلب" : "Order", value: orderNo(o.order) }] : undefined;
+  return lang === "ar"
+    ? {
+        replySubject: `رد من ${arStore(s)}`,
+        ...(details ? { details } : {}),
+        button: "زيارة المتجر",
+        foot:
+          o.order != null
+            ? `وصلتك هذه الرسالة من ${arStore(s)} بخصوص طلبك ${orderNo(o.order)}. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها؛ للتواصل مع المتجر استخدم صفحته.`
+            : `وصلتك هذه الرسالة من ${arStore(s)} ردًّا على رسالتك من نموذج التواصل في متجره. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها؛ لتكتب له مجددًا استخدم نموذج التواصل في متجره.`,
+      }
+    : {
+        replySubject: `Reply from ${s}`,
+        ...(details ? { details } : {}),
+        button: "Visit the store",
+        foot:
+          o.order != null
+            ? `You got this email from ${s} about your order ${orderNo(o.order)}. Sent with Bastah; replies to it aren't read. To reach the store, use its page.`
+            : `You got this email from ${s} in reply to your message from its contact form. Sent with Bastah; replies to it aren't read. To write again, use the store's contact form.`,
+      };
+}
+
 /** A campaign's subject on the test the merchant sends himself */
 export const campaignTestSubject = (lang: EmailLang, subject: string) => (lang === "ar" ? `[تجربة] ${subject}` : `[Test] ${subject}`);
 
@@ -1049,12 +1080,15 @@ export function announcementEmail(lang: EmailLang, p: { title: string; body: str
 
 /** A visitor sent a message from the store's contact form (server/storeContact.ts): who, how to reply, and the message.
     Nothing the visitor typed is in the subject or Bastah's own paragraphs: his name and message are shown only in the
-    details box, each under its own label, so a message can never read as Bastah's words. */
-export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: string; phone?: string; message: string }): EmailWords => {
+    details box, each under its own label, so a message can never read as Bastah's words. The email has no "Reply" to the
+    visitor (that would show the merchant his full address, owner 19 Dec 2026): its button opens the message in the
+    dashboard's bell (`reply`: the notice's id), where his reply goes out from Bastah. */
+export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: string; phone?: string; message: string; reply?: string | number }): EmailWords => {
   const ar = lang === "ar";
   /* the message as the visitor wrote it, line by line (the layout escapes it) */
   const message = String(p.message ?? "").slice(0, 2000);
-  const button = { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
+  const replyId = /^\d{1,18}$/.test(String(p.reply ?? "")) ? String(p.reply) : "";
+  const button = replyId ? { label: ar ? "الرد من بسطة" : "Reply in Bastah", url: link(`/dashboard?reply=${replyId}`) } : { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   const details = [
     { label: ar ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
     ...(p.email ? [{ label: ar ? "البريد" : "Email", value: ltr(p.email) }] : []),
@@ -1062,8 +1096,8 @@ export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: 
     { label: ar ? "الرسالة" : "Message", value: message, long: true },
   ];
   return ar
-    ? { subject: "رسالة جديدة من نموذج التواصل في متجرك", heading: "رسالة جديدة من نموذج التواصل", text: `أرسل لك زائر رسالة من نموذج التواصل في متجرك. اسمه ورسالته أدناه كما كتبهما، وللرد عليه اضغط «رد» على هذا البريد فيصل ردّك إليه${p.phone ? "، أو اتصل بهاتفه" : ""}.`, details, button }
-    : { subject: "New message from your store's contact form", heading: "New message from your contact form", text: `A visitor sent you a message from your store's contact form. Their name and message are below as they wrote them; to reply, press Reply on this email and it goes to them${p.phone ? ", or call their phone" : ""}.`, details, button };
+    ? { subject: "رسالة جديدة من نموذج التواصل في متجرك", heading: "رسالة جديدة من نموذج التواصل", text: `أرسل لك زائر رسالة من نموذج التواصل في متجرك. اسمه ورسالته أدناه كما كتبهما. للرد عليه اضغط «الرد من بسطة»: يصله ردّك من بسطة باسم متجرك ويبقى بريده مخفيًا${p.phone ? "، أو اتصل بهاتفه" : ""}.`, details, button }
+    : { subject: "New message from your store's contact form", heading: "New message from your contact form", text: `A visitor sent you a message from your store's contact form. Their name and message are below as they wrote them. To reply, press "Reply in Bastah": your reply reaches them from Bastah under your store's name, and their email stays hidden${p.phone ? ", or call their phone" : ""}.`, details, button };
 };
 
 /* One reminder email, as it is sent and as the merchant's preview shows it: the store's choice (`auto`), the cart's lines

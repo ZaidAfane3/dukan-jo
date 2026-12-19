@@ -16,7 +16,9 @@ PostgreSQL.
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
   (the overview, and «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`),
   settings, support tickets. A customer's email always reaches the merchant masked (`sa***@gmail.com`,
-  `components/safeEmail.ts`); the emails to customers go from the server.
+  `components/safeEmail.ts`); the emails to customers go from the server. The merchant writes to one customer through
+  Bastah too: «راسل العميل» / "Message customer" on an order, and a reply to a contact-form message from the bell
+  (`server/customerMail.ts`), sent under the store's name with no Reply-To, so neither side sees the other's address.
 - **Store designer** (`/design`) and the **theme store** (`/themes`, `/themes/mine`).
 - **Public stores** at `/<store-address>`, with cart, checkout, order lookup and reviews.
 - **Diwan** (`/diwan`), the staff console: stores, payments, tickets, complaints, announcements, campaigns to merchants,

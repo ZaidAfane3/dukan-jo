@@ -447,6 +447,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     note("n1", "orderPlaced", { number: String(newest.id), name: newest.customer, total: newest.total.toFixed(3), pay: "cash", fulfil: "delivery" }, 18),
     note("n2", "lowStock", { name: nameOf(3), left: "3" }, 140),
     note("n3", "reminderSent", { name: people[23][ar ? 1 : 0] }, 260),
+    /* a message from the store's contact form: pressing it opens the reply form (sending is off in the tour) */
+    note("n9", "contactMessage", { name: people[2][ar ? 1 : 0], subject: "ra***@example.com", note: L("Hello, do you deliver to Irbid?", "مرحبًا، هل توصلون إلى إربد؟") }, 40),
     note("n4", "outOfStock", { name: nameOf(8) }, 60 * 26, true),
     ...(lastDelivered ? [note("n5", "shipDelivered", { number: String(lastDelivered.id) }, 60 * 20, true)] : []),
     note("n6", "ticketReplied", { number: "1042", subject: L("Changing my pickup address", "تغيير عنوان الاستلام") }, 60 * 30, true),

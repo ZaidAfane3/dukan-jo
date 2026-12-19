@@ -49,8 +49,11 @@ import type { StockAlert } from "./stockAlerts";
                                                 try again shortly; at most one an hour, bell only (server/storeBusy.ts)
      contactMessage  { name, subject, note }    a visitor wrote from the store's contact form (server/storeContact.ts):
                                                 his name, his email masked (components/safeEmail.ts) and/or phone
-                                                (subject) and his message (note), all sealed; emailed too, always, with
-                                                "Reply" going to the visitor's own address, so the merchant can reply
+                                                (subject), his message (note) and his full address (email, never
+                                                shown: Bastah sends the merchant's reply, server/customerMail.ts), all
+                                                sealed, and the language he wrote in (lang); emailed too, always, with
+                                                no "Reply" to the visitor (it would show his full address): the email's
+                                                button opens the message in the bell, where the merchant replies
    Bastah has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
    on 2026-11-16, so neither is the old supportViewed kind (the bell still words both for older messages). Announcements are not sent with
    this: they are rows in announcements, shown to whoever they are for. */
@@ -68,16 +71,16 @@ const sealParams = (p: Record<string, string | number>) =>
     Some kinds are emailed to the account's owner too (see below), only once the message is really kept: right after the
     pool's insert; with `q`, never from here: the caller calls emailNotice() after its own COMMIT. `o.email` false: the
     bell only, no email (a store's contact form once all stores together sent their share of emails: the route).
-    `o.replyTo`: where the email's "Reply" goes (a contact-form visitor's own address, never kept in the bell). */
-export async function notify(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, q?: { query: (sql: string, values: unknown[]) => Promise<unknown> }, o: { email?: boolean; replyTo?: string } = {}): Promise<void> {
-  await (q ?? (await db())).query(`INSERT INTO notifications (account_id, kind, params) VALUES ($1, $2, $3)`, [accountId, kind, JSON.stringify(sealParams(params))]);
-  if (!q && o.email !== false) emailNotice(accountId, kind, params, o.replyTo);
+    The email knows the notice's id (a contact-form message's button opens it in the bell). */
+export async function notify(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, q?: { query: (sql: string, values: unknown[]) => Promise<unknown> }, o: { email?: boolean } = {}): Promise<void> {
+  const r = (await (q ?? (await db())).query(`INSERT INTO notifications (account_id, kind, params) VALUES ($1, $2, $3) RETURNING id`, [accountId, kind, JSON.stringify(sealParams(params))])) as { rows?: { id?: unknown }[] } | undefined;
+  if (!q && o.email !== false) emailNotice(accountId, kind, params, r?.rows?.[0]?.id as string | number | undefined);
 }
 
 /** The email of a notice (for the kinds that have one), for a caller that wrote it inside its own transaction: call it
     after that transaction's COMMIT. Never waits and never throws. */
-export function emailNotice(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, replyTo?: string): void {
-  if (emailOn() && EMAILED.has(kind)) emailOwner(String(accountId), kind, params, replyTo);
+export function emailNotice(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, noticeId?: string | number): void {
+  if (emailOn() && EMAILED.has(kind)) emailOwner(String(accountId), kind, params, noticeId);
 }
 
 /* ---------------- the same notice by email ---------------- */
@@ -92,7 +95,7 @@ const EMAILED = new Set<NotifyKind>([
   /* his commission payment confirmed or turned down: always emailed, with no switch on Customize notifications (owner
      decision 2026-12-14), so they stay out of PREF_OF */
   "commissionConfirmed", "commissionRejected",
-  /* a visitor's message from his store's contact form: the email is how he gets their details to reply */
+  /* a visitor's message from his store's contact form: the email tells him, and its button opens it to reply */
   "contactMessage",
 ]);
 
@@ -102,7 +105,7 @@ type Words = (lang: EmailLang) => EmailWords;
 
 /* the words of one notice in either language, or null when it isn't emailed (a document's status other than approved or
    not accepted) */
-function wordsFor(kind: NotifyKind, p: Params): Words | null {
+function wordsFor(kind: NotifyKind, p: Params, noticeId?: string | number): Words | null {
   switch (kind) {
     case "ticketReplied":
       return (l) => ticketRepliedEmail(l, { number: p.number, subject: String(p.subject ?? "") });
@@ -128,7 +131,7 @@ function wordsFor(kind: NotifyKind, p: Params): Words | null {
       const ways = String(p.subject ?? "").split(" · ");
       const email = maskEmail(ways.find((x) => x.includes("@")) ?? "");
       const phone = ways.find((x) => x && !x.includes("@")) ?? "";
-      return (l) => contactMessageEmail(l, { name: String(p.name ?? ""), email, phone, message: String(p.note ?? "") });
+      return (l) => contactMessageEmail(l, { name: String(p.name ?? ""), email, phone, message: String(p.note ?? ""), reply: noticeId });
     }
     default:
       return null;
@@ -162,21 +165,21 @@ const allowed = (kind: NotifyKind, words: Words) => (prefs: NotifyPrefs): Words 
 };
 
 /* `pick`: the words to send, from what he chose on Customize notifications, or null to send nothing */
-function sendToOwner(accountId: string, pick: (prefs: NotifyPrefs) => Words | null, what: string, replyTo?: string) {
+function sendToOwner(accountId: string, pick: (prefs: NotifyPrefs) => Words | null, what: string) {
   void owner(accountId)
     .then((o) => {
       const words = o ? pick(o.prefs) : null;
       if (!o || !words) return;
       const w = wordsIn(o.lang, words);
-      sendEmailSoon({ to: o.to, lang: w.lang, help: "dashboard", ...w.words, ...(replyTo ? { replyTo } : {}) }, what);
+      sendEmailSoon({ to: o.to, lang: w.lang, help: "dashboard", ...w.words }, what);
     })
     .catch((e) => console.error(`[email] ${what}: the owner's address could not be read:`, (e as Error)?.message ?? e));
 }
 
-function emailOwner(accountId: string, kind: NotifyKind, p: Params, replyTo?: string) {
+function emailOwner(accountId: string, kind: NotifyKind, p: Params, noticeId?: string | number) {
   if (kind === "orderPlaced") return orderPlaced(accountId, { number: Number(p.number), total: String(p.total ?? "0"), pay: String(p.pay ?? ""), fulfil: String(p.fulfil ?? "") });
-  const words = wordsFor(kind, p);
-  if (words) sendToOwner(accountId, allowed(kind, words), `the ${kind} email`, replyTo);
+  const words = wordsFor(kind, p, noticeId);
+  if (words) sendToOwner(accountId, allowed(kind, words), `the ${kind} email`);
 }
 
 /* New orders are grouped so a busy store doesn't flood its owner: the first order is emailed at once, and the orders
