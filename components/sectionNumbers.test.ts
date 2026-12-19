@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "./records";
 import { changeTone } from "./reportBits";
-import { channelOf, commissionIn, orderCommissionOf, sectionNumbers, wayOf } from "./sectionNumbers";
-import { salesFigures, type CountedOrder } from "./storeNumbers";
+import { channelOf, commissionIn, orderCommissionOf, sectionNumbers, summaryFigures, wayOf } from "./sectionNumbers";
+import { previousSpan, rangeSpan, salesFigures, type CountedOrder } from "./storeNumbers";
 
 const DAY = 86_400_000;
 const start = new Date(2026, 11, 1).getTime();
@@ -159,5 +159,42 @@ describe("changeTone (the change badges)", () => {
     expect(changeTone(12, true)).toBe("bad");
     expect(changeTone(-12, true)).toBe("good");
     expect(changeTone(0, true)).toBe("flat");
+  });
+});
+
+describe("summaryFigures: the Summary's rows add up, all by the day placed (review round 2, 19 Dec 2026)", () => {
+  /* placed 12 Dec 23:30 (50 of a product costing 30, + 2 delivery, at 2.5%), delivered 14 Dec; seen on 19 Dec, "last 7
+     days" is 13–19 Dec and the period before 6–12 Dec */
+  const now = new Date(2026, 11, 19, 12);
+  const cur = rangeSpan(0, now);
+  const before = previousSpan(0, now);
+  const products = [product(1, "Musk", { price: 50, cost: 30 })];
+  const o = {
+    ...order({ channel: 1, pay: "cash", total: 52, delivery: 2, created: new Date(2026, 11, 12, 23, 30).getTime(), items: [{ id: 1, name: "Musk", qty: 1, price: 50 }] }),
+    commissionBp: 250,
+    commission: 1.25,
+    commissionAt: new Date(2026, 11, 14, 10).getTime(),
+  };
+  const rows = (x: ReturnType<typeof summaryFigures>) => ({ net: x.figures.sales, commission: x.commission.fee, costs: x.costs, profit: x.profit });
+
+  it("counts the commission with its order's other figures, in the period it was placed", () => {
+    /* before: last 7 days net 0, commission 1.250, costs 1.250, profit 0; the week before net 52, costs 32, profit 18.750 */
+    expect(rows(summaryFigures([o], products, cur, 250))).toEqual({ net: 0, commission: 0, costs: 0, profit: 0 });
+    expect(rows(summaryFigures([o], products, before, 250))).toEqual({ net: 52, commission: 1.25, costs: 33.25, profit: 18.75 });
+  });
+  it("keeps the Wallet's figure (by the day delivered) apart", () => {
+    expect(summaryFigures([o], products, cur, 250).wallet.fee).toBe(1.25);
+    expect(summaryFigures([o], products, before, 250).wallet.fee).toBe(0);
+  });
+  it("net sales − total costs = net profit when every product has a cost, over mixed orders", () => {
+    const orders = [
+      o,
+      { ...order({ channel: 1, pay: "cash", total: 107.5, delivery: 3, discount: 12.5, created: new Date(2026, 11, 15, 9).getTime(), items: [{ id: 1, name: "Musk", qty: 2, price: 50 }, { id: 1, name: "Musk", qty: 1, price: 17 }] }), commissionBp: 500 },
+      order({ channel: 0, total: 40, delivery: 0, created: new Date(2026, 11, 16, 9).getTime(), items: [{ id: 1, name: "Musk", qty: 1, price: 40 }] }),
+    ];
+    for (const span of [cur, before]) {
+      const x = summaryFigures(orders, products, span, 250);
+      expect(Math.round((x.figures.sales - x.costs) * 1000) / 1000).toBe(x.profit);
+    }
   });
 });

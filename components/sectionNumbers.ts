@@ -9,7 +9,7 @@
 import { orderCommission } from "./commission";
 import { roundFils } from "./moneyText";
 import type { Product } from "./records";
-import { customerKey, isTestOrder, saleState, type CountedOrder, type Span } from "./storeNumbers";
+import { customerKey, isTestOrder, salesFigures, saleState, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
 
 const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 const isSold = (o: CountedOrder) => saleState(o) === "sale";
@@ -208,19 +208,54 @@ export function orderCommissionOf(o: CountedOrder & OrderCommission, rateBp: num
   };
 }
 
-/** Bastah's commission in a period (the Wallet's: the orders delivered in it, orderCommissionOf), with the rates it was
-    worked out at (so the page never names one rate when the orders had several) and how many orders Bastah's answer to
-    an objection set */
-export function commissionIn(orders: (CountedOrder & OrderCommission)[], span: Span, rateBp: number): { fee: number; rates: number[]; answered: number } {
+/** Bastah's commission in a period, with the rates it was worked out at (so the page never names one rate when the
+    orders had several) and how many orders Bastah's answer to an objection set. `by` picks the day an order counts on:
+    - "delivered" (the Wallet's rule): the orders delivered in the period (orderCommissionOf `at`)
+    - "placed": the orders placed in the period, the day salesFigures counts every sale, cost and profit on (net sales,
+      cost of goods, delivery fees, costedFee), so the Summary's rows add up: net sales − total costs = net profit
+    An order counts in one period only, either way. */
+export function commissionIn(
+  orders: (CountedOrder & OrderCommission)[],
+  span: Span,
+  rateBp: number,
+  by: "delivered" | "placed" = "delivered",
+): { fee: number; rates: number[]; answered: number } {
   let n = 0;
   const rates = new Set<number>();
   let answered = 0;
   for (const o of orders) {
     const c = orderCommissionOf(o, rateBp);
-    if (!c || !(c.at > 0 && c.at >= span.from && c.at < span.to)) continue;
+    const day = by === "placed" ? o.created : c?.at ?? 0;
+    if (!c || !(day > 0 && day >= span.from && day < span.to)) continue;
     n += c.fee;
     if (c.bp === null) answered += 1;
     else rates.add(c.bp);
   }
   return { fee: roundFils(n), rates: Array.from(rates).sort((a, b) => a - b), answered };
+}
+
+
+/** The Summary tab's money (components/ReportSections.tsx), every row on one day rule, the day the order was placed (as
+    salesFigures counts sales, costs and profit everywhere in Reports), so its rows add up: net sales − total costs =
+    net profit (plus what was paid for products with no cost price, less its commission, which the profit leaves out:
+    `figures.costless`). `wallet`: the Wallet's commission for the same days (by the day delivered), apart, so the page
+    can show it beside the row when the two differ. */
+export function summaryFigures(
+  orders: (CountedOrder & OrderCommission)[],
+  products: Product[],
+  span: Span,
+  rateBp: number,
+): { figures: SalesFigures; commission: ReturnType<typeof commissionIn>; wallet: ReturnType<typeof commissionIn>; costs: number; profit: number | null } {
+  /* each order's commission, for the profit's share of it on the products with a cost (salesFigures costedFee) */
+  const figures = salesFigures(orders, products, span, (o) => orderCommissionOf(o, rateBp)?.fee ?? 0);
+  const commission = commissionIn(orders, span, rateBp, "placed");
+  return {
+    figures,
+    commission,
+    wallet: commissionIn(orders, span, rateBp, "delivered"),
+    costs: roundFils(figures.cogs + (figures.shipping ?? 0) + commission.fee),
+    /* the profit is made of the products with a cost price only, so it takes only their share of the commission (a
+       product with no cost price is not in it, nor is the commission on it) */
+    profit: figures.profit === null ? null : roundFils(figures.profit - figures.costedFee),
+  };
 }

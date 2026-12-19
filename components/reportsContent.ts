@@ -183,8 +183,8 @@ function words(ar: boolean) {
       commission: {
         title: t("عمولة بسطة", "Bastah commission"),
         desc: t(
-          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك بلا عمولة. يُحسب الطلب في يوم تسليمه، كما في المحفظة.",
-          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself have none. An order counts on the day it was delivered, as in your Wallet.",
+          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك بلا عمولة. يُحسب الطلب في يوم طلبه مثل باقي أسطر الملخص، أما المحفظة فتحسبه في يوم تسليمه، فإن اختلف رقمها لهذه الأيام ظهر تحت هذا السطر.",
+          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself have none. An order counts on the day it was placed, like every line of this summary; your Wallet counts it on the day it was delivered, so when its figure for these days differs, it shows under this line.",
         ),
         formula: [t("عمولة بسطة", "Bastah commission"), "=", t("المنتجات بعد الخصم", "Products after discounts"), "×", t("نسبة العمولة", "Commission rate")],
       },
@@ -192,7 +192,9 @@ function words(ar: boolean) {
          when every order of the period had it, none delivered yet: the store's rate now), or that the orders had
          different rates; and when Bastah's answer to an objection set some of it */
       rateNote: (rate: string) => t(`بنسبة ${rate}% من كل طلب مُسلَّم`, `${rate}% of each delivered order`),
-      rateMixed: t("بنسبة كل طلب يوم وصوله", "At each order's rate from the day it was placed"),
+      rateMixed: t("بنسبة كل طلب يوم طلبه", "At each order's rate from the day it was placed"),
+      /* the Wallet's commission for the same days (it counts an order on the day it was delivered), when it differs */
+      walletNote: (amount: string) => t(`في المحفظة لهذه الأيام: ${amount} (تُحسب يوم التسليم)`, `In your Wallet for these days: ${amount} (counted on the day delivered)`),
       rateAnswered: t("مع ردّ بسطة على اعتراضك", "With Bastah's answer to your objection"),
       /* no cost price on anything sold: the profit is not known, and this says how to get it */
       addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح.", "Add cost prices to your products to see profit."),
