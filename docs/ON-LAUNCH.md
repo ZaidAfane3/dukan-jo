@@ -233,3 +233,9 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       Needs: WSL with Ubuntu (no Windows build yet), Docker Desktop, and an OpenAI, Morph or OpenRouter key (paid per
       use; a Claude Code login only runs its code scan, not the pentest). Target: localhost or a staging copy with a
       test merchant and test store. Never the live site or anything on Railway without Zaid's OK: those servers are his.
+
+## Bastah's own tax on commission (owner, 19 Dec 2026)
+- [ ] **Sales tax on Bastah's commission and a Bastah tax invoice for every commission payment.** The terms already
+      promise both; the app has neither today. Decide with the accountant: the tax rate on the commission, the invoice
+      numbering, and where the merchant downloads the invoice (Wallet). The merchant's commission statement then shows the
+      tax and the invoice number on each payment.
