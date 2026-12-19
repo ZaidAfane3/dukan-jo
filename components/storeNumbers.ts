@@ -829,20 +829,24 @@ export type CustomersReport = {
 /** Each customer's purchases in `span`: the orders that became sales in it (soldIn, the day every sales figure uses, so
     a customer's spend is on the same day as the sale), by customerKey; with what they were charged and their net
     sales, in whole fils, the name and city on their newest order, and their first purchase ever and last one up to the
-    period's end */
-export function customerTotals(orders: CountedOrder[], span: Span): { people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number }>; unknown: number } {
-  const ever = new Map<string, { first: number; last: number }>();
+    period's end (`since`: the first purchase as the periods count it, which makes a new customer; `first` and `last` as
+    the files show them: an order counted from a later save shows its own time, storeOrderRows.ts savedLate, C6) */
+export function customerTotals(orders: CountedOrder[], span: Span): { people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>; unknown: number } {
+  const ever = new Map<string, { first: number; last: number; since: number }>();
   for (const o of orders) {
     const t = firstSale(o);
     const k = t === null ? "" : customerKey(o);
     /* their purchases up to the period's end only: a closed period never shows a later one */
     if (!k || t === null || t >= span.to) continue;
-    const e = ever.get(k) ?? { first: t, last: t };
-    e.first = Math.min(e.first, t);
-    e.last = Math.max(e.last, t);
+    const placed = (o as { placed?: number }).placed;
+    const shown = placed !== undefined && t === o.created ? placed : t;
+    const e = ever.get(k) ?? { first: shown, last: shown, since: t };
+    e.first = Math.min(e.first, shown);
+    e.last = Math.max(e.last, shown);
+    e.since = Math.min(e.since, t);
     ever.set(k, e);
   }
-  const people = new Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number }>();
+  const people = new Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>();
   let unknown = 0;
   for (const o of orders) {
     if (!soldIn(o, span)) continue;
@@ -851,8 +855,8 @@ export function customerTotals(orders: CountedOrder[], span: Span): { people: Ma
       unknown += 1;
       continue;
     }
-    const e = ever.get(k) as { first: number; last: number };
-    const p = people.get(k) ?? { name: o.customer, city: "", orders: 0, spent: 0, net: 0, at: 0, first: e.first, last: e.last };
+    const e = ever.get(k) as { first: number; last: number; since: number };
+    const p = people.get(k) ?? { name: o.customer, city: "", orders: 0, spent: 0, net: 0, at: 0, first: e.first, last: e.last, since: e.since };
     /* the name (and city) on his newest order is the one shown */
     if (o.created >= p.at) {
       p.name = o.customer;
@@ -875,7 +879,7 @@ export function customersReport(orders: CountedOrder[], span: Span): CustomersRe
   return {
     customers: list.length,
     repeat: list.filter((p) => p.orders > 1).length,
-    newCustomers: list.filter((p) => p.first >= span.from).length,
+    newCustomers: list.filter((p) => p.since >= span.from).length,
     unknown,
     top: list
       .map((p) => ({ name: p.name, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net) }))

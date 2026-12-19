@@ -13,6 +13,7 @@ import { sectionNumbers, summaryFigures } from "./sectionNumbers";
 import { buildFile, columnsOf, endColumns, formatFile, tourStatement, type ReportOrder } from "./reportColumns";
 import {
   addMonths,
+  chainBooked,
   chainStatement,
   cleanClosed,
   CLOSED_CARTS_NOTE,
@@ -349,15 +350,27 @@ describe("the browser closes a month exactly as the server does", () => {
     vi.useFakeTimers();
     vi.setSystemTime(T);
     const orders = ordersAt(plans, T);
-    const src = browserSource({ orders, products: PRODUCTS, visits: null, now: T });
+    const src = browserSource({ orders, products: PRODUCTS, visits: null, now: T, tour: true });
     const got = await src.closed(["2026-11", "2026-12"]);
     /* the open month is never closed */
     expect([...got.keys()]).toEqual(["2026-11"]);
-    /* by hand: every month from the first order's, each opening on the one before's closing (as server/closedMonths.ts) */
+    /* by hand: every month from the first order's, each opening on the one before's closing (as server/closedMonths.ts;
+       the tour's statement, read from its orders as they are now, books any difference: chainBooked), with the tour's
+       own visits whoever asks (C7) and, closing September, the quarter's own statement at its end (C3) */
+    const { tourVisitStats } = await import("./demoData");
     let prev: ClosedMonthData | null = null;
     for (const m of ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]) {
-      const input: MonthInput = { ...inputAt(plans, m, T), orders, carts: null, cartsNote: CLOSED_CARTS_NOTE };
-      const want = closeMonth(m, input, { hashKey: (k) => k, openingFils: prev?.statement ? toFils(prev.statement.closing) : null });
+      const own = inputAt(plans, m, T);
+      const input: MonthInput = {
+        ...own,
+        statement: own.statement && prev?.statement ? chainBooked(own.statement, toFils(prev.statement.closing)) : own.statement,
+        visits: tourVisitStats(T),
+        orders,
+        carts: null,
+        cartsNote: CLOSED_CARTS_NOTE,
+        ...(m === "2026-09" ? { endStatements: { quarter: tourStatement(orders, RATE, PAY_HOURS, "2026-07-01", "2026-09-30", T), year: null } } : {}),
+      };
+      const want = closeMonth(m, input, { hashKey: (k) => k });
       prev = want;
     }
     expect(JSON.stringify(got.get("2026-11"))).toBe(JSON.stringify(prev));
@@ -443,7 +456,7 @@ describe("a month is never closed from data that is not whole", () => {
     expect(got.cutBefore).toBe(t("2026-08-01"));
     const fig = await periodFigures(monthPeriod("2026-11"), T, src);
     expect(fig.cutBefore).toBe(t("2026-08-01"));
-    const words = { closedMonth: (d: string) => `closed ${d}`, openMonth: "open", closedMonths: "all closed", someOpen: "some open", notClosed: "not closed", someNotClosed: "some not closed" };
+    const words = { closedMonth: (d: string) => `closed ${d}`, openMonth: "open", closedMonths: "all closed", someOpen: "some open", notClosed: "not closed", someNotClosed: "some not closed", beforeStore: "before" };
     expect(monthsStatus(got.months, T, words, String)).toBe("not closed");
     expect(monthsStatus([{ month: "2026-12", closedAt: null }], T, words, String)).toBe("open");
     expect(monthsStatus([{ month: "2026-11", closedAt: 5 }], T, words, String)).toBe("closed 5");

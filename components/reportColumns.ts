@@ -35,7 +35,10 @@ export type Lang = "ar" | "en";
 
 /** An order as the files read it: the Orders page's (components/useStoreOrders.ts StoreOrderRow), with what the server
     sends about Bastah's commission, Bastah Ship's speed and his own courier's option */
-export type ReportOrder = CountedOrder & OrderCommission & { ship?: { level?: string }; speedName?: { en: string; ar: string } };
+/* `placed`: when the order was really made, kept only when it counts from a later moment (`created`: its first save to
+   the server came after the month it was made in had closed or ended: storeOrderRows.ts savedLate, C6); the files show
+   this one as its time placed, with a "saved late" mark */
+export type ReportOrder = CountedOrder & OrderCommission & { ship?: { level?: string }; speedName?: { en: string; ar: string }; placed?: number };
 
 /** An abandoned cart as the files read it (GET /api/abandoned-carts, server/storeCarts.ts CartRow): never its contact */
 export type ReportCart = {
@@ -588,7 +591,15 @@ const LINES: FileDef<LineRow> = {
       }),
   columns: [
     col<LineRow>({ id: "number", ar: "رقم الطلب (رقم الفاتورة)", en: "Order no. (invoice no.)", kind: "text", on: true, value: (r) => `#${r.o.id}` }),
-    col<LineRow>({ id: "placedAt", ar: "تاريخ ووقت الطلب", en: "Date and time placed", kind: "datetime", on: true, value: (r) => r.o.created }),
+    /* its own time, also when it counts from a later save (C6), then marked "saved late on <the day>" */
+    col<LineRow>({
+      id: "placedAt",
+      ar: "تاريخ ووقت الطلب",
+      en: "Date and time placed",
+      kind: "datetime",
+      on: true,
+      value: (r, x) => (r.o.placed === undefined ? r.o.created : `${cellText("datetime", r.o.placed, x)} · ${x.t("حُفظ متأخرًا في", "saved late on")} ${cellText("date", r.o.created, x)}`),
+    }),
     col<LineRow>({ id: "deliveredAt", end: true, ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", value: (r) => r.at.delivered }),
     col<LineRow>({ id: "status", end: true, ar: "الحالة في نهاية الفترة", en: "Status at the end of the period", kind: "text", on: true, value: (r, x) => statusName(r.a.status, x.lang) }),
     col<LineRow>({ id: "channel", ar: "القناة", en: "Channel", kind: "text", on: true, value: (r, x) => channelText(r.o, x) }),
@@ -636,8 +647,11 @@ const LINES: FileDef<LineRow> = {
     }),
     /* only on orders that count (not cancelled, not a test order: owner); his own courier's is an estimate, said in the
        cell and in the column's name */
+    /* read at the period's end like its status (lineAt: the free delivery it had cost by then): a quarter or a year
+       shows its own end's, never a month's (C4) */
     col<LineRow>({
       id: "freeDelivery",
+      end: true,
       ar: "توصيل مجاني تحمّلته",
       en: "Free delivery paid for",
       kind: "money",
@@ -660,13 +674,13 @@ export type CustomerRow = { name: string; city: string; orders: number; spent: n
     add up per customer: their sales in the period (customerTotals), the newest order's time (`at`: its name and city are
     the ones shown), their first and last purchase up to the period's end, and `lost`: their orders placed in the period
     that were cancelled or refunded at its end (also kept for a customer with no sale in it, so months add up) */
-export type PersonRow = CustomerRow & { k: string; at: number };
+export type PersonRow = CustomerRow & { k: string; at: number; since?: number };
 
 /** The period's customers (orders 0: only lost orders in it) and the sales with no phone or email (`unknown`) */
 export function periodPeople(orders: ReportOrder[], span: Span): { people: PersonRow[]; unknown: number } {
   const { people, unknown } = customerTotals(orders, span);
   const out = new Map<string, PersonRow>();
-  for (const [k, p] of people) out.set(k, { k, name: p.name, city: p.city, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net), first: p.first, last: p.last, lost: 0, at: p.at });
+  for (const [k, p] of people) out.set(k, { k, name: p.name, city: p.city, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net), first: p.first, last: p.last, lost: 0, at: p.at, ...(p.since !== p.first ? { since: p.since } : {}) });
   for (const o0 of orders) {
     if (!inSpan(o0, span)) continue;
     /* as it stood at the period's end (storeNumbers.ts orderAt): a closed period's file never changes */

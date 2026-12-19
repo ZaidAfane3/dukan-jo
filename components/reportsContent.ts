@@ -99,6 +99,8 @@ function words(ar: boolean) {
        closed on a later visit once it can be read whole */
     notClosed: t("لم يُقفل بعد · لم تُقرأ كل البيانات، فالأرقام محسوبة الآن", "Not closed yet · not all data could be read, so the figures are worked out now"),
     someNotClosed: t("بعض الأشهر لم تُقفل بعد · لم تُقرأ كل البيانات، فأرقامها محسوبة الآن", "Some months not closed yet · not all data could be read, so their figures are worked out now"),
+    /* a month before the store was made (C5): nothing happened in it, never closed nor kept */
+    beforeStore: t("قبل افتتاح متجرك", "Before your store opened"),
     monthsLabel: t("الأشهر", "Months"),
     /* a report file's period line: its name with the real first and last Jordan day it covers (yyyy-mm-dd), worked out
        when the file is made («آخر 7 أيام: 13 – 19 ديسمبر 2026», "Last 7 days: Dec 13 – 19, 2026"); a custom range is its
@@ -125,6 +127,9 @@ function words(ar: boolean) {
     dailySales: t("المبيعات اليومية", "Daily sales"),
     thisMonth: t("هذا الشهر", "this month"),
     lastMonth: t("الشهر الماضي", "last month"),
+    /* the daily chart's dashed line for a picked period still running: the same first days of the period before, not all
+       of it (storeNumbers.ts periodSpans) */
+    sameDaysOf: (name: string) => t(`الأيام نفسها من ${name}`, `Same days of ${name}`),
     salesOn: (day: string, amount: string) => `${day} · ${amount}`,
     payments: t("طرق الدفع", "Payment methods"),
     pays: { cash: t("الدفع عند الاستلام", "Cash on delivery"), cliq: t("كليك", "CliQ"), card: t("بطاقة", "Card"), none: t("غير مسجّلة", "Not recorded") },

@@ -4,13 +4,14 @@
    storage ("seen-tour-closed-months", dropped when the tour ends: demoSandbox.ts), so the tour shows saved months the
    same way: a closed month is worked out once and read as saved after that. */
 
-import { addMonths, chainStatement, cleanClosed, CLOSED_CARTS_NOTE, closeMonth, monthEnded, monthOf, monthSpan, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "./closedMonths";
+import { addMonths, chainBooked, cleanClosed, closable, CLOSED_CARTS_NOTE, closeMonth, monthEnded, monthOf, monthSpan, periodsEndingIn, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "./closedMonths";
+import type { CommissionStatement } from "./commissionStatement";
 import { jordanDayKey } from "./jordanTime";
 import type { Product } from "./records";
 import { tourStatement, type ReportCart, type ReportOrder } from "./reportColumns";
-import { readTourCarts } from "./demoData";
+import { readTourCarts, tourVisitStats } from "./demoData";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
-import { toFils } from "./storeNumbers";
+import { periodSpans, toFils, type Period } from "./storeNumbers";
 import type { VisitStats } from "./visitStats";
 
 /* in the tour's storage (a store kept only in this browser: its own) */
@@ -49,29 +50,47 @@ function writeKept(all: Map<MonthKey, ClosedMonthData>) {
 /* this page's copy for the same list of orders, so a storage that refuses still closes each month once */
 const memories = new WeakMap<object, Map<MonthKey, ClosedMonthData>>();
 
-/** The tour's months (and those of a store kept only in this browser, with no server to close them) as a MonthSource (components/closedMonths.ts periodFigures, periodFile): its ended months closed
-    once from its orders (every one from its first order's month, so each statement opens on the last closing), the
-    open month worked out now */
-export function browserSource(input: { orders: ReportOrder[]; products: Product[]; visits: VisitStats | null; now: number }): MonthSource {
+/** The tour's months (and those of a store kept only in this browser, with no server to close them) as a MonthSource
+    (components/closedMonths.ts periodFigures, periodFile): its months that have ended and settled closed once from its
+    orders (every one from its first order's month, so each statement opens on the last closing), any other month worked
+    out now from its own input. `tour`: the platform tour, whose made-up store has a commission statement, abandoned carts
+    and visits of its own (demoData.ts); a store kept only in this browser has none of them (not tracked). Every page
+    that closes a tour month gives the same input: the tour's own visits are read here (tourVisitStats), never the
+    caller's (C7). */
+export function browserSource(input: { orders: ReportOrder[]; products: Product[]; visits: VisitStats | null; now: number; tour?: boolean }): MonthSource {
   const c = SETTING_DEFAULTS.commission;
-  const statementOf = (m: MonthKey, to: string) => tourStatement(input.orders, c.rateBp, c.payHours, `${m}-01`, to, input.now);
-  const monthInput = (m: MonthKey, carts: ReportCart[] | null): MonthInput => ({
-    orders: input.orders,
-    products: input.products,
-    visits: input.visits,
-    carts,
-    ...(carts ? {} : { cartsNote: CLOSED_CARTS_NOTE }),
-    statement: statementOf(m, monthEnded(m, input.now) ? jordanDayKey(monthSpan(m).to - 1) : jordanDayKey(input.now)),
-    rateBp: c.rateBp,
-    now: input.now,
-  });
+  const tour = input.tour === true;
+  const visits = tour ? tourVisitStats(input.now) : input.visits;
+  const statementOf = (from: string, to: string) => (tour ? tourStatement(input.orders, c.rateBp, c.payHours, from, to, input.now) : null);
+  const lastDay = (m: MonthKey) => jordanDayKey(monthSpan(m).to - 1);
+  const ownStatement = (m: MonthKey) => statementOf(`${m}-01`, monthEnded(m, input.now) ? lastDay(m) : jordanDayKey(input.now));
+  /* a past month's input: its own statement, the closed-carts line instead of carts; closing the last month of a quarter
+     (or a year) also reads that period's own statement at its end (its rows' end values: C3) */
+  const monthInput = (m: MonthKey): MonthInput => {
+    const ending = periodsEndingIn(m);
+    const whole = (p: Period | null) => (p ? statementOf(jordanDayKey(periodSpans(p, input.now).span.from), lastDay(m)) : null);
+    return {
+      orders: input.orders,
+      products: input.products,
+      visits,
+      carts: null,
+      cartsNote: CLOSED_CARTS_NOTE,
+      statement: ownStatement(m),
+      rateBp: c.rateBp,
+      now: input.now,
+      ...(ending.quarter || ending.year ? { endStatements: { quarter: whole(ending.quarter), year: whole(ending.year) } } : {}),
+    };
+  };
   let memory = memories.get(input.orders);
   if (!memory) memories.set(input.orders, (memory = new Map()));
   const mem = memory;
+  /* the statement opening where the month before closed (its orders read as they are now: a later change of a closed
+     month is this month's own line, chainBooked) */
+  const chained = (s: CommissionStatement | null, prev: ClosedMonthData | null | undefined) => (s && prev?.statement ? chainBooked(s, toFils(prev.statement.closing)) : s);
   const closed = async (months: readonly MonthKey[]) => {
     const kept = readKept();
     for (const [m, d] of mem) if (!kept.has(m)) kept.set(m, d);
-    const ended = months.filter((m) => monthEnded(m, input.now)).sort();
+    const ended = months.filter((m) => closable(m, input.now)).sort();
     const out = new Map<MonthKey, ClosedMonthData>();
     if (!ended.length) return out;
     let first = ended[0];
@@ -81,7 +100,8 @@ export function browserSource(input: { orders: ReportOrder[]; products: Product[
     for (let m = first; m <= ended[ended.length - 1]; m = addMonths(m, 1)) {
       let d = kept.get(m);
       if (!d) {
-        d = closeMonth(m, monthInput(m, null), { hashKey: (k) => k, openingFils: prev?.statement ? toFils(prev.statement.closing) : null });
+        const i = monthInput(m);
+        d = closeMonth(m, { ...i, statement: chained(i.statement, prev) }, { hashKey: (k) => k });
         kept.set(m, d);
         mem.set(m, d);
         changed = true;
@@ -95,11 +115,27 @@ export function browserSource(input: { orders: ReportOrder[]; products: Product[
   return {
     closed,
     hashKey: (k) => k,
-    live: async () => {
+    live: async (m) => {
       const cur = monthOf(input.now);
-      const m = monthInput(cur, tourCarts({ from: monthSpan(cur).from, to: input.now + 1 }));
-      const last = (await closed([addMonths(cur, -1)])).get(addMonths(cur, -1));
-      return last?.statement && m.statement ? { ...m, statement: chainStatement(m.statement, toFils(last.statement.closing)) } : m;
+      const prev = (await closed([addMonths(m, -1)])).get(addMonths(m, -1));
+      if (m !== cur) {
+        /* a month that ended but has not settled yet: its own input */
+        const i = monthInput(m);
+        return { ...i, statement: chained(i.statement, prev), endStatements: undefined };
+      }
+      return {
+        orders: input.orders,
+        products: input.products,
+        visits,
+        carts: tour ? tourCarts({ from: monthSpan(cur).from, to: input.now + 1 }) : null,
+        statement: chained(ownStatement(cur), prev),
+        rateBp: c.rateBp,
+        now: input.now,
+      };
+    },
+    endStatement: async (p) => {
+      const span = periodSpans(p, input.now).span;
+      return statementOf(jordanDayKey(span.from), jordanDayKey(Math.max(span.from, Math.min(span.to, input.now + 1) - 1)));
     },
   };
 }

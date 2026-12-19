@@ -7,6 +7,7 @@ import { jordanDayKey } from "./jordanTime";
 import type { OrderCommission } from "./sectionNumbers";
 import type { CountedOrder } from "./storeNumbers";
 import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
+import { factsOf, type HistoryRow, type RefundRow } from "./orderHistory";
 import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
@@ -22,7 +23,7 @@ import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
    counts from (server/storeOrders.ts MerchantStoreOrder) */
 /* facts: what its status history says and the fee a free delivery waived (components/orderFacts.ts), when the server
    sent them */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } } & OrderCommission & WithFacts;
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string }; placed?: number } & OrderCommission & WithFacts;
 
 /** The commission parts of a server row, each checked */
 function commissionPartsOf(r: Record<string, unknown>): OrderCommission {
@@ -74,34 +75,58 @@ export function handFactsOf(v: unknown): Map<number, OrderFacts> {
 export const withHandFacts = (orders: CountedOrder[], facts: Map<number, OrderFacts>): StoreOrderRow[] =>
   facts.size ? orders.map((o) => (facts.has(o.id) ? savedLate({ ...o, facts: facts.get(o.id) }) : o)) : orders;
 
-/** An order he added himself that was first saved to the server after the month it was made in had ended (closed
-    months, owner 20 Dec 2026): the reports count it in the month it was saved (its history's first step,
-    orderHistory.ts factsOf), so it lands in the open month and a closed month never gains an order. The Orders page
-    keeps its own time. */
-export function savedLate<T extends CountedOrder & WithFacts>(o: T): T {
+/** An order first saved to the server after the month it was made in had ended (closed months, owner 20 Dec 2026): one
+    he added himself saved late, or any order whose "made" row a closed month did not see (its watermark,
+    components/closedMonths.ts markedAt, moved the row on): the reports count it in the month it was saved (its
+    history's first step, orderHistory.ts factsOf), so it lands in the open month and a closed month never gains an
+    order. The Orders page and the files' "time placed" keep its own time (`placed`). */
+export function savedLate<T extends CountedOrder & WithFacts>(o: T): T & { placed?: number } {
   const first = o.facts?.steps?.[0]?.at;
   if (first === undefined || !(o.created > 0) || first <= o.created || jordanDayKey(first).slice(0, 7) === jordanDayKey(o.created).slice(0, 7)) return o;
-  return { ...o, created: first };
+  /* `placed`: its own time, which the files still show as the time it was placed (C6) */
+  return { ...o, created: first, placed: o.created };
 }
 
 /** His browser's orders as the numbers read them: with their facts (withHandFacts); in the platform tour its made-up
-    store orders (channel 1) are store orders Bastah counts commission on, as the tour's Wallet does. Outside the tour a
+    store orders (channel 1) are store orders Bastah counts commission on, as the tour's Wallet does, and every tour
+    order changed in the tour is dated by its changes (`moves`: the tour's status log, tourFacts). Outside the tour a
     channel-1 order kept in his browser is from his own store preview: no commission, as in the Wallet. */
-export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>, tour: boolean): StoreOrderRow[] => {
+export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>, tour: boolean, moves: readonly TourMove[] = []): StoreOrderRow[] => {
   const rows = withHandFacts(orders, facts);
-  return tour ? rows.map((o) => (o.channel === 1 ? { ...o, store: true as const, ...tourFacts(o) } : o)) : rows;
+  if (!tour) return rows;
+  return rows.map((o) => (o.channel === 1 ? { ...o, store: true as const, ...tourFacts(o, moves) } : moves.some((m) => m.id === o.id) ? { ...o, ...tourFacts(o, moves) } : o));
 };
+
+/** One status change made in the platform tour (kept in the tour's storage: tourClosedMonths.ts noteTourMove): the
+    order, its status before and after, when, and (left delivered) the time it had been delivered */
+export type TourMove = { id: number; from: string; to: string; at: number; doneAt?: number };
 
 /* The Bastah Ship fee and his own courier's of the tour's made-up store (demoData.ts), for its free delivery */
 const TOUR_FEES = { dukkan: 3, own: 2.5 } as const;
 
-/** The facts a real store's order would have (the tour keeps no history; facts are never kept in his browser's copy): a
-    delivered store order became a sale (and went out) the day it was delivered, as a real cash order does, so the tour's
-    Wallet, Reports and files date it alike; and its free delivery over 25 (demoData.ts: the older automatic offer) is a
-    fee he paid the courier: exact with Bastah Ship, an estimate with his own courier. */
-export function tourFacts(o: CountedOrder): WithFacts {
-  const out: OrderFacts = {};
-  if (o.status === "delivered" && o.doneAt) {
+/** The facts a real store's order would have (facts are never kept in his browser's copy): a delivered store order
+    became a sale (and went out) the day it was delivered, as a real cash order does, so the tour's Wallet, Reports and
+    files date it alike; an order whose status was changed in the tour (`moves`, the tour's status log) has the history a
+    real one would (orderHistory.ts factsOf, the server's own rule), so a refund, a cancel, a move back or a late sale
+    made after a month closed counts in the month it was made, never lost and never twice (closed months C2); and its
+    free delivery over 25 (demoData.ts: the older automatic offer) is a fee he paid the courier: exact with Bastah Ship,
+    an estimate with his own courier. */
+export function tourFacts(o: CountedOrder, moves: readonly TourMove[] = []): WithFacts {
+  let out: OrderFacts = {};
+  const mine = moves.filter((m) => m.id === o.id).sort((a, b) => a.at - b.at);
+  if (mine.length) {
+    const rows: HistoryRow[] = [];
+    /* delivered before its first change in the tour: on the day it was delivered (made up), from a status before it */
+    if (mine[0].from === "delivered" && mine[0].doneAt) rows.push({ field: "status", from: "processing", to: "delivered", at: mine[0].doneAt });
+    for (const m of mine) rows.push({ field: "status", from: m.from, to: m.to, at: m.at });
+    const refunds: RefundRow[] = [];
+    mine.forEach((m, i) => {
+      if (m.to !== "refunded") return;
+      const undone = mine.slice(i + 1).find((x) => x.from === "refunded");
+      refunds.push({ amount: o.total, at: m.at, undoneAt: undone ? undone.at : null });
+    });
+    out = factsOf({ status: o.status, channel: o.channel, pay: o.pay, payment: o.payment, created: o.created }, rows, refunds, o.channel === 1);
+  } else if (o.status === "delivered" && o.doneAt) {
     out.soldAt = o.doneAt;
     out.moves = [];
     out.sentAt = o.doneAt;
@@ -119,7 +144,8 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, store: true, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) });
+    /* counted from its first save when a closed month did not see it being made (savedLate; its own time stays, `placed`) */
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push(savedLate({ ...o, channel: 1, serverId: r.serverId, store: true, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) }));
   }
   return out;
 }

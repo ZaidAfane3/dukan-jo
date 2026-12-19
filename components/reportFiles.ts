@@ -169,7 +169,7 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
      never worked out again, and the open one live, added up (components/closedMonths.ts periodFile); the server's for
      a signed-in store, this browser's for the tour (and a store kept only here) */
   if (r.range >= PICKED_RANGE) {
-    const got = input.signedIn && !input.tour ? await serverFile(period, r.section, input.lang) : await periodFile(period, r.section, input.lang, input.now.getTime(), browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: input.now.getTime() }));
+    const got = input.signedIn && !input.tour ? await serverFile(period, r.section, input.lang) : await periodFile(period, r.section, input.lang, input.now.getTime(), browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: input.now.getTime(), tour: input.tour }));
     if (!got) return null;
     const day = (t: number) => new Date(t).toLocaleDateString(dateLocale(input.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "long", year: "numeric" });
     const state = monthsStatus(got.months, input.now.getTime(), words, day);

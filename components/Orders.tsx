@@ -33,7 +33,8 @@ import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
 import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
-import { storageEventIs, useDemo } from "./demoSandbox";
+import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
+import { dropTourMove, noteTourMove } from "./tourMoves";
 import { createPortal } from "react-dom";
 import { OrderMessageDialog } from "./CustomerMail";
 
@@ -710,10 +711,14 @@ export function Orders() {
       /* the archive's marks go with any status change; delivered, it keeps when (the archive's time counts from it) */
       const { archived: _a, boardAt: _b, doneAt: _d, ...rest } = row;
       const after: Order = { ...rest, status: s, ...(s === "delivered" ? { doneAt: Date.now() } : {}), ...(local ? { held: holdsNext } : {}), ...(m?.items ? { items: m.items } : {}) };
+      /* the tour has no server history: its change is kept in its own status log (tourMoves.ts), so its reports date it
+         as a real store's (a change after a month closed counts in the open month) */
+      const logged = demoActive() ? noteTourMove({ id: row.id, from: was, to: s, at: Date.now(), ...(row.doneAt ? { doneAt: row.doneAt } : {}) }) : null;
       return change(
         ordersNow.current.map((x) => (x.id === row.id ? after : x)),
         statusLabel(row.id, s),
         (undone) => {
+          if (undone && logged) dropTourMove(logged);
           if (!undone || !local) return;
           if (couponGo) moveLocalCoupon(row, off(s) ? 1 : -1);
           if (!stockGo) return;

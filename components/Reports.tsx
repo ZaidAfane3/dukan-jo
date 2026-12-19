@@ -1,6 +1,7 @@
 "use client";
 
 import { demoActive } from "./demoSandbox";
+import { tourVisitStats } from "./demoData";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./dash/EmptyState";
 import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
@@ -43,7 +44,7 @@ import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
 import { ReportSections, SECTION_TABS, useCommissionRate, type SectionTab } from "./ReportSections";
-import { bestSellers, monthOf, monthsStatus, pageFigures, previousPeriod, periodFigures, type MonthState, type PageFigures } from "./closedMonths";
+import { bestSellers, monthEnded, monthOf, monthsOfPeriod, monthsStatus, pageFigures, previousPeriod, periodFigures, SETTLE_MS, type MonthState, type PageFigures } from "./closedMonths";
 import { browserSource } from "./tourClosedMonths";
 import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
@@ -1358,7 +1359,9 @@ function useClosedFigures(
   period: Period | null,
   input: { orders: StoreOrders["orders"]; products: Product[]; visits: VisitStats | null; ready: boolean; now: number },
 ): { state: "loading" | "ready" | "failed"; result: PeriodResult | null; retry: () => void } {
-  const key = period ? JSON.stringify(period) : "";
+  /* read again when a month ends and once it has settled (closedMonths.ts SETTLE_MS), so a picked month left open past
+     its end turns into a closed one (or one not closed) instead of keeping its live answer */
+  const key = period ? `${JSON.stringify(period)}|${monthOf(input.now)}|${monthOf(input.now - SETTLE_MS)}` : "";
   /* the last answer and the period it is for; result null: it failed */
   const [got, setGot] = useState<{ key: string; result: PeriodResult | null }>({ key: "", result: null });
   const [tries, setTries] = useState(0);
@@ -1370,7 +1373,7 @@ function useClosedFigures(
     let live = true;
     const load = server
       ? serverFigures(period)
-      : periodFigures(period, now.current, browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: now.current })).catch(() => null);
+      : periodFigures(period, now.current, browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: now.current, tour: demoActive() })).catch(() => null);
     void load.then((r) => live && setGot({ key, result: r }));
     return () => {
       live = false;
@@ -1733,7 +1736,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
               {isLive ? (
                 <DailySales orders={data.orders} now={now} lang={lang} />
               ) : shown ? (
-                <DailySales orders={data.orders} now={now} lang={lang} picked={{ cur: shown.figures.x.days, prev: shown.prev.x.days, curName: w.periodName(chosen), prevName: w.periodName(previousPeriod(chosen)) }} />
+                <DailySales orders={data.orders} now={now} lang={lang} picked={{ cur: shown.figures.x.days, prev: shown.prev.x.days, curName: w.periodName(chosen), prevName: monthsOfPeriod(chosen, now.getTime()).some((m) => !monthEnded(m, now.getTime())) ? w.sameDaysOf(w.periodName(previousPeriod(chosen))) : w.periodName(previousPeriod(chosen)) }} />
               ) : (
                 <WaitCard title={w.dailySales} className="rp-s8" style={{ animationDelay: "0.1s" }} />
               )}
@@ -2174,7 +2177,7 @@ function SectionReports() {
           open={panel}
           setOpen={setPanel}
           lang={lang}
-          inputs={() => ({ lang, orders: data.orders, products: data.products, visits: null, signedIn: false, tour: true, storeName: loadSetup()?.name ?? "", now: new Date() })}
+          inputs={() => ({ lang, orders: data.orders, products: data.products, visits: tourVisitStats(), signedIn: false, tour: true, storeName: loadSetup()?.name ?? "", now: new Date() })}
         />
       )}
     </div>

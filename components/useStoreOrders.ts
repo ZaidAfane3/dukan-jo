@@ -12,6 +12,7 @@ import { STORE_ORDERS_PAGES } from "./orderCut";
 
 export { handFactsOf, localRows, serverRows, tourFacts, withHandFacts, type Ship, type StoreOrderRow } from "./storeOrderRows";
 import { handFactsOf, localRows, serverRows, type StoreOrderRow } from "./storeOrderRows";
+import { readTourMoves } from "./tourMoves";
 
 /* The most pages of store orders the pages read (components/orderCut.ts: 30 of the server's 10,000, 300,000 orders):
    past it the oldest are not read, and every page and file built from them says so (`cutBefore`, cutNote), never a
@@ -157,6 +158,7 @@ export function useStoreOrders(): StoreOrders {
     await load(true);
   }, [load]);
 
-  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local.orders, handFacts, demoActive()), ...server], [local.orders, handFacts, server]);
+  /* the tour's orders dated by the status changes made in it (its status log, read with the orders it changed) */
+  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local.orders, handFacts, demoActive(), demoActive() ? readTourMoves() : []), ...server], [local.orders, handFacts, server]);
   return { orders, products: local.products, state, at, reload, cutBefore };
 }
