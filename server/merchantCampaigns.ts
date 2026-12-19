@@ -2,13 +2,13 @@ import { PACE_MS as RESEND_PACE_MS, resendTurn } from "./resendPace";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
-  cleanMerchantAudience, cleanMerchantContent, cleanUnsubText, dukkanLink, MARKETING_PAUSE_DAYS, merchantCampaignProblems,
+  cleanMerchantAudience, cleanMerchantContent, cleanUnsubText, dukkanLink, merchantCampaignProblems,
   MERCHANT_CAMPAIGNS_PER_DAY, UNSUB_REASONS, UNSUB_TEXT_DEFAULT, type MerchantAudience, type MerchantCampaignContent,
   type MerchantCampaignProblem, type UnsubReason, type UnsubText,
 } from "@/components/merchantCampaignRules";
 import { SITE_HOST } from "@/components/siteAddress";
-import { reserveTry, tooManyFor } from "./auth";
-import { blind, emailKey, plainParams } from "./crypto";
+import { reserveTry } from "./auth";
+import { blind, plainParams } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { dukkanCampaignFoot } from "./emailWords";
@@ -37,12 +37,15 @@ import { STORE_ORDERS_SQL } from "./shops";
 
    Every email: Bastah's look (server/email.ts), in ONE language only (owner rule 2026-11-24): the merchant's
    (accounts.lang), Arabic while he never chose. Under it a line with a signed link to the page that pauses or stops
-   Bastah's marketing emails (/unsubscribe/bastah, formerly /unsubscribe/dukkan; also the List-Unsubscribe header, a link only: no one-click POST). The
-   link signs the account and the email's language, so the page opens in that language. Owner decisions 2026-11-24: it
-   is never one click. The page asks the merchant to type his account's email; only when it is the address of the
-   account the link was made for can he pause them for MARKETING_PAUSE_DAYS (accounts.marketing_paused_until; they come
-   again after it by themselves) or stop them (accounts.marketing_off_at), with an optional reason
-   (merchant_marketing_reasons; Diwan sees counts per reason only). Opening the link changes nothing. The page's message
+   Bastah's marketing emails (/unsubscribe/bastah, formerly /unsubscribe/dukkan), and List-Unsubscribe and
+   List-Unsubscribe-Post headers. The link signs the account and the email's language, so the page opens in that
+   language. One click (owner, 19 Dec 2026; it reversed the 2026-11-24 rule that the merchant type his account's email):
+   the mail app's own "Unsubscribe" POSTs "List-Unsubscribe=One-Click" (RFC 8058, server/oneClick.ts) to
+   app/api/public/dukkan-unsubscribe?t=… and the emails stop at once (accounts.marketing_off_at); the link in the email
+   opens the page, which changes nothing by itself on the server (a mail scanner's GET stops nobody's emails) and whose
+   script then stops them as it loads, showing "You're unsubscribed" with an "Undo" and an optional reason in one line
+   (merchant_marketing_reasons; Diwan sees counts per reason only). Pauses for MARKETING_PAUSE_DAYS
+   (accounts.marketing_paused_until) are no longer offered; one not ended yet still keeps the merchant out. The page's message
    is Bastah's team's to change in Diwan (platform_settings 'dukkan_unsub_page'). Merchants who stopped or paused them,
    and stores Bastah suspended, are left out when it starts and skipped if that happens while it is sending. Staff can
    stop one that is sending. Staff see counts only, never who got it. */
@@ -75,6 +78,14 @@ const tokenOf = (accountId: string, lang: Lang) => `${accountId}-${lang}-${unsub
 /** The page an email's "Stop these emails" opens (app/unsubscribe/bastah; app/unsubscribe/dukkan, the old address in emails
     sent before the Bastah name, sends on to it) */
 const unsubPage = (token: string) => `https://${SITE_HOST}/unsubscribe/bastah?t=${token}`;
+/** The List-Unsubscribe address (app/api/public/dukkan-unsubscribe): a POST of "List-Unsubscribe=One-Click" stops them
+    at once (RFC 8058); a GET only leads on to the page above */
+const unsubOneClick = (token: string) => `https://${SITE_HOST}/api/public/dukkan-unsubscribe?t=${token}`;
+/** The mail headers of a campaign email to this merchant: the mail app's own "Unsubscribe", one click (RFC 8058) */
+export const marketingUnsubHeaders = (accountId: string, lang: Lang) => ({
+  "List-Unsubscribe": `<${unsubOneClick(tokenOf(accountId, lang))}>`,
+  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+});
 
 /** The account a link names and the language of the email it was in, when its signature is right; else null */
 function readToken(t: unknown): { id: string; lang: Lang } | null {
@@ -151,43 +162,35 @@ export async function unsubStats(): Promise<{ off: number; paused: number; reaso
   return { off, paused, reasons };
 }
 
-/* wrong emails typed for one link, an hour: enough for a typo or two, never enough to guess an address */
-const UNSUB_TRIES = 10;
+export type UnsubAction = "off" | "on";
 
-export type UnsubAction = "pause" | "off" | "on";
-
-/** Pauses Bastah's marketing emails for MARKETING_PAUSE_DAYS ("pause"), stops them ("off") or turns them on again
-    ("on") for the merchant a link names, once the email typed is his account's address, with an optional reason (pause
-    and off only; one of UNSUB_REASONS, anything else is kept as none). Answers "ok"; "none" (not a real link, or the
-    account is gone); "mismatch" (another address: the answer never says which one is right); "slow-down" (too many tries
-    on this link). Stopping them twice keeps the first time; a pause starts again from now. */
-export async function marketingUnsubscribe(t: unknown, typed: unknown, action: UnsubAction, why?: unknown): Promise<"ok" | "none" | "mismatch" | "slow-down"> {
+/** Stops Bastah's marketing emails ("off": one click, from the mail app's own button or the page as it loads; a pause
+    not ended becomes a stop) or turns them on again ("on": the page's "Undo", also ending a pause) for the merchant a
+    link names. "none": not a real link, or the account is gone. Stopping them twice keeps the first time. */
+export async function marketingUnsubscribe(t: unknown, action: UnsubAction): Promise<"ok" | "none"> {
   const id = readToken(t)?.id;
   if (!id) return "none";
-  const email = typeof typed === "string" ? typed.trim().toLowerCase().slice(0, 320) : "";
-  if (tooManyFor(`dukkan-unsub:${id}`, UNSUB_TRIES, 60)) return "slow-down";
-  const pool = await db();
-  const { rows } = await pool.query(`SELECT email, email_hash FROM accounts WHERE id = $1`, [id]);
-  if (!rows[0]) return "none";
-  /* by its fingerprint, or by the address itself (db() opens it) for an account kept before fingerprints */
-  const same = !!email && (rows[0].email_hash === emailKey(email) || String(rows[0].email ?? "").trim().toLowerCase() === email);
-  if (!same) return "mismatch";
-  if (action === "on") {
-    await pool.query(`UPDATE accounts SET marketing_off_at = NULL, marketing_paused_until = NULL WHERE id = $1`, [id]);
-    return "ok";
-  }
-  if (action === "off") await pool.query(`UPDATE accounts SET marketing_off_at = COALESCE(marketing_off_at, now()), marketing_paused_until = NULL WHERE id = $1`, [id]);
-  else {
-    /* a merchant who stopped them stays stopped (a pause never shortens that), and the reason he gave then is kept */
-    const r = await pool.query(`UPDATE accounts SET marketing_paused_until = now() + make_interval(days => ${MARKETING_PAUSE_DAYS}) WHERE id = $1 AND marketing_off_at IS NULL`, [id]);
-    if (!r.rowCount) return "ok";
-  }
-  /* the latest reason he gave, one row per merchant (none when he picked none) */
-  const reason = (UNSUB_REASONS as readonly unknown[]).includes(why) ? (why as UnsubReason) : null;
-  await pool.query(
-    `INSERT INTO merchant_marketing_reasons (account_id, action, reason, at) VALUES ($1, $2, $3, now())
+  const r = await (await db()).query(
+    action === "on"
+      ? `UPDATE accounts SET marketing_off_at = NULL, marketing_paused_until = NULL WHERE id = $1`
+      : `UPDATE accounts SET marketing_off_at = COALESCE(marketing_off_at, now()), marketing_paused_until = NULL WHERE id = $1`,
+    [id],
+  );
+  return r.rowCount ? "ok" : "none";
+}
+
+/** The reason (one of UNSUB_REASONS) a merchant picked after stopping them: one row per merchant, the latest, only while
+    they are stopped. "ok" also when nothing was kept (they are on again); "none": not a real link; "invalid": not one of
+    the reasons. */
+export async function marketingUnsubReason(t: unknown, why: unknown): Promise<"ok" | "none" | "invalid"> {
+  if (!(UNSUB_REASONS as readonly unknown[]).includes(why)) return "invalid";
+  const id = readToken(t)?.id;
+  if (!id) return "none";
+  await (await db()).query(
+    `INSERT INTO merchant_marketing_reasons (account_id, action, reason, at)
+     SELECT id, 'off', $2, now() FROM accounts WHERE id = $1 AND marketing_off_at IS NOT NULL
      ON CONFLICT (account_id) DO UPDATE SET action = EXCLUDED.action, reason = EXCLUDED.reason, at = now()`,
-    [id, action, reason],
+    [id, why],
   );
   return "ok";
 }
@@ -483,8 +486,8 @@ function emailOf(c: MerchantCampaignContent & { id?: string }, to: string, accou
   const url = dukkanLink(c.buttonUrl);
   const heading = lang === "ar" ? c.headingAr : c.headingEn;
   const foot = dukkanCampaignFoot(lang);
-  /* the page only (a link a mail app may offer): no List-Unsubscribe-Post, so nothing is turned off in one click */
-  const headers = accountId ? { "List-Unsubscribe": `<${unsubPage(token)}>` } : undefined;
+  /* the mail app's own "Unsubscribe": one click (RFC 8058, see the top of this file); none on a staff member's test */
+  const headers = accountId ? marketingUnsubHeaders(accountId, lang) : undefined;
   return {
     to,
     lang,

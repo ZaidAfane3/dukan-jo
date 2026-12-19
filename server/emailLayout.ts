@@ -90,7 +90,8 @@ export type Email = {
   contact?: string;
   /* a store's own email to its customers (a campaign, server/campaigns.ts): the store's name as the sender's name and on
      top of the email instead of Bastah's, its own line under the email instead of Bastah's (why it came, with the link
-     that stops them), and mail headers (List-Unsubscribe, so mail apps offer their own "Unsubscribe") */
+     that stops them), and mail headers (List-Unsubscribe and List-Unsubscribe-Post, so mail apps offer their own one-click
+     "Unsubscribe") */
   sender?: string;
   foot?: { lang: EmailLang; text: string; link?: Button };
   headers?: Record<string, string>;
