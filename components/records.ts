@@ -279,7 +279,7 @@ export function productCategories(x: { categories?: unknown; category?: unknown 
 
 /* ============================== orders ============================== */
 
-export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number; /* a line with no colour of a product in colours: what each colour gave (colour id -> pieces), so a cancel gives each its own */ tookColours?: Record<string, number>; /* kept from its product when the line was made (components/reportFacts.ts lineFacts), never changed after: what one piece cost him (none when he set no cost price), its sales tax rate (hundredths of a percent; only for a store registered for sales tax) and its SKU */ cost?: number; vatBp?: number; sku?: string };
+export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number; /* a line with no colour of a product in colours: what each colour gave (colour id -> pieces), so a cancel gives each its own */ tookColours?: Record<string, number>; /* kept from its product when the line was made (components/reportFacts.ts lineFacts), never changed after: what one piece cost him (none when he set no cost price), its sales tax rate (hundredths of a percent; only for a store registered for sales tax) and its SKU */ cost?: number; vatBp?: number; sku?: string; /* what the order's product discounts took off this line at checkout (JOD; components/discounts.ts priceDiscounts lineOff), so its tax is worked out on what it was really sold for. Left out: nothing, or an older order */ off?: number };
 
 export type Order = {
   id: number;
@@ -318,6 +318,9 @@ export type Order = {
      panel and the invoice. Left out when nothing was taken off. */
   discount?: number;
   discountNames?: string[];
+  /* The free delivery discounts it got (a code, or the name customers saw), apart from discountNames: free delivery is in
+     the delivery line, never the discount. The Reports' discount card lists them too (owner, 19 Dec 2026). */
+  shipNames?: string[];
   /* Orders from the store: the delivery fee the customer paid (already in the total; 0 when delivery was free). Older
      orders and orders added by hand have none, so Reports leaves their delivery out instead of guessing it */
   delivery?: number;
@@ -384,6 +387,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     /* saved as the discounts it got ({ id, ... }) or their ids: kept as ids */
     ...(Array.isArray(x.discounts) ? { discounts: x.discounts.flatMap((d) => (typeof d === "string" ? [d] : d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])).map((d) => cleanLine(d, 60)).filter(Boolean).slice(0, 20) } : {}),
     ...discountOf(x),
+    ...shipNamesOf(x),
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
     ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
     ...(typeof x.held === "boolean" ? { held: x.held } : {}),
@@ -434,6 +438,15 @@ function discountOf(x: Record<string, unknown>): Pick<Order, "discount" | "disco
   const named = took.length ? took.map((d) => (typeof d.code === "string" && d.code) || d.name) : Array.isArray(x.discountNames) ? x.discountNames : coupon ? [coupon.code] : [];
   const names = named.map((n) => cleanLine(n, 80)).filter(Boolean).slice(0, 10);
   return { discount: amount, ...(names.length ? { discountNames: names } : {}) };
+}
+
+/* An order's free delivery discounts by name: from the discounts it got (dtype "ship", a code or the name customers saw),
+   else as kept */
+function shipNamesOf(x: Record<string, unknown>): Pick<Order, "shipNames"> {
+  const ship = (Array.isArray(x.discounts) ? x.discounts : []).filter((d): d is Record<string, unknown> => !!d && typeof d === "object" && (d as Record<string, unknown>).dtype === "ship");
+  const named = ship.length ? ship.map((d) => (typeof d.code === "string" && d.code) || d.name) : Array.isArray(x.shipNames) ? x.shipNames : [];
+  const names = named.map((n) => cleanLine(n, 80)).filter(Boolean).slice(0, 5);
+  return names.length ? { shipNames: names } : {};
 }
 
 /* ============================== coupons ============================== */

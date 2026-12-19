@@ -76,7 +76,7 @@ export const cleanVatBp = (v: unknown): number | undefined => (typeof v === "num
 
 /* ---------------- an order line's facts ---------------- */
 
-export type LineFacts = { cost?: number; vatBp?: number; sku?: string };
+export type LineFacts = { cost?: number; vatBp?: number; sku?: string; off?: number };
 
 /** What an order line keeps of its product the moment it is made: its cost price (none when he set none), its VAT rate
     (only for a store registered for sales tax: `tax` null otherwise) and its SKU (none when it has none). `p`: the
@@ -93,7 +93,9 @@ export function lineFactsOf(it: Record<string, unknown>): LineFacts {
   const cost = typeof it.cost === "number" && Number.isFinite(it.cost) && it.cost >= 0 ? it.cost : null;
   const vat = cleanVatBp(it.vatBp);
   const sku = cleanSku(it.sku);
-  return { ...(cost !== null ? { cost } : {}), ...(vat !== undefined ? { vatBp: vat } : {}), ...(sku ? { sku } : {}) };
+  /* what its product discounts took off it at checkout (none: nothing, or an older order) */
+  const off = typeof it.off === "number" && Number.isFinite(it.off) && it.off > 0 ? Math.round(it.off * 1000) / 1000 : null;
+  return { ...(cost !== null ? { cost } : {}), ...(vat !== undefined ? { vatBp: vat } : {}), ...(sku ? { sku } : {}), ...(off !== null ? { off } : {}) };
 }
 
 /* ---------------- delivery ---------------- */
@@ -142,8 +144,9 @@ export function stockLeaves(products: unknown, only?: ReadonlySet<number>): Map<
 
 /** One change of a counted stock: `change` is the new count less the old (unlimited counts as 0), `after` the new count
     (null: unlimited; 0 for a size, colour or product taken away or put in the bin), `added`: the leaf is new (a new
-    product, size or colour) */
-export type StockMove = { productId: number; size: string; colour: string; change: number; after: number | null; added: boolean };
+    product, size or colour), `fromUnlimited`: it was unlimited before this change (so its stock then was "No limit",
+    not 0; server/reportData.ts stockAt), only there when so */
+export type StockMove = { productId: number; size: string; colour: string; change: number; after: number | null; added: boolean; fromUnlimited?: true };
 
 /** What changed in the stock between two saved copies of the products (`only`: just these products) */
 export function stockMoves(before: unknown, after: unknown, only?: ReadonlySet<number>): StockMove[] {
@@ -153,7 +156,7 @@ export function stockMoves(before: unknown, after: unknown, only?: ReadonlySet<n
   for (const [k, now] of b) {
     const was = a.get(k);
     if (was && was.stock === now.stock) continue;
-    out.push({ productId: now.productId, size: now.size, colour: now.colour, change: (now.stock ?? 0) - (was?.stock ?? 0), after: now.stock, added: !was });
+    out.push({ productId: now.productId, size: now.size, colour: now.colour, change: (now.stock ?? 0) - (was?.stock ?? 0), after: now.stock, added: !was, ...(was && was.stock === null ? { fromUnlimited: true as const } : {}) });
   }
   for (const [k, was] of a) if (!b.has(k) && was.stock !== 0) out.push({ productId: was.productId, size: was.size, colour: was.colour, change: -(was.stock ?? 0), after: 0, added: false });
   return out;

@@ -24,10 +24,20 @@ export const STEP1_DATA = true;
     delivered, or a test order, gave no money back: it is not counted as a refund) */
 export type RefundFact = { amount: number; at: number; undoneAt: number | null; sold: boolean };
 
+/** One change of a yes/no state of an order (a sale, owing commission): `on` true when it became so, false when it stopped */
+export type StateMove = { at: number; on: boolean };
+
 /** What an order's status history says (components/orderHistory.ts factsOf), and the fee a free delivery waived */
 export type OrderFacts = {
-  /** the first time it became a sale (storeNumbers.ts saleState "sale") */
+  /** the first time it became a sale (storeNumbers.ts saleState "sale"), kept whatever it is now: a sale stays a sale on
+      that day (owner, 19 Dec 2026) */
   soldAt?: number;
+  /** every later change in or out of a sale, oldest first (on false: refunded, cancelled or moved back after it was
+      sold; on true: a sale again). Present (maybe empty) only when its status history is known. */
+  moves?: StateMove[];
+  /** a store order's changes in and out of owing Bastah's commission (delivered and paid), oldest first, the first "on"
+      included. Present only when its status history is known. */
+  owes?: StateMove[];
   /** the last time it became a sale, while it still is one: when its money came in */
   paidAt?: number;
   /** the last time it was cancelled / refunded, while it still is */
@@ -55,6 +65,12 @@ export function lineVatBp(line: OrderItem): number | null {
   return typeof line.vatBp === "number" && Number.isInteger(line.vatBp) && line.vatBp >= 0 && line.vatBp <= 10_000 ? line.vatBp : null;
 }
 
+/** What the order's product discounts took off this line (JOD), kept at checkout, or null when not kept (an older order,
+    one added by hand): its order's discount is then spread over its lines by their value */
+export function lineDiscount(line: OrderItem): number | null {
+  return good(line.off) ? line.off : null;
+}
+
 /** The SKU the line sold (its colour's, size's or product's own, as it was), or null */
 export function lineSku(line: OrderItem): string | null {
   return typeof line.sku === "string" && line.sku ? line.sku : null;
@@ -67,11 +83,16 @@ export function deliveryWaived(order: Order & WithFacts): { fee: number; exact: 
   return w && good(w.fee) && w.fee > 0 ? w : null;
 }
 
-/** When the order became a sale (ms), from its status history, or null when that is not known: the caller then uses
-    the day it was placed (`created`). */
+/** When the order first became a sale (ms), from its status history, whatever it is now, or null when that is not known
+    (or it never was one): the caller then goes by the order as it is (storeNumbers.ts saleEntries). */
 export function saleDate(order: Order & WithFacts): number | null {
   return order.facts?.soldAt ?? null;
 }
+
+/** Its later moves in and out of a sale, or null when its status history is not known */
+export const saleMovesOf = (order: Order & WithFacts): readonly StateMove[] | null => order.facts?.moves ?? null;
+/** A store order's moves in and out of owing commission, or null when its status history is not known */
+export const owesMovesOf = (order: Order & WithFacts): readonly StateMove[] | null => order.facts?.owes ?? null;
 
 /** When its money came in (the last time it became a sale, while it is one), or null when not known */
 export const paidDate = (order: Order & WithFacts): number | null => order.facts?.paidAt ?? null;
@@ -104,6 +125,19 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
     }
     if (refunds.length) out.refunds = refunds;
   }
+  const movesOf = (v: unknown): StateMove[] | undefined => {
+    if (!Array.isArray(v)) return undefined;
+    const list: StateMove[] = [];
+    for (const m of v.slice(0, 200) as Record<string, unknown>[]) {
+      const at = time(m?.at);
+      if (m && at !== undefined && typeof m.on === "boolean") list.push({ at, on: m.on });
+    }
+    return list.sort((a, b) => a.at - b.at);
+  };
+  const moves = movesOf(x.moves);
+  if (moves) out.moves = moves;
+  const owes = movesOf(x.owes);
+  if (owes) out.owes = owes;
   const w = x.waived as Record<string, unknown> | undefined;
   if (w && typeof w === "object" && good(w.fee) && w.fee > 0) out.waived = { fee: w.fee, exact: w.exact === true };
   return Object.keys(out).length ? out : undefined;

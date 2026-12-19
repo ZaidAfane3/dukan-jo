@@ -154,6 +154,9 @@ export type DiscountResult = {
   orderOff: number;
   /* the two together (the order's `discount`): never more than the products come to */
   discount: number;
+  /* what the product discounts took off each line, by the index of input.lines (the line's own product discount, kept
+     on the order line at checkout so its sales tax is worked out on what it was sold for: storeNumbers.ts orderVat) */
+  lineOff: number[];
   freeDelivery: boolean;
   /* discounts left out only because of who the customer is (new / returning / used it before): the server sends them
      back so the cart can leave them out too */
@@ -305,7 +308,12 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   const pieces = lines.reduce((n, l) => n + l.qty, 0);
   const skip = new Set(input.skip ?? []);
   const notFor: string[] = [];
-  const empty: DiscountResult = { applied: [], coupon: null, refusal: null, productOff: 0, orderOff: 0, discount: 0, freeDelivery: false, notFor };
+  /* (each of input.lines: one with no pieces takes nothing) */
+  const offOf = (off: number[]) => {
+    let i = 0;
+    return input.lines.map((l) => (l.qty > 0 ? (off[i++] ?? 0) : 0));
+  };
+  const empty: DiscountResult = { applied: [], coupon: null, refusal: null, productOff: 0, orderOff: 0, discount: 0, freeDelivery: false, notFor, lineOff: input.lines.map(() => 0) };
 
   /* free delivery: delivered to an address, the city among its cities, and the fee within its limit */
   const shipFits = (c: Coupon): boolean => {
@@ -414,7 +422,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
       freeDelivery = true;
       amountOf.set(c.id, input.fee ?? 0);
     }
-    return { amountOf, productOff, orderOff, freeDelivery };
+    return { amountOf, productOff, orderOff, freeDelivery, lineOff: lineBest.map((b) => b.off) };
   };
 
   /* A free delivery the cart is delivered to but doesn't reach (its minimum is on what is paid after the discounts it
@@ -437,7 +445,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     got = settle(chosen);
   }
   if (!chosen.length) return { ...empty, refusal };
-  const { amountOf, productOff, orderOff, freeDelivery } = got;
+  const { amountOf, productOff, orderOff, freeDelivery, lineOff } = got;
 
   /* the ones that took something off (free delivery: that it applied, whatever the fee) */
   const applied: AppliedDiscount[] = chosen
@@ -447,7 +455,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
      left out of an order being placed */
   if (coupon && !applied.some((a) => a.id === coupon!.id) && input.placing) coupon = null;
   if (coupon && !applied.some((a) => a.id === coupon!.id)) applied.unshift({ id: coupon.id, code: coupon.code, name: coupon.name, dtype: discountType(coupon), amount: 0 });
-  return { applied, coupon, refusal, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor };
+  return { applied, coupon, refusal, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor, lineOff: offOf(lineOff) };
 }
 
 /** The saved discounts after an order used them: each counts one more use, by its id (`by: -1`: the order was

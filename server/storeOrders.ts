@@ -516,9 +516,12 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const tax = storeTax(data.get(INVOICE_KEY), settings.sales_tax);
     const rawProducts = new Map<number, Record<string, unknown>>();
     if (Array.isArray(products)) for (const p of products) if (isObj(p) && productId(p.id) !== null && !rawProducts.has(productId(p.id) as number)) rawProducts.set(productId(p.id) as number, p);
-    const items = priced.items.map((it) => {
+    /* and what its product discounts took off it (dz.lineOff, by the same lines' order), so its tax is worked out on
+       what it was sold for (storeNumbers.ts orderVat) */
+    const items = priced.items.map((it, i) => {
       const image = (it.colour ? images.get(`${it.id}|${it.colour.id}`) : undefined) ?? images.get(it.id);
-      return { ...it, ...(image ? { image } : {}), ...lineFacts(rawProducts.get(it.id), it, tax) };
+      const off = dz.lineOff[i] ?? 0;
+      return { ...it, ...(image ? { image } : {}), ...lineFacts(rawProducts.get(it.id), it, tax), ...(off > 0 ? { off } : {}) };
     });
     /* who takes it to the customer, kept as it is now (the merchant may change his delivery later): the same rule as the
        fee above (checkoutShipMode), so an order charged Bastah Ship's price is one Bastah Ship delivers (Diwan > Bastah

@@ -1853,6 +1853,9 @@ export const DIWAN_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS stock_history_at ON stock_history (account_id, changed_at);
   CREATE INDEX IF NOT EXISTS stock_history_product ON stock_history (account_id, product_id, id);
+  /* the stock was unlimited before this change (a count given to a product that had no limit): its stock then was
+     "No limit", not 0 (server/reportData.ts stockAt). Older rows are false and keep the count rule. */
+  ALTER TABLE stock_history ADD COLUMN IF NOT EXISTS from_unlimited BOOLEAN NOT NULL DEFAULT false;
 
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}

@@ -64,8 +64,8 @@ export type StockReason = "sale" | "cancel" | "refund" | "back" | "edit" | "new"
 export async function noteStockMoves(c: Q, accountId: string | number, moves: StockMove[], reason: StockReason, order?: { orderNo: number; storeOrderId?: string | number | null }): Promise<void> {
   if (!moves.length) return;
   await c.query(
-    `INSERT INTO stock_history (account_id, product_id, size, colour, change, stock_after, reason, order_no, store_order_id)
-     SELECT $1, t.p, t.s, t.c, t.d, t.a, t.r, $2, $3 FROM unnest($4::bigint[], $5::text[], $6::text[], $7::int[], $8::int[], $9::text[]) AS t(p, s, c, d, a, r)`,
+    `INSERT INTO stock_history (account_id, product_id, size, colour, change, stock_after, reason, order_no, store_order_id, from_unlimited)
+     SELECT $1, t.p, t.s, t.c, t.d, t.a, t.r, $2, $3, t.u FROM unnest($4::bigint[], $5::text[], $6::text[], $7::int[], $8::int[], $9::text[], $10::boolean[]) AS t(p, s, c, d, a, r, u)`,
     [
       accountId,
       order?.orderNo ?? null,
@@ -77,6 +77,8 @@ export async function noteStockMoves(c: Q, accountId: string | number, moves: St
       moves.map((m) => m.change),
       moves.map((m) => m.after),
       moves.map((m) => (reason === "edit" && m.added ? "new" : reason)),
+      /* it was unlimited before this change (stockAt: its stock then was "No limit") */
+      moves.map((m) => m.fromUnlimited === true),
     ],
   );
 }
@@ -128,7 +130,7 @@ export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
     pages (GET /api/orders?all=1): his store orders by their server id, and the orders he keeps himself (store_data
     "seen-orders", read here as his last save has them) by their number. An order taken out of his list (deleted) is not
     read: its rows stay in the history but belong to no order any page shows. */
-export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"] }[]): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
+export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"]; created?: number }[]): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
   const [hist, refunds, saved] = await Promise.all([
     c.query(`SELECT order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE account_id = $1 ORDER BY id`, [accountId]),
     c.query(`SELECT order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE account_id = $1 ORDER BY id`, [accountId]),
@@ -153,7 +155,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   for (const o of store) {
     const k = `s:${o.serverId}`;
     if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
-    const f = factsOf({ status: o.status, channel: 1, pay: o.pay, payment: o.payment }, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], true);
+    const f = factsOf({ status: o.status, channel: 1, pay: o.pay, payment: o.payment, created: o.created }, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], true);
     if (Object.keys(f).length) out.store.set(o.serverId, f);
   }
   const list = parse(saved.rows[0]?.value);
@@ -170,7 +172,8 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
 
 /** The stock of each of his products as it was at a moment (`at`, ms), from the stock history: each counted stock (a
     product, or each of its sizes / colours) is the last count kept before then; one whose first change came after it
-    was what that change started from (0 for one added then); one never changed is as it is now. A product is the sum of
+    was what that change started from (0 for one added then, null for one that was unlimited before it: the row's
+    from_unlimited mark; an older row without the mark counts that as 0); one never changed is as it is now. A product is the sum of
     its counts; null: unlimited ("No limit"). Only the products he has now (the Inventory file lists those). */
 export async function stockAt(c: Q, accountId: string | number, at: number): Promise<Record<number, number | null>> {
   const when = new Date(at);
@@ -181,7 +184,7 @@ export async function stockAt(c: Q, accountId: string | number, at: number): Pro
       [accountId, when],
     ),
     c.query(
-      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after, change, reason FROM stock_history
+      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after, change, reason, from_unlimited FROM stock_history
         WHERE account_id = $1 AND changed_at >= $2 ORDER BY product_id, size, colour, id ASC`,
       [accountId, when],
     ),
@@ -200,7 +203,7 @@ export async function stockAt(c: Q, accountId: string | number, at: number): Pro
   for (const r of after.rows) {
     const after0 = r.stock_after == null ? null : Number(r.stock_after);
     const start = r.reason === "new" ? 0 : (after0 ?? 0) - Number(r.change);
-    leaves.set(key(r.product_id, r.size, r.colour), { productId: Number(r.product_id), stock: Math.max(0, start) });
+    leaves.set(key(r.product_id, r.size, r.colour), { productId: Number(r.product_id), stock: r.reason !== "new" && r.from_unlimited === true ? null : Math.max(0, start) });
   }
   /* changed before it: its last count then */
   for (const r of before.rows) leaves.set(key(r.product_id, r.size, r.colour), { productId: Number(r.product_id), stock: r.stock_after == null ? null : Number(r.stock_after) });
