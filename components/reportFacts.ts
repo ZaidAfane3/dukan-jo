@@ -158,7 +158,11 @@ export function stockMoves(before: unknown, after: unknown, only?: ReadonlySet<n
     if (was && was.stock === now.stock) continue;
     out.push({ productId: now.productId, size: now.size, colour: now.colour, change: (now.stock ?? 0) - (was?.stock ?? 0), after: now.stock, added: !was, ...(was && was.stock === null ? { fromUnlimited: true as const } : {}) });
   }
-  for (const [k, was] of a) if (!b.has(k) && was.stock !== 0) out.push({ productId: was.productId, size: was.size, colour: was.colour, change: -(was.stock ?? 0), after: 0, added: false });
+  /* a leaf taken away (a size or colour removed, colours or sizes given to a product that had none, or put in the bin)
+     goes to 0; an unlimited one is marked, so its stock before this was "No limit", not 0 */
+  for (const [k, was] of a)
+    if (!b.has(k) && was.stock !== 0)
+      out.push({ productId: was.productId, size: was.size, colour: was.colour, change: was.stock === null ? 0 : -was.stock, after: 0, added: false, ...(was.stock === null ? { fromUnlimited: true as const } : {}) });
   return out;
 }
 

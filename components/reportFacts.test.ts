@@ -93,6 +93,8 @@ describe("stockMoves (every change of a counted stock)", () => {
   it("a new product counts as added; one put in the bin goes to 0; unlimited keeps no count", () => {
     expect(stockMoves([], [plain(4)])).toEqual([{ productId: 1, size: "", colour: "", change: 4, after: 4, added: true }]);
     expect(stockMoves([plain(4)], [plain(4, { deletedAt: 1 })])).toEqual([{ productId: 1, size: "", colour: "", change: -4, after: 0, added: false }]);
+    /* an unlimited one put in the bin: marked, its stock before was No limit, not 0 */
+    expect(stockMoves([plain(0, { unlimited: true })], [plain(0, { unlimited: true, deletedAt: 1 })])).toEqual([{ productId: 1, size: "", colour: "", change: 0, after: 0, added: false, fromUnlimited: true }]);
     expect(stockMoves([plain(4)], [plain(4, { unlimited: true })])).toEqual([{ productId: 1, size: "", colour: "", change: -4, after: null, added: false }]);
   });
 

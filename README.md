@@ -24,10 +24,15 @@ PostgreSQL.
   days. Every report figure (the home page, Reports and the files) comes from one shared function per figure, in whole
   fils and Jordan days: a sale counts on the day it became one (read from that history, `components/orderHistory.ts`)
   and stays there; a later refund (or cancel or move back) is its own entry on its own day, so a period that ended never
-  changes. The Bastah commission statement is the Wallet's own ledger as it stood at the period's end (commission given
-  back on its own line). Profit counts only the orders whose every cost is known; a file longer than 400 days has one
-  row per month. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
-  product's VAT rate from Diwan's `sales_tax` setting (prices include the tax). A customer's email always reaches the merchant masked (`sa***@gmail.com`,
+  changes; counts and amounts of a past period (still to collect, on the way, orders by status) are as they stood at
+  its end. Profit = net sales after refunds − total costs (cost of goods less goods returned, Bastah's commission as
+  its own dated entries, free delivery he paid for, and the sales tax due for a store with a tax number), counting only
+  the orders whose every cost is known (`components/sectionNumbers.ts` summaryFigures). The Bastah commission statement
+  is the Wallet's own ledger as it stood at the period's end (commission given back on its own line); a commission
+  payment counts on the day Bastah recorded it (its typed paid-on day is shown), and a corrected payment is kept in
+  `payment_edits` as a reversal and a new entry on the day of the correction. A file longer than 400 days has one row
+  per month. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
+  product's VAT rate from Diwan's `sales_tax` setting (prices include the tax; the A4 invoice prints each rate's tax). A customer's email always reaches the merchant masked (`sa***@gmail.com`,
   `components/safeEmail.ts`); the emails to customers go from the server. The merchant writes to one customer through
   Bastah too: «راسل العميل» / "Message customer" on an order, and a reply to a contact-form message from the bell
   (`server/customerMail.ts`), sent under the store's name with no Reply-To, so neither side sees the other's address.

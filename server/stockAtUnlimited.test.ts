@@ -41,6 +41,49 @@ describe("stock at a moment for a product unlimited then", () => {
     expect(got[5]).toBeNull();
   });
 
+  /* the unlimited leaf taken away (colours or sizes given, or put in the bin) is marked too, so the product's stock
+     then is No limit, not 0 */
+  let nextId = 100;
+  const written = async (before: unknown, after: unknown, at: number): Promise<Row[]> => {
+    const moves = stockMoves(before, after);
+    const asked: unknown[][] = [];
+    await noteStockMoves({ query: async (_sql: string, v: unknown[]) => (asked.push(v), { rows: [] }) } as never, 1, moves, "edit");
+    const v = asked[0] ?? [];
+    return moves.map((m, i) => ({ id: nextId++, product_id: m.productId, size: m.size, colour: m.colour, change: m.change, stock_after: m.after, reason: (v[8] as string[])[i], from_unlimited: (v[9] as boolean[])[i], changed_at: new Date(at) }));
+  };
+  const END_DEC = t("2027-01-01", "00:00");
+
+  it("unlimited all December, given colours on 10 Jan: December's stock at the end is No limit", async () => {
+    const before = [P({ unlimited: true, quantity: 0 })];
+    const after = [P({ unlimited: false, quantity: 10, colours: [{ id: "blk", ar: "أسود", en: "Black", hex: "#000000", quantity: 4 }, { id: "gld", ar: "ذهبي", en: "Gold", hex: "#ffd700", quantity: 6 }] })];
+    expect(stockMoves(before, after)).toContainEqual({ productId: 5, size: "", colour: "", change: 0, after: 0, added: false, fromUnlimited: true });
+    const rows = await written(before, after, t("2027-01-10"));
+    expect((await stockAt(fakeDb(rows, after) as never, 1, END_DEC))[5]).toBeNull();
+    /* and from 10 Jan on, the colours' count */
+    expect((await stockAt(fakeDb(rows, after) as never, 1, t("2027-01-11")))[5]).toBe(10);
+  });
+
+  it("unlimited all December, given sizes on 10 Jan: No limit", async () => {
+    const before = [P({ id: 6, kind: "clothing", unlimited: true, quantity: 0 })];
+    const after = [P({ id: 6, kind: "clothing", unlimited: false, quantity: 7, sizes: [{ name: "S", quantity: 3 }, { name: "M", quantity: 4 }] })];
+    const rows = await written(before, after, t("2027-01-10"));
+    expect((await stockAt(fakeDb(rows, after) as never, 1, END_DEC))[6]).toBeNull();
+  });
+
+  it("unlimited, put in the bin on 5 Jan and restored on 10 Jan: December is No limit", async () => {
+    const live = [P({ id: 7, unlimited: true, quantity: 0 })];
+    const binned = [{ ...live[0], deletedAt: t("2027-01-05") }];
+    const rows = [...(await written(live, binned, t("2027-01-05"))), ...(await written(binned, live, t("2027-01-10")))];
+    expect((await stockAt(fakeDb(rows, live) as never, 1, END_DEC))[7]).toBeNull();
+  });
+
+  it("a counted product given colours later keeps its count then", async () => {
+    const before = [P({ id: 8, quantity: 3 })];
+    const after = [P({ id: 8, quantity: 10, colours: [{ id: "blk", ar: "أسود", en: "Black", hex: "#000000", quantity: 10 }] })];
+    const rows = await written(before, after, t("2027-01-10"));
+    expect((await stockAt(fakeDb(rows, after) as never, 1, END_DEC))[8]).toBe(3);
+  });
+
   it("a count changed later still gives the count it started from; an old row without the mark keeps that rule", async () => {
     const before = [P({ quantity: 3 })];
     const after = [P({ quantity: 5 })];

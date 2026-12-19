@@ -199,6 +199,21 @@ describe("priceDiscounts: automatic discounts", () => {
     expect(r.productOff).toBe(4.5);
   });
 
+  it("buy X get Y at a percent: the percent taken once on the got pieces' total, as a product discount does", () => {
+    const lines = [{ id: 1, qty: 2, price: 10 }, { id: 2, qty: 2, price: 7.25 }];
+    const b = coupon({ id: "b", method: "auto", name: "B1G1", code: "", dtype: "bxgy", buyPicks: [1], getPicks: [2], buyQty: 1, getQty: 1, getKind: "pct", getVal: 15 });
+    const p = coupon({ id: "p", method: "auto", name: "P", code: "", dtype: "prod", kind: "percent", value: 15, picks: [2] });
+    /* 15% of 2 × 7.250 = 14.500 is 2.175, not 2 × 1.088 = 2.176 */
+    expect(run({ list: [b], lines }).productOff).toBe(2.175);
+    expect(run({ list: [p], lines }).productOff).toBe(2.175);
+    /* 3 got pieces at 0.105, half off: 0.315 × 50% = 0.158 (not 3 × 0.053 = 0.159) */
+    const half = coupon({ id: "h", method: "auto", name: "H", code: "", dtype: "bxgy", buyPicks: [1], getPicks: [2], buyQty: 1, getQty: 3, getKind: "pct", getVal: 50 });
+    expect(run({ list: [half], lines: [{ id: 1, qty: 1, price: 10 }, { id: 2, qty: 3, price: 0.105 }] }).productOff).toBe(0.158);
+    /* 100%: never more than the got pieces are worth */
+    const all = coupon({ id: "a", method: "auto", name: "A", code: "", dtype: "bxgy", buyPicks: [1], getPicks: [2], buyQty: 1, getQty: 1, getKind: "pct", getVal: 100 });
+    expect(run({ list: [all], lines: [{ id: 1, qty: 1, price: 10 }, { id: 2, qty: 1, price: 7.25 }] }).productOff).toBe(7.25);
+  });
+
   it("buy X get Y with nothing to get, or a cap of once per order", () => {
     const c = coupon({ id: "b", method: "auto", name: "B1G1", code: "", dtype: "bxgy", buyPicks: [1], getPicks: [2], buyQty: 1, getQty: 1, perOrder: 1 });
     expect(run({ list: [c], lines: [{ id: 1, qty: 5, price: 10 }] }).productOff).toBe(0);

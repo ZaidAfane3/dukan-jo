@@ -286,8 +286,11 @@ function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] =
   (gotFor(times) ?? []).forEach((n, i) => {
     if (!n) return;
     const l = lines[i];
-    const each = c.getKind === "pct" ? percentOf(l.price, c.getVal ?? 0) : c.getKind === "each" ? Math.min(l.price, c.getVal ?? 0) : l.price;
-    off[i] = fils(Math.min(l.qty * l.price, n * each));
+    /* a percent is taken once on the got pieces' total (as a product discount's percent is), never rounded per piece
+       and then multiplied, which took a fils too many off; an amount each or free is exact per piece */
+    const got = fils(n * l.price);
+    const take = c.getKind === "pct" ? percentOf(got, c.getVal ?? 0) : c.getKind === "each" ? n * Math.min(l.price, c.getVal ?? 0) : got;
+    off[i] = fils(Math.min(l.qty * l.price, take));
   });
   return { off };
 }
