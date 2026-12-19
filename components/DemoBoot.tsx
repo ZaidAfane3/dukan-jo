@@ -17,8 +17,8 @@ const words = {
 
 /* Switches the browser's storage to the tour's made-up copy (see demoSandbox.ts) before any page
    reads its data, and shows a small bar while the tour is running. It sits first in the layout. */
-/* In the tour every form can be opened and looked at, but never filled in or sent. Fields are
-   switched off and say "Fake demo" where they are empty, and a note sits on top of each form.
+/* In the tour every form can be opened and looked at, but never filled in or sent. Text fields are
+   switched off (choices stay usable) and say "Fake demo" where they are empty, and a note sits on top of each form.
    It works on the page itself, so it covers every form without changing each page. */
 function useFormLock(on: boolean, lang: "en" | "ar") {
   useEffect(() => {
@@ -41,7 +41,13 @@ function useFormLock(on: boolean, lang: "en" | "ar") {
         form.dataset.demoLock = "1";
         /* a form marked data-demo-quiet says it itself (a one-row form the note would squeeze into: StoreLink.tsx) */
         if (!form.hasAttribute("data-demo-quiet")) form.setAttribute("data-demo-note", note);
-        form.querySelectorAll<HTMLElement>("input, textarea, select, button[type=submit]").forEach(lockField);
+        /* choices (a radio, a tick, a list, a slider) stay usable: they only change what the form shows, such as the
+           report's CSV / PDF preview (owner, 19 Dec 2026: "in demo I was just pressing PDF and CSV"); typing and sending
+           stay off, so nothing can be filled in or sent */
+        form.querySelectorAll<HTMLElement>("input, textarea, button[type=submit]").forEach((el) => {
+          if (el instanceof HTMLInputElement && /^(radio|checkbox|range|color)$/.test(el.type)) return;
+          lockField(el);
+        });
       });
       /* The settings page keeps its fields outside of form tags */
       if (window.location.pathname.startsWith("/settings")) {

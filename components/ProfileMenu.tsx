@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { accountName, loadSetup } from "./setup";
-import { storeIsLive } from "./storefront/storage";
+import { loadConfig, storeIsLive } from "./storefront/storage";
+import { resolveLogo } from "./storefront/parts";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { onServer } from "./merchantApi";
 import { StoreStatus } from "./StoreStatus";
@@ -47,12 +48,30 @@ const text = {
 };
 
 /* The store's first letter on Dark (mock-up hpr.js:764 AV): 30px round in the chip, a 52px rounded square in the menu */
-function Avatar({ name, big = false }: { name: string; big?: boolean }) {
+/* the store's own logo (the designer's, or the one from setup) when it has a picture; else its first letter */
+function Avatar({ name, logo, big = false }: { name: string; logo: string; big?: boolean }) {
+  if (logo)
+    return (
+      <span aria-hidden className={`dk-av is-img${big ? " big" : ""}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logo} alt="" />
+      </span>
+    );
   return (
     <span aria-hidden className={`dk-av${big ? " big" : ""}`}>
       {name.charAt(0)}
     </span>
   );
+}
+
+/* the picture the store shows as its logo: the designer's own pick, "auto" meaning the setup upload (resolveLogo) */
+function storeLogo(setupLogo: string): string {
+  try {
+    const l = resolveLogo(loadConfig().identity.logo, setupLogo);
+    return l.kind === "image" ? l.image : "";
+  } catch {
+    return "";
+  }
 }
 
 /** The account chip in the top bar and its menu (mock-up hpr.js section 3 + gooey.js:243-259): the chip is a beige pill
@@ -64,7 +83,7 @@ export function ProfileMenu() {
   const { lang, setLang } = usePrefs();
   const t = text[lang];
   const [open, setOpen] = useState(false);
-  const [store, setStore] = useState<{ name: string; slug: string }>({ name: "", slug: "" });
+  const [store, setStore] = useState<{ name: string; slug: string; logo: string }>({ name: "", slug: "", logo: "" });
   /* the same answer as the designer's badge: the store opens to customers with its first save */
   const [live, setLive] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -76,7 +95,7 @@ export function ProfileMenu() {
       setLive(storeIsLive());
       setSignedIn(onServer());
       const s = loadSetup();
-      setStore({ name: s?.name || accountName(), slug: s?.slug ?? "" });
+      setStore({ name: s?.name || accountName(), slug: s?.slug ?? "", logo: storeLogo(s?.logo ?? "") });
     };
     read();
     /* A change made in the store designer (another tab or page) shows up here too. */
@@ -125,7 +144,7 @@ export function ProfileMenu() {
   /* the chip's own face, drawn again on top of the liquid while the menu is open so it stays readable */
   const face = (
     <>
-      <Avatar name={name} />
+      <Avatar name={name} logo={store.logo} />
       <span dir="auto" className="dk-an">{name}</span>
       <span className="dk-ach"><GooeyChevron /></span>
     </>
@@ -162,7 +181,7 @@ export function ProfileMenu() {
       >
         {/* the store: its letter, name, address (pressing it visits), «زيارة المتجر» and «نسخ رابط المتجر» */}
         <div className="dk-ah">
-          <Avatar name={name} big />
+          <Avatar name={name} logo={store.logo} big />
           <div className="dk-ahm">
             <b dir="auto">{name}</b>
             {link && (
