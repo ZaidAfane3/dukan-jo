@@ -248,7 +248,8 @@ describe("each file type's columns and values for a sample store", () => {
     expect(rows[0]).toMatchObject({ "Commission (JOD)": "0.00", State: "Commission waived", "Objection no.": "#7", "Objection reason": "Order was returned", "Bastah's answer": "Commission waived", Rate: "Set by Bastah's answer" });
     expect(rows[1]).toMatchObject({ "Base (JOD)": "36.00", Rate: "2.5%", "Commission (JOD)": "0.90", State: "Due", "Paid on it (JOD)": "0.00", "Left to pay (JOD)": "0.90" });
     /* opening: 2.500 delivered 2 Dec − 1.000 paid 3 Dec = 1.500; closing: 1.500 + 0.900 − 1.500 = 0.900 */
-    expect(b.top).toEqual([["Opening balance", "1.50 JOD"]]);
+    expect(b.top[0]).toEqual(["Opening balance", "1.50 JOD"]);
+    expect(b.top[1][0]).toBe("Figures as they stood on");
     expect(b.bottom.map((l) => l[1])).toEqual(["1.50 JOD", "0.90 JOD", "1.50 JOD", "0.90 JOD"]);
     expect(b.more[0].rows).toEqual([
       ["Date", "Amount (JOD)", "Way", "Reference"],

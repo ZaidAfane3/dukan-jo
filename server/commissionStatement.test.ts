@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
 
 /* the statement is made from the Wallet's own functions over a store's rows: no database here, the rows are given */
@@ -40,6 +40,10 @@ const HELD = [
 const fake: Q = {
   query: async (sql: string) => {
     if (sql.includes("FROM shop_commission")) return { rows: [] };
+    /* the Wallet's card (commissionSummary): no CliQ kept, its delivered count */
+    if (sql.includes("cliq_kept")) return { rows: [] };
+    if (sql.includes("count(*)")) return { rows: [{ n: 5 }] };
+    if (sql.includes("COALESCE(sum(amount)")) return { rows: [{ paid: PAYMENTS.reduce((n, p) => n + Number(p.amount), 0) }] };
     if (sql.includes("FROM store_orders o")) return { rows: ORDERS };
     if (sql.includes("FROM payments")) return { rows: PAYMENTS };
     if (sql.includes("oo.reason")) return { rows: HELD };
@@ -49,6 +53,13 @@ const fake: Q = {
 };
 
 describe("commissionStatementOf (the Wallet's ledger over the period)", () => {
+  /* today is after every row of the sample: each period is over */
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-05T12:00:00+03:00"));
+  });
+  afterAll(() => vi.useRealTimers());
+
   it("lists the orders delivered in the period, with opening and closing balances that close to the fils", async () => {
     const s = await commissionStatementOf("9", "2026-12-13", "2026-12-19", fake);
     expect(s.orders.map((o) => o.n)).toEqual([1002, 1003, 1004]);
@@ -61,8 +72,11 @@ describe("commissionStatementOf (the Wallet's ledger over the period)", () => {
     expect(s.commission).toBe(2.318);
     expect(s.paid).toBe(1);
     expect(s.closing).toBe(1.818);
-    expect(toFils(s.opening) + toFils(s.commission) - toFils(s.paid)).toBe(toFils(s.closing));
+    expect(s.adjusted).toBe(0);
+    expect(toFils(s.opening) + toFils(s.commission) + toFils(s.adjusted) - toFils(s.paid)).toBe(toFils(s.closing));
     expect(s.payments).toEqual([{ day: "2026-12-17", amount: 1, method: "bank", reference: "TX-2" }]);
+    /* as it stood at the end of 19 December */
+    expect(s.asOf).toBe(Date.parse("2026-12-20T00:00:00+03:00"));
   });
 
   it("its commission is the Wallet's: the ledger's fees of the orders delivered in the period", async () => {
@@ -94,5 +108,34 @@ describe("commissionStatementOf (the Wallet's ledger over the period)", () => {
     const a = await commissionStatementOf("9", "2026-12-01", "2026-12-15", fake);
     const b = await commissionStatementOf("9", "2026-12-16", "2026-12-31", fake);
     expect(b.opening).toBe(a.closing);
+  });
+
+  it("paid on it, left to pay and the state are as they stood at the period's end, not today", async () => {
+    /* 1–15 Dec: order 1001 (2.500) and 1002 (1.485, due 18 Dec); paid by 15 Dec: 2.000 (5 Dec) */
+    const s = await commissionStatementOf("9", "2026-12-01", "2026-12-15", fake);
+    expect(s.orders.map((o) => [o.n, o.covered, o.left, o.state])).toEqual([
+      [1001, 2, 0.5, "late"],
+      [1002, 0, 1.485, "due"],
+    ]);
+    expect(s.closing).toBe(1.985);
+  });
+
+  it("an objection answered after the period: open (set aside) in it, the answer shows in the next period as an adjustment", async () => {
+    /* order 1003 (40 at 2.5% = 1.000) was objected to on 16 Dec and waived on 17 Dec */
+    const a = await commissionStatementOf("9", "2026-12-13", "2026-12-16", fake);
+    expect(a.orders.find((o) => o.n === 1003)).toMatchObject({ fee: 1, state: "held", objection: { n: 7, decision: null } });
+    const b = await commissionStatementOf("9", "2026-12-17", "2026-12-19", fake);
+    expect(b.opening).toBe(a.closing);
+    expect(b.adjusted).toBe(-1);
+    expect(toFils(b.opening) + toFils(b.commission) + toFils(b.adjusted) - toFils(b.paid)).toBe(toFils(b.closing));
+  });
+
+  it("the closing balance of a period running to today is the Wallet's balance now (owed − paid)", async () => {
+    const { commissionSummary } = await import("./commission");
+    const w = await commissionSummary("9", fake);
+    const s = await commissionStatementOf("9", "2026-12-01", "2027-01-05", fake);
+    expect(toFils(s.closing)).toBe(toFils(w.owed) - toFils(w.paid));
+    /* the Wallet's own split of it: due now + set aside (no credit here) */
+    expect(toFils(s.closing)).toBe(toFils(w.due) + toFils(w.held));
   });
 });

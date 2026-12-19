@@ -248,27 +248,41 @@ export function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings,
   return { state: "late", fee, ...left, graceLeft: Math.max(0, Math.ceil((x.dueAt + x.graceDays * DAY - now) / DAY)) };
 }
 
-/** The store's disputed orders, by order id (the ledger's `held`) */
-export async function heldOf(accountId: string | number, q?: Q): Promise<Map<string, Held>> {
-  const { rows } = await (await pool(q)).query(
-    `SELECT oo.order_id, oo.covered, oo.decision, ${ANSWERED_FEE} AS fee, ob.status, ob.created_at, ob.reviewed_at
-       FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
-      WHERE ob.account_id = $1`,
-    [accountId],
-  );
+/** The columns heldFrom reads (commission_objection_orders oo JOIN commission_objections ob) */
+export const HELD_COLS = `oo.order_id, oo.covered, oo.decision, ${ANSWERED_FEE} AS fee, ob.status, ob.created_at, ob.reviewed_at`;
+
+/** The disputed orders, by order id (the ledger's `held`), from their objection rows (HELD_COLS), as they stood at the
+    moment `asOf` (ms; left out: now): an objection raised at or after it is not there yet, and one answered at or after
+    it is still open then. The one rule the Wallet (now) and the commission statement (at its period's end,
+    server/commissionStatement.ts) both read. */
+export function heldFrom(rows: readonly QueryResultRow[], asOf = Infinity): Map<string, Held> {
   const out = new Map<string, Held>();
   for (const r of rows) {
-    const open = r.status === "open";
+    const raised = r.created_at ? new Date(r.created_at).getTime() : 0;
+    if (raised >= asOf) continue;
+    const answeredAt = r.reviewed_at ? new Date(r.reviewed_at).getTime() : null;
+    const open = r.status === "open" || (answeredAt !== null && answeredAt >= asOf);
     const decision = open ? null : ((r.decision ?? "keep") as ObjectionDecision);
     out.set(String(r.order_id), {
       open,
       covered: Number(r.covered) || 0,
       decision,
-      fee: r.fee == null ? null : roundFils(Number(r.fee)),
-      pausedMs: !open && r.reviewed_at ? Math.max(0, new Date(r.reviewed_at).getTime() - new Date(r.created_at).getTime()) : 0,
+      fee: open || r.fee == null ? null : roundFils(Number(r.fee)),
+      pausedMs: !open && answeredAt !== null ? Math.max(0, answeredAt - raised) : 0,
     });
   }
   return out;
+}
+
+/** The store's disputed orders now, by order id (the ledger's `held`) */
+export async function heldOf(accountId: string | number, q?: Q): Promise<Map<string, Held>> {
+  const { rows } = await (await pool(q)).query(
+    `SELECT ${HELD_COLS}
+       FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
+      WHERE ob.account_id = $1`,
+    [accountId],
+  );
+  return heldFrom(rows);
 }
 
 const dayOfTime = (t: number) => storeToday(new Date(t));

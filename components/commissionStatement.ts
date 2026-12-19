@@ -7,10 +7,13 @@
    (commissionStatementOf, GET /api/wallet/statement) and this file only adds them up for the period. The platform tour
    builds the same shape from its made-up orders (components/reportColumns.ts tourStatement).
 
+   Every figure is as it stood at a moment (server/commissionStatement.ts): the opening balance at the period's start, the
+   rest at its end (`asOf`: the end of its last day, or now for a period running to today), never as it is today.
    The balance (positive: owed to Bastah; negative: paid ahead, a credit):
-     opening = commission of the orders delivered before the period − payments confirmed before it
-     closing = opening + commission of the orders delivered in it − payments confirmed in it
-   Every sum is in whole fils, so the four always close exactly.
+     opening  = commission of the orders delivered before the period − payments confirmed before it
+     closing  = opening + commission of the orders delivered in it + answers in it to objections on earlier orders
+                (`adjusted`: a waived or corrected commission, usually below 0) − payments confirmed in it
+   Every sum is in whole fils, so they always close exactly.
 
    An order counts on the Jordan day it was first delivered (the Wallet's rule); a payment on the day Bastah recorded it
    as paid (payments.paid_on). No React, no browser or server APIs: the server, the files and the tests share it. */
@@ -49,13 +52,17 @@ export const STATEMENT_METHODS: readonly StatementPayment["method"][] = ["bank",
 export type CommissionStatement = {
   from: string;
   to: string;
+  /** the moment the figures stood at (ms): the end of `to`, or when the statement was made for a period running to today */
+  asOf: number;
   /** owed at the start of `from` */
   opening: number;
   /** the commission of the orders delivered in the period */
   commission: number;
+  /** what Bastah's answers in the period to objections changed of the commission of orders delivered before it */
+  adjusted: number;
   /** the payments confirmed in the period */
   paid: number;
-  /** owed at the end of `to`: opening + commission − paid */
+  /** owed at `asOf`: opening + commission + adjusted − paid */
   closing: number;
   /** the orders delivered in the period, oldest first */
   orders: StatementOrder[];
@@ -69,9 +76,29 @@ export { toFils };
 /** A time's Jordan day (yyyy-mm-dd) */
 export const jordanDay = (t: number): string => storeToday(new Date(t));
 
-/** The statement of the Jordan days `from` to `to` (inclusive), from every delivered order and every confirmed payment of
-    all time (the opening balance needs the ones before the period) */
-export function buildStatement(all: readonly StatementOrder[], payments: readonly StatementPayment[], from: string, to: string): CommissionStatement {
+/** A statement from its two balances (in whole fils), its orders and its payments: the period's commission and payments
+    added up, and what is left between the balances is `adjusted` (answers to objections on earlier orders) */
+export function closeStatement(v: { from: string; to: string; asOf: number; openingFils: number; closingFils: number; orders: readonly StatementOrder[]; payments: readonly StatementPayment[] }): CommissionStatement {
+  const during = v.orders.reduce((f, o) => f + toFils(o.fee), 0);
+  const paid = v.payments.reduce((f, p) => f + toFils(p.amount), 0);
+  return {
+    from: v.from,
+    to: v.to,
+    asOf: v.asOf,
+    opening: fromFils(v.openingFils),
+    commission: fromFils(during),
+    adjusted: fromFils(v.closingFils - v.openingFils - during + paid),
+    paid: fromFils(paid),
+    closing: fromFils(v.closingFils),
+    orders: [...v.orders].sort((a, b) => a.delivered - b.delivered || a.n - b.n),
+    payments: [...v.payments].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)),
+  };
+}
+
+/** The statement of the Jordan days `from` to `to` (inclusive) from every delivered order and every confirmed payment of
+    all time, each as it is at `asOf` (the platform tour's, whose made-up orders are never objected to: nothing changes
+    after the fact, so nothing is adjusted) */
+export function buildStatement(all: readonly StatementOrder[], payments: readonly StatementPayment[], from: string, to: string, asOf = Date.now()): CommissionStatement {
   let before = 0;
   let during = 0;
   const orders: StatementOrder[] = [];
@@ -85,25 +112,12 @@ export function buildStatement(all: readonly StatementOrder[], payments: readonl
   }
   let paidBefore = 0;
   let paidDuring = 0;
-  const shown: StatementPayment[] = [];
   for (const p of payments) {
     if (p.day < from) paidBefore += toFils(p.amount);
-    else if (p.day <= to) {
-      paidDuring += toFils(p.amount);
-      shown.push(p);
-    }
+    else if (p.day <= to) paidDuring += toFils(p.amount);
   }
   const opening = before - paidBefore;
-  return {
-    from,
-    to,
-    opening: fromFils(opening),
-    commission: fromFils(during),
-    paid: fromFils(paidDuring),
-    closing: fromFils(opening + during - paidDuring),
-    orders: orders.sort((a, b) => a.delivered - b.delivered || a.n - b.n),
-    payments: shown.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)),
-  };
+  return closeStatement({ from, to, asOf, openingFils: opening, closingFils: opening + during - paidDuring, orders, payments: payments.filter((p) => p.day >= from && p.day <= to) });
 }
 
 /* ---------- the server's answer, checked in the browser ---------- */
@@ -119,8 +133,9 @@ export function cleanStatement(v: unknown): CommissionStatement | null {
   const day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
   const from = day(s.from);
   const to = day(s.to);
-  const money = [s.opening, s.commission, s.paid, s.closing].map(num);
-  if (!from || !to || money.some((m) => m === null) || !Array.isArray(s.orders) || !Array.isArray(s.payments)) return null;
+  const money = [s.opening, s.commission, s.adjusted ?? 0, s.paid, s.closing].map(num);
+  const asOf = num(s.asOf);
+  if (!from || !to || asOf === null || money.some((m) => m === null) || !Array.isArray(s.orders) || !Array.isArray(s.payments)) return null;
   const orders: StatementOrder[] = [];
   for (const x of s.orders as Record<string, unknown>[]) {
     if (!x || typeof x !== "object") return null;
@@ -164,10 +179,10 @@ export function cleanStatement(v: unknown): CommissionStatement | null {
     if (!d || amount === null || !STATEMENT_METHODS.includes(x.method as StatementPayment["method"])) return null;
     payments.push({ day: d, amount, method: x.method as StatementPayment["method"], reference: typeof x.reference === "string" ? x.reference.slice(0, 120) : "" });
   }
-  const [opening, commission, paid, closing] = money as number[];
-  /* the four must close to the fils, or the answer is not used (a file is never made of numbers that don't add up) */
-  if (toFils(opening) + toFils(commission) - toFils(paid) !== toFils(closing)) return null;
+  const [opening, commission, adjusted, paid, closing] = money as number[];
+  /* they must close to the fils, or the answer is not used (a file is never made of numbers that don't add up) */
+  if (toFils(opening) + toFils(commission) + toFils(adjusted) - toFils(paid) !== toFils(closing)) return null;
   if (orders.reduce((f, o) => f + toFils(o.fee), 0) !== toFils(commission)) return null;
   if (payments.reduce((f, p) => f + toFils(p.amount), 0) !== toFils(paid)) return null;
-  return { from, to, opening, commission, paid, closing, orders, payments };
+  return { from, to, asOf, opening, commission, adjusted, paid, closing, orders, payments };
 }

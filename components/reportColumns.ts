@@ -718,11 +718,19 @@ const STATEMENT: FileDef<StatementOrder> = {
     const m = (n: number) => money(n);
     const cur = x.t("د.أ", "JOD");
     return {
-      top: [[x.t("الرصيد في بداية الفترة", "Opening balance"), `${m(s.opening)} ${cur}`]],
+      top: [
+        [x.t("الرصيد في بداية الفترة", "Opening balance"), `${m(s.opening)} ${cur}`],
+        /* every figure as it stood then, never as it is today */
+        [x.t("الأرقام كما كانت في", "Figures as they stood on"), cellText("datetime", s.asOf, x)],
+      ],
       bottom: [
         [x.t("الرصيد في بداية الفترة", "Opening balance"), `${m(s.opening)} ${cur}`],
         /* no + or − in front: a cell starting with + is a formula to a spreadsheet (and would be written with a ' first) */
         [x.t("عمولة الطلبات الموصلة في الفترة (تُضاف)", "Commission on orders delivered in the period (added)"), `${m(s.commission)} ${cur}`],
+        /* only when Bastah answered, in the period, an objection on an order delivered before it */
+        ...(s.adjusted !== 0
+          ? [[x.t("ردود بسطة على اعتراضات لطلبات سابقة (تُضاف، والسالب يُطرح)", "Bastah's answers to objections on earlier orders (added; below 0 taken off)"), `${m(s.adjusted)} ${cur}`] as [string, string]]
+          : []),
         [x.t("المدفوع لبسطة في الفترة (يُطرح)", "Paid to Bastah in the period (taken off)"), `${m(s.paid)} ${cur}`],
         [x.t("الرصيد في نهاية الفترة", "Closing balance"), `${m(s.closing)} ${cur}`],
       ],
@@ -859,15 +867,17 @@ export function buildFile(section: number, ids: readonly string[], period: Perio
 
 /** The platform tour's commission statement, from its made-up store orders, worked out as the tour's Wallet does
     (components/Wallet.tsx tourWallet): each delivered order's commission is due within the hours to pay after delivery
-    and paid when they end (one payment each, by CliQ); nothing is objected to. */
+    and paid when they end (one payment each, by CliQ); nothing is objected to. As a real store's, as it stood at the end
+    of the period (or now, for one running to today). */
 export function tourStatement(orders: ReportOrder[], rateBp: number, payHours: number, from: string, to: string, now: number): CommissionStatement {
+  const asOf = Math.min(now, jordanMidnight(addDays(to, 1)));
   const all: StatementOrder[] = [];
   const payments: StatementPayment[] = [];
   for (const o of orders) {
     const c = orderCommissionOf(o, rateBp);
-    if (!c) continue;
+    if (!c || c.at >= asOf) continue;
     const dueAt = c.at + payHours * 3_600_000;
-    const paid = dueAt <= now;
+    const paid = dueAt <= asOf;
     all.push({
       n: o.id,
       placed: o.created,
@@ -883,5 +893,5 @@ export function tourStatement(orders: ReportOrder[], rateBp: number, payHours: n
     });
     if (paid && c.fee > 0) payments.push({ day: storeToday(new Date(dueAt)), amount: c.fee, method: "cliq", reference: "" });
   }
-  return buildStatement(all, payments, from, to);
+  return buildStatement(all, payments, from, to, asOf);
 }
