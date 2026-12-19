@@ -226,3 +226,10 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       asks. Keep the order's items, amounts and date so reports still add up.
 - [ ] **Closing a store:** the merchant can download all their orders in one file first. We keep the data 90 days in case
       they come back, then delete it, except what the law requires us to keep. Tell them this before they close.
+
+## Security test before launch (owner, 19 Dec 2026)
+- [ ] **Outside attack test with OpenHack** (github.com/openhackai/openhack): one pentest of a test copy of Bastah before
+      it goes live, to catch what code reviews can't see (server settings, live sign-in, checkout and payment pages).
+      Needs: WSL with Ubuntu (no Windows build yet), Docker Desktop, and an OpenAI, Morph or OpenRouter key (paid per
+      use; a Claude Code login only runs its code scan, not the pentest). Target: localhost or a staging copy with a
+      test merchant and test store. Never the live site or anything on Railway without Zaid's OK: those servers are his.
