@@ -5,7 +5,7 @@ import { closeStatement, type CommissionStatement, type StatementOrder, type Sta
 import { roundFils } from "@/components/moneyText";
 import { dayNumberOfKey, dayNumberStart, jordanDayKey } from "@/components/jordanTime";
 import { fromFils, toFils } from "@/components/storeNumbers";
-import { HELD_COLS, heldFrom, ledger, ordersOf, stateOf, storeCommission, type OrderRow, type Q } from "./commission";
+import { feeOf, owesNow, HELD_COLS, heldFrom, historyOrdersOf, ledger, stateOf, storeCommission, type Held, type HistoryOrderRow, type OrderRow, type Q } from "./commission";
 import { db } from "./db";
 
 /* The Bastah commission statement of a store (the Reports file «كشف عمولة بسطة», components/commissionStatement.ts), from
@@ -32,10 +32,24 @@ import { db } from "./db";
 /** One objection row: HELD_COLS and the objection's number, reason and corrected amount */
 type ObjectionRow = QueryResultRow;
 
+/** An order's state in and out of owing commission just before a moment (its moves before `t`) */
+const owingAt = (o: Pick<HistoryOrderRow, "owes">, t: number): boolean => {
+  let on = false;
+  for (const m of o.owes) if (m.at < t) on = m.on;
+  return on;
+};
+
+/** The order as the Wallet's ledger reads it at a moment: owing (delivered and paid) or not, as it stood then */
+const asAt = (o: HistoryOrderRow, t: number): OrderRow =>
+  owingAt(o, t) ? { ...o, status: "delivered", payment: "paid", delivered: o.delivered ?? o.owes.find((m) => m.on)?.at ?? o.placed } : { ...o, status: "none", delivered: null };
+
 /** The statement of the Jordan days `from` to `to` (inclusive) from the store's rows, as they stood (see above). `now`:
-    the time now (a period running to today ends now). */
+    the time now (a period running to today ends now). Each order owes commission while its status history says it
+    was delivered and paid (HistoryOrderRow `owes`), never by what it is today: a refund, cancel or move back after the
+    period is its own "commission back" line in the period it happened in, and a payment marked later counts from that
+    day, so a statement made at any time gives the same numbers and the next opening is always this closing. */
 export function statementAsOf(
-  orders: readonly OrderRow[],
+  given: readonly (OrderRow & Partial<Pick<HistoryOrderRow, "owes" | "history">>)[],
   s: CommissionSettings,
   payments: readonly StatementPayment[],
   objections: readonly ObjectionRow[],
@@ -43,6 +57,8 @@ export function statementAsOf(
   to: string,
   now: number,
 ): CommissionStatement {
+  /* rows read without their history (owes) owe as they are now, from the day delivered */
+  const orders: HistoryOrderRow[] = given.map((o) => (Array.isArray(o.owes) ? (o as HistoryOrderRow) : { ...o, owes: owesNow(o), history: [] }));
   const start = dayNumberStart(dayNumberOfKey(from) ?? 0);
   const end = Math.max(start, Math.min(now, dayNumberStart((dayNumberOfKey(to) ?? 0) + 1)));
   /* the payments confirmed by a moment's day: before the period's first day, and up to its last one */
@@ -52,12 +68,14 @@ export function statementAsOf(
   const upTo = lastDay < to ? lastDay : to;
   const paidBefore = paidBy((d) => d < from);
   const paidToEnd = paidBy((d) => d <= upTo);
-  /* the ledger as it stood at a moment: the orders delivered before it, the payments by then, the objections then */
-  const at = (t: number, paidFils: number) => ledger(orders.filter((o) => o.delivered !== null && o.delivered < t), s, fromFils(paidFils), t, heldFrom(objections, t));
-  const opening = at(start, paidBefore);
-  const closing = at(end, paidToEnd);
+  /* the ledger as it stood at a moment: the orders owing then, the payments by then, the objections then */
+  const heldEnd = heldFrom(objections, end);
+  /* (only the orders owing then: the rest add nothing to the ledger) */
+  const at = (t: number, paidFils: number, held: Map<string, Held>) =>
+    ledger(orders.filter((o) => owingAt(o, t)).map((o) => asAt(o, t)), s, fromFils(paidFils), t, held);
+  const opening = at(start, paidBefore, heldFrom(objections, start));
+  const closing = at(end, paidToEnd, heldEnd);
 
-  const byId = new Map(orders.map((o) => [o.id, o]));
   const obOf = new Map<string, StatementOrder["objection"]>();
   for (const r of objections) {
     const raised = r.created_at ? new Date(r.created_at).getTime() : 0;
@@ -72,25 +90,37 @@ export function statementAsOf(
       corrected: !open && r.decision === "correct" && r.corrected != null ? roundFils(Number(r.corrected)) : null,
     });
   }
-  const rows: StatementOrder[] = closing.owed.flatMap((x) => {
-    const o = byId.get(x.id);
-    if (!o || (o.delivered as number) < start) return [];
-    const st = stateOf(o, x, s, end);
-    const answered = x.decision === "waive" || x.decision === "correct";
-    return {
-      n: o.number,
-      placed: o.placed,
-      delivered: o.delivered as number,
-      base: roundFils(o.subtotal - o.discount),
-      bp: answered ? null : (o.bp ?? s.rateBp),
-      fee: x.fee,
-      dueAt: x.dueAt,
-      state: st.state as StatementState,
-      covered: x.covered,
-      left: roundFils(x.fee - x.covered),
-      objection: obOf.get(x.id) ?? null,
-    } satisfies StatementOrder;
-  });
+  const owedEnd = new Map(closing.owed.map((x) => [x.id, x]));
+  /* each time an order began to owe in the period (one row), and each time one stopped (its commission back) */
+  const rows: StatementOrder[] = [];
+  let backFils = 0;
+  for (const o of orders) {
+    const fee = feeOf(o, s, heldEnd.get(o.id));
+    for (const m of o.owes) {
+      if (m.at < start || m.at >= end) continue;
+      if (!m.on) {
+        backFils += toFils(fee);
+        continue;
+      }
+      const x = owedEnd.get(o.id);
+      const answered = x?.decision === "waive" || x?.decision === "correct";
+      const st = x ? stateOf(asAt(o, end), x, s, end) : null;
+      rows.push({
+        n: o.number,
+        placed: o.placed,
+        delivered: o.delivered ?? m.at,
+        base: roundFils(o.subtotal - o.discount),
+        bp: answered ? null : (o.bp ?? s.rateBp),
+        fee,
+        dueAt: x?.dueAt ?? (o.delivered ?? m.at) + (o.hours ?? s.payHours) * 3_600_000,
+        /* no longer owing at the period's end (refunded, cancelled or moved back in it): its commission came back */
+        state: st ? (st.state as StatementState) : "back",
+        covered: x ? x.covered : 0,
+        left: x ? roundFils(x.fee - x.covered) : 0,
+        objection: obOf.get(o.id) ?? null,
+      });
+    }
+  }
   const shown = payments.filter((p) => p.day >= from && p.day <= upTo);
   return closeStatement({
     from,
@@ -98,6 +128,7 @@ export function statementAsOf(
     asOf: end,
     openingFils: toFils(opening.total) - paidBefore,
     closingFils: toFils(closing.total) - paidToEnd,
+    backFils,
     orders: rows,
     payments: shown,
   });
@@ -109,7 +140,7 @@ export async function commissionStatementOf(accountId: string, from: string, to:
   const now = Date.now();
   const s = await storeCommission(accountId, c);
   const [orders, pays, objections] = await Promise.all([
-    ordersOf(accountId, c),
+    historyOrdersOf(accountId, c),
     c.query(
       `SELECT paid_on::text AS day, amount, method, reference FROM payments
         WHERE account_id = $1 AND purpose = 'commission' ORDER BY paid_on, id`,

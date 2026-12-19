@@ -45,6 +45,8 @@ const fake: Q = {
     if (sql.includes("count(*)")) return { rows: [{ n: 5 }] };
     if (sql.includes("COALESCE(sum(amount)")) return { rows: [{ paid: PAYMENTS.reduce((n, p) => n + Number(p.amount), 0) }] };
     if (sql.includes("FROM store_orders o")) return { rows: ORDERS };
+    /* no status history: each order as it is now */
+    if (sql.includes("FROM order_status_history")) return { rows: [] };
     if (sql.includes("FROM payments")) return { rows: PAYMENTS };
     if (sql.includes("oo.reason")) return { rows: HELD };
     if (sql.includes("commission_objection_orders oo")) return { rows: HELD };
@@ -154,6 +156,7 @@ describe("statementAsOf: random stores (orders, payments, objections answered at
         const subtotal = Math.round(r() * 90_000) / 1000;
         return { id: String(i + 1), number: 3000 + i, status: "delivered", pay: "cash", payment: "paid", subtotal, discount: 0, total: subtotal, bp: 250, hours: 72, grace: 7, placed: delivered - 86_400_000, delivered };
       });
+      const rows = orders.map((o) => ({ ...o, owes: [{ at: o.delivered as number, on: true }], history: [] }));
       const payments = Array.from({ length: 8 }, () => ({ day: day(Math.floor(r() * 320)), amount: Math.round(r() * 3000) / 1000, method: "cliq" as const, reference: "" }));
       const objections = orders.filter(() => r() < 0.25).map((o, j) => {
         const raised = (o.delivered as number) + Math.floor(r() * 10) * 86_400_000;
@@ -172,7 +175,7 @@ describe("statementAsOf: random stores (orders, payments, objections answered at
       for (let m = 0; m < 12; m++) {
         const from = new Date(Date.UTC(2026, m, 1)).toISOString().slice(0, 10);
         const to = new Date(Date.UTC(2026, m + 1, 0)).toISOString().slice(0, 10);
-        const st = statementAsOf(orders, s, payments, objections, from, to, now);
+        const st = statementAsOf(rows, s, payments, objections, from, to, now);
         expect(toFils(st.opening) + toFils(st.commission) + toFils(st.adjusted) - toFils(st.paid)).toBe(toFils(st.closing));
         if (last !== null) expect(toFils(st.opening)).toBe(last);
         last = toFils(st.closing);

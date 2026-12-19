@@ -5,6 +5,8 @@ import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
 import { orderPays, savedPays, type Payment } from "@/components/safeOrder";
 import { roundFils } from "@/components/moneyText";
+import { owesMoves, factsOf, storePayment, type HistoryRow, type StateMove } from "@/components/orderHistory";
+import type { CountedOrder } from "@/components/storeNumbers";
 import { db } from "./db";
 import { readSettings } from "./settings";
 import { giveStoreNumber, storeNumberText } from "./storeNumber";
@@ -190,6 +192,13 @@ export type Held = { open: boolean; covered: number; decision: ObjectionDecision
     pays a disputed order; their uncovered part is set aside (`held`), neither due nor late. Once answered, a waived
     order owes nothing (what was paid on it pays the next ones: a credit), a corrected one owes the corrected amount,
     and a kept one owes what it did, due as late as the objection was open. */
+/** One order's commission as the ledger counts it: at its kept rate (else the store's now), or what Bastah's answer to
+    an objection set (`h`, answered) */
+export function feeOf(o: Pick<OrderRow, "subtotal" | "discount" | "bp">, s: Pick<CommissionSettings, "rateBp">, h?: Held): number {
+  const answered = h && !h.open ? h : null;
+  return orderCommission(o.subtotal - o.discount, o.bp ?? s.rateBp, answered ? answered.fee : null);
+}
+
 export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, now: number, held: Map<string, Held> = new Map()) {
   const owed: Owed[] = orders
     .filter((o) => o.status === "delivered" && o.delivered !== null && !(o.pay !== "cash" && o.payment !== "paid"))
@@ -197,7 +206,7 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
       const h = held.get(o.id);
       const base = commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp);
       const answered = h && !h.open ? h : null;
-      const fee = orderCommission(o.subtotal - o.discount, o.bp ?? s.rateBp, answered ? answered.fee : null);
+      const fee = feeOf(o, s, h);
       return {
         id: o.id,
         fee,
@@ -321,6 +330,61 @@ export async function ordersOf(accountId: string | number, c: Q): Promise<OrderR
   }));
 }
 
+/** A store order with its moves in and out of owing commission (components/orderHistory.ts owesMoves), whatever its
+    status is now, for figures AS THEY STOOD at a moment (the commission statement) and the day each became a sale (the
+    Wallet's sales): `delivered` is the first time it was delivered, kept whatever happened after; `history` its status
+    rows (empty: older than the history, read as it is now). */
+export type HistoryOrderRow = OrderRow & { owes: StateMove[]; history: HistoryRow[] };
+
+/** Every store order of a store with its status history (order_status_history, source 'store'), for the statement and
+    the Wallet's sales: an order cancelled, refunded or moved back now is still read, since it may have owed commission
+    or been a sale before */
+/** An order with no status history (older than it): as it is now, owing from the day it was delivered */
+export const owesNow = (o: OrderRow): StateMove[] =>
+  o.status === "delivered" && o.delivered !== null && !(o.pay !== "cash" && o.payment !== "paid") ? [{ at: o.delivered, on: true }] : [];
+
+export async function historyOrdersOf(accountId: string | number, c: Q): Promise<HistoryOrderRow[]> {
+  const [orders, hist] = await Promise.all([
+    c.query(
+      `SELECT o.id, o.number, o.status, o.payment_method, o.payment_status, o.subtotal, o.discount, o.total, o.commission_bp, o.commission_hours, o.commission_grace_days,
+              o.created_at, COALESCE(o.first_delivered_at, o.delivered_at, CASE WHEN o.status = 'delivered' THEN COALESCE(o.ship_at, o.updated_at) END) AS delivered
+         FROM store_orders o
+        WHERE o.account_id = $1`,
+      [accountId],
+    ),
+    c.query(`SELECT store_order_id, field, from_value, to_value, changed_at FROM order_status_history WHERE account_id = $1 AND source = 'store' ORDER BY id`, [accountId]),
+  ]);
+  const rowsBy = new Map<string, HistoryRow[]>();
+  for (const r of hist.rows) {
+    const k = String(r.store_order_id);
+    const list = rowsBy.get(k) ?? [];
+    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: new Date(r.changed_at).getTime() });
+    rowsBy.set(k, list);
+  }
+  return orders.rows.map((r) => {
+    const o: OrderRow = {
+      id: String(r.id),
+      number: Number(r.number),
+      status: String(r.status),
+      pay: r.payment_method as WalletPay,
+      payment: String(r.payment_status),
+      subtotal: Number(r.subtotal),
+      discount: Number(r.discount),
+      total: Number(r.total),
+      bp: r.commission_bp == null ? null : Number(r.commission_bp),
+      hours: r.commission_hours == null ? null : Number(r.commission_hours),
+      grace: r.commission_grace_days == null ? null : Number(r.commission_grace_days),
+      placed: new Date(r.created_at).getTime(),
+      delivered: r.delivered ? new Date(r.delivered).getTime() : null,
+    };
+    const history = rowsBy.get(o.id) ?? [];
+    const owes = history.length
+      ? owesMoves({ pay: o.pay, status: o.status as CountedOrder["status"], payment: (o.payment === "paid" ? "paid" : o.payment === "unpaid" ? "unpaid" : "test") as CountedOrder["payment"], created: o.placed }, history)
+      : owesNow(o);
+    return { ...o, owes, history };
+  });
+}
+
 export async function paidOf(accountId: string | number, c: Q, from?: string, to?: string): Promise<number> {
   const { rows } = await c.query(
     `SELECT COALESCE(sum(amount), 0) AS paid FROM payments WHERE account_id = $1 AND purpose = 'commission'${from && to ? ` AND paid_on BETWEEN $2 AND $3` : ""}`,
@@ -338,7 +402,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const c = await pool();
   const now = Date.now();
   const s = await storeCommission(accountId, c);
-  const [{ commission_payee: payee, payment_methods, commission_objection: objectionSet }, shop, setupRow, orders, paid, paidInPeriod, card, notice, held, latest] = await Promise.all([
+  const [{ commission_payee: payee, payment_methods, commission_objection: objectionSet }, shop, setupRow, orders, paid, paidInPeriod, card, notice, held, latest, every] = await Promise.all([
     readSettings(["commission_payee", "payment_methods", "commission_objection"] as const),
     c.query(`SELECT COALESCE(NULLIF(name, ''), slug, '') AS name, store_number FROM shops WHERE account_id = $1`, [accountId]),
     c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]),
@@ -349,6 +413,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     c.query(`SELECT status, reason, created_at FROM commission_notices WHERE account_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, [accountId]),
     heldOf(accountId, c),
     latestObjection(accountId, c),
+    historyOrdersOf(accountId, c),
   ]);
   const l = ledger(orders, s, paid, now, held);
   const byId = new Map(l.owed.map((x) => [x.id, x]));
@@ -357,16 +422,15 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     return d >= from && d <= to;
   };
 
-  /* what customers paid in the period: a delivered order on its delivery day, a card or CliQ order marked paid that is
-     not delivered yet on the day it was placed (a refunded one is not money kept) */
+  /* what customers paid in the period: each order on the day it first became a sale (walletSaleAt: the day Reports and
+     its files count it on), which it stays even if refunded later (owner, 19 Dec 2026: last week's data never changes) */
   const byPay: Record<WalletPay, number> = { cash: 0, cliq: 0, card: 0 };
   let cashToCollect = 0;
-  for (const o of orders) {
-    if (o.status === "refunded") continue;
-    const saleAt = o.status === "delivered" ? o.delivered : o.payment === "paid" && o.pay !== "cash" ? o.placed : null;
+  for (const o of every) {
+    const saleAt = walletSaleAt(o);
     if (saleAt !== null && inPeriod(saleAt)) byPay[o.pay] = roundFils(byPay[o.pay] + o.total);
-    if (o.pay === "cash" && o.status !== "delivered" && inPeriod(o.placed)) cashToCollect = roundFils(cashToCollect + o.total);
   }
+  for (const o of orders) if (o.pay === "cash" && o.status !== "delivered" && inPeriod(o.placed)) cashToCollect = roundFils(cashToCollect + o.total);
   const sales = roundFils(byPay.cash + byPay.cliq + byPay.card);
   /* the commission charged in the period: on the orders delivered in it (the objection button shows when there is some,
      or something is due) */
@@ -423,6 +487,20 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     rowsCut,
     now,
   };
+}
+
+/** The day a store order first became a sale, as Reports dates it (components/orderHistory.ts factsOf soldAt, from its
+    status history; whatever it is now); an order older than the history as it is now: delivered on its delivery day,
+    a card or CliQ order marked paid on the day it was placed; null: never a sale */
+export function walletSaleAt(o: HistoryOrderRow): number | null {
+  if (o.history.length) {
+    const now = { status: o.status as CountedOrder["status"], channel: 1 as const, pay: o.pay, payment: storePayment(o.pay, o.status, o.payment), created: o.placed };
+    return factsOf(now, o.history, [], true).soldAt ?? null;
+  }
+  if (o.status === "refunded" || o.status === "cancelled") return null;
+  if (o.pay !== "cash" && o.payment !== "paid") return null;
+  if (o.status === "delivered") return o.delivered;
+  return o.pay !== "cash" ? o.placed : null;
 }
 
 /** The store's latest objection, for the Wallet's strip: while it is open, and for OBJECTION_SHOWN_DAYS after Bastah

@@ -11,8 +11,10 @@
    rest at its end (`asOf`: the end of its last day, or now for a period running to today), never as it is today.
    The balance (positive: owed to Bastah; negative: paid ahead, a credit):
      opening  = commission of the orders delivered before the period − payments confirmed before it
-     closing  = opening + commission of the orders delivered in it + answers in it to objections on earlier orders
-                (`adjusted`: a waived or corrected commission, usually below 0) − payments confirmed in it
+     closing  = opening + commission of the orders that began to owe in it (delivered and paid) − commission back on
+                the orders that stopped owing in it (refunded, cancelled or moved back: `back`) + answers in it to
+                objections on earlier orders (`adjusted`: a waived or corrected commission, usually below 0) − payments
+                confirmed in it
    Every sum is in whole fils, so they always close exactly.
 
    An order counts on the Jordan day it was first delivered (the Wallet's rule); a payment on the day Bastah recorded it
@@ -23,8 +25,10 @@ import { storeToday } from "./records";
 import { fromFils, toFils } from "./storeNumbers";
 
 /** Where one order's commission stands now (the Wallet's states for a delivered order) */
-export type StatementState = "due" | "late" | "paid" | "held" | "waived";
-export const STATEMENT_STATES: readonly StatementState[] = ["due", "late", "paid", "held", "waived"];
+/** "back": it began to owe in the period and stopped before its end (refunded, cancelled or moved back): its commission
+    came back, on the "commission back" line */
+export type StatementState = "due" | "late" | "paid" | "held" | "waived" | "back";
+export const STATEMENT_STATES: readonly StatementState[] = ["due", "late", "paid", "held", "waived", "back"];
 
 /** One delivered store order on the statement. base: its products after the discount, without the delivery fee; bp: the
     rate it was worked out at (null when Bastah's answer to an objection set the amount); fee: its commission now (after
@@ -59,9 +63,12 @@ export type CommissionStatement = {
   commission: number;
   /** what Bastah's answers in the period to objections changed of the commission of orders delivered before it */
   adjusted: number;
+  /** the commission given back in the period: orders that stopped owing in it (refunded, cancelled or moved back after
+      they were delivered), each on the day it happened, never by changing an earlier statement (owner, 19 Dec 2026) */
+  back: number;
   /** the payments confirmed in the period */
   paid: number;
-  /** owed at `asOf`: opening + commission + adjusted − paid */
+  /** owed at `asOf`: opening + commission − back + adjusted − paid */
   closing: number;
   /** the orders delivered in the period, oldest first */
   orders: StatementOrder[];
@@ -77,16 +84,18 @@ export const jordanDay = (t: number): string => storeToday(new Date(t));
 
 /** A statement from its two balances (in whole fils), its orders and its payments: the period's commission and payments
     added up, and what is left between the balances is `adjusted` (answers to objections on earlier orders) */
-export function closeStatement(v: { from: string; to: string; asOf: number; openingFils: number; closingFils: number; orders: readonly StatementOrder[]; payments: readonly StatementPayment[] }): CommissionStatement {
+export function closeStatement(v: { from: string; to: string; asOf: number; openingFils: number; closingFils: number; backFils?: number; orders: readonly StatementOrder[]; payments: readonly StatementPayment[] }): CommissionStatement {
   const during = v.orders.reduce((f, o) => f + toFils(o.fee), 0);
   const paid = v.payments.reduce((f, p) => f + toFils(p.amount), 0);
+  const back = v.backFils ?? 0;
   return {
     from: v.from,
     to: v.to,
     asOf: v.asOf,
     opening: fromFils(v.openingFils),
     commission: fromFils(during),
-    adjusted: fromFils(v.closingFils - v.openingFils - during + paid),
+    adjusted: fromFils(v.closingFils - v.openingFils - during + back + paid),
+    back: fromFils(back),
     paid: fromFils(paid),
     closing: fromFils(v.closingFils),
     orders: [...v.orders].sort((a, b) => a.delivered - b.delivered || a.n - b.n),
@@ -132,7 +141,7 @@ export function cleanStatement(v: unknown): CommissionStatement | null {
   const day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
   const from = day(s.from);
   const to = day(s.to);
-  const money = [s.opening, s.commission, s.adjusted ?? 0, s.paid, s.closing].map(num);
+  const money = [s.opening, s.commission, s.adjusted ?? 0, s.paid, s.closing, s.back ?? 0].map(num);
   const asOf = num(s.asOf);
   if (!from || !to || asOf === null || money.some((m) => m === null) || !Array.isArray(s.orders) || !Array.isArray(s.payments)) return null;
   const orders: StatementOrder[] = [];
@@ -178,10 +187,10 @@ export function cleanStatement(v: unknown): CommissionStatement | null {
     if (!d || amount === null || !STATEMENT_METHODS.includes(x.method as StatementPayment["method"])) return null;
     payments.push({ day: d, amount, method: x.method as StatementPayment["method"], reference: typeof x.reference === "string" ? x.reference.slice(0, 120) : "" });
   }
-  const [opening, commission, adjusted, paid, closing] = money as number[];
+  const [opening, commission, adjusted, paid, closing, back] = money as number[];
   /* they must close to the fils, or the answer is not used (a file is never made of numbers that don't add up) */
-  if (toFils(opening) + toFils(commission) + toFils(adjusted) - toFils(paid) !== toFils(closing)) return null;
+  if (toFils(opening) + toFils(commission) - toFils(back) + toFils(adjusted) - toFils(paid) !== toFils(closing)) return null;
   if (orders.reduce((f, o) => f + toFils(o.fee), 0) !== toFils(commission)) return null;
   if (payments.reduce((f, p) => f + toFils(p.amount), 0) !== toFils(paid)) return null;
-  return { from, to, asOf, opening, commission, adjusted, paid, closing, orders, payments };
+  return { from, to, asOf, opening, commission, adjusted, back, paid, closing, orders, payments };
 }
