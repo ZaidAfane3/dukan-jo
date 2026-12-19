@@ -648,25 +648,46 @@ const LINES: FileDef<LineRow> = {
 
 /* ============================== 4. Customers (one row per customer) ============================== */
 
-type CustomerRow = { name: string; city: string; orders: number; spent: number; net: number; first: number; last: number; lost: number };
+export type CustomerRow = { name: string; city: string; orders: number; spent: number; net: number; first: number; last: number; lost: number };
+
+/** One customer of a period as the Customers file and the Reports page count them, with their key (customerKey; a
+    closed month keeps it only as a keyed fingerprint, components/closedMonths.ts) so the months of a quarter or a year
+    add up per customer: their sales in the period (customerTotals), the newest order's time (`at`: its name and city are
+    the ones shown), their first and last purchase up to the period's end, and `lost`: their orders placed in the period
+    that were cancelled or refunded at its end (also kept for a customer with no sale in it, so months add up) */
+export type PersonRow = CustomerRow & { k: string; at: number };
+
+/** The period's customers (orders 0: only lost orders in it) and the sales with no phone or email (`unknown`) */
+export function periodPeople(orders: ReportOrder[], span: Span): { people: PersonRow[]; unknown: number } {
+  const { people, unknown } = customerTotals(orders, span);
+  const out = new Map<string, PersonRow>();
+  for (const [k, p] of people) out.set(k, { k, name: p.name, city: p.city, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net), first: p.first, last: p.last, lost: 0, at: p.at });
+  for (const o0 of orders) {
+    if (!inSpan(o0, span)) continue;
+    /* as it stood at the period's end (storeNumbers.ts orderAt): a closed period's file never changes */
+    const o = orderAt(o0, span.to);
+    if (isSale(o) || isTestOrder(o)) continue;
+    const k = customerKey(o);
+    if (!k) continue;
+    const p = out.get(k) ?? { k, name: o.customer, city: o.city ?? "", orders: 0, spent: 0, net: 0, first: 0, last: 0, lost: 0, at: 0 };
+    p.lost += 1;
+    out.set(k, p);
+  }
+  return { people: Array.from(out.values()), unknown };
+}
+
+/** The Customers file's rows: the customers who bought in the period, most orders first (then most spent) */
+export const customerRowsOf = (people: readonly PersonRow[]): CustomerRow[] =>
+  people
+    .filter((p) => p.orders > 0)
+    .map((p) => ({ name: p.name, city: p.city, orders: p.orders, spent: p.spent, net: p.net, first: p.first, last: p.last, lost: p.lost }))
+    .sort((a, b) => b.orders - a.orders || b.spent - a.spent);
 
 function customerRows(x: Ctx): CustomerRow[] {
   /* the period's customers: their orders that became sales in it (storeNumbers.ts customerTotals, as customersReport
      counts them, on the day of the sale); an order with no phone or email belongs to no one. The key is never written
      in the file. */
-  const { people } = customerTotals(x.orders, x.period.span);
-  const lost = new Map<string, number>();
-  for (const o0 of x.orders) {
-    if (!inSpan(o0, x.period.span)) continue;
-    /* as it stood at the period's end (storeNumbers.ts orderAt): a closed period's file never changes */
-    const o = orderAt(o0, x.period.span.to);
-    if (isSale(o) || isTestOrder(o)) continue;
-    const k = customerKey(o);
-    if (people.has(k)) lost.set(k, (lost.get(k) ?? 0) + 1);
-  }
-  return Array.from(people.entries())
-    .map(([k, p]) => ({ name: p.name, city: p.city, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net), first: p.first, last: p.last, lost: lost.get(k) ?? 0 }))
-    .sort((a, b) => b.orders - a.orders || b.spent - a.spent);
+  return customerRowsOf(periodPeople(x.orders, x.period.span).people);
 }
 
 const CUSTOMERS: FileDef<CustomerRow> = {
@@ -687,18 +708,25 @@ const CUSTOMERS: FileDef<CustomerRow> = {
 
 /* ============================== 5. Payments (one row per way to pay) ============================== */
 
-type PayRow = { key: "cash" | "cliq" | "card" | "none"; orders: number; received: number; toCollect: number; total: number; test: number; refunded: number };
+export type PayRow = { key: "cash" | "cliq" | "card" | "none"; orders: number; received: number; toCollect: number; total: number; test: number; refunded: number };
 
 function payRows(x: Ctx): PayRow[] {
   /* the one function the Reports page's Payments card reads (storeNumbers.ts paymentsReport): received on the day of
      the sale, still to collect on the day placed; refunds on their own day (refundsIn) */
-  const p = paymentsReport(x.orders, x.period.span);
-  const back = refundsIn(x.orders, x.period.span).byPay;
-  return (["cliq", "cash", "card", "none"] as const)
-    .map((k) => ({ key: k, orders: p[k].count, received: p[k].received, toCollect: p[k].toCollect, total: p[k].sum, test: p[k].test, refunded: back[k] }))
-    .filter((r) => r.key !== "none" || r.orders !== 0 || r.test !== 0 || r.total !== 0 || r.refunded !== 0)
-    .sort((a, b) => b.orders - a.orders);
+  return shownPayRows(allPayRows(x.orders, x.period.span));
 }
+
+/** Every way to pay's row of `span`, all four, in the file's first order (what a closed month keeps, so the months of a
+    quarter or a year add up by way to pay) */
+export function allPayRows(orders: ReportOrder[], span: Span): PayRow[] {
+  const p = paymentsReport(orders, span);
+  const back = refundsIn(orders, span).byPay;
+  return (["cliq", "cash", "card", "none"] as const).map((k) => ({ key: k, orders: p[k].count, received: p[k].received, toCollect: p[k].toCollect, total: p[k].sum, test: p[k].test, refunded: back[k] }));
+}
+
+/** The rows the Payments file shows: "not recorded" only when it has anything, most orders first */
+export const shownPayRows = (rows: readonly PayRow[]): PayRow[] =>
+  rows.filter((r) => r.key !== "none" || r.orders !== 0 || r.test !== 0 || r.total !== 0 || r.refunded !== 0).sort((a, b) => b.orders - a.orders);
 
 const PAYMENTS: FileDef<PayRow> = {
   section: 5,
@@ -719,7 +747,7 @@ const PAYMENTS: FileDef<PayRow> = {
 /* ============================== 6. Inventory (one row per product) ============================== */
 
 /* `p` null: a product sold in the period that he no longer has (deleted), its own row with its units only */
-type StockRow = { p: Product | null; name: string; units: number };
+export type StockRow = { p: Product | null; name: string; units: number };
 
 function stockText(p: Product, x: Ctx): string {
   const name = (c: { ar: string; en: string }) => (x.lang === "ar" ? c.ar || c.en : c.en || c.ar);
@@ -869,7 +897,7 @@ const CARTS: FileDef<ReportCart> = {
 
 /* visitors and views: null when a day of the row is older than the server keeps them (VISITOR_DAYS_KEPT); visits: null
    when older than the two years of visits it sends (VISITS_DAYS_KEPT) */
-type VisitRow = { day: string; visitors: number | null; visits: number | null; views: number | null; orders: number };
+export type VisitRow = { day: string; visitors: number | null; visits: number | null; views: number | null; orders: number };
 
 /** The server sends visitors and page views for the last 30 Jordan days only (server/storeVisits.ts `days`, today
     included) and visits for two years (`history`) */
@@ -881,8 +909,8 @@ const visitorsKeptFrom = (x: Ctx): string => addDays(jordanDayKey(x.now.getTime(
 const visitsKeptFrom = (x: Ctx): string => addDays(jordanDayKey(x.now.getTime()), -(VISITS_DAYS_KEPT - 1));
 
 /* a day older than that: "not kept", never 0 (owner, R19) */
-const NOT_KEPT: readonly [string, string] = ["غير محفوظ", "Not kept"];
-const NOT_KEPT_SOME: readonly [string, string] = ["غير محفوظ لكل الأيام", "Not kept for every day"];
+export const NOT_KEPT: readonly [string, string] = ["غير محفوظ", "Not kept"];
+export const NOT_KEPT_SOME: readonly [string, string] = ["غير محفوظ لكل الأيام", "Not kept for every day"];
 /* a "Total" of visitors or views: a plain sum only when every row is kept, else it says it is not */
 const keptTotal = (rows: VisitRow[], x: Ctx, of: (r: VisitRow) => number | null): Raw => {
   const kept = rows.filter((r) => of(r) !== null);
@@ -1152,49 +1180,108 @@ export type Built = {
   untracked: boolean;
 };
 
-/** A file's table with the columns `ids` (pickedColumns), from `input`, for the saved report's period */
-export function buildFile(section: number, ids: readonly string[], period: Period, input: FileInput): Built {
+/** A file with EVERY column of its type, each cell as its column's one function gives it (before it is written as text):
+    what a closed month keeps (components/closedMonths.ts), so any columns he ticks later read the cells saved then, and
+    what every file is written from (formatFile). Kept as JSON: every cell is text, a number or null. */
+export type FrozenFile = {
+  section: number;
+  lang: Lang;
+  /** every column's id, in the type's order, and its name as the file writes it (an estimate's words and the currency) */
+  ids: string[];
+  head: string[];
+  /** the file has one line instead of rows (not tracked for this store, or a note why there are none) */
+  note: string | null;
+  /** each row's cells, one per column of `ids` */
+  cells: Raw[][];
+  /** the "Total" line's cells (null in a column with no total), or null when the file has none */
+  total: Raw[] | null;
+  top: [string, string][];
+  bottom: [string, string][];
+  more: { title: string; rows: string[][] }[];
+};
+
+/** The columns a file type writes now (step-1 ones only once their data is kept) */
+const liveColumns = (section: number) => FILES[section].columns.filter((c) => !c.step1 || STEP1_DATA);
+/** A column has a cell on the "Total" line */
+const totalled = (c: Column<unknown>) => !!(c.sum || c.total || c.whole);
+
+/** A column's "Total" cell as a plain sum of its cells (money in whole fils); null when any cell is not a number (adding
+    the rest would read as the whole) */
+export function sumCells(kind: Kind, vals: readonly Raw[]): Raw {
+  if (vals.some((v) => typeof v !== "number")) return null;
+  const n = vals.reduce<number>((s, v) => s + (kind === "money" ? toFils(v as number) : (v as number)), 0);
+  return kind === "money" ? n / 1000 : n;
+}
+
+/** The context a file's columns are worked out in */
+export const fileCtx = (period: Period, input: FileInput): Ctx => ({ ...input, period: reportPeriod(period, input.now), t: (ar, en) => (input.lang === "ar" ? ar : en) });
+
+/** A file with every column, from `input`, for the period. `given`: rows already worked out (a period made of saved
+    months, components/closedMonths.ts) instead of the type's own; its Total line is then the sum of the given rows. */
+export function buildRaw(section: number, period: Period, input: FileInput, given?: { rows: unknown[] }): FrozenFile {
   const def = FILES[section];
-  const x: Ctx = { ...input, period: reportPeriod(period, input.now), t: (ar, en) => (input.lang === "ar" ? ar : en) };
-  const want = new Set(ids);
-  const cols = def.columns.filter((c) => want.has(c.id) && (!c.step1 || STEP1_DATA));
+  const x = fileCtx(period, input);
+  const cols = liveColumns(section);
   const cur = x.t("د.أ", "JOD");
-  const data = def.rows(x);
+  const data = given ? given.rows : def.rows(x);
   const list = Array.isArray(data) ? data : [];
   const head = cols.map((c) => `${input.lang === "ar" ? c.ar : c.en}${c.more ? c.more(list, x) : ""}${c.kind === "money" ? ` (${cur})` : ""}`);
-  const extras = def.extras ? def.extras(x) : { top: [], bottom: [], more: [] };
+  const extras = given ? { top: [], bottom: [], more: [] } : def.extras ? def.extras(x) : { top: [], bottom: [], more: [] };
+  const base = { section, lang: input.lang, ids: cols.map((c) => c.id), head, cells: [] as Raw[][], total: null, top: [] as [string, string][], bottom: [] as [string, string][], more: [] as FrozenFile["more"] };
+  if (data === "untracked") return { ...base, note: x.t("لا يُتتبّع بعد لهذا المتجر", "Not tracked yet for this store") };
+  if (!Array.isArray(data)) return { ...base, note: data.note };
   /* a long period's day files have one row per month, and say so above the table */
-  if (x.period.monthly && cols.some((c) => c.kind === "day")) {
-    extras.top = [[x.t("الصفوف", "Rows"), x.t(`صف لكل شهر: الفترة أطول من ${DAY_ROWS_MAX} يوم`, `One row per month: the period is longer than ${DAY_ROWS_MAX} days`)], ...extras.top];
-  }
-  if (data === "untracked") return { rows: [head, [x.t("لا يُتتبّع بعد لهذا المتجر", "Not tracked yet for this store"), ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
-  if (!Array.isArray(data)) return { rows: [head, [data.note, ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
-  const rows = [head, ...data.map((r) => cols.map((c) => cellText(c.kind, c.value(r, x), x)))];
-  if (!data.length) rows.push([x.t("لا بيانات في هذه الفترة", "No data in this period"), ...head.slice(1).map(() => "")]);
-  else if (def.totals && cols.some((c) => c.sum || c.total || c.whole)) {
+  if (x.period.monthly) extras.top = [[x.t("الصفوف", "Rows"), x.t(`صف لكل شهر: الفترة أطول من ${DAY_ROWS_MAX} يوم`, `One row per month: the period is longer than ${DAY_ROWS_MAX} days`)], ...extras.top];
+  const cells = data.map((r) => cols.map((c) => c.value(r, x)));
+  let total: Raw[] | null = null;
+  if (data.length && def.totals) {
     /* the whole period by the same function the rows and the Reports page use (FileDef.total) */
-    const whole = def.total ? def.total(x) : null;
-    const line = cols.map((c) => {
-      if (whole !== null && (c.sum || c.total || c.whole)) return cellText(c.kind, c.value(whole, x), x);
-      if (c.total) return cellText(c.kind, c.total(data, x), x);
-      if (!c.sum) return "";
-      const vals = data.map((r) => c.value(r, x));
-      /* a column with an unknown cell has no total: adding the rest would read as the whole */
-      if (vals.some((v) => typeof v !== "number")) return "";
-      const n = vals.reduce<number>((s, v) => s + (c.kind === "money" ? toFils(v as number) : (v as number)), 0);
-      return cellText(c.kind, c.kind === "money" ? n / 1000 : n, x);
+    const whole = !given && def.total ? def.total(x) : null;
+    total = cols.map((c, i) => {
+      if (whole !== null && totalled(c)) return c.value(whole, x);
+      if (c.total) return c.total(data, x);
+      if (!c.sum) return null;
+      return sumCells(c.kind, cells.map((row) => row[i]));
     });
+  }
+  return { ...base, note: null, cells, total, ...extras };
+}
+
+/** A file's table with the columns `ids`, written from a file with every column (buildRaw, or a closed month's saved
+    one): the same text whichever way it was kept, so a closed month's file reads the cells saved when it closed. A
+    column the saved file does not have (added later) is empty. */
+export function formatFile(f: FrozenFile, ids: readonly string[]): Built {
+  const lang = f.lang;
+  const t = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const x = { lang, t } as Ctx;
+  const want = new Set(ids);
+  const cols = liveColumns(f.section).filter((c) => want.has(c.id));
+  const at = cols.map((c) => f.ids.indexOf(c.id));
+  const cur = t("د.أ", "JOD");
+  const head = cols.map((c, i) => (at[i] >= 0 ? f.head[at[i]] : `${lang === "ar" ? c.ar : c.en}${c.kind === "money" ? ` (${cur})` : ""}`));
+  if (f.note !== null) return { rows: [head, [f.note, ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
+  const cell = (row: readonly Raw[], i: number) => (at[i] >= 0 ? cellText(cols[i].kind, row[at[i]], x) : "");
+  const rows = [head, ...f.cells.map((r) => cols.map((_, i) => cell(r, i)))];
+  if (!f.cells.length) rows.push([t("لا بيانات في هذه الفترة", "No data in this period"), ...head.slice(1).map(() => "")]);
+  else if (f.total && cols.some(totalled)) {
+    const total = f.total;
+    const line = cols.map((c, i) => (totalled(c) ? cell(total, i) : ""));
     /* "Total" in the first cell with nothing to add up; when every picked column has a total, in a first column of its own */
-    const label = x.t("المجموع", "Total");
-    const at = cols.findIndex((c) => !c.sum && !c.total && !c.whole);
-    if (at >= 0) line[at] = label;
+    const label = t("المجموع", "Total");
+    const first = cols.findIndex((c) => !totalled(c));
+    if (first >= 0) line[first] = label;
     else {
       for (const r of rows) r.unshift("");
       line.unshift(label);
     }
     rows.push(line);
   }
-  return { rows, ...extras, untracked: false };
+  return { rows, top: f.top.map((l) => [...l] as [string, string]), bottom: f.bottom.map((l) => [...l] as [string, string]), more: f.more.map((m) => ({ title: m.title, rows: m.rows.map((r) => [...r]) })), untracked: false };
+}
+
+/** A file's table with the columns `ids` (pickedColumns), from `input`, for the saved report's period */
+export function buildFile(section: number, ids: readonly string[], period: Period, input: FileInput): Built {
+  return formatFile(buildRaw(section, period, input), ids);
 }
 
 /* ============================== the tour's statement ============================== */
