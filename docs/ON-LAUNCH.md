@@ -249,13 +249,20 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       was sold at, so set them right before stores start selling.
 
 ## Closed months for reports (owner, 20 Dec 2026)
-- [ ] **Each month is worked out once and saved, then never worked out again.** On the 1st of a month the server saves
+- [x] **Each month is worked out once and saved, then never worked out again.** On the 1st of a month the server saves
       the month that just ended: every Summary figure (sales, refunds, commission, costs, profit, sales tax) and every
       report file's rows. Reports, the files and the commission statement read a closed month from what was saved, so a
       month already sent to an accountant or paid on can never move, even if a calculation later turns out wrong.
       Anything that happens afterwards (a refund, a cancel, Bastah's answer to an objection, a payment recorded late)
       goes into the month it happens in. The current month stays live and says it isn't closed yet.
-- [ ] **Report files by whole periods only:** a month, a quarter or a year (quarters and years are the saved months added
+- [x] **Report files by whole periods only:** a month, a quarter or a year (quarters and years are the saved months added
       together). Drop "last 7 days", "last 30 days" and custom ranges from the files; the dashboard keeps its live recent
       days. Chosen instead of a full money ledger: it removes the replaying of old months that every round of the money
       checks kept finding problems in (19-20 Dec 2026).
+      Built 20 Dec 2026 (branch closed-months-2026-12-20): table `closed_months` (sealed), closed lazily the first time
+      a request needs the month (no timer), `components/closedMonths.ts` + `server/closedMonths.ts`; the tour closes its
+      months in the browser with the same function.
+- [ ] **Closed months: still open.** The Wallet's own period picker still works its statement out from the ledger for
+      any days (whole months of the statement file read the saved months); the first request after a long time can be
+      slow (it closes every month back to the store's first); a quarter's or year's "same days last time" badges come
+      from saved whole months, the open month's from live figures.

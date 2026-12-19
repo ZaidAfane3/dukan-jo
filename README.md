@@ -36,8 +36,17 @@ PostgreSQL.
   counted. The Bastah commission statement
   is the Wallet's own ledger as it stood at the period's end (commission given back on its own line); a commission
   payment counts on the day Bastah recorded it (its typed paid-on day is shown), and a corrected payment is kept in
-  `payment_edits` as a reversal and a new entry on the day of the correction. A file longer than 400 days has one row
-  per month. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
+  `payment_edits` as a reversal and a new entry on the day of the correction. **Closed months:** a month that has
+  ended (Jordan time) is worked out once and saved (`closed_months`, sealed: every Summary figure, the month's
+  commission statement and every report file's rows with every column), then read as saved, never worked out again
+  (`components/closedMonths.ts` closeMonth, `server/closedMonths.ts`, `GET /api/closed-months`). There is no timer: a
+  month is closed the first time Reports, a file or the statement needs it after it ended (saved with `ON CONFLICT DO
+  NOTHING`, so two requests at once keep one row; the months before it are closed first, each statement opening on the
+  last one's closing). Anything recorded after a month closed (a refund, a cancel, Bastah's answer to an objection, a
+  payment, one of his own orders saved late) counts in the open month. Report files and the Reports page cover this
+  month (live, «الشهر الحالي · لم يُقفل بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
+  الأرقام محفوظة كما أُقفلت في …») added up, with the open month live when it is inside. A closed month's abandoned
+  carts file says carts are kept 30 days only. The home page keeps its live recent days. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
   product's VAT rate from Diwan's `sales_tax` setting (prices include the tax). Each order keeps its lines' rates and the
   store's tax number as they were when it was placed, and its invoice (the A4 sheet and the emailed link) prints those,
   whatever the tax settings say later. An order he added himself that was ever a sale can't be deleted, only cancelled. A customer's email always reaches the merchant masked (`sa***@gmail.com`,
@@ -140,6 +149,8 @@ checkout, order page and emails follow it; the merchant's forms ask the store's 
 there: two years of orders (most in the last three months, so Reports can compare periods), new and returning
 customers, discounts, sizes and colours, brands, cost prices and SKUs, Bastah Ship / own courier / pickup, refunds, abandoned
 carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet and its objection statement.
+Its past months are closed in the browser with the same closing function (`components/tourClosedMonths.ts`, kept in
+the tab's storage).
 A new dashboard feature gets its sample data in `demoData.ts` too (`components/demoData.test.ts` checks the basics).
 Nothing a visitor does in the tour is saved on the server.
 
