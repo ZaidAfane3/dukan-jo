@@ -54,7 +54,7 @@ import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
      unsubscribed there and then;
    - the link in the email opens /unsubscribe, which changes nothing by itself on the server (a mail scanner that opens
      every link with GET unsubscribes nobody); the page's own script then POSTs the unsubscribe as it loads and shows
-     "You're unsubscribed" with an "Undo" for that same address, and an optional reason in one line, kept only as a count.
+     "You're unsubscribed" with an "Undo" for that same address, and an optional reason in one line (the store sees only how many gave each).
    The signed link (unsubToken) is the only proof needed: it names this store and this address's fingerprint, nothing else.
    Bastah's staff can stop a campaign that is sending (Diwan > Campaigns, stopCampaign): the rest is not sent and the merchant is told. Staff see counts, never the recipients.
 
@@ -196,7 +196,7 @@ export async function unsubscribe(t: unknown, action: UnsubAction = "unsubscribe
     await pool.query(`DELETE FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2`, [k.accountId, k.hash]);
     return { result: "ok", state: { state: "none" } };
   }
-  /* a row already for good stays as it was (its reason_given too) */
+  /* a row already for good stays as it was (its reason too) */
   await pool.query(
     `INSERT INTO store_unsubscribes (account_id, contact_hash, paused_until) VALUES ($1, $2, NULL)
      ON CONFLICT (account_id, contact_hash) DO UPDATE SET paused_until = NULL WHERE store_unsubscribes.paused_until IS NOT NULL`,
@@ -205,26 +205,24 @@ export async function unsubscribe(t: unknown, action: UnsubAction = "unsubscribe
   return { result: "ok", state: { state: "unsubscribed" } };
 }
 
-/** The reason (one of UNSUB_REASONS) the reader picked after unsubscribing: counted for the store with nothing of who
-    gave it, once per unsubscribe (the row only notes that one was given, never which), and only while that address is
-    unsubscribed. "ok" also when nothing was counted (a second pick, or not unsubscribed now); "none": not a real link;
-    "invalid": not one of the reasons. */
+/** The reason (one of UNSUB_REASONS) the reader picked after unsubscribing: kept on that unsubscribe's own row, once
+    (a second pick changes nothing), and only while that address is unsubscribed. The counts the merchant sees are
+    counted from the rows there are now (listCampaigns), so "Undo" (the row deleted) takes the reason away with it, and
+    unsubscribing again after it can't count a reason twice (review, 19 Dec 2026: counters kept apart outlived Undo).
+    "ok" also when nothing was kept (a second pick, or not unsubscribed now); "none": not a real link; "invalid": not
+    one of the reasons. */
 export async function unsubReasonGiven(t: unknown, reason: unknown): Promise<"ok" | "none" | "invalid"> {
   const why = unsubReason(reason);
   if (!why) return "invalid";
   const k = readUnsubToken(t);
   if (!k) return "none";
   const pool = await db();
-  const r = await pool.query(
-    `UPDATE store_unsubscribes SET reason_given = true WHERE account_id = $1 AND contact_hash = $2 AND paused_until IS NULL AND NOT reason_given RETURNING 1`,
-    [k.accountId, k.hash],
+  await pool.query(
+    `UPDATE store_unsubscribes SET reason = $3 WHERE account_id = $1 AND contact_hash = $2 AND paused_until IS NULL AND reason IS NULL`,
+    [k.accountId, k.hash, why],
   );
-  if (r.rowCount) await countReason(pool, k.accountId, why);
   return "ok";
 }
-
-const countReason = (q: Q, accountId: string, reason: UnsubReason) =>
-  q.query(`INSERT INTO store_unsub_reasons (account_id, reason, n) VALUES ($1, $2, 1) ON CONFLICT (account_id, reason) DO UPDATE SET n = store_unsub_reasons.n + 1`, [accountId, reason]);
 
 /** Whether this address unsubscribed from the store's campaigns or paused them (a pause not ended yet). A newsletter
     sign-up never lifts either (owner decision 2026-11-24): only "Undo" on the unsubscribe page, from that address's own
@@ -439,7 +437,8 @@ export async function listCampaigns(accountId: string, before: string | null) {
     )
   ).rows[0];
   const shop = await shopOf(pool, accountId);
-  const why = await pool.query(`SELECT reason, n FROM store_unsub_reasons WHERE account_id = $1`, [accountId]);
+  /* each reason as many times as the unsubscribes there are now that gave it (store_unsubscribes.reason) */
+  const why = await pool.query(`SELECT reason, count(*)::int AS n FROM store_unsubscribes WHERE account_id = $1 AND reason IS NOT NULL GROUP BY reason`, [accountId]);
   const limits = await campaignLimits();
   const reasons = Object.fromEntries(UNSUB_REASONS.map((x) => [x, 0])) as Record<UnsubReason, number>;
   for (const w of why.rows) if (unsubReason(w.reason)) reasons[w.reason as UnsubReason] = Number(w.n) || 0;

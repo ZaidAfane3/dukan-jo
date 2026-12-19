@@ -6,7 +6,7 @@
 
 import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
-import { emailMatches, fullEmailMatches, maskedEmail } from "./safeEmail";
+import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
 import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
@@ -388,16 +388,15 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
 export const phoneDigits = (v: string) => latin(v).replace(/\D/g, "").replace(/^(00962|962|0)/, "");
 
 /** The Orders page's search: an order whose number, customer name, phone or email has what was typed. A phone is found
-    however it is typed (079…, 79… or +962 79…); a whole email typed finds a store order by its masked address
-    (components/safeEmail.ts emailMatches). The server searches its store orders with this too (server/storeOrders.ts),
-    giving the full address it keeps as `fullEmail`: then only the whole address typed matches it, and any part typed
-    matches the masked one only (safeEmail.ts fullEmailMatches), so the hidden part can't be found out by searching. */
-export function orderMatches(x: { id: number; customer: string; phone: string; email?: string; fullEmail?: string }, query: string): boolean {
+    however it is typed (079…, 79… or +962 79…); the email is matched as the merchant sees it, masked (a whole address
+    typed finds the orders with its masked form: components/safeEmail.ts emailMatches). The server searches its store
+    orders with this too (server/storeOrders.ts), over the masked address only, never the full one it keeps, so the
+    hidden part can't be found out or a guessed address confirmed by searching. */
+export function orderMatches(x: { id: number; customer: string; phone: string; email?: string }, query: string): boolean {
   const q = query.trim().toLowerCase().replace(/^#/, "");
   if (!q) return true;
   const qd = phoneDigits(q);
-  const byEmail = x.fullEmail !== undefined ? fullEmailMatches(x.fullEmail, q) : emailMatches(x.email, q);
-  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || byEmail || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
+  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || emailMatches(x.email, q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
 }
 
 /** An order's coupon as saved: a valid code and a discount, or nothing */

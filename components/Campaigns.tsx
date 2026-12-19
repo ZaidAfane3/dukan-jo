@@ -60,7 +60,8 @@ type Row = {
   finishedAt: string | null;
 };
 type Full = Row & Omit<CampaignContent, "channel">;
-/* unsubscribed: for good; paused: now, until their pause ends; reasons: how many times each was given. Counts only. */
+/* unsubscribed: for good; paused: now, until their pause ends; reasons: how many of those unsubscribed now gave each
+   (an Undo takes its reason away). Counts only. */
 type Stats = { total: number; drafts: number; sent: number; lastAt: string | null; unsubscribed: number; paused: number; reasons: Record<UnsubReason, number> };
 /* tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked. today.max and gapDays: Diwan's
    campaign_limits (campaigns a day; days between two campaigns to the same customer, 0: no gap) */
@@ -460,7 +461,7 @@ function samples(lang: Lang): { rows: Row[]; info: Info } {
     { ...base, id: "s2", channel: "email", status: "sending", subject: ar ? "وصل العود الجديد" : "New oud arrived", preview: ar ? "اكتشف عودنا الجديد…" : "Discover our new oud…", recipients: 860, sent: 412, opened: 0, clicked: 0, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
     { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكراً لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
   ];
-  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 3, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGN_LIMIT_DEFAULTS.perDay }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, emailOn: true, mobileOn: false, tracking: true, slug: "your-store" } };
+  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 2, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGN_LIMIT_DEFAULTS.perDay }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, emailOn: true, mobileOn: false, tracking: true, slug: "your-store" } };
 }
 
 /* ---------------- the page ---------------- */

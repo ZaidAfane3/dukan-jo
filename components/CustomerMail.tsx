@@ -56,6 +56,8 @@ const words = {
       none: "This can't be found any more. Reload the page.",
       failed: "The message couldn't be sent. Try again.",
       offline: "Couldn't reach Bastah, so the message may not have gone. Check your connection and press Send again: it won't be sent twice.",
+      /* the email service didn't answer in time: it may have gone (server/customerMail.ts "unsure") */
+      unsure: "We couldn't confirm the message was sent: it may have gone. Press Send again without changing it, so it isn't sent twice.",
     } as Record<string, string>,
   },
   ar: {
@@ -94,6 +96,7 @@ const words = {
       none: "لم يعد هذا موجودًا. أعد تحميل الصفحة.",
       failed: "تعذّر إرسال الرسالة. حاول مجددًا.",
       offline: "تعذّر الوصول إلى بسطة، فقد لا تكون الرسالة أُرسلت. تحقّق من اتصالك واضغط «إرسال» مجددًا: لن تُرسل مرتين.",
+      unsure: "تعذّر التأكد من إرسال الرسالة، فربما أُرسلت. اضغط «إرسال» مجددًا دون تغييرها، حتى لا تُرسل مرتين.",
     } as Record<string, string>,
   },
 };
@@ -108,7 +111,8 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
 
 /* sends it and answers what to show: "" when it went, else the words of why not. Each message goes with a key, the
    same for every press of Send while the words stay the same (a new one once they change): an answer that got lost
-   (offline, or Bastah's wait for the email ran out) and Send pressed again never sends it twice (server/customerMail.ts). */
+   (offline) or "unsure" (the email service didn't answer in time: it may have gone) and Send pressed again with the
+   same words never sends it twice (server/customerMail.ts); changed words are a new message. */
 function useSend(lang: Lang) {
   const saving = useSaveState();
   const [problem, setProblem] = useState("");

@@ -10,8 +10,9 @@ import { SITE_HOST } from "@/components/siteAddress";
 /* the stand-in database: account 7 exists (a store "Shop", and a merchant), nothing else.
    store_unsubscribes rows by contact_hash; the merchant's marketing_off_at as a yes/no */
 const asked: string[] = [];
-const rows = new Map<string, { paused: boolean; reasonGiven: boolean }>();
-const reasons: string[] = [];
+const rows = new Map<string, { paused: boolean; reason: string | null }>();
+/* the reasons the merchant sees: counted from the rows there are now (server/campaigns.ts listCampaigns) */
+const reasons = () => [...rows.values()].flatMap((r) => (r.reason ? [r.reason] : []));
 const merchant = { off: false, paused: false, reason: null as string | null };
 const writes = () => asked.filter((q) => /^\s*(WITH|INSERT|UPDATE|DELETE)/i.test(q));
 
@@ -25,21 +26,17 @@ vi.mock("@/server/db", () => ({
       if (sql.includes("INSERT INTO store_unsubscribes")) {
         const h = String(values[1]);
         const was = rows.get(h);
-        rows.set(h, { paused: false, reasonGiven: was?.reasonGiven ?? false });
+        rows.set(h, { paused: false, reason: was?.reason ?? null });
         return { rows: [], rowCount: 1 };
       }
       if (sql.includes("DELETE FROM store_unsubscribes")) {
         rows.delete(String(values[1]));
         return { rows: [], rowCount: 1 };
       }
-      if (sql.includes("UPDATE store_unsubscribes SET reason_given")) {
+      if (sql.includes("UPDATE store_unsubscribes SET reason = $3")) {
         const r = rows.get(String(values[1]));
-        if (!r || r.paused || r.reasonGiven) return { rows: [], rowCount: 0 };
-        r.reasonGiven = true;
-        return { rows: [{}], rowCount: 1 };
-      }
-      if (sql.includes("INSERT INTO store_unsub_reasons")) {
-        reasons.push(String(values[1]));
+        if (!r || r.paused || r.reason) return { rows: [], rowCount: 0 };
+        r.reason = String(values[2]);
         return { rows: [], rowCount: 1 };
       }
       if (sql.includes("UPDATE accounts SET marketing_off_at = COALESCE")) {
@@ -85,7 +82,6 @@ beforeEach(() => {
   ip = `40.0.${Math.floor(ipN / 250)}.${ipN++ % 250}`;
   asked.length = 0;
   rows.clear();
-  reasons.length = 0;
   Object.assign(merchant, { off: false, paused: false, reason: null });
 });
 
@@ -121,7 +117,7 @@ describe("a store's campaign emails: one click (RFC 8058)", () => {
   it("the mail app's POST, with no Origin, unsubscribes at once", async () => {
     const r = await store.POST(request(headerUrl(unsubHeaders(tokenA, "ar")), ONE_CLICK));
     expect(await result(r)).toEqual({ status: 200, body: { result: "ok" } });
-    expect(rows.get(HASH_A)).toEqual({ paused: false, reasonGiven: false });
+    expect(rows.get(HASH_A)).toEqual({ paused: false, reason: null });
     expect(rows.has(HASH_B)).toBe(false);
   });
 
@@ -219,12 +215,25 @@ describe("a store's campaign emails: the page's own POSTs", () => {
 
   it("the reason is counted once per unsubscribe, and only while unsubscribed", async () => {
     expect((await store.POST(json("/api/public/unsubscribe", { t: tokenA, action: "reason", reason: "too-many" }))).status).toBe(200);
-    expect(reasons).toEqual([]);
+    expect(reasons()).toEqual([]);
     await store.POST(json("/api/public/unsubscribe", { t: tokenA }));
     await store.POST(json("/api/public/unsubscribe", { t: tokenA, action: "reason", reason: "too-many" }));
     await store.POST(json("/api/public/unsubscribe", { t: tokenA, action: "reason", reason: "other" }));
-    expect(reasons).toEqual(["too-many"]);
+    expect(reasons()).toEqual(["too-many"]);
     expect((await store.POST(json("/api/public/unsubscribe", { t: tokenA, action: "reason", reason: "spam" }))).status).toBe(400);
+  });
+
+  it("Undo takes the reason away, and unsubscribing again can't count it twice", async () => {
+    await store.POST(json("/api/public/unsubscribe", { t: tokenA }));
+    await store.POST(json("/api/public/unsubscribe", { t: tokenA, action: "reason", reason: "too-many" }));
+    expect(reasons()).toEqual(["too-many"]);
+    await store.POST(json("/api/public/unsubscribe", { t: tokenA, action: "undo" }));
+    expect(reasons()).toEqual([]);
+    await store.POST(json("/api/public/unsubscribe", { t: tokenA }));
+    await store.POST(json("/api/public/unsubscribe", { t: tokenA, action: "reason", reason: "other" }));
+    expect(reasons()).toEqual(["other"]);
+    /* nothing is written to the old per-store counters any more */
+    expect(asked.some((q) => q.includes("store_unsub_reasons"))).toBe(false);
   });
 
   it("one visitor is limited to 30 page requests in 10 minutes", async () => {
