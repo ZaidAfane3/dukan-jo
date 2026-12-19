@@ -6,16 +6,17 @@
    /reports?view=sections&tab=summary|sales|orders, with the page's own period.
 
    Every number comes from the store's own orders and products: the shared maths (storeNumbers.ts: salesFigures,
-   ordersReport, customersReport) and what only these sections need (sectionNumbers.ts). What Bastah does not know is
-   left out rather than shown as 0: taxes (Bastah has no taxes), payment processing fees (customers pay the merchant
-   directly) and what he pays his courier. Styled by components/reports.css (.rp-sec…). */
+   ordersReport, customersReport) and what only these sections need (sectionNumbers.ts). Every day is a Jordan day
+   (jordanTime.ts). What Bastah does not know is left out rather than shown as 0: taxes (no sales tax data yet), payment
+   processing fees (customers pay the merchant directly) and what he pays his own courier for a paid delivery (the fee
+   the customer paid passes on to it). Styled by components/reports.css (.rp-sec…). */
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState } from "react";
 import { dateLocale } from "./content";
 import { EmptyState } from "./dash/EmptyState";
 import { merchantCall, onServer } from "./merchantApi";
-import { merchantMoney, roundFils } from "./moneyText";
+import { merchantMoney } from "./moneyText";
 import { ordersCopy, type StatusKey } from "./ordersContent";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
@@ -27,7 +28,8 @@ import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { rateText } from "./commission";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
-import { customersReport, ordersReport, percentChange, type CountedOrder, type Span } from "./storeNumbers";
+import { customersReport, divFils, fromFils, ordersReport, percentChange, toFils, type CountedOrder, type Span } from "./storeNumbers";
+import { JORDAN_TZ } from "./jordanTime";
 
 export type SectionTab = "summary" | "sales" | "orders";
 export const SECTION_TABS: readonly SectionTab[] = ["summary", "sales", "orders"];
@@ -37,7 +39,7 @@ type Lang = "ar" | "en";
 /** Bastah's commission rate for this store: its own (the Wallet's answer, GET /api/wallet, for a signed-in store: Bastah's
     rate, or the store's own one set by Bastah's team), else Bastah's starting rate (the tour, a store not signed in: the
     commission is not one of the public settings, and such a store owes none) */
-function useCommissionRate(): number {
+export function useCommissionRate(): number {
   const all = SETTING_DEFAULTS.commission.rateBp;
   const [own, setOwn] = useState<number | null>(null);
   useEffect(() => {
@@ -148,7 +150,8 @@ function Spark({ values, days, show, label, lang }: { values: number[]; days: nu
   const x = (i: number) => (n > 1 ? (i * W) / (n - 1) : W / 2);
   const y = (v: number) => H - (max > 0 ? (v / max) * H * 0.9 : 0);
   const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
-  const dayName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short" }).format(new Date(t));
+  /* each point is a Jordan day's first moment, so its name is written in Jordan time */
+  const dayName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", timeZone: JORDAN_TZ }).format(new Date(t));
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     setHover(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - box.left) / box.width) * (n - 1)))));
@@ -204,8 +207,8 @@ type Props = {
   products: Product[];
   span: Span;
   prev: Span;
-  /** the page's period: 0 the last 7 days, 1 the last 30 days, 2 the year, 3 a custom range (abandoned carts are kept for
-      7 or 30 days only, so the others show the last 30) */
+  /** the page's period for the abandoned carts: 0 the last 7 days, 1 the last 30 days, anything else another period
+      (abandoned carts are kept for 7 or 30 days only, so the others show the last 30) */
   period: number;
   activity: ActivityData;
   /** Diwan's switch for the activity card (public settings reports_features.activity) */
@@ -265,16 +268,22 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
     ]
       .filter(Boolean)
       .join(" · ");
-    /* `tone` "bad": a cost, where lower is better (its change badge is red when it rises) */
-    const rows: { info: HelpInfo; value: number | null; before: number | null; tone?: "good" | "bad"; note?: string; href?: string }[] = [
-      { info: s.gross, value: f.gross, before: fp.gross },
+    /* the free delivery he paid for: exact with Bastah Ship, an estimate with his own courier */
+    const freeNote = f.freeDeliveryEstimated ? s.estimated : undefined;
+    /* `tone` "bad": a cost, where lower is better (its change badge is red when it rises); `aside`: a line beside the
+       sums (the commission base), not one of them */
+    const rows: { info: HelpInfo; value: number | null; before: number | null; tone?: "good" | "bad"; note?: string; href?: string; aside?: boolean }[] = [
+      { info: s.gross, value: f.gross, before: fp.gross, note: f.totalOnly ? s.totalOnly(f.totalOnly) : undefined },
       { info: s.discounts, value: f.discounts, before: fp.discounts, tone: "bad" },
-      { info: s.net, value: f.sales, before: fp.sales, tone: "good" },
+      { info: s.net, value: f.net, before: fp.net, tone: "good" },
+      { info: s.delivery, value: f.delivery, before: fp.delivery },
+      { info: s.charged, value: f.charged, before: fp.charged },
       { info: s.cogs, value: f.cogs, before: fp.cogs, tone: "bad", note: f.cogsUnknown ? s.unknownCost(f.cogsUnknown) : undefined },
-      { info: s.delivery, value: f.shipping ?? 0, before: fp.shipping ?? 0, tone: "bad" },
       { info: s.commission, value: fee.fee, before: feePrev.fee, tone: "bad", note: rateLine },
+      { info: s.commissionBase, value: fee.base, before: feePrev.base, aside: true },
+      { info: s.freeDelivery, value: f.freeDelivery, before: fp.freeDelivery, tone: "bad", note: freeNote },
       { info: s.costs, value: totalCosts, before: before.costs, tone: "bad" },
-      { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: netProfit === null ? s.addCosts : undefined, href: netProfit === null ? "/products" : undefined },
+      { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: netProfit === null ? s.addCosts : f.costUnknownSales > 0 ? s.costless(money(f.costUnknownSales)) : undefined, href: netProfit === null ? "/products" : undefined },
     ];
     return (
       <div key="summary" className="rp-sec rp-reveal">
@@ -283,9 +292,9 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
             <Money value={f.gross} currency={cur} />
           </Big>
         </Card>
-        <Card info={s.net} size={6} side={badge(f.sales, fp.sales)}>
+        <Card info={s.net} size={6} side={badge(f.net, fp.net)}>
           <Big>
-            <Money value={f.sales} currency={cur} />
+            <Money value={f.net} currency={cur} />
           </Big>
         </Card>
         <Card info={s.costs} size={6} side={badge(totalCosts, before.costs, true)}>
@@ -301,7 +310,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
               </Link>
             </div>
           ) : (
-            <Big tone="good" note={f.costless > 0 ? <small className="rp-note">{s.costless(money(f.costless))}</small> : undefined}>
+            <Big tone="good" note={f.costUnknownSales > 0 ? <small className="rp-note">{s.costless(money(f.costUnknownSales))}</small> : undefined}>
               <Money value={netProfit} currency={cur} />
             </Big>
           )}
@@ -314,7 +323,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
                   <InfoTip info={r.info} />
                   <span>
                     {r.info.title}
-                    {r.note && !r.href && <small>{r.note}</small>}
+                    {r.note && r.value !== null && <small>{r.note}</small>}
                   </span>
                 </span>
                 {r.value === null ? (
@@ -324,7 +333,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
                 ) : (
                   <span className="rp-sum-val">
                     {badge(r.value, r.before, r.tone === "bad")}
-                    <b className={r.tone ?? ""}>
+                    <b className={r.tone ?? (r.aside ? "aside" : "")}>
                       <Money value={r.value} currency={cur} />
                     </b>
                   </span>
@@ -347,9 +356,9 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
     const valueRow = (r: Row, label: string, sub?: string) => ({ label, value: r.amount, shown: money(r.amount), sub });
     return (
       <div key="sales" className="rp-sec rp-reveal">
-        <Card info={s.sales} size={4} side={badge(f.sales, fp.sales)}>
+        <Card info={s.sales} size={4} side={badge(f.net, fp.net)}>
           <Big>
-            <Money value={f.sales} currency={cur} />
+            <Money value={f.net} currency={cur} />
           </Big>
           <Spark values={x.days.map((v) => v.sales)} days={days} show={money} label={s.sales.title} lang={lang} />
         </Card>
@@ -363,7 +372,8 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
           <Big>
             <Money value={f.average} currency={cur} />
           </Big>
-          <Spark values={x.days.map((v) => (v.sold ? roundFils(v.sales / v.sold) : 0))} days={days} show={money} label={s.average.title} lang={lang} />
+          {/* each day's average sold order, by the one rule (storeNumbers.ts divFils: half a fils up) */}
+          <Spark values={x.days.map((v) => (v.sold ? fromFils(divFils(toFils(v.sales), v.sold)) : 0))} days={days} show={money} label={s.average.title} lang={lang} />
         </Card>
         <Card info={s.repeat} size={4} side={badge(repeat, repeatBefore)}>
           <RateBlock value={repeat} labels={s.repeatItems} a={c.repeat} b={c.customers} tone="good" />

@@ -161,6 +161,15 @@
 /* the date picker's start / end pair, one above the other in the narrow popover */
 .rp-range .rp-dr { flex-direction: column; align-items: stretch; gap: 8px; }
 .rp-range .rp-dr > .dk-dp-field { flex: none; height: 38px; min-height: 38px; border-radius: 10px; padding: 0 12px; font-size: 13.5px; }
+/* «فترة أخرى»: the kind switch across the popover, then a month / quarter and a year side by side and «عرض» */
+.rp-range { width: 368px; max-width: calc(100vw - 32px); }
+.rp-range .rp-seg { display: flex; }
+.rp-range .rp-seg button { flex: 1 1 auto; padding-inline: 6px; }
+.rp-range-row { display: flex; align-items: flex-end; gap: 8px; margin: 0; }
+.rp-range-f { display: grid; gap: 4px; flex: 1 1 0; min-width: 0; font-size: 12px; color: var(--r-muted); }
+.rp-range-f select { height: 38px; width: 100%; padding: 0 10px; border-radius: 10px; border: 1px solid rgb(var(--control)); background: var(--r-white); color: var(--r-ink); font: 600 13px/1.2 var(--font-sans); }
+.rp-range-f select:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 1px; }
+.rp-range-row .rp-btn { flex: none; height: 38px; }
 .rp-hm-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin: 0 0 10px; }
 .rp-hm-sum b { font: 600 13px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; }
 .rp-hm-sum span { font-size: 12px; color: var(--r-muted); font-variant-numeric: tabular-nums; }
@@ -312,6 +321,8 @@
 .rp-sum-val b { min-width: 96px; text-align: end; font-size: 15px; font-variant-numeric: tabular-nums; }
 .rp-sum-val b.good { color: var(--r-good); }
 .rp-sum-val b.bad { color: var(--r-bad); }
+/* a line beside the sums, not one of them (the commission base) */
+.rp-sum-val b.aside { color: var(--r-muted); font-weight: 600; }
 @media (max-width: 560px) {
   .rp-big { font-size: 28px; }
   .rp-sum-val b { min-width: 0; }

@@ -16,6 +16,7 @@ import { liveMissing, SellNeeds, setupComesFirst, useSellReady } from "./ReadyTo
 import { cleanOrder, money, parseList, typedMoney } from "./records";
 import { Skeleton } from "./Skeleton";
 import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, salesFigures, salesSeries } from "./storeNumbers";
+import { jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ThemeAccessNotice } from "./ThemeAccessNotice";
@@ -443,17 +444,20 @@ export function Dashboard() {
   /* ---------- Chart data (all zero for a new store) ---------- */
   /* a real store's "today" moves on with each read of its orders (every minute), so a page left open past midnight follows */
   const today = data.at || now || new Date(2026, 0, 1);
-  const year = today.getFullYear();
-  const month = today.getMonth();
+  /* every day and month here is a Jordan one (jordanTime.ts), wherever his browser is */
+  const jo = jordanParts(today.getTime());
+  const year = jo.y;
+  /* 0–11 */
+  const month = jo.m - 1;
   const locale = dateLocale(lang);
-  const monthYear = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(today);
-  const monthLong = (m: number) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(year, m, 1));
+  const monthYear = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(today);
+  const monthLong = (m: number) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: JORDAN_TZ }).format(new Date(jordanDayStart(year, m + 1, 15)));
   /* today, as the mock-up's pill writes it: «الجمعة 4 ديسمبر» / "Friday 4 December" (no comma) */
-  const todayParts = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).formatToParts(today);
+  const todayParts = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: JORDAN_TZ }).formatToParts(today);
   const part = (t: string) => todayParts.find((p) => p.type === t)?.value ?? "";
   const todayText = `${part("weekday")} ${part("day")} ${part("month")}`;
 
-  const current = mode === "daily" ? today.getDate() - 1 : month;
+  const current = mode === "daily" ? jo.d - 1 : month;
   /* the store's numbers come from its own orders (storeNumbers.ts); the tour's made-up store's too */
   const real = salesSeries(data.orders, today, mode);
   const sales = real.sales;
@@ -462,7 +466,8 @@ export function Dashboard() {
   const thisMonth = salesFigures(data.orders, data.products, rangeSpan(2, today));
   /* the same days of last month (1 to 13 November beside 1 to 13 December), for each figure's change badge */
   const lastMonth = salesFigures(data.orders, data.products, previousSpan(2, today));
-  const netSales = thisMonth.sales;
+  /* net sales: the products sold after discounts, without delivery (storeNumbers.ts salesFigures, as on Reports) */
+  const netSales = thisMonth.net;
   /* every real order placed this month, whatever its status (as Reports counts orders): a new order shows at once. Card
      or CliQ test orders (storeNumbers.ts isTestOrder: nothing was charged) are not his orders' count (ordersReport and the
      chart leave them out): a small note says how many there were */
@@ -475,7 +480,7 @@ export function Dashboard() {
      month's) */
   const change = {
     visits: null,
-    sales: percentChange(thisMonth.sales, lastMonth.sales),
+    sales: percentChange(thisMonth.net, lastMonth.net),
     orders: percentChange(monthOrders.all, lastMonthOrders.all),
     avg: percentChange(thisMonth.average, lastMonth.average),
   };
