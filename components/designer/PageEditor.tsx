@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
-import { fitPageTitle, formattedIn, load as loadPages, PAGE_TITLE_MAX, SAME_NAME_WORDS, sameNamePage, savePages, TITLE_SIGNS_WORDS, titleHasDroppedSigns, type InfoPage } from "../InfoPages";
+import { formattedIn, load as loadPages, PAGE_TITLE_MAX, SAME_NAME_WORDS, sameNamePage, savePages, TITLE_SIGNS_WORDS, titleHasDroppedSigns, typedPageTitle, type InfoPage } from "../InfoPages";
 import { legalOf } from "../diwan/platformSettings";
 import { Field, input, Toggle } from "./controls";
 import { pageLinksNote } from "./PageLink";
@@ -75,7 +75,11 @@ export function PageEditor({ lang, textLang: tl = lang, id, version, links, onBa
           ) : (
             <>
               <Field label={w.title}>
-                <input disabled={locked} value={page.title[tl]} onChange={(e) => save({ title: { ...page.title, [tl]: fitPageTitle(e.target.value) } })} className={`${input} h-11`} />
+                <input disabled={locked} value={page.title[tl]} onChange={(e) => {
+                    /* the Info pages editor's own guard: one more letter at the limit is not taken, a longer paste ends at its last whole word */
+                    const kept = typedPageTitle(e.target.value, page.title[tl] ?? "");
+                    if (kept !== null) save({ title: { ...page.title, [tl]: kept } });
+                  }} className={`${input} h-11`} />
                 {/* the same limit and count as the Info pages editor (InfoPages.tsx PAGE_TITLE_MAX) */}
                 <span dir="ltr" className={`mt-1 block text-end text-[11px] tabular-nums ${(page.title[tl] ?? "").length >= PAGE_TITLE_MAX ? "font-semibold text-amber-700" : "text-muted"}`}>{`${(page.title[tl] ?? "").length}/${PAGE_TITLE_MAX}`}</span>
                 {titleHasDroppedSigns(page.title[tl] ?? "") && <span role="status" className="mt-1 block text-xs font-semibold text-amber-800">{TITLE_SIGNS_WORDS[lang]}</span>}

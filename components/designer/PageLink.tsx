@@ -14,6 +14,8 @@ import { nameOpensCategory } from "../storefront/sections";
 import { designerCategoryName, menuCategories, type CategoryItem } from "../storefront/categories";
 import { samplePageId } from "../storefront/config";
 import { useTextLang } from "./translations";
+import { useStoreLanguage } from "../storefront/storeLanguageNow";
+import { pageMissingIn, shownLangs } from "../storefront/pageLanguage";
 
 /* Where a button can lead: a part of this page, a category of the store, a page of the store (one he wrote, or one that starts from a ready template), or a web address.
    A link is stored as plain text: "" (nowhere), the id of a part of the page, "cat:<name>" (a category: storefront/categoryLinks.ts,
@@ -49,6 +51,11 @@ const words = {
     hiddenPageNote: "Customers don't see this page yet (it is hidden), so they don't see this link or button either. Open the page and turn on “Published”.",
     pageGone: "Deleted page",
     pageGoneNote: "This page was deleted, so customers don't see this link or button. Pick another place.",
+    /* a published page with no title in a language of the store (storefront/pageLanguage.ts pageOpensIn) */
+    untitledNote: {
+      ar: "This page has no Arabic title, so customers reading Arabic don't see it, or this link or button. Open the page and give it an Arabic title.",
+      en: "This page has no English title, so customers reading English don't see it, or this link or button. Open the page and give it an English title.",
+    },
     demo: "Pages cannot be made in the demo",
     full: "The browser has no room to save the page",
     open: "Open this page to design it",
@@ -83,6 +90,10 @@ const words = {
     hiddenPageNote: "لا يرى العملاء هذه الصفحة بعد (مخفية)، لذلك لا يرون هذا الرابط أو الزر أيضًا. افتح الصفحة وفعّل «منشورة».",
     pageGone: "صفحة محذوفة",
     pageGoneNote: "حُذفت هذه الصفحة، لذلك لا يرى العملاء هذا الرابط أو الزر. اختر مكانًا آخر.",
+    untitledNote: {
+      ar: "هذه الصفحة بلا عنوان بالعربية، لذلك لا يراها العملاء بالعربية ولا يرون هذا الرابط أو الزر. افتح الصفحة وأضف لها عنوانًا بالعربية.",
+      en: "هذه الصفحة بلا عنوان بالإنجليزية، لذلك لا يراها العملاء بالإنجليزية ولا يرون هذا الرابط أو الزر. افتح الصفحة وأضف لها عنوانًا بالإنجليزية.",
+    },
     demo: "لا يمكن إنشاء صفحات في النسخة التجريبية",
     full: "لا توجد مساحة في المتصفح لحفظ الصفحة",
     open: "افتح هذه الصفحة لتصميمها",
@@ -172,18 +183,32 @@ export function useStoreProducts() {
   return list;
 }
 
-/** One button's destination */
-/** Where a link to one of his pages stands for customers (pages test #1, #11): "gone" (the page was deleted) or "hidden"
-    (not published), so the store leaves the link or button out (config.ts hideDeadPageLinks); null for any other link,
-    a page customers see, or a theme's sample page. Said on a folded link card (panels.tsx NavigationForm) with
-    pageLinkNote, the same words the picker shows. */
-export function pageLinkState(link?: string): "gone" | "hidden" | null {
+/** Where a link to one of his pages stands for customers */
+export type PageLinkState = "gone" | "hidden" | "untitled-ar" | "untitled-en";
+
+/** Where a link to one of his pages stands for customers (pages test #1, #11): "gone" (the page was deleted), "hidden"
+    (not published) or "untitled-ar"/"untitled-en" (published, but with no title in that language of the store: customers
+    reading it can't open the page, by the store's own rule, storefront/pageLanguage.ts pageOpensIn), so the store leaves
+    the link or button out (config.ts hideDeadPageLinks); null for any other link, a page customers see, or a theme's
+    sample page. `langs`: the store's languages (useStoreLangs). Said on a folded link card (panels.tsx NavigationForm)
+    with pageLinkNote, the same words the picker shows. */
+export function pageLinkState(link: string | undefined, langs: readonly Lang[]): PageLinkState | null {
   const m = /^page:(\d+)$/.exec((link ?? "").trim());
   if (!m || samplePageId(Number(m[1]))) return null;
   const page = loadPages().find((p) => p.id === Number(m[1]));
-  return !page ? "gone" : page.published ? null : "hidden";
+  if (!page) return "gone";
+  if (!page.published) return "hidden";
+  const missing = pageMissingIn(page, langs);
+  return missing ? `untitled-${missing}` : null;
 }
-export const pageLinkNote = (lang: Lang, state: "gone" | "hidden") => (state === "gone" ? words[lang].pageGoneNote : words[lang].hiddenPageNote);
+export const pageLinkNote = (lang: Lang, state: PageLinkState) =>
+  state === "gone" ? words[lang].pageGoneNote : state === "hidden" ? words[lang].hiddenPageNote : words[lang].untitledNote[state === "untitled-ar" ? "ar" : "en"];
+
+/** The languages his store is shown in (its one language, or both: storeLanguageNow.ts), for pageLinkState */
+export function useStoreLangs(): Lang[] {
+  const l = useStoreLanguage();
+  return shownLangs(l);
+}
 
 export function LinkPicker({ lang, value, onChange, label, web = true, none, labels, hiddenSays }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean; /* the name of the empty choice where empty means somewhere ("All products"), not "None" */ none?: string; /* the words of the link: one naming a category opens its page on the store (sections.tsx linkProps), so it never "leads nowhere" (the one rule: categoryLinks.ts partLinkShows) */ labels?: (string | undefined)[]; /* what customers get instead when the part is hidden (a dropdown's "View all"), in place of "leads nowhere" */ hiddenSays?: string }) {
   const w = words[lang];
@@ -200,6 +225,9 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
   /* a page he deleted since (pages test #11): shown as where the link goes, in red, never as "None" (customers don't see
      the link or button: config.ts hideDeadPageLinks). A theme's sample page is led to his own pages by itself. */
   const pageGone = isPage && !hiddenPage && !pages.some((p) => `page:${p.id}` === value) && !samplePageId(Number(value.slice(5))) && !loadPages().some((p) => `page:${p.id}` === value);
+  /* a published page of his with no title in a language of the store: customers reading it don't see it, or this link */
+  const storeLangs = useStoreLangs();
+  const untitled = isPage && !hiddenPage && !pageGone ? pageLinkState(value, storeLangs) : null;
   const isSection = sections.some((s) => s.id === value);
   /* a category: offered while Diwan's switch is on; one he picked before stays shown, marked when the store no longer has it */
   const catsOn = usePublicSettings().mega_menu.on;
@@ -303,6 +331,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
       {pageGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.pageGoneNote}</p>}
       {isSection && sections.find((s) => s.id === value)?.hidden && !nameOpensCategory(labels, value, cats, catList) && <p role="status" className="text-xs font-semibold text-amber-800">{hiddenSays ?? w.hiddenNote}</p>}
       {hiddenPage && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenPageNote}</p>}
+      {(untitled === "untitled-ar" || untitled === "untitled-en") && <p role="status" className="text-xs font-semibold text-amber-800">{pageLinkNote(lang, untitled)}</p>}
       {making && (
         <NewPageDialog
           lang={lang}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultConfig, dropPageLinks, hideDeadPageLinks, newChip, newChips, relinkPages, type StorefrontConfig } from "./config";
-import { pageNotIn } from "./pageLanguage";
+import { pageMissingIn, pageNotIn, pageOpensIn, pagesOpenIn, shownLangs, storeLinkLang } from "./pageLanguage";
 import { keptOldAddresses, pageAtParam, pageIdOfParam } from "../pageAddress";
 import { sanitizePages } from "../safeDesign";
 
@@ -133,6 +133,43 @@ describe("a page with no title in a language (owner, 19 Dec 2026)", () => {
   });
   it("never counts a policy Bastah writes", () => {
     expect(pageNotIn({ ...page({ ar: "سياسة" }), auto: true }, "en")).toBe(false);
+  });
+});
+
+describe("one rule for every reader of a page's language (review 19 Dec 2026)", () => {
+  const about = { id: 5, published: true, title: { ar: "من نحن", en: "" }, content: { ar: "نص", en: "" } };
+  const both = { id: 6, published: true, title: { ar: "الشحن", en: "Shipping" } };
+  const policy = { id: 7, published: true, auto: true, title: { ar: "سياسة الإرجاع", en: "" } };
+  it("the server's first drawing gets the same pages the browser opens, in a store in one language too", () => {
+    /* a store switched to English only keeps an Arabic-only page: not found on the server as in the browser */
+    expect((pagesOpenIn([about, both, policy], "en") as { id: number }[]).map((p) => p.id)).toEqual([6, 7]);
+    expect((pagesOpenIn([about, both, policy], "ar") as { id: number }[]).map((p) => p.id)).toEqual([5, 6, 7]);
+    expect(pagesOpenIn(null, "en")).toBeNull();
+    expect(pageOpensIn(about, "en")).toBe(false);
+    expect(pageOpensIn(about, "ar")).toBe(true);
+  });
+  it("the designer names the store's language a page has no title in (none for a page in all of them)", () => {
+    expect(pageMissingIn(about, shownLangs("both"))).toBe("en");
+    expect(pageMissingIn(about, shownLangs("ar"))).toBeNull();
+    expect(pageMissingIn(about, shownLangs("en"))).toBe("en");
+    expect(pageMissingIn({ title: { en: "About" } }, shownLangs("both"))).toBe("ar");
+    expect(pageMissingIn(both, shownLangs("both"))).toBeNull();
+    expect(pageMissingIn(policy, shownLangs("both"))).toBeNull();
+  });
+});
+
+describe("the language a store link keeps (checkout policies in a new tab, review 19 Dec 2026)", () => {
+  it("a store in both languages shown in English keeps ?lang=en, as its canonical addresses do", () => {
+    expect(storeLinkLang("en", undefined, false)).toBe("en");
+    expect(storeLinkLang("en", undefined, true)).toBe("en");
+  });
+  it("Arabic keeps the bare address, unless the address itself names a language", () => {
+    expect(storeLinkLang("ar", undefined, false)).toBeUndefined();
+    expect(storeLinkLang("ar", undefined, true)).toBe("ar");
+  });
+  it("a store in one language never names one (it is drawn in it whatever the address says)", () => {
+    expect(storeLinkLang("en", "en", true)).toBeUndefined();
+    expect(storeLinkLang("ar", "ar", true)).toBeUndefined();
   });
 });
 

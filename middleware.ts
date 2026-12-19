@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_PAGES, isStoreAddress, pageAccess, signInAddress } from "@/components/safe";
 import { GUEST_COOKIE } from "@/components/guest";
+import { LANG_COOKIE } from "@/server/lang";
 
 /* A store's address is the site's address followed by its link name (app/[slug]). A link name no store has must answer
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
@@ -240,9 +241,13 @@ export async function middleware(req: NextRequest) {
      one that opens no page customers can see (deleted, hidden, never made) gets the store's own "not found" with a 404,
      kept out of search engines. */
   const pageAsked = pageLoad(req) ? (req.nextUrl.searchParams.get("page") ?? "").slice(0, 200) : "";
+  /* the language the store is drawn in for this visitor, read as app/[slug] reads it (visitorLang): the address's ?lang=,
+     else this browser's cookie, else Arabic. A page with no title in it is not in it (storefront/pageLanguage.ts): a 404. */
+  const askedLang = req.nextUrl.searchParams.get("lang");
+  const visitorLang = askedLang === "en" || askedLang === "ar" ? askedLang : req.cookies.get(LANG_COOKIE)?.value === "en" ? "en" : "ar";
   try {
     const base = selfBase(req);
-    const r = await fetch(new URL(`/api/store-exists/${slug}${pageAsked ? `?page=${encodeURIComponent(pageAsked)}` : ""}`, base), {
+    const r = await fetch(new URL(`/api/store-exists/${slug}${pageAsked ? `?page=${encodeURIComponent(pageAsked)}&lang=${visitorLang}` : ""}`, base), {
       method: "GET",
       headers: { accept: "application/json" },
       cache: "no-store",
