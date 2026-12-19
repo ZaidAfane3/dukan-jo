@@ -10,6 +10,7 @@
 
    Plain functions with no React, no browser and no database: the server and the tests share them. */
 
+import { jordanDayKey } from "./jordanTime";
 import type { OrderFacts, OrderStep, RefundFact, StateMove } from "./orderFacts";
 export type { StateMove };
 import { saleState, type CountedOrder } from "./storeNumbers";
@@ -107,8 +108,11 @@ export function factsOf(o: Now & { created?: number }, rows: readonly HistoryRow
   /* the row that made the order (from null) dates its first state at the order's own created time when that is earlier
      (owner, 20 Dec 2026, R30): an order he added by hand is first saved to the server a moment (or, offline, a day) after
      he made it, and it was what it was from then, so a hand order made on 30 Nov stays November's, in money and in status
-     alike. Its later moves keep their server times. */
-  const made = rows[0]?.from === null && o.created !== undefined && o.created > 0 && o.created < rows[0].at ? o.created : null;
+     alike. Its later moves keep their server times. Only within the month it was made (closed months, owner 20 Dec
+     2026): one first saved after its month ended keeps the time it was saved, so it counts in the open month and a
+     closed month never gains an order (storeOrderRows.ts withHandFacts dates it there too). */
+  const made =
+    rows[0]?.from === null && o.created !== undefined && o.created > 0 && o.created < rows[0].at && jordanDayKey(o.created).slice(0, 7) === jordanDayKey(rows[0].at).slice(0, 7) ? o.created : null;
   for (const [i, row] of rows.entries()) {
     const r = i === 0 && made !== null ? { ...row, at: made } : row;
     const before = was;

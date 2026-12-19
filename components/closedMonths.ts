@@ -417,7 +417,8 @@ export type MonthInput = {
   products: Product[];
   visits: VisitStats | null;
   carts: ReportCart[] | null;
-  cartsNote?: string;
+  /** instead of the carts, the line the file has (a closed month: the server keeps carts for 30 days only) */
+  cartsNote?: Record<Lang, string>;
   stockAtEnd?: Record<number, number | null>;
   statement: CommissionStatement | null;
   rateBp: number;
@@ -431,7 +432,7 @@ const fileInput = (lang: Lang, m: MonthInput): FileInput => ({
   products: m.products,
   visits: m.visits,
   carts: m.carts,
-  ...(m.cartsNote ? { cartsNote: m.cartsNote } : {}),
+  ...(m.cartsNote ? { cartsNote: m.cartsNote[lang] } : {}),
   ...(m.stockAtEnd ? { stockAtEnd: m.stockAtEnd } : {}),
   statement: m.statement,
   rateBp: m.rateBp,
@@ -577,6 +578,13 @@ export type ClosedMonthData = {
   aux: FileAux;
 };
 
+/** A closed month's abandoned carts file: the server keeps carts for 30 days only (server/storeCarts.ts CART_KEEP_DAYS),
+    so a month is not kept with its carts */
+export const CLOSED_CARTS_NOTE: Record<Lang, string> = {
+  ar: "تُحفظ السلات المتروكة 30 يومًا فقط، فلا تُحفظ مع الشهر المُقفل. سلات هذا الشهر في ملف «هذا الشهر».",
+  en: "Abandoned carts are kept for 30 days only, so a closed month keeps none. This month's carts are in a This month file.",
+};
+
 /** The number of report file types (reportColumns.ts REPORT_TYPES) */
 const SECTIONS = 9;
 
@@ -630,4 +638,76 @@ export function cleanClosed(v: unknown): ClosedMonthData | null {
   if (d.v !== 1 || typeof d.month !== "string" || !MONTH_RE.test(d.month) || typeof d.closedAt !== "number") return null;
   if (!d.figures || !d.files || !Array.isArray(d.files.ar) || !Array.isArray(d.files.en) || !d.aux) return null;
   return d as ClosedMonthData;
+}
+
+/* ============================== a period: its closed months and the open one ============================== */
+
+/** Where a period's months come from: the closed ones as saved (closing them first when they are not yet), and the
+    open month's input worked out now. The server (app/api/closed-months) and the tour (tourClosedMonths.ts) give one. */
+export type MonthSource = {
+  closed: (months: readonly MonthKey[]) => Promise<Map<MonthKey, ClosedMonthData>>;
+  live: () => Promise<MonthInput>;
+  hashKey: (k: string) => string;
+};
+
+/** Each month of a period and when it closed (null: the open month, not closed yet) */
+export type MonthState = { month: MonthKey; closedAt: number | null };
+
+/** The period kinds made of whole months: a month, a quarter, a year (this month is the open month alone) */
+export const wholeMonths = (p: Period): boolean => p.kind === "month" || p.kind === "quarter" || p.kind === "year";
+
+/** The Reports page's figures of a period (a month, quarter or year: its closed months as saved, the open one live,
+    added up) and of the period before it to compare with: the whole one before when this one has ended (saved months
+    too), else the same first days of the one before, worked out from the orders (a closed month keeps whole-month
+    figures, not each day's: storeNumbers.ts periodSpans). */
+export async function periodFigures(p: Period, now: number, src: MonthSource): Promise<{ figures: PageFigures; prev: PageFigures; months: MonthState[] }> {
+  const months = monthsOfPeriod(p, now);
+  const { span, prev } = periodSpans(p, now);
+  const open = months.some((m) => !monthEnded(m, now));
+  const prevMonths = open ? [] : monthsOfPeriod(previousPeriod(p), now);
+  const closed = await src.closed([...prevMonths, ...months]);
+  let input: MonthInput | null = null;
+  const live = async () => (input ??= await src.live());
+  const parts: PageFigures[] = [];
+  for (const m of months) {
+    const d = closed.get(m);
+    if (d) parts.push(d.figures);
+    else {
+      const i = await live();
+      parts.push(pageFigures(i.orders, i.products, { from: monthSpan(m).from, to: Math.min(monthSpan(m).to, span.to) }, i.rateBp, i.visits?.history ?? null, src.hashKey));
+    }
+  }
+  let before: PageFigures;
+  if (open) {
+    const i = await live();
+    before = pageFigures(i.orders, i.products, prev, i.rateBp, i.visits?.history ?? null, src.hashKey);
+  } else before = mergeFigures(prevMonths.map((m) => (closed.get(m) as ClosedMonthData).figures), periodSpans(previousPeriod(p), now).span);
+  return { figures: mergeFigures(parts, span), prev: before, months: months.map((m) => ({ month: m, closedAt: closed.get(m)?.closedAt ?? null })) };
+}
+
+/** The period just before a month, quarter or year */
+export function previousPeriod(p: Period): Period {
+  if (p.kind === "month") return p.month === 1 ? { kind: "month", year: p.year - 1, month: 12 } : { kind: "month", year: p.year, month: p.month - 1 };
+  if (p.kind === "quarter") return p.quarter === 1 ? { kind: "quarter", year: p.year - 1, quarter: 4 } : { kind: "quarter", year: p.year, quarter: p.quarter - 1 };
+  if (p.kind === "year") return { kind: "year", year: p.year - 1 };
+  return p;
+}
+
+/** One report file of a period with every column (formatFile writes the ones he ticked): its closed months as saved,
+    the open one live, added up (mergeFileParts) */
+export async function periodFile(p: Period, section: number, lang: Lang, now: number, src: MonthSource): Promise<{ file: FrozenFile; months: MonthState[] }> {
+  const months = monthsOfPeriod(p, now);
+  const closed = await src.closed(months);
+  const parts: FilePart[] = [];
+  let input: MonthInput | null = null;
+  for (const m of months) {
+    const d = closed.get(m);
+    if (d) parts.push(savedPart(d, section, lang));
+    else {
+      input ??= await src.live();
+      parts.push(livePart(m, section, lang, input, src.hashKey));
+    }
+  }
+  const ctx: FileInput = { lang, orders: [], products: [], visits: null, carts: null, statement: null, rateBp: input?.rateBp ?? 0, now: new Date(now) };
+  return { file: mergeFileParts(section, parts, p, ctx), months: months.map((m) => ({ month: m, closedAt: closed.get(m)?.closedAt ?? null })) };
 }

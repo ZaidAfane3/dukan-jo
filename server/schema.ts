@@ -1889,6 +1889,20 @@ export const DIWAN_SCHEMA = `
      "No limit", not 0 (server/reportData.ts stockAt). Older rows are false and keep the count rule. */
   ALTER TABLE stock_history ADD COLUMN IF NOT EXISTS from_unlimited BOOLEAN NOT NULL DEFAULT false;
 
+  /* Closed months (owner, 20 Dec 2026): a store's month that has ended (Jordan time), worked out ONCE and kept as it was
+     when it closed, never worked out again (server/closedMonths.ts, components/closedMonths.ts closeMonth): its Reports
+     figures, its Bastah commission statement and every report file with every column. month: 'YYYY-MM'; closed_at: when
+     it was worked out (the first request that needed it after it ended: there is no timer); data: the saved JSON, sealed
+     (server/crypto.ts: it holds customers' names), so TEXT, not JSONB. One row per store and month: two requests closing
+     the same month at once save it once (INSERT … ON CONFLICT DO NOTHING). */
+  CREATE TABLE IF NOT EXISTS closed_months (
+    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    month       TEXT NOT NULL CHECK (month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+    closed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    data        TEXT NOT NULL,
+    UNIQUE (account_id, month)
+  );
+
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}
 `;

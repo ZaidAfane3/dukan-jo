@@ -3,6 +3,7 @@
    the same way). */
 
 import { cleanOrder, FREE_DELIVERY_OFFER } from "./records";
+import { jordanDayKey } from "./jordanTime";
 import type { OrderCommission } from "./sectionNumbers";
 import type { CountedOrder } from "./storeNumbers";
 import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
@@ -71,7 +72,17 @@ export function handFactsOf(v: unknown): Map<number, OrderFacts> {
     added by hand or from his own store preview (the server's store orders come apart, with their own facts, by
     serverRows), so a preview order is dated by its sale day and refunds like any other (owner, 19 Dec 2026) */
 export const withHandFacts = (orders: CountedOrder[], facts: Map<number, OrderFacts>): StoreOrderRow[] =>
-  facts.size ? orders.map((o) => (facts.has(o.id) ? { ...o, facts: facts.get(o.id) } : o)) : orders;
+  facts.size ? orders.map((o) => (facts.has(o.id) ? savedLate({ ...o, facts: facts.get(o.id) }) : o)) : orders;
+
+/** An order he added himself that was first saved to the server after the month it was made in had ended (closed
+    months, owner 20 Dec 2026): the reports count it in the month it was saved (its history's first step,
+    orderHistory.ts factsOf), so it lands in the open month and a closed month never gains an order. The Orders page
+    keeps its own time. */
+export function savedLate<T extends CountedOrder & WithFacts>(o: T): T {
+  const first = o.facts?.steps?.[0]?.at;
+  if (first === undefined || !(o.created > 0) || first <= o.created || jordanDayKey(first).slice(0, 7) === jordanDayKey(o.created).slice(0, 7)) return o;
+  return { ...o, created: first };
+}
 
 /** His browser's orders as the numbers read them: with their facts (withHandFacts); in the platform tour its made-up
     store orders (channel 1) are store orders Bastah counts commission on, as the tour's Wallet does. Outside the tour a
