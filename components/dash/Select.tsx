@@ -67,7 +67,12 @@ function place(r: DOMRect, w: number, h: number, align: "start" | "end"): Rect {
   left = Math.max(8, Math.min(left, window.innerWidth - 8 - w));
   const below = window.innerHeight - r.bottom;
   const up = below < h + GAP + 8 && r.top > below;
-  return { left, top: up ? r.top - GAP - h : r.bottom + GAP, width: w, height: h };
+  /* never taller than the room on that side: the rest scrolls inside it (.dk-gx-box overflow-y: auto). A taller panel
+     ran off the bottom of a short window, and the page scrolling closes it, so its last rows could not be reached
+     (owner, 19 Dec 2026: the store menu «متجر عطور») */
+  const room = Math.max(120, (up ? r.top : below) - GAP - 8);
+  const fit = Math.min(h, room);
+  return { left, top: up ? r.top - GAP - fit : r.bottom + GAP, width: w, height: fit };
 }
 
 export type GooeyCloseReason = "escape" | "outside" | "tab" | "face" | "resize" | "select";

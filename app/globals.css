@@ -255,6 +255,12 @@ html[data-boot] body { visibility: hidden; }
    code had come. */
 html[data-boot] [role="status"][aria-label="Loading"] { visibility: visible; }
 
+/* While any pop-up is open (every dialog, drawer and sheet marks itself aria-modal="true", here and in the stores), the
+   page behind it does not scroll: one rule for the whole app, so a new pop-up is covered without its own code (owner,
+   19 Dec 2026: "in any pop up the user shouldn't be able to scroll the background"). A pop-up's own content still scrolls. */
+/* a closed pop-up that stays on the page (hidden, or inert like the store's menu sheet) does not count */
+html:has([aria-modal="true"]:not([hidden], [inert], [inert] *, [aria-hidden="true"], [aria-hidden="true"] *)) { overflow: hidden; }
+
 /* Arabic letters like ي and ج have dots below the baseline. Text that is cut with an ellipsis
    (truncate, line-clamp) would clip them, so its clip box gets a little extra room underneath.
    The app's own CSS rules that cut text with an ellipsis carry the same "padding-block: 0.2em; margin-block: -0.2em"
