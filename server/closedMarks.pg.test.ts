@@ -378,4 +378,36 @@ describe.skipIf(!URL_)("closed months' watermarks on a local Postgres (rolled ba
       expect(decMarks.h).toBe(h2);
     });
   });
+
+  it("writerOpenSince: another connection's open write transaction that began before the cut holds the closing back; a reading one, or once it ends, does not", async () => {
+    const { Client } = await import("pg");
+    const { writerOpenSince } = await import("./closedMonths");
+    const other = new Client({ connectionString: URL_ as string });
+    const me = new Client({ connectionString: URL_ as string });
+    await other.connect();
+    await me.connect();
+    try {
+      const later = Date.now() + 3_600_000;
+      /* other test files on this database may be writing at the same moment: the "nothing open" checks only count when
+         nothing else was open */
+      const quiet = async () => !(await writerOpenSince(me as never, later));
+      await other.query("BEGIN");
+      await other.query("SELECT 1");
+      /* open but has written nothing: no transaction id */
+      if (await quiet()) expect(await writerOpenSince(me as never, later)).toBe(false);
+      await other.query("CREATE TEMP TABLE w (n INT) ON COMMIT DROP");
+      await other.query("INSERT INTO w VALUES (1)");
+      expect(await writerOpenSince(me as never, later)).toBe(true);
+      /* it began after the cut: it cannot hold a change stamped before it */
+      expect(await writerOpenSince(me as never, Date.now() - 3_600_000)).toBe(false);
+      /* its own connection never counts */
+      const others = await writerOpenSince(other as never, later);
+      await other.query("ROLLBACK");
+      if (await quiet()) expect(others).toBe(false);
+    } finally {
+      await other.query("ROLLBACK").catch(() => {});
+      await other.end();
+      await me.end();
+    }
+  });
 });

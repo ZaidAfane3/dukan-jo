@@ -219,7 +219,7 @@ describe("C2: the watermark: a change a closed month did not see counts once, in
       }
       /* ids in the order the rows became visible */
       const evs: Ev[] = pending.sort((a, b) => a.commit - b.commit).map((e, i) => ({ ...e, id: i + 1 }));
-      const book: CM.MarkBook = [];
+      const book: { month: MonthKey; closedAt: number; marks: CM.MonthMarks }[] = [];
       const closed = new Map<MonthKey, ClosedMonthData>();
       const saved = new Map<MonthKey, string>();
       months.forEach((m, i) => {

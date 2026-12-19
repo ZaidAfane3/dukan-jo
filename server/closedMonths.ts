@@ -142,6 +142,25 @@ async function inSnapshot<T>(q: Q, run: (c: Q) => Promise<T>): Promise<T> {
   }
 }
 
+/* how long before a month's end a change may be stamped by the app (a time taken just before its transaction began)
+   while its transaction began after the end: an open write transaction that began before end + this could hold a change
+   stamped inside the month */
+const STAMP_LEAD_MS = 5 * 60_000;
+
+/** Whether another connection has a write transaction open that began before `cut` (pg_stat_activity: it has a
+    transaction id). Such a transaction may hold a row stamped inside a month that is closing whose id is BELOW the
+    watermark (ids are handed out when a row is written, not when it is committed): the closing could not see it and
+    the mark would say it did, so it would be counted in neither month. The month is not closed while one is open; it is
+    served live and closed on a later request (the settling window makes this rare: such a transaction has been open at
+    least 25 minutes). */
+export async function writerOpenSince(c: Q, cut: number): Promise<boolean> {
+  const { rows } = await c.query(
+    `SELECT 1 FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database() AND backend_xid IS NOT NULL AND xact_start < $1 LIMIT 1`,
+    [new Date(cut).toISOString()],
+  );
+  return rows.length > 0;
+}
+
 /** The closed months asked for (those that have ended and settled), closing every one not closed yet (and every ended
     month before it back to the store's first, so each statement opens on the last one's closing): the saved rows, read
     back. A month before the store was made has nothing in it (closeBefore: "before your store opened", visits 0), never
@@ -169,7 +188,11 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
     } catch {
       visits = null;
     }
-    const read = visits
+    /* checked BEFORE the snapshot is taken: a write transaction that began before the cut and is still open when the
+       snapshot is taken was open at this check too (only the store's server; a caller's own connection, a test's
+       transaction, is all it reads) */
+    const writer = visits !== null && isPool(c) && (await writerOpenSince(c, monthSpan(missing[missing.length - 1]).to + STAMP_LEAD_MS));
+    const read = visits && !writer
       ? await inSnapshot(c, async (s) => {
           const book = await markBook(accountId, s);
           const base = await storeInputs(accountId, s, book);
