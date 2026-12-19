@@ -684,8 +684,12 @@ export function AbandonedCarts() {
       setAutoHeld(res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
       shown(rg);
     } else {
+      /* nothing of the period shown before stays: its sums and reminder state would show under the new period's pill */
       setCarts(null);
       setNext(null);
+      setStats(NO_STATS);
+      setAutoOn(false);
+      setAutoHeld(null);
       setFailed(true);
     }
   }, []);
@@ -837,8 +841,9 @@ export function AbandonedCarts() {
           </div>
         ) : (
           <>
-            {/* the money waiting in carts, and the road a cart takes (the owner's three frames) */}
-            <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />
+            {/* the money waiting in carts, and the road a cart takes (the owner's three frames); not while the period's
+                carts could not be read (its sums are not known: the box under it says so and offers to try again) */}
+            {(tour || !failed) && <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />}
 
             {/* the carts: none at all (and the list did come), the app's one empty state on its own, exactly as before;
                 else the owner's list (CartsList), the filter and one row per cart, with "Show more" under it */}

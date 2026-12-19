@@ -46,6 +46,7 @@ import { readProducts, saveProductFocus, type StoreProduct } from "../storefront
 import type { SectionConfig, StorefrontConfig } from "../storefront/config";
 import type { Lang } from "../content";
 import { shownMobile } from "../phone";
+import { withSetupFill } from "./setupFill";
 import { savedPhone } from "../safeAccount";
 import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
@@ -212,13 +213,8 @@ function setupIdentity(s: SavedSetup | null): Draft["identity"] {
 
 function initial(): Draft {
   const s = loadSetup();
-  const config = loadConfig();
-  /* the WhatsApp number given in setup fills the footer's, until the design has one of its own */
-  const wa = s?.whatsapp ? `+962 ${shownMobile(s.whatsapp)}` : "";
-  return {
-    config: wa && !config.footer.whatsapp?.trim() ? { ...config, footer: { ...config.footer, whatsapp: wa } } : config,
-    identity: setupIdentity(s),
-  };
+  /* what the setup gave fills the design, until the design has its own (setupFill.ts: the WhatsApp number) */
+  return { config: withSetupFill(loadConfig(), s), identity: setupIdentity(s) };
 }
 
 /* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
@@ -750,7 +746,9 @@ export function Designer() {
            draft; only a field the setup could not take comes back, while the setup still has what it was kept against */
         const own = storeIsLive() || !loadSetup();
         const pagesLeft = keptPages(left as { pages?: unknown; pageChanges?: unknown });
-        const back: Draft = { config: lightPage(withoutUnboughtLooks(left.config)), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
+        /* the setup's values fill the draft as they fill a new design (setupFill.ts): a draft made outside the designer
+           from the store's design (the setup's language step, a theme put on in My themes) never had them */
+        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup()), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));

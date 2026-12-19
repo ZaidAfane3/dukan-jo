@@ -6,7 +6,7 @@ import { useLogOut } from "./LogOut";
 import { startGuest } from "./guest";
 import { demoActive, endDemo } from "./demoSandbox";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
@@ -170,17 +170,18 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
   useEffect(() => setReady(true), []);
 
   const [tab, setTab] = useState<Tab>(initialTab);
-  /* the fields' height, followed so the form eases to the other tab's height instead of jumping */
-  const fieldsBox = useRef<HTMLDivElement>(null);
+  /* the fields' height, followed so the form eases to the other tab's height instead of jumping. A callback ref, so
+     every box that is drawn is followed: the other tab's, and the fields drawn again after the code page or the
+     password reset gave the form its place back (an effect on [tab] missed those and left the box cut short). */
   const [fieldsH, setFieldsH] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    const el = fieldsBox.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+  const fieldsBox = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    setFieldsH(el.offsetHeight + 8);
+    if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => setFieldsH(el.offsetHeight + 8));
     ro.observe(el);
-    setFieldsH(el.offsetHeight + 8);
     return () => ro.disconnect();
-  }, [tab, forgot]);
+  }, []);
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
   /* the guest button signs out an account still signed in here, the same way the account menu does */

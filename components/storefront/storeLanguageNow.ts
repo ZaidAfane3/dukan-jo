@@ -56,8 +56,25 @@ export function saveMyStoreLanguage(l: StoreLanguage): boolean {
   const cfg = (draft && loadDesignDraft()) || loadConfig();
   const next = { ...cfg, header: headerWithLanguage(cfg.header, l) };
   const ok = draft ? saveDesignDraft(next) : saveConfig(next);
+  /* a live store's designer draft (work he left unsaved) takes the new language too, or its Save would put the old one back */
+  if (ok && !draft) draftWithLanguage(l);
   if (ok) window.dispatchEvent(new Event(STORE_LANGUAGE_EVENT));
   return ok;
+}
+
+/* The designer's draft, if there is one, with only its language changed (everything else it keeps stays as it is) */
+function draftWithLanguage(l: StoreLanguage) {
+  const d = readJson(DRAFT_KEY);
+  if (!d || typeof d !== "object" || Array.isArray(d)) return;
+  const cfg = (d as { config?: unknown }).config;
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return;
+  const header = (cfg as { header?: unknown }).header;
+  const h = header && typeof header === "object" && !Array.isArray(header) ? header : {};
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, config: { ...cfg, header: headerWithLanguage(h, l) } }));
+  } catch {
+    /* storage full: the store's own design has the language; the draft's Save would show the old one in the designer */
+  }
 }
 
 const subscribe = (on: () => void) => {
