@@ -144,6 +144,30 @@ describe("C5 a month before the store opened", () => {
     expect(monthsStatus([before("2026-01"), before("2026-02"), before("2026-03")], NOW, AR, day)).toBe("قبل افتتاح متجرك");
     expect(monthsStatus([before("2026-07"), { month: "2026-08", closedAt: t("2026-09-01") }, { month: "2026-09", closedAt: t("2026-10-01") }], NOW, EN, day)).toBe(EN.closedMonths);
   });
+
+  it("the tour (and a store kept only in this browser): a month before its first order is 'before your store opened', never closed today", async () => {
+    const NOW = t("2026-12-20");
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const o = { id: 1, customer: "K1", phone: "0791111111", total: 30, delivery: 0, items: [{ id: 9, name: "Tea", qty: 1, price: 30, cost: 12 }], created: t("2026-10-05"), status: "delivered", channel: 1, pay: "cash", doneAt: t("2026-10-06") } as unknown as CountedOrder;
+    for (const tour of [true, false]) {
+      mem.clear();
+      const orders = localRows([o], new Map(), tour) as ReportOrder[];
+      const src = browserSource({ orders, products: TEA(), visits: null, now: NOW, tour });
+      const jan = await periodFigures(monthPeriod("2024-01"), NOW, src);
+      expect(jan.months).toEqual([{ month: "2024-01", closedAt: null, before: true }]);
+      expect(monthsStatus(jan.months, NOW, EN, day)).toBe("Before your store opened");
+      expect(jan.figures.visits).toBe(0);
+      /* never kept: the store's months are kept from its first order's month on */
+      expect(mem.get("seen-closed-months") ?? "").not.toContain("2024-01");
+      /* Q3 (July–September, all before it): before; Q4 counts the order once */
+      const q3 = await periodFigures({ kind: "quarter", year: 2026, quarter: 3 }, NOW, src);
+      expect(q3.months.every((m) => m.before)).toBe(true);
+      const q4 = await periodFigures({ kind: "quarter", year: 2026, quarter: 4 }, NOW, src);
+      expect(F(q4.figures.sum.figures.net)).toBe(30000);
+      expect(q4.months.map((m) => !!m.before)).toEqual([false, false, false]);
+    }
+  });
 });
 
 /* ============================== C6: a hand order saved after its month ended ============================== */

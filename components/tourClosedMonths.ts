@@ -4,7 +4,7 @@
    storage ("seen-tour-closed-months", dropped when the tour ends: demoSandbox.ts), so the tour shows saved months the
    same way: a closed month is worked out once and read as saved after that. */
 
-import { addMonths, chainBooked, cleanClosed, closable, CLOSED_CARTS_NOTE, closeMonth, monthEnded, monthOf, monthSpan, periodsEndingIn, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "./closedMonths";
+import { addMonths, chainBooked, cleanClosed, closable, CLOSED_CARTS_NOTE, closeBefore, closeMonth, monthEnded, monthOf, monthSpan, periodsEndingIn, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "./closedMonths";
 import type { CommissionStatement } from "./commissionStatement";
 import { jordanDayKey } from "./jordanTime";
 import type { Product } from "./records";
@@ -45,6 +45,13 @@ function writeKept(all: Map<MonthKey, ClosedMonthData>) {
   } catch {
     /* storage full or blocked: the months stay closed in this page only */
   }
+}
+
+/* the month of a store's first order (null: none yet) */
+function firstMonth(orders: readonly ReportOrder[]): MonthKey | null {
+  let first: MonthKey | null = null;
+  for (const o of orders) if (o.created > 0 && (first === null || monthOf(o.created) < first)) first = monthOf(o.created);
+  return first;
 }
 
 /* this page's copy for the same list of orders, so a storage that refuses still closes each month once */
@@ -93,8 +100,13 @@ export function browserSource(input: { orders: ReportOrder[]; products: Product[
     const ended = months.filter((m) => closable(m, input.now)).sort();
     const out = new Map<MonthKey, ClosedMonthData>();
     if (!ended.length) return out;
-    let first = ended[0];
-    for (const o of input.orders) if (o.created > 0 && monthOf(o.created) < first) first = monthOf(o.created);
+    /* the store's first month: its first order's (a month before it is "before your store opened", closeBefore, never
+       kept: as the server does before the account was made, C5) */
+    const opened = firstMonth(input.orders);
+    const before = (m: MonthKey) => opened !== null && m < opened;
+    /* every month from the first (each statement opens on the last closing) */
+    const first = opened ?? ended[0];
+    for (const m of ended) if (before(m)) out.set(m, closeBefore(m));
     let prev: ClosedMonthData | null = null;
     let changed = false;
     for (let m = first; m <= ended[ended.length - 1]; m = addMonths(m, 1)) {
@@ -109,7 +121,7 @@ export function browserSource(input: { orders: ReportOrder[]; products: Product[
       prev = d;
     }
     if (changed) writeKept(kept);
-    for (const m of ended) out.set(m, kept.get(m) as ClosedMonthData);
+    for (const m of ended) if (!before(m)) out.set(m, kept.get(m) as ClosedMonthData);
     return out;
   };
   return {
