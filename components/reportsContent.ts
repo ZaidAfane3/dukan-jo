@@ -95,6 +95,10 @@ function words(ar: boolean) {
     /* a quarter or a year: its saved months added up, with the open month live when it is inside */
     closedMonths: t("أشهر مُقفلة · الأرقام محفوظة كما أُقفل كل شهر", "Closed months · figures saved as each month closed"),
     someOpen: t("أشهر مُقفلة محفوظة، والشهر الحالي لم يُقفل بعد", "Closed months saved; this month not closed yet"),
+    /* a month that has ended but could not be closed yet (not every order or its visits could be read): worked out now,
+       closed on a later visit once it can be read whole */
+    notClosed: t("لم يُقفل بعد · لم تُقرأ كل البيانات، فالأرقام محسوبة الآن", "Not closed yet · not all data could be read, so the figures are worked out now"),
+    someNotClosed: t("بعض الأشهر لم تُقفل بعد · لم تُقرأ كل البيانات، فأرقامها محسوبة الآن", "Some months not closed yet · not all data could be read, so their figures are worked out now"),
     monthsLabel: t("الأشهر", "Months"),
     /* a report file's period line: its name with the real first and last Jordan day it covers (yyyy-mm-dd), worked out
        when the file is made («آخر 7 أيام: 13 – 19 ديسمبر 2026», "Last 7 days: Dec 13 – 19, 2026"); a custom range is its

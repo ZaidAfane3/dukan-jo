@@ -20,7 +20,9 @@ export const dynamic = "force-dynamic";
      GET /api/closed-months?period=<json>&part=file&section=<0-8>&lang=<ar|en>
                                                                one report file with every column: { file, months }
    `period`: {"kind":"month","year":2026,"month":11}, {"kind":"quarter",…,"quarter":4} or {"kind":"year",…};
-   `months`: each month and when it closed (null: the open month). Only the signed-in account's own store. */
+   `months`: each month and when it closed (null: not closed: the open month, or one whose data could not be read
+   whole, served live). `cutBefore`: not every store order could be read (components/orderCut.ts cutNote). Only the
+   signed-in account's own store. */
 export const GET = merchantRoute(async (req, me) => {
   const sp = req.nextUrl.searchParams;
   let raw: unknown;
@@ -46,7 +48,7 @@ export const GET = merchantRoute(async (req, me) => {
         periodStatement(id, `${cur}-01`, jordanDayKey(now), now, c),
         monthCarts(id),
       ]);
-      const input: MonthInput = { orders: base.orders, products: base.products, visits, carts, statement, rateBp: base.rateBp, now };
+      const input: MonthInput = { orders: base.orders, products: base.products, visits, carts, statement, rateBp: base.rateBp, now, cutBefore: base.cutBefore };
       return input;
     },
   };

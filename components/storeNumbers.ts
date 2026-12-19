@@ -893,10 +893,10 @@ export const PAY_KEYS: readonly PayKey[] = ["card", "cliq", "cash", "none"];
 /** Each way to pay in `span` (the Reports page's Payments card and the Payments file, one function): `received` what
     customers were charged on the orders that became sales in it (by the day of the sale, as every sales figure: it adds
     up to salesFigures' total charged), `toCollect` the orders placed in it still on their way (by the day placed),
-    `count` both kinds of orders, `sum` both amounts, and `test` its card or CliQ test orders placed in it (nothing
-    charged: never counted). In JOD, added up in whole fils. */
-export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKey, { count: number; sum: number; received: number; toCollect: number; test: number }> {
-  const zero = () => ({ count: 0, sum: 0, received: 0, toCollect: 0, test: 0 });
+    `count` both kinds of orders (`collect` of them the ones still to collect), `sum` both amounts, and `test` its card or
+    CliQ test orders placed in it (nothing charged: never counted). In JOD, added up in whole fils. */
+export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKey, { count: number; collect: number; sum: number; received: number; toCollect: number; test: number }> {
+  const zero = () => ({ count: 0, collect: 0, sum: 0, received: 0, toCollect: 0, test: 0 });
   const out = { card: zero(), cliq: zero(), cash: zero(), none: zero() };
   for (const o of orders) {
     const row = out[o.pay ?? "none"];
@@ -912,6 +912,7 @@ export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKe
     if (isTestOrder(a)) row.test += 1;
     else if (collectInPeriod(true, sold, a)) {
       row.count += 1;
+      row.collect += 1;
       row.toCollect += orderSplit(o).total;
     }
   }

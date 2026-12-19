@@ -22,7 +22,7 @@ import { cleanStatement, type CommissionStatement } from "./commissionStatement"
 import { buildFile, formatFile, pickedColumns, REPORT_TYPES, STOCK_AT_END_COLUMNS, tourStatement, type FrozenFile, type ReportCart, type ReportOrder } from "./reportColumns";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { browserSource, tourCarts } from "./tourClosedMonths";
-import { cleanFrozen, periodFile, type MonthState } from "./closedMonths";
+import { cleanFrozen, monthsStatus, periodFile, type MonthState } from "./closedMonths";
 import type { VisitStats } from "./visitStats";
 
 export { REPORT_TYPES };
@@ -172,9 +172,11 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     const got = input.signedIn && !input.tour ? await serverFile(period, r.section, input.lang) : await periodFile(period, r.section, input.lang, input.now.getTime(), browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: input.now.getTime() }));
     if (!got) return null;
     const day = (t: number) => new Date(t).toLocaleDateString(dateLocale(input.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "long", year: "numeric" });
-    const ms = got.months;
-    const state = ms.length === 1 ? (ms[0].closedAt !== null ? words.closedMonth(day(ms[0].closedAt)) : words.openMonth) : ms.every((m) => m.closedAt !== null) ? words.closedMonths : words.someOpen;
-    meta.push([words.monthsLabel, state]);
+    const state = monthsStatus(got.months, input.now.getTime(), words, day);
+    if (state) meta.push([words.monthsLabel, state]);
+    /* not every store order could be read for the months worked out now: the note, once */
+    const late = r.section !== 8 && r.section !== 4 && !cut ? cutNote(got.cutBefore, input.lang) : null;
+    if (late) meta.push([late.label, late.text]);
     const built = formatFile(got.file, pickedColumns(r.section, r.columns));
     return { meta, rows: built.rows, ...(built.top.length ? { top: built.top } : {}), ...(built.bottom.length ? { bottom: built.bottom } : {}), ...(built.more.length ? { more: built.more } : {}) };
   }
@@ -236,11 +238,12 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
 
 /* a month, quarter or year's file from the server (app/api/closed-months), with every column; null when it could not
    be read */
-async function serverFile(period: Period, section: number, lang: "ar" | "en"): Promise<{ file: FrozenFile; months: MonthState[] } | null> {
+async function serverFile(period: Period, section: number, lang: "ar" | "en"): Promise<{ file: FrozenFile; months: MonthState[]; cutBefore: number | null } | null> {
   const res = await merchantCall(`/api/closed-months?period=${encodeURIComponent(JSON.stringify(period))}&part=file&section=${section}&lang=${lang}`, "GET");
   const file = res?.status === 200 && res.data?.result === "ok" ? cleanFrozen(res.data.file) : null;
   const months = Array.isArray(res?.data?.months) ? (res.data.months as MonthState[]).filter((m) => m && typeof m.month === "string" && (m.closedAt === null || typeof m.closedAt === "number")) : [];
-  return file && months.length ? { file, months } : null;
+  const cutBefore = typeof res?.data?.cutBefore === "number" && Number.isFinite(res.data.cutBefore) ? (res.data.cutBefore as number) : null;
+  return file && months.length ? { file, months, cutBefore } : null;
 }
 
 /** The most pages of abandoned carts one file reads (the server gives them 100 at a time, newest first: 50,000 carts) */

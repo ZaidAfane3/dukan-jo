@@ -9,10 +9,16 @@ import { describe, expect, it, vi } from "vitest";
 import type { CommissionStatement } from "@/components/commissionStatement";
 
 /* the store as it stands: changed by the test between closings */
-const store = { orders: [] as unknown[], commission: { "2026-10": 1.5, "2026-11": 2, "2026-12": 3 } as Record<string, number> };
+const store = { orders: [] as unknown[], commission: { "2026-10": 1.5, "2026-11": 2, "2026-12": 3 } as Record<string, number>, cut: false, visitsFail: false };
 
-vi.mock("./storeOrders", () => ({ allStoreOrders: async () => ({ orders: [], hand: {}, next: null }) }));
-vi.mock("./storeVisits", () => ({ visitStats: async () => null }));
+/* `cut`: more store orders than can be read (every page says there is a next one) */
+vi.mock("./storeOrders", () => ({ allStoreOrders: async () => ({ orders: [], hand: {}, next: store.cut ? "1" : null }) }));
+vi.mock("./storeVisits", () => ({
+  visitStats: async () => {
+    if (store.visitsFail) throw new Error("visits not read");
+    return null;
+  },
+}));
 vi.mock("./reportData", () => ({ stockAt: async () => ({}) }));
 vi.mock("./commission", () => ({ storeCommission: async () => ({ rateBp: 250, payHours: 72, graceDays: 7 }) }));
 vi.mock("./commissionStatement", () => ({
@@ -82,6 +88,19 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
       const { closedMonths, periodStatement, keepKey, storeInputs } = await import("./closedMonths");
       const { closeMonth, CLOSED_CARTS_NOTE } = await import("@/components/closedMonths");
       const now1 = t("2026-12-02");
+      const count = async () => (await c.query(`SELECT count(*)::int AS n FROM closed_months WHERE account_id = $1`, [A])).rows[0].n as number;
+      /* never closed from data that is not whole: not every order read, or the visits not read. Nothing saved; the
+         month is served live (not in the answer) with the note; a later request closes it */
+      store.cut = true;
+      expect((await storeInputs(A, q as never)).cutBefore).not.toBeNull();
+      expect((await closedMonths(A, ["2026-11"], now1, q)).has("2026-11")).toBe(false);
+      expect(await count()).toBe(0);
+      store.cut = false;
+      store.visitsFail = true;
+      expect((await closedMonths(A, ["2026-11"], now1, q)).has("2026-11")).toBe(false);
+      expect(await count()).toBe(0);
+      store.visitsFail = false;
+      expect((await storeInputs(A, q as never)).cutBefore).toBeNull();
       /* two requests closing November at the same moment: one row per month (October closed first for the chain) */
       const [a, b] = await Promise.all([closedMonths(A, ["2026-11"], now1, q), closedMonths(A, ["2026-11"], now1, q)]);
       const rows = await c.query(`SELECT month, data FROM closed_months WHERE account_id = $1 ORDER BY month`, [A]);

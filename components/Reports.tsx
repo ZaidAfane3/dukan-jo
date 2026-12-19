@@ -43,7 +43,7 @@ import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
 import { ReportSections, SECTION_TABS, useCommissionRate, type SectionTab } from "./ReportSections";
-import { bestSellers, monthOf, pageFigures, periodFigures, type MonthState, type PageFigures } from "./closedMonths";
+import { bestSellers, monthOf, monthsStatus, pageFigures, previousPeriod, periodFigures, type MonthState, type PageFigures } from "./closedMonths";
 import { browserSource } from "./tourClosedMonths";
 import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
@@ -1039,17 +1039,22 @@ const ICON = {
 const Ico = ({ k, size }: { k: keyof typeof ICON; size: number }) => <TwoTone d={ICON[k].d} tint={ICON[k].tint} size={size} />;
 
 /* «المبيعات اليومية»: this month's sales day by day over their shade, last month's dashed behind (the mock-up's
-   lineChart), time running left to right in both languages. A pointer or a tap on the chart shows a day's two amounts. */
-function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; lang: "ar" | "en" }) {
+   lineChart), time running left to right in both languages. A pointer or a tap on the chart shows a day's two amounts.
+   A picked month, quarter or year (closed months, owner 20 Dec 2026): its own days as they were saved (sectionNumbers
+   days) against the period before's, each named for what it is. */
+type PickedDays = { cur: { day: number; sales: number }[]; prev: { day: number; sales: number }[]; curName: string; prevName: string };
+function DailySales({ orders, now, lang, picked }: { orders: CountedOrder[]; now: Date; lang: "ar" | "en"; picked?: PickedDays | null }) {
   const w = reportsCopy[lang];
   const gradient = useId();
   const [hover, setHover] = useState<number | null>(null);
   /* this Jordan month's net sales day by day, and last month's (any day of it: its 15th) */
   const today = jordanParts(now.getTime());
-  const thisMonth = salesSeries(orders, now, "daily").sales;
-  const lastMonth = salesSeries(orders, jordanDayStart(today.y, today.m - 1, 15), "daily").sales;
-  /* this month's line stops at today */
-  const shown = thisMonth.slice(0, today.d);
+  const thisMonth = picked ? picked.cur.map((d) => d.sales) : salesSeries(orders, now, "daily").sales;
+  const lastMonth = picked ? picked.prev.map((d) => d.sales) : salesSeries(orders, jordanDayStart(today.y, today.m - 1, 15), "daily").sales;
+  const curName = picked ? picked.curName : w.thisMonth;
+  const prevName = picked ? picked.prevName : w.lastMonth;
+  /* this month's line stops at today (a picked period's days end where its figures do) */
+  const shown = picked ? thisMonth : thisMonth.slice(0, today.d);
   const n = Math.max(thisMonth.length, lastMonth.length);
   const max = Math.max(...shown, ...lastMonth, 0);
   const W = 600;
@@ -1061,7 +1066,7 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
   const p = line(shown);
   const p2 = line(lastMonth);
   const money = (v: number) => `${merchantMoney(v)} ${w.currency}`;
-  const dayName = (i: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: JORDAN_TZ }).format(new Date(jordanDayStart(today.y, today.m, i + 1)));
+  const dayName = (i: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: JORDAN_TZ }).format(new Date(picked ? (picked.cur[i]?.day ?? 0) : jordanDayStart(today.y, today.m, i + 1)));
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const i = Math.round(((e.clientX - box.left) / box.width) * (n - 1));
@@ -1072,7 +1077,7 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
       <div className="rp-chead">
         <h2>{w.dailySales}</h2>
         <span className="rp-muted rp-legend">
-          — {w.thisMonth} · - - {w.lastMonth}
+          — {curName} · - - {prevName}
         </span>
       </div>
       {max === 0 ? (
@@ -1085,7 +1090,7 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
             preserveAspectRatio="none"
             style={{ direction: "ltr" }}
             role="img"
-            aria-label={`${w.dailySales}: ${w.thisMonth} ${money(shown.reduce((a, b) => a + b, 0))} · ${w.lastMonth} ${money(lastMonth.reduce((a, b) => a + b, 0))}`}
+            aria-label={`${w.dailySales}: ${curName} ${money(shown.reduce((a, b) => a + b, 0))} · ${prevName} ${money(lastMonth.reduce((a, b) => a + b, 0))}`}
             onPointerMove={pick}
             onPointerDown={pick}
             onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
@@ -1109,10 +1114,10 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
               <div className="rp-ctip" style={{ left: `${Math.min(88, Math.max(12, (x(hover) / W) * 100))}%`, top: `${(y(shown[hover]) / H) * 100}%` }} aria-hidden>
                 <b>{dayName(hover)}</b>
                 <span>
-                  {w.thisMonth}: {money(shown[hover])}
+                  {curName}: {money(shown[hover])}
                 </span>
                 <span>
-                  {w.lastMonth}: {money(lastMonth[hover] ?? 0)}
+                  {prevName}: {money(lastMonth[hover] ?? 0)}
                 </span>
               </div>
             </>
@@ -1493,15 +1498,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   /* the line by the heading: this month (or the month now) is open and moves; a month that has ended shows the day it
      closed; a quarter or a year, whether every month of it is closed */
   const months = shown?.months ?? [];
-  const status = !months.length
-    ? null
-    : chosen.kind === "quarter" || chosen.kind === "year"
-      ? months.every((m) => m.closedAt !== null)
-        ? w.closedMonths
-        : w.someOpen
-      : months[0].closedAt === null
-        ? w.openMonth
-        : w.closedMonth(closedDay(months[0].closedAt, lang));
+  const status = monthsStatus(months, now.getTime(), w, (t) => closedDay(t, lang));
 
   const kpiFigures = useMemo(() => {
     if (!shown) return null;
@@ -1729,10 +1726,17 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
             ))}
           </div>
           {data.state === "ready" && (
-            /* the daily sales and the activity are always this month's, live; the payments and best sellers are the
-               period's (a grey card while a month, quarter or year loads) */
+            /* the daily sales, the payments and the best sellers are the period's (a grey card while a month, quarter or
+               year loads; the daily sales of a picked one against the period before it, named so); the activity is
+               always its last months', as its own title says */
             <div className="rp-grid">
-              <DailySales orders={data.orders} now={now} lang={lang} />
+              {isLive ? (
+                <DailySales orders={data.orders} now={now} lang={lang} />
+              ) : shown ? (
+                <DailySales orders={data.orders} now={now} lang={lang} picked={{ cur: shown.figures.x.days, prev: shown.prev.x.days, curName: w.periodName(chosen), prevName: w.periodName(previousPeriod(chosen)) }} />
+              ) : (
+                <WaitCard title={w.dailySales} className="rp-s8" style={{ animationDelay: "0.1s" }} />
+              )}
               {shown ? <Payments p={shown.figures.pay} lang={lang} /> : <WaitCard title={w.payments} className="rp-s4" style={{ animationDelay: "0.15s" }} />}
               {features.activity && <ReportsActivity data={activity} lang={lang} campaignsHref="/marketing/campaigns" />}
               {shown ? (

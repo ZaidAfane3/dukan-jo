@@ -46,7 +46,12 @@ PostgreSQL.
   payment, one of his own orders saved late) counts in the open month. Report files and the Reports page cover this
   month (live, «الشهر الحالي · لم يُقفل بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
   الأرقام محفوظة كما أُقفلت في …») added up, with the open month live when it is inside. A closed month's abandoned
-  carts file says carts are kept 30 days only. The home page keeps its live recent days. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
+  carts file says carts are kept 30 days only. What is read at a period's end (still on the way, still to collect,
+  orders by their status at the end, an order line's state, lost orders, the stock: `end` in
+  `components/reportColumns.ts`) is never the months added up: a quarter or a year shows its own end, worked out once
+  when its last month closes (the open one's now). A month is never closed from data that was not read whole (more
+  orders than can be read, or its visits not read): it is worked out now, with the note, and closed on a later
+  request. The home page keeps its live recent days. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
   product's VAT rate from Diwan's `sales_tax` setting (prices include the tax). Each order keeps its lines' rates and the
   store's tax number as they were when it was placed, and its invoice (the A4 sheet and the emailed link) prints those,
   whatever the tax settings say later. An order he added himself that was ever a sale can't be deleted, only cancelled. A customer's email always reaches the merchant masked (`sa***@gmail.com`,

@@ -38,8 +38,10 @@ const parse = (v: unknown): unknown => {
   }
 };
 
-/** What a store's months are worked out from, as its data is now */
-export async function storeInputs(accountId: string, c: Q): Promise<{ orders: ReportOrder[]; products: Product[]; rateBp: number; cut: boolean }> {
+/** What a store's months are worked out from, as its data is now. `cutBefore`: not every store order could be read
+    (more than components/orderCut.ts allows): the moment the oldest one read was placed (the orders before it are
+    missing, with whatever happened to them later); null when every order was read. */
+export async function storeInputs(accountId: string, c: Q): Promise<{ orders: ReportOrder[]; products: Product[]; rateBp: number; cutBefore: number | null }> {
   const store: StoreOrderRow[] = [];
   let hand = new Map<number, ReturnType<typeof handFactsOf> extends Map<number, infer F> ? F : never>();
   let before: string | null = null;
@@ -57,7 +59,9 @@ export async function storeInputs(accountId: string, c: Q): Promise<{ orders: Re
   const own = cleanList(parse(data.get("seen-orders")), cleanOrder);
   const products = cleanList(parse(data.get("seen-products")), cleanProduct);
   const s = await storeCommission(accountId, c);
-  return { orders: [...store, ...localRows(own, hand, false)] as ReportOrder[], products, rateBp: s.rateBp, cut };
+  let oldest = Infinity;
+  if (cut) for (const o of store) if (o.created > 0 && o.created < oldest) oldest = o.created;
+  return { orders: [...store, ...localRows(own, hand, false)] as ReportOrder[], products, rateBp: s.rateBp, cutBefore: cut ? (Number.isFinite(oldest) ? oldest : Date.now()) : null };
 }
 
 /** One month's input, read from the server's data */
@@ -103,7 +107,20 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
   const missing = chain.filter((m) => !saved.has(m));
   if (missing.length) {
     const base = await storeInputs(accountId, c);
-    const visits = await visitStats(accountId).catch(() => null);
+    let visitsFailed = false;
+    const visits = await visitStats(accountId).catch(() => {
+      visitsFailed = true;
+      return null;
+    });
+    /* never a month closed from data that is not whole: not every order read, or its visits not read. Nothing is saved;
+       the months not closed yet are served live (with the note), and closed on a later request once it can be read */
+    if (base.cutBefore !== null || visitsFailed) {
+      for (const m of ended) {
+        const d = saved.get(m) ?? (m < first ? emptyMonth(m, now) : null);
+        if (d) out.set(m, d);
+      }
+      return out;
+    }
     let prev: ClosedMonthData | null = null;
     for (const m of chain) {
       const have = saved.get(m);
