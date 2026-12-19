@@ -1,0 +1,182 @@
+/* The landing page's registration certificate behind glass (components/Sections.tsx Certificate, owner's brief
+   Bastah-glass-certificate-prompt.md, 19 Dec 2026): the certificate on white paper under a sheet of glass, four steel
+   bolts, two bands of light, and a medal on a ribbon in Jordan's flag colours hanging from the top-left bolt. Everything
+   inside is sized in em, so .gc-stage's one font-size scales the whole picture to its column; below 620px of column it
+   takes a taller, narrower sheet with a smaller medal so the words stay readable. The medal and bolts are placed with
+   left/right on purpose: the medal hangs from the top-left bolt in Arabic and in English. Colours are the site's tokens
+   (components/home.css .lp); the flag's own colours are in the medal's drawing. The entrance moves only transform and
+   opacity, plays once, and not at all with reduced motion. */
+.lp .gc {
+  --gc-white: var(--card);
+  container-type: inline-size;
+  width: 100%;
+  max-width: 660px;
+  margin-inline: auto;
+  font-family: var(--display);
+}
+.lp .gc-stage {
+  position: relative;
+  width: 41.25em;
+  height: 21.875em;
+  margin-inline: auto;
+  font-size: min(16px, calc(100cqw / 41.25));
+  line-height: normal;
+  color: var(--ink);
+}
+.lp .gc-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 1em;
+  /* clip, not hidden: the bands of light reach past the glass, and a hidden box can still be scrolled (focusing the link,
+     find in page), which would slide the paper out of place */
+  overflow: clip;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gc-white) 95%, transparent) 0%, rgb(var(--lavender-wash-2) / 0.75) 100%);
+  box-shadow:
+    0 2.125em 3.375em rgba(var(--shade), 0.2),
+    0.875em 1.375em 0 rgba(var(--shade), 0.05),
+    inset 0 0 0 1.5px var(--gc-white),
+    inset 0 0 0 3px rgb(var(--lavender) / 0.35);
+}
+.lp .gc-paper {
+  position: absolute;
+  inset: 1.875em 2.75em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--gc-white);
+  box-shadow: 0 0.5em 1.25em rgba(var(--shade), 0.1);
+}
+.lp .gc-corner { position: absolute; width: 2.125em; height: 2.125em; fill: none; stroke: var(--brand); stroke-width: 2; }
+.lp .gc-corner circle { fill: var(--brand-deep); stroke: none; }
+.lp .gc-corner-tl { left: 0.625em; top: 0.625em; }
+.lp .gc-corner-tr { right: 0.625em; top: 0.625em; transform: scaleX(-1); }
+.lp .gc-corner-bl { left: 0.625em; bottom: 0.625em; transform: scaleY(-1); }
+.lp .gc-corner-br { right: 0.625em; bottom: 0.625em; transform: scale(-1, -1); }
+
+.lp .gc-body { display: flex; flex-direction: column; align-items: center; gap: 0.3125em; text-align: center; }
+.lp .gc-body > * { margin: 0; }
+.lp .gc-title { font-size: 1.5em; line-height: 1.42; font-weight: 700; text-wrap: balance; }
+/* the site's own check mark (Sections.tsx CHECK, from its tick icon) on an Emerald disc, Dark on it. Inline, so when a
+   longer title wraps (English, narrow column) the tick stays beside its first word, clear of the medal. */
+.lp .gc-tick { display: inline-grid; place-items: center; width: 1.08em; height: 1.08em; margin-inline-end: 0.42em; vertical-align: -0.17em; border-radius: 50%; background: rgb(var(--emerald)); color: var(--ink); }
+.lp .gc-tick svg { display: block; width: 100%; height: 100%; stroke-width: 2.1; }
+.lp .gc-label { font-size: 0.8125em; line-height: 1.54; font-weight: 500; color: var(--muted); }
+.lp .gc-num { font-size: 4.5em; line-height: 1; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.lp .gc-hint { margin-top: 0.15em; font-size: 0.8125em; line-height: 1.7; color: var(--muted); }
+/* the focus outline is the landing page's own (.lp :focus-visible: 3px Purple text) */
+.lp .gc-link { display: inline-flex; align-items: center; gap: 0.5em; font-size: 1em; line-height: 1.625; font-weight: 700; color: var(--brand-deep); text-decoration: none; border-radius: 0.375em; }
+.lp .gc-link:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+/* the site's arrow (Nav.tsx Arrow) points the way the page reads: left in Arabic, right in English */
+.lp .gc-link svg { flex: none; width: 1.125em; height: 1.125em; stroke-width: 2.2; }
+html[dir=rtl] .lp .gc-link svg.flip { transform: scaleX(-1); }
+
+.lp .gc-glare {
+  position: absolute;
+  left: -0.625em;
+  top: -2.5em;
+  width: 6.875em;
+  height: 28.75em;
+  transform: rotate(24deg);
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--gc-white) 60%, transparent) 50%, transparent 100%);
+  pointer-events: none;
+}
+.lp .gc-glare-thin { left: 7em; width: 1.875em; background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--gc-white) 40%, transparent) 50%, transparent 100%); }
+
+/* steel: white light, then the site's Line and Control greys */
+.lp .gc-bolt {
+  position: absolute;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--gc-white) 0%, rgb(var(--divider)) 45%, rgb(var(--control)) 100%);
+  box-shadow: 0 0.1875em 0.3125em rgba(var(--shade), 0.3);
+}
+.lp .gc-bolt-tl { left: 0.75em; top: 0.75em; }
+.lp .gc-bolt-tr { right: 0.75em; top: 0.75em; }
+.lp .gc-bolt-bl { left: 0.75em; bottom: 0.75em; }
+.lp .gc-bolt-br { right: 0.75em; bottom: 0.75em; }
+
+/* The medal hangs from the top-left bolt and swings around it. */
+.lp .gc-medal {
+  position: absolute;
+  left: -0.5em;
+  top: 1.125em;
+  width: 7.5em;
+  height: 13.125em;
+  overflow: visible;
+  transform-origin: 26.67% 2.86%;
+  filter: drop-shadow(0 0.625em 0.75em rgba(var(--shade), 0.25));
+}
+.lp .gc-medal .gc-rim { fill: var(--ink); }
+
+/* Narrow column (phones): a taller, narrower sheet so the words stay readable; the band of light is fainter there,
+   because it crosses the words. */
+@container (max-width: 619px) {
+  .lp .gc-stage { --gc-glare: 0.35; width: 21.5em; height: 19em; font-size: min(24px, calc(100cqw / 21.5)); }
+  .lp .gc-paper { inset: 1.625em; }
+  .lp .gc-title { font-size: 1.25em; }
+  /* the English title is twice as long and wraps here: smaller, in two even lines, so its second line clears the medal */
+  html[lang=en] .lp .gc-title { font-size: 1.0625em; }
+  .lp .gc-num { font-size: 3.25em; }
+  .lp .gc-glare { left: -3.5em; opacity: var(--gc-glare); }
+  .lp .gc-glare-thin { left: 1.25em; }
+  .lp .gc-medal { left: 0.46em; top: 1.3em; width: 3.9em; height: 6.825em; }
+}
+
+/* Entrance. The classes are added by the script only; without it the picture is simply shown. */
+.lp .gc-stage.is-waiting .gc-glass,
+.lp .gc-stage.is-waiting .gc-medal,
+.lp .gc-stage.is-waiting .gc-bolt-tl { opacity: 0; }
+
+.lp .gc-stage.is-playing .gc-glass { animation: gc-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.lp .gc-stage.is-playing .gc-bolt { animation: gc-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.4s both; }
+.lp .gc-stage.is-playing .gc-bolt-tr { animation-delay: 0.47s; }
+.lp .gc-stage.is-playing .gc-bolt-br { animation-delay: 0.54s; }
+.lp .gc-stage.is-playing .gc-bolt-bl { animation-delay: 0.61s; }
+.lp .gc-stage.is-playing .gc-glare { animation: gc-sweep 1.2s cubic-bezier(0.3, 0.6, 0.2, 1) 0.3s both; }
+.lp .gc-stage.is-playing .gc-body > * { animation: gc-line 0.5s ease both; }
+.lp .gc-stage.is-playing .gc-body > :nth-child(1) { animation-delay: 0.45s; }
+.lp .gc-stage.is-playing .gc-body > :nth-child(2) { animation-delay: 0.53s; }
+.lp .gc-stage.is-playing .gc-body > :nth-child(3) { animation-delay: 0.61s; }
+.lp .gc-stage.is-playing .gc-body > :nth-child(4) { animation-delay: 0.69s; }
+.lp .gc-stage.is-playing .gc-body > :nth-child(5) { animation-delay: 0.77s; }
+.lp .gc-stage.is-playing .gc-medal { animation: gc-swing 2s ease-in-out 1s both; }
+.lp .gc-stage .gc-medal.is-nudged { animation: gc-nudge 1.3s ease-in-out; }
+
+@keyframes gc-rise {
+  from { opacity: 0; transform: translateY(1.25em); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes gc-pop {
+  from { opacity: 0; transform: scale(0); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes gc-sweep {
+  0% { opacity: 0; transform: translateX(44em) rotate(24deg); }
+  15% { opacity: var(--gc-glare, 1); }
+  100% { opacity: var(--gc-glare, 1); transform: translateX(0) rotate(24deg); }
+}
+@keyframes gc-line {
+  from { opacity: 0; transform: translateY(0.5em); }
+  to { opacity: 1; transform: none; }
+}
+/* Negative angles swing the medal over the glass; the positive ones are kept small so it never swings far past the edge. */
+@keyframes gc-swing {
+  0% { opacity: 0; transform: rotate(-26deg); }
+  10% { opacity: 1; }
+  34% { transform: rotate(6deg); }
+  54% { transform: rotate(-5deg); }
+  71% { transform: rotate(3deg); }
+  86% { transform: rotate(-1.2deg); }
+  100% { opacity: 1; transform: rotate(0deg); }
+}
+@keyframes gc-nudge {
+  0%, 100% { transform: rotate(0deg); }
+  22% { transform: rotate(-6deg); }
+  48% { transform: rotate(3.5deg); }
+  72% { transform: rotate(-1.5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp .gc-stage * { animation: none !important; }
+  .lp .gc-stage.is-waiting .gc-glass, .lp .gc-stage.is-waiting .gc-medal, .lp .gc-stage.is-waiting .gc-bolt-tl { opacity: 1; }
+}

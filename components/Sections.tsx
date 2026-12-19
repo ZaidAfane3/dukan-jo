@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Arrow, Icon, menuIcons, SiteLogo, useAppLink, useMagnetic } from "./Nav";
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { linkAttrs, partGap, SOCIAL_NAMES, withSupport, type SocialKind, type FeatureKind, type Headline as HeadlineParts, type IndustryIcon, type Localized, type SiteRow } from "./siteContent";
@@ -8,6 +8,7 @@ import { useHomeLink, useSite } from "./useSiteContent";
 import type { IndustrySlug } from "./site/sitePages";
 import { BuyingPhone, OrderTracking, ReceiptPrinter } from "./LiveCards";
 import { DashMenuPicture } from "./DashMenuPicture";
+import "./glassCertificate.css";
 
 /* The landing page's sections under the hero, in order (components/HomePage.tsx): the payment methods strip, the
    features grid, the buying / delivery / dashboard rows, the themes, the industries, the registration, the questions,
@@ -94,10 +95,12 @@ export function Reveals() {
   return null;
 }
 
+/** the tick's check mark, also drawn alone on the registration certificate's Emerald disc */
+const CHECK = "M8 12L10.6667 15L16 9";
 const tick = (
   <Icon>
     <path d="M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z" />
-    <path d="M8 12L10.6667 15L16 9" />
+    <path d={CHECK} />
   </Icon>
 );
 
@@ -378,8 +381,151 @@ export function Industries() {
 
 /* ---------- the registration ---------- */
 
-/** Reliability (#about): Bastah is a registered company, with three short facts, and a card with the registration
-    number and a link to the ministry's register */
+/** the medal's scalloped rim: 16 Dark discs around its centre (56, 146) */
+const MEDAL_RIM = Array.from({ length: 16 }, (_, i) => {
+  const a = (i * Math.PI) / 8;
+  return [(56 + 40 * Math.cos(a)).toFixed(1), (146 + 40 * Math.sin(a)).toFixed(1)];
+});
+
+/** The registration certificate behind a sheet of glass, held by four steel bolts, with a medal on a ribbon in Jordan's
+    flag colours hanging from the top-left bolt (owner's brief Bastah-glass-certificate-prompt.md, 19 Dec 2026; styles in
+    components/glassCertificate.css). The words are real text, read in the order shown; the glass, glare, bolts, corners
+    and medal are decoration. It plays its entrance once, the first time it is on screen (the same is-waiting /
+    is-playing pattern as DashMenuPicture), and the medal swings once more when the pointer touches it. With reduced
+    motion, or no IntersectionObserver, it is simply shown. */
+function Certificate({ reg }: { reg: { number: string; url: string; verified: string; label: string; howTo: string; check: string } }) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const medalRef = useRef<SVGSVGElement>(null);
+  const red = `gc-medal-red-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let timer = 0;
+    const show = () => stage.classList.remove("is-waiting", "is-playing");
+    stage.classList.add("is-waiting");
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((x) => x.isIntersecting)) return;
+        io.disconnect();
+        void stage.offsetWidth;
+        stage.classList.remove("is-waiting");
+        stage.classList.add("is-playing");
+        /* the class goes when the entrance is over, so the medal can be nudged afterwards */
+        timer = window.setTimeout(() => stage.classList.remove("is-playing"), 3300);
+      },
+      { threshold: 0.35 },
+    );
+    io.observe(stage);
+    /* printed before it was reached: shown as it ends */
+    window.addEventListener("beforeprint", show);
+    return () => {
+      io.disconnect();
+      window.clearTimeout(timer);
+      window.removeEventListener("beforeprint", show);
+      show();
+    };
+  }, []);
+
+  /** the pointer touches the medal after the entrance: it swings gently once */
+  const nudge = () => {
+    const stage = stageRef.current;
+    const medal = medalRef.current;
+    if (!stage || !medal || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (stage.classList.contains("is-playing") || stage.classList.contains("is-waiting")) return;
+    medal.classList.add("is-nudged");
+  };
+
+  const corner = (at: string) => (
+    <svg className={`gc-corner gc-corner-${at}`} viewBox="0 0 34 34" aria-hidden="true">
+      <path d="M2 32 V14 A12 12 0 0 1 14 2 H32" />
+      <circle cx="9" cy="9" r="3" />
+    </svg>
+  );
+
+  return (
+    <div className="gc">
+      <div className="gc-stage" ref={stageRef}>
+        <div className="gc-glass">
+          <div className="gc-paper">
+            {corner("tl")}
+            {corner("tr")}
+            {corner("bl")}
+            {corner("br")}
+            <div className="gc-body">
+              <p className="gc-title">
+                <span className="gc-tick" aria-hidden="true">
+                  <Icon>
+                    <path d={CHECK} />
+                  </Icon>
+                </span>
+                {reg.verified}
+              </p>
+              <p className="gc-label">{reg.label}</p>
+              <p className="gc-num" dir="ltr">
+                {reg.number}
+              </p>
+              {reg.url && (
+                <>
+                  <p className="gc-hint">{reg.howTo}</p>
+                  <a className="gc-link" href={reg.url} rel="noopener" target="_blank">
+                    {reg.check}
+                    <Arrow />
+                  </a>
+                </>
+              )}
+            </div>
+          </div>
+          <span className="gc-glare" aria-hidden="true" />
+          <span className="gc-glare gc-glare-thin" aria-hidden="true" />
+          <span className="gc-bolt gc-bolt-tr" aria-hidden="true" />
+          <span className="gc-bolt gc-bolt-bl" aria-hidden="true" />
+          <span className="gc-bolt gc-bolt-br" aria-hidden="true" />
+        </div>
+        {/* Hard-coded colours are the Jordanian flag's own (black, white, green #007A3D, red #CE1126, with the red's light
+            and shade in the gradient): never brand colours, never mirrored. The rim's Dark comes from glassCertificate.css. */}
+        <svg
+          ref={medalRef}
+          className="gc-medal"
+          viewBox="0 0 120 210"
+          aria-hidden="true"
+          onPointerEnter={nudge}
+          onAnimationEnd={(e) => e.currentTarget.classList.remove("is-nudged")}
+        >
+          <defs>
+            <radialGradient id={red} cx="0.36" cy="0.3" r="0.85">
+              <stop offset="0" stopColor="#F0566A" />
+              <stop offset="0.55" stopColor="#CE1126" />
+              <stop offset="1" stopColor="#8E0B1B" />
+            </radialGradient>
+          </defs>
+          <path d="M14 6 H50 L74 112 H38 Z" fill="#000000" />
+          <path d="M26 6 H38 L62 112 H50 Z" fill="#FFFFFF" />
+          <path d="M38 6 H50 L74 112 H62 Z" fill="#007A3D" />
+          <g className="gc-rim">
+            {MEDAL_RIM.map(([cx, cy], i) => (
+              <circle key={i} cx={cx} cy={cy} r="9" />
+            ))}
+            <circle cx="56" cy="146" r="42" />
+          </g>
+          <circle cx="56" cy="146" r="33" fill={`url(#${red})`} />
+          <circle cx="56" cy="146" r="33" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
+          {/* the flag's seven-pointed star (seven outer points, seven inner) */}
+          <polygon
+            points="56.00,127.00 59.71,138.30 70.85,134.15 64.34,144.10 74.52,150.23 62.68,151.33 64.24,163.12 56.00,154.55 47.76,163.12 49.32,151.33 37.48,150.23 47.66,144.10 41.15,134.15 52.29,138.30"
+            fill="#FFFFFF"
+          />
+          <path d="M34 134 A26 26 0 0 1 50 118" fill="none" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+        {/* after the medal on purpose, so the bolt sits on top of the ribbon */}
+        <span className="gc-bolt gc-bolt-tl" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
+/** Reliability (#about): Bastah is a registered company, with three short facts, and the registration certificate behind
+    glass with the number and a link to the ministry's register */
 export function Trust() {
   const { s } = useSite();
   const reg = s.legal;
@@ -402,31 +548,8 @@ export function Trust() {
               ))}
             </div>
           </div>
-          {reg.number && (
-            <div className="reg" data-rv="l">
-              <div className="reg__top">
-                <div>
-                  <b style={{ fontFamily: "var(--display)" }}>{reg.verified}</b>
-                  <div className="muted" style={{ fontSize: 14.5 }}>
-                    {reg.label}
-                  </div>
-                </div>
-              </div>
-              <div className="reg__num">{reg.number}</div>
-              {reg.url && (
-                <>
-                  <div className="muted" style={{ fontSize: 14.5 }}>
-                    {reg.howTo}
-                  </div>
-                  <div>
-                    <a className="btn btn--ghost btn--sm" href={reg.url} rel="noopener" target="_blank">
-                      {reg.check}
-                    </a>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+          {/* the certificate has its own one-time entrance, so no data-rv slide here */}
+          {reg.number && <Certificate reg={reg} />}
         </div>
       </section>
       <div className="orn" aria-hidden="true">
