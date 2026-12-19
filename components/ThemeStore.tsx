@@ -185,7 +185,9 @@ export function ThemeStore() {
             className="hidden shrink-0 overflow-hidden lg:block"
             initial={false}
             animate={{ width: hidden ? 0 : 248, marginInlineStart: hidden ? 0 : 36, opacity: hidden ? 0 : 1 }}
-            transition={reduced || !hideKnown ? { duration: 0 } : { duration: 0.45, ease: EASE }}
+            /* the width changes at once and only the column fades: a width growing over 0.45 s resized every card on each frame,
+               so the themes' pictures kept zooming (owner, 19 Dec 2026); the cards slide to their new places instead */
+            transition={reduced || !hideKnown ? { duration: 0 } : { duration: 0.3, ease: EASE, width: { duration: 0 }, marginInlineStart: { duration: 0 } }}
           >
             <div className="w-[248px]">{ready ? filterColumn : <div aria-hidden className="skeleton h-[180px] rounded-[20px]" />}</div>
           </motion.aside>
@@ -216,7 +218,9 @@ export function ThemeStore() {
                   <motion.article
                     key={t.id}
                     id={`theme-${t.id}`}
-                    layout={!reduced}
+                    /* "position": a card slides to its new place when the filter folds or a filter hides others, but is never
+                       stretched to its new size (a size animation scaled the theme's picture: "zooming and changing", owner 19 Dec 2026) */
+                    layout={reduced ? false : "position"}
                     /* the cards fade up one after another when the page opens, 0.06s apart; the filter fades them in and out */
                     initial={reduced ? false : { opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
