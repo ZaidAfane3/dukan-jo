@@ -261,7 +261,9 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       checks kept finding problems in (19-20 Dec 2026).
       Built 20 Dec 2026 (branch closed-months-2026-12-20): table `closed_months` (sealed), closed lazily the first time
       a request needs the month (no timer), `components/closedMonths.ts` + `server/closedMonths.ts`; the tour closes its
-      months in the browser with the same function.
+      months in the browser with the same function. Fix round 5 (20 Dec 2026): a month closes only 30 minutes after it
+      ends; a change the closing did not see (saved after it, whatever its time) goes into a later month, never lost and
+      never twice (each closed month saves what it saw: `closed_months.marks`).
 - [ ] **Closed months: still open.** The Wallet's own period picker still works its statement out from the ledger for
       any days (whole months of the statement file read the saved months); the first request after a long time can be
       slow (it closes every month back to the store's first); a quarter's or year's "same days last time" badges come

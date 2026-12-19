@@ -42,8 +42,14 @@ PostgreSQL.
   (`components/closedMonths.ts` closeMonth, `server/closedMonths.ts`, `GET /api/closed-months`). There is no timer: a
   month is closed the first time Reports, a file or the statement needs it after it ended (saved with `ON CONFLICT DO
   NOTHING`, so two requests at once keep one row; the months before it are closed first, each statement opening on the
-  last one's closing). Anything recorded after a month closed (a refund, a cancel, Bastah's answer to an objection, a
-  payment, one of his own orders saved late) counts in the open month. Report files and the Reports page cover this
+  last one's closing), and only once it has settled, 30 minutes after it ended (`SETTLE_MS`), from one consistent
+  snapshot of the database. Each closed month also saves its watermark (`closed_months.marks`, `server/closedMarks.ts`:
+  the highest id it saw of status history, refunds, payments, payment corrections and objections): anything it did not
+  see (a refund, a cancel, Bastah's answer to an objection, a payment, one of his own orders saved late, or a change
+  stamped just before midnight but saved after the closing) counts once, in a later month (`markedAt`). A month that
+  ended but is not closed is worked out from its own days, statement, stock at its end and the closed-carts line; a
+  month before the store opened says so («قبل افتتاح متجرك»). The tour keeps its status changes in its own storage
+  (`components/tourMoves.ts`) so its months follow the same rule. Report files and the Reports page cover this
   month (live, «الشهر الحالي · لم يُقفل بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
   الأرقام محفوظة كما أُقفلت في …») added up, with the open month live when it is inside. A closed month's abandoned
   carts file says carts are kept 30 days only. What is read at a period's end (still on the way, still to collect,
