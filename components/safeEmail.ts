@@ -39,8 +39,12 @@ export function maskedEmail(v: unknown): string {
 
 /** Whether a search matches an order's or a cart's email as the merchant has it: a part of what he sees ("gmail",
     "sa***"), or, when he types a whole address, the same masked address. A masked address stands for every email with
-    the same first letters and domain, so a whole address typed may also find another customer's (the server's own
-    search, which has the full addresses, finds only the exact one). */
+    the same first letters and domain, so a whole address typed finds every customer with that masked address, never
+    only the one typed. Every search over a merchant's customers, the server's included (server/storeOrders.ts
+    findStoreOrders), matches only the masked address, never the full one Bastah keeps: matching the full address (even
+    only when the whole of it is typed) would let him test guesses at a customer's hidden part and learn which one is
+    right from which orders come back (security review, 19 Dec 2026; owner, 19 Dec 2026: searching by the full email
+    isn't needed). */
 export function emailMatches(email: string | undefined, query: string): boolean {
   if (!email) return false;
   const q = query.trim().toLowerCase();
@@ -48,17 +52,4 @@ export function emailMatches(email: string | undefined, query: string): boolean 
   const e = email.toLowerCase();
   if (e.includes(q)) return true;
   return q.includes("@") && e.includes(EMAIL_MASK) && maskEmail(q) === e;
-}
-
-/** The server's own search over a customer's FULL email, which the merchant only sees masked (server/storeOrders.ts
-    findStoreOrders; any other server search over kept addresses must use this too): the whole address typed (case and
-    outer spaces aside) finds exactly its orders; anything else is matched against the masked address only, what he
-    already sees ("gmail", "sa***"). Matching a part of the full address would let him rebuild the hidden part letter by
-    letter ("sar", "sara", "sara." ...) from which orders come back (security review, 19 Dec 2026). */
-export function fullEmailMatches(full: string | undefined, query: string): boolean {
-  if (!full) return false;
-  const q = query.trim().toLowerCase();
-  if (!q) return false;
-  const f = full.trim().toLowerCase();
-  return f === q || maskEmail(f).includes(q);
 }

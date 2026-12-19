@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
    minute per account (shared with «راسل العميل»); the store's daily number and the replies per message are
    server/customerMail.ts's. Answers: 200 "ok" (`replied`: replies the message has now), 400 "invalid" (fields), 404
    "none", 409 "no-email" (a message kept before replies went through Bastah) / "replied-enough" / "other-account", 413
-   "too-big", 423 "suspended", 429 "slow-down" / "daily-limit", 503 "no-sender" (email not set up) / "failed". */
+   "too-big", 423 "suspended", 429 "slow-down" / "daily-limit", 503 "no-sender" (email not set up) / "failed" (refused, nothing sent) / "unsure" (may have been sent: send
+   again with the same key). */
 export const POST = merchantRoute(async (req, me, ctx) => {
   if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);

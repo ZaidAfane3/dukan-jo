@@ -8,9 +8,9 @@ import { BastahLogo } from "./BastahLogo";
    app's own "Unsubscribe" leads when it opens the address in a browser. One click (owner, 19 Dec 2026): the server's
    GET changes nothing (a mail scanner that opens every link unsubscribes nobody); this page's script POSTs the
    unsubscribe as it loads, then says "You're unsubscribed" with the store's name and logo, an "Undo" that subscribes
-   that same address again, and an optional reason in one line (only counted for the store, never kept with the
-   address). In the language the email was read in (the link's l=), with a switch to the other that changes the words
-   in place (no new load, so it never unsubscribes again after an "Undo"). After an "Undo", a reload of this tab doesn't
+   that same address again, and an optional reason in one line (kept on the unsubscribe's own row, beside the
+   address's fingerprint, never the address; the store sees only how many gave each, and an "Undo" takes it away).
+   In the language the email was read in (the link's l=), with a switch to the other that changes the words in place (no new load, so it never unsubscribes again after an "Undo"). After an "Undo", a reload of this tab doesn't
    unsubscribe again either (kept in this tab only); a fresh open of the email's link does. A link that isn't a real
    one says so and does nothing. */
 
@@ -138,7 +138,7 @@ export function Unsubscribe({ token, store, logo, lang: first }: { token: string
   const pick = async (v: UnsubReason | "") => {
     setReason(v);
     if (!v || thanked) return;
-    /* counted once by the server; a failure here is not worth troubling the reader with */
+    /* kept once by the server; a failure here is not worth troubling the reader with */
     const r = await post({ action: "reason", reason: v }).catch(() => null);
     if (r?.ok) setThanked(true);
   };

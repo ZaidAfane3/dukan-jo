@@ -1312,12 +1312,16 @@ export const DIWAN_SCHEMA = `
      the reader out until their pause ends. Until then he is left out like the others; after it he gets the store's campaigns again. Rows kept before
      this column are unsubscribes for good, as they were. */
   ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS paused_until TIMESTAMPTZ;
-  /* reason_given: this unsubscribe's reader already picked a reason (the one-line choice on the unsubscribe page after
-     unsubscribing), so a second pick counts nothing more; never which reason. Undo removes the row with it. */
+  /* reason: the one-line reason this unsubscribe's reader picked on the unsubscribe page after unsubscribing (one of
+     components/campaignRules.ts UNSUB_REASONS; NULL: none picked), set once (server/campaigns.ts unsubReasonGiven). The
+     counts the merchant sees on Marketing > Campaigns are counted from these rows (listCampaigns), so Undo, which
+     deletes the row, takes its reason away too, and unsubscribing again can't count one twice (review, 19 Dec 2026).
+     Rows from before have none. */
+  ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS reason TEXT;
+  /* reason_given and store_unsub_reasons: how reasons were kept before (a yes/no on the row, and a count per store and
+     reason that Undo never took back). No longer written or read since the reason is kept on the row (19 Dec 2026);
+     kept so older databases need no change (accounts are reset at launch, so their old counts are simply left out). */
   ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS reason_given BOOLEAN NOT NULL DEFAULT false;
-  /* store_unsub_reasons: how many times readers gave each reason when they paused or unsubscribed (the optional choice
-     on the unsubscribe page): a count per store and reason only, with nothing of who gave it (no address, no
-     fingerprint, no date). The merchant sees these counts on Marketing > Campaigns. */
   CREATE TABLE IF NOT EXISTS store_unsub_reasons (
     account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     reason     TEXT NOT NULL,
