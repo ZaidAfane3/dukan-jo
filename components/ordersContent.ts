@@ -93,7 +93,6 @@ type OrdersCopy = {
   /* such an order moved on (Processing, Out for delivery, Delivered) before its payment was marked received */
   payNotYet: string;
   /* reaching the customer from the order: a call, WhatsApp with a first message ({n}: order number, {store}: store name) */
-  call: string;
   whatsapp: string;
   /* «راسل العميل»: a message Bastah emails to the customer (components/CustomerMail.tsx) */
   messageCustomer: string;
@@ -220,7 +219,6 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paySaving: "Saving…",
     payFailed: "The payment couldn't be saved. Check your connection and try again.",
     payNotYet: "Payment not received yet. The pieces stay in your stock until you press “Payment received”.",
-    call: "Call",
     whatsapp: "WhatsApp",
     messageCustomer: "Message customer",
     waText: "Hello, about your order #{n} from {store}",
@@ -335,7 +333,6 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paySaving: "جارٍ الحفظ…",
     payFailed: "تعذّر حفظ الدفع. تأكد من اتصالك وحاول مرة أخرى.",
     payNotYet: "لم يُستلم الدفع بعد. تبقى القطع في مخزونك حتى تضغط «تم استلام الدفع».",
-    call: "اتصال",
     whatsapp: "واتساب",
     messageCustomer: "راسل العميل",
     waText: "مرحبًا، بخصوص طلبك رقم {n} من {store}",

@@ -1621,9 +1621,9 @@ export function Orders() {
     const choices = STATUS_KEYS.filter((k) => k === row.status || k === "cancelled" || k === "refunded" || offNow);
     return (
       <div className="mt-5 grid gap-3">
-        {(dial || maskEmail(row.email)) && (
+        {(dial?.wa || maskEmail(row.email)) && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            {dial && <a href={`tel:${dial.tel}`} className={contactBtn}>{o.call}</a>}
+            {/* no «اتصال» call button here (owner, 19 Dec 2026): WhatsApp and «راسل العميل» reach the customer */}
             {dial?.wa && <a href={`https://wa.me/${dial.wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className={contactBtn}>{o.whatsapp}</a>}
             {/* «راسل العميل» (owner, 19 Dec 2026): a subject and a message Bastah's server sends to the customer's full
                 email, which never reaches this page; a store order only (the tour shows it with sending off) */}
