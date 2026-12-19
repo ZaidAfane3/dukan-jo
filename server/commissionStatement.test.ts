@@ -139,3 +139,51 @@ describe("commissionStatementOf (the Wallet's ledger over the period)", () => {
     expect(toFils(s.closing)).toBe(toFils(w.due) + toFils(w.held));
   });
 });
+
+describe("statementAsOf: random stores (orders, payments, objections answered at random times)", () => {
+  it("each period opens on the last one's closing, closes to the fils, and closes on the Wallet's ledger at its end", async () => {
+    const { statementAsOf } = await import("./commissionStatement");
+    const { heldFrom } = await import("./commission");
+    const s = SETTING_DEFAULTS.commission;
+    let seed = 7;
+    const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
+    for (let k = 0; k < 30; k++) {
+      const orders: OrderRow[] = Array.from({ length: 25 }, (_, i) => {
+        const delivered = Date.parse(`${day(Math.floor(r() * 300))}T10:00:00+03:00`) + Math.floor(r() * 12) * 3_600_000;
+        const subtotal = Math.round(r() * 90_000) / 1000;
+        return { id: String(i + 1), number: 3000 + i, status: "delivered", pay: "cash", payment: "paid", subtotal, discount: 0, total: subtotal, bp: 250, hours: 72, grace: 7, placed: delivered - 86_400_000, delivered };
+      });
+      const payments = Array.from({ length: 8 }, () => ({ day: day(Math.floor(r() * 320)), amount: Math.round(r() * 3000) / 1000, method: "cliq" as const, reference: "" }));
+      const objections = orders.filter(() => r() < 0.25).map((o, j) => {
+        const raised = (o.delivered as number) + Math.floor(r() * 10) * 86_400_000;
+        const answered = r() < 0.7 ? raised + Math.floor(r() * 30) * 86_400_000 : null;
+        const decision = (["waive", "correct", "keep"] as const)[Math.floor(r() * 3)];
+        const corrected = Math.round(r() * 1000) / 1000;
+        return {
+          order_id: o.id, objection_id: j + 1, reason: "other", covered: "0", decision: answered ? decision : null, corrected: decision === "correct" ? String(corrected) : null,
+          fee: answered === null ? null : decision === "waive" ? "0" : decision === "correct" ? String(corrected) : null,
+          status: answered === null ? "open" : "answered", created_at: new Date(raised).toISOString(), reviewed_at: answered === null ? null : new Date(answered).toISOString(),
+        };
+      });
+      const now = Date.parse("2027-02-01T12:00:00+03:00");
+      /* consecutive months of 2026 */
+      let last: number | null = null;
+      for (let m = 0; m < 12; m++) {
+        const from = new Date(Date.UTC(2026, m, 1)).toISOString().slice(0, 10);
+        const to = new Date(Date.UTC(2026, m + 1, 0)).toISOString().slice(0, 10);
+        const st = statementAsOf(orders, s, payments, objections, from, to, now);
+        expect(toFils(st.opening) + toFils(st.commission) + toFils(st.adjusted) - toFils(st.paid)).toBe(toFils(st.closing));
+        if (last !== null) expect(toFils(st.opening)).toBe(last);
+        last = toFils(st.closing);
+        /* the Wallet's ledger at the same moment: owed − paid */
+        const end = st.asOf;
+        const paid = payments.filter((p) => p.day <= to).reduce((f, p) => f + toFils(p.amount), 0);
+        const l = ledger(orders.filter((o) => (o.delivered as number) < end), s, paid / 1000, end, heldFrom(objections, end));
+        expect(toFils(st.closing)).toBe(toFils(l.total) - paid);
+        /* each row: paid on it + left to pay = its commission */
+        for (const o of st.orders) expect(toFils(o.covered) + toFils(o.left)).toBe(toFils(o.fee));
+      }
+    }
+  });
+});
