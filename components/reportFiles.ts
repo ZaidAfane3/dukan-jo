@@ -163,6 +163,16 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
       if (!statement) return null;
     }
   }
+  /* the stock at the end of the period, when the Inventory file has that column (the tour: as it is now) */
+  const columns = pickedColumns(r.section, r.columns);
+  let stockAtEnd: Record<number, number | null> | undefined;
+  if (r.section === 6 && columns.includes("stockAtEnd") && input.signedIn && !input.tour) {
+    const res = await merchantCall(`/api/stock-history?at=${span.to}`, "GET");
+    const v = res?.status === 200 && res.data?.result === "ok" ? res.data.stock : null;
+    if (!v || typeof v !== "object") return null;
+    stockAtEnd = {};
+    for (const [k, n] of Object.entries(v as Record<string, unknown>)) if (Number.isSafeInteger(Number(k)) && (n === null || (typeof n === "number" && Number.isFinite(n)))) stockAtEnd[Number(k)] = n as number | null;
+  }
   /* the store's own rate, for the commission of orders that kept none (as the Reports page reads it: ReportSections.tsx) */
   if ((r.section === 0 || r.section === 7) && input.signedIn && !input.tour && input.rateBp === undefined) {
     const day = storeToday(input.now);
@@ -170,13 +180,14 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     const v = res?.status === 200 ? Number(res.data?.wallet?.settings?.rateBp) : NaN;
     if (Number.isFinite(v) && v >= 0) rateBp = v;
   }
-  const built = buildFile(r.section, pickedColumns(r.section, r.columns), period, {
+  const built = buildFile(r.section, columns, period, {
     lang: input.lang,
     orders: input.orders,
     products: input.products,
     visits: input.visits,
     carts,
     ...(cartsNote ? { cartsNote } : {}),
+    ...(stockAtEnd ? { stockAtEnd } : {}),
     statement,
     rateBp,
     now: input.now,

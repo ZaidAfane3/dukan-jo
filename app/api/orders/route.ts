@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
    browser, a page at a time:
      GET /api/orders                the newest page: { orders, next, total, rev }
      GET /api/orders?before=<id>    the page of orders older than that one (its id from "next"), until "next" is null
-     GET /api/orders?all=1          every order at once, newest first (up to 10,000): { orders } (the home page's numbers)
+     GET /api/orders?all=1          every order at once, newest first (up to 10,000), each with its history's dates
+                                    (`facts`), and those of the orders kept in his browser: { orders, handFacts }
+                                    (the home page's and Reports' numbers)
      GET /api/orders?number=<n>     one order by its number (a link to an order not loaded yet): { orders: [it] or [] }
      GET /api/orders?q=<text>&status=<s>   the newest 100 that match a search and/or are in that status, among all of
                                     them (the page has not loaded every order): { orders, next, total }, `total` counting
@@ -41,7 +43,10 @@ export const GET = merchantRoute(async (req, me) => {
   if (sp.get("all") === "1") {
     /* every store order at once (the home page and Reports count them all, components/useStoreOrders.ts), in one query.
        Past ALL_MAX the oldest are left out, as the browser did. */
-    return answer({ result: "ok", orders: await allStoreOrders(me.id, ALL_MAX), next: null });
+    /* with each order's dates from its status history, and the same for the orders he keeps himself (`handFacts`, by
+       their number: components/useStoreOrders.ts puts them on his browser's orders) */
+    const all = await allStoreOrders(me.id, ALL_MAX);
+    return answer({ result: "ok", orders: all.orders, handFacts: all.hand, next: null });
   }
   const before = sp.get("before");
   const page = await listStoreOrders(me.id, before, undefined, view);

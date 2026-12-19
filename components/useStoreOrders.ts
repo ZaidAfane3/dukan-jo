@@ -7,6 +7,7 @@ import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
 import type { OrderCommission } from "./sectionNumbers";
 import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
+import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
 import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
@@ -20,7 +21,9 @@ import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 /* commissionBp: the commission rate kept with the order on the server; commission, commissionAnswered, commissionAt: a
    delivered order's commission as the Wallet counts it, whether Bastah's answer to an objection set it, and the time it
    counts from (server/storeOrders.ts MerchantStoreOrder) */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } } & OrderCommission;
+/* facts: what its status history says and the fee a free delivery waived (components/orderFacts.ts), when the server
+   sent them */
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } } & OrderCommission & WithFacts;
 
 /** The commission parts of a server row, each checked */
 function commissionPartsOf(r: Record<string, unknown>): OrderCommission {
@@ -48,6 +51,27 @@ function speedNameOf(v: unknown): { speedName?: { en: string; ar: string } } {
   return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
 }
 
+const factsPart = (v: unknown): WithFacts => {
+  const facts = cleanFacts(v);
+  return facts ? { facts } : {};
+};
+
+/** The facts the server sent for the orders he keeps himself (GET /api/orders?all=1 `handFacts`), by their number */
+export function handFactsOf(v: unknown): Map<number, OrderFacts> {
+  const out = new Map<number, OrderFacts>();
+  if (!v || typeof v !== "object") return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    const n = Number(k);
+    const facts = cleanFacts(x);
+    if (Number.isSafeInteger(n) && n > 0 && facts) out.set(n, facts);
+  }
+  return out;
+}
+
+/** His browser's orders with the facts the server read for them (never kept in his browser's copy) */
+export const withHandFacts = (orders: CountedOrder[], facts: Map<number, OrderFacts>): StoreOrderRow[] =>
+  facts.size ? orders.map((o) => (o.channel !== 1 && facts.has(o.id) ? { ...o, facts: facts.get(o.id) } : o)) : orders;
+
 /** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */
 export function serverRows(list: unknown): StoreOrderRow[] {
   if (!Array.isArray(list)) return [];
@@ -56,7 +80,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r) });
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) });
   }
   return out;
 }
@@ -64,11 +88,11 @@ export function serverRows(list: unknown): StoreOrderRow[] {
 /** Every store order of the signed-in merchant, newest first (up to 10,000: the oldest past that are left out rather than
     holding the page up), in one request (GET /api/orders?all=1). Throws when the server can't be reached, says no, or
     takes longer than 30 s. */
-async function fetchStoreOrders(signal: AbortSignal): Promise<StoreOrderRow[]> {
+async function fetchStoreOrders(signal: AbortSignal): Promise<{ rows: StoreOrderRow[]; hand: Map<number, OrderFacts> }> {
   const r = await fetch("/api/orders?all=1", { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) });
   if (!r.ok) throw new Error(`orders ${r.status}`);
-  const j = (await r.json()) as { orders?: unknown };
-  return serverRows(j.orders);
+  const j = (await r.json()) as { orders?: unknown; handFacts?: unknown };
+  return { rows: serverRows(j.orders), hand: handFactsOf(j.handFacts) };
 }
 
 function readLocal(): { orders: CountedOrder[]; products: Product[] } {
@@ -99,6 +123,7 @@ export type StoreOrders = {
 export function useStoreOrders(): StoreOrders {
   const [local, setLocal] = useState<{ orders: CountedOrder[]; products: Product[] }>({ orders: [], products: [] });
   const [server, setServer] = useState<StoreOrderRow[]>([]);
+  const [handFacts, setHandFacts] = useState<Map<number, OrderFacts>>(() => new Map());
   const [state, setState] = useState<StoreOrders["state"]>("loading");
   const [at, setAt] = useState<Date | null>(null);
   /* the check on its way: one at a time, aborted when the page closes or a reload starts a new one */
@@ -119,9 +144,10 @@ export function useStoreOrders(): StoreOrders {
     const req = new AbortController();
     live.current = req;
     try {
-      const rows = await fetchStoreOrders(req.signal);
+      const got = await fetchStoreOrders(req.signal);
       if (live.current !== req) return;
-      setServer(rows);
+      setServer(got.rows);
+      setHandFacts(got.hand);
       loaded.current = true;
       setState("ready");
       setAt(new Date());
@@ -157,6 +183,6 @@ export function useStoreOrders(): StoreOrders {
     await load(true);
   }, [load]);
 
-  const orders = useMemo<StoreOrderRow[]>(() => [...local.orders, ...server], [local.orders, server]);
+  const orders = useMemo<StoreOrderRow[]>(() => [...withHandFacts(local.orders, handFacts), ...server], [local.orders, handFacts, server]);
   return { orders, products: local.products, state, at, reload };
 }

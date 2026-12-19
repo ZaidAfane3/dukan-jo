@@ -13,7 +13,7 @@ import type { Order, Product } from "./records";
 import type { StatusKey } from "./ordersContent";
 import { roundFils } from "./moneyText";
 import { dayNumberOfKey, dayNumberStart, jordanDayNumber, jordanDayStart, jordanDays, jordanParts } from "./jordanTime";
-import { deliveryWaived, isHandOrder, lineCostAtSale, saleDate } from "./orderFacts";
+import { deliveryWaived, isHandOrder, lineCostAtSale, lineVatBp, refundsOf, saleDate } from "./orderFacts";
 
 
 /* A cancelled or refunded order was not bought: it is not a sale, a customer's purchase or a unit sold */
@@ -237,6 +237,43 @@ function shareOf(amount: number, part: number, whole: number): number {
   return amount < 0 ? -q : q;
 }
 
+/** The sales tax (VAT) inside one order's net sales, in whole fils, or null when none of its lines kept a rate (a store
+    not registered for sales tax, or an older order). Prices include the tax (owner, 19 Dec 2026), so each line's part is
+    worked backwards from what it was sold for after the order's discounts (its share of the order's net, by its price):
+    part × rate ÷ (10000 + rate), half a fils up. The delivery fee is left out (its tax is not kept). */
+export function orderVat(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): number | null {
+  const s = orderSplit(o);
+  if (s.totalOnly) return null;
+  let vat = 0;
+  let known = false;
+  for (const line of o.items ?? []) {
+    const bp = lineVatBp(line);
+    if (bp === null) continue;
+    known = true;
+    const part = shareOf(s.net, toFils(line.price) * line.qty, s.gross);
+    vat += divFils(part * bp, 10_000 + bp);
+  }
+  return known ? vat : null;
+}
+
+/** The refunds that gave money back (the order was a sale just before), made in `span`, that still stood at `asOf`
+    (the end of the report's period: one undone later still counts for it), by the way the order was paid, in whole
+    fils; counted by the day of the refund (order_refunds), whichever day the order was sold on */
+export function refundsIn(orders: CountedOrder[], span: Span, asOf: number): { count: number; amount: number; byPay: Record<"cash" | "cliq" | "card" | "none", number> } {
+  let count = 0;
+  let amount = 0;
+  const byPay = { cash: 0, cliq: 0, card: 0, none: 0 };
+  for (const o of orders) {
+    for (const r of refundsOf(o)) {
+      if (!r.sold || r.at < span.from || r.at >= span.to || (r.undoneAt !== null && r.undoneAt < asOf)) continue;
+      count += 1;
+      amount += toFils(r.amount);
+      byPay[o.pay ?? "none"] += toFils(r.amount);
+    }
+  }
+  return { count, amount: fromFils(amount), byPay: { cash: fromFils(byPay.cash), cliq: fromFils(byPay.cliq), card: fromFils(byPay.card), none: fromFils(byPay.none) } };
+}
+
 /* ============================== sales ============================== */
 
 export type SalesFigures = {
@@ -279,6 +316,8 @@ export type SalesFigures = {
   expected: { orders: number; sales: number };
   /** Store orders paid by card or CliQ while payment is not open: nothing was charged, so they are not sales */
   notCharged: number;
+  /** The sales tax inside the net sales (orderVat), null when no sold line kept a rate */
+  vat: number | null;
   /** What customers were charged, by way to pay (cash, CliQ, card, none recorded): adds up to `charged` */
   byPay: Record<"cash" | "cliq" | "card" | "none", number>;
   /** The same sums in whole fils, for the profit and the tests (every figure above is one of them ÷ 1000) */
@@ -315,6 +354,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
   let freeOrders = 0;
   let freeEstimated = false;
   const pay = { cash: 0, cliq: 0, card: 0, none: 0 };
+  let vat: number | null = null;
   /* the products sold, and those of them with a saved cost: by the product's id, else the line's name */
   const sold = new Set<string>();
   const costed = new Set<string>();
@@ -326,6 +366,8 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     delivery += s.delivery;
     charged += s.total;
     pay[o.pay ?? "none"] += s.total;
+    const tax = orderVat(o);
+    if (tax !== null) vat = (vat ?? 0) + tax;
     if (!s.balanced) unbalanced += 1;
     const waived = deliveryWaived(o);
     if (waived && waived.fee > 0) {
@@ -387,6 +429,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     products: { all: sold.size, withCost: costed.size },
     expected: { orders: expectedOrders, sales: fromFils(expectedSales) },
     notCharged,
+    vat: vat === null ? null : fromFils(vat),
     byPay: { cash: fromFils(pay.cash), cliq: fromFils(pay.cliq), card: fromFils(pay.card), none: fromFils(pay.none) },
     fils: { gross, discounts, net, delivery, charged, cogs, costUnknownSales: costUnknown, freeDelivery: free },
   };

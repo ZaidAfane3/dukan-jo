@@ -149,13 +149,16 @@ describe("each file type's columns and values for a sample store", () => {
       "Profit (JOD)": "19.10",
     });
     const d17 = rows.find((r) => r.Day === "17 December 2026");
-    expect(d17).toMatchObject({ "Gross sales (products) (JOD)": "12.345", "Hand orders counted by total only": "1", "Units with cost unknown": "1", "Profit (JOD)": "" });
+    /* an order added by hand with only a total has no lines: no units, its sales left out of the profit */
+    expect(d17).toMatchObject({ "Gross sales (products) (JOD)": "12.345", "Hand orders counted by total only": "1", "Units with cost unknown": "0", "Profit (JOD)": "" });
     const d19 = rows.find((r) => r.Day === "19 December 2026");
-    expect(d19).toMatchObject({ "Sold orders": "0", "Still on the way (orders)": "1", "Still on the way (amount) (JOD)": "23.00" });
+    expect(d19).toMatchObject({ "Sold orders": "0", "Still on the way (orders)": "1", "Still on the way (net sales) (JOD)": "20.00" });
     const total = rows[rows.length - 1];
     expect(total).toMatchObject({ Day: "Total", "Sold orders": "2", "Gross sales (products) (JOD)": "52.345", "Net sales (products) (JOD)": "48.345", "Total charged to customers (JOD)": "51.345", "Profit (JOD)": "" });
-    /* step-1 columns are not offered yet */
-    expect(head.some((h) => h.startsWith("VAT") || h.startsWith("Refunds") || h.startsWith("Free delivery"))).toBe(false);
+    /* the step-1 columns are offered now that the data is kept */
+    expect(head.some((h) => h.startsWith("VAT"))).toBe(true);
+    expect(head.some((h) => h.startsWith("Refunds"))).toBe(true);
+    expect(head.some((h) => h.startsWith("Free delivery"))).toBe(true);
   });
 
   it("Orders: one row per day", () => {
@@ -334,6 +337,7 @@ describe("privacy: no phone, address or email in any file", () => {
       },
       "/api/wallet/statement": { result: "ok", statement: buildStatement(STATEMENT_ORDERS, STATEMENT_PAYMENTS, "2026-12-13", "2026-12-19") },
       "/api/wallet": { result: "ok", wallet: { settings: { rateBp: 250 } } },
+      "/api/stock-history": { result: "ok", stock: { 1: 4, 2: null } },
     };
   });
   it("every type with every column, CSV text: none of the customers' phones, emails or addresses", async () => {

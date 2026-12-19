@@ -1,7 +1,12 @@
 import type { PoolClient } from "pg";
 import { STATUS_KEYS } from "@/components/ordersContent";
 import { cleanInvoice } from "@/components/records";
-import { handOrderMoves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
+import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
+import { cleanOrder } from "@/components/records";
+import { factsOf, type HistoryRow, type RefundRow } from "@/components/orderHistory";
+import type { OrderFacts } from "@/components/orderFacts";
+import type { CountedOrder } from "@/components/storeNumbers";
+import type { StatusKey as StoreStatus } from "@/components/ordersContent";
 import type { SalesTax } from "@/components/diwan/platformSettings";
 import { plainText } from "./crypto";
 
@@ -115,4 +120,95 @@ export async function noteMerchantSave(c: Q, accountId: string | number, set: re
     invoice settings, `invoice`: the saved INVOICE_KEY value), else null (it keeps no rate) */
 export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
   return taxRegistered(cleanInvoice(typeof invoice === "string" ? parse(invoice) : invoice)) ? tax : null;
+}
+
+/* ---------------- reading it back ---------------- */
+
+/** Each order's facts from its status history and refunds (components/orderHistory.ts factsOf), for the merchant's
+    pages (GET /api/orders?all=1): his store orders by their server id, and the orders he keeps himself (store_data
+    "seen-orders", read here as his last save has them) by their number. An order taken out of his list (deleted) is not
+    read: its rows stay in the history but belong to no order any page shows. */
+export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"] }[]): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
+  const [hist, refunds, saved] = await Promise.all([
+    c.query(`SELECT order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE account_id = $1 ORDER BY id`, [accountId]),
+    c.query(`SELECT order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE account_id = $1 ORDER BY id`, [accountId]),
+    c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]),
+  ]);
+  const keyOf = (r: { source: string; store_order_id: unknown; order_no: unknown }) => (r.source === "store" ? `s:${String(r.store_order_id)}` : `h:${Number(r.order_no)}`);
+  const rowsBy = new Map<string, HistoryRow[]>();
+  for (const r of hist.rows) {
+    const k = keyOf(r);
+    const list = rowsBy.get(k) ?? [];
+    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: new Date(r.changed_at).getTime() });
+    rowsBy.set(k, list);
+  }
+  const refundsBy = new Map<string, RefundRow[]>();
+  for (const r of refunds.rows) {
+    const k = keyOf(r);
+    const list = refundsBy.get(k) ?? [];
+    list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: new Date(r.refunded_at).getTime(), undoneAt: r.undone_at ? new Date(r.undone_at).getTime() : null });
+    refundsBy.set(k, list);
+  }
+  const out = { store: new Map<string, OrderFacts>(), hand: new Map<number, OrderFacts>() };
+  for (const o of store) {
+    const k = `s:${o.serverId}`;
+    if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
+    const f = factsOf({ status: o.status, channel: 1, pay: o.pay, payment: o.payment }, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], true);
+    if (Object.keys(f).length) out.store.set(o.serverId, f);
+  }
+  const list = parse(saved.rows[0]?.value);
+  for (const x of Array.isArray(list) ? list : []) {
+    const o = x && typeof x === "object" ? cleanOrder(x as Record<string, unknown>) : null;
+    if (!o || out.hand.has(o.id)) continue;
+    const k = `h:${o.id}`;
+    if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
+    const f = factsOf(o as CountedOrder, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], false);
+    if (Object.keys(f).length) out.hand.set(o.id, f);
+  }
+  return out;
+}
+
+/** The stock of each of his products as it was at a moment (`at`, ms), from the stock history: each counted stock (a
+    product, or each of its sizes / colours) is the last count kept before then; one whose first change came after it
+    was what that change started from (0 for one added then); one never changed is as it is now. A product is the sum of
+    its counts; null: unlimited ("No limit"). Only the products he has now (the Inventory file lists those). */
+export async function stockAt(c: Q, accountId: string | number, at: number): Promise<Record<number, number | null>> {
+  const when = new Date(at);
+  const [before, after, saved] = await Promise.all([
+    c.query(
+      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after FROM stock_history
+        WHERE account_id = $1 AND changed_at < $2 ORDER BY product_id, size, colour, id DESC`,
+      [accountId, when],
+    ),
+    c.query(
+      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after, change, reason FROM stock_history
+        WHERE account_id = $1 AND changed_at >= $2 ORDER BY product_id, size, colour, id ASC`,
+      [accountId, when],
+    ),
+    c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]),
+  ]);
+  const key = (p: unknown, s: unknown, col: unknown) => `${Number(p)}|${String(s ?? "")}|${String(col ?? "")}`;
+  const leaves = new Map<string, { productId: number; stock: number | null }>();
+  /* now: every counted stock of his products */
+  const products = parse(saved.rows[0]?.value);
+  const live = new Set<number>();
+  for (const l of stockLeaves(products ?? []).values()) {
+    leaves.set(key(l.productId, l.size, l.colour), { productId: l.productId, stock: l.stock });
+    live.add(l.productId);
+  }
+  /* changed after the moment: what its first change started from */
+  for (const r of after.rows) {
+    const after0 = r.stock_after == null ? null : Number(r.stock_after);
+    const start = r.reason === "new" ? 0 : (after0 ?? 0) - Number(r.change);
+    leaves.set(key(r.product_id, r.size, r.colour), { productId: Number(r.product_id), stock: Math.max(0, start) });
+  }
+  /* changed before it: its last count then */
+  for (const r of before.rows) leaves.set(key(r.product_id, r.size, r.colour), { productId: Number(r.product_id), stock: r.stock_after == null ? null : Number(r.stock_after) });
+  const out: Record<number, number | null> = {};
+  for (const l of leaves.values()) {
+    if (!live.has(l.productId)) continue;
+    const was = out[l.productId];
+    out[l.productId] = was === null || l.stock === null ? null : (was ?? 0) + l.stock;
+  }
+  return out;
 }

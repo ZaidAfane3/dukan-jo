@@ -31,7 +31,8 @@ import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts"
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 import { INVOICE_KEY } from "@/components/ordersContent";
 import { lineFacts, stockMoves, waivedFee, type LineFacts } from "@/components/reportFacts";
-import { noteOrderChange, noteStatusMove, noteStockMoves, stockReasonFor, storeTax } from "./reportData";
+import { noteOrderChange, noteStatusMove, noteStockMoves, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
+import type { OrderFacts } from "@/components/orderFacts";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -724,6 +725,9 @@ export type MerchantStoreOrder = {
   commission?: number;
   commissionAnswered?: true;
   commissionAt?: number;
+  /* what its history says and the fee a free delivery waived (components/orderFacts.ts OrderFacts): the waived fee on
+     every list; the dates and refunds only with ?all=1 (allStoreOrders), which the dashboard and Reports read */
+  facts?: OrderFacts;
 };
 
 export type ShipState = "waiting" | "delivered" | "failed";
@@ -779,6 +783,9 @@ export function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     ...(r.status === "delivered" && r.done_at ? { doneAt: ms(r.done_at) } : {}),
     ...(r.commission_bp != null && Number.isFinite(Number(r.commission_bp)) ? { commissionBp: Number(r.commission_bp) } : {}),
     ...commissionOfRow(r),
+    /* the fee a free delivery discount waived (he pays the courier for it): exact for Bastah Ship's price, his own
+       courier's fee as he set it is an estimate */
+    ...(Number(r.delivery_waived) > 0 ? { facts: { waived: { fee: roundFils(Number(r.delivery_waived)), exact: r.ship_by === "dukkan" } } } : {}),
   };
 }
 
@@ -862,7 +869,7 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, commission_bp,
+             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, commission_bp, delivery_waived,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at,
              CASE WHEN status = 'delivered' THEN ${deliveredAtOf("")} END AS commission_at,
              (SELECT ${ANSWERED_FEE} FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
@@ -892,11 +899,19 @@ export async function listStoreOrders(accountId: string, before: string | null =
   return { orders: page.map(merchantRow), next: more ? String(page[page.length - 1].id) : null, total };
 }
 
-/** Every store order of the shop at once, newest first, at most `max`: one query (the home page and Reports count them all) */
-export async function allStoreOrders(accountId: string, max = 10_000): Promise<MerchantStoreOrder[]> {
-  const a = await storeArchive(accountId);
-  const { rows } = await (await db()).query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1 ORDER BY id DESC LIMIT $2`, [accountId, max]);
-  return rows.map(merchantRow);
+/** Every store order of the shop at once, newest first, at most `max`: one query (the home page and Reports count them all),
+    each with what its status history says (server/reportData.ts orderFactsFor: when it became a sale, was paid,
+    cancelled or refunded, its refunds), and the same for the orders he keeps himself (`hand`, by their number) */
+export async function allStoreOrders(accountId: string, max = 10_000, q?: { query: PoolClient["query"] }): Promise<{ orders: MerchantStoreOrder[]; hand: Record<number, OrderFacts> }> {
+  const pool = q ?? (await db());
+  const a = await storeArchive(accountId, pool);
+  const { rows } = await pool.query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1 ORDER BY id DESC LIMIT $2`, [accountId, max]);
+  const orders = rows.map(merchantRow);
+  const facts = await orderFactsFor(pool, accountId, orders);
+  return {
+    orders: orders.map((o) => (facts.store.has(o.serverId) ? { ...o, facts: { ...facts.store.get(o.serverId), ...(o.facts ?? {}) } } : o)),
+    hand: Object.fromEntries(facts.hand),
+  };
 }
 
 /** How many store orders the shop has in each status (the Orders page counts every order, not only the pages loaded).

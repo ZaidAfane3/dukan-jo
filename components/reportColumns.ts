@@ -22,12 +22,12 @@ import { rateText, type ObjectionDecision, type ObjectionReason } from "./commis
 import { buildStatement, type CommissionStatement, type StatementOrder, type StatementPayment, type StatementState } from "./commissionStatement";
 import { dateLocale } from "./content";
 import { merchantMoney, roundFils } from "./moneyText";
-import { deliveryWaived, lineCostAtSale, lineVatBp, STEP1_DATA } from "./orderFacts";
+import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, refundDate, STEP1_DATA } from "./orderFacts";
 import { ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { storeToday } from "./records";
 import { commissionIn, orderCommissionOf, summaryFigures, wayOf, type OrderCommission } from "./sectionNumbers";
-import { customerKey, divFils, fromFils, inventoryReport, isSale, isTestOrder, orderSplit, ordersReport, periodSpans, salesFigures, saleState, toFils, type CountedOrder, type Period, type Span } from "./storeNumbers";
+import { customerKey, divFils, fromFils, inventoryReport, isSale, isTestOrder, orderSplit, ordersReport, orderVat, periodSpans, refundsIn, salesFigures, saleState, toFils, type CountedOrder, type Period, type Span } from "./storeNumbers";
 import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDays, JORDAN_TZ, keyOfDayNumber } from "./jordanTime";
 import type { VisitStats } from "./visitStats";
 
@@ -98,6 +98,8 @@ export type SalesSplit = {
   free: number;
   /** sold orders added by hand with only a total (no product lines) */
   handTotalOnly: number;
+  /** the sales tax inside the net sales; null when no sold line kept a rate */
+  vat: number | null;
 };
 
 /** The sales split of the sales in `span` (storeNumbers.ts salesFigures) */
@@ -116,6 +118,7 @@ export function salesSplit(orders: ReportOrder[], products: Product[], span: Spa
     cogsUnknown: s.cogsUnknown,
     free: s.freeDelivery,
     handTotalOnly: s.totalOnly,
+    vat: s.vat,
   };
 }
 
@@ -175,6 +178,9 @@ export type FileInput = {
   carts: ReportCart[] | null;
   /* instead of the carts: why the file has none (the server keeps them for the fixed periods only) */
   cartsNote?: string;
+  /* each product's stock at the end of the period (server/reportData.ts stockAt), by its id; undefined: not read (the
+     tour, whose stock never changed: as it is now) */
+  stockAtEnd?: Record<number, number | null>;
   /* the commission statement of the period; null when there is none (not signed in and not the tour) */
   statement: CommissionStatement | null;
   /* Bastah's commission rate for this store now, for orders that kept none (sectionNumbers orderCommissionOf) */
@@ -242,7 +248,7 @@ const pair = (x: Ctx, p: readonly [string, string]) => x.t(p[0], p[1]);
 
 /* ============================== 1. Sales (one row per day) ============================== */
 
-type SalesRow = { day: string; m: SalesSplit; commission: number; profit: number | null };
+type SalesRow = { day: string; m: SalesSplit; commission: number; profit: number | null; refunds: { count: number; amount: number } };
 
 function salesRows(x: Ctx): SalesRow[] {
   return x.period.days.map(({ day, span }) => ({
@@ -250,6 +256,8 @@ function salesRows(x: Ctx): SalesRow[] {
     m: salesSplit(x.orders, x.products, span),
     commission: salesCommission(x.orders, span, x.rateBp),
     profit: salesProfit(x.orders, x.products, span, x.rateBp),
+    /* the refunds made that day that still stood at the end of the report's period */
+    refunds: refundsIn(x.orders, span, x.period.span.to),
   }));
 }
 
@@ -270,17 +278,18 @@ const SALES: FileDef<SalesRow> = {
     col<SalesRow>({ id: "card", ar: "بطاقة", en: "Card", kind: "money", sum: true, value: (r) => r.m.pay.card }),
     col<SalesRow>({ id: "payNone", ar: "طريقة دفع غير مسجّلة", en: "Way to pay not recorded", kind: "money", sum: true, value: (r) => r.m.pay.none }),
     col<SalesRow>({ id: "onWayCount", ar: "طلبات في الطريق", en: "Still on the way (orders)", kind: "count", sum: true, value: (r) => r.m.onWay.orders }),
-    col<SalesRow>({ id: "onWayAmount", ar: "قيمة الطلبات في الطريق", en: "Still on the way (amount)", kind: "money", sum: true, value: (r) => r.m.onWay.amount }),
+    col<SalesRow>({ id: "onWayAmount", ar: "قيمة الطلبات في الطريق (صافي المبيعات)", en: "Still on the way (net sales)", kind: "money", sum: true, value: (r) => r.m.onWay.amount }),
     col<SalesRow>({ id: "commission", ar: "عمولة بسطة", en: "Bastah commission", kind: "money", on: true, sum: true, value: (r) => r.commission }),
     col<SalesRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", sum: true, value: (r) => r.m.cogs }),
     col<SalesRow>({ id: "cogsUnknown", ar: "قطع تكلفتها غير معروفة", en: "Units with cost unknown", kind: "count", sum: true, value: (r) => r.m.cogsUnknown }),
     col<SalesRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery you paid for", kind: "money", step1: true, sum: true, value: (r) => r.m.free }),
     col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", sum: true, value: (r) => r.profit }),
     col<SalesRow>({ id: "handTotalOnly", ar: "طلبات يدوية بالمجموع فقط", en: "Hand orders counted by total only", kind: "count", sum: true, value: (r) => r.m.handTotalOnly }),
-    /* step 1 keeps the day an order was refunded: until then a refund has no day to fall on */
-    col<SalesRow>({ id: "refundsCount", ar: "المرتجعات (عدد)", en: "Refunds (count)", kind: "count", step1: true, sum: true, value: () => null }),
-    col<SalesRow>({ id: "refundsAmount", ar: "المرتجعات (مبلغ)", en: "Refunds (amount)", kind: "money", step1: true, sum: true, value: () => null }),
-    col<SalesRow>({ id: "vat", ar: "ضريبة المبيعات", en: "VAT", kind: "money", step1: true, sum: true, value: () => null }),
+    /* on the day of the refund (order_refunds), whichever day the order was sold on; only money given back */
+    col<SalesRow>({ id: "refundsCount", ar: "المرتجعات (عدد)", en: "Refunds (count)", kind: "count", step1: true, sum: true, value: (r) => r.refunds.count }),
+    col<SalesRow>({ id: "refundsAmount", ar: "المرتجعات (مبلغ)", en: "Refunds (amount)", kind: "money", step1: true, sum: true, value: (r) => r.refunds.amount }),
+    /* the tax inside the net sales (prices include it); empty for a store that keeps no rate */
+    col<SalesRow>({ id: "vat", ar: "ضريبة المبيعات", en: "VAT", kind: "money", step1: true, sum: true, value: (r) => r.m.vat }),
   ],
 };
 
@@ -403,10 +412,10 @@ const LINES: FileDef<LineRow> = {
     }),
     col<LineRow>({ id: "commission", ar: "العمولة", en: "Commission", kind: "money", on: true, sum: true, value: (r, x) => orderCommissionOf(r.o, x.rateBp)?.fee ?? null }),
     col<LineRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", value: (r, x) => orderCostOfGoods(r.o) ?? x.t("التكلفة غير معروفة", "Cost unknown") }),
-    /* step 1 keeps the day each of these happened */
-    col<LineRow>({ id: "paidAt", ar: "تاريخ الدفع", en: "Payment date", kind: "date", step1: true, value: () => null }),
-    col<LineRow>({ id: "cancelledAt", ar: "تاريخ الإلغاء", en: "Cancel date", kind: "date", step1: true, value: () => null }),
-    col<LineRow>({ id: "refundedAt", ar: "تاريخ الاسترجاع", en: "Refund date", kind: "date", step1: true, value: () => null }),
+    /* from its status history (empty when not kept: an older order, the tour) */
+    col<LineRow>({ id: "paidAt", ar: "تاريخ الدفع", en: "Payment date", kind: "date", step1: true, value: (r) => paidDate(r.o) }),
+    col<LineRow>({ id: "cancelledAt", ar: "تاريخ الإلغاء", en: "Cancel date", kind: "date", step1: true, value: (r) => cancelDate(r.o) }),
+    col<LineRow>({ id: "refundedAt", ar: "تاريخ الاسترجاع", en: "Refund date", kind: "date", step1: true, value: (r) => refundDate(r.o) }),
     col<LineRow>({
       id: "vat",
       ar: "ضريبة المبيعات",
@@ -414,15 +423,10 @@ const LINES: FileDef<LineRow> = {
       kind: "money",
       step1: true,
       sum: true,
-      /* prices include the tax: the line's part of its price is price × bp ÷ (10000 + bp) */
+      /* prices include the tax: each line's part of what it was sold for (storeNumbers.ts orderVat) */
       value: (r) => {
-        let f = 0;
-        for (const l of r.o.items ?? []) {
-          const bp = lineVatBp(l);
-          if (bp === null) return null;
-          f += Math.round((toFils(l.price) * l.qty * bp) / (10_000 + bp));
-        }
-        return r.o.items?.length ? f / 1000 : null;
+        const v = orderVat(r.o);
+        return v === null ? null : fromFils(v);
       },
     }),
     col<LineRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery paid for", kind: "money", step1: true, sum: true, value: (r) => deliveryWaived(r.o)?.fee ?? null }),
@@ -524,7 +528,8 @@ const PAYMENTS: FileDef<PayRow> = {
     col<PayRow>({ id: "toCollect", ar: "ما زال للتحصيل", en: "Still to collect", kind: "money", on: true, sum: true, value: (r) => r.toCollect }),
     col<PayRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, legacy: true, sum: true, value: (r) => (toFils(r.received) + toFils(r.toCollect)) / 1000 }),
     col<PayRow>({ id: "test", ar: "طلبات تجريبية غير محسوبة", en: "Test orders not counted", kind: "count", sum: true, value: (r) => r.test }),
-    col<PayRow>({ id: "refunded", ar: "المسترجع", en: "Refunded", kind: "money", step1: true, sum: true, value: () => null }),
+    /* the money given back in the period by refunds that still stood at its end (storeNumbers.ts refundsIn) */
+    col<PayRow>({ id: "refunded", ar: "المسترجع", en: "Refunded", kind: "money", step1: true, sum: true, value: (r, x) => refundsIn(x.orders, x.period.span, x.period.span.to).byPay[r.key] }),
   ],
 };
 
@@ -558,6 +563,12 @@ function stockRows(x: Ctx): StockRow[] {
   return live.map((p) => ({ p, units: units.get(p.id) ?? 0 }));
 }
 
+/* a product's SKU, then its sizes' and colours' own ("S: AB-1 · M: AB-2") */
+function skuText(p: Product): string {
+  const own = Object.entries(p.skus ?? {}).map(([k, v]) => `${k.slice(2)}: ${v}`);
+  return [p.sku ?? "", ...own].filter(Boolean).join(" · ");
+}
+
 const stockStatus = (p: Product, x: Ctx) =>
   p.unlimited ? x.t("متوفر", "In stock") : p.quantity <= 0 ? x.t("نفد", "Sold out") : p.quantity <= p.lowAt ? x.t("قارب على النفاد", "Running low") : x.t("متوفر", "In stock");
 
@@ -585,9 +596,20 @@ const INVENTORY: FileDef<StockRow> = {
     }),
     col<StockRow>({ id: "units", ar: "القطع المباعة في الفترة", en: "Units sold in period", kind: "count", on: true, sum: true, value: (r) => r.units }),
     col<StockRow>({ id: "shown", ar: "ظاهر / مخفي", en: "Shown / hidden", kind: "text", value: (r, x) => (r.p.hidden ? x.t("مخفي", "Hidden") : x.t("ظاهر", "Shown")) }),
-    /* step 1: a product code, and the stock as it was on the period's last day */
-    col<StockRow>({ id: "sku", ar: "رمز المنتج (SKU)", en: "SKU", kind: "text", step1: true, value: () => null }),
-    col<StockRow>({ id: "stockAtEnd", ar: "المخزون في نهاية الفترة", en: "Stock at period end", kind: "count", step1: true, value: () => null }),
+    /* his product code (and each size's / colour's own), and the stock as it was at the end of the period's last day */
+    col<StockRow>({ id: "sku", ar: "رمز المنتج (SKU)", en: "SKU", kind: "text", step1: true, value: (r) => skuText(r.p) }),
+    col<StockRow>({
+      id: "stockAtEnd",
+      ar: "المخزون في نهاية الفترة",
+      en: "Stock at period end",
+      kind: "text",
+      step1: true,
+      value: (r, x) => {
+        /* the server's stock history (server/reportData.ts stockAt); without it (the tour): as it is now */
+        const v = x.stockAtEnd ? (r.p.id in x.stockAtEnd ? x.stockAtEnd[r.p.id] : null) : r.p.unlimited ? null : Math.max(0, r.p.quantity);
+        return v === null ? x.t("بلا حد", "No limit") : v;
+      },
+    }),
   ],
 };
 
