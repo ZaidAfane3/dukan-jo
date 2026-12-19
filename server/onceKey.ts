@@ -14,7 +14,7 @@ const seen = new Map<string, { at: number; answer: Promise<Kept> }>();
 const again = (k: Kept) => new NextResponse(k.body, { status: k.status, headers: k.headers });
 
 /** A key the page may send: letters, digits, "-" and "_", 8 to 80 long (anything else: no key, the request runs as usual) */
-const okKey = (k: unknown): k is string => typeof k === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(k);
+export const okKey = (k: unknown): k is string => typeof k === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(k);
 
 /** Runs `make` once per `who` (the staff member or account, and what is made) and key; a repeat gets the same answer.
     An answer that is not a success (4xx/5xx) is not kept, so a corrected or later try runs again. */

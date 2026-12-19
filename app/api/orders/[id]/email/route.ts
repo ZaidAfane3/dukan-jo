@@ -1,11 +1,12 @@
 import { answer, currentAccount, otherAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
 import { emailOrderCustomer, readCustomerMail } from "@/server/customerMail";
 import { logMerchant } from "@/server/merchantLog";
+import { onceByKey } from "@/server/onceKey";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
-/* «راسل العميل» / "Message customer" on an order (owner, 19 Dec 2026): POST /api/orders/<id>/email { subject, message }.
+/* «راسل العميل» / "Message customer" on an order (owner, 19 Dec 2026): POST /api/orders/<id>/email { subject, message, key }.
    Bastah's server sends the merchant's words to the email the customer gave at checkout, from Bastah's address under
    the store's name (server/customerMail.ts); the address never reaches the browser. Only an order of his own store (any
    other id answers 404, as one that does not exist); from Bastah's own pages only (merchantRoute), for the account the
@@ -20,7 +21,12 @@ export const POST = merchantRoute(async (req, me, ctx) => {
   if (!("body" in read)) return unreadable(read.why);
   const words = readCustomerMail(read.body, { subject: true });
   if ("fields" in words) return answer({ result: "invalid", fields: words.fields }, 400);
-  const r = await emailOrderCustomer(me.id, String(ctx.params.id ?? ""), words);
-  if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: "order" });
-  return answer(r.body, r.status);
+  /* `key`: the page's key for this message: a repeat (Send pressed again after an answer that got lost) gets the first
+     answer and sends nothing more (server/onceKey.ts; Resend keeps the same key too: server/customerMail.ts) */
+  const id = String(ctx.params.id ?? "");
+  return onceByKey(`customer-mail:order:${me.id}:${id}`, read.body.key, async () => {
+    const r = await emailOrderCustomer(me.id, id, words, read.body.key);
+    if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: "order" });
+    return answer(r.body, r.status);
+  });
 });

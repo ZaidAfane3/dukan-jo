@@ -86,3 +86,19 @@ export async function contactMessage(slug: unknown, body: Record<string, unknown
   await notify(shop.account_id, "contactMessage", { name, subject: contact, note: message, email, lang }, undefined, { email: o.email !== false });
   return { status: 200, body: { result: "ok" }, kept: true };
 }
+
+/** A bell notice's params as the merchant's page gets them (GET /api/notifications, and one contact-form message by its
+    id: GET /api/notifications/<id>): a contact-form message's email masked ("sa***@gmail.com"), as the merchant never
+    gets a customer's full email (owner, 18 Dec 2026). New ones are kept masked; this also covers the ones kept before.
+    The visitor's full address (`email`, kept only so Bastah can send the merchant's reply: server/customerMail.ts) and
+    his language never leave the server: the page gets `canReply` (a reply can be sent) and `replied` (how many were)
+    instead. Any other kind: as kept. */
+export function bellParams(kind: unknown, p: Record<string, unknown>): Record<string, unknown> {
+  if (kind !== "contactMessage") return p;
+  const { email, lang: _lang, ...rest } = p;
+  return {
+    ...rest,
+    ...(typeof rest.subject === "string" ? { subject: rest.subject.split(" · ").map((x) => (x.includes("@") ? maskEmail(x) : x)).join(" · ") } : {}),
+    canReply: typeof email === "string" && email.includes("@"),
+  };
+}

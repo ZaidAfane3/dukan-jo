@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Lang } from "./content";
 import { CONTACT_REPLIES_MAX, CUSTOMER_MAIL_LIMITS } from "./customerMailRules";
 import { DashModal } from "./DashModal";
@@ -40,6 +40,9 @@ const words = {
     repliedEnough: `This message already has ${CONTACT_REPLIES_MAX} replies, the most it can get.`,
     noAddress: "This message came before replies went through Bastah, so it can't be answered here.",
     tour: "This is a demo: nothing is sent.",
+    /* the email's "Reply in Bastah" link names a message this account can't open */
+    linkMissing: "This message can't be found. It may belong to another account, or it's no longer kept.",
+    linkOffline: "Couldn't open this message. Check your connection and open the link again.",
     errors: {
       invalid: "Write your message first.",
       invalidSubject: "Write a subject and a message.",
@@ -52,6 +55,7 @@ const words = {
       "other-account": "You signed in to another account in another tab. Reload the page.",
       none: "This can't be found any more. Reload the page.",
       failed: "The message couldn't be sent. Try again.",
+      offline: "Couldn't reach Bastah, so the message may not have gone. Check your connection and press Send again: it won't be sent twice.",
     } as Record<string, string>,
   },
   ar: {
@@ -75,6 +79,8 @@ const words = {
     repliedEnough: `لهذه الرسالة ${CONTACT_REPLIES_MAX} ردود، وهو أقصى عدد لها.`,
     noAddress: "وصلت هذه الرسالة قبل أن تصبح الردود عبر بسطة، فلا يمكن الرد عليها من هنا.",
     tour: "هذه تجربة: لا يُرسل شيء.",
+    linkMissing: "تعذّر العثور على هذه الرسالة. ربما تخص حسابًا آخر، أو لم تعد محفوظة.",
+    linkOffline: "تعذّر فتح هذه الرسالة. تحقّق من اتصالك وافتح الرابط مجددًا.",
     errors: {
       invalid: "اكتب رسالتك أولًا.",
       invalidSubject: "اكتب الموضوع والرسالة.",
@@ -87,6 +93,7 @@ const words = {
       "other-account": "سجّلت الدخول إلى حساب آخر في تبويب آخر. أعد تحميل الصفحة.",
       none: "لم يعد هذا موجودًا. أعد تحميل الصفحة.",
       failed: "تعذّر إرسال الرسالة. حاول مجددًا.",
+      offline: "تعذّر الوصول إلى بسطة، فقد لا تكون الرسالة أُرسلت. تحقّق من اتصالك واضغط «إرسال» مجددًا: لن تُرسل مرتين.",
     } as Record<string, string>,
   },
 };
@@ -96,14 +103,22 @@ const label = "mb-1.5 block text-xs font-semibold text-muted";
 const sendBtn = `inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`;
 const cancelBtn = "inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft";
 
-/* sends it and answers what to show: "" when it went, else the words of why not */
+/* a key for one message (server/onceKey.ts takes letters, digits, "-" and "_", 8 to 80) */
+const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
+
+/* sends it and answers what to show: "" when it went, else the words of why not. Each message goes with a key, the
+   same for every press of Send while the words stay the same (a new one once they change): an answer that got lost
+   (offline, or Bastah's wait for the email ran out) and Send pressed again never sends it twice (server/customerMail.ts). */
 function useSend(lang: Lang) {
   const saving = useSaveState();
   const [problem, setProblem] = useState("");
+  const attempt = useRef<{ key: string; words: string } | null>(null);
   const send = async (path: string, body: Record<string, string>, onSent: (data: Record<string, unknown>) => void, onClose: () => void) => {
     setProblem("");
     saving.start();
-    const r = await merchantCall(path, "POST", body, accountHeader());
+    const typed = JSON.stringify([path, body]);
+    if (attempt.current?.words !== typed) attempt.current = { key: newKey(), words: typed };
+    const r = await merchantCall(path, "POST", { ...body, key: attempt.current.key }, accountHeader());
     if (r?.status === 200) {
       saving.finish(true);
       toast({ title: words[lang].sentToast });
@@ -113,9 +128,17 @@ function useSend(lang: Lang) {
     saving.finish(false);
     const e = words[lang].errors;
     const why = String(r?.data?.result ?? "");
-    setProblem(why === "invalid" ? ("subject" in body ? e.invalidSubject : e.invalid) : (e[why] ?? (r ? e.failed : "")));
+    /* no answer at all (offline, or it took too long): it may have gone, so he is told to press Send again (safe: the
+       same key) rather than nothing */
+    setProblem(!r ? e.offline : why === "invalid" ? ("subject" in body ? e.invalidSubject : e.invalid) : (e[why] ?? e.failed));
   };
   return { saving, problem, setProblem, send };
+}
+
+/** Says why the email's "Reply in Bastah" link (/dashboard?reply=<id>) opened nothing: the message can't be found for
+    this account, or the page couldn't reach the server (components/DashboardBar.tsx) */
+export function contactLinkProblem(lang: Lang, offline: boolean) {
+  toast({ key: "contact-reply-link", tone: "bad", title: offline ? words[lang].linkOffline : words[lang].linkMissing, closable: true });
 }
 
 /** «راسل العميل» on an order: `orderId` its id on the server, `number` its number, `email` the masked address shown */

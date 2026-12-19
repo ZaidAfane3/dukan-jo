@@ -878,10 +878,11 @@ export async function findStoreOrders(accountId: string, query: string, status: 
   if (text) {
     /* the matches among the newest 5,000, opened; the page is cut from them */
     const { rows } = await pool.query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${inStatus} ORDER BY id DESC LIMIT 5000`, args);
-    /* matched on the full email (a whole address typed finds exactly its orders); the merchant gets it masked */
+    /* the full email matches only when the whole address is typed (it finds exactly its orders); any part typed matches
+       the masked address the merchant sees, never the hidden part (records.ts orderMatches fullEmail) */
     const hits = rows
-      .map((r: QueryResultRow) => ({ id: BigInt(r.id), row: merchantRow(r), email: r.customer_email ? String(r.customer_email) : undefined }))
-      .filter((x: { row: MerchantStoreOrder; email?: string }) => orderMatches({ ...x.row, email: x.email }, text));
+      .map((r: QueryResultRow) => ({ id: BigInt(r.id), row: merchantRow(r), email: r.customer_email ? String(r.customer_email) : "" }))
+      .filter((x: { row: MerchantStoreOrder; email: string }) => orderMatches({ ...x.row, fullEmail: x.email }, text));
     const left = older === null ? hits : hits.filter((x: { id: bigint }) => x.id < older);
     const page = left.slice(0, ORDERS_PAGE);
     return { orders: page.map((x: { row: MerchantStoreOrder }) => x.row), next: left.length > ORDERS_PAGE ? String(page[page.length - 1].id) : null, ...(older === null ? { total: hits.length } : {}) };

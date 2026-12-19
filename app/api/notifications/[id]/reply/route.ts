@@ -1,12 +1,13 @@
 import { answer, currentAccount, otherAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
 import { readCustomerMail, replyToContact } from "@/server/customerMail";
 import { logMerchant } from "@/server/merchantLog";
+import { onceByKey } from "@/server/onceKey";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
 /* «رد» / "Reply" to a message a visitor sent from the store's contact form, in the bell (owner, 19 Dec 2026):
-   POST /api/notifications/<id>/reply { message }. Bastah's server sends the merchant's words to the address the visitor
+   POST /api/notifications/<id>/reply { message, key }. Bastah's server sends the merchant's words to the address the visitor
    wrote in the form, from Bastah's address under the store's name (server/customerMail.ts), so the visitor's email stays
    hidden from the merchant. Only a contact-form message in his own bell (any other id answers 404, as one that does not
    exist); from Bastah's own pages only (merchantRoute), for the account the page is open for (otherAccount). A few a
@@ -22,7 +23,12 @@ export const POST = merchantRoute(async (req, me, ctx) => {
   if (!("body" in read)) return unreadable(read.why);
   const words = readCustomerMail(read.body, { subject: false });
   if ("fields" in words) return answer({ result: "invalid", fields: words.fields }, 400);
-  const r = await replyToContact(me.id, String(ctx.params.id ?? ""), words);
-  if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: "contact" });
-  return answer(r.body, r.status);
+  /* `key`: the page's key for this message: a repeat (Send pressed again after an answer that got lost) gets the first
+     answer and sends nothing more (server/onceKey.ts; Resend keeps the same key too: server/customerMail.ts) */
+  const id = String(ctx.params.id ?? "");
+  return onceByKey(`customer-mail:contact:${me.id}:${id}`, read.body.key, async () => {
+    const r = await replyToContact(me.id, id, words, read.body.key);
+    if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: "contact" });
+    return answer(r.body, r.status);
+  });
 });

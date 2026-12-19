@@ -2,7 +2,7 @@ import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { FOR_ACCOUNT } from "@/server/announce";
 import { merchantRoute } from "@/server/tickets";
-import { maskEmail } from "@/components/safeEmail";
+import { bellParams } from "@/server/storeContact";
 
 export const dynamic = "force-dynamic";
 
@@ -17,20 +17,6 @@ export const dynamic = "force-dynamic";
    "planChanged" notices ("Your plan is now ...") are left out the same way: Bastah has no plans or free trial.
    An announcement is dated from when it reached the store (its start, or when "Start again" sent it out again): never
    before the store existed. */
-
-/* a contact-form message's email masked ("sa***@gmail.com"): the merchant never gets a customer's full email (owner,
-   18 Dec 2026). New ones are kept masked (server/storeContact.ts); this also covers the ones kept before. The visitor's
-   full address (`email`, kept only so Bastah can send the merchant's reply: server/customerMail.ts) and his language
-   never leave the server: the page gets `canReply` (a reply can be sent) and `replied` (how many were) instead. */
-function shownParams(kind: unknown, p: Record<string, unknown>): Record<string, unknown> {
-  if (kind !== "contactMessage") return p;
-  const { email, lang: _lang, ...rest } = p;
-  return {
-    ...rest,
-    ...(typeof rest.subject === "string" ? { subject: rest.subject.split(" · ").map((x) => (x.includes("@") ? maskEmail(x) : x)).join(" · ") } : {}),
-    canReply: typeof email === "string" && email.includes("@"),
-  };
-}
 
 export const GET = merchantRoute(async (_req, me) => {
   const { rows } = await (await db()).query(
@@ -63,6 +49,6 @@ export const GET = merchantRoute(async (_req, me) => {
   );
   return answer({
     result: "ok",
-    items: rows.map((r) => ({ id: String(r.id), kind: r.kind, params: shownParams(r.kind, r.params ?? {}), ts: new Date(r.ts).getTime(), read: r.read })),
+    items: rows.map((r) => ({ id: String(r.id), kind: r.kind, params: bellParams(r.kind, r.params ?? {}), ts: new Date(r.ts).getTime(), read: r.read })),
   });
 });

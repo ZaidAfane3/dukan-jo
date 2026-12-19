@@ -6,6 +6,7 @@ import { shopOf } from "./campaigns";
 import { db } from "./db";
 import { type Email, emailOn, sendEmail } from "./email";
 import { customerMailFrame } from "./emailWords";
+import { okKey } from "./onceKey";
 import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
 
@@ -26,7 +27,12 @@ import { readSetting } from "./settings";
    Only his own order or message (any other id answers "none", as one that does not exist), only while his store isn't
    suspended, and within the store's daily number of these emails: Diwan's daily number of order emails
    (order_notices.perDay), counted apart from the automatic order emails so writing to customers never uses those up.
-   An email that could not be sent gives its place back. In development without email set up, the console says what
+   An email that could not be sent gives its place back.
+   Sent once: the page makes a key for each message it writes (kept while he presses Send again for the same words) and
+   sends it; the route answers a repeat of that key with the first answer (server/onceKey.ts), and the email goes to
+   Resend under it as its Idempotency-Key, so a try whose answer was lost (Resend's 10 s wait ran out, so the page was
+   told "failed" and the place was given back, though Resend may have sent it) and is sent again is never delivered
+   twice: Resend answers the same key with its first answer, or 409 while it is still on it, and both count as sent. In development without email set up, the console says what
    would have been sent (never the address or the words) and it counts as sent, so the pages can be tried. Nothing is
    logged of the address or the words. */
 
@@ -56,23 +62,31 @@ async function takeDaily(accountId: string): Promise<(() => void) | null> {
   return reserveTry(`customer-mail-shop:${accountId}`, perDay, 24 * 60);
 }
 
-/* sends it, or in development without email says so in the console; false when Resend refused it */
-async function deliver(e: Email, what: string): Promise<boolean> {
+/* Resend's Idempotency-Key for one message: the page's key (server/onceKey.ts okKey) with the account and what it is
+   about, so the same key can never stand for another store's or another order's email; none without a key */
+const mailKey = (accountId: string, about: string, key: unknown) => (okKey(key) ? `customer-mail:${accountId}:${about}:${key}` : undefined);
+
+/* sends it, or in development without email says so in the console; false when Resend refused it. `key`: Resend's
+   Idempotency-Key; Resend's 409 for it (the same key sent before, still being answered) means it went already. */
+async function deliver(e: Email, what: string, key?: string): Promise<boolean> {
   if (!emailOn()) {
     console.info(`[dev] ${what} in ${e.lang} (email is off, nothing was sent)`);
     return true;
   }
   try {
-    await sendEmail(e);
+    await sendEmail(e, key ? { key } : {});
     return true;
   } catch (err) {
-    console.error(`[customer mail] ${what} could not be sent:`, (err as Error)?.message ?? err);
+    const why = String((err as Error)?.message ?? err);
+    if (key && /\(409\)/.test(why)) return true;
+    console.error(`[customer mail] ${what} could not be sent:`, why);
     return false;
   }
 }
 
-/** «راسل العميل»: the merchant's subject and message to the customer of his store order `orderId` */
-export async function emailOrderCustomer(accountId: string, orderId: string, words: { subject: string; message: string }): Promise<CustomerMailResult> {
+/** «راسل العميل»: the merchant's subject and message to the customer of his store order `orderId`. `key`: the page's
+    key for this message (sent once under it) */
+export async function emailOrderCustomer(accountId: string, orderId: string, words: { subject: string; message: string }, key?: unknown): Promise<CustomerMailResult> {
   if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
   if (!ID.test(orderId)) return { status: 404, body: { result: "none" } };
   const pool = await db();
@@ -101,6 +115,7 @@ export async function emailOrderCustomer(accountId: string, orderId: string, wor
       foot: { lang, text: f.foot },
     },
     `the merchant's message about order #${o.number}`,
+    mailKey(accountId, `order:${orderId}`, key),
   );
   if (!sent) {
     back();
@@ -109,8 +124,9 @@ export async function emailOrderCustomer(accountId: string, orderId: string, wor
   return { status: 200, body: { result: "ok" } };
 }
 
-/** «رد»: the merchant's reply to the message `noticeId` a visitor sent from his store's contact form */
-export async function replyToContact(accountId: string, noticeId: string, words: { message: string }): Promise<CustomerMailResult> {
+/** «رد»: the merchant's reply to the message `noticeId` a visitor sent from his store's contact form. `key`: the page's
+    key for this reply (sent once under it) */
+export async function replyToContact(accountId: string, noticeId: string, words: { message: string }, key?: unknown): Promise<CustomerMailResult> {
   if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
   if (!ID.test(noticeId)) return { status: 404, body: { result: "none" } };
   const pool = await db();
@@ -156,6 +172,7 @@ export async function replyToContact(accountId: string, noticeId: string, words:
       foot: { lang, text: f.foot },
     },
     "the merchant's reply to a contact-form message",
+    mailKey(accountId, `reply:${noticeId}`, key),
   );
   if (!sent) {
     back();

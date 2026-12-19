@@ -7,7 +7,7 @@ import { demoActive, useDemo } from "./demoSandbox";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ContactReplyDialog } from "./CustomerMail";
+import { ContactReplyDialog, contactLinkProblem } from "./CustomerMail";
 import { brandName, content, dateLocale } from "./content";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
@@ -25,6 +25,7 @@ import {
   serverNotificationText,
   serverMode,
   type AppNotification,
+  fetchContactNotice,
 } from "./notifications";
 import { GlobalSearch } from "./GlobalSearch";
 import { SEARCH_OPEN } from "./searchSources";
@@ -462,7 +463,8 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
 
   /* a message from his store's contact form opens in a dialog where he replies through Bastah, so the visitor's email
      stays hidden (owner, 19 Dec 2026: components/CustomerMail.tsx). Its email's button opens it too:
-     /dashboard?reply=<id>, once the server's list has it. */
+     /dashboard?reply=<id>, once the server's list is in; an older message the list doesn't hold (it has only the newest
+     and the unread ones) is fetched by its id, and one this account can't open says so rather than opening nothing. */
   const [reply, setReply] = useState<AppNotification | null>(null);
   const replyAsked = useRef<string | null>(null);
   useEffect(() => {
@@ -480,8 +482,17 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     if (item) {
       markRead(item.id);
       setReply(item);
+      return;
     }
-  }, [list]);
+    /* the tour and signed out have no server messages (as before: nothing opens) */
+    if (!serverMode()) return;
+    void fetchContactNotice(want.slice(2)).then((found) => {
+      if (found && found !== "offline") {
+        if (!found.read) markRead(found.id);
+        setReply(found);
+      } else contactLinkProblem(lang, found === "offline");
+    });
+  }, [list, lang]);
 
   const router = useRouter();
   const pick = (item: AppNotification) => {

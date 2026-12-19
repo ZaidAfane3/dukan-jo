@@ -54,6 +54,11 @@ vi.mock("@/server/db", () => ({
         merchant.paused = false;
         return { rows: [], rowCount: 1 };
       }
+      if (sql.includes("DELETE FROM merchant_marketing_reasons")) {
+        /* "USING accounts": only a fresh stop's (he was on, not paused); else the Undo's, always */
+        if (!sql.includes("USING accounts") || (!merchant.off && !merchant.paused)) merchant.reason = null;
+        return { rows: [], rowCount: 1 };
+      }
       if (sql.includes("INSERT INTO merchant_marketing_reasons")) {
         if (merchant.off) merchant.reason = String(values[1]);
         return { rows: [], rowCount: merchant.off ? 1 : 0 };
@@ -272,5 +277,23 @@ describe("Bastah's campaign emails to merchants", () => {
     expect(merchant.off).toBe(false);
     expect((await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "pause" }))).status).toBe(400);
     expect((await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "reason", reason: "nope" }))).status).toBe(400);
+  });
+
+  it("Undo clears the reason: a later stop given no reason is not counted under the old one", async () => {
+    await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "off" }));
+    await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "reason", reason: "too_many" }));
+    expect(merchant.reason).toBe("too_many");
+    await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "on" }));
+    expect(merchant.reason).toBeNull();
+    await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "off" }));
+    expect(merchant.off).toBe(true);
+    expect(merchant.reason).toBeNull();
+  });
+
+  it("stopping again while stopped keeps the reason given", async () => {
+    await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "off" }));
+    await bastah.POST(json("/api/public/dukkan-unsubscribe", { t: token, action: "reason", reason: "not_relevant" }));
+    expect((await bastah.POST(request(oneClickUrl, ONE_CLICK))).status).toBe(200);
+    expect(merchant.reason).toBe("not_relevant");
   });
 });

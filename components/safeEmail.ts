@@ -49,3 +49,16 @@ export function emailMatches(email: string | undefined, query: string): boolean 
   if (e.includes(q)) return true;
   return q.includes("@") && e.includes(EMAIL_MASK) && maskEmail(q) === e;
 }
+
+/** The server's own search over a customer's FULL email, which the merchant only sees masked (server/storeOrders.ts
+    findStoreOrders; any other server search over kept addresses must use this too): the whole address typed (case and
+    outer spaces aside) finds exactly its orders; anything else is matched against the masked address only, what he
+    already sees ("gmail", "sa***"). Matching a part of the full address would let him rebuild the hidden part letter by
+    letter ("sar", "sara", "sara." ...) from which orders come back (security review, 19 Dec 2026). */
+export function fullEmailMatches(full: string | undefined, query: string): boolean {
+  if (!full) return false;
+  const q = query.trim().toLowerCase();
+  if (!q) return false;
+  const f = full.trim().toLowerCase();
+  return f === q || maskEmail(f).includes(q);
+}

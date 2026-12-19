@@ -166,16 +166,26 @@ export type UnsubAction = "off" | "on";
 
 /** Stops Bastah's marketing emails ("off": one click, from the mail app's own button or the page as it loads; a pause
     not ended becomes a stop) or turns them on again ("on": the page's "Undo", also ending a pause) for the merchant a
-    link names. "none": not a real link, or the account is gone. Stopping them twice keeps the first time. */
+    link names. "none": not a real link, or the account is gone. Stopping them twice keeps the first time.
+    The reason picked for a stop (merchant_marketing_reasons) belongs to that stop only: turning them on again removes
+    it, and so does a new stop after they were on (a pause that ended), so Diwan's counts never put a later stop, given
+    no reason, under an old one. A stop that ends a pause not ended yet keeps the pause's reason (the same leave). */
 export async function marketingUnsubscribe(t: unknown, action: UnsubAction): Promise<"ok" | "none"> {
   const id = readToken(t)?.id;
   if (!id) return "none";
-  const r = await (await db()).query(
-    action === "on"
-      ? `UPDATE accounts SET marketing_off_at = NULL, marketing_paused_until = NULL WHERE id = $1`
-      : `UPDATE accounts SET marketing_off_at = COALESCE(marketing_off_at, now()), marketing_paused_until = NULL WHERE id = $1`,
+  const pool = await db();
+  if (action === "on") {
+    const r = await pool.query(`UPDATE accounts SET marketing_off_at = NULL, marketing_paused_until = NULL WHERE id = $1`, [id]);
+    if (r.rowCount) await pool.query(`DELETE FROM merchant_marketing_reasons WHERE account_id = $1`, [id]);
+    return r.rowCount ? "ok" : "none";
+  }
+  /* a fresh stop (they were on): what an earlier stop or pause left is not this one's reason */
+  await pool.query(
+    `DELETE FROM merchant_marketing_reasons r USING accounts a
+      WHERE r.account_id = $1 AND a.id = r.account_id AND a.marketing_off_at IS NULL AND NOT COALESCE(a.marketing_paused_until > now(), false)`,
     [id],
   );
+  const r = await pool.query(`UPDATE accounts SET marketing_off_at = COALESCE(marketing_off_at, now()), marketing_paused_until = NULL WHERE id = $1`, [id]);
   return r.rowCount ? "ok" : "none";
 }
 

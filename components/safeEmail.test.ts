@@ -1,7 +1,7 @@
 /* A shopper's email as the merchant sees it (components/safeEmail.ts): short and long names, no @, capitals, +tags,
    Arabic domains, empty and odd input, masking twice, and the Orders search on masked addresses. */
 import { describe, expect, it } from "vitest";
-import { emailMatches, maskEmail, maskedEmail } from "./safeEmail";
+import { emailMatches, fullEmailMatches, maskEmail, maskedEmail } from "./safeEmail";
 import { cleanOrder, orderMatches } from "./records";
 import { customerKey } from "./storeNumbers";
 
@@ -80,6 +80,31 @@ describe("emailMatches", () => {
   it("nothing for no email or an empty search", () => {
     expect(emailMatches(undefined, "x")).toBe(false);
     expect(emailMatches("sa***@gmail.com", "  ")).toBe(false);
+  });
+});
+
+describe("fullEmailMatches: the server's search over the full addresses it keeps", () => {
+  it("the whole address typed finds it (case and spaces aside)", () => {
+    expect(fullEmailMatches("Sara.K@gmail.com", " sara.k@GMAIL.com ")).toBe(true);
+  });
+  it("a part of the hidden letters finds nothing: the address can't be rebuilt letter by letter", () => {
+    for (const q of ["sar", "sara", "sara.", "sara.k", "sara.k@", "ra.k@gmail.com", "sara.k@gmail.co"]) expect(fullEmailMatches("sara.k@gmail.com", q)).toBe(false);
+  });
+  it("a part of what the merchant sees (the masked address) still finds it", () => {
+    for (const q of ["sa", "gmail", "@gmail.com", "sa***", "sa***@gmail.com"]) expect(fullEmailMatches("sara.k@gmail.com", q)).toBe(true);
+  });
+  it("another whole address with the same masked form is not this customer", () => {
+    expect(fullEmailMatches("sara.k@gmail.com", "sami@gmail.com")).toBe(false);
+    expect(fullEmailMatches(undefined, "x")).toBe(false);
+    expect(fullEmailMatches("sara@gmail.com", " ")).toBe(false);
+  });
+  it("orderMatches with the full address (server/storeOrders.ts findStoreOrders) uses it", () => {
+    const o = { id: 5, customer: "Ali", phone: "", email: "sa***@gmail.com", fullEmail: "sara.k@gmail.com" };
+    expect(orderMatches(o, "sara.k@gmail.com")).toBe(true);
+    expect(orderMatches(o, "sara.")).toBe(false);
+    expect(orderMatches(o, "ra.k")).toBe(false);
+    expect(orderMatches(o, "gmail")).toBe(true);
+    expect(orderMatches(o, "ali")).toBe(true);
   });
 });
 
