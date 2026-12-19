@@ -129,17 +129,23 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   const w = reportsCopy[input.lang].files;
   const f = w.fileWords;
   const period = reportPeriod(r);
-  const meta: [string, string][] = [
-    [f.report, r.name],
-    [f.store, input.storeName],
-    [f.type, w.types[r.section]],
-    [f.period, r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[input.lang].periodName(period)],
-    [f.created, new Date(r.id).toLocaleString(dateLocale(input.lang), { timeZone: JORDAN_TZ })],
-  ];
   const { span } = periodSpans(period, input.now);
   /* the period's first and last Jordan day, as the server's statement takes them */
   const from = jordanDayKey(span.from);
   const to = jordanDayKey(span.to - 1);
+  /* a moment as the file writes it, in Jordan time */
+  const when = (t: number) => new Date(t).toLocaleString(dateLocale(input.lang), { timeZone: JORDAN_TZ });
+  /* the period names the real days it covers (a fixed one is worked out again each time the file is made, so its days
+     are the ones before this file was made, not before the report was saved), and the file says both when the report
+     was saved and when this file was made (R19) */
+  const meta: [string, string][] = [
+    [f.report, r.name],
+    [f.store, input.storeName],
+    [f.type, w.types[r.section]],
+    [f.period, reportsCopy[input.lang].periodDays(period, from, jordanDayKey(Math.max(span.from, span.to - 1)))],
+    [f.saved, when(r.id)],
+    [f.made, when(input.now.getTime())],
+  ];
   let carts: ReportCart[] | null = null;
   let cartsNote: string | undefined;
   let statement: CommissionStatement | null = null;

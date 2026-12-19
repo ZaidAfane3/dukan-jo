@@ -1,5 +1,5 @@
 /* The saved-report list (components/ReportsPanels.tsx Manage) dates each report by the Jordan day it was made, like the
-   file's own "Created" line, whatever time zone the browser is set to. */
+   file's own "Report saved" line, whatever time zone the browser is set to. */
 process.env.TZ = "America/New_York";
 import { describe, expect, it } from "vitest";
 import { jordanDayKey } from "./jordanTime";

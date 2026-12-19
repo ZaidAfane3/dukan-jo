@@ -257,8 +257,8 @@ describe("each file type's columns and values for a sample store", () => {
     expect(b.top[1][0]).toBe("Figures as they stood on");
     expect(b.bottom.map((l) => l[1])).toEqual(["1.50", "0.90", "1.50", "0.90"]);
     expect(b.more[0].rows).toEqual([
-      ["Date", "Amount (JOD)", "Way", "Reference"],
-      ["16 December 2026", "1.50", "Bank transfer", "TX-2"],
+      ["Recorded on", "Paid on (as written)", "Entry", "Amount (JOD)", "Way", "Reference"],
+      ["16 December 2026", "16 December 2026", "Payment", "1.50", "Bank transfer", "TX-2"],
     ]);
     expect(file(8, { statement: null }).rows[0]["Order no."]).toBe("Not tracked yet for this store");
   });
