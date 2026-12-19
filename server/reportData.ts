@@ -129,12 +129,20 @@ export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
 /** Each order's facts from its status history and refunds (components/orderHistory.ts factsOf), for the merchant's
     pages (GET /api/orders?all=1): his store orders by their server id, and the orders he keeps himself (store_data
     "seen-orders", read here as his last save has them) by their number. An order taken out of his list (deleted) is not
-    read: its rows stay in the history but belong to no order any page shows. */
-export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"]; created?: number }[]): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
+    read: its rows stay in the history but belong to no order any page shows.
+    Each ?all=1 page reads only the history and refunds of its own store orders (`store`), and those of the orders he
+    keeps himself (with the seen-orders list) only when `hand` is true (the first page, the only one that sends them), so
+    a store read in many pages reads each row once, never the whole account's history once per page (R32). */
+export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"]; created?: number }[], hand = true): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
+  const out = { store: new Map<string, OrderFacts>(), hand: new Map<number, OrderFacts>() };
+  if (!hand && !store.length) return out;
+  const ids = store.map((o) => o.serverId);
+  /* this page's store orders, and with the first page his own orders too (server/schema.ts: by store_order_id, indexed) */
+  const which = `account_id = $1 AND (${hand ? "source = 'hand' OR " : ""}(source = 'store' AND store_order_id = ANY($2::bigint[])))`;
   const [hist, refunds, saved] = await Promise.all([
-    c.query(`SELECT order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE account_id = $1 ORDER BY id`, [accountId]),
-    c.query(`SELECT order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE account_id = $1 ORDER BY id`, [accountId]),
-    c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]),
+    c.query(`SELECT order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
+    c.query(`SELECT order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
+    hand ? c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]) : Promise.resolve({ rows: [] as { value: string }[] }),
   ]);
   const keyOf = (r: { source: string; store_order_id: unknown; order_no: unknown }) => (r.source === "store" ? `s:${String(r.store_order_id)}` : `h:${Number(r.order_no)}`);
   const rowsBy = new Map<string, HistoryRow[]>();
@@ -151,13 +159,13 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
     list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: new Date(r.refunded_at).getTime(), undoneAt: r.undone_at ? new Date(r.undone_at).getTime() : null });
     refundsBy.set(k, list);
   }
-  const out = { store: new Map<string, OrderFacts>(), hand: new Map<number, OrderFacts>() };
   for (const o of store) {
     const k = `s:${o.serverId}`;
     if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
     const f = factsOf({ status: o.status, channel: 1, pay: o.pay, payment: o.payment, created: o.created }, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], true);
     if (Object.keys(f).length) out.store.set(o.serverId, f);
   }
+  if (!hand) return out;
   const list = parse(saved.rows[0]?.value);
   for (const x of Array.isArray(list) ? list : []) {
     const o = x && typeof x === "object" ? cleanOrder(x as Record<string, unknown>) : null;

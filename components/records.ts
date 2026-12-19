@@ -340,6 +340,9 @@ export type Order = {
   /* who takes it to the customer (the order panel's «الطريقة»): Bastah Ship, the store's own courier, or pickup. Store
      orders have it from the server; one added by hand keeps the way he chose. */
   shipBy?: "dukkan" | "own" | "pickup" | "none";
+  /* the store's sales tax number as it was when the order was placed (R33: components/reportFacts.ts taxNumberAtSale), ""
+     when the store was not registered for sales tax then; its invoice prints this one. Left out on older orders. */
+  taxNumber?: string;
   created: number;
 };
 
@@ -395,6 +398,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(time(x.boardAt, 0) ? { boardAt: time(x.boardAt, 0) } : {}),
     ...(time(x.doneAt, 0) ? { doneAt: time(x.doneAt, 0) } : {}),
     ...(x.shipBy === "dukkan" || x.shipBy === "own" || x.shipBy === "pickup" || x.shipBy === "none" ? { shipBy: x.shipBy } : {}),
+    ...(typeof x.taxNumber === "string" ? { taxNumber: taxNumber(x.taxNumber) } : {}),
     created: time(x.created, 0),
   };
 }

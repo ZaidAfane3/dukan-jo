@@ -585,7 +585,7 @@ export function OrderPanel({
 /* ---------------- the manual order (wip/manual-order.js) ---------------- */
 
 type Way = "dukkan" | "own" | "pickup";
-export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy">;
+export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy" | "taxNumber">;
 
 /* The manual order's delivery fee and total, to the fils (money has 3 decimals): the fee it starts from written to the
    fils (2.125 stays 2.125, never cut to 2 decimals), a typed fee of up to 999 with up to 3 decimals (as cleanMoney /
@@ -603,6 +603,8 @@ export function ManualOrderPanel({
   lang,
   products,
   tax,
+  taxWaiting = false,
+  taxNumber = "",
   cities,
   fees,
   way: startWay,
@@ -611,8 +613,13 @@ export function ManualOrderPanel({
 }: {
   lang: Lang;
   products: Product[];
-  /* Diwan's sales tax rates when the store is registered for sales tax (each line keeps its product's rate), else null */
+  /* Diwan's sales tax rates when the store is registered for sales tax and the page heard them from the server (each
+     line keeps its product's rate: components/reportFacts.ts handOrderTax), else null */
   tax: SalesTax | null;
+  /* registered, but Bastah's rates have not been heard yet: the lines keep no rate, and the panel says so */
+  taxWaiting?: boolean;
+  /* the store's tax number now ("" not registered: reportFacts.ts taxNumberAtSale), kept with the order (R33) */
+  taxNumber?: string;
   /* the cities each way delivers to (his checkout's own lists) */
   cities: Record<"dukkan" | "own", { en: readonly string[]; ar: readonly string[] }>;
   /* each way's fee to start from (Bastah Ship's price from Diwan, his courier's fee when he set one) */
@@ -681,6 +688,8 @@ export function ManualOrderPanel({
       ...(fulfil === "delivery" ? { address: address.trim(), delivery: feeNow } : { delivery: 0 }),
       pay,
       ...(note.trim() ? { note: note.trim() } : {}),
+      /* the tax number as it is now, which its invoice prints for good (R33) */
+      taxNumber,
     });
   };
   const inv = (k: keyof typeof err) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `mo-${k}-e` } : {});
@@ -774,6 +783,8 @@ export function ManualOrderPanel({
             </button>
           )}
           {errLine("products")}
+          {/* Bastah's tax rates not heard yet: the lines are saved with no rate (never one from an old copy), and he is told */}
+          {taxWaiting && priced.length > 0 && <p className="ob-mo-note" role="status">{b.taxWaiting}</p>}
         </div>
 
         <div className="ob-mo-g" role="group" aria-labelledby="mo-g2">

@@ -1,7 +1,7 @@
 import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
-import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
+import { checkCoupon, cleanCoupon, cleanInvoice, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { latin } from "@/components/digits";
@@ -30,7 +30,7 @@ import { ANSWERED_FEE, cardOf, cliqOpenFor, deliveredAtOf, gatePays, keepCliqIfO
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 import { INVOICE_KEY } from "@/components/ordersContent";
-import { lineFacts, stockMoves, waivedFee, type LineFacts } from "@/components/reportFacts";
+import { lineFacts, stockMoves, taxNumberAtSale, waivedFee, type LineFacts } from "@/components/reportFacts";
 import { noteOrderChange, noteStatusMove, noteStockMoves, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
 import type { OrderFacts } from "@/components/orderFacts";
 
@@ -539,8 +539,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
                                  commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed, delivery_note, next_coupon,
-                                 commission_grace_days, delivery_waived)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
+                                 commission_grace_days, delivery_waived, tax_number)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
        RETURNING id`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
@@ -570,6 +570,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         card.graceDays,
         /* the delivery fee a free delivery discount waived (see above), NULL when none was */
         waived,
+        /* the store's sales tax number as it is now ('' while it is not registered), kept for its invoice (R33) */
+        taxNumberAtSale(cleanInvoice(parse(data.get(INVOICE_KEY)))),
       ],
     );
     /* the order is made: the first line of its status history (server/reportData.ts) */
@@ -734,6 +736,9 @@ export type MerchantStoreOrder = {
   /* what its history says and the fee a free delivery waived (components/orderFacts.ts OrderFacts): the waived fee on
      every list; the dates and refunds only with ?all=1 (allStoreOrders), which the dashboard and Reports read */
   facts?: OrderFacts;
+  /* the store's sales tax number as it was when the order was placed ("" not registered then; left out on older orders):
+     its invoice prints this one (R33, components/sheetVat.ts invoiceTax) */
+  taxNumber?: string;
 };
 
 export type ShipState = "waiting" | "delivered" | "failed";
@@ -792,6 +797,8 @@ export function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     /* the fee a free delivery discount waived (he pays the courier for it): exact for Bastah Ship's price, his own
        courier's fee as he set it is an estimate */
     ...(Number(r.delivery_waived) > 0 ? { facts: { waived: { fee: roundFils(Number(r.delivery_waived)), exact: r.ship_by === "dukkan" } } } : {}),
+    /* the tax number kept when it was placed (R33), for its invoice */
+    ...(r.tax_number != null ? { taxNumber: cleanTaxNumber(String(r.tax_number)) } : {}),
   };
 }
 
@@ -878,7 +885,7 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, commission_bp, delivery_waived,
+             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, commission_bp, delivery_waived, tax_number,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at,
              CASE WHEN status = 'delivered' THEN ${deliveredAtOf("")} END AS commission_at,
              (SELECT ${ANSWERED_FEE} FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
@@ -931,7 +938,8 @@ export async function allStoreOrders(
   const more = rows.length > max;
   const page = rows.slice(0, max);
   const orders = page.map(merchantRow);
-  const facts = await orderFactsFor(pool, accountId, orders);
+  /* this page's orders' history only; his own orders' facts only with the first page, the one that sends them (R32) */
+  const facts = await orderFactsFor(pool, accountId, orders, older === null);
   return {
     orders: orders.map((o) => (facts.store.has(o.serverId) ? { ...o, facts: { ...facts.store.get(o.serverId), ...(o.facts ?? {}) } } : o)),
     hand: Object.fromEntries(facts.hand),

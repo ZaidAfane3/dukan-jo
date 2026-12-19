@@ -72,6 +72,18 @@ describe.skipIf(!URL_)("report readers on a local Postgres (rolled back)", () =>
       expect(facts.hand.get(1)).toMatchObject({ soldAt: Date.parse(at("2026-12-01")) });
       /* the deleted order's rows are in the history but belong to no order */
       expect(facts.hand.has(9)).toBe(false);
+      /* a later ?all=1 page (R32): only its own store orders' rows, no hand orders; the bigint[] filter on real Postgres */
+      await c.query(
+        `INSERT INTO order_status_history (account_id, order_no, store_order_id, source, field, from_value, to_value, actor, changed_at) VALUES
+          ($1, 1003, 13, 'store', 'status', NULL, 'pending', 'customer', $2), ($1, 1003, 13, 'store', 'status', 'pending', 'delivered', 'merchant', $3)`,
+        [A, at("2026-12-05"), at("2026-12-06")],
+      );
+      await c.query(`INSERT INTO order_refunds (account_id, order_no, store_order_id, source, amount, actor, refunded_at) VALUES ($1, 1003, 13, 'store', 7.5, 'merchant', $2)`, [A, at("2026-12-07")]);
+      const later = await orderFactsFor(c, A, [{ serverId: "13", status: "refunded", pay: "cash", payment: "test" }], false);
+      expect(later.store.get("13")).toMatchObject({ soldAt: Date.parse(at("2026-12-06")) });
+      expect(later.store.get("13")?.refunds).toMatchObject([{ amount: 7.5, at: Date.parse(at("2026-12-07")), undoneAt: null }]);
+      expect(later.store.has("12")).toBe(false);
+      expect(later.hand.size).toBe(0);
 
       /* Oud: 10 on 1 Dec, sold 3 on 10 Dec (7 now); Musk: added 15 Dec with 2 */
       await c.query(

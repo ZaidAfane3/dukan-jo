@@ -34,6 +34,8 @@ const ROW = {
   delivery_note: "",
 };
 const INVOICE = { taxOn: true, taxNumber: "123456789", zeroTax: true, invoiceLang: "en", summary: true };
+/* what the mocked database answers (a test may change them, then puts them back) */
+const fake = { invoice: INVOICE as Record<string, unknown>, row: ROW as Record<string, unknown> };
 
 vi.mock("@/server/crypto", () => ({ blind: (s: string) => "f".repeat(64) + s.length.toString(16).padStart(4, "0") }));
 vi.mock("@/server/settings", async () => {
@@ -47,8 +49,8 @@ vi.mock("@/server/db", () => ({
   db: async () => ({
     query: async (sql: string) => {
       if (/FROM shops/.test(sql)) return { rows: [{ slug: "s", name: "S", status: "active" }] };
-      if (/FROM store_data/.test(sql)) return { rows: [{ key: "seen-invoice", value: JSON.stringify(INVOICE) }] };
-      if (/FROM store_orders/.test(sql)) return { rows: [ROW] };
+      if (/FROM store_data/.test(sql)) return { rows: [{ key: "seen-invoice", value: JSON.stringify(fake.invoice) }] };
+      if (/FROM store_orders/.test(sql)) return { rows: [fake.row] };
       return { rows: [] };
     },
   }),
@@ -97,5 +99,47 @@ describe("R25: invoice dates are Jordan time, whatever the browser's time zone",
   it("the customer's invoice link prints the same date as the A4 invoice", async () => {
     const v = await linkView();
     expect(v.data.date).toBe(orderSheet(order, "en").date);
+  });
+});
+
+/* R33 (finding 13 of 20 Dec 2026): the customer's invoice link decides from the order too, never from today's settings */
+describe("R33: the customer's invoice link prints the tax as it was when the order was placed", () => {
+  const one = { ...ROW, items: [{ id: 1, name: "Oud", qty: 1, price: 11.6, vatBp: 1600 }], subtotal: 11.6, discount: 0, total: 14.6 };
+  const reset = () => {
+    fake.invoice = INVOICE;
+    fake.row = ROW;
+  };
+  it("a line that kept 16% prints 1.60 with tax on and with tax off in the settings now", async () => {
+    try {
+      fake.row = one;
+      expect(text((await linkView()).settings, (await linkView()).data)).toMatch(/Sales tax included \(16%\) 1\.60/);
+      fake.invoice = { ...INVOICE, taxOn: false };
+      const v = await linkView();
+      expect(text(v.settings, v.data)).toMatch(/Sales tax included \(16%\) 1\.60/);
+      expect(text(v.settings, v.data)).not.toMatch(/\(0%\)/);
+    } finally {
+      reset();
+    }
+  });
+  it("prints the tax number kept with the order (tax_number), never the one typed later", async () => {
+    try {
+      fake.row = { ...one, tax_number: "111222333" };
+      fake.invoice = { ...INVOICE, taxNumber: "999888777" };
+      const v = await linkView();
+      expect(v.data.taxNumber).toBe("111222333");
+      expect(text(v.settings, v.data)).toMatch(/Tax no\.?: 111222333/);
+      expect(text(v.settings, v.data)).not.toMatch(/999888777/);
+    } finally {
+      reset();
+    }
+  });
+  it("an order sold before the store registered prints no 0% line and no tax number", async () => {
+    try {
+      fake.row = { ...one, items: [{ id: 1, name: "Oud", qty: 1, price: 11.6 }], tax_number: "" };
+      const v = await linkView();
+      expect(text(v.settings, v.data)).not.toMatch(/Sales tax|Tax no/);
+    } finally {
+      reset();
+    }
   });
 });

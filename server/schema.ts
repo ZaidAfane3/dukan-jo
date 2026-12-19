@@ -1812,6 +1812,11 @@ export const DIWAN_SCHEMA = `
      Diwan: exact) or 'own' (his own courier's fee as he set it: his estimate). */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_grace_days INTEGER;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_waived NUMERIC(12, 3);
+  /* tax_number: the store's sales tax number as it was when the order was placed (R33, components/reportFacts.ts
+     taxNumberAtSale), '' when the store was not registered for sales tax then; its invoice prints this one, never a number
+     typed later. NULL on orders placed before (their invoice falls back to the number in the settings now:
+     components/sheetVat.ts invoiceTax). The orders he keeps himself keep it in their saved list (store_data "seen-orders"). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS tax_number TEXT;
 
   /* Every status change of an order, in the order it happened, never changed or removed after (only with its store
      order, or its account). A store order's rows carry its id; one he keeps himself (added by hand or from his store
@@ -1834,6 +1839,8 @@ export const DIWAN_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS order_status_history_order ON order_status_history (account_id, order_no, id);
   CREATE INDEX IF NOT EXISTS order_status_history_at ON order_status_history (account_id, changed_at);
+  /* a page of store orders reads only its own orders' rows (server/reportData.ts orderFactsFor) */
+  CREATE INDEX IF NOT EXISTS order_status_history_store ON order_status_history (store_order_id) WHERE store_order_id IS NOT NULL;
 
   /* Refunds: one row per refund, with its amount, so a part refund can be added later (lines: which lines and how many,
      NULL for a whole order). Today a refund is the whole order: written when an order becomes refunded, with its whole
@@ -1855,6 +1862,7 @@ export const DIWAN_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS order_refunds_account ON order_refunds (account_id, refunded_at);
   CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (account_id, order_no) WHERE undone_at IS NULL;
+  CREATE INDEX IF NOT EXISTS order_refunds_store ON order_refunds (store_order_id) WHERE store_order_id IS NOT NULL;
 
   /* Every change of a counted stock: a product, its size ('' none: the size's name as saved) and its colour ('' none: the
      colour's id), by how many (change: the new count less the old, unlimited counted as 0) and the count after it

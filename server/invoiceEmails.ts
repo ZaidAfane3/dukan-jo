@@ -3,7 +3,7 @@ import { storeHome } from "@/components/campaignRules";
 import { dateLocale, type Lang } from "@/components/content";
 import { pagesForShow, starterLegalPages } from "@/components/diwan/platformSettings";
 import { BOARD_STAGES, INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
-import { cleanInvoice } from "@/components/records";
+import { cleanInvoice, taxNumber } from "@/components/records";
 import { safeStoredImage } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizePages } from "@/components/safeDesign";
@@ -241,7 +241,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   /* older than Diwan's days (read now, so a change there applies to the links already sent too) */
   if (now - who.sent > sw.invoice_emails.days * 24 * 60 * 60) return { why: "expired", store: named() };
   const { rows: orders } = await pool.query(
-    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes, delivery_note
+    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes, delivery_note, tax_number
        FROM store_orders WHERE id = $1 AND account_id = $2`,
     [who.orderId, who.accountId],
   );
@@ -292,6 +292,9 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   /* the sales tax inside its prices by the rate each line kept, as the merchant's A4 invoice and the reports count it
      (R25: components/sheetVat.ts, the order read as the reports read it) */
   const vat = sheetVat(vatOrderOfRow(o));
+  /* and the store's tax number as it was when the order was placed (R33: NULL on older orders, then components/sheetVat.ts
+     invoiceTax decides), never the one in the settings today */
+  const taxNo = o.tax_number == null ? undefined : taxNumber(String(o.tax_number));
 
   return {
     settings,
@@ -311,6 +314,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       delivery: pickup ? 0 : Number(o.delivery_fee) || 0,
       ...(discount ? { discount } : {}),
       ...(vat ? { vat } : {}),
+      ...(taxNo !== undefined ? { taxNumber: taxNo } : {}),
       total: Number(o.total) || 0,
       note: maskPhones(text(o.notes).trim()) || undefined,
       /* his note for the courier (a delivered order only) */

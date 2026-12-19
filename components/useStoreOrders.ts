@@ -10,6 +10,7 @@ import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
 import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
 import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
+import { STORE_ORDERS_PAGES } from "./orderCut";
 
 /* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
    orders kept in his browser ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
@@ -116,13 +117,15 @@ export function serverRows(list: unknown): StoreOrderRow[] {
   return out;
 }
 
-/** The most pages of store orders the pages read (of the server's 10,000): past it the oldest are not read, and the
-    pages and files say from which day their figures are complete (`cutBefore`), never a silent cut (R26) */
-export const STORE_ORDERS_PAGES = 20;
+/* The most pages of store orders the pages read (components/orderCut.ts: 30 of the server's 10,000, 300,000 orders):
+   past it the oldest are not read, and every page and file built from them says so (`cutBefore`, cutNote), never a
+   silent cut (R26, R32) */
+export { STORE_ORDERS_PAGES } from "./orderCut";
 
 /** Every store order of the signed-in merchant, newest first, page by page (GET /api/orders?all=1, then &before=<next>
     until "next" is null). `cutBefore`: when STORE_ORDERS_PAGES pages were read and there are more, the time the oldest
-    order read was placed (figures before it are not complete), else null. Throws when the server can't be reached,
+    order read was placed (an older order was not read: neither it nor its later sale, refund or commission is in any
+    figure, components/orderCut.ts cutNote), else null. Throws when the server can't be reached,
     says no, or a page takes longer than 30 s. */
 export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = fetch): Promise<{ rows: StoreOrderRow[]; hand: Map<number, OrderFacts>; cutBefore: number | null }> {
   const rows: StoreOrderRow[] = [];
@@ -132,12 +135,13 @@ export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = 
     const r = await get(`/api/orders?all=1${before ? `&before=${before}` : ""}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) });
     if (!r.ok) throw new Error(`orders ${r.status}`);
     const j = (await r.json()) as { orders?: unknown; handFacts?: unknown; next?: unknown };
-    rows.push(...serverRows(j.orders));
+    /* one by one: a 10,000-order page spread into push() would pass every row as an argument */
+    for (const o of serverRows(j.orders)) rows.push(o);
     if (page === 0) hand = handFactsOf(j.handFacts);
     before = typeof j.next === "string" && /^\d+$/.test(j.next) ? j.next : null;
     if (!before) return { rows, hand, cutBefore: null };
   }
-  /* more than the pages read: from the oldest order read on, every figure is complete */
+  /* more than the pages read: the orders placed before the oldest one read are missing, with whatever happened to them later */
   let oldest = Infinity;
   for (const o of rows) if (o.created > 0 && o.created < oldest) oldest = o.created;
   return { rows, hand, cutBefore: Number.isFinite(oldest) ? oldest : null };
@@ -161,8 +165,10 @@ export type StoreOrders = {
   state: "loading" | "ready" | "failed";
   /** When the numbers were last read */
   at: Date | null;
-  /** Not every store order could be read (more than STORE_ORDERS_PAGES pages): the time the oldest one read was placed,
-      before which figures are not complete (the page and the files say so); null when every order was read */
+  /** Not every store order could be read (more than STORE_ORDERS_PAGES pages): the time the oldest one read was placed;
+      the orders placed before it, and their later sales, refunds and commission, are in no figure, so every page and
+      file built from these orders says so whatever its period (components/orderCut.ts cutNote); null when every order
+      was read */
   cutBefore: number | null;
   /** Reads both again (a refresh button, "Try again"); resolves once the answer is in */
   reload: () => Promise<void>;

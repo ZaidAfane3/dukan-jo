@@ -54,6 +54,11 @@ type OrdersCopy = {
   /* opens the order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice), when Diwan has invoice printing on */
   invoiceBtn: string;
   deleteAsk: string;
+  /* a hand order that was ever a sale can't be deleted (R31, orderDeleteRule.ts everSale): why, in place of Delete */
+  deleteSold: string;
+  /* its history could not be checked yet (or the check failed): Delete waits */
+  deleteChecking: string;
+  deleteCheckFailed: string;
   deleteReason: string;
   deleteReasonPh: string;
   deleteReasonHint: string;
@@ -187,6 +192,9 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     delete: "Delete order",
     invoiceBtn: "Invoice",
     deleteAsk: "Delete this order? This cannot be undone.",
+    deleteSold: "This order was counted in your sales; cancel it instead",
+    deleteChecking: "Checking this order's history…",
+    deleteCheckFailed: "This order's history couldn't be checked, so it can't be deleted now. Try again later.",
     deleteReason: "Why are you deleting this order?",
     deleteReasonPh: "This reason will be sent to Bastah in case anything goes wrong.",
     deleteReasonHint: "Write at least {min} characters.",
@@ -301,6 +309,9 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     delete: "حذف الطلب",
     invoiceBtn: "الفاتورة",
     deleteAsk: "هل تريد حذف هذا الطلب؟ لا يمكن التراجع عن ذلك.",
+    deleteSold: "هذا الطلب دخل في مبيعاتك؛ ألغِه بدلًا من حذفه",
+    deleteChecking: "جارٍ التحقق من سجل هذا الطلب…",
+    deleteCheckFailed: "تعذّر التحقق من سجل هذا الطلب، لذا لا يمكن حذفه الآن. حاول لاحقًا.",
     deleteReason: "لماذا تحذف هذا الطلب؟",
     deleteReasonPh: "سيتم إرسال هذا السبب إلى بسطة في حال حدوث أي مشكلة.",
     deleteReasonHint: "اكتب {min} أحرف على الأقل.",
@@ -515,6 +526,8 @@ const boardEn = {
   note: "Note (optional)",
   created: "Order created",
   noProducts: "Add products on the Products page first.",
+  /* a store registered for sales tax whose page has not heard Bastah's tax rates yet (reportFacts.ts handOrderTax) */
+  taxWaiting: "Bastah's sales tax rates haven't loaded yet, so this order's products will be saved without a tax rate.",
 };
 export type BoardCopy = typeof boardEn;
 
@@ -650,6 +663,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     note: "ملاحظة (اختياري)",
     created: "أُنشئ الطلب",
     noProducts: "أضف منتجات من صفحة المنتجات أولًا.",
+    taxWaiting: "لم تصل نسب ضريبة المبيعات من بسطة بعد، لذا ستُحفظ منتجات هذا الطلب دون نسبة ضريبة.",
   },
 };
 

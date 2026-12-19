@@ -220,8 +220,12 @@ The privacy policy (components/legalContent.ts, "How long we keep it") now promi
 check the periods with a lawyer under Jordan's Personal Data Protection Law (2023) and the tax rules for keeping records.
 
 - [ ] **No order is deleted automatically.** The archive only hides delivered orders from the board.
-- [ ] **Merchants can delete only cancelled or test orders by hand**, with a warning that it can't be undone. Delivered or
-      paid orders can only be archived, so a store's sales records stay complete.
+- [ ] **Merchants can delete only cancelled or test orders that were never a sale by hand**, with a warning that it can't
+      be undone. Delivered or paid orders, and any order that was ever a sale (even one cancelled later), can only be
+      cancelled or archived, so a store's sales records and closed periods stay complete. Done on the Orders page: an
+      order he added himself that was ever a sale has Delete switched off with «هذا الطلب دخل في مبيعاتك؛ ألغِه بدلًا من
+      حذفه» (components/orderDeleteRule.ts everSale). Still to do: the server refusing a save of his orders that drops
+      such an order (today only the page checks).
 - [ ] **Erase customers' personal details 3 years after the order** (name, phone, address), and sooner when a customer
       asks. Keep the order's items, amounts and date so reports still add up.
 - [ ] **Closing a store:** the merchant can download all their orders in one file first. We keep the data 90 days in case
