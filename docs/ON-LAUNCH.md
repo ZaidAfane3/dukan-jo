@@ -239,3 +239,7 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       promise both; the app has neither today. Decide with the accountant: the tax rate on the commission, the invoice
       numbering, and where the merchant downloads the invoice (Wallet). The merchant's commission statement then shows the
       tax and the invoice number on each payment.
+- [ ] **Confirm the stores' sales tax (VAT) rates with the accountant.** Diwan > Settings > «نسب ضريبة المبيعات» holds the
+      rates a store registered for sales tax picks for its products and the standard one (sample: 16% standard, with
+      10, 8, 5, 4, 2, 1 and 0%; platform setting `sales_tax`). Prices are tax-included. Each order line keeps the rate it
+      was sold at, so set them right before stores start selling.

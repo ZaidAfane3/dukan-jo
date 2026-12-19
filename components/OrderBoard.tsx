@@ -13,6 +13,8 @@ import { jordanMobile, jordanNumber } from "./phone";
 import { latin } from "./digits";
 import { KNOWN_CITIES, colourName, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
 import type { Order, OrderItem, Product } from "./records";
+import { lineFacts } from "./reportFacts";
+import type { SalesTax } from "./diwan/platformSettings";
 import type { StoreOrderRow } from "./useStoreOrders";
 import { merchantMoney } from "./moneyText";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
@@ -591,6 +593,7 @@ export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" |
 export function ManualOrderPanel({
   lang,
   products,
+  tax,
   cities,
   fees,
   way: startWay,
@@ -599,6 +602,8 @@ export function ManualOrderPanel({
 }: {
   lang: Lang;
   products: Product[];
+  /* Diwan's sales tax rates when the store is registered for sales tax (each line keeps its product's rate), else null */
+  tax: SalesTax | null;
   /* the cities each way delivers to (his checkout's own lists) */
   cities: Record<"dukkan" | "own", { en: readonly string[]; ar: readonly string[] }>;
   /* each way's fee to start from (Bastah Ship's price from Diwan, his courier's fee when he set one) */
@@ -652,7 +657,8 @@ export function ManualOrderPanel({
     const first = (["name", "phone", "fee", "address"] as const).find((k) => next[k]);
     if (first) return document.getElementById(`mo-${first}`)?.focus();
     if (next.products) return;
-    const items: OrderItem[] = priced.map(({ p, l, price }) => ({ id: p.id, name: p.name, qty: l.qty, price, ...(p.images?.[0] ? { image: p.images[0] } : {}), ...(l.size ? { size: l.size } : {}) }));
+    /* each line keeps its product's cost price, VAT rate and SKU as they are now (components/reportFacts.ts lineFacts) */
+    const items: OrderItem[] = priced.map(({ p, l, price }) => ({ id: p.id, name: p.name, qty: l.qty, price, ...(p.images?.[0] ? { image: p.images[0] } : {}), ...(l.size ? { size: l.size } : {}), ...lineFacts(p as unknown as Record<string, unknown>, l, tax) }));
     const fulfil: Fulfil = way === "pickup" ? "pickup" : "delivery";
     onCreate({
       customer: name.trim(),

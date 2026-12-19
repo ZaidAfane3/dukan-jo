@@ -27,6 +27,7 @@ import { keepAlertsWhenOff } from "@/server/productAlerts";
 import { keepProductColours } from "@/server/productColours";
 import { keepInvoiceMarksWhenOff } from "@/server/invoiceMarks";
 import { INVOICE_KEY } from "@/components/ordersContent";
+import { noteMerchantSave } from "@/server/reportData";
 
 /* the keys whose save may name the version it was made from (see PUT "base") */
 const VERSIONED = (k: string) => LIST_KEYS.has(k) || VERSION_KEYS.has(k);
@@ -551,6 +552,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         rewritten[ORDER_NUMBER_KEY] = String(kept);
       }
     }
+    /* the reports' history (server/reportData.ts): the status changes of his own orders and the stock changes of his
+       products in this save, against what the server has now, kept only with the save */
+    await noteMerchantSave(client, a.id, set);
     if (remove.length) await client.query(`DELETE FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [a.id, remove]);
     if (set.length) {
       /* every key in one statement (a save can hold up to 500), so the locks above are held for one round trip, not one

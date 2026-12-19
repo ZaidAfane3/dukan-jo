@@ -15,7 +15,12 @@ PostgreSQL.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
   (the overview, and «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`),
-  settings, support tickets. A customer's email always reaches the merchant masked (`sa***@gmail.com`,
+  settings, support tickets. What the reports need is kept when it happens (`server/reportData.ts`, rules in
+  `components/reportFacts.ts`): every order status and payment change (`order_status_history`), refunds
+  (`order_refunds`), every stock change (`stock_history`), each order line's cost price, VAT rate and SKU from when it
+  was sold, the delivery fee a free delivery discount waived, and each order's commission rate, hours to pay and grace
+  days. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
+  product's VAT rate from Diwan's `sales_tax` setting (prices include the tax). A customer's email always reaches the merchant masked (`sa***@gmail.com`,
   `components/safeEmail.ts`); the emails to customers go from the server. The merchant writes to one customer through
   Bastah too: «راسل العميل» / "Message customer" on an order, and a reply to a contact-form message from the bell
   (`server/customerMail.ts`), sent under the store's name with no Reply-To, so neither side sees the other's address.
@@ -113,7 +118,7 @@ checkout, order page and emails follow it; the merchant's forms ask the store's 
 **The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
 `components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data
 there: two years of orders (most in the last three months, so Reports can compare periods), new and returning
-customers, discounts, sizes and colours, brands and cost prices, Bastah Ship / own courier / pickup, refunds, abandoned
+customers, discounts, sizes and colours, brands, cost prices and SKUs, Bastah Ship / own courier / pickup, refunds, abandoned
 carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet and its objection statement.
 A new dashboard feature gets its sample data in `demoData.ts` too (`components/demoData.test.ts` checks the basics).
 Nothing a visitor does in the tour is saved on the server.

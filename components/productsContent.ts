@@ -76,6 +76,17 @@ type Copy = {
   saleHint: string;
   cost: string;
   costHint: string;
+  /* the product's own code (SKU), and one for each size and colour */
+  sku: string;
+  skuHint: string;
+  skus: string;
+  skusHint: string;
+  skuSize: (size: string) => string;
+  skuColour: (colour: string) => string;
+  /* its sales tax (VAT) rate, asked only of a store registered for sales tax */
+  vat: string;
+  vatStandard: (rate: string) => string;
+  vatHint: string;
   category: string;
   categoryPh: string;
   catHint: string;
@@ -247,6 +258,15 @@ export const productsCopy: Record<Lang, Copy> = {
     saleHint: "Leave empty if the product has no discount.",
     cost: "Cost price",
     costHint: "Only you see this. It is used to work out your profit.",
+    sku: "SKU (product code)",
+    skuHint: "Optional. Your own code for this product, for your stock and reports. Letters, numbers and . - _ /",
+    skus: "Codes for each size and colour",
+    skusHint: "Optional. Leave one empty to use the product's code.",
+    skuSize: (size) => `Size ${size}`,
+    skuColour: (colour) => `Colour ${colour}`,
+    vat: "Sales tax (VAT)",
+    vatStandard: (rate) => `Standard (${rate}%)`,
+    vatHint: "Your prices include the tax. Each order keeps the rate it was sold at.",
     category: "Category",
     categoryPh: "For example: Clothing",
     catHint: "Optional. Pick one or more of your categories, or make a new one. Your store uses them in its menu and filters, and shows products without one under Other. A category a product uses can't be deleted.",
@@ -402,6 +422,15 @@ export const productsCopy: Record<Lang, Copy> = {
     saleHint: "اتركه فارغًا إن لم يكن للمنتج خصم.",
     cost: "سعر التكلفة",
     costHint: "يظهر لك وحدك، ويُستخدم لحساب أرباحك.",
+    sku: "رمز المنتج (SKU)",
+    skuHint: "اختياري. رمزك الخاص لهذا المنتج، لمخزونك وتقاريرك. أحرف إنجليزية وأرقام و . - _ /",
+    skus: "رموز المقاسات والألوان",
+    skusHint: "اختياري. اترك أيًّا منها فارغًا ليُستخدم رمز المنتج.",
+    skuSize: (size) => `المقاس ${size}`,
+    skuColour: (colour) => `اللون ${colour}`,
+    vat: "ضريبة المبيعات",
+    vatStandard: (rate) => `الأساسية (${rate}%)`,
+    vatHint: "أسعارك شاملة الضريبة. يحفظ كل طلب النسبة التي بيع بها.",
     category: "التصنيف",
     categoryPh: "مثال: ملابس",
     catHint: "اختياري. اختر تصنيفًا أو أكثر من تصنيفاتك، أو أنشئ تصنيفًا جديدًا. يستخدمها متجرك في القائمة والفلاتر، ويعرض المنتجات التي بلا تصنيف تحت «أخرى». لا يمكن حذف تصنيف يستخدمه منتج.",

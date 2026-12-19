@@ -9,6 +9,7 @@ import { latin } from "./digits";
 import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
+import { cleanSku, cleanSkus, cleanVatBp, lineFactsOf } from "./reportFacts";
 import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 
 /* ============================== shared ============================== */
@@ -117,6 +118,13 @@ export type Product = {
   price: number | null;
   sale: number | null;
   cost: number | null;
+  /* Optional: his own code for the product (SKU), and one for each of its sizes and colours (`skus`, components/
+     reportFacts.ts sizeSkuKey / colourSkuKey). An order line keeps the one it sold (reportFacts.ts lineSku). */
+  sku?: string;
+  skus?: Record<string, string>;
+  /* Its sales tax (VAT) rate in hundredths of a percent, one of Diwan's (platform setting sales_tax), chosen only by a
+     store registered for sales tax; none: Diwan's standard rate (reportFacts.ts productVat) */
+  vatBp?: number;
   /* Optional, and a product can be in several: none means the store shows it under "Other" ("أخرى") */
   categories: string[];
   /* The first of them ("" when none): kept for whatever reads one category (old saved products had only this) */
@@ -227,6 +235,9 @@ export function cleanProduct(raw: Record<string, unknown>): Product | null {
     /* a sale price that is not below the price is no sale */
     sale: sale !== null && price !== null && sale < price ? sale : null,
     cost: money(x.cost),
+    ...(cleanSku(x.sku) ? { sku: cleanSku(x.sku) } : {}),
+    ...(cleanSkus(x.skus, x) ? { skus: cleanSkus(x.skus, x) } : {}),
+    ...(cleanVatBp(x.vatBp) !== undefined ? { vatBp: cleanVatBp(x.vatBp) } : {}),
     categories,
     category: categories[0] ?? "",
     brand: cleanLine(x.brand, PRODUCT_MAX.brand),
@@ -268,7 +279,7 @@ export function productCategories(x: { categories?: unknown; category?: unknown 
 
 /* ============================== orders ============================== */
 
-export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number; /* a line with no colour of a product in colours: what each colour gave (colour id -> pieces), so a cancel gives each its own */ tookColours?: Record<string, number> };
+export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number; /* a line with no colour of a product in colours: what each colour gave (colour id -> pieces), so a cancel gives each its own */ tookColours?: Record<string, number>; /* kept from its product when the line was made (components/reportFacts.ts lineFacts), never changed after: what one piece cost him (none when he set no cost price), its sales tax rate (hundredths of a percent; only for a store registered for sales tax) and its SKU */ cost?: number; vatBp?: number; sku?: string };
 
 export type Order = {
   id: number;
@@ -347,7 +358,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     const took = typeof i.took === "number" && Number.isSafeInteger(i.took) && i.took >= 0 ? Math.min(i.took, qty) : null;
     /* what each colour gave a line with no colour (safeOrder stockTaken), cleaned as the server cleans it */
     const from = colour ? null : tookColoursOf(i.tookColours);
-    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}), ...(from ? { tookColours: from } : {}) } : null;
+    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}), ...(from ? { tookColours: from } : {}), ...lineFactsOf(i) } : null;
   });
   return {
     id,

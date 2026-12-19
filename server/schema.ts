@@ -1773,6 +1773,87 @@ export const DIWAN_SCHEMA = `
      runningNextCoupon): its code is made from that coupon once the order is delivered (giveNextCode); NULL: none ran */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS next_coupon TEXT;
 
+  /* ---------- what the reports need, kept when it happens (owner's report rebuild, step 1, 19 Dec 2026) ----------
+     Only new tables and columns: no existing row is changed (accounts are reset at launch, so older rows are not filled
+     in; whatever reads these copes with NULL / no rows). Written by server/reportData.ts; the rules in
+     components/reportFacts.ts. No customer's name, mobile, email or address is in any of them.
+
+     commission_grace_days: the grace days after an order's commission is late, as they were for the store when the order
+     was placed (like commission_hours above), so a later change in Diwan never changes an older order's grace (owner,
+     19 Dec 2026: "if we change the commission today, last week's commission and data must never change"). NULL on orders
+     placed before: given the values they have now before Diwan changes them (server/commission.ts keepOrderTerms).
+     delivery_waived: the delivery fee the order would have paid when a free delivery discount (a coupon, an automatic
+     one or the "free delivery over X" offer) made it free: what the merchant pays the courier for it. NULL: no fee was
+     waived. Who delivers it is ship_by, kept with the order when it was placed: 'dukkan' (Bastah Ship's price from
+     Diwan: exact) or 'own' (his own courier's fee as he set it: his estimate). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_grace_days INTEGER;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_waived NUMERIC(12, 3);
+
+  /* Every status change of an order, in the order it happened, never changed or removed after (only with its store
+     order, or its account). A store order's rows carry its id; one he keeps himself (added by hand or from his store
+     preview, store_data "seen-orders") has none and is found by its number (numbers are never given twice in a store:
+     components/orderNumbers.ts). field 'status': from_value -> to_value of the order's status (from_value NULL: the
+     order was made); field 'payment': a store order's payment_status ('test'/'unpaid' -> 'paid' and back). actor: who
+     changed it: the customer (placing it), the merchant, Bastah Ship's courier (Diwan's marks) or the system. changed_at
+     is the server's time of the change (for his own orders: when his browser's save reached the server). */
+  CREATE TABLE IF NOT EXISTS order_status_history (
+    id             BIGSERIAL PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    order_no       INTEGER NOT NULL,
+    store_order_id BIGINT REFERENCES store_orders (id) ON DELETE CASCADE,
+    source         TEXT NOT NULL CHECK (source IN ('store', 'hand')),
+    field          TEXT NOT NULL DEFAULT 'status' CHECK (field IN ('status', 'payment')),
+    from_value     TEXT,
+    to_value       TEXT NOT NULL,
+    actor          TEXT NOT NULL CHECK (actor IN ('merchant', 'system', 'courier', 'customer')),
+    changed_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS order_status_history_order ON order_status_history (account_id, order_no, id);
+  CREATE INDEX IF NOT EXISTS order_status_history_at ON order_status_history (account_id, changed_at);
+
+  /* Refunds: one row per refund, with its amount, so a part refund can be added later (lines: which lines and how many,
+     NULL for a whole order). Today a refund is the whole order: written when an order becomes refunded, with its whole
+     total. undone_at: the order left refunded again (his undo, or he changed its status back): the refund did not stand;
+     a report counts a row only while it is not undone (or was undone after the period it reports). reason: why (sealed,
+     server/crypto.ts, when the pages come to ask for it; NULL today). */
+  CREATE TABLE IF NOT EXISTS order_refunds (
+    id             BIGSERIAL PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    order_no       INTEGER NOT NULL,
+    store_order_id BIGINT REFERENCES store_orders (id) ON DELETE CASCADE,
+    source         TEXT NOT NULL CHECK (source IN ('store', 'hand')),
+    amount         NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
+    lines          JSONB,
+    reason         TEXT,
+    actor          TEXT NOT NULL CHECK (actor IN ('merchant', 'system', 'courier', 'customer')),
+    refunded_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    undone_at      TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS order_refunds_account ON order_refunds (account_id, refunded_at);
+  CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (account_id, order_no) WHERE undone_at IS NULL;
+
+  /* Every change of a counted stock: a product, its size ('' none: the size's name as saved) and its colour ('' none: the
+     colour's id), by how many (change: the new count less the old, unlimited counted as 0) and the count after it
+     (stock_after; NULL: unlimited from then). reason: 'sale' (an order took it), 'cancel' / 'refund' (an order gave it
+     back), 'back' (an order moved back to waiting gave it back), 'edit' (the merchant's save of his products: his own
+     changes, and what his own and preview orders moved in his browser), 'new' (a product, size or colour added) or
+     'import' (Instagram import). The stock at any moment is the last stock_after before it. */
+  CREATE TABLE IF NOT EXISTS stock_history (
+    id             BIGSERIAL PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    product_id     BIGINT NOT NULL,
+    size           TEXT NOT NULL DEFAULT '',
+    colour         TEXT NOT NULL DEFAULT '',
+    change         INTEGER NOT NULL,
+    stock_after    INTEGER,
+    reason         TEXT NOT NULL CHECK (reason IN ('sale', 'cancel', 'refund', 'back', 'edit', 'new', 'import')),
+    order_no       INTEGER,
+    store_order_id BIGINT REFERENCES store_orders (id) ON DELETE SET NULL,
+    changed_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS stock_history_at ON stock_history (account_id, changed_at);
+  CREATE INDEX IF NOT EXISTS stock_history_product ON stock_history (account_id, product_id, id);
+
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}
 `;

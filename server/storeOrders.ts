@@ -29,6 +29,9 @@ import { customerLang } from "./storeEnglish";
 import { ANSWERED_FEE, cardOf, cliqOpenFor, deliveredAtOf, gatePays, keepCliqIfOnlyWay, storeCommission } from "./commission";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
+import { INVOICE_KEY } from "@/components/ordersContent";
+import { lineFacts, stockMoves, waivedFee, type LineFacts } from "@/components/reportFacts";
+import { noteOrderChange, noteStatusMove, noteStockMoves, stockReasonFor, storeTax } from "./reportData";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -338,7 +341,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
      since (the stock it took makes the reloaded page cut it), so this send has a new key: if that earlier order got in,
      it is the answer, never a second order */
   const previous = previousAttempts(body.previous, attempt);
-  const settings = await readSettings(["payment_methods", "dukkan_ship", "discount_features", "email_checkout", "product_colours"] as const);
+  const settings = await readSettings(["payment_methods", "dukkan_ship", "discount_features", "email_checkout", "product_colours", "sales_tax"] as const);
   /* the shoppers' accounts' tables (server/shoppers.ts), on a server that started before they existed; an order never
      waits on a failure there (its account is linked at the next start) */
   await shopperReady().catch(() => {});
@@ -363,7 +366,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
 
     /* the discounts always: automatic ones apply with no code typed */
-    const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons", "seen-categories"];
+    /* (the invoice settings: whether the store is registered for sales tax, for its lines' VAT) */
+    const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons", "seen-categories", INVOICE_KEY];
     const saved = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [id, keys]);
     const data = new Map<string, string>(saved.rows.map((r: { key: string; value: string }) => [r.key, r.value]));
 
@@ -487,6 +491,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* what each discount took off, kept with the order (the old free delivery offer has no row to count a use on) */
     const applied: AppliedDiscount[] = dz.applied;
     const delivery = !ships || v.fulfil === "pickup" || freeByCoupon ? 0 : fee ?? 0;
+    /* the fee a free delivery discount waived (owner, 19 Dec 2026: the merchant pays the courier for it, his only own
+       delivery cost): only for a delivered order with a fee to waive (none set by his own courier: unknown, not kept) */
+    const waived = waivedFee({ ships, fulfil: v.fulfil, free: freeByCoupon, fee });
     const total = toFils(priced.subtotal - discount + delivery);
     if (total > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
     /* the customer was shown another total (a price or the delivery changed since the page opened): he looks again */
@@ -502,9 +509,15 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
 
     /* no stock is taken yet: each line gets what it takes (`took`) when the order is confirmed (moveOrderStock) */
     /* a colour with its own picture shows it on the order; otherwise the product's first picture */
+    /* each line keeps what its product cost him, its sales tax rate (a store registered for sales tax only) and its SKU
+       as they are now (components/reportFacts.ts lineFacts): a later change of the product never changes this order.
+       Never sent to the customer (the answer below gives priced.items). */
+    const tax = storeTax(data.get(INVOICE_KEY), settings.sales_tax);
+    const rawProducts = new Map<number, Record<string, unknown>>();
+    if (Array.isArray(products)) for (const p of products) if (isObj(p) && productId(p.id) !== null && !rawProducts.has(productId(p.id) as number)) rawProducts.set(productId(p.id) as number, p);
     const items = priced.items.map((it) => {
       const image = (it.colour ? images.get(`${it.id}|${it.colour.id}`) : undefined) ?? images.get(it.id);
-      return { ...it, ...(image ? { image } : {}) };
+      return { ...it, ...(image ? { image } : {}), ...lineFacts(rawProducts.get(it.id), it, tax) };
     });
     /* who takes it to the customer, kept as it is now (the merchant may change his delivery later): the same rule as the
        fee above (checkoutShipMode), so an order charged Bastah Ship's price is one Bastah Ship delivers (Diwan > Bastah
@@ -521,8 +534,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const inserted = await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
-                                 commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed, delivery_note, next_coupon)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)
+                                 commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed, delivery_note, next_coupon,
+                                 commission_grace_days, delivery_waived)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
        RETURNING id`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
@@ -548,8 +562,14 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* the next-order coupon running now: its code for the customer is made from it once the order is delivered
            (server/nextOrderCodes.ts giveNextCode), counted from that day */
         nextFrom?.id ?? null,
+        /* the grace days after its commission is late, as they are for this store now (like the rate and hours above) */
+        card.graceDays,
+        /* the delivery fee a free delivery discount waived (see above), NULL when none was */
+        waived,
       ],
     );
+    /* the order is made: the first line of its status history (server/reportData.ts) */
+    await noteOrderChange(c, { accountId: id, orderNo: number, storeOrderId: inserted.rows[0]?.id, from: null, to: big ? "review" : "pending", actor: "customer" });
 
     /* each discount it got counts one more use, by its id, in this same transaction (an online use too, see above); the
        stock is taken only once the order is confirmed */
@@ -659,7 +679,9 @@ export type MerchantStoreOrder = {
   emailKey?: string;
   total: number;
   status: StatusKey;
-  items: { id?: number; name: string; qty: number; price: number; size?: string; colour?: LineColour; image?: string }[];
+  /* each line as kept: with its cost price, VAT rate and SKU from when it was sold (components/reportFacts.ts LineFacts:
+     the merchant's own, never sent to a customer) */
+  items: ({ id?: number; name: string; qty: number; price: number; size?: string; colour?: LineColour; image?: string } & LineFacts)[];
   fulfil: "delivery" | "pickup";
   city?: string;
   address?: string;
@@ -949,6 +971,9 @@ export const deliveredSet = (p: string) =>
   `delivered_at = CASE WHEN ${p}::text <> 'delivered' THEN NULL WHEN status = 'delivered' THEN delivered_at ELSE now() END,
    first_delivered_at = CASE WHEN ${p}::text = 'delivered' THEN COALESCE(first_delivered_at, delivered_at, now()) ELSE first_delivered_at END`;
 
+/* the products an order's lines name (its stock history is read for those only) */
+const idsOf = (lines: { id: unknown }[]) => new Set(lines.map((l) => productId(l.id)).filter((x): x is number => x !== null));
+
 /* an order is on (not cancelled or refunded): its coupon's use counts */
 const holdsStock = (status: string) => status !== "cancelled" && status !== "refunded";
 
@@ -973,7 +998,9 @@ export const holdsStockNow = (o: { status: string; stock_taken?: unknown }) => o
     what it took), already made safe for the column, or null when they stay as they are. `alerts`: the products a take
     brought down to their low-stock number or to none (server/stockAlerts.ts), already in the merchant's bell in this
     transaction; the caller emails them after its COMMIT (notify.ts emailStockNotices). */
-export async function moveOrderStock(c: PoolClient, accountId: string, rawItems: unknown, take: boolean, strict = true): Promise<{ ok: true; items: string | null; notBack: StockLine[]; alerts: StockAlert[] } | { ok: false; short: StockLine[] }> {
+/* `history`: the order and the status it moves to, so each stock change is kept in the stock history with its reason
+   (server/reportData.ts) */
+export async function moveOrderStock(c: PoolClient, accountId: string, rawItems: unknown, take: boolean, strict = true, history?: { orderNo: number; storeOrderId: string; status: string }): Promise<{ ok: true; items: string | null; notBack: StockLine[]; alerts: StockAlert[] } | { ok: false; short: StockLine[] }> {
   const items: unknown[] = Array.isArray(rawItems) ? rawItems : [];
   const lines = items.flatMap((it: unknown, at: number) => {
     if (!isObj(it)) return [];
@@ -995,6 +1022,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     if (strict && taken.short.length) return { ok: false, short: taken.short.map(told) };
     const after = takeStock(products, taken.lines.map((it) => ({ ...it, qty: it.took })), { online: true });
     await writeKey(c, accountId, "seen-products", JSON.stringify(after));
+    if (history) await noteStockMoves(c, accountId, stockMoves(products, after, idsOf(lines)), stockReasonFor(true, history.status), history);
     /* a product this order took down to its low-stock number or to none: the merchant's bell, kept only with the order */
     const alerts = stockCrossings(products, after, lines.map((it) => it.id));
     await noteStockAlerts(c, accountId, alerts);
@@ -1011,7 +1039,9 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
   }
   /* given back with a quantity below zero (safeOrder takeStock): exactly what each line took */
   const notBack = stockNotBack(products, lines).map((it) => told({ ...it, qty: it.took }));
-  await writeKey(c, accountId, "seen-products", JSON.stringify(takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })), { online: true })));
+  const back = takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })), { online: true });
+  await writeKey(c, accountId, "seen-products", JSON.stringify(back));
+  if (history) await noteStockMoves(c, accountId, stockMoves(products, back, idsOf(lines)), stockReasonFor(false, history.status), history);
   return { ok: true, items: null, notBack, alerts: [] };
 }
 
@@ -1036,8 +1066,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   let before = "";
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
-    const cur = await c.query(`SELECT number, status, items, coupon, discounts, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
-    const o = cur.rows[0] as { number: number; status: string; items: unknown; coupon: string | null; discounts: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
+    const cur = await c.query(`SELECT number, status, items, coupon, discounts, total, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
+    const o = cur.rows[0] as { number: number; status: string; items: unknown; coupon: string | null; discounts: unknown; total: string; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
     if (!o) return { result: "none" };
     if (from !== undefined && o.status !== from) return { result: "changed" };
     before = o.status;
@@ -1046,7 +1076,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     let notBack: StockLine[] = [];
     let items: string | null = null;
     if (held !== holds) {
-      const m = await moveOrderStock(c, accountId, o.items, holds);
+      const m = await moveOrderStock(c, accountId, o.items, holds, true, { orderNo: Number(o.number), storeOrderId: serverId, status });
       if (!m.ok) return { result: "no-stock", short: m.short };
       notBack = m.notBack;
       items = m.items;
@@ -1069,12 +1099,16 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     const cliqWasOpen = undelivered && (await cliqOpenFor(accountId, c));
     /* moved on from waiting for him (a big order) or brought back from cancelled or refunded: it is Bastah Ship's to
        deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */
-    await c.query(
+    const up = await c.query(
       `UPDATE store_orders SET status = $3, ${PAID_SET}, ${deliveredSet("$3")}, ${archiveSet("$3")}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now(),
               ship_ready_at = CASE WHEN status IN ('review', 'cancelled', 'refunded') AND $3 NOT IN ('review', 'cancelled', 'refunded') THEN now() ELSE ship_ready_at END
-        WHERE id = $1 AND account_id = $2`,
+        WHERE id = $1 AND account_id = $2 RETURNING payment_status`,
       items !== null ? [serverId, accountId, status, holds, items] : [serverId, accountId, status, holds],
     );
+    /* its status history and refund, and a cash order's payment that came or went with delivered (server/reportData.ts) */
+    const ref = { accountId, orderNo: Number(o.number), storeOrderId: serverId, actor: "merchant" as const };
+    await noteStatusMove(c, { ...ref, from: o.status, to: status, total: Number(o.total) });
+    await noteOrderChange(c, { ...ref, field: "payment", from: o.payment_status, to: String(up.rows[0]?.payment_status ?? o.payment_status) });
     /* a delivered order moved back (refunded, cancelled, not delivered after all) may take his card below Silver: CliQ
        closes then, unless it was open and is his only way to pay (server/commission.ts keepCliqIfOnlyWay) */
     if (undelivered) await keepCliqAfterUndelivered(c, accountId, cliqWasOpen);
@@ -1105,15 +1139,15 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
   const alerts: StockAlert[] = [];
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
-    const cur = await c.query(`SELECT status, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
-    const o = cur.rows[0] as { status: string; items: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
+    const cur = await c.query(`SELECT number, status, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
+    const o = cur.rows[0] as { number: number; status: string; items: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
     if (!o) return { result: "none" };
     if (o.payment_method === "cash" || !holdsStock(o.status)) return { result: "invalid" };
     if (o.payment_status === "paid") return { result: "ok", notBack: [], moved: false };
     const held = holdsStockNow(o);
     let items: string | null = null;
     if (!held) {
-      const m = await moveOrderStock(c, accountId, o.items, true);
+      const m = await moveOrderStock(c, accountId, o.items, true, true, { orderNo: Number(o.number), storeOrderId: serverId, status: o.status });
       if (!m.ok) return { result: "no-stock", short: m.short };
       items = m.items;
       alerts.push(...m.alerts);
@@ -1122,6 +1156,8 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
       `UPDATE store_orders SET payment_status = 'paid', stock_taken = true${items !== null ? ", items = $3" : ""}, updated_at = now() WHERE id = $1 AND account_id = $2`,
       items !== null ? [serverId, accountId, items] : [serverId, accountId],
     );
+    /* the day it was paid (server/reportData.ts) */
+    await noteOrderChange(c, { accountId, orderNo: Number(o.number), storeOrderId: serverId, field: "payment", from: o.payment_status, to: "paid", actor: "merchant" });
     /* paid after it was marked delivered: the customer's next-order code is made only now (server/nextOrderCodes.ts
        liveOrderSql), and emailed within the hour like any other (server/nextCodeEmails.ts) */
     await giveNextCode(c, accountId, serverId);
