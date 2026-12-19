@@ -1481,6 +1481,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
     products: data.products,
     visits: visits.stats,
     signedIn: visits.on,
+    tour: demoActive(),
     storeName: loadSetup()?.name ?? "",
     now: new Date(),
   });
@@ -2117,7 +2118,7 @@ function SectionReports() {
           open={panel}
           setOpen={setPanel}
           lang={lang}
-          inputs={() => ({ lang, orders: data.orders, products: data.products, visits: null, signedIn: false, storeName: loadSetup()?.name ?? "", now: new Date() })}
+          inputs={() => ({ lang, orders: data.orders, products: data.products, visits: null, signedIn: false, tour: true, storeName: loadSetup()?.name ?? "", now: new Date() })}
         />
       )}
     </div>

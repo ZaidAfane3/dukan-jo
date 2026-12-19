@@ -7,6 +7,9 @@
 
 import type { Order, OrderItem } from "./records";
 
+/** The step-1 facts are kept on orders: the report columns marked step1 are offered and filled. */
+export const STEP1_DATA = false;
+
 /** What one piece of a line cost him, saved on the line when it was sold (JOD), or null when none was saved (he had no
     cost price then, or the order is older than the saved costs). A later change of the product's cost never changes it,
     and today's cost is never used for a line in its place.

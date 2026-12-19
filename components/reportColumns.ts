@@ -1,0 +1,865 @@
+/* The report files' columns (owner, 19 Dec 2026): every column a report file can have, for each of the nine file types
+   the merchant makes on the Reports page («إنشاء تقرير», components/ReportsPanels.tsx), and the ONE function that gives
+   each column's value. The CSV and the PDF (components/reportFiles.ts) are both made from here, so the two can never
+   disagree, and the merchant ticks the columns he wants for each saved report.
+
+   Each column has: an id (kept with the saved report, so never renamed), its Arabic and English name, its kind (how its
+   cell is written), which file it belongs to, `on` (ticked when he starts a new report), `legacy` (one of the columns
+   the file had before the picker: a report saved before then, with no columns of its own, keeps exactly these), `step1`
+   (it needs data step 1 of the rebuild keeps: hidden until components/orderFacts.ts STEP1_DATA is on) and `sum` (added
+   up on the file's "Total" line).
+
+   Rules every file keeps (owner):
+   - Never a customer's phone, address or email, even masked. A customer is his name; abandoned carts have no city.
+   - Money in JOD to the fils, added up in whole fils, never rounded on the way.
+   - Days are Jordan days (Asia/Amman), whatever the browser's time zone.
+   - Sales, discounts, net sales, delivery fees, what customers were charged, cost of goods and profit come from the
+     wrappers in "MERGE: re-point" below and nowhere else.
+
+   No React and no browser APIs: the files and the tests read it the same way. */
+
+import { rateText, type ObjectionDecision, type ObjectionReason } from "./commission";
+import { buildStatement, type CommissionStatement, type StatementOrder, type StatementPayment, type StatementState } from "./commissionStatement";
+import { dateLocale } from "./content";
+import { merchantMoney, roundFils } from "./moneyText";
+import { deliveryWaived, lineCostAtSale, lineVatBp, STEP1_DATA } from "./orderFacts";
+import { ordersCopy } from "./ordersContent";
+import type { Product } from "./records";
+import { storeToday } from "./records";
+import { commissionIn, orderCommissionOf, summaryFigures, wayOf, type OrderCommission } from "./sectionNumbers";
+import { customerKey, divFils, fromFils, inventoryReport, isSale, isTestOrder, orderSplit, ordersReport, periodSpans, salesFigures, saleState, toFils, type CountedOrder, type Period, type Span } from "./storeNumbers";
+import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDays, JORDAN_TZ, keyOfDayNumber } from "./jordanTime";
+import type { VisitStats } from "./visitStats";
+
+export type Lang = "ar" | "en";
+
+/** An order as the files read it: the Orders page's (components/useStoreOrders.ts StoreOrderRow), with what the server
+    sends about Bastah's commission, Bastah Ship's speed and his own courier's option */
+export type ReportOrder = CountedOrder & OrderCommission & { ship?: { level?: string }; speedName?: { en: string; ar: string } };
+
+/** An abandoned cart as the files read it (GET /api/abandoned-carts, server/storeCarts.ts CartRow): never its contact */
+export type ReportCart = {
+  name: string;
+  lines: { name: string; qty: number; size?: string }[];
+  total: number;
+  updatedAt: number;
+  reminders: number;
+  remindedAt: number | null;
+  recovered: boolean;
+  order: number | null;
+  recoveredAt: number | null;
+};
+
+/* ============================== the period: Jordan days ============================== */
+
+/** The moment a Jordan day (yyyy-mm-dd) starts (components/jordanTime.ts) */
+export const jordanMidnight = (day: string): number => dayNumberStart(dayNumberOfKey(day) ?? 0);
+
+/** A Jordan day `n` days after `day` */
+export const addDays = (day: string, n: number): string => keyOfDayNumber((dayNumberOfKey(day) ?? 0) + n);
+
+export type ReportPeriod = { from: string; to: string; span: Span; days: { day: string; span: Span }[] };
+
+/** A saved report's period (components/storeNumbers.ts Period: the last 7 or 30 days, this month, any month, quarter or
+    year, or a custom range; storeNumbers.ts periodSpans, the one rule the Reports page uses too) as Jordan days: its
+    first and last day, the span of time it covers and each day's own span */
+export function reportPeriod(p: Period, now: Date): ReportPeriod {
+  const { span } = periodSpans(p, now);
+  const days = jordanDays(span, 400).map((d) => ({ day: keyOfDayNumber(d.day), span: { from: d.from, to: d.to } }));
+  return { from: jordanDayKey(span.from), to: jordanDayKey(Math.max(span.from, span.to - 1)), span, days };
+}
+
+/* ============================== the money: the Reports page's own functions ==============================
+   The money figures every file reads, each the one shared function the dashboard and the Reports page read
+   (storeNumbers.ts salesFigures and orderSplit, sectionNumbers.ts summaryFigures, commissionIn and orderCommissionOf),
+   so a file can never disagree with a screen: gross − discounts = net; net + delivery = charged; profit = net − cost of
+   goods − commission − free delivery he paid for (sales with no known cost left out). A day's sales are on the day the
+   order became a sale (storeNumbers.ts salesDay), like everywhere. */
+
+const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
+
+export type SalesSplit = {
+  /** orders that count as sales (saleState "sale") */
+  sold: number;
+  gross: number;
+  discounts: number;
+  net: number;
+  delivery: number;
+  /** total charged to customers: net + delivery */
+  charged: number;
+  /** what customers were charged, by way to pay (adds up to `charged`) */
+  pay: Record<"cash" | "cliq" | "card" | "none", number>;
+  /** orders still on their way (saleState "expected") and their net sales (as the Reports page says them) */
+  onWay: { orders: number; amount: number };
+  /** cost of goods of the lines with a cost saved at sale, and the units whose cost is not known */
+  cogs: number;
+  cogsUnknown: number;
+  /** free delivery he paid for (the fees free delivery discounts waived on the sold orders) */
+  free: number;
+  /** sold orders added by hand with only a total (no product lines) */
+  handTotalOnly: number;
+};
+
+/** The sales split of the sales in `span` (storeNumbers.ts salesFigures) */
+export function salesSplit(orders: ReportOrder[], products: Product[], span: Span): SalesSplit {
+  const s = salesFigures(orders, products, span);
+  return {
+    sold: s.orders,
+    gross: s.gross,
+    discounts: s.discounts,
+    net: s.net,
+    delivery: s.delivery,
+    charged: s.charged,
+    pay: s.byPay,
+    onWay: { orders: s.expected.orders, amount: s.expected.sales },
+    cogs: s.cogs,
+    cogsUnknown: s.cogsUnknown,
+    free: s.freeDelivery,
+    handTotalOnly: s.totalOnly,
+  };
+}
+
+/** The profit of the sales in `span` (sectionNumbers.ts summaryFigures, as the Summary shows it); null when something
+    sold and nothing of it has a cost saved */
+export function salesProfit(orders: ReportOrder[], products: Product[], span: Span, rateBp: number): number | null {
+  return summaryFigures(orders, products, span, rateBp).profit;
+}
+
+/** Bastah's commission of the sales in `span`, on the day each became a sale (sectionNumbers.ts commissionIn "sold", as
+    the Summary counts it), so a day's sales, costs and profit stay on one line */
+export function salesCommission(orders: ReportOrder[], span: Span, rateBp: number): number {
+  return commissionIn(orders, span, rateBp, "sold").fee;
+}
+
+export type OrderMoney = { gross: number; discount: number; net: number; delivery: number; charged: number };
+
+/** One order's gross sales, discount, net sales, delivery fee and total (storeNumbers.ts orderSplit), so gross − discount
+    + delivery = total, exactly */
+export function orderMoney(o: ReportOrder): OrderMoney {
+  const m = orderSplit(o);
+  return { gross: fromFils(m.gross), discount: fromFils(m.discounts), net: fromFils(m.net), delivery: fromFils(m.delivery), charged: fromFils(m.total) };
+}
+
+/** One order's cost of goods from the cost each line kept when it was sold (orderFacts.ts lineCostAtSale), or null when
+    any line's cost is not known (or it was added by hand with only a total). Today's product cost is never used. */
+export function orderCostOfGoods(o: ReportOrder): number | null {
+  const lines = o.items ?? [];
+  if (!lines.length) return null;
+  let f = 0;
+  for (const line of lines) {
+    const cost = lineCostAtSale(line);
+    if (cost === null) return null;
+    f += toFils(cost) * line.qty;
+  }
+  return fromFils(f);
+}
+
+/** «متوسط الطلب»: net sales ÷ sold orders, in whole fils (half a fils up), as salesFigures' average */
+export const averageSoldOrder = (net: number, sold: number): number => (sold > 0 ? fromFils(divFils(toFils(net), sold)) : 0);
+
+/* ============================== the columns ============================== */
+
+/** How a cell is written: text as it is, a whole count, money ("22.00", no thousands comma), a percent ("12.5%"), a
+    Jordan day ("19 December 2026"), a date ("19 Dec 2026") or a date and time ("19 Dec 2026, 14:05") */
+export type Kind = "text" | "count" | "money" | "percent" | "day" | "date" | "datetime";
+export type Raw = string | number | null;
+
+/** What a file's rows are made from */
+export type FileInput = {
+  lang: Lang;
+  orders: ReportOrder[];
+  products: Product[];
+  /* the server's visit numbers; null when visits are not counted (not signed in, the tour) */
+  visits: VisitStats | null;
+  /* the abandoned carts of the period; null when they are not kept for this store (not signed in) */
+  carts: ReportCart[] | null;
+  /* instead of the carts: why the file has none (the server keeps them for the fixed periods only) */
+  cartsNote?: string;
+  /* the commission statement of the period; null when there is none (not signed in and not the tour) */
+  statement: CommissionStatement | null;
+  /* Bastah's commission rate for this store now, for orders that kept none (sectionNumbers orderCommissionOf) */
+  rateBp: number;
+  now: Date;
+};
+
+export type Ctx = FileInput & { period: ReportPeriod; t: (ar: string, en: string) => string };
+
+export type Column<R> = {
+  id: string;
+  ar: string;
+  en: string;
+  kind: Kind;
+  on?: true;
+  legacy?: true;
+  step1?: true;
+  sum?: true;
+  value: (r: R, x: Ctx) => Raw;
+  /* the "Total" line's value when it is not a plain sum (an average, a rate) */
+  total?: (rows: R[], x: Ctx) => Raw;
+};
+
+/** One file type: its columns, its rows, whether it ends on a "Total" line, and (the commission statement) lines above
+    and below the table and tables after it */
+export type FileDef<R> = {
+  section: number;
+  columns: Column<R>[];
+  /* "untracked": not kept for this store; { note }: the one line the file has instead of rows */
+  rows: (x: Ctx) => R[] | "untracked" | { note: string };
+  totals?: boolean;
+  extras?: (x: Ctx) => { top: [string, string][]; bottom: [string, string][]; more: { title: string; rows: string[][] }[] };
+};
+
+const col = <R,>(c: Column<R>) => c;
+
+/* ---------- words the cells use ---------- */
+
+const statusName = (s: CountedOrder["status"], lang: Lang) => ordersCopy[lang].statuses[s];
+const PAY_NAMES = { cash: ["الدفع عند الاستلام", "Cash on delivery"], cliq: ["كليك", "CliQ"], card: ["بطاقة", "Card"], none: ["غير مسجّلة", "Not recorded"], bank: ["تحويل بنكي", "Bank transfer"] } as const;
+const payName = (k: keyof typeof PAY_NAMES, x: Ctx) => x.t(PAY_NAMES[k][0], PAY_NAMES[k][1]);
+const WAY_NAMES = { dukkan: ["شحن بسطة", "Bastah Ship"], own: ["مندوبك الخاص", "Your own courier"], pickup: ["استلام من المتجر", "Pickup from the store"], nothing: ["لا شيء للتوصيل", "Nothing to deliver"], none: ["لم تُختر بعد", "Not chosen yet"] } as const;
+const LEVEL_NAMES: Record<string, readonly [string, string]> = { standard: ["عادي", "Standard"], express: ["سريع", "Express"], sameDay: ["في نفس اليوم", "Same day"] };
+const STATE_NAMES: Record<StatementState, readonly [string, string]> = {
+  due: ["مستحقة", "Due"],
+  late: ["متأخرة", "Late"],
+  paid: ["مدفوعة", "Paid"],
+  held: ["معلّقة: اعتراض مفتوح", "Set aside: objection open"],
+  waived: ["أُلغيت العمولة", "Commission waived"],
+};
+const REASON_NAMES: Record<ObjectionReason, readonly [string, string]> = {
+  cancelled: ["الطلب أُلغي", "Order was cancelled"],
+  returned: ["الطلب أُرجع", "Order was returned"],
+  not_delivered: ["لم يُسلَّم", "Not delivered"],
+  wrong_amount: ["المبلغ غير صحيح", "Wrong amount"],
+  other: ["سبب آخر", "Other"],
+};
+const DECISION_NAMES: Record<ObjectionDecision | "open", readonly [string, string]> = {
+  open: ["قيد المراجعة", "Under review"],
+  waive: ["أُلغيت العمولة", "Commission waived"],
+  correct: ["صُحّح المبلغ", "Amount corrected"],
+  keep: ["تبقى كما هي", "Kept as it is"],
+};
+const pair = (x: Ctx, p: readonly [string, string]) => x.t(p[0], p[1]);
+
+/* ============================== 1. Sales (one row per day) ============================== */
+
+type SalesRow = { day: string; m: SalesSplit; commission: number; profit: number | null };
+
+function salesRows(x: Ctx): SalesRow[] {
+  return x.period.days.map(({ day, span }) => ({
+    day,
+    m: salesSplit(x.orders, x.products, span),
+    commission: salesCommission(x.orders, span, x.rateBp),
+    profit: salesProfit(x.orders, x.products, span, x.rateBp),
+  }));
+}
+
+const SALES: FileDef<SalesRow> = {
+  section: 0,
+  totals: true,
+  rows: salesRows,
+  columns: [
+    col<SalesRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
+    col<SalesRow>({ id: "sold", ar: "الطلبات المباعة", en: "Sold orders", kind: "count", on: true, sum: true, value: (r) => r.m.sold }),
+    col<SalesRow>({ id: "gross", ar: "إجمالي المبيعات (المنتجات)", en: "Gross sales (products)", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.m.gross }),
+    col<SalesRow>({ id: "discounts", ar: "خصومات المنتجات", en: "Product discounts", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.m.discounts }),
+    col<SalesRow>({ id: "net", ar: "صافي المبيعات (المنتجات)", en: "Net sales (products)", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.m.net }),
+    col<SalesRow>({ id: "delivery", ar: "رسوم التوصيل", en: "Delivery fees", kind: "money", on: true, sum: true, value: (r) => r.m.delivery }),
+    col<SalesRow>({ id: "charged", ar: "إجمالي ما دفعه العملاء", en: "Total charged to customers", kind: "money", on: true, sum: true, value: (r) => r.m.charged }),
+    col<SalesRow>({ id: "cash", ar: "الدفع عند الاستلام", en: "Cash", kind: "money", sum: true, value: (r) => r.m.pay.cash }),
+    col<SalesRow>({ id: "cliq", ar: "كليك", en: "CliQ", kind: "money", sum: true, value: (r) => r.m.pay.cliq }),
+    col<SalesRow>({ id: "card", ar: "بطاقة", en: "Card", kind: "money", sum: true, value: (r) => r.m.pay.card }),
+    col<SalesRow>({ id: "payNone", ar: "طريقة دفع غير مسجّلة", en: "Way to pay not recorded", kind: "money", sum: true, value: (r) => r.m.pay.none }),
+    col<SalesRow>({ id: "onWayCount", ar: "طلبات في الطريق", en: "Still on the way (orders)", kind: "count", sum: true, value: (r) => r.m.onWay.orders }),
+    col<SalesRow>({ id: "onWayAmount", ar: "قيمة الطلبات في الطريق", en: "Still on the way (amount)", kind: "money", sum: true, value: (r) => r.m.onWay.amount }),
+    col<SalesRow>({ id: "commission", ar: "عمولة بسطة", en: "Bastah commission", kind: "money", on: true, sum: true, value: (r) => r.commission }),
+    col<SalesRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", sum: true, value: (r) => r.m.cogs }),
+    col<SalesRow>({ id: "cogsUnknown", ar: "قطع تكلفتها غير معروفة", en: "Units with cost unknown", kind: "count", sum: true, value: (r) => r.m.cogsUnknown }),
+    col<SalesRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery you paid for", kind: "money", step1: true, sum: true, value: (r) => r.m.free }),
+    col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", sum: true, value: (r) => r.profit }),
+    col<SalesRow>({ id: "handTotalOnly", ar: "طلبات يدوية بالمجموع فقط", en: "Hand orders counted by total only", kind: "count", sum: true, value: (r) => r.m.handTotalOnly }),
+    /* step 1 keeps the day an order was refunded: until then a refund has no day to fall on */
+    col<SalesRow>({ id: "refundsCount", ar: "المرتجعات (عدد)", en: "Refunds (count)", kind: "count", step1: true, sum: true, value: () => null }),
+    col<SalesRow>({ id: "refundsAmount", ar: "المرتجعات (مبلغ)", en: "Refunds (amount)", kind: "money", step1: true, sum: true, value: () => null }),
+    col<SalesRow>({ id: "vat", ar: "ضريبة المبيعات", en: "VAT", kind: "money", step1: true, sum: true, value: () => null }),
+  ],
+};
+
+/* ============================== 2. Orders (one row per day) ============================== */
+
+type OrdersRow = { day: string; placed: ReportOrder[]; r: ReturnType<typeof ordersReport>; m: SalesSplit; units: number };
+
+const ORDERS: FileDef<OrdersRow> = {
+  section: 1,
+  totals: true,
+  rows: (x) =>
+    x.period.days.map(({ day, span }) => ({
+      day,
+      placed: x.orders.filter((o) => inSpan(o, span) && !isTestOrder(o)),
+      r: ordersReport(x.orders, span),
+      m: salesSplit(x.orders, x.products, span),
+      units: inventoryReport(x.products, x.orders, span).sold,
+    })),
+  columns: [
+    col<OrdersRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
+    col<OrdersRow>({ id: "placed", ar: "الطلبات", en: "Orders placed", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.r.all }),
+    col<OrdersRow>({ id: "sold", ar: "المباعة", en: "Sold", kind: "count", on: true, sum: true, value: (r) => r.m.sold }),
+    col<OrdersRow>({ id: "delivered", ar: "تم التوصيل", en: "Delivered", kind: "count", on: true, sum: true, value: (r) => r.r.byStatus.delivered }),
+    col<OrdersRow>({ id: "cancelled", ar: "ملغاة", en: "Cancelled", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.r.byStatus.cancelled }),
+    col<OrdersRow>({ id: "refunded", ar: "مسترجعة", en: "Refunded", kind: "count", on: true, sum: true, value: (r) => r.r.byStatus.refunded }),
+    col<OrdersRow>({ id: "open", ar: "ما زالت مفتوحة", en: "Still open", kind: "count", sum: true, value: (r) => r.r.byStatus.pending + r.r.byStatus.review + r.r.byStatus.processing + r.r.byStatus.shipping }),
+    col<OrdersRow>({ id: "store", ar: "طلبات المتجر", en: "Store orders", kind: "count", sum: true, value: (r) => r.r.online }),
+    col<OrdersRow>({ id: "hand", ar: "طلبات مضافة يدويًا", en: "Hand-added orders", kind: "count", sum: true, value: (r) => r.r.manual }),
+    col<OrdersRow>({ id: "dukkan", ar: "شحن بسطة", en: "Bastah Ship", kind: "count", sum: true, value: (r) => r.placed.filter((o) => wayOf(o) === "dukkan").length }),
+    col<OrdersRow>({ id: "own", ar: "مندوبك الخاص", en: "Own courier", kind: "count", sum: true, value: (r) => r.placed.filter((o) => wayOf(o) === "own").length }),
+    col<OrdersRow>({ id: "pickup", ar: "استلام من المتجر", en: "Pickup", kind: "count", sum: true, value: (r) => r.placed.filter((o) => wayOf(o) === "pickup").length }),
+    col<OrdersRow>({ id: "units", ar: "القطع المباعة", en: "Units sold", kind: "count", sum: true, value: (r) => r.units }),
+    col<OrdersRow>({
+      id: "average",
+      ar: "متوسط الطلب",
+      en: "Average sold order",
+      kind: "money",
+      on: true,
+      legacy: true,
+      value: (r) => averageSoldOrder(r.m.net, r.m.sold),
+      total: (rows) => averageSoldOrder(rows.reduce((f, r) => f + toFils(r.m.net), 0) / 1000, rows.reduce((n, r) => n + r.m.sold, 0)),
+    }),
+  ],
+};
+
+/* ============================== 3. Order lines (one row per order) ============================== */
+
+type LineRow = { o: ReportOrder; m: OrderMoney };
+
+/** Paid or not: paid (a sale: money in), to collect (still on its way), a test order (nothing was charged), or "" for a
+    cancelled or refunded order */
+function paidState(o: ReportOrder, x: Ctx): string {
+  if (isTestOrder(o)) return x.t("تجريبي: لم يُحصَّل شيء", "Test: nothing charged");
+  const s = saleState(o);
+  return s === "sale" ? x.t("مدفوع", "Paid") : s === "expected" ? x.t("للتحصيل", "To collect") : "";
+}
+
+function channelText(o: ReportOrder, x: Ctx): string {
+  if (o.channel === 1) return x.t("المتجر", "Store");
+  const src = typeof o.source === "number" ? ordersCopy[x.lang].sources[o.source] : "";
+  return src ? `${x.t("يدوي", "By hand")} · ${src}` : x.t("يدوي", "By hand");
+}
+
+function productsText(o: ReportOrder, x: Ctx): string {
+  return (o.items ?? [])
+    .map((l) => {
+      const opts = [l.size, l.colour ? (x.lang === "ar" ? l.colour.ar || l.colour.en : l.colour.en || l.colour.ar) : ""].filter(Boolean).join("، ");
+      return `${l.name}${opts ? ` (${opts})` : ""} × ${l.qty}`;
+    })
+    .join(" · ");
+}
+
+function wayText(o: ReportOrder, x: Ctx): string {
+  const way = wayOf(o);
+  const name = pair(x, WAY_NAMES[way]);
+  const speed = way === "dukkan" ? LEVEL_NAMES[o.ship?.level ?? "standard"] : null;
+  const own = way === "own" && o.speedName ? (x.lang === "ar" ? o.speedName.ar || o.speedName.en : o.speedName.en || o.speedName.ar) : "";
+  return speed ? `${name} · ${pair(x, speed)}` : own ? `${name} · ${own}` : name;
+}
+
+/** When a delivered order was delivered: the first time (the server's, as the Wallet counts it), else the day he marked it */
+const deliveredAt = (o: ReportOrder): number | null => (o.status === "delivered" ? (o.commissionAt ?? o.doneAt ?? null) : null);
+
+/* no "Total" line: the file lists cancelled, refunded and test orders too, so adding its columns up would not be sales */
+const LINES: FileDef<LineRow> = {
+  section: 7,
+  rows: (x) =>
+    x.orders
+      .filter((o) => inSpan(o, x.period.span))
+      .sort((a, b) => a.created - b.created || a.id - b.id)
+      .map((o) => ({ o, m: orderMoney(o) })),
+  columns: [
+    col<LineRow>({ id: "number", ar: "رقم الطلب (رقم الفاتورة)", en: "Order no. (invoice no.)", kind: "text", on: true, value: (r) => `#${r.o.id}` }),
+    col<LineRow>({ id: "placedAt", ar: "تاريخ ووقت الطلب", en: "Date and time placed", kind: "datetime", on: true, value: (r) => r.o.created }),
+    col<LineRow>({ id: "deliveredAt", ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", value: (r) => deliveredAt(r.o) }),
+    col<LineRow>({ id: "status", ar: "الحالة", en: "Status", kind: "text", on: true, value: (r, x) => statusName(r.o.status, x.lang) }),
+    col<LineRow>({ id: "channel", ar: "القناة", en: "Channel", kind: "text", on: true, value: (r, x) => channelText(r.o, x) }),
+    col<LineRow>({ id: "customer", ar: "اسم العميل", en: "Customer name", kind: "text", on: true, value: (r) => r.o.customer }),
+    col<LineRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", value: (r) => r.o.city ?? "" }),
+    col<LineRow>({ id: "products", ar: "المنتجات والكميات", en: "Products and quantities", kind: "text", on: true, value: (r, x) => productsText(r.o, x) }),
+    col<LineRow>({ id: "gross", ar: "إجمالي المبيعات", en: "Gross sales", kind: "money", on: true, sum: true, value: (r) => r.m.gross }),
+    col<LineRow>({ id: "discount", ar: "خصم المنتجات", en: "Product discount", kind: "money", on: true, sum: true, value: (r) => r.m.discount }),
+    col<LineRow>({ id: "discountCode", ar: "كود الخصم", en: "Discount code", kind: "text", value: (r) => (r.o.discountNames?.length ? r.o.discountNames.join("، ") : (r.o.coupon?.code ?? "")) }),
+    col<LineRow>({ id: "delivery", ar: "رسوم التوصيل", en: "Delivery fee", kind: "money", on: true, sum: true, value: (r) => r.m.delivery }),
+    col<LineRow>({ id: "way", ar: "طريقة التوصيل والسرعة", en: "Delivery way and speed", kind: "text", value: (r, x) => wayText(r.o, x) }),
+    col<LineRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, sum: true, value: (r) => r.m.charged }),
+    col<LineRow>({ id: "pay", ar: "طريقة الدفع", en: "Way to pay", kind: "text", on: true, value: (r, x) => payName(r.o.pay ?? "none", x) }),
+    col<LineRow>({ id: "paid", ar: "مدفوع أم لا", en: "Paid or not", kind: "text", on: true, value: (r, x) => paidState(r.o, x) }),
+    col<LineRow>({
+      id: "rate",
+      ar: "نسبة العمولة",
+      en: "Commission rate",
+      kind: "text",
+      value: (r, x) => {
+        if (r.o.channel !== 1 || isTestOrder(r.o)) return "";
+        const c = orderCommissionOf(r.o, x.rateBp);
+        if (c && c.bp === null) return x.t("حدّدها رد بسطة على الاعتراض", "Set by Bastah's answer to an objection");
+        return `${rateText(c?.bp ?? r.o.commissionBp ?? x.rateBp)}%`;
+      },
+    }),
+    col<LineRow>({ id: "commission", ar: "العمولة", en: "Commission", kind: "money", on: true, sum: true, value: (r, x) => orderCommissionOf(r.o, x.rateBp)?.fee ?? null }),
+    col<LineRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", value: (r, x) => orderCostOfGoods(r.o) ?? x.t("التكلفة غير معروفة", "Cost unknown") }),
+    /* step 1 keeps the day each of these happened */
+    col<LineRow>({ id: "paidAt", ar: "تاريخ الدفع", en: "Payment date", kind: "date", step1: true, value: () => null }),
+    col<LineRow>({ id: "cancelledAt", ar: "تاريخ الإلغاء", en: "Cancel date", kind: "date", step1: true, value: () => null }),
+    col<LineRow>({ id: "refundedAt", ar: "تاريخ الاسترجاع", en: "Refund date", kind: "date", step1: true, value: () => null }),
+    col<LineRow>({
+      id: "vat",
+      ar: "ضريبة المبيعات",
+      en: "VAT",
+      kind: "money",
+      step1: true,
+      sum: true,
+      /* prices include the tax: the line's part of its price is price × bp ÷ (10000 + bp) */
+      value: (r) => {
+        let f = 0;
+        for (const l of r.o.items ?? []) {
+          const bp = lineVatBp(l);
+          if (bp === null) return null;
+          f += Math.round((toFils(l.price) * l.qty * bp) / (10_000 + bp));
+        }
+        return r.o.items?.length ? f / 1000 : null;
+      },
+    }),
+    col<LineRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery paid for", kind: "money", step1: true, sum: true, value: (r) => deliveryWaived(r.o)?.fee ?? null }),
+  ],
+};
+
+/* ============================== 4. Customers (one row per customer) ============================== */
+
+type CustomerRow = { name: string; city: string; orders: number; spent: number; first: number; last: number; lost: number };
+
+function customerRows(x: Ctx): CustomerRow[] {
+  /* the period's customers: cancelled, refunded and card or CliQ test orders are not purchases (customersReport);
+     an order with no phone or email belongs to no one. The key is never written in the file. */
+  const people = new Map<string, CustomerRow & { at: number; f: number }>();
+  const ever = new Map<string, { first: number; last: number }>();
+  for (const o of x.orders) {
+    if (!isSale(o) || isTestOrder(o) || !o.created) continue;
+    const k = customerKey(o);
+    if (!k) continue;
+    const e = ever.get(k) ?? { first: o.created, last: o.created };
+    e.first = Math.min(e.first, o.created);
+    e.last = Math.max(e.last, o.created);
+    ever.set(k, e);
+    if (!inSpan(o, x.period.span)) continue;
+    const p = people.get(k) ?? { name: o.customer, city: "", orders: 0, spent: 0, first: 0, last: 0, lost: 0, at: 0, f: 0 };
+    if (o.created >= p.at) {
+      p.name = o.customer;
+      p.at = o.created;
+      if (o.city) p.city = o.city;
+    }
+    if (!p.city && o.city) p.city = o.city;
+    p.orders += 1;
+    p.f += toFils(o.total);
+    people.set(k, p);
+  }
+  for (const o of x.orders) {
+    if (isSale(o) || isTestOrder(o) || !inSpan(o, x.period.span)) continue;
+    const p = people.get(customerKey(o));
+    if (p) p.lost += 1;
+  }
+  return Array.from(people.entries())
+    .map(([k, p]) => ({ name: p.name, city: p.city, orders: p.orders, spent: p.f / 1000, first: ever.get(k)?.first ?? p.at, last: ever.get(k)?.last ?? p.at, lost: p.lost }))
+    .sort((a, b) => b.orders - a.orders || b.spent - a.spent);
+}
+
+const CUSTOMERS: FileDef<CustomerRow> = {
+  section: 2,
+  rows: customerRows,
+  columns: [
+    col<CustomerRow>({ id: "customer", ar: "العميل", en: "Customer", kind: "text", on: true, legacy: true, value: (r) => r.name }),
+    col<CustomerRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", on: true, legacy: true, value: (r) => r.city }),
+    col<CustomerRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, value: (r) => r.orders }),
+    col<CustomerRow>({ id: "spent", ar: "المشتريات", en: "Spent", kind: "money", on: true, legacy: true, value: (r) => r.spent }),
+    col<CustomerRow>({ id: "average", ar: "متوسط الطلب", en: "Average order", kind: "money", on: true, value: (r) => averageSoldOrder(r.spent, r.orders) }),
+    col<CustomerRow>({ id: "first", ar: "تاريخ أول طلب", en: "First order date", kind: "date", value: (r) => r.first }),
+    col<CustomerRow>({ id: "last", ar: "تاريخ آخر طلب", en: "Last order date", kind: "date", on: true, value: (r) => r.last }),
+    col<CustomerRow>({ id: "lost", ar: "ملغاة / مسترجعة", en: "Cancelled / refunded", kind: "count", value: (r) => r.lost }),
+  ],
+};
+
+/* ============================== 5. Payments (one row per way to pay) ============================== */
+
+type PayRow = { key: "cash" | "cliq" | "card" | "none"; orders: number; received: number; toCollect: number; test: number };
+
+function payRows(x: Ctx): PayRow[] {
+  const out: Record<PayRow["key"], PayRow> = {
+    cash: { key: "cash", orders: 0, received: 0, toCollect: 0, test: 0 },
+    cliq: { key: "cliq", orders: 0, received: 0, toCollect: 0, test: 0 },
+    card: { key: "card", orders: 0, received: 0, toCollect: 0, test: 0 },
+    none: { key: "none", orders: 0, received: 0, toCollect: 0, test: 0 },
+  };
+  for (const o of x.orders) {
+    if (!inSpan(o, x.period.span)) continue;
+    const r = out[o.pay ?? "none"];
+    if (isTestOrder(o)) {
+      r.test += 1;
+      continue;
+    }
+    const s = saleState(o);
+    if (s === "none") continue;
+    r.orders += 1;
+    if (s === "sale") r.received += toFils(o.total);
+    else r.toCollect += toFils(o.total);
+  }
+  return (["cliq", "cash", "card", "none"] as const)
+    .map((k) => ({ ...out[k], received: out[k].received / 1000, toCollect: out[k].toCollect / 1000 }))
+    .filter((r) => r.key !== "none" || r.orders > 0 || r.test > 0)
+    .sort((a, b) => b.orders - a.orders);
+}
+
+const PAYMENTS: FileDef<PayRow> = {
+  section: 5,
+  totals: true,
+  rows: payRows,
+  columns: [
+    col<PayRow>({ id: "method", ar: "طريقة الدفع", en: "Payment method", kind: "text", on: true, legacy: true, value: (r, x) => payName(r.key, x) }),
+    col<PayRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.orders }),
+    col<PayRow>({ id: "received", ar: "المستلم (طلبات مدفوعة)", en: "Received (paid orders)", kind: "money", on: true, sum: true, value: (r) => r.received }),
+    col<PayRow>({ id: "toCollect", ar: "ما زال للتحصيل", en: "Still to collect", kind: "money", on: true, sum: true, value: (r) => r.toCollect }),
+    col<PayRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, legacy: true, sum: true, value: (r) => (toFils(r.received) + toFils(r.toCollect)) / 1000 }),
+    col<PayRow>({ id: "test", ar: "طلبات تجريبية غير محسوبة", en: "Test orders not counted", kind: "count", sum: true, value: (r) => r.test }),
+    col<PayRow>({ id: "refunded", ar: "المسترجع", en: "Refunded", kind: "money", step1: true, sum: true, value: () => null }),
+  ],
+};
+
+/* ============================== 6. Inventory (one row per product) ============================== */
+
+type StockRow = { p: Product; units: number };
+
+function stockText(p: Product, x: Ctx): string {
+  const name = (c: { ar: string; en: string }) => (x.lang === "ar" ? c.ar || c.en : c.en || c.ar);
+  if (p.colours?.length)
+    return p.colours
+      .map((c) => (c.sizes ? Object.entries(c.sizes).map(([s, n]) => `${name(c)} ${s}: ${n}`).join(" · ") : `${name(c)}: ${c.quantity ?? 0}`))
+      .join(" · ");
+  if (p.sizes?.length) return p.sizes.map((s) => `${s.name}: ${s.quantity}`).join(" · ");
+  return "";
+}
+
+function stockRows(x: Ctx): StockRow[] {
+  const live = x.products.filter((p) => !p.deletedAt);
+  const byId = new Map(live.map((p) => [p.id, p]));
+  const byName = new Map(live.map((p) => [p.name, p]));
+  const units = new Map<number, number>();
+  /* units sold in the period, as Reports counts them (storeNumbers.ts inventoryReport): not cancelled, refunded or test */
+  for (const o of x.orders) {
+    if (!isSale(o) || isTestOrder(o) || !inSpan(o, x.period.span)) continue;
+    for (const l of o.items ?? []) {
+      const p = (l.id !== undefined ? byId.get(l.id) : undefined) ?? byName.get(l.name);
+      if (p) units.set(p.id, (units.get(p.id) ?? 0) + l.qty);
+    }
+  }
+  return live.map((p) => ({ p, units: units.get(p.id) ?? 0 }));
+}
+
+const stockStatus = (p: Product, x: Ctx) =>
+  p.unlimited ? x.t("متوفر", "In stock") : p.quantity <= 0 ? x.t("نفد", "Sold out") : p.quantity <= p.lowAt ? x.t("قارب على النفاد", "Running low") : x.t("متوفر", "In stock");
+
+const INVENTORY: FileDef<StockRow> = {
+  section: 6,
+  totals: true,
+  rows: stockRows,
+  columns: [
+    col<StockRow>({ id: "product", ar: "المنتج", en: "Product", kind: "text", on: true, legacy: true, value: (r) => r.p.name }),
+    col<StockRow>({ id: "category", ar: "التصنيف", en: "Category", kind: "text", value: (r) => r.p.categories?.join("، ") || r.p.category || "" }),
+    col<StockRow>({ id: "brand", ar: "العلامة التجارية", en: "Brand", kind: "text", value: (r) => r.p.brand ?? "" }),
+    col<StockRow>({ id: "price", ar: "السعر الأصلي", en: "Regular price", kind: "money", on: true, legacy: true, value: (r) => r.p.price }),
+    col<StockRow>({ id: "sale", ar: "سعر التخفيض", en: "Sale price", kind: "money", on: true, legacy: true, value: (r) => r.p.sale }),
+    col<StockRow>({ id: "cost", ar: "سعر التكلفة", en: "Cost price", kind: "money", value: (r) => r.p.cost }),
+    col<StockRow>({ id: "inStock", ar: "المتوفر", en: "In stock", kind: "text", on: true, legacy: true, value: (r, x) => (r.p.unlimited ? x.t("بلا حد", "No limit") : Math.max(0, r.p.quantity)) }),
+    col<StockRow>({ id: "options", ar: "المخزون لكل مقاس / لون", en: "Stock per size / colour", kind: "text", value: (r, x) => stockText(r.p, x) }),
+    col<StockRow>({ id: "status", ar: "الحالة", en: "Status", kind: "text", on: true, legacy: true, value: (r, x) => stockStatus(r.p, x) }),
+    col<StockRow>({
+      id: "value",
+      ar: "قيمة المخزون بالتكلفة",
+      en: "Stock value at cost",
+      kind: "money",
+      sum: true,
+      value: (r) => (r.p.unlimited || r.p.cost === null ? null : (toFils(r.p.cost) * Math.max(0, r.p.quantity)) / 1000),
+    }),
+    col<StockRow>({ id: "units", ar: "القطع المباعة في الفترة", en: "Units sold in period", kind: "count", on: true, sum: true, value: (r) => r.units }),
+    col<StockRow>({ id: "shown", ar: "ظاهر / مخفي", en: "Shown / hidden", kind: "text", value: (r, x) => (r.p.hidden ? x.t("مخفي", "Hidden") : x.t("ظاهر", "Shown")) }),
+    /* step 1: a product code, and the stock as it was on the period's last day */
+    col<StockRow>({ id: "sku", ar: "رمز المنتج (SKU)", en: "SKU", kind: "text", step1: true, value: () => null }),
+    col<StockRow>({ id: "stockAtEnd", ar: "المخزون في نهاية الفترة", en: "Stock at period end", kind: "count", step1: true, value: () => null }),
+  ],
+};
+
+/* ============================== 7. Abandoned carts (one row per cart) ============================== */
+
+const CARTS: FileDef<ReportCart> = {
+  section: 4,
+  rows: (x) => (x.cartsNote ? { note: x.cartsNote } : (x.carts ?? "untracked")),
+  columns: [
+    /* his name only: never the masked phone or email the Abandoned carts page shows (owner, 19 Dec 2026) */
+    col<ReportCart>({ id: "customer", ar: "العميل", en: "Customer", kind: "text", on: true, legacy: true, value: (r, x) => r.name || x.t("عميل بلا اسم", "Customer with no name") }),
+    col<ReportCart>({
+      id: "products",
+      ar: "المنتجات",
+      en: "Products",
+      kind: "text",
+      on: true,
+      legacy: true,
+      value: (r) => r.lines.map((l) => `${l.name}${l.size ? ` (${l.size})` : ""} × ${l.qty}`).join(" · "),
+    }),
+    col<ReportCart>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, legacy: true, value: (r) => r.total }),
+    col<ReportCart>({ id: "left", ar: "تاريخ الترك", en: "Date left", kind: "datetime", on: true, value: (r) => r.updatedAt }),
+    col<ReportCart>({
+      id: "status",
+      ar: "حالة السلة",
+      en: "Cart status",
+      kind: "text",
+      on: true,
+      legacy: true,
+      value: (r, x) => (r.recovered ? x.t("أصبحت طلبًا", "Became an order") : r.reminders > 0 ? x.t("تم إرسال تذكير", "Reminder sent") : x.t("لم يتم التذكير", "Not reminded")),
+    }),
+    col<ReportCart>({ id: "reminders", ar: "التذكيرات المرسلة", en: "Reminders sent", kind: "count", value: (r) => r.reminders }),
+    col<ReportCart>({ id: "lastReminder", ar: "آخر تذكير", en: "Last reminder", kind: "datetime", value: (r) => r.remindedAt }),
+    col<ReportCart>({ id: "order", ar: "الطلب الذي أصبحته", en: "Order it became", kind: "text", value: (r) => (r.order === null ? "" : `#${r.order}`) }),
+    col<ReportCart>({ id: "orderAt", ar: "تاريخ الطلب", en: "Order date", kind: "date", value: (r) => (r.order === null ? null : r.recoveredAt) }),
+  ],
+};
+
+/* ============================== 8. Visitors (one row per day) ============================== */
+
+type VisitRow = { day: string; visitors: number; visits: number; views: number; orders: number };
+
+const VISITORS: FileDef<VisitRow> = {
+  section: 3,
+  totals: true,
+  rows: (x) => {
+    if (!x.visits) return "untracked";
+    const byDay = new Map(x.visits.days.map((d) => [d.day, d]));
+    const history = new Map((x.visits.history ?? []).map((d) => [d.day, d.visits]));
+    return x.period.days.map(({ day, span }) => {
+      const v = byDay.get(day);
+      return {
+        day,
+        visitors: v?.visitors ?? 0,
+        visits: v?.visits ?? history.get(day) ?? 0,
+        views: v?.views ?? 0,
+        orders: x.orders.filter((o) => inSpan(o, span) && !isTestOrder(o)).length,
+      };
+    });
+  },
+  columns: [
+    col<VisitRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
+    col<VisitRow>({ id: "visitors", ar: "الزوار", en: "Visitors", kind: "count", on: true, sum: true, value: (r) => r.visitors }),
+    col<VisitRow>({ id: "visits", ar: "الزيارات", en: "Visits", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.visits }),
+    col<VisitRow>({ id: "views", ar: "مشاهدات الصفحات", en: "Page views", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.views }),
+    col<VisitRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, sum: true, value: (r) => r.orders }),
+    col<VisitRow>({
+      id: "conversion",
+      ar: "معدل التحويل",
+      en: "Conversion rate",
+      kind: "percent",
+      on: true,
+      value: (r) => (r.visits ? Math.round((r.orders / r.visits) * 1000) / 10 : null),
+      total: (rows) => {
+        const v = rows.reduce((n, r) => n + r.visits, 0);
+        return v ? Math.round((rows.reduce((n, r) => n + r.orders, 0) / v) * 1000) / 10 : null;
+      },
+    }),
+  ],
+};
+
+/* ============================== 9. Bastah commission statement (one row per delivered store order) ============================== */
+
+const STATEMENT: FileDef<StatementOrder> = {
+  section: 8,
+  rows: (x) => x.statement?.orders ?? "untracked",
+  columns: [
+    col<StatementOrder>({ id: "number", ar: "رقم الطلب", en: "Order no.", kind: "text", on: true, value: (r) => `#${r.n}` }),
+    col<StatementOrder>({ id: "placedAt", ar: "تاريخ الطلب", en: "Date placed", kind: "date", on: true, value: (r) => r.placed }),
+    col<StatementOrder>({ id: "deliveredAt", ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", on: true, value: (r) => r.delivered }),
+    col<StatementOrder>({ id: "base", ar: "أساس العمولة", en: "Base", kind: "money", on: true, value: (r) => r.base }),
+    col<StatementOrder>({ id: "rate", ar: "النسبة", en: "Rate", kind: "text", on: true, value: (r, x) => (r.bp === null ? x.t("حدّدها رد بسطة", "Set by Bastah's answer") : `${rateText(r.bp)}%`) }),
+    col<StatementOrder>({ id: "commission", ar: "العمولة", en: "Commission", kind: "money", on: true, value: (r) => r.fee }),
+    col<StatementOrder>({ id: "dueAt", ar: "تاريخ الاستحقاق", en: "Due date", kind: "datetime", on: true, value: (r) => r.dueAt }),
+    col<StatementOrder>({ id: "state", ar: "الحالة", en: "State", kind: "text", on: true, value: (r, x) => pair(x, STATE_NAMES[r.state]) }),
+    col<StatementOrder>({ id: "covered", ar: "المدفوع منها", en: "Paid on it", kind: "money", on: true, value: (r) => r.covered }),
+    col<StatementOrder>({ id: "left", ar: "المتبقي", en: "Left to pay", kind: "money", on: true, value: (r) => r.left }),
+    col<StatementOrder>({ id: "objection", ar: "رقم الاعتراض", en: "Objection no.", kind: "text", value: (r) => (r.objection ? `#${r.objection.n}` : "") }),
+    col<StatementOrder>({ id: "reason", ar: "سبب الاعتراض", en: "Objection reason", kind: "text", value: (r, x) => (r.objection ? pair(x, REASON_NAMES[r.objection.reason]) : "") }),
+    col<StatementOrder>({ id: "answer", ar: "رد بسطة", en: "Bastah's answer", kind: "text", value: (r, x) => (r.objection ? pair(x, DECISION_NAMES[r.objection.decision ?? "open"]) : "") }),
+    col<StatementOrder>({ id: "corrected", ar: "المبلغ المصحّح", en: "Corrected amount", kind: "money", value: (r) => r.objection?.corrected ?? null }),
+  ],
+  extras: (x) => {
+    const s = x.statement;
+    if (!s) return { top: [], bottom: [], more: [] };
+    const m = (n: number) => money(n);
+    const cur = x.t("د.أ", "JOD");
+    return {
+      top: [[x.t("الرصيد في بداية الفترة", "Opening balance"), `${m(s.opening)} ${cur}`]],
+      bottom: [
+        [x.t("الرصيد في بداية الفترة", "Opening balance"), `${m(s.opening)} ${cur}`],
+        /* no + or − in front: a cell starting with + is a formula to a spreadsheet (and would be written with a ' first) */
+        [x.t("عمولة الطلبات الموصلة في الفترة (تُضاف)", "Commission on orders delivered in the period (added)"), `${m(s.commission)} ${cur}`],
+        [x.t("المدفوع لبسطة في الفترة (يُطرح)", "Paid to Bastah in the period (taken off)"), `${m(s.paid)} ${cur}`],
+        [x.t("الرصيد في نهاية الفترة", "Closing balance"), `${m(s.closing)} ${cur}`],
+      ],
+      more: [
+        {
+          title: x.t("المدفوع لبسطة (المؤكَّد فقط)", "Payments to Bastah (confirmed only)"),
+          rows: [
+            [x.t("التاريخ", "Date"), `${x.t("المبلغ", "Amount")} (${cur})`, x.t("طريقة الدفع", "Way"), x.t("المرجع", "Reference")],
+            ...(s.payments.length
+              ? s.payments.map((p: StatementPayment) => [dayText(p.day, x.lang), m(p.amount), payName(p.method, x), p.reference])
+              : [[x.t("لا مدفوعات في هذه الفترة", "No payments in this period"), "", "", ""]]),
+          ],
+        },
+      ],
+    };
+  },
+};
+
+/* ============================== the registry ============================== */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** Every file type, by its saved section number (0-6 kept from before the picker, 7 and 8 new) */
+export const FILES: Record<number, FileDef<any>> = { 0: SALES, 1: ORDERS, 2: CUSTOMERS, 3: VISITORS, 4: CARTS, 5: PAYMENTS, 6: INVENTORY, 7: LINES, 8: STATEMENT };
+/* eslint-enable @typescript-eslint/no-explicit-any */
+export const REPORT_TYPES = 9;
+/** The order the types are offered in (the owner's list): Sales, Orders, Order lines, Customers, Payments, Inventory,
+    Abandoned carts, Visitors, Bastah commission statement */
+export const TYPE_ORDER = [0, 1, 7, 2, 5, 6, 4, 3, 8] as const;
+
+/** A column as the picker shows it */
+export type ColumnInfo = { id: string; ar: string; en: string; on: boolean };
+
+/** The columns a file type offers now (step-1 ones only once their data is kept) */
+export function columnsOf(section: number): ColumnInfo[] {
+  return (FILES[section]?.columns ?? []).filter((c) => !c.step1 || STEP1_DATA).map((c) => ({ id: c.id, ar: c.ar, en: c.en, on: !!c.on }));
+}
+
+/** The columns ticked when he starts a new report of this type */
+export const defaultColumns = (section: number): string[] => columnsOf(section).filter((c) => c.on).map((c) => c.id);
+
+/** The columns a report saved before the picker had (it keeps them) */
+export const legacyColumns = (section: number): string[] => (FILES[section]?.columns ?? []).filter((c) => c.legacy).map((c) => c.id);
+
+/** A saved report's columns, cleaned: the known ones of its type, once each, in the type's own order (never the order
+    they were saved in, so the CSV and the PDF always read the same). None saved (an older report) or none known: the
+    columns the file had before the picker (a new type with none: its starting set). */
+export function pickedColumns(section: number, saved: readonly string[] | undefined): string[] {
+  const all = (FILES[section]?.columns ?? []).map((c) => c.id);
+  const want = new Set(saved ?? []);
+  const picked = saved ? all.filter((id) => want.has(id)) : [];
+  if (picked.length) return picked;
+  const legacy = legacyColumns(section);
+  return legacy.length ? legacy : defaultColumns(section);
+}
+
+/* ============================== cells ============================== */
+
+/** Money as the files write it: the merchant's way ("22.00", "18.50", "14.475"), without the thousands comma */
+export const money = (n: number) => merchantMoney(n).replace(/,/g, "");
+
+/** A Jordan day as the files write it ("19 December 2026") */
+export function dayText(day: string, lang: Lang): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(dateLocale(lang), { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+function cellText(kind: Kind, v: Raw, x: Ctx): string {
+  if (v === null || v === undefined || v === "") return "";
+  if (typeof v === "string") return kind === "day" ? dayText(v, x.lang) : v;
+  switch (kind) {
+    case "money":
+      return money(v);
+    case "count":
+      return String(Math.round(v));
+    case "percent":
+      return `${v}%`;
+    case "date":
+      return new Intl.DateTimeFormat(dateLocale(x.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric" }).format(new Date(v));
+    case "datetime":
+      return new Intl.DateTimeFormat(dateLocale(x.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(v));
+    default:
+      return String(v);
+  }
+}
+
+export type Built = {
+  /** the column names (money ones with the currency) and the rows, as text */
+  rows: string[][];
+  /** lines above and below the table, and tables after it (the commission statement) */
+  top: [string, string][];
+  bottom: [string, string][];
+  more: { title: string; rows: string[][] }[];
+  untracked: boolean;
+};
+
+/** A file's table with the columns `ids` (pickedColumns), from `input`, for the saved report's period */
+export function buildFile(section: number, ids: readonly string[], period: Period, input: FileInput): Built {
+  const def = FILES[section];
+  const x: Ctx = { ...input, period: reportPeriod(period, input.now), t: (ar, en) => (input.lang === "ar" ? ar : en) };
+  const want = new Set(ids);
+  const cols = def.columns.filter((c) => want.has(c.id) && (!c.step1 || STEP1_DATA));
+  const cur = x.t("د.أ", "JOD");
+  const head = cols.map((c) => `${input.lang === "ar" ? c.ar : c.en}${c.kind === "money" ? ` (${cur})` : ""}`);
+  const data = def.rows(x);
+  const extras = def.extras ? def.extras(x) : { top: [], bottom: [], more: [] };
+  if (data === "untracked") return { rows: [head, [x.t("لا يُتتبّع بعد لهذا المتجر", "Not tracked yet for this store"), ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
+  if (!Array.isArray(data)) return { rows: [head, [data.note, ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
+  const rows = [head, ...data.map((r) => cols.map((c) => cellText(c.kind, c.value(r, x), x)))];
+  if (!data.length) rows.push([x.t("لا بيانات في هذه الفترة", "No data in this period"), ...head.slice(1).map(() => "")]);
+  else if (def.totals && cols.some((c) => c.sum || c.total)) {
+    const line = cols.map((c) => {
+      if (c.total) return cellText(c.kind, c.total(data, x), x);
+      if (!c.sum) return "";
+      const vals = data.map((r) => c.value(r, x));
+      /* a column with an unknown cell has no total: adding the rest would read as the whole */
+      if (vals.some((v) => typeof v !== "number")) return "";
+      const n = vals.reduce<number>((s, v) => s + (c.kind === "money" ? toFils(v as number) : (v as number)), 0);
+      return cellText(c.kind, c.kind === "money" ? n / 1000 : n, x);
+    });
+    /* "Total" in the first cell with nothing to add up; when every picked column has a total, in a first column of its own */
+    const label = x.t("المجموع", "Total");
+    const at = cols.findIndex((c) => !c.sum && !c.total);
+    if (at >= 0) line[at] = label;
+    else {
+      for (const r of rows) r.unshift("");
+      line.unshift(label);
+    }
+    rows.push(line);
+  }
+  return { rows, ...extras, untracked: false };
+}
+
+/* ============================== the tour's statement ============================== */
+
+/** The platform tour's commission statement, from its made-up store orders, worked out as the tour's Wallet does
+    (components/Wallet.tsx tourWallet): each delivered order's commission is due within the hours to pay after delivery
+    and paid when they end (one payment each, by CliQ); nothing is objected to. */
+export function tourStatement(orders: ReportOrder[], rateBp: number, payHours: number, from: string, to: string, now: number): CommissionStatement {
+  const all: StatementOrder[] = [];
+  const payments: StatementPayment[] = [];
+  for (const o of orders) {
+    const c = orderCommissionOf(o, rateBp);
+    if (!c) continue;
+    const dueAt = c.at + payHours * 3_600_000;
+    const paid = dueAt <= now;
+    all.push({
+      n: o.id,
+      placed: o.created,
+      delivered: c.at,
+      base: roundFils(o.total - (o.delivery ?? 0)),
+      bp: c.bp,
+      fee: c.fee,
+      dueAt,
+      state: paid ? "paid" : "due",
+      covered: paid ? c.fee : 0,
+      left: paid ? 0 : c.fee,
+      objection: null,
+    });
+    if (paid && c.fee > 0) payments.push({ day: storeToday(new Date(dueAt)), amount: c.fee, method: "cliq", reference: "" });
+  }
+  return buildStatement(all, payments, from, to);
+}

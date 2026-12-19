@@ -130,3 +130,26 @@
 .rp-cr .rp-field { width: auto; height: auto; border-radius: 0; background: none; font-size: inherit; outline: none; transition: none; }
 .rp-cr .rp-grid { display: block; gap: 0; }
 .rp-cr .rp-chart { width: auto; overflow: visible; }
+
+/* ---------- the columns he ticks (owner, 19 Dec 2026), in the panel's own style and at its 7/8 sizes ---------- */
+/* the head: «أعمدة الملف» with how many are ticked, and "Select all" / "Select none" on the other side */
+.rp-cr .rp-cols-head { display: flex; align-items: center; gap: 9px; }
+.rp-cr .rp-cols-head .rp-label { flex: 1; min-width: 0; }
+.rp-cr .rp-cols-n { font-weight: 400; color: #A99DB5; }
+.rp-cr .rp-cols-tools { flex: none; display: flex; gap: 12px; }
+.rp-cr .rp-link { padding: 0; border: 0; background: none; font: inherit; font-size: 11px; line-height: 18px; font-weight: 600; color: #6D33D6; cursor: pointer; }
+.rp-cr .rp-link:hover { text-decoration: underline; }
+.rp-cr .rp-link:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; border-radius: 4px; }
+/* the columns: two to a row (one in a narrow panel), each a card like the format cards, its outline Purple when ticked */
+.rp-cr .rp-cols-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.rp-cr .rp-col { display: flex; align-items: center; gap: 8px; min-height: 35px; padding: 6px 10px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px #E8E4EB; font-size: 12px; line-height: 17px; font-weight: 600; color: #1F0433; cursor: pointer; transition: box-shadow 0.15s ease; }
+.rp-cr .rp-col.is-on { box-shadow: inset 0 0 0 2px #6D33D6; }
+.rp-cr .rp-col:has(input:focus-visible) { outline: 2px solid #6D33D6; outline-offset: 2px; }
+.rp-cr .rp-col input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #1F0433; cursor: pointer; }
+.rp-cr .rp-col span { min-width: 0; }
+@container (max-width: 380px) {
+  .rp-cr .rp-cols-list { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-cr .rp-col { transition: none; }
+}

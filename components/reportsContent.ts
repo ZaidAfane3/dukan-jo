@@ -459,7 +459,20 @@ function words(ar: boolean) {
       period: t("الفترة", "Period"),
       format: t("صيغة الملف", "File format"),
       formats: ["Excel (CSV)", "PDF"],
-      types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory")],
+      /* by the saved section number (components/reportColumns.ts FILES); the form offers them in TYPE_ORDER */
+      types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory"), t("الطلبات بالتفصيل", "Order lines"), t("كشف عمولة بسطة", "Bastah commission statement")],
+      /* the columns he ticks for the file (the same for the CSV and the PDF) */
+      columns: t("أعمدة الملف", "Columns in the file"),
+      columnsCount: (n: number, all: number) => (ar ? `${n} من ${all}` : `${n} of ${all}`),
+      /* the saved report's line in «إدارة التقارير» */
+      columnsLine: (n: number, all: number) => (ar ? `الأعمدة: ${n} من ${all}` : `Columns: ${n} of ${all}`),
+      selectAll: t("تحديد الكل", "Select all"),
+      selectNone: t("إلغاء الكل", "Select none"),
+      columnsError: t("اختر عمودًا واحدًا على الأقل.", "Pick at least one column."),
+      edit: t("تعديل", "Edit"),
+      editTitle: t("تعديل التقرير", "Edit report"),
+      saveEdit: t("حفظ التعديل", "Save changes"),
+      updated: t("تم تعديل التقرير", "Report updated"),
       /* the fixed periods (0–2), then the ones with a month, quarter, year or two days to pick (3–6) */
       ranges: [t("آخر 7 أيام", "Last 7 days"), t("آخر 30 يومًا", "Last 30 days"), t("هذا الشهر", "This month"), t("أي شهر", "Any month"), t("أي ربع سنة", "Any quarter"), t("أي سنة", "Any year"), t("فترة مخصصة", "Custom range")],
       pickMonth: t("الشهر", "Month"),

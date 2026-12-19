@@ -279,6 +279,8 @@ export type SalesFigures = {
   expected: { orders: number; sales: number };
   /** Store orders paid by card or CliQ while payment is not open: nothing was charged, so they are not sales */
   notCharged: number;
+  /** What customers were charged, by way to pay (cash, CliQ, card, none recorded): adds up to `charged` */
+  byPay: Record<"cash" | "cliq" | "card" | "none", number>;
   /** The same sums in whole fils, for the profit and the tests (every figure above is one of them ÷ 1000) */
   fils: { gross: number; discounts: number; net: number; delivery: number; charged: number; cogs: number; costUnknownSales: number; freeDelivery: number };
 };
@@ -312,6 +314,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
   let free = 0;
   let freeOrders = 0;
   let freeEstimated = false;
+  const pay = { cash: 0, cliq: 0, card: 0, none: 0 };
   /* the products sold, and those of them with a saved cost: by the product's id, else the line's name */
   const sold = new Set<string>();
   const costed = new Set<string>();
@@ -322,6 +325,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     net += s.net;
     delivery += s.delivery;
     charged += s.total;
+    pay[o.pay ?? "none"] += s.total;
     if (!s.balanced) unbalanced += 1;
     const waived = deliveryWaived(o);
     if (waived && waived.fee > 0) {
@@ -383,6 +387,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     products: { all: sold.size, withCost: costed.size },
     expected: { orders: expectedOrders, sales: fromFils(expectedSales) },
     notCharged,
+    byPay: { cash: fromFils(pay.cash), cliq: fromFils(pay.cliq), card: fromFils(pay.card), none: fromFils(pay.none) },
     fils: { gross, discounts, net, delivery, charged, cogs, costUnknownSales: costUnknown, freeDelivery: free },
   };
 }

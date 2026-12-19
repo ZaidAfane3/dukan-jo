@@ -13,6 +13,7 @@ import { cleanLine } from "./safe";
 import { dateLocale } from "./content";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
+import { columnsOf, defaultColumns, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { DateRangePicker } from "./dash/DatePicker";
 import { jordanDayKey, jordanParts } from "./jordanTime";
 import type { Period } from "./storeNumbers";
@@ -28,6 +29,8 @@ const DL_D = "M12 3V14M8 10L12 14L16 10M4 18V19C4 20.1046 4.89543 21 6 21H18C19.
 const DL_TINT = "M4 18H20V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19Z";
 const TRASH_D = "M10 2H14M4 7H20M6 7H18V19C18 20.6569 16.6569 22 15 22H9C7.34315 22 6 20.6569 6 19V7ZM10 11L10 18M14 11L14 18";
 const TRASH_TINT = "M6 7H18V19C18 20.6569 16.6569 22 15 22H9C7.34315 22 6 20.6569 6 19V7Z";
+const EDIT_D = "M4 20H8L18.5 9.5C19.6046 8.39543 19.6046 6.60457 18.5 5.5C17.3954 4.39543 15.6046 4.39543 14.5 5.5L4 16V20ZM13 7L17 11";
+const EDIT_TINT = "M4 20H8L18.5 9.5C19.6046 8.39543 19.6046 6.60457 18.5 5.5C17.3954 4.39543 15.6046 4.39543 14.5 5.5L4 16V20Z";
 
 export function TwoTone({ d, tint, size = 20 }: { d: string; tint?: string; size?: number }) {
   return (
@@ -55,6 +58,8 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   const [list, setList] = useState<SavedReport[]>([]);
   /* the report whose file is being made (its download button waits) */
   const [making, setMaking] = useState<number | null>(null);
+  /* the report «تعديل» opened in the create panel (its type, period, format and columns), null for a new one */
+  const [editing, setEditing] = useState<SavedReport | null>(null);
 
   /* the list as kept now: read when a panel opens and when another tab (or the server's copy) changes it */
   useEffect(() => {
@@ -81,7 +86,16 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     return true;
   };
 
-  const create = async (v: { name: string; section: number; range: number; format: number; period?: Period }) => {
+  const create = async (v: ReportChoice) => {
+    /* an edit keeps the report's id (its place in the list); no file is made, he downloads it when he wants */
+    if (editing) {
+      const r: SavedReport = { ...editing, ...v };
+      writeReports(readReports().map((x) => (x.id === r.id ? r : x)));
+      setList(readReports());
+      setEditing(null);
+      setOpen("manage");
+      return toast(w.updated, r.name);
+    }
     const r: SavedReport = { id: Date.now(), ...v };
     const next = [r, ...readReports()];
     writeReports(next);
@@ -113,11 +127,41 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   return (
     <div className="rp-layer">
       {open && (
-        <Drawer label={open === "manage" ? w.manageTitle : w.createTitle} onClose={() => setOpen(null)} closeLabel={open === "manage" ? w.close : w.cancel} bare={open === "create"}>
+        <Drawer
+          label={open === "manage" ? w.manageTitle : editing ? w.editTitle : w.createTitle}
+          onClose={() => {
+            setEditing(null);
+            setOpen(null);
+          }} closeLabel={open === "manage" ? w.close : w.cancel} bare={open === "create"}>
           {open === "manage" ? (
-            <Manage list={list} lang={lang} making={making} onDownload={download} onDelete={remove} onCreate={() => setOpen("create")} />
+            <Manage
+              list={list}
+              lang={lang}
+              making={making}
+              onDownload={download}
+              onDelete={remove}
+              onEdit={(r) => {
+                setEditing(r);
+                setOpen("create");
+              }}
+              onCreate={() => {
+                setEditing(null);
+                setOpen("create");
+              }}
+            />
           ) : (
-            <CreateForm lang={lang} onCancel={() => setOpen(null)} onCreate={create} firstAt={firstOrderAt(inputs())} />
+            <CreateForm
+              key={editing?.id ?? "new"}
+              lang={lang}
+              initial={editing}
+              firstAt={firstOrderAt(inputs())}
+              onCancel={() => {
+                const back = !!editing;
+                setEditing(null);
+                setOpen(back ? "manage" : null);
+              }}
+              onCreate={create}
+            />
           )}
         </Drawer>
       )}
@@ -178,9 +222,15 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
   );
 }
 
-function Manage({ list, lang, making, onDownload, onDelete, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: number | null; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onCreate: () => void }) {
+function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: number | null; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
   const day = (t: number) => new Date(t).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short", year: "numeric" });
+  /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted) */
+  const columnsLine = (r: SavedReport) => {
+    const offered = columnsOf(r.section).map((c) => c.id);
+    const picked = pickedColumns(r.section, r.columns);
+    return w.columnsLine(offered.filter((id) => picked.includes(id)).length, offered.length);
+  };
   return (
     <>
       <div className="body">
@@ -192,11 +242,14 @@ function Manage({ list, lang, making, onDownload, onDelete, onCreate }: { list: 
                 <span className="rp-rlm">
                   <b dir="auto">{r.name}</b>
                   <small>
-                    {w.types[r.section]} · {r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[lang].periodName(reportPeriod(r))} · {day(r.id)}
+                    {w.types[r.section]} · {r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[lang].periodName(reportPeriod(r))} · {columnsLine(r)} · {day(r.id)}
                   </small>
                 </span>
                 <button type="button" className="rp-ri" onClick={() => onDownload(r)} disabled={making === r.id} aria-label={`${w.download} ${r.name}`} title={w.download}>
                   <TwoTone d={DL_D} tint={DL_TINT} />
+                </button>
+                <button type="button" className="rp-ri" onClick={() => onEdit(r)} aria-label={`${w.edit} ${r.name}`} title={w.edit}>
+                  <TwoTone d={EDIT_D} tint={EDIT_TINT} />
                 </button>
                 <button type="button" className="rp-ri rp-rdel" onClick={() => onDelete(r)} aria-label={`${w.remove} ${r.name}`} title={w.remove}>
                   <TwoTone d={TRASH_D} tint={TRASH_TINT} />
@@ -254,21 +307,26 @@ const css = (v: Record<string, string | number>) => v as React.CSSProperties;
 /* the CSV / PDF choice: format 0 = CSV, 1 = PDF (what he had chosen is what's saved, as before) */
 const PDF = 1;
 
-function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; onCancel: () => void; onCreate: (v: { name: string; section: number; range: number; format: number; period?: Period }) => void; firstAt: number | null }) {
+/** What the form gives: the report's name, type, period (a picked one with its month, quarter, year or days), file and
+    the columns he ticked */
+type ReportChoice = { name: string; section: number; range: number; format: number; period?: Period; columns: string[] };
+
+function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; initial: SavedReport | null; onCancel: () => void; onCreate: (v: ReportChoice) => void; firstAt: number | null }) {
   const w = reportsCopy[lang].files;
-  /* the mock-up's starting values: the first type, the last 30 days, a CSV */
-  const [name, setName] = useState("");
-  const [section, setSection] = useState(0);
-  const [range, setRange] = useState(1);
+  /* the mock-up's starting values: the first type, the last 30 days, a CSV; editing: the report's own */
+  const [name, setName] = useState(initial?.name ?? "");
+  const [section, setSection] = useState(initial?.section ?? 0);
+  const [range, setRange] = useState(initial?.range ?? 1);
   /* any month, quarter or year (Jordan time): from the store's first order's year to this one, none in the future */
   const now = Date.now();
   const today = jordanParts(now);
   const firstYear = jordanParts(firstAt ?? now).y;
-  const years = Array.from({ length: Math.max(1, today.y - firstYear + 1) }, (_, i) => today.y - i);
-  const [year, setYear] = useState(today.y);
-  const [month, setMonth] = useState(today.m);
-  const [quarter, setQuarter] = useState(Math.ceil(today.m / 3));
-  const [days, setDays] = useState({ start: "", end: "" });
+  const kept = initial?.period;
+  const years = Array.from({ length: Math.max(1, today.y - Math.min(firstYear, kept && "year" in kept ? kept.year : today.y) + 1) }, (_, i) => today.y - i);
+  const [year, setYear] = useState(kept && "year" in kept ? kept.year : today.y);
+  const [month, setMonth] = useState(kept?.kind === "month" ? kept.month : today.m);
+  const [quarter, setQuarter] = useState(kept?.kind === "quarter" ? kept.quarter : Math.ceil(today.m / 3));
+  const [days, setDays] = useState(kept?.kind === "custom" ? { start: kept.from, end: kept.to } : { start: "", end: "" });
   const lastMonth = year === today.y ? today.m : 12;
   const lastQuarter = year === today.y ? Math.ceil(today.m / 3) : 4;
   /* the period the picked range keeps (3 any month, 4 any quarter, 5 any year, 6 a custom range); null: its days are not
@@ -284,7 +342,11 @@ function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; 
             ? { kind: "custom", from: days.start, to: days.end }
             : null;
   const [noDays, setNoDays] = useState(false);
-  const [format, setFormat] = useState(0);
+  const [format, setFormat] = useState(initial?.format ?? 0);
+  /* the columns ticked: a new report starts on the type's sensible ones, an edited one on its own (an older report
+     with none saved: the columns its file had) */
+  const [columns, setColumns] = useState<string[]>(() => (initial ? pickedColumns(initial.section, initial.columns) : defaultColumns(0)));
+  const [colsBad, setColsBad] = useState(false);
   const [bad, setBad] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -318,7 +380,19 @@ function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; 
       setNoDays(true);
       return;
     }
-    onCreate({ name: clean, section, range, format, ...(range >= PICKED_RANGE && picked ? { period: picked } : {}) });
+    const offered = columnsOf(section).map((c) => c.id);
+    const ticked = offered.filter((id) => columns.includes(id));
+    if (!ticked.length) {
+      setColsBad(true);
+      return;
+    }
+    /* a fixed period keeps no `period` (an edit from a picked one to a fixed one drops it) */
+    onCreate({ name: clean, section, range, format, period: range >= PICKED_RANGE && picked ? picked : undefined, columns: ticked });
+  };
+  const offered = columnsOf(section);
+  const tick = (id: string, on: boolean) => {
+    setColsBad(false);
+    setColumns((c) => (on ? [...c.filter((x) => x !== id), id] : c.filter((x) => x !== id)));
   };
   const typed = name.trim();
   const meta = `${w.types[section]} · ${range >= PICKED_RANGE && picked ? reportsCopy[lang].periodName(picked) : w.ranges[range]}`;
@@ -338,7 +412,7 @@ function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; 
       <form onSubmit={submit} noValidate className="contents">
         <header className="rp-head">
           <svg className="rp-head-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M8 13h8" /><path d="M8 17h5" /></svg>
-          <h2 className="rp-title" id="rp-title">{w.createTitle}</h2>
+          <h2 className="rp-title" id="rp-title">{initial ? w.editTitle : w.createTitle}</h2>
           <button className="rp-close" type="button" aria-label={w.cancel} onClick={onCancel}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
           </button>
@@ -372,9 +446,21 @@ function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; 
               <label className="rp-field">
                 <span className="rp-label">{w.type}</span>
                 {/* PARITY: use Gooey (the dark gooey menu) */}
-                <select id="rp-type" className="rp-select" data-rp="type" value={section} onChange={(e) => setSection(Number(e.target.value))}>
-                  {w.types.map((t, i) => (
-                    <option key={t} value={i}>{t}</option>
+                <select
+                  id="rp-type"
+                  className="rp-select"
+                  data-rp="type"
+                  value={section}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setSection(next);
+                    /* another type has other columns: its sensible ones, ticked afresh */
+                    setColumns(defaultColumns(next));
+                    setColsBad(false);
+                  }}
+                >
+                  {TYPE_ORDER.map((i) => (
+                    <option key={i} value={i}>{w.types[i]}</option>
                   ))}
                 </select>
               </label>
@@ -450,6 +536,37 @@ function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; 
                 ))}
               </div>
             </fieldset>
+            <div className="rp-field rp-cols" role="group" aria-labelledby="rp-cols-label" aria-describedby={colsBad ? "rp-cols-err" : undefined}>
+              <div className="rp-cols-head">
+                <span className="rp-label" id="rp-cols-label">
+                  {w.columns} <span className="rp-cols-n">{w.columnsCount(offered.filter((c) => columns.includes(c.id)).length, offered.length)}</span>
+                </span>
+                <span className="rp-cols-tools">
+                  <button type="button" className="rp-link" onClick={() => {
+                      setColumns(offered.map((c) => c.id));
+                      setColsBad(false);
+                    }}>{w.selectAll}</button>
+                  <button type="button" className="rp-link" onClick={() => setColumns([])}>{w.selectNone}</button>
+                </span>
+              </div>
+              <div className="rp-cols-list">
+                {offered.map((c) => {
+                  const on = columns.includes(c.id);
+                  return (
+                    <label key={c.id} className={`rp-col${on ? " is-on" : ""}`}>
+                      {/* PARITY: use GlassCheck */}
+                      <input type="checkbox" checked={on} onChange={(e) => tick(c.id, e.target.checked)} />
+                      <span>{lang === "ar" ? c.ar : c.en}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {colsBad && (
+                <p id="rp-cols-err" className="rp-err" role="alert">
+                  {w.columnsError}
+                </p>
+              )}
+            </div>
           </div>
           <div className="rp-preview" aria-hidden="true">
             <div className="rp-sheet">
@@ -496,7 +613,7 @@ function CreateForm({ lang, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; 
           </div>
         </div>
         <footer className="rp-foot">
-          <button className="rp-create" type="submit">{w.createTitle}</button>
+          <button className="rp-create" type="submit">{initial ? w.saveEdit : w.createTitle}</button>
           <button className="rp-cancel" type="button" onClick={onCancel}>{w.cancel}</button>
         </footer>
       </form>
