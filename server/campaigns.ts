@@ -2,14 +2,14 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
   campaignLang, campaignProblems, CAMPAIGNS_PER_DAY, cleanAudience, cleanContent, MOBILE_SENDING, ordersFiltered,
-  PAUSE_DAYS, UNSUB_REASONS, unsubReason,
+  UNSUB_REASONS, unsubReason,
   type CampaignAudience, type CampaignChannel, type CampaignContent, type CampaignProblem, type UnsubReason,
 } from "@/components/campaignRules";
 import { savedMobile } from "@/components/phone";
 import { cleanSetup } from "@/components/safeAccount";
 import { visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
-import { countTry, limitReached, reserveTry } from "./auth";
+import { reserveTry } from "./auth";
 import { blind, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
@@ -43,10 +43,15 @@ import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
 
    Every email: the store's name as the sender and on top, the merchant's words as plain text (escaped by email.ts, a
    paragraph per line), his button only to a page of his own store, and the line saying why it came with the link to
-   unsubscribe from this store's campaigns (/unsubscribe: the reader types the address the email came to, then pauses the
-   store's emails for PAUSE_DAYS or unsubscribes from them, with an optional reason kept only as a count), plus a
-   List-Unsubscribe header naming that same page, so mail apps offer their own "Unsubscribe" too. There is no one-click
-   unsubscribe (no List-Unsubscribe-Post): the owner wants every unsubscribe confirmed by the address typed on the page.
+   unsubscribe from this store's campaigns, plus List-Unsubscribe and List-Unsubscribe-Post headers. Owner, 19 Dec 2026:
+   unsubscribing is ONE click (it reversed the earlier rule that every unsubscribe be confirmed by the address typed):
+   - the mail app's own "Unsubscribe" (RFC 8058, as Gmail and Yahoo ask of bulk senders) POSTs
+     "List-Unsubscribe=One-Click" to the header's address (app/api/public/unsubscribe?t=…) and the address is
+     unsubscribed there and then;
+   - the link in the email opens /unsubscribe, which changes nothing by itself on the server (a mail scanner that opens
+     every link with GET unsubscribes nobody); the page's own script then POSTs the unsubscribe as it loads and shows
+     "You're unsubscribed" with an "Undo" for that same address, and an optional reason in one line, kept only as a count.
+   The signed link (unsubToken) is the only proof needed: it names this store and this address's fingerprint, nothing else.
    Bastah's staff can stop a campaign that is sending (Diwan > Campaigns, stopCampaign): the rest is not sent and the merchant is told. Staff see counts, never the recipients.
 
    Opened and clicked (the mock-up's numbers on each campaign): while Diwan's campaign_tracking is on, a campaign started
@@ -88,6 +93,14 @@ const TOKEN = /^(\d{1,18})-([0-9a-f]{64})-([0-9a-f]{32})$/;
 export const unsubToken = (accountId: string, hash: string) => `${accountId}-${hash}-${unsubSig(accountId, hash)}`;
 /** The page a campaign email's "Unsubscribe" opens (app/unsubscribe) */
 export const unsubPage = (token: string, lang: Lang) => `https://${SITE_HOST}/unsubscribe?t=${token}&l=${lang}`;
+/** The List-Unsubscribe address (app/api/public/unsubscribe): a POST of "List-Unsubscribe=One-Click" unsubscribes at
+    once (RFC 8058); a GET only leads on to the page above */
+const unsubOneClick = (token: string, lang: Lang) => `https://${SITE_HOST}/api/public/unsubscribe?t=${token}&l=${lang}`;
+/** A campaign email's mail headers: the mail app's own "Unsubscribe", one click (RFC 8058, see the top of this file) */
+export const unsubHeaders = (token: string, lang: Lang) => ({
+  "List-Unsubscribe": `<${unsubOneClick(token, lang)}>`,
+  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+});
 
 /** The shop and the fingerprint a link names, when its signature is right; else null */
 export function readUnsubToken(t: unknown): { accountId: string; hash: string } | null {
@@ -150,84 +163,68 @@ export async function noteCampaignView(t: unknown, click: boolean): Promise<{ ur
    that hasn't ended. A pause that ended keeps nobody out. */
 const OUT = `(paused_until IS NULL OR paused_until > now())`;
 
-export type UnsubState = { state: "none" | "paused" | "unsubscribed"; until: string | null };
-const stateOf = (row: { paused_until: unknown } | undefined): UnsubState => {
-  if (!row) return { state: "none", until: null };
-  if (row.paused_until == null) return { state: "unsubscribed", until: null };
-  const until = new Date(row.paused_until as string);
-  return until.getTime() > Date.now() ? { state: "paused", until: until.toISOString() } : { state: "none", until: null };
-};
+/** Where an address stands after a choice on the unsubscribe page (the page never offers a pause any more) */
+export type UnsubState = { state: "none" | "unsubscribed" };
 
-/** What the unsubscribe page shows: the store's name and logo (its words are always the default ones: owner, 19 Dec
-    2026, the merchant no longer writes his own), and whether this address is unsubscribed or paused now (null: the link is not a real one) */
-export async function unsubInfo(t: unknown): Promise<({ store: string; logo: string } & UnsubState) | null> {
+/** What the unsubscribe page shows: the store's name and logo (null: the link is not a real one, or the store is gone).
+    Reading it changes nothing: the page's own script unsubscribes. */
+export async function unsubInfo(t: unknown): Promise<{ store: string; logo: string } | null> {
   const k = readUnsubToken(t);
   if (!k) return null;
-  const pool = await db();
-  const shop = await shopOf(pool, k.accountId);
-  if (!shop) return null;
-  const { rows } = await pool.query(`SELECT paused_until FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2`, [k.accountId, k.hash]);
-  return { store: shop.store, logo: shop.logo, ...stateOf(rows[0]) };
+  const shop = await shopOf(await db(), k.accountId);
+  return shop ? { store: shop.store, logo: shop.logo } : null;
 }
 
-/* wrong addresses typed for one link, at most: a link someone else got hold of can't be used to find out, by trying,
-   which address it was sent to */
-const GUESSES = 10;
-const GUESS_MINUTES = 60;
+export type UnsubAction = "unsubscribe" | "undo";
+export type UnsubResult = { result: "ok"; state: UnsubState } | { result: "none" };
 
-export type UnsubAction = "unsubscribe" | "pause" | "undo";
-export type UnsubResult = { result: "ok"; state: UnsubState } | { result: "none" | "mismatch" | "slow-down" };
-
-/** What the reader chose on the unsubscribe page for the address a link names, when `email`, the address he typed, is
-    the one the link was sent to (compared by its fingerprint in this store, so spaces and capitals don't matter):
-    "unsubscribe" from the store's campaigns, "pause" them for PAUSE_DAYS (from now: a second pause starts it again), or
-    "undo" either ("Subscribe again"). `reason`, one of UNSUB_REASONS, is counted for the store, with nothing of who gave
-    it, when the pause or unsubscribe changed something (not for pressing the same button twice). "none": the link is
-    not a real one; "mismatch": another address (which one it was sent to is never told); "slow-down": too many wrong
-    addresses for this link. */
-export async function unsubscribe(t: unknown, email: unknown, action: UnsubAction = "unsubscribe", reason: unknown = null): Promise<UnsubResult> {
+/** Unsubscribes the address a link names from the store's campaigns for good ("unsubscribe": one click, from the mail
+    app's own button or the page as it loads; a pause not ended becomes an unsubscribe), or undoes it ("undo": that
+    address only, a pause too). The same twice changes nothing more. "none": the link is not a real one (or the store
+    is gone). */
+export async function unsubscribe(t: unknown, action: UnsubAction = "unsubscribe"): Promise<UnsubResult> {
   const k = readUnsubToken(t);
   if (!k) return { result: "none" };
-  const guessKey = `unsubscribe-guess:${k.accountId}:${k.hash}`;
-  if (limitReached(guessKey, GUESSES, GUESS_MINUTES)) return { result: "slow-down" };
-  const typed = visitorEmail(email);
-  const want = Buffer.from(k.hash);
-  const got = Buffer.from(typed ? contactHash(k.accountId, "email", typed) : "");
-  if (want.length !== got.length || !timingSafeEqual(want, got)) {
-    countTry(guessKey, GUESS_MINUTES);
-    return { result: "mismatch" };
-  }
   const pool = await db();
   const { rows } = await pool.query(`SELECT 1 FROM accounts WHERE id = $1`, [k.accountId]);
   if (!rows.length) return { result: "none" };
   if (action === "undo") {
     await pool.query(`DELETE FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2`, [k.accountId, k.hash]);
-    return { result: "ok", state: { state: "none", until: null } };
+    return { result: "ok", state: { state: "none" } };
   }
-  /* the row as it was (every part of one statement sees the table as it was before it) and as it is now */
-  const { rows: r } = await pool.query(
-    `WITH was AS (SELECT paused_until FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2),
-          put AS (
-            INSERT INTO store_unsubscribes (account_id, contact_hash, paused_until)
-            VALUES ($1, $2, CASE WHEN $3::boolean THEN now() + make_interval(days => ${PAUSE_DAYS}) END)
-            ON CONFLICT (account_id, contact_hash) DO UPDATE SET paused_until = EXCLUDED.paused_until RETURNING paused_until
-          )
-     SELECT (SELECT count(*)::int FROM was) AS had, (SELECT paused_until FROM was) AS was, (SELECT paused_until FROM put) AS put`,
-    [k.accountId, k.hash, action === "pause"],
+  /* a row already for good stays as it was (its reason_given too) */
+  await pool.query(
+    `INSERT INTO store_unsubscribes (account_id, contact_hash, paused_until) VALUES ($1, $2, NULL)
+     ON CONFLICT (account_id, contact_hash) DO UPDATE SET paused_until = NULL WHERE store_unsubscribes.paused_until IS NOT NULL`,
+    [k.accountId, k.hash],
   );
-  const before = stateOf(r[0]?.had ? { paused_until: r[0].was } : undefined);
-  const after = stateOf({ paused_until: r[0]?.put ?? null });
+  return { result: "ok", state: { state: "unsubscribed" } };
+}
+
+/** The reason (one of UNSUB_REASONS) the reader picked after unsubscribing: counted for the store with nothing of who
+    gave it, once per unsubscribe (the row only notes that one was given, never which), and only while that address is
+    unsubscribed. "ok" also when nothing was counted (a second pick, or not unsubscribed now); "none": not a real link;
+    "invalid": not one of the reasons. */
+export async function unsubReasonGiven(t: unknown, reason: unknown): Promise<"ok" | "none" | "invalid"> {
   const why = unsubReason(reason);
-  if (why && before.state !== after.state) await countReason(pool, k.accountId, why);
-  return { result: "ok", state: after };
+  if (!why) return "invalid";
+  const k = readUnsubToken(t);
+  if (!k) return "none";
+  const pool = await db();
+  const r = await pool.query(
+    `UPDATE store_unsubscribes SET reason_given = true WHERE account_id = $1 AND contact_hash = $2 AND paused_until IS NULL AND NOT reason_given RETURNING 1`,
+    [k.accountId, k.hash],
+  );
+  if (r.rowCount) await countReason(pool, k.accountId, why);
+  return "ok";
 }
 
 const countReason = (q: Q, accountId: string, reason: UnsubReason) =>
   q.query(`INSERT INTO store_unsub_reasons (account_id, reason, n) VALUES ($1, $2, 1) ON CONFLICT (account_id, reason) DO UPDATE SET n = store_unsub_reasons.n + 1`, [accountId, reason]);
 
 /** Whether this address unsubscribed from the store's campaigns or paused them (a pause not ended yet). A newsletter
-    sign-up never lifts either (owner decision 2026-11-24): only "Subscribe again" on the unsubscribe page, with the
-    address typed, does (server/storeSignups.ts). `email` as visitorEmail gives it, the way peopleOf compares it. */
+    sign-up never lifts either (owner decision 2026-11-24): only "Undo" on the unsubscribe page, from that address's own
+    link, does (server/storeSignups.ts). `email` as visitorEmail gives it, the way peopleOf compares it. */
 export async function optedOut(accountId: string, email: string): Promise<boolean> {
   if (!email) return false;
   const { rows } = await (await db()).query(`SELECT 1 FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = $2 AND ${OUT}`, [accountId, contactHash(accountId, "email", email)]);
@@ -599,8 +596,7 @@ function emailOf(accountId: string, sender: string, c: CampaignContent, to: stri
     ...(c.buttonLabel && c.buttonUrl ? { button: { label: c.buttonLabel, url: counted ? clickUrl(counted) : c.buttonUrl } } : {}),
     ...(counted ? { pixel: openUrl(counted) } : {}),
     foot: { lang, text: foot.text, link: { label: foot.unsubscribe, url: unsubPage(token, lang) } },
-    /* the mail app's own "Unsubscribe" opens the same page (no one-click POST: see the top of this file) */
-    headers: { "List-Unsubscribe": `<${unsubPage(token, lang)}>` },
+    headers: unsubHeaders(token, lang),
   };
 }
 

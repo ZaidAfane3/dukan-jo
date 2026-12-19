@@ -1,25 +1,30 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { PAUSE_DAYS, UNSUB_MESSAGE_DEFAULT, UNSUB_REASONS, type UnsubReason } from "./campaignRules";
+import { useEffect, useRef, useState } from "react";
+import { UNSUB_REASONS, type UnsubReason } from "./campaignRules";
 import { BastahLogo } from "./BastahLogo";
-import { dateLocale } from "./content";
 
 /* The page a store's campaign email links to for "Unsubscribe" (app/unsubscribe, server/campaigns.ts), and where a mail
-   app's own "Unsubscribe" leads too. It shows the store's name and logo and the merchant's own short words (or the
-   default ones). The reader types the address the email came to, may say why (only counted for the store, never kept
-   with the address), and chooses: pause the store's emails for PAUSE_DAYS, or unsubscribe from them. Only that address
-   counts (a wrong one is told so, never which one it should be). "Subscribe again" undoes either, with the same
-   address. In the language the email was read in (the link's l=), with a switch to the other; every answer after a
-   choice stays in that language. A link that isn't a real one says so and offers nothing. */
+   app's own "Unsubscribe" leads when it opens the address in a browser. One click (owner, 19 Dec 2026): the server's
+   GET changes nothing (a mail scanner that opens every link unsubscribes nobody); this page's script POSTs the
+   unsubscribe as it loads, then says "You're unsubscribed" with the store's name and logo, an "Undo" that subscribes
+   that same address again, and an optional reason in one line (only counted for the store, never kept with the
+   address). In the language the email was read in (the link's l=), with a switch to the other that changes the words
+   in place (no new load, so it never unsubscribes again after an "Undo"). After an "Undo", a reload of this tab doesn't
+   unsubscribe again either (kept in this tab only); a fresh open of the email's link does. A link that isn't a real
+   one says so and does nothing. */
 
 const words = {
   ar: {
-    title: "إلغاء الاشتراك",
-    ask: (s: string) => `هل تريد إيقاف رسائل متجر «${s}» إلى بريدك؟`,
-    email: "بريدك الإلكتروني",
-    emailHint: "اكتب عنوان البريد الذي وصلتك عليه الرسالة.",
-    reason: "لماذا تغادر؟ (اختياري)",
+    working: "جارٍ إلغاء اشتراكك…",
+    done: "تم إلغاء اشتراكك",
+    doneLine: (s: string) => `لن تصلك رسائل متجر «${s}» التسويقية بعد الآن.`,
+    undo: "تراجع",
+    back: "عدت مشتركًا",
+    backLine: (s: string) => `ستصلك رسائل متجر «${s}» من جديد.`,
+    again: "إلغاء الاشتراك",
+    busy: "جارٍ الحفظ…",
+    reason: "لماذا؟ (اختياري)",
     reasonNone: "اختر سببًا",
     reasons: {
       "too-many": "تصلني رسائل كثيرة",
@@ -27,28 +32,24 @@ const words = {
       "never-signed-up": "لم أشترك أصلًا",
       other: "سبب آخر",
     } as Record<UnsubReason, string>,
-    reasonHint: "لا يرى المتجر إلا عدد من اختار كل سبب، ولا يرى بريدك.",
-    pause: `إيقاف رسائل هذا المتجر مؤقتًا لمدة ${PAUSE_DAYS} يومًا`,
-    unsubscribe: "إلغاء الاشتراك في رسائل هذا المتجر",
-    busy: "جارٍ الحفظ…",
-    done: (s: string) => `تم. لن تصلك حملات متجر «${s}» بعد الآن.`,
-    paused: (s: string, d: string) => `تم الإيقاف المؤقت. لن تصلك رسائل متجر «${s}» حتى ${d}، ثم تعود إليك تلقائيًا.`,
-    again: "الاشتراك من جديد",
-    unsubInstead: "إلغاء الاشتراك نهائيًا بدلًا من ذلك",
-    back: (s: string) => `أنت مشترك من جديد في رسائل متجر «${s}».`,
-    bad: "هذا الرابط غير صالح أو انتهت صلاحيته. افتح رابط إلغاء الاشتراك من آخر رسالة وصلتك.",
-    mismatch: "هذا البريد لا يطابق العنوان الذي أُرسلت إليه هذه الرسالة. تحقّق منه وحاول مجددًا.",
+    thanks: "شكرًا لك.",
+    bad: "هذا الرابط غير صالح. افتح رابط إلغاء الاشتراك من آخر رسالة وصلتك.",
     slow: "محاولات كثيرة. انتظر قليلًا ثم حاول مجددًا.",
     fail: "تعذّر الحفظ. تحقّق من اتصالك وحاول مجددًا.",
+    retry: "حاول مجددًا",
     other: "English",
     by: "أُرسلت الرسائل عبر بسطة.",
   },
   en: {
-    title: "Unsubscribe",
-    ask: (s: string) => `Stop emails from ${s}?`,
-    email: "Your email",
-    emailHint: "Type the email address this message was sent to.",
-    reason: "Why are you leaving? (optional)",
+    working: "Unsubscribing you…",
+    done: "You're unsubscribed",
+    doneLine: (s: string) => `You won't get marketing emails from ${s} any more.`,
+    undo: "Undo",
+    back: "You're subscribed again",
+    backLine: (s: string) => `You'll get emails from ${s} again.`,
+    again: "Unsubscribe",
+    busy: "Saving…",
+    reason: "Why? (optional)",
     reasonNone: "Choose a reason",
     reasons: {
       "too-many": "I get too many emails",
@@ -56,103 +57,106 @@ const words = {
       "never-signed-up": "I never signed up",
       other: "Another reason",
     } as Record<UnsubReason, string>,
-    reasonHint: "The store only sees how many people chose each reason, never your email.",
-    pause: `Pause this store's emails for ${PAUSE_DAYS} days`,
-    unsubscribe: "Unsubscribe from this store's emails",
-    busy: "Saving…",
-    done: (s: string) => `Done. You won't get campaigns from ${s} any more.`,
-    paused: (s: string, d: string) => `Paused. You won't get emails from ${s} until ${d}. After that they start again on their own.`,
-    again: "Subscribe again",
-    unsubInstead: "Unsubscribe for good instead",
-    back: (s: string) => `You're subscribed to ${s}'s emails again.`,
+    thanks: "Thank you.",
     bad: "This link isn't valid. Open the unsubscribe link from the latest email you got.",
-    mismatch: "This email doesn't match the address this message was sent to. Check it and try again.",
     slow: "Too many tries. Wait a while and try again.",
     fail: "It couldn't be saved. Check your connection and try again.",
+    retry: "Try again",
     other: "العربية",
     by: "The emails were sent with Bastah.",
   },
 };
 
-type State = "ask" | "unsubscribed" | "paused" | "back";
-type Action = "unsubscribe" | "pause" | "undo";
+type State = "working" | "unsubscribed" | "back";
+type Action = "unsubscribe" | "undo";
+/* this tab's note that its reader pressed "Undo" for a link (sessionStorage: this tab only, gone when it closes) */
+const undoneKey = (t: string) => `unsub-undone:${t}`;
+const note = (t: string, on: boolean) => {
+  try {
+    if (on) sessionStorage.setItem(undoneKey(t), "1");
+    else sessionStorage.removeItem(undoneKey(t));
+  } catch {
+    /* storage off: a reload unsubscribes again, as the link says */
+  }
+};
+const undoneHere = (t: string) => {
+  try {
+    return sessionStorage.getItem(undoneKey(t)) === "1";
+  } catch {
+    return false;
+  }
+};
 
-export function Unsubscribe({ token, store, logo, state: first, until: firstUntil, lang }: {
-  token: string;
-  store: string;
-  logo: string;
-  state: "none" | "paused" | "unsubscribed";
-  until: string | null;
-  lang: "ar" | "en";
-}) {
+export function Unsubscribe({ token, store, logo, lang: first }: { token: string; store: string; logo: string; lang: "ar" | "en" }) {
+  const [lang, setLang] = useState(first);
   const w = words[lang];
-  const [state, setState] = useState<State>(first === "none" ? "ask" : first);
-  const [until, setUntil] = useState(firstUntil);
-  const [email, setEmail] = useState("");
-  const [reason, setReason] = useState<UnsubReason | "">("");
-  /* the address once it proved to be the right one: the next choice then needs no typing */
-  const [known, setKnown] = useState(false);
+  const [state, setState] = useState<State>("working");
   const [busy, setBusy] = useState<Action | null>(null);
-  const [problem, setProblem] = useState<"fail" | "mismatch" | "slow" | null>(null);
+  const [problem, setProblem] = useState<{ what: "fail" | "slow" | "bad"; retry: Action } | null>(null);
+  const [reason, setReason] = useState<UnsubReason | "">("");
+  const [thanked, setThanked] = useState(false);
+
+  const post = (body: Record<string, unknown>) =>
+    fetch("/api/public/unsubscribe", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ t: token, ...body }),
+    });
 
   const send = async (action: Action) => {
     setBusy(action);
     setProblem(null);
     try {
-      const r = await fetch("/api/public/unsubscribe", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        /* the reason only with the first choice: one person's reason is counted once */
-        body: JSON.stringify({ t: token, email, action, ...(state === "ask" && action !== "undo" && reason ? { reason } : {}) }),
-      });
-      const b = (await r.json().catch(() => null)) as { result?: string; state?: string; until?: string | null } | null;
-      if (r.status === 400 && b?.result === "mismatch") return setProblem("mismatch");
-      if (r.status === 429) return setProblem("slow");
+      const r = await post({ action });
+      if (r.status === 429) return setProblem({ what: "slow", retry: action });
+      if (r.status === 404) return setProblem({ what: "bad", retry: action });
       if (!r.ok) throw new Error(String(r.status));
-      setKnown(true);
-      setUntil(typeof b?.until === "string" ? b.until : null);
-      setState(action === "undo" ? "back" : b?.state === "paused" ? "paused" : "unsubscribed");
+      note(token, action === "undo");
+      setState(action === "undo" ? "back" : "unsubscribed");
+      if (action === "undo") {
+        setReason("");
+        setThanked(false);
+      }
     } catch {
-      setProblem("fail");
+      setProblem({ what: "fail", retry: action });
     } finally {
       setBusy(null);
     }
   };
-  /* the button pressed (its click comes before the form's submit), so the browser still checks the address field
-     (required, an email) before anything is sent */
-  const chosen = useRef<Action>("unsubscribe");
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    void send(chosen.current);
-  };
-  const choose = (a: Action) => () => (chosen.current = a);
-  const emailField = (
-    <div className="mt-5">
-      <label htmlFor="unsub-email" className="text-sm font-semibold">{w.email}</label>
-      <input
-        id="unsub-email"
-        type="email"
-        dir="ltr"
-        required
-        maxLength={254}
-        autoComplete="email"
-        value={email}
-        onChange={(e) => (setEmail(e.target.value), setProblem(null))}
-        aria-invalid={problem === "mismatch"}
-        aria-describedby="unsub-email-hint"
-        className="mt-1.5 h-11 w-full rounded-xl border border-control bg-page px-3 text-start text-sm text-fg outline-none focus:border-primary"
-      />
-      <p id="unsub-email-hint" className="mt-1.5 text-xs text-muted">{w.emailHint}</p>
-    </div>
-  );
-  const untilText = until
-    ? new Intl.DateTimeFormat(dateLocale(lang), { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Amman" }).format(new Date(until))
-    : "";
 
+  /* the one click: as the page opens, once (React's second run in development included) */
+  const started = useRef(false);
+  useEffect(() => {
+    if (!token || started.current) return;
+    started.current = true;
+    if (undoneHere(token)) setState("back");
+    else void send("unsubscribe");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  const pick = async (v: UnsubReason | "") => {
+    setReason(v);
+    if (!v || thanked) return;
+    /* counted once by the server; a failure here is not worth troubling the reader with */
+    const r = await post({ action: "reason", reason: v }).catch(() => null);
+    if (r?.ok) setThanked(true);
+  };
+
+  /* the other language in place, and in the address too (a reload or a shared tab keeps it) */
   const other = lang === "ar" ? "en" : "ar";
+  const switchLang = () => {
+    setLang(other);
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set("l", other);
+      window.history.replaceState(null, "", u.toString());
+    } catch {
+      /* the words changed; the address may stay */
+    }
+  };
+
   const btn = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2 text-center text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60";
-  const primary = `${btn} w-full bg-ink text-onink hover:bg-deep`;
   const plain = `${btn} w-full border border-fg/20 hover:bg-soft`;
   return (
     <main dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} className="grid min-h-screen place-items-center bg-page px-4 py-10 text-fg">
@@ -161,9 +165,9 @@ export function Unsubscribe({ token, store, logo, state: first, until: firstUnti
           {/* Bastah's full logo on the white card (components/BastahLogo.tsx), 56px as on the sign-in page; the name is never typed as the logo */}
           <BastahLogo height={56} />
           {token && (
-            <a href={`/unsubscribe?t=${encodeURIComponent(token)}&l=${other}`} className="text-sm font-semibold text-muted hover:text-fg" lang={other}>
+            <button type="button" onClick={switchLang} className="text-sm font-semibold text-muted hover:text-fg" lang={other}>
               {w.other}
-            </a>
+            </button>
           )}
         </div>
         {token && (
@@ -175,63 +179,47 @@ export function Unsubscribe({ token, store, logo, state: first, until: firstUnti
             <p className="min-w-0 truncate font-bold" dir="auto">{store}</p>
           </div>
         )}
-        <h1 className="mt-5 text-xl font-bold">{w.title}</h1>
         {!token ? (
-          <p className="mt-3 text-sm leading-relaxed text-muted">{w.bad}</p>
-        ) : state === "ask" ? (
+          <p className="mt-5 text-sm leading-relaxed text-muted">{w.bad}</p>
+        ) : state === "working" ? (
+          <p role="status" className="mt-5 text-sm font-semibold text-muted">{problem ? "" : w.working}</p>
+        ) : (
           <>
-            <p className="mt-3 font-semibold leading-relaxed">{w.ask(store)}</p>
-            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{UNSUB_MESSAGE_DEFAULT[lang]}</p>
-            <form onSubmit={submit}>
-              {emailField}
-              <div className="mt-4">
-                <label htmlFor="unsub-reason" className="text-sm font-semibold">{w.reason}</label>
+            <h1 className="mt-5 text-xl font-bold">{state === "back" ? w.back : w.done}</h1>
+            <p role="status" className="mt-2 text-sm leading-relaxed text-muted">{state === "back" ? w.backLine(store) : w.doneLine(store)}</p>
+            <div className="mt-5">
+              <button type="button" onClick={() => void send(state === "back" ? "unsubscribe" : "undo")} disabled={!!busy} className={plain}>
+                {busy ? w.busy : state === "back" ? w.again : w.undo}
+              </button>
+            </div>
+            {state === "unsubscribed" && (
+              <div className="mt-4 flex items-center gap-2 text-sm">
+                <label htmlFor="unsub-reason" className="shrink-0 text-muted">{w.reason}</label>
                 <select
                   id="unsub-reason"
                   value={reason}
-                  onChange={(e) => setReason(e.target.value as UnsubReason | "")}
-                  aria-describedby="unsub-reason-hint"
-                  className="mt-1.5 h-11 w-full rounded-xl border border-control bg-page px-3 text-sm text-fg outline-none focus:border-primary"
+                  onChange={(e) => void pick(e.target.value as UnsubReason | "")}
+                  disabled={thanked}
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-control bg-page px-2 text-sm text-fg outline-none focus:border-primary disabled:opacity-70"
                 >
                   <option value="">{w.reasonNone}</option>
                   {UNSUB_REASONS.map((x) => <option key={x} value={x}>{w.reasons[x]}</option>)}
                 </select>
-                <p id="unsub-reason-hint" className="mt-1.5 text-xs text-muted">{w.reasonHint}</p>
+                {thanked && <span role="status" className="shrink-0 text-success">{w.thanks}</span>}
               </div>
-              <div className="mt-5 grid gap-2.5">
-                {/* the first, so Enter in the address field unsubscribes, as the email's link said */}
-                <button type="submit" onClick={choose("unsubscribe")} disabled={!!busy} className={primary}>
-                  {busy === "unsubscribe" ? w.busy : w.unsubscribe}
-                </button>
-                <button type="submit" onClick={choose("pause")} disabled={!!busy} className={plain}>
-                  {busy === "pause" ? w.busy : w.pause}
-                </button>
-              </div>
-            </form>
-          </>
-        ) : (
-          <>
-            <p role="status" className="mt-3 rounded-xl bg-success-tint px-4 py-3 text-sm font-semibold leading-relaxed text-success">
-              {state === "unsubscribed" ? w.done(store) : state === "paused" ? w.paused(store, untilText) : w.back(store)}
-            </p>
-            {state !== "back" && (
-              <form onSubmit={submit}>
-                {!known && emailField}
-                <div className="mt-5 grid gap-2.5">
-                  <button type="submit" onClick={choose("undo")} disabled={!!busy} className={plain}>
-                    {busy === "undo" ? w.busy : w.again}
-                  </button>
-                  {state === "paused" && (
-                    <button type="submit" onClick={choose("unsubscribe")} disabled={!!busy} className={plain}>
-                      {busy === "unsubscribe" ? w.busy : w.unsubInstead}
-                    </button>
-                  )}
-                </div>
-              </form>
             )}
           </>
         )}
-        {problem && <p role="alert" className="mt-3 text-sm text-rose-600">{w[problem]}</p>}
+        {problem && (
+          <div className="mt-3">
+            <p role="alert" className="text-sm text-rose-600">{w[problem.what]}</p>
+            {state === "working" && problem.what !== "bad" && (
+              <button type="button" onClick={() => void send(problem.retry)} disabled={!!busy} className={`${plain} mt-3`}>
+                {busy ? w.busy : w.retry}
+              </button>
+            )}
+          </div>
+        )}
         <p className="mt-6 text-xs text-muted">{w.by}</p>
       </div>
     </main>

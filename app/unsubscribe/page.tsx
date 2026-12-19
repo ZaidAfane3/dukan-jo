@@ -11,24 +11,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/* Where "Unsubscribe" in a store's campaign email leads, and a mail app's own "Unsubscribe" too (server/campaigns.ts
-   unsubPage): /unsubscribe?t=<link>&l=ar|en. It shows the store's name and logo, the page's own words in that language,
-   a field for the address the email came to, an optional reason and two
-   choices, pause the store's emails for 30 days or unsubscribe: nothing changes until the right address is typed and a
-   button pressed, so a mail service that opens the links of an email to check them never unsubscribes anyone. */
+/* Where "Unsubscribe" in a store's campaign email leads, and a mail app's own "Unsubscribe" too when it opens the
+   address in a browser (server/campaigns.ts unsubPage, unsubOneClick): /unsubscribe?t=<link>&l=ar|en. Rendering it
+   changes nothing on the server, so a mail service that opens the links of an email to check them never unsubscribes
+   anyone; the page's own script then unsubscribes as it loads (one click, owner 19 Dec 2026) and offers "Undo"
+   (components/Unsubscribe.tsx). */
 export default async function UnsubscribePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const token = typeof sp.t === "string" ? sp.t.slice(0, 200) : "";
   const lang = sp.l === "en" ? "en" : "ar";
   const info = token ? await unsubInfo(token).catch(() => null) : null;
-  return (
-    <Unsubscribe
-      token={info ? token : ""}
-      store={info?.store ?? ""}
-      logo={info?.logo ?? ""}
-      state={info?.state ?? "none"}
-      until={info?.until ?? null}
-      lang={lang}
-    />
-  );
+  return <Unsubscribe token={info ? token : ""} store={info?.store ?? ""} logo={info?.logo ?? ""} lang={lang} />;
 }

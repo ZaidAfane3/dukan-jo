@@ -597,8 +597,8 @@ function UnsubPage() {
             <h2 className="font-bold">{t("Who stopped these emails", "من أوقف هذه الرسائل")}</h2>
             <p className="mt-1 text-sm text-muted">
               {t(
-                `Merchants can pause Bastah's marketing emails for ${MARKETING_PAUSE_DAYS} days or stop them, after typing their account's email. Counts only, never who.`,
-                `يستطيع التاجر إيقاف رسائل بسطة التسويقية مؤقتًا لمدة ${MARKETING_PAUSE_DAYS} يومًا أو نهائيًا، بعد كتابة بريد حسابه. أعداد فقط، دون معرفة من هم.`,
+                `Merchants stop Bastah's marketing emails in one click (the link in the email or their mail app's own "Unsubscribe"). Pauses for ${MARKETING_PAUSE_DAYS} days made before still count until they end. Counts only, never who.`,
+                `يوقف التاجر رسائل بسطة التسويقية بنقرة واحدة (الرابط في الرسالة أو زر «إلغاء الاشتراك» في تطبيق البريد). الإيقاف المؤقت لمدة ${MARKETING_PAUSE_DAYS} يومًا الذي سبق يبقى محسوبًا حتى ينتهي. أعداد فقط، دون معرفة من هم.`,
               )}
             </p>
             <dl className="mt-4 grid grid-cols-2 gap-3 sm:max-w-sm">
@@ -627,8 +627,8 @@ function UnsubPage() {
             <h2 className="font-bold">{t("The page's message", "رسالة الصفحة")}</h2>
             <p className="mt-1 text-sm text-muted">
               {t(
-                "Shown at the top of the page, above the email field and the pause and stop buttons. Leave one empty to use the default.",
-                "تظهر أعلى الصفحة، فوق خانة البريد وزرّي الإيقاف المؤقت والنهائي. اتركها فارغة لاستخدام النص الافتراضي.",
+                "Shown under «You're unsubscribed», above the Undo button. Leave one empty to use the default.",
+                "تظهر تحت «تم إلغاء اشتراكك»، فوق زر «تراجع». اتركها فارغة لاستخدام النص الافتراضي.",
               )}
             </p>
             {text && (

@@ -31,8 +31,8 @@ import { findShop, isOpen } from "./storeOrders";
    size for back in stock) by a keyed fingerprint made for that shop only, so a copy of the database can't tell that the
    same person left an email in two stores. Back in stock: the same email again gets the same "ok". The newsletter
    (owner decision 2026-11-24): an address already on the list, or one that stopped or paused the store's campaigns, is
-   told "already" and nothing changes; a sign-up never lifts an unsubscribe (only the unsubscribe page's "Subscribe
-   again" does). */
+   told "already" and nothing changes; a sign-up never lifts an unsubscribe (only the unsubscribe page's "Undo"
+   does). */
 
 /** The most emails one store keeps in each list: a script can't fill the database through one store. A store at its
     ceiling keeps no more and still answers "ok". */

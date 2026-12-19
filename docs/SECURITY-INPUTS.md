@@ -26,7 +26,7 @@ inputs that are not API routes, and the checks every route shares.
 | `app/diwan/login` `?next=` | `components/diwan/safeNext.ts`: only a `/diwan/...` page on Bastah's own address; `//evil`, `/\evil`, `https://...`, control characters all go to `/diwan`. |
 | `app/signup` `?next=` / `?tab=` | `components/safe.ts` `dashboardNext` (only Bastah's own dashboard pages). |
 | `app/[slug]` `?p=`, `?category=` | Looked up in the store's own data; shown through React (escaped). |
-| `app/invoice`, `app/unsubscribe`, `app/unsubscribe/bastah` `?t=` | Signed tokens, checked on the server; a wrong one shows the "link expired / not found" page. |
+| `app/invoice`, `app/unsubscribe`, `app/unsubscribe/bastah` `?t=` | Signed tokens, checked on the server; a wrong one shows the "link expired / not found" page. Opening an unsubscribe page changes nothing on the server (mail scanners open links); its own script then sends the one-click POST (owner, 19 Dec 2026). |
 | Visitor address (`cf-connecting-ip`, `x-forwarded-for`) | `server/auth.ts` `visitorIp`: Cloudflare's header first, cut to 64 characters, IPv6 counted by its /64. Safe because the app port is only open on 127.0.0.1 and visitors come through the Cloudflare tunnel (docker-compose.yml). |
 | Uploads: store pictures and video (`/api/media?kind=`) | `kind` from a fixed list; body read with the kind's byte limit; the type is read from the bytes (`components/safe.ts` `checkImageBytes`), never the name or declared type; pictures re-checked for size, completeness and dimensions; SVG never stored. |
 | Uploads: documents, wallet notice and objection files | `server/documents.ts` `checkUpload`: base64 only, at most 5 MB, JPEG/PNG/WebP/PDF read from the bytes (SVG refused), hidden data removed (EXIF/GPS, PDF author). Served back with `nosniff`, a sandboxing CSP, and PDFs always downloaded. File names: `cleanFileName` (no folders, no markup). |
@@ -204,7 +204,7 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/public/campaigns/click` | GET | anyone | read only | - | - | query | own |
 | `/api/public/campaigns/open` | GET | anyone | read only | - | - | query | own |
 | `/api/public/dukkan-open` | GET (as bastah-open) | anyone | read only | - | - | - | own |
-| `/api/public/dukkan-unsubscribe` | POST | anyone | yes | own | JSON max 1_000 B | - | own |
+| `/api/public/dukkan-unsubscribe` | GET, POST | anyone | page JSON: yes; one-click form: no (RFC 8058, from mail services; the signed `?t=` is the proof) | own (page 30 / 10 min per visitor; one-click 600 / 10 min per visitor and 10 / 10 min per link) | JSON max 1_000 B; form max 2_000 B (`server/oneClick.ts`) | query | own |
 | `/api/public/store/[slug]/back-in-stock` | POST | anyone | yes | own | JSON max 600 B | URL part | zod + own |
 | `/api/public/store/[slug]/cart` | POST | anyone | yes | own | JSON max 8_000 B | URL part | zod + own |
 | `/api/public/store/[slug]/contact` | POST | anyone | yes | own | JSON max 6000 B | URL part | zod + own |
@@ -213,7 +213,7 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/public/store/[slug]/orders` | POST | anyone | yes | own | JSON max 16_000 B | URL part | zod + own |
 | `/api/public/store/[slug]` | GET | anyone | read only | own | - | URL part | own |
 | `/api/public/store/[slug]/visit` | POST | anyone | yes | own | JSON max 400 B | URL part, cookie | own |
-| `/api/public/unsubscribe` | GET, POST | anyone | yes | own | JSON max 1_000 B | query | own |
+| `/api/public/unsubscribe` | GET, POST | anyone | page JSON: yes; one-click form: no (RFC 8058, from mail services; the signed `?t=` is the proof) | own (page 30 / 10 min per visitor; one-click 600 / 10 min per visitor and 10 / 10 min per link) | JSON max 1_000 B; form max 2_000 B (`server/oneClick.ts`) | query | own |
 | `/api/shop/domain` | GET, PUT, POST, DELETE | merchant, own data | yes | own | JSON max 2_000 B | - | own |
 | `/api/shop/opened` | POST | merchant, own data | yes | account ceiling | - | - | own |
 | `/api/shop/slug` | GET | merchant, own data | read only | own | - | query | own |

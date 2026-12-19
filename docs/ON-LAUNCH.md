@@ -17,7 +17,10 @@ Keep this list up to date: add an item whenever something is left "for launch".
       DMARC records), ask AWS to move the account out of the sandbox (until then it only sends to verified addresses),
       and set up bounce and complaint notices so bad addresses stop being mailed. Then switch server/email.ts (and the
       other senders that call Resend) to SES, with the new keys in the production `.env` in place of `RESEND_API_KEY`,
-      and send a test of each email before turning Resend off. Needs Zaid (server and DNS).
+      and send a test of each email before turning Resend off. Keep the campaign emails' own mail headers
+      (`List-Unsubscribe` and `List-Unsubscribe-Post`, server/campaigns.ts `unsubHeaders`, server/merchantCampaigns.ts
+      `marketingUnsubHeaders`) when switching: they give Gmail's and Yahoo's one-click "Unsubscribe", which they ask of
+      bulk senders, and DKIM must sign them. Needs Zaid (server and DNS).
 - [ ] **Move n8n off the main domain** (it answers on dukkan.store today, see below).
 
 - [ ] **Set the site address**: `NEXT_PUBLIC_SITE_HOST=<final domain>` at build time (components/siteAddress.ts). It feeds

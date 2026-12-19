@@ -119,22 +119,15 @@ export const campaignLang = (c: Pick<CampaignContent, "subject" | "heading" | "b
   /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/.test(`${c.subject} ${c.heading} ${c.body}`) ? "ar" : "en";
 
 /* ---------------- the unsubscribe page ----------------
-   The page a campaign email's "Unsubscribe" opens (components/Unsubscribe.tsx): the reader types the address the email
-   came to, then pauses the store's emails for PAUSE_DAYS or unsubscribes from them, optionally saying why. Only counts of
-   the reasons reach the merchant. He can write his own short words for the page, one per language. */
+   The page a campaign email's "Unsubscribe" opens (components/Unsubscribe.tsx): one click (owner, 19 Dec 2026), the
+   page unsubscribes the reader as it opens and offers "Undo", and an optional reason in one line. Only counts of the
+   reasons reach the merchant. */
 
-/** How long "pause this store's emails" lasts */
+/** How long "pause this store's emails" lasted: the page no longer offers it, but pauses made before still run out */
 export const PAUSE_DAYS = 30;
 export const UNSUB_REASONS = ["too-many", "not-relevant", "never-signed-up", "other"] as const;
 export type UnsubReason = (typeof UNSUB_REASONS)[number];
 export const unsubReason = (v: unknown): UnsubReason | null => ((UNSUB_REASONS as readonly unknown[]).includes(v) ? (v as UnsubReason) : null);
-
-export type UnsubMessage = { ar: string; en: string };
-/** The unsubscribe page's words (the merchant no longer writes his own: owner, 19 Dec 2026) */
-export const UNSUB_MESSAGE_DEFAULT: UnsubMessage = {
-  ar: "يؤسفنا أن نراك تغادر. إن كانت رسائلنا تصلك كثيرًا، يمكنك إيقافها مؤقتًا بدلًا من إلغاء الاشتراك.",
-  en: "We're sorry to see you go. If our emails come too often, you can pause them for a while instead of unsubscribing.",
-};
 
 /** An SMS message's length: its characters and how many SMS it takes (160 Latin characters in one, 153 per part
     after; 70 in one and 67 per part when it holds Arabic or other characters an SMS can't write in its plain alphabet) */
