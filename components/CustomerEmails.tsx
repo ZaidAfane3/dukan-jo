@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
-import { demoOff, demoOffText } from "./demoSandbox";
+import { demoActive, demoOff, demoOffText } from "./demoSandbox";
+import { TOUR_SIGNUPS_KEY } from "./demoData";
 import { LengthCounter } from "./LengthCounter";
 import { merchantCall, onServer } from "./merchantApi";
 import {
@@ -175,7 +176,18 @@ export function CustomerEmails() {
   /* the answer of an older read (another tab chosen meanwhile) is dropped */
   const reading = useRef(0);
 
-  useEffect(() => setLive(onServer()), []);
+  /* the platform tour's made-up sign-ups (demoData.ts: numbers only), shown without the row actions */
+  const [tourData, setTourData] = useState<{ newsletter: Stats; back: BackStats } | null>(null);
+  useEffect(() => {
+    setLive(onServer());
+    if (!demoActive()) return;
+    try {
+      const v = JSON.parse(localStorage.getItem(TOUR_SIGNUPS_KEY) ?? "null") as { newsletter?: Stats; back?: BackStats } | null;
+      if (v?.newsletter && v.back && Array.isArray(v.back.groups)) setTourData({ newsletter: v.newsletter, back: v.back });
+    } catch {
+      /* the zeros stay */
+    }
+  }, []);
 
   /* gives the back-in-stock numbers it read (null: none, or an older read) */
   const read = useCallback(async (k: Kind, quiet = false): Promise<BackStats | null> => {
@@ -361,7 +373,7 @@ export function CustomerEmails() {
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-success-tint text-success" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
                     </td>
                     <td className={`${td} text-end`}>
-                      {g.waiting > 0 &&
+                      {live && g.waiting > 0 &&
                         (asking === k ? (
                           <span className="inline-flex flex-wrap items-center justify-end gap-2">
                             <span className="text-xs font-semibold">{c.clearAsk(g.waiting)}</span>
@@ -442,7 +454,9 @@ export function CustomerEmails() {
           <div role="tabpanel" aria-label={c.tabs[kind]} className="mt-4">
             <p className="text-sm text-muted">{c.tabHint[kind]}</p>
 
-            {live === false ? (
+            {live === false && tourData ? (
+              kind === "newsletter" ? newsletter(tourData.newsletter) : backInStock(tourData.back)
+            ) : live === false ? (
               <>
                 <p className="mt-5 rounded-xl border border-dashed border-fg/20 px-4 py-6 text-center text-sm text-muted">{c.tour}</p>
                 {kind === "newsletter" ? newsletter(NO_STATS) : backInStock(NO_BACK)}

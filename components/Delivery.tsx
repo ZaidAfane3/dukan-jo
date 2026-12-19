@@ -20,6 +20,8 @@ import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, 
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { demoActive } from "./demoSandbox";
+import { TOUR_COURIER_KEY, type TourCourier } from "./demoData";
 import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
 import { cliqOffered, useWalletCard } from "./walletCard";
 import { sendNow } from "./serverSync";
@@ -174,6 +176,20 @@ export function Delivery() {
         const saved = savedOwnSpeeds(v.shipping.options);
         setOpts(saved.map((o) => ({ ...o, price: String(o.price) })));
         setOwnFree(savedFreeOwn(v.shipping.free, saved));
+      } else if (demoActive()) {
+        /* the tour store ships with Bastah Ship; its own courier is filled in too, for a visitor who switches to it */
+        try {
+          const c = JSON.parse(localStorage.getItem(TOUR_COURIER_KEY) ?? "null") as TourCourier | null;
+          if (c) {
+            setKind(c.kind);
+            setName(c.name);
+            setPhone(c.phone);
+            setFee(String(c.fee));
+            setCities(savedCities(c.cities));
+          }
+        } catch {
+          /* the courier's fields stay empty */
+        }
       }
     } else setMode(null);
   };

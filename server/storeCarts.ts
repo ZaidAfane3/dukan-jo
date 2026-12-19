@@ -1,6 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { storeHome } from "@/components/campaignRules";
 import { jordanMobile } from "@/components/phone";
 import { cartSteps, CART_AUTO_DEFAULT, checkCartAuto, cleanCartText, fitCartAuto, laterHours, type CartAuto, type CartAutoProblem } from "@/components/cartReminderRules";
 import { discountAllowed } from "@/components/discounts";
@@ -13,8 +12,8 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { htmlOf, type Email } from "./emailLayout";
-import { cartReminderEmail } from "./emailWords";
+import { htmlOf } from "./emailLayout";
+import { reminderEmail } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 import { catalogOf, findShop, isOpen } from "./storeOrders";
@@ -613,43 +612,6 @@ async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: 
   const setupRow = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
   const store = cleanSetup(parse(setupRow.rows[0]?.value as string | undefined))?.name || s.name || s.slug;
   return { slug: s.slug, store, open: isOpen(s) };
-}
-
-/* One reminder email, as it is sent and as the merchant's preview shows it: the store's choice (`auto`), the cart's lines
-   and total, the code (or ""), and how many reminders this cart can get in all (`max`) */
-function reminderEmail(lang: "ar" | "en", o: { store: string; slug: string; url: string; items: Record<string, unknown>[]; total: number; auto: CartAuto; code: string; max: number }): Omit<Email, "to"> {
-  const words = cartReminderEmail(lang, {
-    store: o.store,
-    count: o.items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
-    products: o.items.map((it) => String(it.name ?? "")).filter(Boolean),
-    url: o.url,
-    items: o.auto.items
-      ? o.items.map((it) => ({
-          name: String(it.name ?? ""),
-          qty: Number(it.qty) || 0,
-          price: Number(it.price) || 0,
-          ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),
-          ...(isObj(it.colour) ? { colour: it.colour as { ar?: string; en?: string } } : {}),
-          ...(typeof it.image === "string" ? { image: it.image } : {}),
-        }))
-      : null,
-    total: o.total,
-    message: o.auto.message ? o.auto.text[lang] : "",
-    code: o.code,
-    max: o.max,
-  });
-  return {
-    lang,
-    subject: words.subject,
-    heading: words.heading,
-    text: words.text,
-    ...(words.receipt ? { receipt: words.receipt } : {}),
-    ...(words.details ? { details: words.details } : {}),
-    button: words.button,
-    sender: o.store,
-    contact: storeHome(o.slug),
-    foot: { lang, text: words.foot },
-  };
 }
 
 /** The merchant's preview (Marketing > Automatic reminders): the email his customer gets with the choices on his page

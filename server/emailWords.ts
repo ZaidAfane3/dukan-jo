@@ -2,7 +2,9 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { moneyText, roundFils } from "@/components/moneyText";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import { PRODUCT_MAX } from "@/components/records";
-import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
+import { storeHome } from "@/components/campaignRules";
+import type { CartAuto } from "@/components/cartReminderRules";
+import type { Email, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
 
 /* Every email Bastah sends, in one place so the words can be read and changed together. Each function gives one
    email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
@@ -1063,3 +1065,41 @@ export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: 
     ? { subject: "رسالة جديدة من نموذج التواصل في متجرك", heading: "رسالة جديدة من نموذج التواصل", text: `أرسل لك زائر رسالة من نموذج التواصل في متجرك. اسمه ورسالته أدناه كما كتبهما، وللرد عليه اضغط «رد» على هذا البريد فيصل ردّك إليه${p.phone ? "، أو اتصل بهاتفه" : ""}.`, details, button }
     : { subject: "New message from your store's contact form", heading: "New message from your contact form", text: `A visitor sent you a message from your store's contact form. Their name and message are below as they wrote them; to reply, press Reply on this email and it goes to them${p.phone ? ", or call their phone" : ""}.`, details, button };
 };
+
+/* One reminder email, as it is sent and as the merchant's preview shows it: the store's choice (`auto`), the cart's lines
+   and total, the code (or ""), and how many reminders this cart can get in all (`max`). Sent by server/storeCarts.ts;
+   the platform tour draws its preview with it too (components/CartAutoReminders.tsx), as no server has its store. */
+export function reminderEmail(lang: "ar" | "en", o: { store: string; slug: string; url: string; items: Record<string, unknown>[]; total: number; auto: CartAuto; code: string; max: number }): Omit<Email, "to"> {
+  const words = cartReminderEmail(lang, {
+    store: o.store,
+    count: o.items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
+    products: o.items.map((it) => String(it.name ?? "")).filter(Boolean),
+    url: o.url,
+    items: o.auto.items
+      ? o.items.map((it) => ({
+          name: String(it.name ?? ""),
+          qty: Number(it.qty) || 0,
+          price: Number(it.price) || 0,
+          ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),
+          ...(it.colour && typeof it.colour === "object" && !Array.isArray(it.colour) ? { colour: it.colour as { ar?: string; en?: string } } : {}),
+          ...(typeof it.image === "string" ? { image: it.image } : {}),
+        }))
+      : null,
+    total: o.total,
+    message: o.auto.message ? o.auto.text[lang] : "",
+    code: o.code,
+    max: o.max,
+  });
+  return {
+    lang,
+    subject: words.subject,
+    heading: words.heading,
+    text: words.text,
+    ...(words.receipt ? { receipt: words.receipt } : {}),
+    ...(words.details ? { details: words.details } : {}),
+    button: words.button,
+    sender: o.store,
+    contact: storeHome(o.slug),
+    foot: { lang, text: words.foot },
+  };
+}

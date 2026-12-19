@@ -314,7 +314,6 @@ export type Content = {
     cols: [string, string, string, string, string];
     emptyOrders: string;
     /** the tour's sample orders (no store of his own to read): the mock-up's five */
-    latestSample: { n: number; name: string; city: string; pay: "cliq" | "cash" | "card"; status: "pending" | "review" | "processing" | "shipping" | "delivered"; total: string }[];
     cartsTitle: string;
     /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart) */
     cartsToday: string;
@@ -897,13 +896,6 @@ export const content: Record<Lang, Content> = {
       allOrders: "All orders",
       cols: ["#", "Customer", "Payment", "Status", "Total"],
       emptyOrders: "Data will appear here once it's available.",
-      latestSample: [
-        { n: 1049, name: "Mariam Haddad", city: "Amman · Jubeiha", pay: "cliq", status: "pending", total: "64" },
-        { n: 1048, name: "Ahmad Zoubi", city: "Irbid", pay: "cash", status: "pending", total: "23.5" },
-        { n: 1047, name: "Heba Qasem", city: "Amman · Shmeisani", pay: "cliq", status: "processing", total: "41" },
-        { n: 1046, name: "Lina Abdullah", city: "Amman · Abdoun", pay: "cliq", status: "pending", total: "50" },
-        { n: 1045, name: "Hamza Khalil", city: "Irbid", pay: "cash", status: "pending", total: "30.5" },
-      ],
       cartsTitle: "Abandoned carts",
       cartsToday: "carts you can remind today",
       cartsWaiting: "Sales waiting in carts",
@@ -1474,13 +1466,6 @@ export const content: Record<Lang, Content> = {
       allOrders: "كل الطلبات",
       cols: ["#", "العميل", "الدفع", "الحالة", "المجموع"],
       emptyOrders: "ستظهر البيانات هنا عند توفّرها.",
-      latestSample: [
-        { n: 1049, name: "مريم حداد", city: "عمّان · الجبيهة", pay: "cliq", status: "pending", total: "64" },
-        { n: 1048, name: "أحمد الزعبي", city: "إربد", pay: "cash", status: "pending", total: "23.5" },
-        { n: 1047, name: "هبة قاسم", city: "عمّان · الشميساني", pay: "cliq", status: "processing", total: "41" },
-        { n: 1046, name: "لينا عبدالله", city: "عمّان · عبدون", pay: "cliq", status: "pending", total: "50" },
-        { n: 1045, name: "حمزة خليل", city: "إربد", pay: "cash", status: "pending", total: "30.5" },
-      ],
       cartsTitle: "السلات المتروكة",
       cartsToday: "سلة يمكنك تذكير أصحابها اليوم",
       cartsWaiting: "مبيعات تنتظر في السلات",

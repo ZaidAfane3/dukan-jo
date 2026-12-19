@@ -5,6 +5,7 @@ import "./cartsFrames.css";
 import "./cartsList.css";
 import Link from "next/link";
 import { demoActive } from "./demoSandbox";
+import { readTourCarts, type TourCart } from "./demoData";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
@@ -608,6 +609,8 @@ export function AbandonedCarts() {
   /* In the platform tour the carts are the mock-up's samples */
   const [tour, setTour] = useState(false);
   const [tourNames, setTourNames] = useState<string[]>([]);
+  /* the tour's carts, of its own products and customers (demoData.ts); none in an older tour copy: the samples below */
+  const [tourCarts, setTourCarts] = useState<TourCart[]>([]);
   /* the mock-up starts on the last 30 days */
   const [range, setRange] = useState(1);
   /* a signed-in merchant's store (not the tour): its real carts, from Bastah's server (null: not read yet, or failed) */
@@ -638,6 +641,7 @@ export function AbandonedCarts() {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     if (demoActive()) {
       setTour(true);
+      setTourCarts(readTourCarts());
       try {
         const orders = parseList(localStorage.getItem("seen-orders"), cleanOrder);
         setTourNames(orders.map((o) => o.customer).slice(0, 9));
@@ -714,6 +718,21 @@ export function AbandonedCarts() {
   /* the tour's sample carts for the period picked, their reminders acted out as automatic ones */
   const samples: Cart[] = useMemo(() => {
     if (!tour || !now) return [];
+    if (tourCarts.length) {
+      const since = range === 2 ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime() : now - RANGE_DAYS[range] * 86_400_000;
+      return tourCarts
+        .filter((b) => b.at >= since)
+        .map((b) => {
+          const at = new Date(b.at).toISOString();
+          const h = (now - b.at) / 3_600_000;
+          const auto: Cart["auto"] = b.back ? { state: "recovered", at: null } : b.sent >= 2 ? { state: "done", at: null } : { state: "next", at: new Date(now + (b.sent ? Math.max(1, 24 - (h % 24)) : Math.max(1, 3 - h)) * 3_600_000).toISOString() };
+          return {
+            id: b.id, name: b.name, contact: "", channel: "email" as const,
+            items: b.lines.reduce((a, x) => a + x.qty, 0), products: b.lines.map((x) => x.name), lines: b.lines.map((x) => ({ name: x.name, qty: x.qty, image: x.image })), city: b.city,
+            total: b.total, createdAt: at, updatedAt: at, reminders: b.sent, remindedAt: null, auto, recovered: b.back, order: null,
+          };
+        });
+    }
     const names = tourNames.length ? m.names.map((n, i) => tourNames[i] ?? n) : m.names;
     return SAMPLE_CARTS.map((b, i) => {
       const lines = b.p.map(([k, q]) => ({ name: SAMPLE_PRODUCTS[k][ar ? 0 : 1], qty: q, image: "" }));
@@ -726,7 +745,7 @@ export function AbandonedCarts() {
         createdAt: at, updatedAt: at, reminders: b.sent, remindedAt: null, auto, recovered: !!b.back, order: null,
       };
     }).filter((_, i) => SAMPLE_CARTS[i].h <= RANGE_DAYS[range] * 24);
-  }, [tour, now, tourNames, m.names, ar, range]);
+  }, [tour, now, tourNames, tourCarts, m.names, ar, range]);
 
   const all = tour ? samples : (carts ?? []);
   const hoursOf = (c: Cart) => (now ? Math.max(0, (now - new Date(c.updatedAt).getTime()) / 3_600_000) : 0);

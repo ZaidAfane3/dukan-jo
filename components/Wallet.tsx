@@ -12,12 +12,13 @@ import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
 import { cardFromWallet } from "./walletCard";
 import { sendNow } from "./serverSync";
-import { storeToday } from "./records";
+import { cleanOrder, parseList, storeToday } from "./records";
+import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { BastahLogo } from "./BastahLogo";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
-import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
+import { CLIQ_LEVEL, commissionOf, levelOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
 import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type IconKey, type Lang, type WalletToastMsg } from "./walletBits";
 import Link from "next/link";
 import "./wallet.css";
@@ -238,6 +239,76 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
   };
 }
 
+/** What the platform tour shows: the made-up store's own store orders (demoData.ts), worked out the way the server works
+    out a real store's (server/commission.ts): customers' payments and Bastah's commission on each delivered order, due
+    within the hours to pay after delivery and paid after that; refunded ones owe nothing; cash orders still on their way
+    are money to collect. The tour pays nothing and objects to nothing (those buttons need a signed-in store). */
+function tourWallet(from: string, to: string, today: string): WalletData {
+  const w = emptyWallet(from, to, today);
+  const s = w.settings;
+  let orders: NonNullable<ReturnType<typeof cleanOrder>>[];
+  try {
+    orders = parseList(localStorage.getItem("seen-orders"), cleanOrder).filter((o) => o.channel === 1);
+  } catch {
+    return w;
+  }
+  const now = Date.now();
+  const dayOf = (t: number) => storeToday(new Date(t));
+  const inPeriod = (t: number) => dayOf(t) >= from && dayOf(t) <= to;
+  const delivered = orders.filter((o) => o.status === "delivered").length;
+  const index = levelOf(delivered, s);
+  const rows: WalletRow[] = [];
+  const period = { ...w.period };
+  const due = { ...w.due };
+  for (const o of [...orders].sort((a, b) => b.created - a.created)) {
+    const pay = o.pay ?? "cash";
+    const fee = commissionOf(o.total - (o.delivery ?? 0), s.rateBp);
+    const row = { n: o.id, customer: o.customer, pay, amount: o.total, at: o.created };
+    if (o.status === "delivered") {
+      const done = o.doneAt ?? o.created;
+      const payBy = done + s.payHours * 3_600_000;
+      if (payBy > now) {
+        rows.push({ ...row, fee, state: "due", hoursLeft: Math.max(1, Math.ceil((payBy - now) / 3_600_000)) });
+        due.amount += fee;
+        due.payBy = due.payBy === null ? payBy : Math.min(due.payBy, payBy);
+      } else if (inPeriod(done)) {
+        rows.push({ ...row, fee, state: "paid" });
+        period.commissionPaid += fee;
+      }
+      if (inPeriod(done)) {
+        period.sales += o.total;
+        period.byPay[pay] += o.total;
+        period.commission += fee;
+      }
+    } else if (o.status === "refunded") {
+      if (inPeriod(o.created)) rows.push({ ...row, fee: null, state: "back" });
+    } else if (o.status !== "cancelled") {
+      rows.push({ ...row, fee, state: "after" });
+      if (pay === "cash") period.cashToCollect += o.total;
+    }
+  }
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  period.sales = r3(period.sales);
+  period.commissionPaid = r3(period.commissionPaid);
+  period.commission = r3(period.commission);
+  period.cashToCollect = r3(period.cashToCollect);
+  period.byPay = { cash: r3(period.byPay.cash), cliq: r3(period.byPay.cliq), card: r3(period.byPay.card) };
+  due.amount = r3(due.amount);
+  const cliqOpen = index >= CLIQ_LEVEL;
+  const chosen = loadSetup()?.pays ?? ["cash"];
+  return {
+    ...w,
+    /* «اعترض على العمولة» opens the tour's own statement (components/WalletObjection.tsx tourObjection) */
+    objection: { ...w.objection, on: true },
+    level: { delivered, index, cliqOpen, kept: false },
+    period,
+    due,
+    pays: chosen.filter((p): p is "cash" | "cliq" => p === "cash" || (p === "cliq" && cliqOpen)),
+    rows,
+    now,
+  };
+}
+
 /* object: «اعترض على العمولة», opening on the math (start 1) or on his case's stub (start 4) */
 type Kind = "card" | "flow" | "pay";
 type Modal = { kind: Kind; btn: HTMLElement | null } | null;
@@ -273,7 +344,7 @@ export function Wallet() {
     const n = ++asked.current;
     if (!onServer()) {
       setShown(q);
-      return setData(emptyWallet(q.from, q.to, day));
+      return setData(demoActive() ? tourWallet(q.from, q.to, day) : emptyWallet(q.from, q.to, day));
     }
     const r = await merchantCall(`/api/wallet?from=${q.from}&to=${q.to}`, "GET");
     if (n !== asked.current) return;
@@ -726,7 +797,7 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
      in the last 30 days) turns it into «تابع اعتراضك», to the same page, and an open one shows the amber pill. */
   const latest = d.objection.latest;
   const isOpen = latest?.status === "open";
-  const canObject = onServer() && d.objection.on && (due || d.period.commission > 0);
+  const canObject = (onServer() || demoActive()) && d.objection.on && (due || d.period.commission > 0);
   const caseNo = latest ? <span dir="ltr">#{latest.n}</span> : null;
   const cm = (v: number) => (
     <>

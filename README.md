@@ -109,7 +109,12 @@ checkout, order page and emails follow it; the merchant's forms ask the store's 
 `store_english` platform setting turns the choice on; with it off every store is in both languages.
 
 **The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
-`components/demoData.ts`). The store designer opens in it but is view-only.
+`components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data
+there: two years of orders (most in the last three months, so Reports can compare periods), new and returning
+customers, discounts, sizes and colours, brands and cost prices, Bastah Ship / own courier / pickup, refunds, abandoned
+carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet and its objection statement.
+A new dashboard feature gets its sample data in `demoData.ts` too (`components/demoData.test.ts` checks the basics).
+Nothing a visitor does in the tour is saved on the server.
 
 ## Accounts and the database
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { brandName, content, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { AnimatedNumber, RefreshButton, mulberry32 } from "./reportBits";
+import { AnimatedNumber, RefreshButton } from "./reportBits";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { ordersCopy, type StatusKey } from "./ordersContent";
 import { defaultStoreName, loadSetup } from "./setup";
@@ -204,12 +204,10 @@ export function Dashboard() {
   const w = words[lang];
   const tasks = content[lang].onboarding.tasks;
 
-  const [sample, setSample] = useState(false);
-  /* In the platform tour everything is already made-up data, so the sample switch is not needed */
+  /* In the platform tour everything is already made-up data */
   const [tour, setTour] = useState(false);
   /* In the tour the latest orders are the same orders the Orders page lists */
   const [tourOrders, setTourOrders] = useState<{ n: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; total: number; status: StatusKey }[]>([]);
-  const [seed, setSeed] = useState(1);
   /* "Monthly" first and on when the page opens, as in the mock-up */
   const [mode, setMode] = useState<"daily" | "monthly">("monthly");
   /* the bar pointed at (or focused): its tooltip shows above it */
@@ -290,7 +288,7 @@ export function Dashboard() {
   const [now, setNow] = useState<Date | null>(null);
   /* A signed-in store's visitors, from Bastah's server (read again every minute); the tour keeps its made-up ones */
   const visitors = useStoreVisits();
-  const realVisits = visitors.on && !sample ? visitors.stats : null;
+  const realVisits = visitors.on ? visitors.stats : null;
   /* A signed-in store's abandoned carts this month (the month the page's other figures are for), from Bastah's server */
   const carts = useCartSums(2);
   /* A real store's orders (his browser's and, signed in, the ones customers placed on his store: the same list the
@@ -298,8 +296,8 @@ export function Dashboard() {
      each refresh button (useStoreOrders.ts) */
   const data = useStoreOrders();
   /* before the first answer the numbers are grey blocks, not zeros that read as "no sales" */
-  const numbersLoading = !sample && data.state === "loading";
-  const numbersFailed = !sample && data.state === "failed";
+  const numbersLoading = data.state === "loading";
+  const numbersFailed = data.state === "failed";
 
   usePageTitle(`${brandName(lang)} | ${h.pageTitle}`);
 
@@ -313,15 +311,15 @@ export function Dashboard() {
       setSlug(s.slug ?? "");
     }
     setSetupRead(true);
-    /* In the platform tour the home page starts with its sample numbers on, so it is not empty */
+    /* In the platform tour the home page counts the made-up store's own orders, visitors and carts (demoData.ts, read
+       through the same hooks as a real store's), so its figures agree with the Orders, Reports and carts pages */
     if (demoActive()) {
-      setSample(true);
       setTour(true);
       try {
         const list = parseList(localStorage.getItem("seen-orders"), cleanOrder);
         setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status })));
       } catch {
-        /* the sample list stays */
+        /* the latest orders stay empty */
       }
       /* The store in the tour already has a monthly target */
       setGoal(2500);
@@ -371,8 +369,8 @@ export function Dashboard() {
     };
   }, []);
 
-  /* The tour draws a fresh set of sample numbers; a real store reads its orders (and its visitors) again. Once done, the
-     button's tooltip says when ("Updated at 14:05") and the summary's bars grow in again. */
+  /* The store's orders (and its visitors and carts) are read again: a real store's from Bastah's server, the tour's from
+     its made-up store. Once done, the button's tooltip says when ("Updated at 14:05") and the summary's bars grow in again. */
   const reloadVisits = visitors.reload;
   const reloadOrders = data.reload;
   const reloadCarts = carts.reload;
@@ -384,17 +382,10 @@ export function Dashboard() {
       if (id === "summary") setReplay((n) => n + 1);
       setBusy((b) => ({ ...b, [id]: false }));
     };
-    if (!demoActive()) {
-      void Promise.all([reloadVisits(), reloadOrders(), reloadCarts()]).finally(() => {
-        setNow(new Date());
-        finished();
-      });
-      return;
-    }
-    window.setTimeout(() => {
-      setSeed((s) => s + 1);
+    void Promise.all([reloadVisits(), reloadOrders(), reloadCarts()]).finally(() => {
+      setNow(new Date());
       finished();
-    }, 900);
+    });
   }, [reloadOrders, reloadVisits, reloadCarts]);
   const refreshTitle = (id: string) => (updated[id] ? `${h.updatedAt} ${updated[id]}` : undefined);
 
@@ -453,7 +444,7 @@ export function Dashboard() {
 
   /* ---------- Chart data (all zero for a new store) ---------- */
   /* a real store's "today" moves on with each read of its orders (every minute), so a page left open past midnight follows */
-  const today = (!sample && data.at) || now || new Date(2026, 0, 1);
+  const today = data.at || now || new Date(2026, 0, 1);
   const year = today.getFullYear();
   const month = today.getMonth();
   const locale = dateLocale(lang);
@@ -464,44 +455,31 @@ export function Dashboard() {
   const part = (t: string) => todayParts.find((p) => p.type === t)?.value ?? "";
   const todayText = `${part("weekday")} ${part("day")} ${part("month")}`;
 
-  const length = mode === "daily" ? new Date(year, month + 1, 0).getDate() : 12;
   const current = mode === "daily" ? today.getDate() - 1 : month;
-  const rnd = mulberry32(seed * 9973 + (mode === "daily" ? 1 : 2));
-  /* The tour's made-up numbers (unchanged); a real store's come from its own orders (storeNumbers.ts) */
+  /* the store's numbers come from its own orders (storeNumbers.ts); the tour's made-up store's too */
   const real = salesSeries(data.orders, today, mode);
-  const sales = sample
-    ? Array.from({ length }, (_, i) => {
-        const v = Math.round((mode === "daily" ? 20 + rnd() * 140 : 600 + rnd() * 2400) * 100) / 100;
-        return i <= current ? v : 0;
-      })
-    : real.sales;
-  const orders = sample ? sales.map((v) => (v ? Math.max(1, Math.round(v / (16 + rnd() * 12))) : 0)) : real.orders;
-  /* A real store's figures under the chart are this month's in both views, like the title says (and the goal is a
-     monthly one); the tour keeps adding up its chart */
-  const thisMonth = sample ? null : salesFigures(data.orders, data.products, rangeSpan(2, today));
+  const sales = real.sales;
+  const orders = real.orders;
+  /* the figures under the chart are this month's in both views, like the title says (and the goal is a monthly one) */
+  const thisMonth = salesFigures(data.orders, data.products, rangeSpan(2, today));
   /* the same days of last month (1 to 13 November beside 1 to 13 December), for each figure's change badge */
-  const lastMonth = sample ? null : salesFigures(data.orders, data.products, previousSpan(2, today));
-  /* the tour's figures are this month's too (the title says "This month"): in Monthly its own month's bar, in Daily its
-     days added up. Adding up the whole year made them twelve times too big beside the monthly goal. */
-  const sampleMonth = (list: number[]) => (mode === "monthly" ? (list[current] ?? 0) : list.reduce((x, y) => x + y, 0));
-  const netSales = thisMonth ? thisMonth.sales : Math.round(sampleMonth(sales) * 100) / 100;
+  const lastMonth = salesFigures(data.orders, data.products, previousSpan(2, today));
+  const netSales = thisMonth.sales;
   /* every real order placed this month, whatever its status (as Reports counts orders): a new order shows at once. Card
      or CliQ test orders (storeNumbers.ts isTestOrder: nothing was charged) are not his orders' count (ordersReport and the
      chart leave them out): a small note says how many there were */
-  const monthOrders = thisMonth ? ordersReport(data.orders, rangeSpan(2, today)) : null;
-  const lastMonthOrders = thisMonth ? ordersReport(data.orders, previousSpan(2, today)) : null;
-  const orderTotal = monthOrders ? monthOrders.all : sampleMonth(orders);
-  const testOrders = monthOrders?.test ?? 0;
-  const average = thisMonth ? thisMonth.average : orderTotal ? Math.round((netSales / orderTotal) * 100) / 100 : 0;
-  const visits = sample ? Math.round(netSales * (6 + rnd() * 3)) + 1 + Math.floor(rnd() * 8) : 0;
-  /* the tour's changes are made up like its numbers; a real store's compare with the same days of last month (none for
-     its visitors: the server keeps their last 30 days only, not last month's) */
-  const sampleChange = () => Math.round((rnd() * 30 - 10) * 10) / 10;
+  const monthOrders = ordersReport(data.orders, rangeSpan(2, today));
+  const lastMonthOrders = ordersReport(data.orders, previousSpan(2, today));
+  const orderTotal = monthOrders.all;
+  const testOrders = monthOrders.test;
+  const average = thisMonth.average;
+  /* compared with the same days of last month (none for visitors: the server keeps their last 30 days only, not last
+     month's) */
   const change = {
-    visits: sample ? sampleChange() : null,
-    sales: sample ? sampleChange() : thisMonth && lastMonth ? percentChange(thisMonth.sales, lastMonth.sales) : null,
-    orders: sample ? sampleChange() : monthOrders && lastMonthOrders ? percentChange(monthOrders.all, lastMonthOrders.all) : null,
-    avg: sample ? sampleChange() : thisMonth && lastMonth ? percentChange(thisMonth.average, lastMonth.average) : null,
+    visits: null,
+    sales: percentChange(thisMonth.sales, lastMonth.sales),
+    orders: percentChange(monthOrders.all, lastMonthOrders.all),
+    avg: percentChange(thisMonth.average, lastMonth.average),
   };
   const peak = Math.max(...sales, 1);
   const tipLabel = (i: number) => (mode === "daily" ? `${i + 1} ${monthLong(month)}` : monthLong(i));
@@ -517,18 +495,11 @@ export function Dashboard() {
   };
 
   /* ---------- Smaller cards ---------- */
-  const rndSmall = mulberry32(seed * 7717 + 3);
-  const lastHour = Array.from({ length: 12 }, () => (sample ? Math.round(2 + rndSmall() * 14) : 0));
-  const lastHourSum = lastHour.reduce((a, b) => a + b, 0);
-  const abandoned = sample ? Math.round(6 + rndSmall() * 18) : 0;
-  const waiting = sample ? Math.round(abandoned * (18 + rndSmall() * 14) * 100) / 100 : 0;
   type Row = { n: number; id?: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; status: StatusKey; total: string };
   const latest: Row[] =
     tour && tourOrders.length
       ? tourOrders.map((x) => ({ ...x, total: fmt(x.total) }))
-      : sample
-        ? h.latestSample.map((x) => ({ ...x, total: sampleMoney(x.total) }))
-        : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, total: fmt(o.total) }));
+      : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, total: fmt(o.total) }));
 
   const goalProgress = goal > 0 ? Math.min((netSales / goal) * 100, 100) : 0;
   const grow = useGoalGrow(goalProgress, netSales, `${goal}-${goalOpen}`);
@@ -749,7 +720,7 @@ export function Dashboard() {
                 {([
                   /* a signed-in store: this month's visits (each day's added up); a store that is not signed in has no
                      public store to count, so it says so rather than show a 0 */
-                  visitors.on && !sample
+                  visitors.on
                     ? {
                         k: "visits",
                         title: h.visits,
@@ -760,7 +731,7 @@ export function Dashboard() {
                         note: realVisits && realVisits.month.visits === 0 ? w.ownVisits : undefined,
                         d: change.visits,
                       }
-                    : { k: "visits", title: h.visits, value: visits, text: sample ? undefined : w.notTracked, d: change.visits },
+                    : { k: "visits", title: h.visits, value: 0, text: w.notTracked, d: change.visits },
                   {
                     k: "sales",
                     title: h.netSales,
@@ -884,24 +855,24 @@ export function Dashboard() {
             <section className={`${card} ${rise} flex flex-col`} style={reveal(".12s")}>
               <div className="flex items-center justify-between gap-2.5">
                 <p className="text-xs text-muted">{h.lastHourTitle}</p>
-                {(sample || visitors.on) && <RefreshButton busy={!!busy.hour} onClick={() => refresh("hour")} label={r.refresh} title={refreshTitle("hour")} />}
+                {visitors.on && <RefreshButton busy={!!busy.hour} onClick={() => refresh("hour")} label={r.refresh} title={refreshTitle("hour")} />}
               </div>
               <div className={`flex flex-1 flex-col transition-opacity duration-300 ${busy.hour ? "opacity-40" : ""}`}>
-                {sample || (visitors.on && realVisits && !(realVisits.days30.views === 0 && realVisits.lastHour.views === 0)) ? (
+                {visitors.on && realVisits && !(realVisits.days30.views === 0 && realVisits.lastHour.views === 0) ? (
                   (() => {
                     /* the tour's made-up hour, or a signed-in store's, in steps of 5 minutes: the newest five minutes in full
                        Lavender, a number over each bar (cut short to fit: its full number is its title) */
-                    const steps = sample ? lastHour : (realVisits?.minutes ?? Array.from({ length: 12 }, () => 0));
+                    const steps = realVisits?.minutes ?? Array.from({ length: 12 }, () => 0);
                     const top = Math.max(...steps, 1);
-                    const count = sample ? lastHourSum : (realVisits?.lastHour.visitors ?? 0);
-                    const vv = sample ? { visits: Math.round(lastHourSum * 1.32), views: Math.round(lastHourSum * 3.5) } : { visits: realVisits?.lastHour.visits ?? 0, views: realVisits?.lastHour.views ?? 0 };
+                    const count = realVisits?.lastHour.visitors ?? 0;
+                    const vv = { visits: realVisits?.lastHour.visits ?? 0, views: realVisits?.lastHour.views ?? 0 };
                     return (
                       <>
                         <b className="dk-kpi dk-kpi-lg mt-0.5 block text-[30px] leading-[1.1]"><AnimatedNumber value={count} /></b>
                         <p dir="auto" className="mt-0.5 text-xs text-muted">
                           {w.visitsViews.replace("{visits}", vv.visits.toLocaleString("en-US")).replace("{views}", vv.views.toLocaleString("en-US"))}
                         </p>
-                        <div key={`hour-${seed}-${updated.hour ?? ""}`} className="dh-hour mt-3" role="img" aria-label={h.lastHourTitle}>
+                        <div key={`hour-${updated.hour ?? ""}`} className="dh-hour mt-3" role="img" aria-label={h.lastHourTitle}>
                           {steps.map((v, i) => (
                             <span key={i} title={v.toLocaleString("en-US")}>
                               <em>{short(v)}</em>
@@ -941,18 +912,18 @@ export function Dashboard() {
             <section className={`min-w-0 rounded-[18px] bg-soft p-5 ${rise} flex flex-col`} style={reveal(".2s")}>
               <div className={head}>
                 <h2 className="text-base font-semibold">{h.cartsTitle}</h2>
-                {(sample || carts.on) && <RefreshButton busy={!!busy.carts} onClick={() => refresh("carts")} label={r.refresh} title={refreshTitle("carts")} />}
+                {carts.on && <RefreshButton busy={!!busy.carts} onClick={() => refresh("carts")} label={r.refresh} title={refreshTitle("carts")} />}
               </div>
               {/* the carts customers leave are kept only for a signed-in store (server/storeCarts.ts): its open carts this
                   month and what is left in them; a store kept only in this browser has none */}
-              {!sample && !carts.on ? (
+              {!carts.on ? (
                 <NotTracked title={w.notTracked} note={w.cartsNote.replace("{brand}", brandName(lang))} />
-              ) : !sample && carts.failed && !carts.sums ? (
+              ) : carts.failed && !carts.sums ? (
                 <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
                   <p className="max-w-[16rem] text-sm text-rose-600">{w.cartsFailed}</p>
                   <button type="button" onClick={() => refresh("carts")} disabled={!!busy.carts} className="rounded-lg border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">{w.retry}</button>
                 </div>
-              ) : !sample && !carts.sums ? (
+              ) : !carts.sums ? (
                 <div aria-busy="true" className="flex flex-col">
                   <Skeleton className="h-10 w-14" />
                   <Skeleton className="mt-2 h-4 w-48" />
@@ -961,11 +932,11 @@ export function Dashboard() {
                 </div>
               ) : (
                 <div className={`transition-opacity duration-300 ${busy.carts ? "opacity-40" : ""}`}>
-                  <b className="dk-kpi dk-kpi-lg block text-[34px] leading-tight text-primary"><AnimatedNumber value={sample ? abandoned : (carts.sums?.open ?? 0)} /></b>
+                  <b className="dk-kpi dk-kpi-lg block text-[34px] leading-tight text-primary"><AnimatedNumber value={carts.sums?.open ?? 0} /></b>
                   <p className="mb-2.5 mt-0.5 text-muted">{h.cartsToday}</p>
                   <div className="mb-3.5 flex items-baseline justify-between gap-2 border-t border-fg/10 py-2.5">
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>
-                    <b dir="ltr" className="tabular-nums">{fmt(sample ? waiting : (carts.sums?.openValue ?? 0))} {cur}</b>
+                    <b dir="ltr" className="tabular-nums">{fmt(carts.sums?.openValue ?? 0)} {cur}</b>
                   </div>
                   {/* PARITY: the shared dark ink button once merged (dashHome.css .dh-ink until then) */}
                   <a href="/marketing/abandoned-carts" className="dh-ink inline-flex items-center rounded-full px-4 py-[9px] text-[13px] font-semibold transition hover:-translate-y-px">{h.cartsRemind}</a>
@@ -1043,5 +1014,3 @@ export function Dashboard() {
 }
 
 const fmt = merchantMoney;
-/* a sample order's total (written as a plain number in content.ts) as the real ones are shown */
-const sampleMoney = (t: string) => (/^\d+(\.\d+)?$/.test(t) ? fmt(Number(t)) : t);

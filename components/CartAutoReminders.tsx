@@ -7,6 +7,8 @@ import { DashboardBar } from "./DashboardBar";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePageTitle } from "./pageTitle";
+import { SITE_HOST } from "./siteAddress";
+import { storeToday } from "./records";
 import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
@@ -229,6 +231,27 @@ export function CartAutoReminders() {
   }, []);
   useEffect(() => {
     if (demoActive()) {
+      /* the tour store's reminders are on, with a short message and its welcome code (its code discounts, as kept) */
+      let list: Coupon[] = [];
+      try {
+        const raw: unknown = JSON.parse(localStorage.getItem("seen-coupons") ?? "[]");
+        /* the ones a customer can use today: on, with a code, started and not ended */
+        const today = storeToday();
+        const now = (c: Record<string, unknown>) => (typeof c.start !== "string" || !c.start || c.start <= today) && (typeof c.end !== "string" || !c.end || c.end >= today);
+        if (Array.isArray(raw)) list = raw.flatMap((c) => (c && typeof c === "object" && c.active === true && typeof c.code === "string" && c.code && typeof c.id === "string" && now(c) ? [{ id: c.id as string, code: c.code as string, name: typeof c.name === "string" ? c.name : "" }] : []));
+      } catch {
+        /* no codes to offer */
+      }
+      const tourAuto: CartAuto = {
+        ...CART_AUTO_DEFAULT,
+        on: true,
+        message: true,
+        text: { ar: "نسيت شيئًا جميلًا في سلتك! أكمل طلبك قبل أن تنفد الكمية.", en: "You left something lovely in your cart! Finish your order before it sells out." },
+        coupon: list[0]?.id ?? "",
+      };
+      setCoupons(list);
+      setV(tourAuto);
+      setSaved(tourAuto);
       setTour(true);
       setReady(true);
       return;
@@ -457,7 +480,7 @@ export function CartAutoReminders() {
               </div>
             </form>
 
-            <Preview t={t} lang={lang} v={v} live={live} tour={tour} languages={languages} steps={steps.length} />
+            <Preview t={t} lang={lang} v={v} live={live} tour={tour} languages={languages} steps={steps.length} code={coupons.find((c) => c.id === v.coupon)?.code ?? ""} />
           </div>
         )}
       </main>
@@ -467,7 +490,42 @@ export function CartAutoReminders() {
 
 /* Beside the form: the email as his customer gets it, drawn by the server from the choices on the page now (a moment
    after each change). The email is shown in a frame with no scripts (sandboxed), its height fitted to it. */
-function Preview({ t, lang, v, live, tour, languages, steps }: { t: Words; lang: Lang; v: CartAuto; live: boolean; tour: boolean; languages: StoreLanguage; steps: number }) {
+/* The platform tour's sample cart, as the server picks a real store's (server/storeCarts.ts previewCartAuto): its store's
+   name and link, and its first two products for sale now, at their prices, with their pictures */
+function tourSample(): { store: string; slug: string; items: Record<string, unknown>[]; total: number } {
+  let store = "";
+  let slug = "";
+  let items: Record<string, unknown>[] = [];
+  try {
+    const setup = JSON.parse(localStorage.getItem("seen-setup") ?? "{}") as { name?: unknown; slug?: unknown };
+    store = typeof setup.name === "string" ? setup.name : "";
+    slug = typeof setup.slug === "string" ? setup.slug : "";
+    const list: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
+    if (Array.isArray(list))
+      items = list
+        .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !x.hidden)
+        .map((x) => {
+          const sizes = Array.isArray(x.sizes) ? (x.sizes as { name?: unknown; quantity?: unknown }[]) : [];
+          const size = sizes.find((z) => Number(z.quantity) > 0);
+          return { x, size, left: sizes.length ? (size ? 1 : 0) : Number(x.quantity) || 0 };
+        })
+        .filter((r) => r.left > 0)
+        .slice(0, 2)
+        .map(({ x, size }, i) => ({
+          name: String(x.name ?? ""),
+          qty: i + 1,
+          price: Number(x.sale ?? x.price) || 0,
+          ...(size && typeof size.name === "string" ? { size: size.name } : {}),
+          ...(Array.isArray(x.images) && typeof x.images[0] === "string" ? { image: x.images[0] } : {}),
+        }));
+  } catch {
+    /* the email's own sample lines */
+  }
+  const total = Math.round(items.reduce((n, it) => n + Number(it.qty) * Number(it.price), 0) * 1000) / 1000;
+  return { store, slug, items, total };
+}
+
+function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words; lang: Lang; v: CartAuto; live: boolean; tour: boolean; languages: StoreLanguage; steps: number; code: string }) {
   const [picked, setPlang] = useState<"ar" | "en">(lang);
   /* a store in one language: its customers get the email in it, so the preview shows that one (no choice) */
   const plang = languages === "both" ? picked : languages;
@@ -497,6 +555,23 @@ function Preview({ t, lang, v, live, tour, languages, steps }: { t: Words; lang:
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, live]);
+
+  /* the platform tour: no server has its store, so the page draws the email itself, with the very code the server sends
+     it with (loaded only in the tour) */
+  useEffect(() => {
+    if (!tour) return;
+    let gone = false;
+    void Promise.all([import("@/server/emailWords"), import("@/server/emailLayout")]).then(([{ reminderEmail }, { htmlOf }]) => {
+      if (gone) return;
+      const s = tourSample();
+      const email = reminderEmail(plang, { store: s.store, slug: s.slug, url: `https://${SITE_HOST}/${s.slug}`, items: s.items, total: s.total, auto: v, code, max: steps });
+      setMail({ subject: email.subject, from: s.store, html: htmlOf(email).split(`https://${SITE_HOST}/`).join("/") });
+    });
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tour, code]);
 
   /* the frame as tall as the email in it */
   const fit = () => {
@@ -529,8 +604,8 @@ function Preview({ t, lang, v, live, tour, languages, steps }: { t: Words; lang:
       </div>
       {languages !== "both" && <p className="mt-2 text-xs text-muted">{t.oneLang(languages)}</p>}
 
-      {!live ? (
-        <p className="mt-6 rounded-xl bg-dk-soft px-4 py-10 text-center text-sm text-muted">{tour ? demoOffText(lang) : t.previewFail}</p>
+      {!live && !tour ? (
+        <p className="mt-6 rounded-xl bg-dk-soft px-4 py-10 text-center text-sm text-muted">{t.previewFail}</p>
       ) : failed && !mail ? (
         <p role="alert" className="mt-6 rounded-xl bg-dk-soft px-4 py-10 text-center text-sm text-muted">{t.previewFail}</p>
       ) : (
