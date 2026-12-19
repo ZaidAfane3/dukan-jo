@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaultConfig, hideDeadPageLinks, relinkPages, type StorefrontConfig } from "./config";
+import { defaultConfig, dropPageLinks, hideDeadPageLinks, newChip, newChips, relinkPages, type StorefrontConfig } from "./config";
+import { pageNotIn } from "./pageLanguage";
 import { keptOldAddresses, pageAtParam, pageIdOfParam } from "../pageAddress";
 import { sanitizePages } from "../safeDesign";
 
@@ -39,6 +40,99 @@ describe("hideDeadPageLinks", () => {
     const s = [{ id: "n", type: "newsletter", visible: true, settings: { button: bi("Join"), after: "link", link: "page:5" } }];
     const out = hideDeadPageLinks(s, open) as typeof s;
     expect(out[0].settings).toMatchObject({ button: bi("Join"), link: "" });
+  });
+});
+
+describe("picture tiles and dropdown cards to a page that is gone (owner, 19 Dec 2026)", () => {
+  const open = (id: number) => id === 6;
+  const tile = (link: string, en: string) => ({ image: "/a.jpg", label: bi(en), link });
+  const cfg = (): StorefrontConfig => ({
+    ...defaultConfig,
+    nav: {
+      ...defaultConfig.nav,
+      links: [
+        {
+          en: "Shop", ar: "تسوق", to: "products",
+          menu: {
+            kind: "links",
+            links: [
+              { id: "h1", label: bi("Heading"), link: "page:5", links: [{ id: "s1", label: bi("Sub"), link: "page:6" }] },
+              { id: "p1", label: bi("Picture link"), link: "page:5", image: "/b.jpg" },
+              { id: "p2", label: bi("Kept picture link"), link: "page:6", image: "/b.jpg" },
+            ],
+            cards: [{ id: "c1", image: "/c.jpg", label: bi("Gone"), link: "page:5" }, { id: "c2", image: "/c.jpg", label: bi("Kept"), link: "page:6" }],
+          },
+        },
+      ],
+    },
+    sections: [
+      { id: "tiles1", type: "tiles", visible: true, settings: { title: bi("T"), columns: 4, items: [tile("page:5", "Gone"), tile("page:6", "Kept"), tile("products", "Shop")] } },
+      { id: "tiles2", type: "tiles", visible: true, settings: { title: bi("T"), columns: 4, items: [tile("page:5", "Gone")] } },
+      { id: "slides1", type: "slides", visible: true, settings: { slides: [{ image: "/s.jpg", link: "page:5" }] } } as unknown as StorefrontConfig["sections"][number],
+    ],
+  });
+  it("leaves out a tile and a dropdown card or picture link whose page is gone, keeps the others", () => {
+    const out = hideDeadPageLinks(cfg(), open);
+    const t1 = out.sections[0];
+    expect(t1.type === "tiles" && t1.settings.items.map((x) => x.label.en)).toEqual(["Kept", "Shop"]);
+    const t2 = out.sections[1];
+    expect(t2.type === "tiles" && t2.settings.items).toEqual([]);
+    const menu = out.nav.links[0].menu;
+    expect(menu?.cards?.map((c) => c.id)).toEqual(["c2"]);
+    /* a column heading with links under it stays (its own link goes), its live sub-link stays */
+    expect(menu?.links?.map((l) => [l.id, l.link])).toEqual([["h1", ""], ["p2", "page:6"]]);
+    expect(menu?.links?.[0].links?.map((l) => l.id)).toEqual(["s1"]);
+  });
+  it("still keeps a slide, only without its link", () => {
+    const out = hideDeadPageLinks(cfg(), open);
+    expect((out.sections[2].settings as { slides: { image: string; link: string }[] }).slides).toEqual([{ image: "/s.jpg", link: "" }]);
+  });
+  it("deleting the page in the designer keeps his tile and card leading to it, so customers still don't get them", () => {
+    const found: { en: string; ar: string }[] = [];
+    const out = dropPageLinks(cfg(), 5, found);
+    const t1 = out.sections[0];
+    expect(t1.type === "tiles" && t1.settings.items.map((x) => x.link)).toEqual(["page:5", "page:6", "products"]);
+    const menu = out.nav.links[0].menu;
+    expect(menu?.cards?.map((c) => c.link)).toEqual(["page:5", "page:6"]);
+    expect(menu?.links?.find((l) => l.id === "p1")?.link).toBe("page:5");
+    /* the heading's own link still goes, and the slide keeps showing with none */
+    expect(menu?.links?.find((l) => l.id === "h1")?.link).toBe("");
+    expect((out.sections[2].settings as { slides: { link: string }[] }).slides[0].link).toBe("");
+    expect(found.map((b) => b.en)).toContain("Gone");
+    const shown = hideDeadPageLinks(out, open);
+    const t = shown.sections[0];
+    expect(t.type === "tiles" && t.settings.items.map((x) => x.label.en)).toEqual(["Kept", "Shop"]);
+    expect(shown.nav.links[0].menu?.cards?.map((c) => c.id)).toEqual(["c2"]);
+  });
+  it("leaves a tile he made with no link as it is", () => {
+    const s = [{ id: "t", type: "tiles", visible: true, settings: { title: bi("T"), columns: 4, items: [tile("", "Mine")] } }];
+    expect(hideDeadPageLinks(s, open)).toBe(s);
+  });
+});
+
+describe("new coloured buttons (owner, 19 Dec 2026)", () => {
+  it("start with no link, so they stay hidden until he picks where each goes", () => {
+    const s = newChips("chips");
+    expect(s.type === "chips" && s.settings.items.map((x) => x.link)).toEqual(["", "", "", ""]);
+    expect(newChip(4, "k").link).toBe("");
+  });
+});
+
+describe("a page with no title in a language (owner, 19 Dec 2026)", () => {
+  const page = (title: Partial<Record<"en" | "ar", string>>) => ({ title });
+  it("is not in that language at all, either way, whatever text it has", () => {
+    expect(pageNotIn(page({ ar: "من نحن" }), "en")).toBe(true);
+    expect(pageNotIn(page({ ar: "من نحن" }), "ar")).toBe(false);
+    expect(pageNotIn(page({ en: "About" }), "ar")).toBe(true);
+    expect(pageNotIn({ title: { ar: "من نحن" }, content: { en: "Text" } } as { title: { ar: string } }, "en")).toBe(true);
+    expect(pageNotIn(page({ ar: "من نحن", en: "  " }), "en")).toBe(true);
+  });
+  it("is in a language where it has a title", () => {
+    expect(pageNotIn(page({ ar: "من نحن", en: "About" }), "en")).toBe(false);
+    expect(pageNotIn(page({ ar: "من نحن", en: "About" }), "ar")).toBe(false);
+  });
+  it("never counts a policy Bastah writes", () => {
+    expect(pageNotIn({ ...page({ ar: "سياسة" }), auto: true }, "en")).toBe(false);
   });
 });
 

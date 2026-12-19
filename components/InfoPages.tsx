@@ -225,8 +225,8 @@ const copy = {
     missing: { en: "English missing", ar: "Arabic missing" } as Record<Lang, string>,
     missingHint: (l: Lang): string =>
       l === "en"
-        ? "Your store has two languages, and this page is missing its English title or text. Visitors who read your store in English won't see all of it. To write it in English, save the page, then switch the dashboard to English and open it again."
-        : "Your store has two languages, and this page is missing its Arabic title or text. Visitors who read your store in Arabic won't see all of it. To write it in Arabic, save the page, then switch the dashboard to العربية and open it again.",
+        ? "Your store has two languages, and this page is missing its English title or text. Without an English title, visitors who read your store in English don't see the page at all; without English text, they see only its title. To write it in English, save the page, then switch the dashboard to English and open it again."
+        : "Your store has two languages, and this page is missing its Arabic title or text. Without an Arabic title, visitors who read your store in Arabic don't see the page at all; without Arabic text, they see only its title. To write it in Arabic, save the page, then switch the dashboard to العربية and open it again.",
     /* the page's readable address (pageAddress.ts) */
     addressL: "Page address (Optional)",
     addressHint: "A short name in English letters for the page's link, like about. Empty: the link uses the page's number. Links with the number keep working.",
@@ -331,8 +331,8 @@ const copy = {
     missing: { en: "ينقصها الإنجليزية", ar: "ينقصها العربية" } as Record<Lang, string>,
     missingHint: (l: Lang): string =>
       l === "en"
-        ? "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالإنجليزية. لن يراها زوار متجرك بالإنجليزية كاملة. لتكتبها بالإنجليزية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى English وافتحها من جديد."
-        : "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالعربية. لن يراها زوار متجرك بالعربية كاملة. لتكتبها بالعربية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى العربية وافتحها من جديد.",
+        ? "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالإنجليزية. بلا عنوان بالإنجليزية لا يرى زوار متجرك بالإنجليزية الصفحة أبدًا، وبلا نص بالإنجليزية يرون عنوانها فقط. لتكتبها بالإنجليزية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى English وافتحها من جديد."
+        : "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالعربية. بلا عنوان بالعربية لا يرى زوار متجرك بالعربية الصفحة أبدًا، وبلا نص بالعربية يرون عنوانها فقط. لتكتبها بالعربية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى العربية وافتحها من جديد.",
     addressL: "رابط الصفحة (اختياري)",
     addressHint: "اسم قصير بأحرف إنجليزية لرابط الصفحة، مثل about. إن تركته فارغًا يستخدم الرابط رقم الصفحة، وتبقى الروابط التي فيها الرقم تعمل.",
     addressErr: { short: "استخدم حرفين أو رقمين على الأقل.", digits: "أضف حرفًا واحدًا على الأقل، فالأرقام وحدها أرقام صفحات.", reserved: "يستخدم متجرك هذه الكلمة نفسها. اختر غيرها.", taken: "صفحة أخرى من صفحاتك تستخدم هذا الرابط." } as Record<PageAddressProblem, string>,
@@ -559,7 +559,7 @@ function Badge({ on, children }: { on: boolean; children: React.ReactNode }) {
 
 /** Whether a page of his is missing its words in a language of a store in both (pages test, 18 Dec 2026): no title in
     it, or text in the other language but none in it. His customers in that language don't see all of it (a page with
-    nothing in it shows them the other one's words, with a note, and has no footer link: storefront/useStoreData.ts). An automated policy is never: Bastah writes both. */
+    no title in it is not in it at all, no footer link and no page: storefront/pageLanguage.ts). An automated policy is never: Bastah writes both. */
 export function missingIn(p: Pick<InfoPage, "title" | "content" | "rich" | "auto">, l: Lang, autoOn: boolean): boolean {
   if (autoOn && p.auto === true) return false;
   const text = (x: Lang) => !!p.content?.[x]?.trim() || !richEmpty(p.rich?.[x]);

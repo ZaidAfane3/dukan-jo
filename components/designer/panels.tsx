@@ -1303,6 +1303,9 @@ function usePartData(lang: Lang): { partData: PartData; sells: Sells } {
    destination say, and the note's look (it opens the place to choose a destination) */
 /* a button with words and nowhere to go: the store leaves the button out (the rest of the block stays) */
 const hiddenWords = { en: "The button stays hidden from customers until you choose where it goes.", ar: "الزر مخفي عن العملاء حتى تختار إلى أين يأخذهم." };
+/* a picture tile whose page he deleted (owner, 19 Dec 2026): it keeps that link, so customers don't see it (config.ts
+   hideDeadPageLinks) until he picks another place; said on its card while the card is closed too */
+const tilePageGoneWords = { en: "Hidden from customers: its page was deleted. Choose where it goes.", ar: "مخفية عن العملاء: حُذفت صفحتها. اختر وجهتها من جديد." };
 const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
 const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100";
 /* the note on a closed item card: opens the card, then the part inside it that the note points at */
@@ -1687,9 +1690,9 @@ const showOnMenu = {
   ar: { label: "يظهر على:", both: "كلاهما", phone: "الجوال", computer: "الكمبيوتر" },
 };
 
-/* `shop`: the store's products part customers see (see shopTarget), where new coloured buttons lead at first (a chip with
-   no link is hidden from customers; a banner button with none already leads to the products, so a new banner has none) */
-function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig {
+/* New coloured buttons start with no link (owner, 19 Dec 2026): a chip with none is hidden from customers until he picks
+   where each goes (its card says so). A banner button with none already leads to the products, so a new banner has none. */
+function defaultSection(type: SectionType, lang: Lang): SectionConfig {
   if (type === "text") return newTextSection(newId("text"));
   if (type === "collection") return newCollection(newId("collection"));
   if (type === "slides") return newSlides(newId("slides"));
@@ -1697,7 +1700,7 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
   if (type === "banners") return newBanners(newId("banners"));
   if (type === "perks") return newPerks(newId("perks"));
   if (type === "ribbon") return newRibbon(newId("ribbon"));
-  if (type === "chips") return newChips(newId("chips"), shop);
+  if (type === "chips") return newChips(newId("chips"));
   if (type === "newsletter") return newNewsletter(newId("newsletter"));
   if (type === "contact") return newContact(newId("contact"));
   if (type === "video") return newVideo(newId("video"));
@@ -1988,10 +1991,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
           lang={lang}
           onClose={() => setPicker(false)}
           onPick={(type) => {
-            /* new coloured buttons lead to the products part only where it is on this page: a page's own blocks have no
-               products part, and a link to the home page's one showed «جزء لم يعد في الصفحة» with a red note on every new
-               button (pages test, 18 Dec 2026); there they start at «لا شيء» and he picks where each goes */
-            const s = defaultSection(type, lang, cfg.sections.some((x) => x.id === shopNow) ? shopNow : "");
+            const s = defaultSection(type, lang);
             setSections((all) => [...all, s]);
             setPicker(false);
             setEditing(s.id);
@@ -6352,6 +6352,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 set({ items: items.filter((_, j) => j !== i) });
               }}
               removeLabel={t.removeTile}
+              note={pageLinkState(x.link) === "gone" ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{tilePageGoneWords[lang]}</button> : undefined}
             >
               {cropping && cropping.key === x.key && (
                 <ImageCropper
@@ -6705,9 +6706,6 @@ type ChipsEl = Extract<SectionConfig, { type: "chips" }>;
 
 function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s: SectionConfig) => void }) {
   const pp = popT[lang];
-  const shopNow = useContext(ShopNow);
-  /* the parts of the page this block is on: a new button leads to the products part only when it is one of them */
-  const partsHere = useContext(LinkTargets);
   const t = dc[lang];
   const items = s.settings.items ?? [];
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -6786,7 +6784,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
         </div>
       ))}
       </ItemList>
-      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, newChip(items.length, newKey(), partsHere.some((x) => x.id === shopNow) ? shopNow : "")])} />
+      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, newChip(items.length, newKey())])} />
 
       <div className="space-y-3 rounded-xl bg-soft/70 p-3">
         <p className="text-sm font-semibold">{pp.chipRules}</p>
