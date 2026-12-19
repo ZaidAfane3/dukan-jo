@@ -294,8 +294,9 @@ describe("R16: a CliQ order marked paid after delivery is due from when it began
     const dec = statementAsOf([h], S, [], [], "2026-12-01", "2026-12-31", t("2027-01-02"));
     expect(dec.orders[0].dueAt).toBe(paidAt + 72 * HOUR);
     expect(dec.orders[0].dueAt).toBeGreaterThanOrEqual(t("2026-12-01", "00:00"));
-    /* a cash order keeps its first delivery for the clock (moving it out and back never restarts it) */
+    /* a cash order moved out of owing and back: its first stint counts from its delivery, and the stint it began when it
+       owed again counts from then (R24, owner 20 Dec 2026: a fresh time to pay, never late at once) */
     const cash: HistoryOrderRow = { ...h, pay: "cash", owes: [{ at: t("2026-11-12"), on: true }, { at: t("2026-11-13"), on: false }, { at: t("2026-11-20"), on: true }] };
-    expect(statementAsOf([cash], S, [], [], "2026-11-01", "2026-11-30", t("2026-12-01")).orders.map((x) => x.dueAt)).toEqual([t("2026-11-15"), t("2026-11-15")]);
+    expect(statementAsOf([cash], S, [], [], "2026-11-01", "2026-11-30", t("2026-12-01")).orders.map((x) => x.dueAt)).toEqual([t("2026-11-15"), t("2026-11-23")]);
   });
 });

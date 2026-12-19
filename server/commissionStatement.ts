@@ -31,7 +31,8 @@ import { db } from "./db";
    the old amount reversed and the new one entered on the moment of the correction (payment_edits), so a closed
    statement made again later gives the same numbers (server/commission.ts paymentEntriesOf).
    An order's time to pay counts from when it began to owe (owingFromOf: a card or CliQ order marked paid after delivery,
-   from that moment; R16), as the Wallet counts it. */
+   from that moment; R16; one that began to owe again after a refund or a move back, from then: R24), as the Wallet
+   counts it. */
 
 /** One objection row: HELD_COLS and the objection's number, reason and corrected amount */
 type ObjectionRow = QueryResultRow;
@@ -43,10 +44,16 @@ const owingAt = (o: Pick<HistoryOrderRow, "owes">, t: number): boolean => {
   return on;
 };
 
+/** When an order's time to pay counted from, as it stood just before `t` (owingFromOf over its moves before then, so a
+    later stint of owing never changes a closed statement); an order read without its status history keeps the one it
+    was given (`owingFrom`) */
+const owingFromAt = (o: HistoryOrderRow, t: number): number | null =>
+  !o.history.length && o.owingFrom != null && o.owes.length <= 1 ? o.owingFrom : owingFromOf(o, o.owes, t);
+
 /** The order as the Wallet's ledger reads it at a moment: owing (delivered and paid) or not, as it stood then */
 const asAt = (o: HistoryOrderRow, t: number): OrderRow =>
   owingAt(o, t)
-    ? { ...o, status: "delivered", payment: "paid", delivered: o.delivered ?? o.owes.find((m) => m.on)?.at ?? o.placed, owingFrom: o.owingFrom ?? owingFromOf(o, o.owes) }
+    ? { ...o, status: "delivered", payment: "paid", delivered: o.delivered ?? o.owes.find((m) => m.on)?.at ?? o.placed, owingFrom: owingFromAt(o, t) }
     : { ...o, status: "none", delivered: null };
 
 /** The statement of the Jordan days `from` to `to` (inclusive) from the store's rows, as they stood (see above). `now`:
@@ -100,7 +107,8 @@ export function statementAsOf(
     const x = ended === null ? owedEnd.get(o.id) : undefined;
     const answered = !!held && !held.open && (held.decision === "waive" || held.decision === "correct");
     const st = x ? stateOf(asAt(o, end), x, s, end) : null;
-    const owingFrom = o.owingFrom ?? owingFromOf(o, o.owes) ?? m.at;
+    /* this stint's own start (its move in and the ones before it: R24, a fresh time to pay when it owes again) */
+    const owingFrom = owingFromAt(o, m.at + 1) ?? m.at;
     return {
       n: o.number,
       placed: o.placed,

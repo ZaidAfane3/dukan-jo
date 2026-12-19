@@ -1,5 +1,6 @@
 import { BastahLogo } from "./BastahLogo";
 import { dateLocale } from "./content";
+import { merchantMoney } from "./moneyText";
 import { StackToast, ToastHost } from "./dash/Toast";
 
 /* The Wallet's small shared pieces (components/Wallet.tsx and its objection pop-up, components/WalletObjection.tsx): the
@@ -8,8 +9,10 @@ import { StackToast, ToastHost } from "./dash/Toast";
 
 export type Lang = "ar" | "en";
 
-/** An amount as the mock-up writes it: two decimals, thousands with commas, Latin digits ("2,459.92") */
-export const money = (n: number) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** An amount on the Wallet and its objection page: to the fils, as every merchant page writes it (moneyText.ts
+    merchantMoney: "2,459.92", "22.00", "0.234", never cut to 2 decimals), thousands with commas, Latin digits, so the
+    commission shown is exactly what is owed and matches Reports and the statement file (R24) */
+export const money = (n: number) => merchantMoney(Number(n || 0));
 
 /* ---------- two-tone icons (the icon rule: Dark line, one Lavender-tint shape; tokens in wallet.css) ---------- */
 /** `tint`: the one filled shape, drawn first; `d`: the lines */

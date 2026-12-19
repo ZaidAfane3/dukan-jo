@@ -56,6 +56,7 @@ export async function objectionData(accountId: string, from: string, to: string)
       ...(x.was !== null ? { was: x.was } : {}),
       covered: x.covered,
       state: x.open ? "held" : x.decision === "waive" ? "waived" : !owing ? "paid" : x.dueAt <= now ? "late" : "due",
+      ...(owing && !x.open && x.decision !== "waive" && x.dueAt + x.graceDays * 86_400_000 <= now ? { graceEnded: true as const } : {}),
       objected: held.has(x.id),
     });
   }

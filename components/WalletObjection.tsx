@@ -125,7 +125,8 @@ function stateWords(t: T, lang: Lang, x: TapeLine, now: number): string {
     case "due":
       return `${t("مستحقة · باقٍ ", "Due · ")}${hoursText(Math.max(1, Math.ceil((x.dueAt - now) / HOUR)), lang)}${t("", " left")}`;
     case "late":
-      return t("متأخرة · مهلة السماح", "Late · grace period");
+      /* past its grace period: never "in the grace period" (R24) */
+      return x.graceEnded ? t("متأخرة · انتهت مهلة السماح", "Late · grace ended") : t("متأخرة · مهلة السماح", "Late · grace period");
     case "held":
       return t("معترض عليه", "Disputed");
     case "waived":

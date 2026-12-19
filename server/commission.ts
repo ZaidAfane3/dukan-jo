@@ -6,7 +6,7 @@ import { cleanSetup } from "@/components/safeAccount";
 import { orderPays, savedPays, type Payment } from "@/components/safeOrder";
 import { roundFils } from "@/components/moneyText";
 import { owesMoves, factsOf, storePayment, type HistoryRow, type StateMove } from "@/components/orderHistory";
-import { orderAt, stillToCollect, toFils, type CountedOrder } from "@/components/storeNumbers";
+import { collectInPeriod, orderAt, toFils, type CountedOrder } from "@/components/storeNumbers";
 import { dayNumberOfKey, dayNumberStart } from "@/components/jordanTime";
 import { paidFilsBetween, paymentEntries, type PaymentEdit, type PaymentRecord, type PaymentVersion, type StatementPayment } from "@/components/commissionStatement";
 import { db } from "./db";
@@ -39,8 +39,9 @@ const DAY = 24 * HOUR;
 /** An order that counts: not a card or CliQ order nobody marked paid (a test order) */
 export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_status <> 'paid')`;
 /** When an order was delivered, for its commission: the FIRST time it became delivered (first_delivered_at, never
-    changed after: storeOrders deliveredSet), so moving it out of Delivered and back never restarts its time to pay.
-    Orders delivered before first_delivered_at was kept have their delivered_at; orders delivered before that was kept
+    changed after: storeOrders deliveredSet). Its time to pay starts there; an order that stopped owing and began to owe
+    again (moved back, then delivered again) gets a fresh time to pay from then, which its status history tells
+    (owingFromOf, R24). Orders delivered before first_delivered_at was kept have their delivered_at; orders delivered before that was kept
     (2026-12-12) have neither: Bastah Ship's mark (ship_at) or the order's last change (updated_at) stands for it. */
 export const deliveredAtOf = (t = "o.") => `COALESCE(${t}first_delivered_at, ${t}delivered_at, ${t}ship_at, ${t}updated_at)`;
 export const DELIVERED_AT = deliveredAtOf();
@@ -181,14 +182,21 @@ export type OrderRow = {
   owingFrom?: number | null;
 };
 
-/** When an order began to owe commission, the moment its time to pay counts from (owner, 19 Dec 2026, R16): a cash order
-    from its first delivery; a card or CliQ order from its first move into owing (`owes`: delivered AND its payment marked
-    received), so one marked paid after delivery is never due (or late) from a day already past. Moving an order out of
-    owing and back never restarts it (the first time is kept). null: never delivered. */
-export function owingFromOf(o: Pick<OrderRow, "pay" | "delivered">, owes: readonly StateMove[]): number | null {
-  const first = owes.find((m) => m.on)?.at ?? null;
+/** When an order began to owe commission, the moment its time to pay counts from (owner, 19 Dec 2026, R16; 20 Dec 2026,
+    R24), from its moves into owing before `asOf` (`owes`: delivered, and for card or CliQ its payment marked received;
+    left out: all of them):
+    - owing once: a cash order from its first delivery; a card or CliQ order from its move into owing, so one marked paid
+      after delivery is never due (or late) from a day already past;
+    - owing again after it stopped (a refund undone, moved back to Delivered): a fresh time to pay from the moment it
+      began to owe again, at its own kept hours and grace, so it is never late at once (R24).
+    The Wallet's ledger (ordersOf: as of now) and the commission statement (as of each moment it reads) both read this.
+    null: never delivered. */
+export function owingFromOf(o: Pick<OrderRow, "pay" | "delivered">, owes: readonly StateMove[], asOf = Infinity): number | null {
+  const ons = owes.filter((m) => m.on && m.at < asOf);
+  const first = ons[0]?.at ?? null;
   const delivered = o.delivered ?? first;
   if (delivered === null) return null;
+  if (ons.length > 1) return Math.max(delivered, ons[ons.length - 1].at);
   return o.pay === "cash" || first === null ? delivered : Math.max(delivered, first);
 }
 
@@ -253,11 +261,16 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
   const amount = roundFils(open.reduce((n, x) => n + x.fee - x.covered, 0));
   const late = roundFils(open.filter((x) => x.dueAt <= now).reduce((n, x) => n + x.fee - x.covered, 0));
   const setAside = roundFils(owed.filter((x) => x.open).reduce((n, x) => n + x.fee - x.covered, 0));
-  /* pay by: the first time something is due, or (when something is already late) the end of its grace period */
+  /* the late part whose grace period has ended too (its due time + its own grace days: stateOf's graceLeft 0) */
+  const pastGrace = roundFils(open.filter((x) => x.dueAt + x.graceDays * DAY <= now).reduce((n, x) => n + x.fee - x.covered, 0));
+  /* pay by: the first time something is due, or (when something is already late) the end of its grace period; nextPayBy:
+     the first of those still ahead (the Wallet never shows a time already past as a deadline), null when none is */
   const times = open.map((x) => (x.dueAt <= now ? x.dueAt + x.graceDays * DAY : x.dueAt));
   const payBy = times.length ? Math.min(...times) : null;
+  const ahead = times.filter((t) => t > now);
+  const nextPayBy = ahead.length ? Math.min(...ahead) : null;
   const total = roundFils(owed.reduce((n, x) => n + x.fee, 0));
-  return { owed, amount, late, payBy, total, held: setAside };
+  return { owed, amount, late, pastGrace, payBy, nextPayBy, total, held: setAside };
 }
 
 export function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: number): Pick<WalletRow, "state" | "hoursLeft" | "graceLeft" | "fee" | "left"> {
@@ -396,9 +409,10 @@ export async function ordersOf(accountId: string | number, c: Q): Promise<OrderR
     placed: new Date(r.created_at).getTime(),
     delivered: r.delivered ? new Date(r.delivered).getTime() : null,
   }));
-  /* a card or CliQ order's time to pay counts from when it began to owe (owingFromOf): its payment may have been marked
-     received after delivery, which only its status history tells */
-  const late = list.filter((o) => o.pay !== "cash" && o.delivered !== null);
+  /* an order's time to pay counts from when it began to owe (owingFromOf): a card or CliQ order's payment may have been
+     marked received after delivery, and any order may have begun to owe again after a refund or a move back (a fresh
+     time to pay from then, R24), which only its status history tells */
+  const late = list.filter((o) => o.delivered !== null);
   if (late.length) {
     const hist = await c.query(
       `SELECT store_order_id, field, from_value, to_value, changed_at FROM order_status_history
@@ -559,10 +573,12 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   let cashToCollect = 0;
   for (const o of every) {
     const saleAt = walletSaleAt(o);
-    if (saleAt !== null && inPeriod(saleAt)) byPay[o.pay] = roundFils(byPay[o.pay] + o.total);
-    /* cash orders placed in the period still on their way at its end (owner, 19 Dec 2026, R17: Reports' Payments "Still
-       to collect" rule, storeNumbers stillToCollect: open statuses only, a refunded or cancelled order never) */
-    if (o.pay === "cash" && inPeriod(o.placed) && stillToCollect(walletOrderAt(o, end))) cashToCollect = roundFils(cashToCollect + o.total);
+    const sold = saleAt !== null && inPeriod(saleAt);
+    if (sold) byPay[o.pay] = roundFils(byPay[o.pay] + o.total);
+    /* cash orders placed in the period still on their way at its end and not already a sale in it (owner, 19-20 Dec
+       2026, R17/R24: Reports' Payments "Still to collect", the one rule storeNumbers collectInPeriod; a sale moved back
+       is in the period's sales, never counted again here) */
+    if (o.pay === "cash" && collectInPeriod(inPeriod(o.placed), sold, walletOrderAt(o, end))) cashToCollect = roundFils(cashToCollect + o.total);
   }
   const sales = roundFils(byPay.cash + byPay.cliq + byPay.card);
   /* the commission in the period, dated by the orders' moves in and out of owing (the statement's rule, owesInPeriod:
@@ -570,6 +586,9 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
      shows when there is some, or something is due. */
   const moves = owesInPeriod(every, s, objections, start, end);
   const commission = fromFilsWallet(moves.rows.reduce((f, r) => f + toFils(r.fee), 0) - moves.backFils);
+  /* the rates the period's commission was charged at (each order keeps the rate it was placed at; an answer to an
+     objection sets an amount, not a rate): the Wallet names them when they differ from today's (R24) */
+  const rates = [...new Set(moves.rows.filter((r) => !(r.held && !r.held.open && (r.held.decision === "waive" || r.held.decision === "correct"))).map((r) => r.o.bp ?? s.rateBp))].sort((a, b) => a - b);
   /* the commission payments in the period: each on the moment Bastah recorded it (the statement's rule, R15) */
   const paidInPeriod = fromFilsWallet(paidFilsBetween(entries, start, end));
 
@@ -611,8 +630,10 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     settings: { rateBp: s.rateBp, payHours: s.payHours, graceDays: s.graceDays, silver: s.silver, gold: s.gold, black: s.black },
     payee,
     level: { delivered: card.delivered, index: card.index, cliqOpen: card.cliqOpen, kept: card.kept },
-    period: { from, to, today: storeToday(), sales, byPay, commissionPaid: paidInPeriod, cashToCollect, commission },
-    due: { amount: l.amount, late: l.late, payBy: l.payBy, held: l.held },
+    period: { from, to, today: storeToday(), sales, byPay, commissionPaid: paidInPeriod, cashToCollect, commission, rates },
+    /* pay by: only a time still ahead (a deadline already past is never shown as one); pastGrace: the late part whose
+       grace period has ended (R24) */
+    due: { amount: l.amount, late: l.late, pastGrace: l.pastGrace, payBy: l.nextPayBy, held: l.held },
     objection: { on: objectionSet.on, reviewDays: objectionSet.reviewDays, latest },
     notice:
       n && (n.status === "waiting" || n.status === "rejected")

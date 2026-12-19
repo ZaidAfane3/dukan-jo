@@ -115,10 +115,16 @@ export type WalletData = {
   level: { delivered: number; index: 0 | 1 | 2 | 3; cliqOpen: boolean; kept: boolean };
   /* the period asked for (Jordan days, inclusive) and its money: what customers paid (by way to pay too), the commission
      Bastah confirmed received in it, and cash orders not delivered yet */
-  period: { from: string; to: string; today: string; sales: number; byPay: Record<WalletPay, number>; commissionPaid: number; cashToCollect: number; commission: number };
-  /* what is owed now, of all time (never follows the period): the amount, the late part of it, the time to pay by, and
-     the commission set aside while his objection is open (not in the amount) */
-  due: { amount: number; late: number; payBy: number | null; held: number };
+  period: {
+    from: string; to: string; today: string; sales: number; byPay: Record<WalletPay, number>; commissionPaid: number; cashToCollect: number; commission: number;
+    /* the rates (hundredths of a percent) the period's commission was charged at: each order keeps the rate it was placed
+       at, so they may differ from today's (settings.rateBp); left out: not known (the tour, a guest) */
+    rates?: number[];
+  };
+  /* what is owed now, of all time (never follows the period): the amount, the late part of it and the part of that whose
+     grace period has ended too (pastGrace), the next time to pay by still ahead (null: none; never a time already past),
+     and the commission set aside while his objection is open (not in the amount) */
+  due: { amount: number; late: number; pastGrace: number; payBy: number | null; held: number };
   /* objecting to the commission: whether he may raise a new one (Diwan's switch), the working days an answer usually
      takes, and his latest objection while it is open or for a while after it was answered (OBJECTION_SHOWN_DAYS) */
   objection: { on: boolean; reviewDays: number; latest: ObjectionBrief | null };
@@ -165,6 +171,8 @@ export type TapeLine = {
   /* how much of it the confirmed payments cover */
   covered: number;
   state: "paid" | "due" | "late" | "held" | "waived";
+  /* a late one whose grace period has ended (its own kept grace days: owner, 20 Dec 2026, R24) */
+  graceEnded?: true;
   /* already in an objection (an order is objected to once) */
   objected: boolean;
 };
