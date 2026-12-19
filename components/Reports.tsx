@@ -2,13 +2,12 @@
 
 import { demoActive } from "./demoSandbox";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { DateRangePicker } from "./dash/DatePicker";
 import { EmptyState } from "./dash/EmptyState";
 import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { cleanProduct, parseList, type Product } from "./records";
-import { onServer } from "./merchantApi";
+import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { useStoreVisits } from "./storeVisits";
@@ -36,14 +35,16 @@ import {
   type Span,
 } from "./storeNumbers";
 import { jordanDayKey, jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
-import { useStoreOrders } from "./useStoreOrders";
+import { useStoreOrders, type StoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
 import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
-import { ReportSections, SECTION_TABS, type SectionTab } from "./ReportSections";
+import { ReportSections, SECTION_TABS, useCommissionRate, type SectionTab } from "./ReportSections";
+import { bestSellers, monthOf, pageFigures, periodFigures, type MonthState, type PageFigures } from "./closedMonths";
+import { browserSource } from "./tourClosedMonths";
 import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
 import { cutNote } from "./orderCut";
@@ -1037,17 +1038,6 @@ const ICON = {
 } as const;
 const Ico = ({ k, size }: { k: keyof typeof ICON; size: number }) => <TwoTone d={ICON[k].d} tint={ICON[k].tint} size={size} />;
 
-/* the period's visits, from each day's visits (Jordan dates, as the server keeps them) */
-function visitsIn(history: { day: string; visits: number }[], span: Span): number {
-  let n = 0;
-  for (const h of history) {
-    const [y, m, d] = h.day.split("-").map(Number);
-    const t = jordanDayStart(y, m, d);
-    if (t >= span.from && t < span.to) n += h.visits;
-  }
-  return n;
-}
-
 /* «المبيعات اليومية»: this month's sales day by day over their shade, last month's dashed behind (the mock-up's
    lineChart), time running left to right in both languages. A pointer or a tap on the chart shows a day's two amounts. */
 function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; lang: "ar" | "en" }) {
@@ -1153,11 +1143,11 @@ function PayMark({ k, name }: { k: PayKey; name: string }) {
   );
 }
 
-/* «طرق الدفع»: a ring of the period's orders by how they were paid, the count in its centre, each way's share beside it.
-   Orders added by hand with no way saved show as «غير مسجّلة» only when there are some. */
-function Payments({ orders, span, lang }: { orders: CountedOrder[]; span: Span; lang: "ar" | "en" }) {
+/* «طرق الدفع»: a ring of the period's orders by how they were paid (the period's figures, PageFigures.pay), the count in
+   its centre, each way's share beside it. Orders added by hand with no way saved show as «غير مسجّلة» only when there
+   are some. */
+function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
   const w = reportsCopy[lang];
-  const p = paymentsReport(orders, span);
   const parts: { k: PayKey; color: string }[] = [
     /* the brand palette (globals.css): Lavender, Dark, Lavender tint, and Line for the unrecorded ones */
     { k: "cash", color: "rgb(var(--lavender))" },
@@ -1203,11 +1193,11 @@ function Payments({ orders, span, lang }: { orders: CountedOrder[]; span: Span; 
   );
 }
 
-/* «الأكثر مبيعاً»: the period's top 5 products by units sold, with the product's own picture, its count and a bar that
-   fills in one after another */
-function BestSellers({ orders, products, span, lang, wide }: { orders: CountedOrder[]; products: Product[]; span: Span; lang: "ar" | "en"; wide: boolean }) {
+/* «الأكثر مبيعاً»: the period's top 5 products by units sold (the period's figures: closedMonths.ts bestSellers), with
+   the product's own picture as it is now, its count and a bar that fills in one after another */
+function BestSellers({ figures, products, lang, wide }: { figures: PageFigures; products: Product[]; lang: "ar" | "en"; wide: boolean }) {
   const w = reportsCopy[lang];
-  const top = inventoryReport(products, orders, span).topSold.slice(0, 5);
+  const top = bestSellers(figures).slice(0, 5);
   const byName = new Map(products.filter((p) => !p.deletedAt).map((p) => [p.name, p]));
   const most = Math.max(1, ...top.map((t) => t.qty));
   return (
@@ -1241,33 +1231,28 @@ function BestSellers({ orders, products, span, lang, wide }: { orders: CountedOr
   );
 }
 
-/* ---------- «فترة أخرى» / "Other period": any month, quarter or year, or a custom range ---------- */
+/* ---------- «فترة أخرى» / "Other period": any month, quarter or year ---------- */
 
-/** The page's fixed periods, in the switch's order (reportsContent periods) */
-const PAGE_PERIODS: readonly Period[] = [{ kind: "last7" }, { kind: "last30" }, { kind: "thisMonth" }, { kind: "last365" }];
-/** The switch's last choice: the other period picked in its popover */
-const OTHER = PAGE_PERIODS.length;
-type OtherKind = "month" | "quarter" | "year" | "custom";
-const OTHER_KINDS: readonly OtherKind[] = ["month", "quarter", "year", "custom"];
+/** The page's fixed period: this month, worked out now from the store's orders (closed months, owner 20 Dec 2026: the
+    page shows whole months only, a month that has ended as it was saved when it closed) */
+const THIS_MONTH: Period = { kind: "thisMonth" };
+/** The switch's second choice: the other period picked in its popover */
+const OTHER = 1;
+type OtherKind = "month" | "quarter" | "year";
+const OTHER_KINDS: readonly OtherKind[] = ["month", "quarter", "year"];
 
 /* The other period's popover, under the period switch (as the Wallet's range): a switch of what to pick (a month, a
-   quarter, a year or a custom range), then the month and year, the quarter and year or the year, from the store's first
-   order's year to this one (none in the future), and «عرض»; a custom range is the shared date picker's start / end pair
-   (components/dash/DatePicker.tsx, easyui's Date Picker motion), used as soon as both days are picked. Escape, or a press
-   outside it, closes it and keeps the period as it was. The focus goes back to the «فترة أخرى» choice. Every day is a
-   Jordan day. */
-function OtherRange({ lang, now, firstYear, min, max, current, onPick, onClose }: { lang: "ar" | "en"; now: number; firstYear: number; min?: string; max: string; current: Period | null; onPick: (p: Period) => void; onClose: (focusBack: boolean) => void }) {
+   quarter or a year), then the month and year, the quarter and year or the year, from the store's first order's year to
+   this one (none in the future), and «عرض». Escape, or a press outside it, closes it and keeps the period as it was. The
+   focus goes back to the «فترة أخرى» choice. Every day is a Jordan day. */
+function OtherRange({ lang, now, firstYear, current, onPick, onClose }: { lang: "ar" | "en"; now: number; firstYear: number; current: Period | null; onPick: (p: Period) => void; onClose: (focusBack: boolean) => void }) {
   const w = reportsCopy[lang];
   const box = useRef<HTMLDivElement>(null);
   const today = jordanParts(now);
-  const [kind, setKind] = useState<OtherKind>(current && current.kind !== "last7" && current.kind !== "last30" && current.kind !== "thisMonth" && current.kind !== "last365" ? current.kind : "month");
+  const [kind, setKind] = useState<OtherKind>(current?.kind === "month" || current?.kind === "quarter" || current?.kind === "year" ? current.kind : "month");
   const [year, setYear] = useState(current && "year" in current ? current.year : today.y);
   const [month, setMonth] = useState(current?.kind === "month" ? current.month : today.m);
   const [quarter, setQuarter] = useState(current?.kind === "quarter" ? current.quarter : Math.ceil(today.m / 3));
-  /* each opening of the custom range starts empty: the first day picked is the start, the second the end */
-  const [draft, setDraft] = useState({ start: "", end: "" });
-  const done = useRef(false);
-  const timer = useRef(0);
   const years = Array.from({ length: Math.max(1, today.y - firstYear + 1) }, (_, i) => today.y - i);
   /* no month or quarter after this one */
   const lastMonth = year === today.y ? today.m : 12;
@@ -1284,8 +1269,8 @@ function OtherRange({ lang, now, firstYear, min, max, current, onPick, onClose }
     };
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      /* the calendar is drawn in a portal; the period switch's own presses are its own (the choice toggles the popover) */
-      if (t?.closest?.(".dk-dp-pop") || box.current?.parentElement?.contains(t)) return;
+      /* the period switch's own presses are its own (the choice toggles the popover) */
+      if (box.current?.parentElement?.contains(t)) return;
       onClose(false);
     };
     window.addEventListener("keydown", onKey, true);
@@ -1293,91 +1278,118 @@ function OtherRange({ lang, now, firstYear, min, max, current, onPick, onClose }
     return () => {
       window.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown, true);
-      window.clearTimeout(timer.current);
     };
   }, [onClose]);
-
-  /* the custom range's calendar opens on the start field as soon as it is chosen */
-  useEffect(() => {
-    if (kind === "custom") box.current?.querySelector<HTMLButtonElement>(".dk-dp-field")?.click();
-  }, [kind]);
 
   const pick = (p: Period) => {
     onPick(p);
     onClose(true);
   };
-  const yearSelect = (
-    <label className="rp-range-f">
-      <span>{w.pickYear}</span>
-      <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
-        {years.map((y) => (
-          <option key={y} value={y}>{y}</option>
-        ))}
-      </select>
-    </label>
-  );
 
   return (
     <div ref={box} className="rp-range" role="dialog" aria-label={w.otherTitle}>
       <p>{w.otherTitle}</p>
       <Seg label={w.otherTitle} rtl={lang === "ar"} value={kind} onPick={setKind} options={OTHER_KINDS.map((k) => [k, w.otherKinds[k]] as [OtherKind, string])} />
-      {kind === "custom" ? (
-        <>
-          {/* above the pair: the calendar hangs from the pair and would cover anything under it */}
-          <small>{w.customHint}</small>
-          <DateRangePicker
-            lang={lang}
-            start={draft.start}
-            end={draft.end}
-            min={min}
-            max={max}
-            labels={{ start: w.customStart, end: w.customEnd }}
-            className="rp-dr"
-            onChange={(r) => {
-              setDraft(r);
-              if (!r.start || !r.end || done.current) return;
-              /* both days picked: a short beat so the calendar's pill lands, then the page shows the range */
-              done.current = true;
-              window.clearTimeout(timer.current);
-              timer.current = window.setTimeout(() => pick({ kind: "custom", from: r.start, to: r.end }), 200);
-            }}
-          />
-        </>
-      ) : (
-        /* not a form: picking a period only changes what the page shows (the tour locks forms: DemoBoot.tsx) */
-        <div className="rp-range-row">
-          {kind === "month" && (
-            <label className="rp-range-f">
-              <span>{w.pickMonth}</span>
-              <select value={m} onChange={(e) => setMonth(Number(e.target.value))}>
-                {Array.from({ length: lastMonth }, (_, i) => i + 1).map((x) => (
-                  <option key={x} value={x}>{w.monthName(x)}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {kind === "quarter" && (
-            <label className="rp-range-f">
-              <span>{w.pickQuarter}</span>
-              <select value={q} onChange={(e) => setQuarter(Number(e.target.value))}>
-                {Array.from({ length: lastQuarter }, (_, i) => i + 1).map((x) => (
-                  <option key={x} value={x}>{w.quarterName(x)}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {yearSelect}
-          <button
-            type="button"
-            className="rp-btn rp-btn--ink rp-btn--sm"
-            onClick={() => pick(kind === "month" ? { kind, year, month: m } : kind === "quarter" ? { kind, year, quarter: q } : { kind: "year", year })}
-          >
-            {w.apply}
-          </button>
-        </div>
-      )}
+      {/* not a form: picking a period only changes what the page shows (the tour locks forms: DemoBoot.tsx) */}
+      <div className="rp-range-row">
+        {kind === "month" && (
+          <label className="rp-range-f">
+            <span>{w.pickMonth}</span>
+            <select value={m} onChange={(e) => setMonth(Number(e.target.value))}>
+              {Array.from({ length: lastMonth }, (_, i) => i + 1).map((x) => (
+                <option key={x} value={x}>{w.monthName(x)}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === "quarter" && (
+          <label className="rp-range-f">
+            <span>{w.pickQuarter}</span>
+            <select value={q} onChange={(e) => setQuarter(Number(e.target.value))}>
+              {Array.from({ length: lastQuarter }, (_, i) => i + 1).map((x) => (
+                <option key={x} value={x}>{w.quarterName(x)}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="rp-range-f">
+          <span>{w.pickYear}</span>
+          <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
+            {years.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="rp-btn rp-btn--ink rp-btn--sm"
+          onClick={() => pick(kind === "month" ? { kind, year, month: m } : kind === "quarter" ? { kind, year, quarter: q } : { kind: "year", year })}
+        >
+          {w.apply}
+        </button>
+      </div>
       <small>{w.jordanTime}</small>
     </div>
+  );
+}
+
+/** A period's figures and the period before's (closedMonths.ts periodFigures), and each of its months with when it closed */
+type PeriodResult = { figures: PageFigures; prev: PageFigures; months: MonthState[] };
+
+/* a month, quarter or year from the server (app/api/closed-months): its closed months as saved, the open one worked out
+   now; null when it did not come */
+async function serverFigures(p: Period): Promise<PeriodResult | null> {
+  const r = await merchantCall(`/api/closed-months?period=${encodeURIComponent(JSON.stringify(p))}&part=figures`, "GET");
+  const d = r?.status === 200 && r.data.result === "ok" ? r.data : null;
+  return d && d.figures && typeof d.figures === "object" && d.prev && typeof d.prev === "object" && Array.isArray(d.months) ? { figures: d.figures, prev: d.prev, months: d.months } : null;
+}
+
+/** The figures of a month, quarter or year the page shows (closed months, owner 20 Dec 2026): a signed-in store's from
+    the server, which closes each month that has ended once and reads it as saved after that; the tour's, and a store
+    kept only in this browser, closed here with the same function (tourClosedMonths.ts browserSource), only once its
+    orders (and visits, when counted) have loaded, so a month is never closed without them. `period` null: this month,
+    worked out on the page. Read again when the period changes, and in the browser when the orders do. */
+function useClosedFigures(
+  period: Period | null,
+  input: { orders: StoreOrders["orders"]; products: Product[]; visits: VisitStats | null; ready: boolean; now: number },
+): { state: "loading" | "ready" | "failed"; result: PeriodResult | null; retry: () => void } {
+  const key = period ? JSON.stringify(period) : "";
+  /* the last answer and the period it is for; result null: it failed */
+  const [got, setGot] = useState<{ key: string; result: PeriodResult | null }>({ key: "", result: null });
+  const [tries, setTries] = useState(0);
+  const server = onServer();
+  const now = useRef(input.now);
+  now.current = input.now;
+  useEffect(() => {
+    if (!period || (!server && !input.ready)) return;
+    let live = true;
+    const load = server
+      ? serverFigures(period)
+      : periodFigures(period, now.current, browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: now.current })).catch(() => null);
+    void load.then((r) => live && setGot({ key, result: r }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tries, server, server || input.ready, server ? null : input.orders, server ? null : input.products, server ? null : input.visits]);
+  const retry = useCallback(() => {
+    setGot({ key: "", result: null });
+    setTries((n) => n + 1);
+  }, []);
+  if (!period || got.key !== key) return { state: "loading", result: null, retry };
+  return got.result ? { state: "ready", result: got.result, retry } : { state: "failed", result: null, retry };
+}
+
+/* a closed month's closing moment as the status line writes it: day, month and year in Jordan time */
+const closedDay = (t: number, lang: "ar" | "en") => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
+
+/* a card still waiting for the period's figures: its title over a grey block */
+function WaitCard({ title, className, style }: { title: string; className: string; style?: React.CSSProperties }) {
+  return (
+    <section className={`rp-card rp-wait ${className}`} style={style} aria-busy="true">
+      <h2 style={{ marginBottom: 14 }}>{title}</h2>
+      <span className="rp-ph" />
+    </section>
   );
 }
 
@@ -1385,10 +1397,9 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const w = reportsCopy[lang];
   const rtl = lang === "ar";
   const features = usePublicSettings().reports_features;
-  /* 0–3: the fixed periods (PAGE_PERIODS), OTHER: the other period picked */
-  const [period, setPeriod] = useState(1);
-  /* the other period picked (a month, quarter, year or custom range), kept while he is on the page (the fixed periods
-     aren't saved either) */
+  /* 0: this month (the page opens on it), OTHER: the other period picked */
+  const [period, setPeriod] = useState(0);
+  /* the other period picked (a month, quarter or year), kept while he is on the page (this month isn't saved either) */
   const [other, setOther] = useState<Period | null>(null);
   const [picking, setPicking] = useState(false);
   const periodBox = useRef<HTMLDivElement>(null);
@@ -1431,48 +1442,80 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
 
   /* "now" moves on with each read of the orders (every minute), so a page left open past midnight follows the new day */
   const now = data.at ?? new Date();
-  const chosen: Period = period === OTHER && other ? other : PAGE_PERIODS[period === OTHER ? 1 : period];
+  const chosen: Period = period === OTHER && other ? other : THIS_MONTH;
+  /* this month is worked out here, from the store's orders as they are now (live); a month, quarter or year reads its
+     closed months as saved (useClosedFigures) */
+  const isLive = chosen.kind === "thisMonth";
   const { span, prev } = periodSpans(chosen, now);
-  /* the abandoned carts' period: 7 days, 30 days, or any other (they show the last 30) */
-  const cartsPeriod = chosen.kind === "last7" ? 0 : chosen.kind === "last30" ? 1 : 2;
   /* today in Jordan: the activity card moves on to a new day at Jordan's midnight */
   const dayKey = jordanDayKey(now.getTime());
-  /* the custom range's limits: no day after today, none before the store's first order (any past day when it has none);
-     the years offered: from the first order's year to this one */
-  const today = dayKey;
+  /* the years offered: from the store's first order's year to this one */
   const firstAt = useMemo(() => {
     let t = Infinity;
     for (const o of data.orders) if (o.created > 0 && o.created < t) t = o.created;
     return Number.isFinite(t) ? Math.min(t, now.getTime()) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.orders]);
-  const firstOrder = firstAt === null ? undefined : jordanDayKey(firstAt);
   const firstYear = jordanParts(firstAt ?? now.getTime()).y;
   const closePicker = useCallback((focusBack: boolean) => {
     setPicking(false);
     if (focusBack) requestAnimationFrame(() => periodBox.current?.querySelector<HTMLButtonElement>(`[data-v="${OTHER}"]`)?.focus({ preventScroll: true }));
   }, []);
-  const periodOptions: [string, string][] = [...w.periods.map((t, i) => [String(i), t] as [string, string]), [String(OTHER), other ? w.periodName(other) : w.otherPeriod]];
+  const periodOptions: [string, string][] = [
+    ["0", w.periodName(THIS_MONTH)],
+    [String(OTHER), other ? w.periodName(other) : w.otherPeriod],
+  ];
 
-  const figures = useMemo(() => {
-    /* the orders placed, as the Orders section counts them (storeNumbers.ts ordersReport: each as it stood at the
-       period's end, a test order judged then too), so a closed period's count never changes (R21) */
-    const placed = (s: Span) => ordersReport(data.orders, s).all;
-    const history = visits.stats?.history ?? null;
-    /* the KPI badges' whole percent, rounded once from the exact pair (reportBits.tsx changeOf) */
-    const d = (a: number, b: number) => changeOf(a, b);
-    const sales = [salesFigures(data.orders, data.products, span).net, salesFigures(data.orders, data.products, prev).net];
-    const count = [placed(span), placed(prev)];
-    const fresh = [customersReport(data.orders, span).newCustomers, customersReport(data.orders, prev).newCustomers];
-    const seen = history ? [visitsIn(history, span), visitsIn(history, prev)] : null;
+  /* this month's figures and the same first days of last month's, from the store's orders now (the commission at the
+     store's own rate, as the Wallet reads it) */
+  const rate = useCommissionRate();
+  const history = visits.stats?.history ?? null;
+  const liveResult = useMemo((): PeriodResult | null => {
+    if (!isLive) return null;
     return {
-      sales: { value: sales[0], delta: d(sales[0], sales[1]) },
-      orders: { value: count[0], delta: d(count[0], count[1]) },
-      visits: seen ? { value: seen[0], delta: d(seen[0], seen[1]) } : null,
-      customers: { value: fresh[0], delta: d(fresh[0], fresh[1]) },
+      figures: pageFigures(data.orders, data.products, span, rate, history),
+      prev: pageFigures(data.orders, data.products, prev, rate, history),
+      months: [{ month: monthOf(now.getTime()), closedAt: null }],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.orders, data.products, visits.stats, span.from, span.to, prev.from, prev.to]);
+  }, [isLive, data.orders, data.products, history, rate, span.from, span.to, prev.from, prev.to]);
+  const closed = useClosedFigures(isLive ? null : chosen, {
+    orders: data.orders,
+    products: data.products,
+    visits: visits.stats,
+    ready: data.state === "ready" && (!visits.on || visits.loaded),
+    now: now.getTime(),
+  });
+  /* the figures shown: null while they load (or when a month, quarter or year could not be read) */
+  const shown = isLive ? (data.state === "ready" ? liveResult : null) : closed.result;
+  const figuresFailed = !isLive && closed.state === "failed";
+
+  /* the line by the heading: this month (or the month now) is open and moves; a month that has ended shows the day it
+     closed; a quarter or a year, whether every month of it is closed */
+  const months = shown?.months ?? [];
+  const status = !months.length
+    ? null
+    : chosen.kind === "quarter" || chosen.kind === "year"
+      ? months.every((m) => m.closedAt !== null)
+        ? w.closedMonths
+        : w.someOpen
+      : months[0].closedAt === null
+        ? w.openMonth
+        : w.closedMonth(closedDay(months[0].closedAt, lang));
+
+  const kpiFigures = useMemo(() => {
+    if (!shown) return null;
+    const { figures: f, prev: b } = shown;
+    /* the KPI badges' whole percent, rounded once from the exact pair (reportBits.tsx changeOf); the orders placed as
+       the Orders section counts them (storeNumbers.ts ordersReport), so a closed period's count never changes (R21) */
+    const d = (a: number | null, z: number | null) => changeOf(a, z);
+    return {
+      sales: { value: f.sum.figures.net, delta: d(f.sum.figures.net, b.sum.figures.net) },
+      orders: { value: f.o.all, delta: d(f.o.all, b.o.all) },
+      visits: f.visits !== null ? { value: f.visits, delta: d(f.visits, b.visits) } : null,
+      customers: { value: f.c.newCustomers, delta: d(f.c.newCustomers, b.c.newCustomers) },
+    };
+  }, [shown]);
 
   const activity = useMemo(
     () => activityData(data.orders, visits.stats?.history ?? null, visits.stats?.weekHours ?? null, now),
@@ -1480,7 +1523,8 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
     [data.orders, visits.stats, dayKey],
   );
 
-  const loading = data.state === "loading";
+  /* the orders are loading, or the period's figures are */
+  const loading = data.state === "loading" || (!shown && !figuresFailed);
   /* the note when not every store order could be read (components/orderCut.ts) */
   const cut = cutNote(data.cutBefore, lang);
   /* what a report's file is made from, read at the moment he makes it; nothing while his orders (or, signed in, his
@@ -1497,18 +1541,31 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
     cutBefore: data.cutBefore,
   });
 
-  const kpis: { icon: keyof typeof ICON; label: string; node: React.ReactNode; money?: boolean; delta: number | null }[] = [
-    { icon: "trend", label: w.kpis[0], node: merchantMoney(figures.sales.value), money: true, delta: figures.sales.delta },
-    { icon: "orders", label: w.kpis[1], node: figures.orders.value.toLocaleString("en-US"), delta: figures.orders.delta },
-    {
-      icon: "eye",
-      label: w.kpis[2],
-      /* visits are counted only for a signed-in store; while they load, a grey block */
-      node: figures.visits ? figures.visits.value.toLocaleString("en-US") : visits.on && !visits.loaded ? <span className="rp-ph" /> : <span title={w.visitsOff}>—</span>,
-      delta: figures.visits?.delta ?? null,
-    },
-    { icon: "users", label: w.kpis[3], node: figures.customers.value.toLocaleString("en-US"), delta: figures.customers.delta },
-  ];
+  const kf = kpiFigures;
+  const kpis: { icon: keyof typeof ICON; label: string; node: React.ReactNode; money?: boolean; delta: number | null }[] = kf
+    ? [
+        { icon: "trend", label: w.kpis[0], node: merchantMoney(kf.sales.value), money: true, delta: kf.sales.delta },
+        { icon: "orders", label: w.kpis[1], node: kf.orders.value.toLocaleString("en-US"), delta: kf.orders.delta },
+        {
+          icon: "eye",
+          label: w.kpis[2],
+          /* visits are counted only for a signed-in store; while they load, a grey block */
+          node: kf.visits ? kf.visits.value.toLocaleString("en-US") : visits.on && !visits.loaded ? <span className="rp-ph" /> : <span title={w.visitsOff}>—</span>,
+          delta: kf.visits?.delta ?? null,
+        },
+        { icon: "users", label: w.kpis[3], node: kf.customers.value.toLocaleString("en-US"), delta: kf.customers.delta },
+      ]
+    : (["trend", "orders", "eye", "users"] as const).map((icon, i) => ({ icon, label: w.kpis[i], node: null, delta: null }));
+
+  /* a month, quarter or year that could not be read: says so, with a way to ask again (never zeros) */
+  const failedBox = (
+    <div role="alert" className="rp-card rp-none">
+      <p style={{ color: "var(--r-bad)", margin: 0 }}>{w.figuresFailed}</p>
+      <button type="button" className="rp-btn rp-btn--ghost" onClick={closed.retry}>
+        {w.retry}
+      </button>
+    </div>
+  );
 
   return (
     <div className="rp" dir={rtl ? "rtl" : "ltr"}>
@@ -1526,11 +1583,17 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
             <em>{w.title[1]}</em>
           </h1>
           <p>{w.sub}</p>
+          {/* closed months (owner, 20 Dec 2026): whether the period's figures are saved or still move */}
+          {status && (
+            <p className="rp-closed" role="status">
+              {status}
+            </p>
+          )}
         </div>
         <div className="rp-bar">
           {/* PARITY: use Pill (the gliding pill) */}
-          {/* the fourth choice, «فترة مخصصة», opens the date picker's start / end pair each time it is pressed (Enter or
-              Space too); the arrow keys move onto it without opening when a range is already picked */}
+          {/* the second choice, «فترة أخرى», opens the choice of a month, quarter or year each time it is pressed (Enter or
+              Space too); the arrow keys move onto it without opening when a period is already picked */}
           <div
             ref={periodBox}
             className="rp-period"
@@ -1557,8 +1620,6 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
                 lang={lang}
                 now={now.getTime()}
                 firstYear={firstYear}
-                min={firstOrder}
-                max={today}
                 current={other}
                 onPick={(p) => {
                   setOther(p);
@@ -1603,6 +1664,8 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
             {w.retry}
           </button>
         </div>
+      ) : figuresFailed ? (
+        failedBox
       ) : sections ? (
         <>
           <div className="rp-secbar rp-reveal">
@@ -1611,7 +1674,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
               <span aria-hidden>{rtl ? "→" : "←"}</span> {w.sec.back}
             </button>
           </div>
-          {loading ? (
+          {loading || !shown ? (
             <div className="rp-sec" aria-busy="true">
               <p className="rp-sr" role="status">{w.loading}</p>
               {[0, 1, 2, 3].map((i) => (
@@ -1627,11 +1690,11 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
             <ReportSections
               lang={lang}
               tab={tab}
-              orders={data.orders}
+              figures={shown.figures}
+              prev={shown.prev}
               products={data.products}
-              span={span}
-              prev={prev}
-              period={cartsPeriod}
+              /* the abandoned carts are kept for 30 days: every period shows the last 30 */
+              period={2}
               activity={activity}
               activityOn={features.activity}
             />
@@ -1647,7 +1710,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
                   <Ico k={k.icon} size={30} />
                   <div>
                     <p>{k.label}</p>
-                    {loading ? (
+                    {loading || !kf ? (
                       <b>
                         <span className="rp-ph" />
                       </b>
@@ -1665,12 +1728,18 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
               </div>
             ))}
           </div>
-          {!loading && (
+          {data.state === "ready" && (
+            /* the daily sales and the activity are always this month's, live; the payments and best sellers are the
+               period's (a grey card while a month, quarter or year loads) */
             <div className="rp-grid">
               <DailySales orders={data.orders} now={now} lang={lang} />
-              <Payments orders={data.orders} span={span} lang={lang} />
+              {shown ? <Payments p={shown.figures.pay} lang={lang} /> : <WaitCard title={w.payments} className="rp-s4" style={{ animationDelay: "0.15s" }} />}
               {features.activity && <ReportsActivity data={activity} lang={lang} campaignsHref="/marketing/campaigns" />}
-              <BestSellers orders={data.orders} products={data.products} span={span} lang={lang} wide={!features.activity} />
+              {shown ? (
+                <BestSellers figures={shown.figures} products={data.products} lang={lang} wide={!features.activity} />
+              ) : (
+                <WaitCard title={w.best} className={features.activity ? "rp-s5" : ""} style={features.activity ? undefined : { gridColumn: "span 12" }} />
+              )}
             </div>
           )}
         </>
@@ -1678,6 +1747,18 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
       {features.files && <ReportsPanels open={panel} setOpen={setPanel} lang={lang} inputs={inputs} />}
     </div>
   );
+}
+
+/* The older Reports view's Summary (/reports?section=…): the report sections' Summary over its own period, worked out
+   now from the store's orders (that view keeps its own periods) */
+function OldSummary({ lang, orders, products, span, prev, period, at }: { lang: "ar" | "en"; orders: StoreOrders["orders"]; products: Product[]; span: Span; prev: Span; period: number; at: Date }) {
+  const rate = useCommissionRate();
+  const f = useMemo(
+    () => ({ figures: pageFigures(orders, products, span, rate, null), prev: pageFigures(orders, products, prev, rate, null) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orders, products, rate, span.from, span.to, prev.from, prev.to],
+  );
+  return <ReportSections lang={lang} tab="summary" figures={f.figures} prev={f.prev} products={products} period={period} activity={activityData([], null, null, at)} activityOn={false} />;
 }
 
 /* ====================================================================
@@ -1997,7 +2078,7 @@ function SectionReports() {
                summaryFigures): the same rows, refunds, net sales after refunds, sales with unknown cost and estimate
                marks from the same functions, so the two views never disagree (R27) */
             <div className="rp" dir={lang === "ar" ? "rtl" : "ltr"}>
-              <ReportSections lang={lang} tab="summary" orders={data.orders} products={data.products} span={span} prev={prevSpan} period={range} activity={activityData([], null, null, at)} activityOn={false} />
+              <OldSummary lang={lang} orders={data.orders} products={data.products} span={span} prev={prevSpan} period={range} at={at} />
             </div>
           ) : section === 0 ? (
             <>

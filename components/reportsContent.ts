@@ -68,12 +68,11 @@ function words(ar: boolean) {
     /* the title's last word is in the accent font */
     title: [t("أرقامك ", "Your numbers, "), t("بوضوح", "clearly")] as const,
     sub: t("المبيعات، الزوار، الدفع، والأوقات الأنشط.", "Sales, visitors, payments and your busiest hours."),
-    /* the page's period: the last 7 days, the last 30 days (chosen first), this month, the last 365 days; then «فترة أخرى»
-       opens the choice of any month, quarter or year, or a custom range (every day a Jordan day) */
-    periods: [t("7 أيام", "7 days"), t("30 يوماً", "30 days"), t("هذا الشهر", "This month"), t("السنة", "Year")],
+    /* the page's period: this month (chosen first, its name: periodName); then «فترة أخرى» opens the choice of any month,
+       quarter or year (every day a Jordan day; closed months, owner 20 Dec 2026: whole months only) */
     otherPeriod: t("فترة أخرى", "Other period"),
     otherTitle: t("اختر الفترة", "Choose the period"),
-    otherKinds: { month: t("أي شهر", "Any month"), quarter: t("أي ربع سنة", "Any quarter"), year: t("أي سنة", "Any year"), custom: t("فترة مخصصة", "Custom range") },
+    otherKinds: { month: t("أي شهر", "Any month"), quarter: t("أي ربع سنة", "Any quarter"), year: t("أي سنة", "Any year") },
     pickMonth: t("الشهر", "Month"),
     pickQuarter: t("ربع السنة", "Quarter"),
     pickYear: t("السنة", "Year"),
@@ -85,13 +84,6 @@ function words(ar: boolean) {
     monthName: (m: number) => (ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[m - 1],
     quarterName: (q: number) => (ar ? AR_QUARTERS[q - 1] : `Q${q}`),
     periodLabel: t("الفترة", "Period"),
-    /* the fourth choice: a start and an end day he picks (the shared date picker's pair); once picked, the choice shows
-       the range itself (rangeText) */
-    custom: t("فترة مخصصة", "Custom range"),
-    customTitle: t("اختر الفترة", "Choose the range"),
-    customStart: t("بداية الفترة", "Start of the range"),
-    customEnd: t("نهاية الفترة", "End of the range"),
-    customHint: t("ليوم واحد، اختر اليوم نفسه مرتين.", "For one day, pick the same day twice."),
     /* «1 – 15 ديسمبر 2026», «28 نوفمبر – 15 ديسمبر 2026», «28 ديسمبر 2025 – 3 يناير 2026»; English as the date picker
        writes dates ("Dec 1 – 15, 2026"); Western digits in both */
     rangeText,
@@ -138,6 +130,8 @@ function words(ar: boolean) {
     noData: t("لا بيانات بعد", "No data yet"),
     loading: t("جارٍ تحميل أرقامك…", "Loading your numbers…"),
     failed: t("تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", "Your orders couldn't be loaded. Check your connection and try again."),
+    /* a month, quarter or year whose figures did not come (the server's closed months) */
+    figuresFailed: t("تعذّر تحميل أرقام هذه الفترة. تحقق من الاتصال وحاول مرة أخرى.", "This period's figures couldn't be loaded. Check your connection and try again."),
     retry: t("حاول مرة أخرى", "Try again"),
 
     /* «نشاط متجرك» (wip/heatmap.js) */
@@ -530,13 +524,13 @@ function words(ar: boolean) {
       editTitle: t("تعديل التقرير", "Edit report"),
       saveEdit: t("حفظ التعديل", "Save changes"),
       updated: t("تم تعديل التقرير", "Report updated"),
-      /* the fixed periods (0–2), then the ones with a month, quarter, year or two days to pick (3–6) */
+      /* the periods by the number a saved report keeps (reportFiles.ts): 2 this month, then the ones with a month, quarter
+         or year to pick (3–5), the only ones offered (OFFERED_RANGES); 0, 1 and 6 are no longer offered (a report saved
+         with one reads as this month) and keep their names only so the numbers stay in place */
       ranges: [t("آخر 7 أيام", "Last 7 days"), t("آخر 30 يومًا", "Last 30 days"), t("هذا الشهر", "This month"), t("أي شهر", "Any month"), t("أي ربع سنة", "Any quarter"), t("أي سنة", "Any year"), t("فترة مخصصة", "Custom range")],
       pickMonth: t("الشهر", "Month"),
       pickQuarter: t("ربع السنة", "Quarter"),
       pickYear: t("السنة", "Year"),
-      pickFrom: t("من يوم", "From"),
-      pickTo: t("إلى يوم", "To"),
       saved: t("تم حفظ التقرير", "Report saved"),
       printHint: t("اختر «حفظ بصيغة PDF» في نافذة الطباعة", "Choose “Save as PDF” in the print window"),
       downloaded: t("تم تنزيل التقرير", "Report downloaded"),

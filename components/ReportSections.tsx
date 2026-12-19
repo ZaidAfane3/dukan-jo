@@ -5,14 +5,15 @@
    how it is worked out). Opened by the «أقسام التقارير» button on the Reports page (components/Reports.tsx), at
    /reports?view=sections&tab=summary|sales|orders, with the page's own period.
 
-   Every number comes from the store's own orders and products: the shared maths (storeNumbers.ts: salesFigures,
-   ordersReport, customersReport) and what only these sections need (sectionNumbers.ts). Every day is a Jordan day
+   Every number comes from the page's figures of the period (components/closedMonths.ts PageFigures: this month worked out
+   now from the store's orders and products, a month that has ended as it was saved when it closed, a quarter or a year
+   its months added up), made by the shared maths (storeNumbers.ts, sectionNumbers.ts). Every day is a Jordan day
    (jordanTime.ts). What Bastah does not know is left out rather than shown as 0: taxes (no sales tax data yet), payment
    processing fees (customers pay the merchant directly) and what he pays his own courier for a paid delivery (the fee
    the customer paid passes on to it). Styled by components/reports.css (.rp-sec…). */
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { dateLocale } from "./content";
 import { EmptyState } from "./dash/EmptyState";
 import { merchantCall, onServer } from "./merchantApi";
@@ -22,13 +23,14 @@ import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
 import { storeToday, type Product } from "./records";
 import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
-import { promotionName, SECTION_TOP, sectionNumbers, summaryFigures, type OrderCommission, type Row, type Way } from "./sectionNumbers";
+import { promotionName, SECTION_TOP, summaryFigures, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { rateText } from "./commission";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
-import { customersReport, divFils, fromFils, ordersReport, ratePercent, toFils, type CountedOrder, type Span } from "./storeNumbers";
+import { divFils, fromFils, ratePercent, toFils } from "./storeNumbers";
+import type { PageFigures } from "./closedMonths";
 import { JORDAN_TZ } from "./jordanTime";
 
 export type SectionTab = "summary" | "sales" | "orders";
@@ -202,11 +204,12 @@ function Spark({ values, days, show, label, lang }: { values: number[]; days: nu
 type Props = {
   lang: Lang;
   tab: SectionTab;
-  /* a store order carries its commission as the Wallet counts it (useStoreOrders.ts StoreOrderRow) */
-  orders: (CountedOrder & OrderCommission)[];
+  /** the period's figures (components/closedMonths.ts PageFigures: this month worked out now, a closed month as it was
+      saved, a quarter or a year its months added up) and the period before's, for the change badges */
+  figures: PageFigures;
+  prev: PageFigures;
+  /** the store's products, for the category names */
   products: Product[];
-  span: Span;
-  prev: Span;
   /** the page's period for the abandoned carts: 0 the last 7 days, 1 the last 30 days, anything else another period
       (abandoned carts are kept for 7 or 30 days only, so the others show the last 30) */
   period: number;
@@ -227,7 +230,7 @@ export function profitNoteOf(
   return [lead, sum.costsEstimated ? s.withEstimate : ""].filter(Boolean).join(" · ") || undefined;
 }
 
-export function ReportSections({ lang, tab, orders, products, span, prev, period, activity, activityOn }: Props) {
+export function ReportSections({ lang, tab, figures, prev, products, period, activity, activityOn }: Props) {
   const w = reportsCopy[lang];
   const s = w.sec;
   const cur = w.currency;
@@ -235,22 +238,10 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   const rate = useCommissionRate();
   const cats = useCategoryItems(products);
 
-  const n = useMemo(() => {
-    /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day,
-       and the Wallet's commission for these days apart (sectionNumbers.ts summaryFigures) */
-    const sum = summaryFigures(orders, products, span, rate);
-    const sumPrev = summaryFigures(orders, products, prev, rate);
-    const f = sum.figures;
-    const fp = sumPrev.figures;
-    const o = ordersReport(orders, span);
-    const op = ordersReport(orders, prev);
-    const c = customersReport(orders, span);
-    const cp = customersReport(orders, prev);
-    const x = sectionNumbers(orders, products, span);
-    const xp = sectionNumbers(orders, products, prev);
-    return { f, fp, o, op, c, cp, x, xp, sum, sumPrev };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, products, span.from, span.to, prev.from, prev.to, rate]);
+  /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day, and
+     the Wallet's commission for these days apart (sectionNumbers.ts summaryFigures), with the orders, customers and the
+     sections' rows, all in the period's figures */
+  const n = { f: figures.sum.figures, fp: prev.sum.figures, o: figures.o, op: prev.o, c: figures.c, cp: prev.c, x: figures.x, xp: prev.x, sum: figures.sum, sumPrev: prev.sum };
 
   const { f, fp, o, op, c, cp, x, xp, sum, sumPrev } = n;
   /* a figure's change from the period before (reportBits.tsx changeOf: a whole percent rounded once; null when there is
