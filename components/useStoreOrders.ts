@@ -68,9 +68,19 @@ export function handFactsOf(v: unknown): Map<number, OrderFacts> {
   return out;
 }
 
-/** His browser's orders with the facts the server read for them (never kept in his browser's copy) */
+/** His browser's orders with the facts the server read for them (never kept in his browser's copy): every one of them,
+    added by hand or from his own store preview (the server's store orders come apart, with their own facts, by
+    serverRows), so a preview order is dated by its sale day and refunds like any other (owner, 19 Dec 2026) */
 export const withHandFacts = (orders: CountedOrder[], facts: Map<number, OrderFacts>): StoreOrderRow[] =>
-  facts.size ? orders.map((o) => (o.channel !== 1 && facts.has(o.id) ? { ...o, facts: facts.get(o.id) } : o)) : orders;
+  facts.size ? orders.map((o) => (facts.has(o.id) ? { ...o, facts: facts.get(o.id) } : o)) : orders;
+
+/** His browser's orders as the numbers read them: with their facts (withHandFacts); in the platform tour its made-up
+    store orders (channel 1) are store orders Bastah counts commission on, as the tour's Wallet does. Outside the tour a
+    channel-1 order kept in his browser is from his own store preview: no commission, as in the Wallet. */
+export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>, tour: boolean): StoreOrderRow[] => {
+  const rows = withHandFacts(orders, facts);
+  return tour ? rows.map((o) => (o.channel === 1 ? { ...o, store: true as const } : o)) : rows;
+};
 
 /** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */
 export function serverRows(list: unknown): StoreOrderRow[] {
@@ -80,7 +90,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) });
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, store: true, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) });
   }
   return out;
 }
@@ -183,6 +193,6 @@ export function useStoreOrders(): StoreOrders {
     await load(true);
   }, [load]);
 
-  const orders = useMemo<StoreOrderRow[]>(() => [...withHandFacts(local.orders, handFacts), ...server], [local.orders, handFacts, server]);
+  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local.orders, handFacts, demoActive()), ...server], [local.orders, handFacts, server]);
   return { orders, products: local.products, state, at, reload };
 }

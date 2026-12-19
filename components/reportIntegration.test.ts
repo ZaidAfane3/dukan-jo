@@ -141,16 +141,22 @@ describe("one store, every screen and file: the same figure to the fils", () => 
     const fileThisMonth = await salesFileTotal(orders, { range: 2 });
     const fileDec = await salesFileTotal(orders, { range: 3, period: { kind: "month", year: 2026, month: 12 } });
 
-    /* by hand: net 72 + 25 + 25 + 12.345 + 40 + 10 = 184.345; delivery 3 + 0 + 3; charged 190.345 */
-    expect(dash.fils).toMatchObject({ gross: 192_345, discounts: 8_000, net: 184_345, delivery: 6_000, charged: 190_345, cogs: 56_000, costUnknownSales: 22_345, freeDelivery: 3_000 });
-    expect(dash.orders).toBe(6);
+    /* by hand: net 72 + 25 + 25 (1003: sold 6 Dec, a sale on that day for good; its refund on 10 Dec is its own line) +
+       25 + 12.345 + 40 + 10 = 209.345; delivery 3 + 0 + 3 + 3; charged 218.345 */
+    expect(dash.fils).toMatchObject({ gross: 217_345, discounts: 8_000, net: 209_345, delivery: 9_000, charged: 218_345, cogs: 66_000, costUnknownSales: 22_345, freeDelivery: 3_000 });
+    expect(dash.orders).toBe(7);
     expect(chart).toBe(dash.fils.net);
     expect(sum.figures.fils).toEqual(dash.fils);
-    /* commission (2.5% of 72, 25, 25: 1.800 + 0.625 + 0.625) on the day sold; profit = 184.345 − 22.345 − (56 + 3.050 + 3) */
+    /* commission (2.5% of 72, 25, 25: 1.800 + 0.625 + 0.625) when owed; 1003's 0.625 began on 6 Dec and came back on 10 Dec */
     expect(toFils(sum.commission.fee)).toBe(3_050);
-    expect(toFils(sum.profit as number)).toBe(99_950);
+    /* profit of the orders whose every cost is known: 1001 72 − 24 − 1.800; 1002 25 − 10 − 0.625 − 3 free delivery; 1003
+       and 1005 25 − 10 − 0.625 each; H2 40 − 12 = 46.200 + 11.375 + 14.375 + 14.375 + 28 = 114.325 (H1 and H3 left out) */
+    expect(toFils(sum.profit)).toBe(114_325);
+    /* the refund of 1003 on its own day, and net sales after it */
+    expect(sum.refunds).toMatchObject({ count: 1, net: 25 });
+    expect(toFils(sum.afterRefunds)).toBe(209_345 - 25_000);
     for (const f of [fileThisMonth, fileDec]) {
-      expect(f["Sold orders"]).toBe(6000);
+      expect(f["Sold orders"]).toBe(7000);
       expect(f["Gross sales (products) (JOD)"]).toBe(dash.fils.gross);
       expect(f["Product discounts (JOD)"]).toBe(dash.fils.discounts);
       expect(f["Net sales (products) (JOD)"]).toBe(dash.fils.net);
@@ -162,10 +168,10 @@ describe("one store, every screen and file: the same figure to the fils", () => 
       expect(f["Free delivery you paid for (JOD)"]).toBe(dash.fils.freeDelivery);
       /* only the refund that gave money back */
       expect(f["Refunds (count)"]).toBe(1000);
-      expect(f["Refunds (amount) (JOD)"]).toBe(28_000);
+      expect(f["Refunds (amount given back, delivery included) (JOD)"]).toBe(28_000);
+      /* the Profit column always has a total, the sum of its days = the Summary's */
+      expect(f["Profit (JOD)"]).toBe(114_325);
     }
-    /* the Profit column has no total on a month with a day whose sales have no known cost (the 1st: H1, total only) */
-    expect(Number.isNaN(fileDec["Profit (JOD)"])).toBe(true);
   });
 
   it("November: what was placed then but sold in December is not in it", async () => {
@@ -175,13 +181,18 @@ describe("one store, every screen and file: the same figure to the fils", () => 
     expect(f["Net sales (products) (JOD)"]).toBe(0);
   });
 
-  it("refunds by refund day, still standing at the period's end", () => {
+  it("refunds by refund day; an undone refund is put back on the day it was undone, never by changing the period before", () => {
     const dec = periodSpans({ kind: "month", year: 2026, month: 12 }, NOW).span;
-    expect(refundsIn(orders, dec, dec.to)).toMatchObject({ count: 1, amount: 28 });
-    /* undone after the period: still counts for it; undone inside it: not */
-    const undone = (at: number) => throughThePages([{ ...STORE[2], refunds: [{ amount: 28, at: t("2026-12-10"), undoneAt: at }] }], []);
-    expect(refundsIn(undone(t("2027-01-02")), dec, dec.to).count).toBe(1);
-    expect(refundsIn(undone(t("2026-12-11")), dec, dec.to).count).toBe(0);
+    const jan = { from: dec.to, to: t("2027-02-01", "00:00") };
+    expect(refundsIn(orders, dec)).toMatchObject({ count: 1, amount: 28, net: 25 });
+    /* undone (refunded -> delivered again) after the period: it stays in December, and January puts it back */
+    const undone = (at: number) =>
+      throughThePages([{ ...STORE[2], row: { ...STORE[2].row, status: "delivered", payment: "paid" }, history: [...STORE[2].history, st("refunded", "delivered", at), pay("test", "paid", at)], refunds: [{ amount: 28, at: t("2026-12-10"), undoneAt: at }] }], []);
+    expect(refundsIn(undone(t("2027-01-02")), dec)).toMatchObject({ count: 1, amount: 28 });
+    expect(refundsIn(undone(t("2027-01-02")), jan)).toMatchObject({ count: -1, amount: -28 });
+    /* the two months as one period = the sum of the months */
+    expect(refundsIn(undone(t("2027-01-02")), { from: dec.from, to: jan.to }).count).toBe(0);
+    expect(refundsIn(undone(t("2026-12-11")), dec).count).toBe(0);
   });
 });
 
@@ -244,13 +255,15 @@ describe("random stores: every screen and file agree to the fils", () => {
         expect(sum.figures.fils).toEqual(f.fils);
         expect(f.fils.gross - f.fils.discounts).toBe(f.fils.net);
         expect(f.fils.net + f.fils.delivery).toBe(f.fils.charged);
-        if (sum.profit !== null) expect(toFils(sum.profit)).toBe(f.fils.net - f.fils.costUnknownSales - f.fils.cogs - toFils(sum.commission.fee) - f.fils.freeDelivery);
+        /* the profit never counts the sales with an unknown cost */
+        expect(f.fils.costUnknownSales).toBeLessThanOrEqual(f.fils.net);
         months += f.fils.net;
         if (m % 4 === 0) {
           const file = await salesFileTotal(orders, { range: 3, period: { kind: "month", year: 2026, month: m } });
           expect(file["Net sales (products) (JOD)"]).toBe(f.fils.net);
           expect(file["Total charged to customers (JOD)"]).toBe(f.fils.charged);
           expect(file["Bastah commission (JOD)"]).toBe(toFils(sum.commission.fee));
+          expect(file["Profit (JOD)"]).toBe(toFils(sum.profit));
         }
       }
       /* every sale counted in exactly one month */

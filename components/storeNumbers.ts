@@ -13,7 +13,7 @@ import type { Order, Product } from "./records";
 import type { StatusKey } from "./ordersContent";
 import { roundFils } from "./moneyText";
 import { dayNumberOfKey, dayNumberStart, jordanDayNumber, jordanDayStart, jordanDays, jordanParts } from "./jordanTime";
-import { deliveryWaived, isHandOrder, lineCostAtSale, lineVatBp, refundsOf, saleDate } from "./orderFacts";
+import { deliveryWaived, isHandOrder, lineCostAtSale, lineDiscount, lineVatBp, refundsOf, saleDate, saleMovesOf } from "./orderFacts";
 
 
 /* A cancelled or refunded order was not bought: it is not a sale, a customer's purchase or a unit sold */
@@ -77,12 +77,48 @@ export type Span = { from: number; to: number };
 /* An order with no saved date (0) is in no span */
 const inSpan = (o: Pick<Order, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 
-/** The day an order's money counts on: the day it became a sale once that is kept (orderFacts.ts saleDate), until then
-    the day it was placed. Every sales figure, cost and commission of a period uses it, so they always add up. */
-export const salesDay = (o: Order): number => saleDate(o) ?? o.created;
-const soldIn = (o: Order, s: Span) => {
-  const t = salesDay(o);
-  return t > 0 && t >= s.from && t < s.to;
+/** An order's moves in and out of a sale, oldest first (owner, 19 Dec 2026: "last week's data never changes"): the
+    first `+1` is the day it became a sale, which it stays forever (its sales, costs and units count on that day,
+    whatever happens to it later); each later `-1` is a refund, a cancel or a move back after it was sold, and each later
+    `+1` a sale again (an undone refund), each on its own day (refundsIn). Read from its status history (orderFacts.ts
+    soldAt, moves); an order whose history is not known goes by what it is now: a sale on the day it was placed, or
+    nothing. So every period counts only what happened in it, a closed one never changes, and periods add up. */
+export function saleEntries(o: Order): { at: number; d: 1 | -1 }[] {
+  const moves = saleMovesOf(o);
+  if (moves === null) {
+    /* its later moves not known (no history, or facts with only the day it was sold): its kept refunds of a sale are
+       its moves out (and an undone one back in), so it was a sale before the first; else a sale now, on that day */
+    const back = refundsOf(o).filter((r) => r.sold && r.at > 0);
+    if (back.length) {
+      const first = saleDate(o) ?? o.created;
+      const out: { at: number; d: 1 | -1 }[] = [];
+      for (const r of back) {
+        out.push({ at: r.at, d: -1 });
+        if (r.undoneAt !== null && r.undoneAt > 0) out.push({ at: r.undoneAt, d: 1 });
+      }
+      return first > 0 ? [{ at: first, d: 1 }, ...out.sort((a, b) => a.at - b.at)] : [];
+    }
+    const at = countsAsSale(o as CountedOrder) ? (saleDate(o) ?? o.created) : 0;
+    return at > 0 ? [{ at, d: 1 }] : [];
+  }
+  const first = saleDate(o);
+  if (first === null) return [];
+  return [{ at: first, d: 1 }, ...moves.map((m) => ({ at: m.at, d: (m.on ? 1 : -1) as 1 | -1 }))];
+}
+
+/** The day an order became a sale (its first, kept forever: saleEntries), or null when it never was one. Every sales
+    figure, cost and unit of a period uses it, so they always add up. */
+export const firstSale = (o: Order): number | null => {
+  const moves = saleMovesOf(o);
+  if (moves === null) return saleEntries(o)[0]?.at ?? null;
+  return saleDate(o);
+};
+/** The day an order's money counts on: the day it first became a sale; one that never was: the day it was placed */
+export const salesDay = (o: Order): number => firstSale(o) ?? o.created;
+/** The order became a sale in `s` */
+export const soldIn = (o: Order, s: Span): boolean => {
+  const t = firstSale(o);
+  return t !== null && t > 0 && t >= s.from && t < s.to;
 };
 
 /** A report period, every day a Jordan calendar day (jordanTime.ts):
@@ -190,11 +226,17 @@ export const rangeSpan = (kind: RangeKind, now: Date | number): Span => periodSp
 /** The period just before a fixed range, of the same number of days (for "this month": the same days of last month) */
 export const previousSpan = (kind: RangeKind, now: Date | number): Span => periodSpans(RANGE_PERIODS[kind], now).prev;
 
-/** Change from the previous period in percent (one decimal). null when there is nothing to compare with: a rise from 0
-    has no percentage, and showing one would be made up. Both 0 is no change. */
-export function percentChange(current: number, previous: number): number | null {
-  if (previous === 0) return current === 0 ? 0 : null;
-  return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+/** Change from the previous period in percent, to `decimals` decimals (one by default). null when there is nothing to
+    compare with: a rise from 0 has no percentage, and showing one would be made up. Both 0 is no change. Worked out on
+    whole fils (counts are whole too), so no binary fraction tips a half: half goes away from 0, and a fall mirrors a
+    rise (98.75 vs 100 is −1.3, as 101.25 is +1.3). */
+export function percentChange(current: number, previous: number, decimals: 0 | 1 = 1): number | null {
+  const a = toFils(current);
+  const b = toFils(previous);
+  if (b === 0) return a === 0 ? 0 : null;
+  const scale = decimals === 1 ? 1000 : 100;
+  const v = divFils((a - b) * scale, Math.abs(b));
+  return v === 0 ? 0 : decimals === 1 ? v / 10 : v;
 }
 
 /* ============================== one order's money ============================== */
@@ -226,52 +268,127 @@ export function orderSplit(o: Pick<Order, "total" | "items" | "delivery" | "disc
 /** One order's net sales in JOD (its products after discounts, without delivery) */
 export const orderNet = (o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): number => fromFils(orderSplit(o).net);
 
-/* `part` of `whole` of an amount of fils, in whole fils, half a fils going up (on whole numbers: BigInt, so no product is
-   ever too big to be exact) */
-function shareOf(amount: number, part: number, whole: number): number {
-  if (part <= 0) return 0;
-  if (part >= whole) return amount;
-  const x = BigInt(Math.abs(amount)) * BigInt(part);
-  const y = BigInt(whole);
-  const q = Number((BigInt(2) * x + y) / (BigInt(2) * y));
-  return amount < 0 ? -q : q;
+/** `amount` whole fils split over `weights` (whole, not below 0) so the parts add up to `amount` EXACTLY: each part its
+    share rounded down, and the fils left over given one each to the largest remainders (the first line on a tie). All
+    weights 0: equal weights. A negative amount mirrors it. On whole numbers (BigInt). */
+export function splitFils(amount: number, weights: readonly number[]): number[] {
+  const n = weights.length;
+  if (!n) return [];
+  const sign = amount < 0 ? -1 : 1;
+  /* nothing to split, or one line: no sharing to do */
+  if (Math.round(amount) === 0) return weights.map(() => 0);
+  if (n === 1) return [Math.round(amount)];
+  const ints = weights.map((x) => Math.max(0, Math.round(x)));
+  const whole = Math.abs(Math.round(amount));
+  const wsum = ints.reduce((a, x) => a + x, 0);
+  /* the products fit in a double exactly: the same rule without BigInt (most orders; much faster) */
+  if (wsum > 0 && whole * wsum <= Number.MAX_SAFE_INTEGER) {
+    /* exact integer quotient and remainder (a rounded division corrected by one either way) */
+    const parts: number[] = [];
+    const rems: { i: number; r: number }[] = [];
+    ints.forEach((x, i) => {
+      const a = whole * x;
+      let q = Math.floor(a / wsum);
+      if (q * wsum > a) q -= 1;
+      else if ((q + 1) * wsum <= a) q += 1;
+      parts.push(q);
+      rems.push({ i, r: a - q * wsum });
+    });
+    let left = whole - parts.reduce((a, x) => a + x, 0);
+    rems.sort((p, q) => q.r - p.r || p.i - q.i);
+    for (const { i } of rems) {
+      if (left <= 0) break;
+      parts[i] += 1;
+      left -= 1;
+    }
+    return parts.map((x) => sign * x);
+  }
+  const total = BigInt(whole);
+  const w = weights.map((x) => BigInt(Math.max(0, Math.round(x))));
+  let sum = w.reduce((a, x) => a + x, BigInt(0));
+  const ws = sum === BigInt(0) ? w.map(() => BigInt(1)) : w;
+  if (sum === BigInt(0)) sum = BigInt(n);
+  const parts = ws.map((x) => (total * x) / sum);
+  const rems = ws.map((x, i) => ({ i, r: (total * x) % sum }));
+  let left = Number(total - parts.reduce((a, x) => a + x, BigInt(0)));
+  rems.sort((p, q) => (q.r > p.r ? 1 : q.r < p.r ? -1 : p.i - q.i));
+  for (const { i } of rems) {
+    if (left <= 0) break;
+    parts[i] += BigInt(1);
+    left -= 1;
+  }
+  return parts.map((x) => sign * Number(x));
 }
 
-/** The sales tax (VAT) inside one order's net sales, in whole fils, or null when none of its lines kept a rate (a store
-    not registered for sales tax, or an older order). Prices include the tax (owner, 19 Dec 2026), so each line's part is
-    worked backwards from what it was sold for after the order's discounts (its share of the order's net, by its price):
-    part × rate ÷ (10000 + rate), half a fils up. The delivery fee is left out (its tax is not kept). */
-export function orderVat(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): number | null {
+/** One order's net sales split over its lines, in whole fils, adding up to the order's net EXACTLY (owner, 19 Dec 2026):
+    each line's value (price × quantity) less what its own product discounts took off it (kept at checkout:
+    orderFacts.ts lineDiscount; an older order has none), then the rest of the order's discount spread over the lines by
+    what is left of them, with the largest-remainder rule (splitFils). null for an order with only a total. */
+export function lineShares(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): number[] | null {
   const s = orderSplit(o);
   if (s.totalOnly) return null;
-  let vat = 0;
-  let known = false;
-  for (const line of o.items ?? []) {
-    const bp = lineVatBp(line);
-    if (bp === null) continue;
-    known = true;
-    const part = shareOf(s.net, toFils(line.price) * line.qty, s.gross);
-    vat += divFils(part * bp, 10_000 + bp);
-  }
-  return known ? vat : null;
+  const lines = o.items ?? [];
+  const after = lines.map((l) => {
+    const value = toFils(l.price) * l.qty;
+    const off = lineDiscount(l);
+    return value - Math.min(value, off === null ? 0 : toFils(off));
+  });
+  const rest = after.reduce((a, x) => a + x, 0) - s.net;
+  const take = splitFils(rest, after);
+  return after.map((x, i) => x - take[i]);
 }
 
-/** The refunds that gave money back (the order was a sale just before), made in `span`, that still stood at `asOf`
-    (the end of the report's period: one undone later still counts for it), by the way the order was paid, in whole
-    fils; counted by the day of the refund (order_refunds), whichever day the order was sold on */
-export function refundsIn(orders: CountedOrder[], span: Span, asOf: number): { count: number; amount: number; byPay: Record<"cash" | "cliq" | "card" | "none", number> } {
+/** Delivery has no sales tax for now (owner, 19 Dec 2026, until the accountant says otherwise): the one switch */
+export const DELIVERY_HAS_VAT = false;
+
+/** The sales tax (VAT) inside one order's net sales, in whole fils, or null when none of its lines kept a rate (a store
+    not registered for sales tax, or an older order). Prices include the tax (owner, 19 Dec 2026): the order's net is
+    split over its lines exactly (lineShares: a product's own discount on its lines only, the order's discount by value),
+    the shares are added up by rate, and the tax is taken ONCE per rate per order: share × rate ÷ (10000 + rate), half
+    a fils away from 0, so no rounding happens on the way. The delivery fee is left out (DELIVERY_HAS_VAT). */
+export function orderVat(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): number | null {
+  /* no line kept a rate: no tax to split for */
+  if (!(o.items ?? []).some((line) => lineVatBp(line) !== null)) return null;
+  const shares = lineShares(o);
+  if (!shares) return null;
+  const byRate = new Map<number, number>();
+  (o.items ?? []).forEach((line, i) => {
+    const bp = lineVatBp(line);
+    if (bp !== null) byRate.set(bp, (byRate.get(bp) ?? 0) + shares[i]);
+  });
+  if (!byRate.size) return null;
+  let vat = 0;
+  for (const [bp, part] of byRate) vat += divFils(part * bp, 10_000 + bp);
+  return vat;
+}
+
+/** The refunds of a period, in whole fils (owner, 19 Dec 2026): a sale stays a sale on the day it became one, and each
+    later move out of it (a refund, or a cancel or move back after it was sold) is its own entry on its own day, taken
+    off; a move back into a sale (an undone refund) is put back on its day (saleEntries). `count` is the moves out less
+    the moves back in; `net` their net sales (what «صافي المبيعات بعد المرتجعات» takes off net sales); `amount` and
+    `byPay` what customers were charged on them (delivery included), by the way they paid. Any period is the sum of its
+    days, and a closed one never changes. */
+export function refundsIn(orders: CountedOrder[], span: Span): { count: number; amount: number; net: number; byPay: Record<"cash" | "cliq" | "card" | "none", number> } {
   let count = 0;
   let amount = 0;
+  let net = 0;
   const byPay = { cash: 0, cliq: 0, card: 0, none: 0 };
   for (const o of orders) {
-    for (const r of refundsOf(o)) {
-      if (!r.sold || r.at < span.from || r.at >= span.to || (r.undoneAt !== null && r.undoneAt < asOf)) continue;
-      count += 1;
-      amount += toFils(r.amount);
-      byPay[o.pay ?? "none"] += toFils(r.amount);
+    const moves = saleEntries(o).slice(1);
+    if (!moves.length) continue;
+    let split: OrderSplit | null = null;
+    for (const m of moves) {
+      if (m.at < span.from || m.at >= span.to) continue;
+      split ??= orderSplit(o);
+      /* out of a sale: taken off (+1 refund); back into one: put back */
+      const k = -m.d;
+      count += k;
+      amount += k * split.total;
+      net += k * split.net;
+      byPay[o.pay ?? "none"] += k * split.total;
     }
   }
-  return { count, amount: fromFils(amount), byPay: { cash: fromFils(byPay.cash), cliq: fromFils(byPay.cliq), card: fromFils(byPay.card), none: fromFils(byPay.none) } };
+  return { count, amount: fromFils(amount), net: fromFils(net), byPay: { cash: fromFils(byPay.cash), cliq: fromFils(byPay.cliq), card: fromFils(byPay.card), none: fromFils(byPay.none) } };
 }
 
 /* ============================== sales ============================== */
@@ -301,9 +418,11 @@ export type SalesFigures = {
   cogs: number;
   /** Units sold with no cost saved («cost unknown») */
   cogsUnknown: number;
-  /** Net sales with no known cost (their lines' share of their order's net, and orders with only a total): left out of
-      the profit, which would otherwise count them as 100% profit */
+  /** «مبيعات تكلفتها غير معروفة»: the net sales of the sold orders with any line whose cost is not known (and orders
+      with only a total), left out of the profit entirely (owner, 19 Dec 2026), so they never show as 100% profit */
   costUnknownSales: number;
+  /** The sold orders whose every line has a known cost (the ones the profit is worked out from) */
+  costedOrders: number;
   /** Free delivery he paid for «توصيل مجاني تحمّلته»: the delivery fees free delivery discounts waived on sold orders,
       which he still pays the courier (orderFacts.ts deliveryWaived) */
   freeDelivery: number;
@@ -335,11 +454,11 @@ function productMaps(products: Product[]) {
   return { byId: new Map(live.map((p) => [p.id, p])), byName: new Map(live.map((p) => [p.name, p])) };
 }
 
-/** The sales split, cost of goods and free delivery of the sales in `span` (by salesDay), the one function the home
-    page, Reports, its sections and the report files all read */
+/** The sales split, cost of goods and free delivery of the sales in `span` (the orders that became sales in it: soldIn,
+    whatever they are now), the one function the home page, Reports, its sections and the report files all read */
 export function salesFigures(orders: CountedOrder[], products: Product[], span: Span): SalesFigures {
   const { byId, byName } = productMaps(products);
-  const list = orders.filter((o) => countsAsSale(o) && soldIn(o, span));
+  const list = orders.filter((o) => soldIn(o, span));
   let gross = 0;
   let discounts = 0;
   let net = 0;
@@ -348,6 +467,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
   let cogs = 0;
   let cogsUnknown = 0;
   let costUnknown = 0;
+  let costedOrders = 0;
   let totalOnly = 0;
   let unbalanced = 0;
   let free = 0;
@@ -381,8 +501,8 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
       costUnknown += s.net;
       continue;
     }
-    /* the lines with no saved cost take their share of the order's net (by their price), so the discount lowers it */
-    let unknownGross = 0;
+    /* an order with any line whose cost is not known is left out of the profit whole (its net sales said apart) */
+    let unknown = false;
     for (const line of o.items ?? []) {
       const p = productOf(line, byId, byName);
       const key = p ? `p:${p.id}` : `n:${line.name}`;
@@ -393,10 +513,11 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
         cogs += toFils(cost) * line.qty;
       } else {
         cogsUnknown += line.qty;
-        unknownGross += toFils(line.price) * line.qty;
+        unknown = true;
       }
     }
-    costUnknown += shareOf(s.net, unknownGross, s.gross);
+    if (unknown) costUnknown += s.net;
+    else costedOrders += 1;
   }
   /* what is still on its way, and the store's card and CliQ test orders that are never sales */
   let expectedOrders = 0;
@@ -423,6 +544,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     cogs: fromFils(cogs),
     cogsUnknown,
     costUnknownSales: fromFils(costUnknown),
+    costedOrders,
     freeDelivery: fromFils(free),
     freeDeliveryOrders: freeOrders,
     freeDeliveryEstimated: freeEstimated,
@@ -459,8 +581,9 @@ export function salesSeries(orders: CountedOrder[], now: Date | number, mode: "d
     if (isTestOrder(o)) continue;
     const i = slot(o.created);
     if (i >= 0) count[i] += 1;
-    if (!countsAsSale(o)) continue;
-    const j = slot(salesDay(o));
+    const sold = firstSale(o);
+    if (sold === null) continue;
+    const j = slot(sold);
     if (j >= 0) sales[j] += orderSplit(o).net;
   }
   return { sales: sales.map(fromFils), orders: count };
@@ -497,7 +620,7 @@ export function ordersReport(orders: CountedOrder[], span: Span): OrdersReport {
   const byStatus = { pending: 0, review: 0, processing: 0, shipping: 0, delivered: 0, cancelled: 0, refunded: 0 } as Record<StatusKey, number>;
   for (const o of list) byStatus[o.status] += 1;
   /* the Jordan days of the period: each day's orders by the day placed, its net sales by salesDay */
-  const days = jordanDays(span, 400);
+  const days = jordanDays(span, Infinity);
   const at = new Map(days.map((d, i) => [d.day, i]));
   const byDay: OrdersReport["byDay"] = days.map((d) => ({ day: d.from, orders: 0, sales: 0 }));
   for (const o of list) {
@@ -505,7 +628,7 @@ export function ordersReport(orders: CountedOrder[], span: Span): OrdersReport {
     if (i !== undefined) byDay[i].orders += 1;
   }
   for (const o of orders) {
-    if (!countsAsSale(o) || !soldIn(o, span)) continue;
+    if (!soldIn(o, span)) continue;
     const i = at.get(jordanDayNumber(salesDay(o)));
     if (i !== undefined) byDay[i].sales += orderSplit(o).net;
   }
@@ -538,52 +661,69 @@ export function customerKey(o: Pick<Order, "phone" | "email" | "emailKey">): str
 }
 
 export type CustomersReport = {
-  /** Different customers who bought in the period */
+  /** Different customers who bought in the period (an order that became a sale in it: soldIn) */
   customers: number;
   /** Of them, the ones who bought more than once in the period */
   repeat: number;
   /** Of them, the ones whose first purchase ever is in the period */
   newCustomers: number;
-  /** Orders in the period with no phone or email, so they belong to no one */
+  /** Sales in the period with no phone or email, so they belong to no one */
   unknown: number;
-  /** Most orders first (then most spent) */
-  top: { name: string; orders: number; spent: number }[];
+  /** Most orders first (then most spent): `spent` is what they were charged (delivery included), `net` their net sales */
+  top: { name: string; orders: number; spent: number; net: number }[];
 };
 
-export function customersReport(orders: CountedOrder[], span: Span): CustomersReport {
-  /* a card or CliQ test order (nothing was charged) is not a purchase */
-  const sales = orders.filter((o) => isSale(o) && !isTestOrder(o));
-  const first = new Map<string, number>();
-  for (const o of sales) {
-    const k = customerKey(o);
-    if (k && o.created > 0) first.set(k, Math.min(first.get(k) ?? Infinity, o.created));
+/** Each customer's purchases in `span`: the orders that became sales in it (soldIn, the day every sales figure uses, so
+    a customer's spend is on the same day as the sale), by customerKey; with what they were charged and their net
+    sales, in whole fils, the name and city on their newest order, and their first and last purchase ever */
+export function customerTotals(orders: CountedOrder[], span: Span): { people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number }>; unknown: number } {
+  const ever = new Map<string, { first: number; last: number }>();
+  for (const o of orders) {
+    const t = firstSale(o);
+    const k = t === null ? "" : customerKey(o);
+    if (!k || t === null) continue;
+    const e = ever.get(k) ?? { first: t, last: t };
+    e.first = Math.min(e.first, t);
+    e.last = Math.max(e.last, t);
+    ever.set(k, e);
   }
-  const people = new Map<string, { name: string; orders: number; spent: number; last: number }>();
+  const people = new Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number }>();
   let unknown = 0;
-  for (const o of sales.filter((x) => inSpan(x, span))) {
+  for (const o of orders) {
+    if (!soldIn(o, span)) continue;
     const k = customerKey(o);
     if (!k) {
       unknown += 1;
       continue;
     }
-    const p = people.get(k) ?? { name: o.customer, orders: 0, spent: 0, last: 0 };
-    /* the name on his newest order is the one shown */
-    if (o.created >= p.last) {
+    const e = ever.get(k) as { first: number; last: number };
+    const p = people.get(k) ?? { name: o.customer, city: "", orders: 0, spent: 0, net: 0, at: 0, first: e.first, last: e.last };
+    /* the name (and city) on his newest order is the one shown */
+    if (o.created >= p.at) {
       p.name = o.customer;
-      p.last = o.created;
+      p.at = o.created;
+      if (o.city) p.city = o.city;
     }
+    if (!p.city && o.city) p.city = o.city;
+    const split = orderSplit(o);
     p.orders += 1;
-    p.spent += toFils(o.total);
+    p.spent += split.total;
+    p.net += split.net;
     people.set(k, p);
   }
-  const list = Array.from(people.entries());
+  return { people, unknown };
+}
+
+export function customersReport(orders: CountedOrder[], span: Span): CustomersReport {
+  const { people, unknown } = customerTotals(orders, span);
+  const list = Array.from(people.values());
   return {
     customers: list.length,
-    repeat: list.filter(([, p]) => p.orders > 1).length,
-    newCustomers: list.filter(([k]) => (first.get(k) ?? 0) >= span.from).length,
+    repeat: list.filter((p) => p.orders > 1).length,
+    newCustomers: list.filter((p) => p.first >= span.from).length,
     unknown,
     top: list
-      .map(([, p]) => ({ name: p.name, orders: p.orders, spent: fromFils(p.spent) }))
+      .map((p) => ({ name: p.name, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net) }))
       .sort((a, b) => b.orders - a.orders || b.spent - a.spent)
       .slice(0, 10),
   };
@@ -595,17 +735,33 @@ export function customersReport(orders: CountedOrder[], span: Span): CustomersRe
 export type PayKey = "card" | "cliq" | "cash" | "none";
 export const PAY_KEYS: readonly PayKey[] = ["card", "cliq", "cash", "none"];
 
-export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKey, { count: number; sum: number }> {
-  const out = { card: { count: 0, sum: 0 }, cliq: { count: 0, sum: 0 }, cash: { count: 0, sum: 0 }, none: { count: 0, sum: 0 } };
+/** Each way to pay in `span` (the Reports page's Payments card and the Payments file, one function): `received` what
+    customers were charged on the orders that became sales in it (by the day of the sale, as every sales figure: it adds
+    up to salesFigures' total charged), `toCollect` the orders placed in it still on their way (by the day placed),
+    `count` both kinds of orders, `sum` both amounts, and `test` its card or CliQ test orders placed in it (nothing
+    charged: never counted). In JOD, added up in whole fils. */
+export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKey, { count: number; sum: number; received: number; toCollect: number; test: number }> {
+  const zero = () => ({ count: 0, sum: 0, received: 0, toCollect: 0, test: 0 });
+  const out = { card: zero(), cliq: zero(), cash: zero(), none: zero() };
   for (const o of orders) {
-    /* paid, or to be paid on delivery: a card or CliQ test order (nothing charged) is not a payment */
-    if (saleState(o) === "none" || !inSpan(o, span)) continue;
     const row = out[o.pay ?? "none"];
-    row.count += 1;
-    /* what the customer was charged (the order's total, delivery included), in whole fils */
-    row.sum += orderSplit(o).total;
+    if (soldIn(o, span)) {
+      row.count += 1;
+      row.received += orderSplit(o).total;
+    }
+    if (!inSpan(o, span)) continue;
+    if (isTestOrder(o)) row.test += 1;
+    else if (saleState(o) === "expected") {
+      row.count += 1;
+      row.toCollect += orderSplit(o).total;
+    }
   }
-  for (const k of PAY_KEYS) out[k].sum = fromFils(out[k].sum);
+  for (const k of PAY_KEYS) {
+    const r = out[k];
+    r.sum = fromFils(r.received + r.toCollect);
+    r.received = fromFils(r.received);
+    r.toCollect = fromFils(r.toCollect);
+  }
   return out;
 }
 
@@ -622,10 +778,13 @@ export type InventoryReport = {
   low: number;
   out: number;
   inStock: number;
-  /** Units sold in the period */
+  /** Units sold in the period (on the orders that became sales in it: soldIn, the day every sales figure uses) */
   sold: number;
   /** Best sellers in the period, by units */
   topSold: { name: string; qty: number }[];
+  /** Every product sold in the period and its units: a product he has now by its id, any other (deleted, or a line
+      matching none) by the line's name, `id` null */
+  units: { id: number | null; name: string; qty: number }[];
   /** Products running low or out, fewest first, to restock */
   lowList: { name: string; quantity: number; lowAt: number }[];
 };
@@ -636,18 +795,23 @@ export function inventoryReport(products: Product[], orders: CountedOrder[], spa
   const low = counted.filter((p) => p.quantity > 0 && p.quantity <= p.lowAt);
   const out = counted.filter((p) => p.quantity <= 0);
   const { byId, byName } = productMaps(products);
-  const sold = new Map<string, number>();
+  const sold = new Map<string, { id: number | null; name: string; qty: number }>();
   let units = 0;
   for (const o of orders) {
-    /* a card or CliQ test order (nothing was charged) sold nothing */
-    if (!isSale(o) || isTestOrder(o) || !inSpan(o, span)) continue;
+    if (!soldIn(o, span)) continue;
     for (const line of o.items ?? []) {
       /* a product still in the list goes by its name today (it may have been renamed since) */
-      const name = productOf(line, byId, byName)?.name ?? line.name;
-      sold.set(name, (sold.get(name) ?? 0) + line.qty);
+      const p = productOf(line, byId, byName);
+      const key = p ? `p:${p.id}` : `n:${line.name}`;
+      const r = sold.get(key) ?? { id: p ? p.id : null, name: p?.name ?? line.name, qty: 0 };
+      r.qty += line.qty;
+      sold.set(key, r);
       units += line.qty;
     }
   }
+  /* the best sellers by name (two lines of one name are one best seller) */
+  const byNameSold = new Map<string, number>();
+  for (const r of sold.values()) byNameSold.set(r.name, (byNameSold.get(r.name) ?? 0) + r.qty);
   return {
     products: live.length,
     stock: counted.reduce((n, p) => n + Math.max(0, p.quantity), 0),
@@ -656,7 +820,8 @@ export function inventoryReport(products: Product[], orders: CountedOrder[], spa
     out: out.length,
     inStock: live.length - low.length - out.length,
     sold: units,
-    topSold: Array.from(sold.entries()).map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name)).slice(0, 10),
+    topSold: Array.from(byNameSold.entries()).map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name)).slice(0, 10),
+    units: Array.from(sold.values()),
     lowList: [...out, ...low].map((p) => ({ name: p.name, quantity: Math.max(0, p.quantity), lowAt: p.lowAt })).sort((a, b) => a.quantity - b.quantity).slice(0, 10),
   };
 }

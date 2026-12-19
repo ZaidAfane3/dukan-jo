@@ -26,8 +26,9 @@ const span = { from: DEC1, to: jordanDayStart(2027, 1, 1) };
 const line = (id: number, qty: number, price: number, cost?: number) => ({ id, name: `P${id}`, qty, price, ...(cost !== undefined ? { cost } : {}) }) as OrderItem;
 const products: Product[] = [];
 let n = 1;
-type TestOrder = CountedOrder & { waived?: { fee: number; exact: boolean }; commissionBp?: number };
-const order = (o: Partial<TestOrder>): TestOrder => ({ id: n++, customer: "A", phone: "", total: 0, status: "delivered", channel: 1, pay: "cash", created: DEC1 + 10 * H, ...o }) as TestOrder;
+type TestOrder = CountedOrder & { waived?: { fee: number; exact: boolean }; commissionBp?: number; store?: true };
+/* a store order the server sent (`store`: Bastah counts commission on it) */
+const order = (o: Partial<TestOrder>): TestOrder => ({ id: n++, customer: "A", phone: "", total: 0, status: "delivered", channel: 1, pay: "cash", created: DEC1 + 10 * H, ...(o.channel === 0 ? {} : { store: true }), ...o }) as TestOrder;
 
 describe("the brief's example", () => {
   /* 55.000 of products, a 5.500 discount, 3.000 delivery */
@@ -99,7 +100,7 @@ describe("what is never a sale", () => {
     expect(f.notCharged).toBe(2);
     expect(commissionIn([sale, ...others], span, 250, "sold").orders).toBe(1);
     const pay = paymentsReport([sale, ...others], span);
-    expect(pay.cash).toEqual({ count: 1, sum: 10 });
+    expect(pay.cash).toMatchObject({ count: 1, sum: 10, received: 10 });
     expect(pay.card.count + pay.cliq.count).toBe(0);
   });
 });
@@ -146,7 +147,7 @@ function rng(seed: number) {
 }
 
 describe("property: the split always adds up, to the fils", () => {
-  it("over 5000 random orders: gross − discounts = net, net + delivery = charged, profit = net − unknown − cogs − commission − free delivery", () => {
+  it("over 5000 random orders: gross − discounts = net, net + delivery = charged, profit = the costed orders' net − cogs − commission − free delivery", () => {
     const r = rng(20261219);
     const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
     const STATUSES = ["delivered", "delivered", "delivered", "processing", "pending", "cancelled", "refunded"] as const;
@@ -193,13 +194,13 @@ describe("property: the split always adds up, to the fils", () => {
       expect(f.net + f.delivery).toBe(f.charged);
       const commission = toFils(x.commission.fee);
       expect(toFils(x.costs)).toBe(f.cogs + commission + f.freeDelivery);
-      expect(toFils(x.profit ?? NaN)).toBe(f.net - f.costUnknownSales - f.cogs - commission - f.freeDelivery);
+      /* the profit, counted below from the orders whose every line has a cost (R4) */
       /* every figure shown is a whole number of fils */
       for (const v of [x.figures.gross, x.figures.discounts, x.figures.net, x.figures.delivery, x.figures.charged, x.figures.average, x.costs, x.profit ?? 0, x.commission.fee])
         expect(Math.round(v * 1000) / 1000).toBe(v);
 
       /* the same figures counted here on their own, from the orders' saved fils */
-      let gross = 0, net = 0, delivery = 0, charged = 0, cogs = 0, free = 0, fee = 0, base = 0, count = 0;
+      let gross = 0, net = 0, delivery = 0, charged = 0, cogs = 0, free = 0, fee = 0, base = 0, count = 0, profit = 0, unknown = 0;
       for (const o of orders) {
         const sold = o.status !== "cancelled" && o.status !== "refunded" &&
           !((o.channel === 1 || o.payment === "test") && (o.pay === "card" || o.pay === "cliq") && o.payment !== "paid") &&
@@ -218,10 +219,19 @@ describe("property: the split always adds up, to the fils", () => {
           if (c !== undefined) cogs += Math.round(c * 1000) * l.qty;
         }
         if (o.waived) free += Math.round(o.waived.fee * 1000);
-        if (o.channel === 1 && o.status === "delivered") {
+        const own = o.channel === 1 && o.status === "delivered" ? divFils((t - d) * (o.commissionBp ?? 250), 10_000) : 0;
+        if (own) {
           /* percent of the net, half a fils up */
-          fee += divFils((t - d) * (o.commissionBp ?? 250), 10_000);
+          fee += own;
           base += t - d;
+        }
+        const lines = o.items ?? [];
+        if (!lines.length || lines.some((l) => (l as { cost?: number }).cost === undefined)) unknown += t - d;
+        else {
+          const c = lines.reduce((a, l) => a + Math.round(((l as { cost?: number }).cost as number) * 1000) * l.qty, 0);
+          /* a store order not delivered yet (paid by card) owes commission at its rate once sold */
+          const of = o.channel === 1 ? divFils((t - d) * (o.commissionBp ?? 250), 10_000) : 0;
+          profit += t - d - c - of - (o.waived ? Math.round(o.waived.fee * 1000) : 0);
         }
       }
       expect(x.figures.orders).toBe(count);
@@ -234,6 +244,8 @@ describe("property: the split always adds up, to the fils", () => {
       expect(f.freeDelivery).toBe(free);
       expect(commission).toBe(fee);
       expect(toFils(x.commission.base)).toBe(base);
+      expect(toFils(x.profit)).toBe(profit);
+      expect(f.costUnknownSales).toBe(unknown);
       expect(toFils(x.figures.average)).toBe(count ? divFils(net, count) : 0);
     }
   });

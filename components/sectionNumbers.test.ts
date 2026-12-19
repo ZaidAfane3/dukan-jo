@@ -29,8 +29,9 @@ const product = (id: number, name: string, extra: Partial<Product> = {}): Produc
   ({ id, name, price: 10, sale: null, cost: 4, categories: ["Perfumes"], category: "Perfumes", brand: "", description: "", quantity: 5, hidden: false, featured: false, shipping: true, lowAt: 2, restockMin: 0, restockPct: 100, created: 0, ...extra }) as Product;
 
 let next = 1;
+/* a channel-1 order here is a store order the server sent (`store`: Bastah counts commission on it) */
 const order = (o: Partial<CountedOrder>): CountedOrder =>
-  ({ id: next++, customer: "A", phone: "0790000001", total: 20, status: "delivered", channel: 0, created: start + DAY, ...o }) as CountedOrder;
+  ({ id: next++, customer: "A", phone: "0790000001", total: 20, status: "delivered", channel: 0, created: start + DAY, ...(o.channel === 1 ? { store: true } : {}), ...o }) as CountedOrder;
 
 describe("sectionNumbers (Report sections)", () => {
   const products = [product(1, "Rose", { brand: "Hamra", categories: ["Oils", "Perfumes"] }), product(2, "Oud")];
@@ -146,33 +147,47 @@ describe("commissionIn", () => {
   });
 });
 
-describe("net profit: net sales − what has no known cost − cost of goods − commission − free delivery (owner, 19 Dec 2026)", () => {
-  it("A 10 JOD (cost 6) + B 990 JOD (no cost) at 2.5%: B's 990 is left out of the profit, the whole commission comes off", () => {
+describe("net profit: the orders whose every cost is known (owner, 19 Dec 2026, R4)", () => {
+  it("an order with any line of unknown cost is left out whole, with its commission: its net sales said apart", () => {
     const products = [product(1, "A", { price: 10, cost: 6 }), product(2, "B", { price: 990, cost: null })];
     const o = { ...order({ channel: 1, pay: "cash", total: 1000, delivery: 0, items: [line(1, "A", 1, 10, 6), line(2, "B", 1, 990)] }), commissionBp: 250 };
     const x = summaryFigures([o], products, span, 250);
-    expect(x.figures.costUnknownSales).toBe(990);
+    expect(x.figures.costUnknownSales).toBe(1000);
+    expect(x.figures.costedOrders).toBe(0);
+    /* the commission row keeps the whole commission; the profit has nothing costed: 0 */
     expect(x.commission.fee).toBe(25);
-    /* 1000 − 990 − 6 − 25 */
-    expect(x.profit).toBe(-21);
+    expect(x.profit).toBe(0);
     expect(x.costs).toBe(31);
   });
-  it("the share with no known cost is taken after the discount, by price", () => {
-    const products = [product(1, "A", { price: 50, cost: 20 }), product(2, "B", { price: 50, cost: null })];
-    /* 100 of products − 20 discount + 5 delivery: 80 net, B's share 40 */
-    const o = order({ channel: 1, pay: "cash", total: 85, delivery: 5, discount: 20, items: [line(1, "A", 1, 50, 20), line(2, "B", 1, 50)] });
-    const x = summaryFigures([o], products, span, 250);
-    expect(x.figures.costUnknownSales).toBe(40);
-    /* 80 − 40 − 20 − 2 (2.5% of 80) */
-    expect(x.profit).toBe(18);
+  it("the finding's case: Oud 2 × 10 (cost 9.5) beside a costless Candle 1000 with 3.000 free delivery at 5%: the Oud order breaks even", () => {
+    const products = [product(1, "Oud", { price: 10, cost: 9.5 }), product(2, "Candle", { price: 1000, cost: null })];
+    const oud = { ...order({ channel: 1, pay: "cash", total: 20, delivery: 0, items: [line(1, "Oud", 2, 10, 9.5)] }), commissionBp: 500 };
+    const candle = { ...order({ channel: 1, pay: "cash", total: 1000, delivery: 0, items: [line(2, "Candle", 1, 1000)] }), facts: { waived: { fee: 3, exact: true } }, commissionBp: 500 } as CountedOrder;
+    const x = summaryFigures([oud, candle], products, span, 500);
+    /* 20 − 19 − 1 = 0, never −53 */
+    expect(x.profit).toBe(0);
+    expect(x.figures.costUnknownSales).toBe(1000);
+    /* one order mixing a costed and a costless line is left out whole (never 5.000 from a part of it) */
+    const mixed = { ...order({ channel: 1, pay: "cash", total: 100, delivery: 0, items: [line(1, "Oud", 1, 30, 20), line(2, "Candle", 1, 70)] }), commissionBp: 500 };
+    expect(summaryFigures([mixed], products, span, 500).profit).toBe(0);
+    expect(summaryFigures([oud, mixed], products, span, 500).profit).toBe(0);
   });
-  it("never uses today's product cost for a line: no cost saved, the cost is not known", () => {
+  it("a costed order: net − cost of goods − its commission − its free delivery, after the discount", () => {
+    const products = [product(1, "A", { price: 50, cost: 20 }), product(2, "B", { price: 50, cost: 10 })];
+    /* 100 of products − 20 discount + 5 delivery: 80 net; 80 − 30 − 2 (2.5% of 80) */
+    const o = order({ channel: 1, pay: "cash", total: 85, delivery: 5, discount: 20, items: [line(1, "A", 1, 50, 20), line(2, "B", 1, 50, 10)] });
+    const x = summaryFigures([o], products, span, 250);
+    expect(x.figures.costUnknownSales).toBe(0);
+    expect(x.profit).toBe(48);
+  });
+  it("never uses today's product cost for a line: no cost saved, the cost is not known (profit 0, its sales apart)", () => {
     const products = [product(1, "A", { price: 50, cost: 20 })];
     const o = order({ total: 50, items: [line(1, "A", 1, 50)] });
     const x = summaryFigures([o], products, span, 250);
     expect(x.figures.cogs).toBe(0);
     expect(x.figures.cogsUnknown).toBe(1);
-    expect(x.profit).toBeNull();
+    expect(x.profit).toBe(0);
+    expect(x.figures.costUnknownSales).toBe(50);
   });
 });
 
