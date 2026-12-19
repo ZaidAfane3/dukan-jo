@@ -247,3 +247,15 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       rates a store registered for sales tax picks for its products and the standard one (sample: 16% standard, with
       10, 8, 5, 4, 2, 1 and 0%; platform setting `sales_tax`). Prices are tax-included. Each order line keeps the rate it
       was sold at, so set them right before stores start selling.
+
+## Closed months for reports (owner, 20 Dec 2026)
+- [ ] **Each month is worked out once and saved, then never worked out again.** On the 1st of a month the server saves
+      the month that just ended: every Summary figure (sales, refunds, commission, costs, profit, sales tax) and every
+      report file's rows. Reports, the files and the commission statement read a closed month from what was saved, so a
+      month already sent to an accountant or paid on can never move, even if a calculation later turns out wrong.
+      Anything that happens afterwards (a refund, a cancel, Bastah's answer to an objection, a payment recorded late)
+      goes into the month it happens in. The current month stays live and says it isn't closed yet.
+- [ ] **Report files by whole periods only:** a month, a quarter or a year (quarters and years are the saved months added
+      together). Drop "last 7 days", "last 30 days" and custom ranges from the files; the dashboard keeps its live recent
+      days. Chosen instead of a full money ledger: it removes the replaying of old months that every round of the money
+      checks kept finding problems in (19-20 Dec 2026).
