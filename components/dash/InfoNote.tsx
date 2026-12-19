@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 /* What each Marketing page does, in one plain sentence (owner, 18 Dec 2026: merchants mix up abandoned carts, repurchase
    reminders and campaigns). Shown by the «?» beside each page's title, like the Orders page's. */
@@ -34,12 +34,38 @@ export const marketingNotes = {
 
 const CIRCLE = "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z";
 
+/* the bubble's room from the window's sides */
+const EDGE = 8;
+
 /** The «?» beside a page's title, the same as the Orders page's «How the board works»: a round two-tone help icon; hovering,
-    focusing or pressing it shows a dark bubble with `title` in bold over `text`. Escape or a press elsewhere closes it. */
+    focusing or pressing it shows a dark bubble with `title` in bold over `text`. Escape or a press elsewhere closes it.
+    The bubble is in the page only while open (a hidden one still widened phone pages, review 19 Dec 2026), and kept
+    inside the window: it starts at the icon's edge (left in English, right in Arabic) and moves in when it would cross
+    the window's side. */
 export function InfoNote({ title, text }: { title: string; text: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
   const id = useId();
+  /* before it is painted: place the bubble from the icon's edge, then clamp it inside the window, both directions */
+  useLayoutEffect(() => {
+    const el = tip.current;
+    const at = box.current;
+    if (!open || !el || !at) return;
+    const place = () => {
+      const view = document.documentElement.clientWidth;
+      const anchor = at.getBoundingClientRect();
+      const width = el.offsetWidth;
+      const rtl = getComputedStyle(at).direction === "rtl";
+      const start = rtl ? anchor.right - width : anchor.left;
+      const left = Math.max(EDGE, Math.min(start, view - EDGE - width));
+      el.style.left = `${left - anchor.left}px`;
+      el.style.right = "auto";
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -60,7 +86,7 @@ export function InfoNote({ title, text }: { title: string; text: string }) {
       <button
         type="button"
         aria-label={title}
-        aria-describedby={id}
+        aria-describedby={open ? id : undefined}
         aria-expanded={open}
         /* a press only opens it: the pointer's hover or the tap's focus has opened it already, so a toggle closed it
            again (on a phone one tap never opened it). Escape, a press outside it and leaving it close it. */
@@ -76,14 +102,17 @@ export function InfoNote({ title, text }: { title: string; text: string }) {
           <path d="M12 17h.01" />
         </svg>
       </button>
-      <span
-        id={id}
-        role="tooltip"
-        className={`pointer-events-none absolute start-0 top-[calc(100%+10px)] z-30 block w-[300px] max-w-[80vw] rounded-[14px] bg-fg px-3.5 py-3 text-[12.5px] font-normal not-italic leading-[1.7] tracking-normal text-white shadow-[0_12px_30px_rgb(var(--dark)/0.18)] transition duration-200 [font-family:var(--font-sans)] ${open ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"}`}
-      >
-        <b className="mb-0.5 block font-semibold">{title}</b>
-        <span className="block">{text}</span>
-      </span>
+      {open && (
+        <span
+          ref={tip}
+          id={id}
+          role="tooltip"
+          className="pointer-events-none absolute start-0 top-[calc(100%+10px)] z-30 block w-[min(300px,calc(100vw-16px))] animate-[dk-fade_200ms_ease-out] rounded-[14px] bg-fg px-3.5 py-3 text-[12.5px] font-normal not-italic leading-[1.7] tracking-normal text-white shadow-[0_12px_30px_rgb(var(--dark)/0.18)] [font-family:var(--font-sans)]"
+        >
+          <b className="mb-0.5 block font-semibold">{title}</b>
+          <span className="block">{text}</span>
+        </span>
+      )}
     </span>
   );
 }

@@ -21,13 +21,13 @@ import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
 import { storeToday, type Product } from "./records";
 import { AnimatedNumber, Change, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
-import { commissionIn, orderCommissionOf, sectionNumbers, type OrderCommission, type Row, type Way } from "./sectionNumbers";
+import { sectionNumbers, summaryFigures, type OrderCommission, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { rateText } from "./commission";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
-import { customersReport, ordersReport, percentChange, salesFigures, type CountedOrder, type Span } from "./storeNumbers";
+import { customersReport, ordersReport, percentChange, type CountedOrder, type Span } from "./storeNumbers";
 
 export type SectionTab = "summary" | "sales" | "orders";
 export const SECTION_TABS: readonly SectionTab[] = ["summary", "sales", "orders"];
@@ -221,23 +221,23 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   const cats = useCategoryItems(products);
 
   const n = useMemo(() => {
-    /* each order's commission, for the profit's share of it on the products with a cost (salesFigures costedFee) */
-    const feeOf = (x: CountedOrder & OrderCommission) => orderCommissionOf(x, rate)?.fee ?? 0;
-    const f = salesFigures(orders, products, span, feeOf);
-    const fp = salesFigures(orders, products, prev, feeOf);
+    /* the Summary's money, every row by the day the order was placed so they add up, and the Wallet's commission for
+       these days apart (sectionNumbers.ts summaryFigures) */
+    const sum = summaryFigures(orders, products, span, rate);
+    const sumPrev = summaryFigures(orders, products, prev, rate);
+    const f = sum.figures;
+    const fp = sumPrev.figures;
     const o = ordersReport(orders, span);
     const op = ordersReport(orders, prev);
     const c = customersReport(orders, span);
     const cp = customersReport(orders, prev);
     const x = sectionNumbers(orders, products, span);
     const xp = sectionNumbers(orders, products, prev);
-    const fee = commissionIn(orders, span, rate);
-    const feePrev = commissionIn(orders, prev, rate);
-    return { f, fp, o, op, c, cp, x, xp, fee, feePrev };
+    return { f, fp, o, op, c, cp, x, xp, sum, sumPrev };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, products, span.from, span.to, prev.from, prev.to, rate]);
 
-  const { f, fp, o, op, c, cp, x, xp, fee, feePrev } = n;
+  const { f, fp, o, op, c, cp, x, xp, sum, sumPrev } = n;
   /* a figure's change from the period before; null when there is nothing earlier (or no figure) to compare with */
   const d = (now: number | null, before: number | null) => (now === null || before === null ? null : percentChange(now, before));
   /* `lowerIsBetter`: a cost or a rate of things going wrong, where a rise is bad news (red) and a fall good (green) */
@@ -251,18 +251,17 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   };
 
   if (tab === "summary") {
-    const costs = (g: typeof f, commission: number) => roundFils(g.cogs + (g.shipping ?? 0) + commission);
-    /* the profit is made of the products with a cost price only, so it takes only their share of the commission (a
-       product with no cost price is not in it, nor is the commission on it) */
-    const profit = (g: typeof f) => (g.profit === null ? null : roundFils(g.profit - g.costedFee));
-    const totalCosts = costs(f, fee.fee);
-    const netProfit = profit(f);
-    const before = { costs: costs(fp, feePrev.fee), profit: profit(fp) };
+    /* every row by the day the order was placed (net sales − total costs = net profit); the Wallet's commission for
+       these days (by the day delivered) is a note under the commission row when it differs */
+    const { commission: fee, wallet, costs: totalCosts, profit: netProfit } = sum;
+    const feePrev = sumPrev.commission;
+    const before = { costs: sumPrev.costs, profit: sumPrev.profit };
     /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
        store's rate now), else each order's own; and when Bastah's answer to an objection set some of it */
     const rateLine = [
       fee.rates.length > 1 ? s.rateMixed : s.rateNote(rateText(fee.rates[0] ?? rate)),
       fee.answered ? s.rateAnswered : "",
+      wallet.fee !== fee.fee ? s.walletNote(money(wallet.fee)) : "",
     ]
       .filter(Boolean)
       .join(" · ");
