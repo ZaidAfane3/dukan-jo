@@ -12,14 +12,14 @@ import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
-import { storeOnlyLang } from "../storeEnglish";
+import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
 import { PhoneView } from "./PhoneView";
-import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
+import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
 import { HEX, input } from "./controls";
@@ -42,7 +42,7 @@ import type { Design } from "../storefront/sections";
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
 type Problem = "name" | "color" | "background" | "text" | "email" | "social" | "whatsapp" | "phone" | "contact";
 const footerProblem = { email: "email", whatsapp: "whatsapp", phone: "phone", contact: "phone" } as const;
-import { readProducts, saveProductFocus, type StoreProduct } from "../storefront/useStoreData";
+import { readProducts, saveProductFocus, StoreShownIn, type StoreProduct } from "../storefront/useStoreData";
 import type { SectionConfig, StorefrontConfig } from "../storefront/config";
 import type { Lang } from "../content";
 import { shownMobile } from "../phone";
@@ -195,9 +195,14 @@ function loadDraft():(Omit<Draft, "identity"> & { identity?: Draft["identity"] }
     return null;
   }
 }
+/* Beside the design, every keep of the draft writes the setup's WhatsApp it was kept against (setupFill.ts
+   withSetupFill): a WhatsApp he removed stays removed when the draft opens again, and one changed in the setup since still
+   reaches it. The setup's own copy changes only with a real Save (the footer's then) or the setup's Service step. */
+const WA_BASE = "setupWhatsapp";
+const waBase = (setup: SavedSetup | null = loadSetup()) => ({ [WA_BASE]: setup?.whatsapp ?? "" });
 function keepDraft(d: Draft | null) {
   try {
-    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(storedDraft(d)));
+    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...storedDraft(d), ...waBase() }));
     else localStorage.removeItem(DRAFT_KEY);
     return true;
   } catch {
@@ -213,8 +218,12 @@ function setupIdentity(s: SavedSetup | null): Draft["identity"] {
 
 function initial(): Draft {
   const s = loadSetup();
+  /* the store language picked in setup before any design was made goes on the one made here (storage.ts pendingDraftLanguage) */
+  const made = loadConfig();
+  const lang = pendingDraftLanguage();
+  const config = lang ? { ...made, header: headerWithLanguage(made.header, lang) } : made;
   /* what the setup gave fills the design, until the design has its own (setupFill.ts: the WhatsApp number) */
-  return { config: withSetupFill(loadConfig(), s), identity: setupIdentity(s) };
+  return { config: withSetupFill(config, s), identity: setupIdentity(s) };
 }
 
 /* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
@@ -259,7 +268,7 @@ function keepWork(d: Draft): boolean {
   if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
   try {
     const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}), ...waBase(next) }));
     return true;
   } catch {
     return false;
@@ -326,13 +335,23 @@ function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[]
    pages stay as that draft keeps them (his changes, with the pages he deleted): `d` is a copy read back from text, whose
    pages no longer know the saved pages they were made from, so a deleted page would come back. */
 function keepSavedDraft(d: Draft | null) {
-  const stored = d ? (loadDraft() as (ReturnType<typeof loadDraft> & { pageChanges?: unknown; pages?: unknown }) | null) : null;
+  const stored = d ? (loadDraft() as (ReturnType<typeof loadDraft> & { pageChanges?: unknown; pages?: unknown; [WA_BASE]?: unknown }) | null) : null;
   const left = d && !storeIsLive() && loadSetup() ? stored : null;
   const next = d && left?.identity ? { ...d, identity: left.identity } : d;
-  if (!next?.pages || !stored || (stored.pageChanges === undefined && stored.pages === undefined)) return keepDraft(next);
+  /* the WhatsApp of the setup that draft was kept against stays its own (setupFill.ts) */
+  const base = typeof stored?.[WA_BASE] === "string" ? { [WA_BASE]: stored[WA_BASE] } : waBase();
+  if (!next?.pages || !stored || (stored.pageChanges === undefined && stored.pages === undefined)) {
+    if (!next) return keepDraft(null);
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...storedDraft(next), ...base }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const { pages: _pages, ...rest } = next;
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, ...(stored.pageChanges !== undefined ? { pageChanges: stored.pageChanges } : { pages: stored.pages }) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, ...(stored.pageChanges !== undefined ? { pageChanges: stored.pageChanges } : { pages: stored.pages }), ...base }));
     return true;
   } catch {
     return false;
@@ -748,7 +767,7 @@ export function Designer() {
         const pagesLeft = keptPages(left as { pages?: unknown; pageChanges?: unknown });
         /* the setup's values fill the draft as they fill a new design (setupFill.ts): a draft made outside the designer
            from the store's design (the setup's language step, a theme put on in My themes) never had them */
-        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup()), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
+        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup(), (left as { [WA_BASE]?: unknown })[WA_BASE]), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
@@ -1710,6 +1729,8 @@ export function Designer() {
   const pill = "rounded-xl border border-fg/15 px-2 py-2 sm:px-3 text-sm font-semibold transition hover:bg-soft";
 
   return (
+    /* the store's one language, for what the panels check of his store (its pages: useStoreData StoreShownIn) */
+    <StoreShownIn.Provider value={onlyLang}>
     <div ref={root} className="dash relative flex h-screen flex-col overflow-hidden bg-page">
       {/* Top bar */}
       {/* On a phone the bar takes two rows: the buttons above, the theme's name, its badge and the page being edited below */}
@@ -2361,6 +2382,7 @@ export function Designer() {
         </div>
       )}
     </div>
+    </StoreShownIn.Provider>
   );
 }
 

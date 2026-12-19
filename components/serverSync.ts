@@ -853,7 +853,8 @@ function keepRefusedDesign(design: string) {
     } catch {
       /* not a draft: only the design is kept */
     }
-    const keep = was && typeof was === "object" && !Array.isArray(was) ? was : {};
+    /* (the language a draft with no design kept alone is in the design sent: storage.ts pendingDraftLanguage) */
+    const { language: _language, ...keep } = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
     localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ ...keep, config }));
   } catch {
     /* not a design, or storage full: the server's copy still comes back */

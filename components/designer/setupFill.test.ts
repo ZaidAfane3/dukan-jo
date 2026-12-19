@@ -22,4 +22,23 @@ describe("withSetupFill", () => {
     expect(withSetupFill(c, { whatsapp: "" })).toBe(c);
     expect(withSetupFill(c, {})).toBe(c);
   });
+  /* review round 2 of PR #47: a draft the designer kept says which setup WhatsApp it was kept against */
+  it("a WhatsApp he removed from a kept draft stays removed while the setup still has the number it was kept against", () => {
+    const c = withWa("");
+    expect(withSetupFill(c, { whatsapp: "0791234567" }, "0791234567")).toBe(c);
+  });
+  it("a WhatsApp changed in the setup since the draft was kept reaches it", () => {
+    expect(withSetupFill(withWa(""), { whatsapp: "0781111111" }, "0791234567").footer.whatsapp).toBe("+962 781111111");
+    expect(withSetupFill(withWa("+962 791234567"), { whatsapp: "0781111111" }, "0791234567").footer.whatsapp).toBe("+962 781111111");
+    /* removed in the setup since: the draft has none either */
+    expect(withSetupFill(withWa("+962 791234567"), { whatsapp: "" }, "0791234567").footer.whatsapp).toBe("");
+  });
+  it("a draft kept with its own number keeps it while the setup is unchanged", () => {
+    const c = withWa("+962 78 000 0000");
+    expect(withSetupFill(c, { whatsapp: "0791234567" }, "0791234567")).toBe(c);
+  });
+  it("no setup: a kept draft is left as it is", () => {
+    const c = withWa("");
+    expect(withSetupFill(c, null, "0791234567")).toBe(c);
+  });
 });

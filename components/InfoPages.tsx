@@ -23,6 +23,7 @@ import { storeUrl } from "./siteAddress";
 import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { loadConfig, loadDesignDraft, storeIsLive } from "./storefront/storage";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
+import { pageMissingIn, shownLangs } from "./storefront/pageLanguage";
 import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richEmpty, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
@@ -644,11 +645,15 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const storeLang = useStoreLanguage();
   const tl: Lang = storeLang === "both" ? lang : storeLang;
   const t = (b: Bi) => b[tl] || b[tl === "ar" ? "en" : "ar"];
-  /* a store in both languages: the chip of the language a page is missing its words in (the dashboard's other one first) */
+  /* the chip of the language a page is missing its words in: a store in both languages, either (the dashboard's other one
+     first); a store in one language, that one (its customers read the page in it only) */
   const missingChip = (p: InfoPage) => {
-    const l = storeLang === "both" ? ([other, lang] as Lang[]).find((x) => missingIn(p, x, sw.auto)) : undefined;
+    const l = (storeLang === "both" ? ([other, lang] as Lang[]) : [storeLang]).find((x) => missingIn(p, x, sw.auto));
     return l ? <MissingChip>{c.missing[l]}</MissingChip> : null;
   };
+  /* «ظاهرة» / "Visible" only for a page customers can open: turned on, and with a title in a language the store is shown
+     in (storefront/pageLanguage.ts, the store's own rule): a store in one language does not have a page with no title in it */
+  const isShown = (p: InfoPage) => p.published && shownLangs(storeLang).some((l) => pageMissingIn(p, [l]) === null);
   usePageTitle(`${brandName(lang)} | ${screen === "policies" ? c.policies : c.pagesTab}`);
   useEffect(() => setLiveSlug(onServer() && storeIsLive() ? loadSetup()?.slug ?? "" : ""), []);
 
@@ -936,7 +941,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                           {/* an automated policy is called what Bastah's template calls it now (its saved title can be older) */}
                           <span className="truncate text-base font-medium leading-6 text-fg">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
                           <span className="hidden text-[15px] leading-6 text-muted md:block">{p && sw.auto && p.auto ? c.auto : p ? missingChip(p) : ""}</span>
-                          <Badge on={!!p?.published}>{p ? (p.published ? c.visible : c.hidden) : c.empty}</Badge>
+                          <Badge on={!!p && isShown(p)}>{p ? (isShown(p) ? c.visible : c.hidden) : c.empty}</Badge>
                           {CHEVRON}
                         </span>
                       </button>
@@ -950,7 +955,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                       <span className={`${cells} border-t border-dk-line`}>
                         <span className="truncate text-base font-medium leading-6 text-fg">{t(p.title) || c.untitled}</span>
                         <span className="hidden md:block">{missingChip(p)}</span>
-                        <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
+                        <Badge on={isShown(p)}>{isShown(p) ? c.visible : c.hidden}</Badge>
                         {CHEVRON}
                       </span>
                     </button>
@@ -1036,7 +1041,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                 <OrderRow key={p.id} page={p} first={i === 0} last={i === mine.length - 1} onUp={() => moveMine(i, -1)} onDown={() => moveMine(i, 1)} onDrop={orderKept} words={c}>
                   <button type="button" onClick={() => openPage(p)} className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-xl px-2 py-[13px] text-start transition-colors duration-200 hover:bg-dk-soft">
                     <PageName title={t(p.title) || c.untitled} same={sameName(p) ? c.sameTag : ""} />
-                    <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
+                    <Badge on={isShown(p)}>{isShown(p) ? c.visible : c.hidden}</Badge>
                   </button>
                 </OrderRow>
               ))}
@@ -1049,7 +1054,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                     <PageName title={t(p.title) || c.untitled} same={sameName(p) ? c.sameTag : ""} />
                     <span className="flex shrink-0 items-center gap-2">
                       {missingChip(p)}
-                      <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
+                      <Badge on={isShown(p)}>{isShown(p) ? c.visible : c.hidden}</Badge>
                     </span>
                   </button>
                 </li>

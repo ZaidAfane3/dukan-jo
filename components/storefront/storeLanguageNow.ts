@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { demoActive } from "../demoSandbox";
 import { usePublicSettings } from "../platformPublic";
-import { designLanguage, headerWithLanguage, type StoreLanguage } from "../storeEnglish";
+import { designLanguage, headerWithLanguage, storeDesignLanguage, type StoreLanguage } from "../storeEnglish";
 import { loadConfig, loadDesignDraft, saveConfig, saveDesignDraft, storeIsLive } from "./storage";
 
 /* His own store's language in the dashboard (components/storeEnglish.ts): what the setup's Store identity step shows and
@@ -28,15 +28,13 @@ function readJson(key: string): unknown {
   }
 }
 
-/** The language the design of his store chose, whatever Diwan has on (designLanguage) */
+/** The language the design of his store chose, whatever Diwan has on: the server's rule too (storeEnglish.ts
+    storeDesignLanguage: the store's own design once it is live, else the designer's draft), read from this browser's copy */
 export function myDesignLanguage(): StoreLanguage {
   if (typeof window === "undefined") return "ar";
-  if (goesToDraft()) {
-    const d = readJson(DRAFT_KEY);
-    const cfg = d && typeof d === "object" ? (d as { config?: unknown }).config : null;
-    if (cfg && typeof cfg === "object") return designLanguage(cfg);
-  }
-  return designLanguage(readJson(KEY));
+  /* the tour: its sample store's design only */
+  if (demoActive()) return designLanguage(readJson(KEY));
+  return storeDesignLanguage(storeIsLive() ? readJson(KEY) : undefined, readJson(DRAFT_KEY));
 }
 
 /** The languages his store is in now: its design's choice while Diwan's store_english switch is on, both with it off */
@@ -53,13 +51,32 @@ export function myOnlyLang(featureOn: boolean): "ar" | "en" | null {
 /** Saves his store's language into the design his store will have (see above). False when the browser could not keep it. */
 export function saveMyStoreLanguage(l: StoreLanguage): boolean {
   const draft = goesToDraft();
-  const cfg = (draft && loadDesignDraft()) || loadConfig();
+  /* a store with no design made yet keeps only the language: the designer puts it on the design it makes, from Diwan's
+     starter template once it has come (storage.ts pendingDraftLanguage). A whole design made here could be the code's
+     original, before the template comes (a new device), and the designer would open that draft instead. */
+  const made = draft ? loadDesignDraft() : null;
+  if (draft && !made) return keepLanguageOnly(l);
+  const cfg = made || loadConfig();
   const next = { ...cfg, header: headerWithLanguage(cfg.header, l) };
   const ok = draft ? saveDesignDraft(next) : saveConfig(next);
   /* a live store's designer draft (work he left unsaved) takes the new language too, or its Save would put the old one back */
   if (ok && !draft) draftWithLanguage(l);
   if (ok) window.dispatchEvent(new Event(STORE_LANGUAGE_EVENT));
   return ok;
+}
+
+/* The language alone in the designer's draft (a store not live yet, with no design in it yet: everything else the draft
+   keeps stays) */
+function keepLanguageOnly(l: StoreLanguage): boolean {
+  const d = readJson(DRAFT_KEY);
+  const rest = d && typeof d === "object" && !Array.isArray(d) ? d : {};
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, language: l }));
+  } catch {
+    return false;
+  }
+  window.dispatchEvent(new Event(STORE_LANGUAGE_EVENT));
+  return true;
 }
 
 /* The designer's draft, if there is one, with only its language changed (everything else it keeps stays as it is) */

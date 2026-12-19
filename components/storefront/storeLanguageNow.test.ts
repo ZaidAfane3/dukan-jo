@@ -15,7 +15,8 @@ Object.assign(globalThis, {
   window: { dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} },
 });
 
-const { saveMyStoreLanguage } = await import("./storeLanguageNow");
+const { saveMyStoreLanguage, myDesignLanguage } = await import("./storeLanguageNow");
+const { saveDesignDraft, pendingDraftLanguage } = await import("./storage");
 const { defaultConfig } = await import("./config");
 const read = (k: string) => JSON.parse(store.get(k) ?? "null") as Record<string, unknown> & { config?: { header?: Record<string, unknown> } };
 
@@ -39,9 +40,37 @@ describe("saveMyStoreLanguage", () => {
     expect(saveMyStoreLanguage("both")).toBe(true);
     expect(store.has("seen-design-draft")).toBe(false);
   });
-  it("a store not live yet: the language goes to the draft only", () => {
+  /* review round 2 of PR #47: no whole design is made here before Diwan's starter template has come (a new device): the
+     draft keeps the language alone, and the designer puts it on the design it makes (Designer.tsx initial) */
+  it("a store not live yet with no design made: the draft keeps only the language", () => {
+    store.set("seen-design-draft", JSON.stringify({ identity: { name: "Mine" } }));
     expect(saveMyStoreLanguage("en")).toBe(true);
     expect(store.has("seen-storefront")).toBe(false);
+    const d = read("seen-design-draft");
+    expect(d.config).toBeUndefined();
+    expect(d.language).toBe("en");
+    expect(d.identity).toEqual({ name: "Mine" });
+    expect(myDesignLanguage()).toBe("en");
+    expect(pendingDraftLanguage()).toBe("en");
+  });
+  it("a store not live yet with a design in its draft: the draft's design takes the language", () => {
+    store.set("seen-design-draft", JSON.stringify({ config: defaultConfig, identity: { name: "Mine" } }));
+    expect(saveMyStoreLanguage("en")).toBe(true);
     expect(read("seen-design-draft").config?.header?.storeLanguage).toBe("en");
+    expect(pendingDraftLanguage()).toBeNull();
+  });
+  it("a design put in a draft that kept only the language takes it, and the language alone goes", () => {
+    expect(saveMyStoreLanguage("both")).toBe(true);
+    expect(saveDesignDraft(defaultConfig)).toBe(true);
+    const d = read("seen-design-draft");
+    expect(d.config?.header?.storeLanguage).toBe("both");
+    expect(d.language).toBeUndefined();
+    expect(myDesignLanguage()).toBe("both");
+  });
+  it("a live store: a language left alone in an old draft does not count", () => {
+    store.set("seen-storefront", JSON.stringify(defaultConfig));
+    store.set("seen-design-draft", JSON.stringify({ language: "en" }));
+    expect(pendingDraftLanguage()).toBeNull();
+    expect(myDesignLanguage()).toBe("ar");
   });
 });
