@@ -3,12 +3,13 @@ import { maskEmail } from "./safeEmail";
 import { headerWithLanguage } from "./storeEnglish";
 import { demoConfig, perfumeStore } from "./storefront/demoStores";
 import type { VisitSource, VisitStats } from "./visitStats";
+import { FREE_DELIVERY_OFFER } from "./records";
 
 /* Everything the platform tour shows: a made-up perfume store with made-up products, orders,
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 22;
+export const DEMO_SEED_VERSION = 23;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -353,6 +354,9 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       ...(discount ? { discount, discountNames: names, discounts: ids } : {}),
       ...(coupon ? { coupon } : {}),
       ...(channel === 1 ? { delivery, feeOpen: false } : {}),
+      /* the store's free delivery over 25 (the older automatic offer, no code: records.ts FREE_DELIVERY_OFFER), which he
+         still pays the courier for (useStoreOrders.ts tourFacts) */
+      ...(channel === 1 && !pickup && !express && delivery === 0 ? { shipNames: [FREE_DELIVERY_OFFER] } : {}),
       ...(ship !== "none" ? { shipBy: ship } : {}),
       ...(status === "delivered" ? { doneAt: pl.done ?? Math.min(now - HOUR, pl.at + (pickup ? 4 * HOUR : (1 + Math.floor(rnd() * 2)) * DAY)) } : {}),
       created: pl.at,
