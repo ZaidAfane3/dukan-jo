@@ -1120,7 +1120,9 @@ export function reminderEmail(lang: "ar" | "en", o: { store: string; slug: strin
         }))
       : null,
     total: o.total,
-    message: o.auto.message ? o.auto.text[lang] : "",
+    /* his message in the cart's language; one he wrote only in the other language goes as he wrote it, never an empty
+       one (a cart kept in a language his reminders page did not ask him: the store's language changed since he wrote it) */
+    message: o.auto.message ? (o.auto.text[lang].trim() ? o.auto.text[lang] : o.auto.text[lang === "ar" ? "en" : "ar"]) : "",
     code: o.code,
     max: o.max,
   });

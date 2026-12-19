@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeDesign } from "./safeDesign";
-import { designLanguage, formLangs, headerWithLanguage, storeArabicOnly, storeLanguage, storeOnlyLang } from "./storeEnglish";
+import { designLanguage, draftLanguage, formLangs, storeDesignLanguage, headerWithLanguage, storeArabicOnly, storeLanguage, storeOnlyLang } from "./storeEnglish";
 
 describe("store language (owner, 18 Dec 2026)", () => {
   it("reads a design from before the choice as it meant: the language button on is both, off or no design is Arabic", () => {
@@ -53,5 +53,27 @@ describe("a theme put on keeps the store's language", () => {
     const out = withThemeLook(cur, look, { navLinks: [], footer: cur.footer });
     expect(designLanguage(out)).toBe("en");
     expect(out.header.showLanguage).toBe(false);
+  });
+});
+
+/* review round 2 of PR #47: the merchant's pages and the server read the store's language by one rule */
+describe("storeDesignLanguage", () => {
+  const en = { header: { storeLanguage: "en" } };
+  const both = { header: { storeLanguage: "both" } };
+  it("a store with its own design: that design's language, whatever the draft says", () => {
+    expect(storeDesignLanguage(both, { config: en })).toBe("both");
+    expect(storeDesignLanguage(null, { config: en })).toBe("ar");
+  });
+  it("a store not live yet: the draft's design, else the language kept alone in it, else Arabic", () => {
+    expect(storeDesignLanguage(undefined, { config: en })).toBe("en");
+    expect(storeDesignLanguage(undefined, { language: "en" })).toBe("en");
+    expect(storeDesignLanguage(undefined, { config: both, language: "en" })).toBe("both");
+    expect(storeDesignLanguage(undefined, { language: "fr" })).toBe("ar");
+    expect(storeDesignLanguage(undefined, null)).toBe("ar");
+  });
+  it("draftLanguage: null when the draft keeps none", () => {
+    expect(draftLanguage(null)).toBeNull();
+    expect(draftLanguage({ identity: {} })).toBeNull();
+    expect(draftLanguage({ config: {} })).toBe("ar");
   });
 });
