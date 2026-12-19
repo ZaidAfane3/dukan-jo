@@ -10,6 +10,8 @@
      would still leak into the panel; they are reset in "page rules the panel doesn't take" at the end.
    - The spec's two descriptions under the format cards (.rp-hint) are left out: the owner removed them (18 Dec,
      "just let him choose format").
+   Every size is 7/8 of the spec's (owner, 19 Dec 2026: "so huge and zoomed in"); lines of 1-2 px and the width
+   breakpoint are kept.
    Plus: the font is the app's Readex Pro (var(--font-sans); next/font gives it another family name), English (ltr)
    mirrors the drop-down arrow and the format name, and the name's error keeps its red outline and line. */
 
@@ -17,70 +19,70 @@
 .rp-cr *, .rp-cr *::before { box-sizing: border-box; }
 
 /* header and footer */
-.rp-cr .rp-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid #E8E4EB; }
-.rp-cr .rp-head-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: #6D33D6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.rp-cr .rp-title { flex: 1; margin: 0; font-size: 18px; line-height: 28px; font-weight: 700; }
-.rp-cr .rp-close { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; cursor: pointer; }
-.rp-cr .rp-close svg { width: 16px; height: 16px; fill: none; stroke: #1F0433; stroke-width: 2; stroke-linecap: round; }
-.rp-cr .rp-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-top: 1px solid #E8E4EB; background: #FFFFFF; }
-.rp-cr .rp-create, .rp-cr .rp-cancel { height: 48px; border: 0; border-radius: 24px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
-.rp-cr .rp-create { flex: 1; padding: 0 26px; background: #1F0433; color: #FFFFFF; }
-.rp-cr .rp-cancel { flex: none; padding: 0 22px; background: #FFFFFF; color: #1F0433; box-shadow: inset 0 0 0 1.5px #E8E4EB; }
+.rp-cr .rp-head { flex: none; display: flex; align-items: center; gap: 9px; padding: 14px 16px; border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-head-icon { flex: none; width: 19px; height: 19px; fill: none; stroke: #6D33D6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rp-cr .rp-title { flex: 1; margin: 0; font-size: 16px; line-height: 24px; font-weight: 700; }
+.rp-cr .rp-close { flex: none; width: 33px; height: 33px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; cursor: pointer; }
+.rp-cr .rp-close svg { width: 14px; height: 14px; fill: none; stroke: #1F0433; stroke-width: 2; stroke-linecap: round; }
+.rp-cr .rp-foot { flex: none; display: flex; align-items: center; gap: 9px; padding: 12px 16px; border-top: 1px solid #E8E4EB; background: #FFFFFF; }
+.rp-cr .rp-create, .rp-cr .rp-cancel { height: 42px; border: 0; border-radius: 21px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.rp-cr .rp-create { flex: 1; padding: 0 23px; background: #1F0433; color: #FFFFFF; }
+.rp-cr .rp-cancel { flex: none; padding: 0 19px; background: #FFFFFF; color: #1F0433; box-shadow: inset 0 0 0 1.5px #E8E4EB; }
 .rp-cr .rp-close:focus-visible, .rp-cr .rp-create:focus-visible, .rp-cr .rp-cancel:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
 
 /* the form */
 .rp-cr .rp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
-.rp-cr .rp-form { flex: none; display: flex; flex-direction: column; gap: 18px; padding: 20px 18px; }
-.rp-cr .rp-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.rp-cr .rp-label { padding: 0; font-size: 13px; line-height: 20px; font-weight: 600; color: #6A5C78; }
-.rp-cr .rp-input, .rp-cr .rp-select { width: 100%; height: 50px; padding: 0 16px; border: 0; border-radius: 14px; background-color: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; color: #1F0433; font: inherit; font-size: 15px; line-height: 24px; }
+.rp-cr .rp-form { flex: none; display: flex; flex-direction: column; gap: 16px; padding: 18px 16px; }
+.rp-cr .rp-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rp-cr .rp-label { padding: 0; font-size: 11px; line-height: 18px; font-weight: 600; color: #6A5C78; }
+.rp-cr .rp-input, .rp-cr .rp-select { width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background-color: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; color: #1F0433; font: inherit; font-size: 13px; line-height: 21px; }
 .rp-cr .rp-input::placeholder { color: #A99DB5; }
-.rp-cr .rp-select { -webkit-appearance: none; appearance: none; padding-inline-end: 42px; font-weight: 600; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%231F0433' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left 14px center; }
+.rp-cr .rp-select { -webkit-appearance: none; appearance: none; padding-inline-end: 37px; font-weight: 600; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%231F0433' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left 12px center; }
 .rp-cr .rp-input:focus, .rp-cr .rp-select:focus { outline: none; box-shadow: inset 0 0 0 2px #6D33D6; }
-.rp-cr .rp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rp-cr .rp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* the two formats */
-.rp-cr .rp-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.rp-cr .rp-format { position: relative; display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 12px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px #E8E4EB; cursor: pointer; transition: box-shadow 0.15s ease; }
+.rp-cr .rp-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.rp-cr .rp-format { position: relative; display: flex; align-items: center; gap: 9px; height: 51px; padding: 0 10px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px #E8E4EB; cursor: pointer; transition: box-shadow 0.15s ease; }
 .rp-cr .rp-format input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .rp-cr .rp-format.is-on { box-shadow: inset 0 0 0 2px #6D33D6; }
 .rp-cr .rp-format:has(input:focus-visible) { outline: 2px solid #6D33D6; outline-offset: 2px; }
-.rp-cr .rp-file { flex: none; display: block; width: 28px; height: 35px; }
-.rp-cr .rp-format-name { flex: 1; min-width: 0; font-size: 14px; line-height: 22px; font-weight: 700; text-align: right; }
-.rp-cr .rp-radio { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #B9A9CC; transition: box-shadow 0.15s ease; }
-.rp-cr .rp-format.is-on .rp-radio { box-shadow: inset 0 0 0 6px #6D33D6; }
+.rp-cr .rp-file { flex: none; display: block; width: 24px; height: 31px; }
+.rp-cr .rp-format-name { flex: 1; min-width: 0; font-size: 12px; line-height: 19px; font-weight: 700; text-align: right; }
+.rp-cr .rp-radio { flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #B9A9CC; transition: box-shadow 0.15s ease; }
+.rp-cr .rp-format.is-on .rp-radio { box-shadow: inset 0 0 0 5px #6D33D6; }
 
 /* the preview: a sheet for CSV, a page for PDF */
-.rp-cr .rp-preview { flex: 1; position: relative; min-height: 250px; overflow: hidden; background: #F5F4F6; border-top: 1px solid #E8E4EB; }
-.rp-cr .rp-sheet, .rp-cr .rp-page { position: absolute; top: 26px; left: 0; right: 0; margin: 0 auto; background: #FFFFFF; transition: opacity 0.2s ease, transform 0.2s ease; }
-.rp-cr .rp-sheet { width: min(344px, calc(100% - 36px)); border-radius: 14px 14px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -8px 30px rgba(31, 4, 51, 0.10); overflow: hidden; }
-.rp-cr .rp-page { width: min(268px, calc(100% - 72px)); padding: 22px 22px 0; border-radius: 6px 6px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -8px 30px rgba(31, 4, 51, 0.12); display: flex; flex-direction: column; gap: 14px; }
-.rp-cr .rp-page, .rp-cr.is-pdf .rp-sheet { opacity: 0; transform: translateY(40px); }
+.rp-cr .rp-preview { flex: 1; position: relative; min-height: 219px; overflow: hidden; background: #F5F4F6; border-top: 1px solid #E8E4EB; }
+.rp-cr .rp-sheet, .rp-cr .rp-page { position: absolute; top: 23px; left: 0; right: 0; margin: 0 auto; background: #FFFFFF; transition: opacity 0.2s ease, transform 0.2s ease; }
+.rp-cr .rp-sheet { width: min(301px, calc(100% - 32px)); border-radius: 12px 12px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -7px 26px rgba(31, 4, 51, 0.10); overflow: hidden; }
+.rp-cr .rp-page { width: min(234px, calc(100% - 63px)); padding: 19px 19px 0; border-radius: 5px 5px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -7px 26px rgba(31, 4, 51, 0.12); display: flex; flex-direction: column; gap: 12px; }
+.rp-cr .rp-page, .rp-cr.is-pdf .rp-sheet { opacity: 0; transform: translateY(35px); }
 .rp-cr.is-pdf .rp-page { opacity: 1; transform: none; }
-.rp-cr .rp-doc-icon { flex: none; display: block; width: 20px; height: 25px; }
-.rp-cr .rp-doc-name { font-size: 14px; line-height: 22px; font-weight: 700; color: #1F0433; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rp-cr .rp-doc-name:empty::before { content: ""; display: block; width: 110px; height: 10px; margin: 6px 0; border-radius: 5px; background: #E8E4EB; }
-.rp-cr .rp-doc-meta { flex: none; font-size: 12px; line-height: 20px; color: #6A5C78; white-space: nowrap; }
-.rp-cr .rp-doc-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-doc-icon { flex: none; display: block; width: 18px; height: 22px; }
+.rp-cr .rp-doc-name { font-size: 12px; line-height: 19px; font-weight: 700; color: #1F0433; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-cr .rp-doc-name:empty::before { content: ""; display: block; width: 96px; height: 9px; margin: 5px 0; border-radius: 4px; background: #E8E4EB; }
+.rp-cr .rp-doc-meta { flex: none; font-size: 10px; line-height: 18px; color: #6A5C78; white-space: nowrap; }
+.rp-cr .rp-doc-bar { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-bottom: 1px solid #E8E4EB; }
 .rp-cr .rp-doc-bar .rp-doc-name { flex: 1; min-width: 0; }
-.rp-cr .rp-grid-row { display: grid; grid-template-columns: 30px repeat(4, 1fr); border-bottom: 1px solid #E8E4EB; }
-.rp-cr .rp-grid-row > b { display: grid; place-items: center; height: 30px; background: #F5F4F6; font-size: 11px; font-weight: 400; color: #6A5C78; }
-.rp-cr .rp-grid-row > span { display: flex; align-items: center; height: 30px; padding: 0 10px; border-inline-start: 1px solid #E8E4EB; }
-.rp-cr .rp-grid-row i, .rp-cr .rp-table-row i { display: block; width: var(--w); height: 8px; border-radius: 4px; background: #E8E4EB; }
+.rp-cr .rp-grid-row { display: grid; grid-template-columns: 26px repeat(4, 1fr); border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-grid-row > b { display: grid; place-items: center; height: 26px; background: #F5F4F6; font-size: 10px; font-weight: 400; color: #6A5C78; }
+.rp-cr .rp-grid-row > span { display: flex; align-items: center; height: 26px; padding: 0 9px; border-inline-start: 1px solid #E8E4EB; }
+.rp-cr .rp-grid-row i, .rp-cr .rp-table-row i { display: block; width: var(--w); height: 7px; border-radius: 4px; background: #E8E4EB; }
 .rp-cr .rp-grid-letters { background: #F5F4F6; }
-.rp-cr .rp-grid-letters > b, .rp-cr .rp-grid-letters > span { height: 24px; }
-.rp-cr .rp-grid-letters > span { justify-content: center; font-size: 11px; font-weight: 600; color: #6A5C78; }
+.rp-cr .rp-grid-letters > b, .rp-cr .rp-grid-letters > span { height: 21px; }
+.rp-cr .rp-grid-letters > span { justify-content: center; font-size: 10px; font-weight: 600; color: #6A5C78; }
 .rp-cr .rp-grid-head > span { background: #E3F4E7; }
 .rp-cr .rp-grid-head i { background: #1B6E37; }
-.rp-cr .rp-page-top { display: flex; align-items: flex-start; gap: 10px; }
+.rp-cr .rp-page-top { display: flex; align-items: flex-start; gap: 9px; }
 .rp-cr .rp-page-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.rp-cr .rp-page-titles .rp-doc-name { font-size: 17px; line-height: 26px; }
-.rp-cr .rp-page-titles .rp-doc-name:empty::before { margin: 8px 0; }
-.rp-cr .rp-chart { display: flex; align-items: flex-end; gap: 7px; height: 96px; padding: 0 4px; border-bottom: 1.5px solid #E8E4EB; }
+.rp-cr .rp-page-titles .rp-doc-name { font-size: 15px; line-height: 23px; }
+.rp-cr .rp-page-titles .rp-doc-name:empty::before { margin: 7px 0; }
+.rp-cr .rp-chart { display: flex; align-items: flex-end; gap: 6px; height: 84px; padding: 0 4px; border-bottom: 1.5px solid #E8E4EB; }
 .rp-cr .rp-chart i { flex: 1; height: var(--h); border-radius: 4px 4px 0 0; background: #AE72FF; transform-origin: 50% 100%; }
-.rp-cr .rp-table-row { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-table-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid #E8E4EB; }
 .rp-cr .rp-table-row > span { flex: var(--f); }
-.rp-cr .rp-table-row i { height: 7px; }
+.rp-cr .rp-table-row i { height: 6px; }
 .rp-cr .rp-table-head i { background: #1F0433; }
 
 /* narrow panel */
@@ -92,8 +94,8 @@
 .rp-cr.is-playing:not(.is-pdf) .rp-sheet, .rp-cr.is-playing.is-pdf .rp-page { animation: rp-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .rp-cr.is-playing .rp-step { animation: rp-step 0.3s ease-out both; animation-delay: calc(0.22s + var(--i) * 0.045s); }
 .rp-cr.is-playing .rp-chart i { animation: rp-grow 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.2s + var(--i) * 0.04s); }
-@keyframes rp-rise { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes rp-step { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes rp-rise { from { opacity: 0; transform: translateY(35px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes rp-step { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes rp-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) {
   .rp-cr .rp-sheet, .rp-cr .rp-page, .rp-cr .rp-format, .rp-cr .rp-radio { transition: none; }
@@ -106,10 +108,10 @@
 
 /* the drop-downs: app/globals.css draws every select's arrow itself (select:not([multiple]):not([size]), stronger than
    the spec's .rp-select), so the spec's arrow, size and place are set again here, at the same strength plus one */
-.rp-cr .rp-select:not([multiple]):not([size]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%231F0433' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-size: auto; background-repeat: no-repeat; background-position: left 14px center; padding-inline-end: 42px; line-height: 24px; }
+.rp-cr .rp-select:not([multiple]):not([size]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%231F0433' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-size: auto; background-repeat: no-repeat; background-position: left 12px center; padding-inline-end: 37px; line-height: 21px; }
 
 /* English: the same layout mirrored, the drop-down's arrow at the end side and the format's name from the start */
-.rp-cr[dir="ltr"] .rp-select:not([multiple]):not([size]) { background-position: right 14px center; }
+.rp-cr[dir="ltr"] .rp-select:not([multiple]):not([size]) { background-position: right 12px center; }
 .rp-cr[dir="ltr"] .rp-format-name { text-align: left; }
 
 /* the format cards' real radios: invisible and over the whole card (the spec's .rp-radio is what shows). app/globals.css
