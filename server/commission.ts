@@ -1,5 +1,5 @@
 import type { QueryResultRow } from "pg";
-import { CLIQ_LEVEL, commissionOf, levelOf, OBJECTION_SHOWN_DAYS, type ObjectionBrief, type ObjectionDecision, type ObjectionResult, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
+import { CLIQ_LEVEL, commissionOf, levelOf, orderCommission, OBJECTION_SHOWN_DAYS, type ObjectionBrief, type ObjectionDecision, type ObjectionResult, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
 import { SETTING_DEFAULTS, type CommissionSettings } from "@/components/diwan/platformSettings";
 import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
@@ -38,7 +38,14 @@ export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_
     changed after: storeOrders deliveredSet), so moving it out of Delivered and back never restarts its time to pay.
     Orders delivered before first_delivered_at was kept have their delivered_at; orders delivered before that was kept
     (2026-12-12) have neither: Bastah Ship's mark (ship_at) or the order's last change (updated_at) stands for it. */
-export const DELIVERED_AT = `COALESCE(o.first_delivered_at, o.delivered_at, o.ship_at, o.updated_at)`;
+export const deliveredAtOf = (t = "o.") => `COALESCE(${t}first_delivered_at, ${t}delivered_at, ${t}ship_at, ${t}updated_at)`;
+export const DELIVERED_AT = deliveredAtOf();
+
+/** What Bastah's answer to an objection makes an order's commission (`oo`: commission_objection_orders, `ob`: its
+    commission_objections row): 0 when waived, the corrected amount when corrected, NULL while the objection is open or
+    when the answer kept it (its commission is then worked out as usual). The one rule the Wallet's ledger (heldOf) and
+    the merchant's order rows (server/storeOrders.ts merchantRow, which Reports sums) both read. */
+export const ANSWERED_FEE = `CASE WHEN ob.status = 'open' THEN NULL WHEN oo.decision = 'waive' THEN 0 WHEN oo.decision = 'correct' THEN oo.corrected END`;
 
 /** Before Diwan changes a commission rate or hours to pay (Bastah's default, or one store's own), every order still
     without its own (placed before orders kept theirs: store_orders.commission_bp / commission_hours NULL) is given the
@@ -180,7 +187,7 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
       const h = held.get(o.id);
       const base = commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp);
       const answered = h && !h.open ? h : null;
-      const fee = answered && answered.fee !== null ? answered.fee : base;
+      const fee = orderCommission(o.subtotal - o.discount, o.bp ?? s.rateBp, answered ? answered.fee : null);
       return {
         id: o.id,
         fee,
@@ -232,7 +239,7 @@ function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: n
 /** The store's disputed orders, by order id (the ledger's `held`) */
 export async function heldOf(accountId: string | number, q?: Q): Promise<Map<string, Held>> {
   const { rows } = await (await pool(q)).query(
-    `SELECT oo.order_id, oo.covered, oo.decision, oo.corrected, ob.status, ob.created_at, ob.reviewed_at
+    `SELECT oo.order_id, oo.covered, oo.decision, ${ANSWERED_FEE} AS fee, ob.status, ob.created_at, ob.reviewed_at
        FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
       WHERE ob.account_id = $1`,
     [accountId],
@@ -245,7 +252,7 @@ export async function heldOf(accountId: string | number, q?: Q): Promise<Map<str
       open,
       covered: Number(r.covered) || 0,
       decision,
-      fee: decision === "waive" ? 0 : decision === "correct" && r.corrected != null ? roundFils(Number(r.corrected)) : null,
+      fee: r.fee == null ? null : roundFils(Number(r.fee)),
       pausedMs: !open && r.reviewed_at ? Math.max(0, new Date(r.reviewed_at).getTime() - new Date(r.created_at).getTime()) : 0,
     });
   }

@@ -85,8 +85,9 @@
 @keyframes rpPulse { 50% { opacity: 0.5; } }
 /* the change badge: the number and its % stay apart in Arabic too (owner, 8 Dec) */
 .rp-delta { font-size: 11px; padding: 1px 7px; border-radius: 999px; font-weight: 600; unicode-bidi: isolate; direction: ltr; display: inline-block; }
-.rp-delta.up { background: var(--r-good-tint); color: var(--r-good); }
-.rp-delta.down { background: var(--r-bad-tint); color: var(--r-bad); }
+/* coloured by what the change means (reportBits.tsx changeTone): a rise in costs is bad news, so red */
+.rp-delta.good { background: var(--r-good-tint); color: var(--r-good); }
+.rp-delta.bad { background: var(--r-bad-tint); color: var(--r-bad); }
 .rp-delta.flat { background: var(--r-soft); color: var(--r-muted); }
 
 /* daily sales: this month's line over its shade, last month's dashed */

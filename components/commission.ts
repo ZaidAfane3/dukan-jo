@@ -31,6 +31,11 @@ export function levelOf(delivered: number, s: Pick<CommissionSettings, "silver" 
     discount, without the delivery fee), to the fils (moneyText percentOf's rounding) */
 export const commissionOf = (base: number, rateBp: number): number => percentOf(Math.max(0, base), rateBp / 100);
 
+/** One delivered order's commission as everything counts it (the Wallet's ledger, server/commission.ts; the merchant's
+    order rows that Reports sums, server/storeOrders.ts merchantRow): Bastah's answer to an objection on it when that
+    answer changed it (`answered`: 0 waived, or the corrected amount), else its products after the discount at its rate */
+export const orderCommission = (base: number, rateBp: number, answered: number | null = null): number => answered ?? commissionOf(base, rateBp);
+
 /** The rate as people read it: "2.5", "3", "2.75" (a percent, Latin digits) */
 export const rateText = (rateBp: number): string => String(Math.round(rateBp) / 100);
 

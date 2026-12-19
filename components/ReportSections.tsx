@@ -21,7 +21,7 @@ import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
 import { storeToday, type Product } from "./records";
 import { AnimatedNumber, Change, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
-import { commissionIn, sectionNumbers, type Row, type Way } from "./sectionNumbers";
+import { commissionIn, orderCommissionOf, sectionNumbers, type OrderCommission, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { rateText } from "./commission";
@@ -199,7 +199,8 @@ function Spark({ values, days, show, label, lang }: { values: number[]; days: nu
 type Props = {
   lang: Lang;
   tab: SectionTab;
-  orders: CountedOrder[];
+  /* a store order carries its commission as the Wallet counts it (useStoreOrders.ts StoreOrderRow) */
+  orders: (CountedOrder & OrderCommission)[];
   products: Product[];
   span: Span;
   prev: Span;
@@ -220,8 +221,10 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   const cats = useCategoryItems(products);
 
   const n = useMemo(() => {
-    const f = salesFigures(orders, products, span);
-    const fp = salesFigures(orders, products, prev);
+    /* each order's commission, for the profit's share of it on the products with a cost (salesFigures costedFee) */
+    const feeOf = (x: CountedOrder & OrderCommission) => orderCommissionOf(x, rate)?.fee ?? 0;
+    const f = salesFigures(orders, products, span, feeOf);
+    const fp = salesFigures(orders, products, prev, feeOf);
     const o = ordersReport(orders, span);
     const op = ordersReport(orders, prev);
     const c = customersReport(orders, span);
@@ -237,7 +240,8 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   const { f, fp, o, op, c, cp, x, xp, fee, feePrev } = n;
   /* a figure's change from the period before; null when there is nothing earlier (or no figure) to compare with */
   const d = (now: number | null, before: number | null) => (now === null || before === null ? null : percentChange(now, before));
-  const badge = (now: number | null, before: number | null) => <Change value={d(now, before)} none={w.noCompare} />;
+  /* `lowerIsBetter`: a cost or a rate of things going wrong, where a rise is bad news (red) and a fall good (green) */
+  const badge = (now: number | null, before: number | null, lowerIsBetter = false) => <Change value={d(now, before)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
   const channelName = (key: string) => {
@@ -248,18 +252,28 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
 
   if (tab === "summary") {
     const costs = (g: typeof f, commission: number) => roundFils(g.cogs + (g.shipping ?? 0) + commission);
-    const profit = (g: typeof f, commission: number) => (g.profit === null ? null : roundFils(g.profit - commission));
-    const totalCosts = costs(f, fee);
-    const netProfit = profit(f, fee);
-    const before = { costs: costs(fp, feePrev), profit: profit(fp, feePrev) };
-    const rateLine = s.rateNote(rateText(rate));
+    /* the profit is made of the products with a cost price only, so it takes only their share of the commission (a
+       product with no cost price is not in it, nor is the commission on it) */
+    const profit = (g: typeof f) => (g.profit === null ? null : roundFils(g.profit - g.costedFee));
+    const totalCosts = costs(f, fee.fee);
+    const netProfit = profit(f);
+    const before = { costs: costs(fp, feePrev.fee), profit: profit(fp) };
+    /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
+       store's rate now), else each order's own; and when Bastah's answer to an objection set some of it */
+    const rateLine = [
+      fee.rates.length > 1 ? s.rateMixed : s.rateNote(rateText(fee.rates[0] ?? rate)),
+      fee.answered ? s.rateAnswered : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    /* `tone` "bad": a cost, where lower is better (its change badge is red when it rises) */
     const rows: { info: HelpInfo; value: number | null; before: number | null; tone?: "good" | "bad"; note?: string; href?: string }[] = [
       { info: s.gross, value: f.gross, before: fp.gross },
       { info: s.discounts, value: f.discounts, before: fp.discounts, tone: "bad" },
       { info: s.net, value: f.sales, before: fp.sales, tone: "good" },
       { info: s.cogs, value: f.cogs, before: fp.cogs, tone: "bad", note: f.cogsUnknown ? s.unknownCost(f.cogsUnknown) : undefined },
       { info: s.delivery, value: f.shipping ?? 0, before: fp.shipping ?? 0, tone: "bad" },
-      { info: s.commission, value: fee, before: feePrev, tone: "bad", note: rateLine },
+      { info: s.commission, value: fee.fee, before: feePrev.fee, tone: "bad", note: rateLine },
       { info: s.costs, value: totalCosts, before: before.costs, tone: "bad" },
       { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: netProfit === null ? s.addCosts : undefined, href: netProfit === null ? "/products" : undefined },
     ];
@@ -275,7 +289,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
             <Money value={f.sales} currency={cur} />
           </Big>
         </Card>
-        <Card info={s.costs} size={6} side={badge(totalCosts, before.costs)}>
+        <Card info={s.costs} size={6} side={badge(totalCosts, before.costs, true)}>
           <Big tone="bad">
             <Money value={totalCosts} currency={cur} />
           </Big>
@@ -310,7 +324,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
                   </Link>
                 ) : (
                   <span className="rp-sum-val">
-                    {badge(r.value, r.before)}
+                    {badge(r.value, r.before, r.tone === "bad")}
                     <b className={r.tone ?? ""}>
                       <Money value={r.value} currency={cur} />
                     </b>
@@ -355,7 +369,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
         <Card info={s.repeat} size={4} side={badge(repeat, repeatBefore)}>
           <RateBlock value={repeat} labels={s.repeatItems} a={c.repeat} b={c.customers} tone="good" />
         </Card>
-        <Card info={s.refund} size={4} side={badge(refunds, refundsBefore)}>
+        <Card info={s.refund} size={4} side={badge(refunds, refundsBefore, true)}>
           <RateBlock value={refunds} labels={s.refundItems} a={o.byStatus.refunded} b={o.all} tone="bad" />
         </Card>
         <Recovery lang={lang} period={period} />
@@ -387,7 +401,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   const perCustomerBefore = xp.customers ? Math.round((xp.customerOrders / xp.customers) * 10) / 10 : 0;
   const cancelBefore = op.cancelRate;
   const st = ordersCopy[lang].statuses;
-  const WAYS: Way[] = ["dukkan", "own", "pickup", "none"];
+  const WAYS: Way[] = ["dukkan", "own", "pickup", "nothing", "none"];
   const WAITING: StatusKey[] = ["pending", "review", "processing"];
   const countRow = (label: string, v: number, all: number) => ({ label, value: v, shown: `${v.toLocaleString("en-US")} · ${Math.round(pct(v, all))}%` });
   return (
@@ -400,7 +414,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
           <small> {s.orderUnit(perCustomer)}</small>
         </Big>
       </Card>
-      <Card info={s.noCourier} size={4} side={badge(x.noCourier, xp.noCourier)}>
+      <Card info={s.noCourier} size={4} side={badge(x.noCourier, xp.noCourier, true)}>
         <Big
           tone={x.noCourier ? "bad" : undefined}
           note={
@@ -415,7 +429,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
           <small> {s.orderUnit(x.noCourier)}</small>
         </Big>
       </Card>
-      <Card info={s.cancel} size={4} side={badge(o.cancelRate, cancelBefore)}>
+      <Card info={s.cancel} size={4} side={badge(o.cancelRate, cancelBefore, true)}>
         <RateBlock value={o.cancelRate} labels={s.cancelItems} a={o.byStatus.cancelled} b={o.all} tone="bad" />
       </Card>
       <Card info={s.ordersByChannel} size={4}>

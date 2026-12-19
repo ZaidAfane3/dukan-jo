@@ -6,7 +6,7 @@
 
    No React and no browser APIs, so it can be tested on its own. Money is rounded to fils at the end, never on the way. */
 
-import { commissionOf } from "./commission";
+import { orderCommission } from "./commission";
 import { roundFils } from "./moneyText";
 import type { Product } from "./records";
 import { customerKey, isTestOrder, saleState, type CountedOrder, type Span } from "./storeNumbers";
@@ -33,10 +33,13 @@ const sorted = (map: Map<string, Row>, by: "amount" | "orders" = "amount") =>
     for it ("source:N", ordersContent sources) or with no source saved ("manual") */
 export const channelOf = (o: Pick<CountedOrder, "channel" | "source">) => (o.channel === 1 ? "online" : typeof o.source === "number" ? `source:${o.source}` : "manual");
 
-/** How an order reaches the customer: picked up, Bastah Ship, his own courier, or no courier chosen yet (the order panel's
-    «الطريقة», OrderBoard.tsx: a store order Bastah Ship has taken carries `ship`) */
-export type Way = "pickup" | "dukkan" | "own" | "none";
+/** How an order reaches the customer: picked up, Bastah Ship, his own courier, nothing to deliver, or no courier chosen
+    yet (the order panel's «الطريقة», OrderBoard.tsx: a store order Bastah Ship has taken carries `ship`). "nothing": a
+    store order with nothing in it to deliver (only codes, services...), which the server keeps as ship_by 'none'
+    (server/storeOrders.ts placeStoreOrder): no courier is ever needed, so it is never "none" (no courier chosen yet) */
+export type Way = "pickup" | "dukkan" | "own" | "nothing" | "none";
 export function wayOf(o: Pick<CountedOrder, "fulfil" | "shipBy"> & { ship?: unknown }): Way {
+  if (o.shipBy === "none") return "nothing";
   if (o.fulfil === "pickup" || o.shipBy === "pickup") return "pickup";
   if (o.shipBy === "dukkan" || o.shipBy === "own") return o.shipBy;
   return o.ship ? "dukkan" : "none";
@@ -67,7 +70,7 @@ export type SectionNumbers = {
   brands: Row[];
   /** the sold orders that had a discount, by its name (a code, or the name customers saw): their totals and count */
   promotions: Row[];
-  /** every order placed (not test orders), by delivery way */
+  /** every order placed (not test orders), by delivery way ("nothing": nothing in it to deliver) */
   ways: Record<Way, number>;
   /** delivery orders still open (not delivered, cancelled or refunded) with no courier chosen */
   noCourier: number;
@@ -112,7 +115,7 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
   const byCategory = new Map<string, Row>();
   const byBrand = new Map<string, Row>();
   const promotions = new Map<string, Row>();
-  const ways: Record<Way, number> = { pickup: 0, dukkan: 0, own: 0, none: 0 };
+  const ways: Record<Way, number> = { pickup: 0, dukkan: 0, own: 0, nothing: 0, none: 0 };
   let noCourier = 0;
 
   for (const o of placed) {
@@ -183,16 +186,41 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
   };
 }
 
-/** Bastah's commission on the period's orders (server/commission.ts, components/commission.ts): the orders placed on his
-    online store and delivered (an order he added himself owes none, nor does a test order or a refunded one), on its
-    products after the discount without the delivery fee, at `rateBp` hundredths of a percent. The server keeps each
-    order's own rate (commissionBp) and that is the rate used, so a later rate change never changes older orders (owner,
-    18 Dec 2026); `rateBp`, the store's rate now, only for an order without one (as the server does). */
-export function commissionIn(orders: (CountedOrder & { commissionBp?: number })[], span: Span, rateBp: number): number {
+/** What the server sends with a store order about Bastah's commission (server/storeOrders.ts MerchantStoreOrder): the
+    rate kept with it, and once delivered its commission as the Wallet counts it, whether Bastah's answer to an objection
+    set it, and the time it counts from */
+export type OrderCommission = { commissionBp?: number; commission?: number; commissionAnswered?: true; commissionAt?: number };
+
+/** One order's Bastah commission as the Wallet counts it (server/commission.ts ledger), or null when it owes none: an
+    order placed on his online store and delivered (an order he added himself owes none, nor does a test order or a
+    refunded one), on its products after the discount without the delivery fee. The server sends it with Bastah's answer
+    to an objection applied (waived: 0, corrected: the corrected amount) and at the order's own kept rate, so a later rate
+    change never changes older orders (owner, 18 Dec 2026); an order without one is worked out here the same way, at its
+    kept rate, else `rateBp`, the store's rate now (as the server does). `at`: the day it counts on, as in the Wallet:
+    the first time it was delivered. `bp`: its rate, null when Bastah's answer set it. */
+export function orderCommissionOf(o: CountedOrder & OrderCommission, rateBp: number): { fee: number; at: number; bp: number | null } | null {
+  if (o.channel !== 1 || o.status !== "delivered" || isTestOrder(o)) return null;
+  const bp = o.commissionBp ?? rateBp;
+  return {
+    fee: o.commission ?? orderCommission(o.total - (o.delivery ?? 0), bp),
+    at: o.commissionAt ?? o.doneAt ?? o.created,
+    bp: o.commissionAnswered ? null : bp,
+  };
+}
+
+/** Bastah's commission in a period (the Wallet's: the orders delivered in it, orderCommissionOf), with the rates it was
+    worked out at (so the page never names one rate when the orders had several) and how many orders Bastah's answer to
+    an objection set */
+export function commissionIn(orders: (CountedOrder & OrderCommission)[], span: Span, rateBp: number): { fee: number; rates: number[]; answered: number } {
   let n = 0;
+  const rates = new Set<number>();
+  let answered = 0;
   for (const o of orders) {
-    if (o.channel !== 1 || o.status !== "delivered" || isTestOrder(o) || !inSpan(o, span)) continue;
-    n += commissionOf(o.total - (o.delivery ?? 0), o.commissionBp ?? rateBp);
+    const c = orderCommissionOf(o, rateBp);
+    if (!c || !(c.at > 0 && c.at >= span.from && c.at < span.to)) continue;
+    n += c.fee;
+    if (c.bp === null) answered += 1;
+    else rates.add(c.bp);
   }
-  return roundFils(n);
+  return { fee: roundFils(n), rates: Array.from(rates).sort((a, b) => a - b), answered };
 }

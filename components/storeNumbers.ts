@@ -127,6 +127,10 @@ export type SalesFigures = {
   expected: { orders: number; sales: number };
   /** Store orders paid by card or CliQ while payment is not open: nothing was charged, so they are not sales */
   notCharged: number;
+  /** The part of these orders' fees (salesFigures `feeOf`: Bastah's commission) that falls on the lines with a cost, so
+      the profit, made of those lines only, takes only their share of it: each order's fee × what was paid for its lines
+      with a cost ÷ what was paid for its products. 0 when no `feeOf` is given */
+  costedFee: number;
 };
 
 /** The product an order line was: by its id (it survives a rename, and is never given to another product, see
@@ -140,8 +144,9 @@ function productMaps(products: Product[]) {
   return { byId: new Map(live.map((p) => [p.id, p])), byName: new Map(live.map((p) => [p.name, p])) };
 }
 
-/** Sales, discounts, cost of goods, delivery and profit of the orders placed in `span`. */
-export function salesFigures(orders: CountedOrder[], products: Product[], span: Span): SalesFigures {
+/** Sales, discounts, cost of goods, delivery and profit of the orders placed in `span`. `feeOf`: a fee each order owes on
+    its products (Bastah's commission, components/sectionNumbers.ts), for `costedFee` */
+export function salesFigures<O extends CountedOrder>(orders: O[], products: Product[], span: Span, feeOf?: (o: O) => number): SalesFigures {
   const { byId, byName } = productMaps(products);
   const inPeriod = orders.filter((o) => inSpan(o, span));
   const list = inPeriod.filter(countsAsSale);
@@ -152,8 +157,9 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
   let shipping = 0;
   let shippingSaved = false;
   let profit = 0;
-  /* what was paid for the lines with a cost (the profit's own sales) */
+  /* what was paid for the lines with a cost (the profit's own sales), and the share of the orders' fees on them */
   let costedPaid = 0;
+  let costedFee = 0;
   /* the products sold, and those of them with a cost: by the product's id, else the line's name */
   const sold = new Set<string>();
   const costed = new Set<string>();
@@ -172,6 +178,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     const lines = o.items ?? [];
     const listed = lines.reduce((n, l) => n + l.price * l.qty, 0);
     const paid = Math.max(0, o.total - (o.delivery ?? 0));
+    const fee = feeOf ? feeOf(o) : 0;
     for (const line of lines) {
       const p = productOf(line, byId, byName);
       const key = p ? `p:${p.id}` : `n:${line.name}`;
@@ -181,6 +188,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
         cogs += p.cost * line.qty;
         const part = listed > 0 ? (paid * line.price * line.qty) / listed : 0;
         costedPaid += part;
+        if (fee > 0 && paid > 0) costedFee += (fee * part) / paid;
         profit += part - p.cost * line.qty;
       } else cogsUnknown += line.qty;
     }
@@ -213,6 +221,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     average: list.length ? fils(sales / list.length) : 0,
     expected: { orders: expectedOrders, sales: fils(expectedSales) },
     notCharged,
+    costedFee: fils(costedFee),
   };
 }
 

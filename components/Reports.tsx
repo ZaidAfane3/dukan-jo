@@ -35,7 +35,7 @@ import {
 } from "./storeNumbers";
 import { useStoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
-import { AnimatedNumber, Change, InfoTip, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
+import { AnimatedNumber, Change, changeTone, InfoTip, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
@@ -139,7 +139,12 @@ const SHORT_LIST = 4;
 const pctText = (v: number) => `${Math.round(v * 10) / 10}%`;
 
 /* null: there is nothing earlier to compare with (a real store's first sales), so no percentage is made up */
-function Delta({ value }: { value: number | null }) {
+/** The colour of a cost's amount on the overview's cards and rows: a figure where lower is better, so its change badge is
+    red when it rises (Delta lowerIsBetter) */
+const COST_TONE = "text-rose-500";
+
+/* `lowerIsBetter`: a cost, where a rise is bad news (reportBits.tsx changeTone) */
+function Delta({ value, lowerIsBetter }: { value: number | null; lowerIsBetter?: boolean }) {
   const { lang } = usePrefs();
   if (value === null) {
     const none = real[lang].noCompare;
@@ -149,7 +154,8 @@ function Delta({ value }: { value: number | null }) {
       </span>
     );
   }
-  const tone = value > 0 ? "bg-success-tint text-success" : value < 0 ? "bg-rose-500/15 text-rose-600" : "bg-fg/10 text-muted";
+  const good = changeTone(value, lowerIsBetter);
+  const tone = good === "good" ? "bg-success-tint text-success" : good === "bad" ? "bg-rose-500/15 text-rose-600" : "bg-fg/10 text-muted";
   return (
     <span dir="ltr" className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone}`}>
       {/* no change: just 0%, no arrow pointing up or down */}
@@ -259,7 +265,7 @@ function GenericReport({
         const items = w.items && tourProducts.length && (w.id === "i-wish" || w.id === "i-req") ? tourProducts : w.items;
         const d = widgetData({ ...w, items }, section, wi, range, seed, sample);
         const collapsed = w.kind === "list" && !!items && items.length > SHORT_LIST && !opened[w.id];
-        const tone = w.tone === "bad" ? "text-rose-500" : w.tone === "good" ? "text-success" : "text-primary";
+        const tone = w.tone === "bad" ? COST_TONE : w.tone === "good" ? "text-success" : "text-primary";
         const max = Math.max(...d.rows, 1);
         const total = d.rows.reduce((x, y) => x + y, 0);
         const empty = (w.kind === "list" || w.kind === "breakdown" || w.kind === "ratelist") && total === 0;
@@ -289,7 +295,7 @@ function GenericReport({
             <div className={`mt-4 flex flex-1 flex-col transition-opacity duration-300 ${busy[w.id] ? "opacity-40" : ""}`}>
               {w.kind === "stat" && (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3">
-                  <Delta value={change(seed, slot, sample)} />
+                  <Delta value={change(seed, slot, sample)} lowerIsBetter={w.tone === "bad"} />
                   <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}>
                     {w.unit === "money" ? <Money value={d.value} currency={r.currency} /> : <span dir="ltr"><AnimatedNumber value={d.value} decimals={w.unit === "decimal" ? 1 : 0} /></span>}
                   </p>
@@ -299,7 +305,7 @@ function GenericReport({
               {w.kind === "rate" && (
                 <div className="flex flex-1 flex-col justify-center">
                   <div className="flex items-center justify-between gap-3">
-                    <Delta value={change(seed, slot, sample)} />
+                    <Delta value={change(seed, slot, sample)} lowerIsBetter={w.tone === "bad"} />
                     <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}><span dir="ltr"><AnimatedNumber value={d.value} decimals={pctDecimals(d.value)} />%</span></p>
                   </div>
                   <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={d.value} aria-valuemin={0} aria-valuemax={100}>
@@ -1725,19 +1731,19 @@ function SectionReports() {
     { id: "net", help: "netSales", title: r.cards[0], value: net, slot: 1, color: "text-primary" },
     { id: "sales", help: "totalSales", title: r.cards[1], value: figures.sales, slot: 2, color: "text-primary", badge: true },
     { id: "profit", help: "netProfit", title: r.cards[2], value: profit, slot: 3, color: "text-success" },
-    { id: "costs", help: "totalCosts", title: r.cards[3], value: costs, slot: 4, color: "text-rose-500" },
+    { id: "costs", help: "totalCosts", title: r.cards[3], value: costs, slot: 4, color: COST_TONE },
   ];
 
   /* `value` null: not known for a real store, and `note` says why instead of a 0 */
   const rows: { help: HelpKey; label: string; value: number | null; tone: string; slot: number; delta?: number | null; note?: string; href?: string; info?: HelpInfo }[] = [
     { help: "totalSales", label: r.rows[0], value: figures.sales, tone: "", slot: 5 },
-    { help: "discounts", label: r.rows[1], value: figures.discounts, tone: "text-rose-500", slot: 6 },
+    { help: "discounts", label: r.rows[1], value: figures.discounts, tone: COST_TONE, slot: 6 },
     { help: "netSales", label: r.rows[2], value: net, tone: "text-success", slot: 7 },
-    { help: "cogs", label: r.rows[3], value: figures.cogs, tone: "text-rose-500", slot: 8 },
-    { help: "shipping", label: r.rows[4], value: figures.shipping, tone: "text-rose-500", slot: 9 },
-    { help: "taxes", label: r.rows[5], value: figures.taxes, tone: "text-rose-500", slot: 10 },
-    { help: "fees", label: r.rows[6], value: figures.fees, tone: "text-rose-500", slot: 11 },
-    { help: "totalCosts", label: r.rows[7], value: costs, tone: "text-rose-500", slot: 12 },
+    { help: "cogs", label: r.rows[3], value: figures.cogs, tone: COST_TONE, slot: 8 },
+    { help: "shipping", label: r.rows[4], value: figures.shipping, tone: COST_TONE, slot: 9 },
+    { help: "taxes", label: r.rows[5], value: figures.taxes, tone: COST_TONE, slot: 10 },
+    { help: "fees", label: r.rows[6], value: figures.fees, tone: COST_TONE, slot: 11 },
+    { help: "totalCosts", label: r.rows[7], value: costs, tone: COST_TONE, slot: 12 },
     { help: "netProfit", label: r.rows[8], value: profit, tone: "text-success", slot: 13 },
   ];
 
@@ -1791,7 +1797,7 @@ function SectionReports() {
   const abTop = Math.max(...ab.top, 1);
   const abCards: { id: WidgetId; help: HelpKey; title: string; node: React.ReactNode; color: string; slot: number; badge?: boolean }[] = [
     { id: "ab1", help: "abandoned", title: r.abandoned.cards[0], node: <AnimatedNumber value={ab.count} />, color: "text-primary", slot: 21, badge: true },
-    { id: "ab2", help: "lostRevenue", title: r.abandoned.cards[1], node: <Money value={ab.lost} currency={cur} />, color: "text-rose-500", slot: 22 },
+    { id: "ab2", help: "lostRevenue", title: r.abandoned.cards[1], node: <Money value={ab.lost} currency={cur} />, color: COST_TONE, slot: 22 },
     { id: "ab3", help: "recovery", title: r.abandoned.cards[2], node: <span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span>, color: "text-success", slot: 23 },
   ];
 
@@ -1810,7 +1816,7 @@ function SectionReports() {
               </div>
             </div>
             <div className={`flex flex-1 flex-col items-center justify-center gap-3 transition-opacity duration-300 ${busy[card.id] ? "opacity-40" : ""}`}>
-              <Delta value={change(seed, card.slot, sample)} />
+              <Delta value={change(seed, card.slot, sample)} lowerIsBetter={card.color === COST_TONE} />
               <p className={`dk-kpi dk-kpi-lg text-4xl ${card.color}`}>{card.node}</p>
             </div>
           </section>
@@ -1982,7 +1988,7 @@ function SectionReports() {
                         <a href="/products" className="max-w-xs text-center text-sm font-semibold text-primary hover:underline">{real[lang].addCosts}</a>
                       ) : (
                         <>
-                          <Delta value={card.delta !== undefined ? card.delta : change(seed, card.slot, sample)} />
+                          <Delta value={card.delta !== undefined ? card.delta : change(seed, card.slot, sample)} lowerIsBetter={card.color === COST_TONE} />
                           <p className={`text-6xl font-bold ${card.color}`}><Money value={card.value} currency={cur} /></p>
                         </>
                       )}
@@ -2015,7 +2021,7 @@ function SectionReports() {
                             <span className="min-w-[6.5rem] text-end font-semibold text-muted">{row.note}</span>
                           ) : (
                             <>
-                              <Delta value={row.delta !== undefined ? row.delta : change(seed, row.slot, sample)} />
+                              <Delta value={row.delta !== undefined ? row.delta : change(seed, row.slot, sample)} lowerIsBetter={row.tone === COST_TONE} />
                               <span className={`min-w-[6.5rem] text-end font-bold ${row.tone}`}><Money value={row.value} currency={cur} /></span>
                             </>
                           )}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "./records";
-import { channelOf, commissionIn, sectionNumbers, wayOf } from "./sectionNumbers";
-import type { CountedOrder } from "./storeNumbers";
+import { changeTone } from "./reportBits";
+import { channelOf, commissionIn, orderCommissionOf, sectionNumbers, wayOf } from "./sectionNumbers";
+import { salesFigures, type CountedOrder } from "./storeNumbers";
 
 const DAY = 86_400_000;
 const start = new Date(2026, 11, 1).getTime();
@@ -54,7 +55,7 @@ describe("sectionNumbers (Report sections)", () => {
     expect(x.promotions.map((r) => r.key).sort()).toEqual(["OLD5", "WELCOME10"]);
     expect(x.days).toHaveLength(7);
     expect(x.days[2]).toMatchObject({ orders: 2, sold: 2, sales: 33 });
-    expect(x.ways).toEqual({ pickup: 1, dukkan: 1, own: 0, none: 3 });
+    expect(x.ways).toEqual({ pickup: 1, dukkan: 1, own: 0, nothing: 0, none: 3 });
     /* the pending delivery order with no courier is the only open one without a way */
     expect(x.noCourier).toBe(1);
   });
@@ -76,6 +77,21 @@ describe("channelOf / wayOf", () => {
     expect(wayOf({ shipBy: "own" })).toBe("own");
     expect(wayOf({ ship: { state: "waiting" } })).toBe("dukkan");
     expect(wayOf({})).toBe("none");
+    /* the server keeps 'none' for an order with nothing in it to deliver (codes, services): never "no courier" */
+    expect(wayOf({ shipBy: "none" })).toBe("nothing");
+    expect(wayOf({ shipBy: "none", fulfil: "pickup" })).toBe("nothing");
+  });
+
+  it("never counts an order with nothing to deliver as one with no courier (review 19 Dec 2026)", () => {
+    const orders = [
+      order({ status: "pending", channel: 1, pay: "cash", fulfil: "delivery", shipBy: "none" }),
+      order({ status: "processing", channel: 1, pay: "cash", fulfil: "delivery", shipBy: "none" }),
+      order({ status: "pending", channel: 1, pay: "cash", fulfil: "delivery" }),
+    ];
+    const x = sectionNumbers(orders, [], span);
+    /* before: none 3, noCourier 3 */
+    expect(x.ways).toMatchObject({ nothing: 2, none: 1 });
+    expect(x.noCourier).toBe(1);
   });
 });
 
@@ -88,11 +104,60 @@ describe("commissionIn", () => {
       order({ channel: 0, total: 200 }),
     ];
     /* 2.5% of 100 */
-    expect(commissionIn(orders, span, 250)).toBe(2.5);
+    expect(commissionIn(orders, span, 250)).toEqual({ fee: 2.5, rates: [250], answered: 0 });
   });
-  it("keeps each order's own rate, so a new store rate never changes older orders", () => {
+  it("keeps each order's own rate, so a new store rate never changes older orders, and says when the rates differ", () => {
     const orders = [{ ...order({ channel: 1, pay: "cash", total: 100, delivery: 0 }), commissionBp: 250 }, order({ channel: 1, pay: "cash", total: 100, delivery: 0 })];
     /* the kept 2.5% on the first, the store's 5% now only on the one without a kept rate */
-    expect(commissionIn(orders, span, 500)).toBe(7.5);
+    expect(commissionIn(orders, span, 500)).toEqual({ fee: 7.5, rates: [250, 500], answered: 0 });
+  });
+  it("counts what the Wallet counts: Bastah's answer to an objection, on the day the order was delivered (review 19 Dec 2026)", () => {
+    const placed = start - 3 * DAY;
+    const orders = [
+      /* placed before the period, delivered in it: the Wallet counts it in this period */
+      { ...order({ channel: 1, pay: "cash", total: 100, delivery: 0, created: placed }), commissionBp: 250, commission: 2.5, commissionAt: start + DAY },
+      /* placed in the period, delivered after it: not in it */
+      { ...order({ channel: 1, pay: "cash", total: 100, delivery: 0 }), commissionBp: 250, commission: 2.5, commissionAt: span.to + DAY },
+      /* waived after his objection */
+      { ...order({ channel: 1, pay: "cash", total: 400, delivery: 0 }), commissionBp: 250, commission: 0, commissionAnswered: true as const, commissionAt: start + DAY },
+      /* corrected to 1.250 */
+      { ...order({ channel: 1, pay: "cash", total: 200, delivery: 0 }), commissionBp: 250, commission: 1.25, commissionAnswered: true as const, commissionAt: start + 2 * DAY },
+    ];
+    /* before: 2.5 + 10 + 5 = 17.5 on the three placed in the period; the Wallet: 2.5 + 0 + 1.25 */
+    expect(commissionIn(orders, span, 250)).toEqual({ fee: 3.75, rates: [250], answered: 2 });
+    expect(orderCommissionOf(orders[2], 250)).toMatchObject({ fee: 0, bp: null });
+  });
+});
+
+describe("net profit takes only the commission on products with a cost (review 19 Dec 2026)", () => {
+  it("A 10 JOD (cost 6) + B 990 JOD (no cost) at 2.5%: profit 4 − 0.25, never 4 − 25", () => {
+    const products = [product(1, "A", { price: 10, cost: 6 }), product(2, "B", { price: 990, cost: null })];
+    const o = { ...order({ channel: 1, pay: "cash", total: 1000, delivery: 0, items: [{ id: 1, name: "A", qty: 1, price: 10 }, { id: 2, name: "B", qty: 1, price: 990 }] }), commissionBp: 250 };
+    const f = salesFigures([o], products, span, (x) => orderCommissionOf(x, 250)?.fee ?? 0);
+    expect(f.profit).toBe(4);
+    expect(commissionIn([o], span, 250).fee).toBe(25);
+    /* the share on A: 25 × 10 ÷ 1000 */
+    expect(f.costedFee).toBe(0.25);
+    expect((f.profit ?? 0) - f.costedFee).toBe(3.75);
+    /* no fee given: nothing taken */
+    expect(salesFigures([o], products, span).costedFee).toBe(0);
+  });
+  it("shares the fee by what was paid after the discount, without the delivery fee", () => {
+    const products = [product(1, "A", { price: 50, cost: 20 }), product(2, "B", { price: 50, cost: 10 })];
+    /* 100 of products − 20 discount + 5 delivery: 80 paid for products, all with a cost, so all the fee comes off */
+    const o = order({ channel: 1, pay: "cash", total: 85, delivery: 5, discount: 20, items: [{ id: 1, name: "A", qty: 1, price: 50 }, { id: 2, name: "B", qty: 1, price: 50 }] });
+    const f = salesFigures([o], products, span, (x) => orderCommissionOf(x, 250)?.fee ?? 0);
+    expect(f.costedFee).toBe(2);
+  });
+});
+
+describe("changeTone (the change badges)", () => {
+  it("a rise is good news, except where lower is better", () => {
+    expect(changeTone(12)).toBe("good");
+    expect(changeTone(-12)).toBe("bad");
+    expect(changeTone(0)).toBe("flat");
+    expect(changeTone(12, true)).toBe("bad");
+    expect(changeTone(-12, true)).toBe("good");
+    expect(changeTone(0, true)).toBe("flat");
   });
 });
