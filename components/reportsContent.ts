@@ -97,6 +97,13 @@ function words(ar: boolean) {
     rangeText,
     /* a period as it is written: its own name, the month, quarter or year, or the range */
     periodName,
+    /* closed months (owner, 20 Dec 2026): a month that ended is worked out once and saved; the open one is live */
+    closedMonth: (date: string) => t(`شهر مُقفل · الأرقام محفوظة كما أُقفلت في ${date}`, `Closed month · figures saved when it closed on ${date}`),
+    openMonth: t("الشهر الحالي · لم يُقفل بعد", "This month · not closed yet"),
+    /* a quarter or a year: its saved months added up, with the open month live when it is inside */
+    closedMonths: t("أشهر مُقفلة · الأرقام محفوظة كما أُقفل كل شهر", "Closed months · figures saved as each month closed"),
+    someOpen: t("أشهر مُقفلة محفوظة، والشهر الحالي لم يُقفل بعد", "Closed months saved; this month not closed yet"),
+    monthsLabel: t("الأشهر", "Months"),
     /* a report file's period line: its name with the real first and last Jordan day it covers (yyyy-mm-dd), worked out
        when the file is made («آخر 7 أيام: 13 – 19 ديسمبر 2026», "Last 7 days: Dec 13 – 19, 2026"); a custom range is its
        days already */

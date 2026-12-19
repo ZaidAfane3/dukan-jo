@@ -1,7 +1,8 @@
 /* Review round 4 (20 Dec 2026): a closed period never changes, whatever is picked or saved later, and every label says
    what its figure covers. Orders go through the real pipeline: status history → factsOf → JSON → serverRows /
    withHandFacts, as GET /api/orders sends them.
-   - R30: a hand order first saved after its period ended keeps its own created time (money and status alike)
+   - R30: a hand order first saved within its month keeps its own created time (money and status alike); one saved
+     after its month ended counts in the open month (closed months, 20 Dec 2026)
    - orderAt with facts behind what the order is now (a change not saved yet) never reaches a closed period
    - R34: the Activity card judges each day at its own end, whatever period the page shows
    - R35: the Inventory file of an ended period reads the stock at its end in every stock column
@@ -51,37 +52,34 @@ function store(row: Record<string, unknown>, history: HistoryRow[], refunds: Ref
   return serverRows(JSON.parse(JSON.stringify([{ serverId: String(row.id), customer: "C", phone: "0790000000", fulfil: "delivery", commissionBp: RATE, delivery: 0, ...row, facts }]))) as unknown as ReportOrder[];
 }
 
-describe("a hand order first saved after its period ended keeps its own created time (R30, finding 2)", () => {
+describe("a hand order first saved after its month ended counts in the open month (closed months, owner 20 Dec 2026; was R30)", () => {
   const row = { id: 2001, total: 40, status: "processing", pay: "cash", created: t("2026-11-30", "20:00"), items: [{ id: 1, name: "Oud", qty: 1, price: 40, cost: 25 }] };
-  it("November's money, status cells and Payments agree before and after the save lands, and December gains nothing", () => {
-    const n1 = t("2026-12-01", "08:00");
-    at(n1);
-    const before = hand(row, null);
-    const s1 = summaryFigures(before, [], sp(NOV, n1), RATE);
-    const l1 = buildFile(7, ["number", "status", "paid"], NOV, input(before, n1)).rows[1];
-    const p1 = paymentsReport(before, sp(NOV, n1)).cash;
-    vi.useRealTimers();
+  it("saved on 1 Dec: December gains it (money, status cells and Payments), November never does", () => {
     const n2 = t("2026-12-10");
     at(n2);
     /* the save lands 1 Dec 09:00: the only history row is null → processing then */
     const after = hand(row, [st(null, "processing", t("2026-12-01", "09:00"))]);
-    const s2 = summaryFigures(after, [], sp(NOV, n2), RATE);
-    const d2 = summaryFigures(after, [], sp(DEC, n2), RATE);
-    const l2 = buildFile(7, ["number", "status", "paid"], NOV, input(after, n2)).rows[1];
-    const p2 = paymentsReport(after, sp(NOV, n2)).cash;
-    expect([s2.figures.net, s2.figures.orders, s2.profit]).toEqual([40, 1, 15]);
-    expect([s2.figures.net, s2.figures.orders, s2.profit]).toEqual([s1.figures.net, s1.figures.orders, s1.profit]);
-    expect(l2).toEqual(l1);
-    expect(l2).toEqual(["#2001", "Preparing", "Paid"]);
-    expect(p2).toEqual(p1);
-    expect(p2.received).toBe(40);
-    expect([d2.figures.net, d2.figures.orders]).toEqual([0, 0]);
+    const nov = summaryFigures(after, [], sp(NOV, n2), RATE);
+    const dec = summaryFigures(after, [], sp(DEC, n2), RATE);
+    expect([nov.figures.net, nov.figures.orders, nov.profit]).toEqual([0, 0, 0]);
+    expect([dec.figures.net, dec.figures.orders, dec.profit]).toEqual([40, 1, 15]);
+    expect(ordersReport(after, sp(NOV, n2)).all).toBe(0);
+    expect(ordersReport(after, sp(DEC, n2)).all).toBe(1);
+    expect(buildFile(7, ["number", "status", "paid"], DEC, input(after, n2)).rows[1]).toEqual(["#2001", "Preparing", "Paid"]);
+    expect(buildFile(7, ["number"], NOV, input(after, n2)).rows[1][0]).toBe("No data in this period");
+    expect(paymentsReport(after, sp(DEC, n2)).cash.received).toBe(40);
+    expect(paymentsReport(after, sp(NOV, n2)).cash.received).toBe(0);
   });
-  it("its later moves keep their server times", () => {
-    const f = factsOf({ status: "cancelled", channel: 0, pay: "cash", created: t("2026-11-30", "20:00") }, [st(null, "processing", t("2026-12-01", "09:00")), st("processing", "cancelled", t("2026-12-05"))], [], false);
-    expect(f.soldAt).toBe(t("2026-11-30", "20:00"));
-    expect(f.steps?.map((s) => s.at)).toEqual([t("2026-11-30", "20:00"), t("2026-12-05")]);
+  it("saved within its own month: it keeps its own created time (R30 still holds there)", () => {
+    const f = factsOf({ status: "cancelled", channel: 0, pay: "cash", created: t("2026-11-28", "20:00") }, [st(null, "processing", t("2026-11-29", "09:00")), st("processing", "cancelled", t("2026-12-05"))], [], false);
+    expect(f.soldAt).toBe(t("2026-11-28", "20:00"));
+    expect(f.steps?.map((s) => s.at)).toEqual([t("2026-11-28", "20:00"), t("2026-12-05")]);
     expect(f.moves).toEqual([{ at: t("2026-12-05"), on: false }]);
+  });
+  it("saved after its month ended: its moves keep their server times, the first one included", () => {
+    const f = factsOf({ status: "cancelled", channel: 0, pay: "cash", created: t("2026-11-30", "20:00") }, [st(null, "processing", t("2026-12-01", "09:00")), st("processing", "cancelled", t("2026-12-05"))], [], false);
+    expect(f.soldAt).toBe(t("2026-12-01", "09:00"));
+    expect(f.steps?.map((s) => s.at)).toEqual([t("2026-12-01", "09:00"), t("2026-12-05")]);
   });
 });
 

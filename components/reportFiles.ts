@@ -19,34 +19,41 @@ import { cleanPeriod, periodSpans, RANGE_PERIODS, type Period } from "./storeNum
 import { jordanDayKey, JORDAN_TZ } from "./jordanTime";
 import { cutNote } from "./orderCut";
 import { cleanStatement, type CommissionStatement } from "./commissionStatement";
-import { buildFile, pickedColumns, REPORT_TYPES, STOCK_AT_END_COLUMNS, tourStatement, type ReportCart, type ReportOrder } from "./reportColumns";
+import { buildFile, formatFile, pickedColumns, REPORT_TYPES, STOCK_AT_END_COLUMNS, tourStatement, type FrozenFile, type ReportCart, type ReportOrder } from "./reportColumns";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
-import { readTourCarts } from "./demoData";
+import { browserSource, tourCarts } from "./tourClosedMonths";
+import { cleanFrozen, periodFile, type MonthState } from "./closedMonths";
 import type { VisitStats } from "./visitStats";
 
 export { REPORT_TYPES };
 export const REPORTS_KEY = "seen-reports";
 /* the newest 50 are kept */
 const KEEP = 50;
-/* the periods (reportsContent files.ranges): 0–2 the fixed ones, 3–6 any month, quarter, year and a custom range */
+/* the periods (reportsContent files.ranges), by the number a saved report keeps: 2 this month, 3 any month, 4 any
+   quarter, 5 any year. 0 and 1 (the last 7 and 30 days) and 6 (a custom range) are no longer offered (closed months,
+   owner 20 Dec 2026: files cover whole months only, a closed month as it was saved): a report saved with one reads as
+   "this month" (accounts are reset at launch, so nothing more is moved). */
 export const REPORT_RANGES = 7;
-/** The first of the periods that keep their month, quarter, year or days in `period` */
+/** The periods a new report can have, in the picker's order */
+export const OFFERED_RANGES: readonly number[] = [2, 3, 4, 5];
+/** The first of the periods that keep their month, quarter or year in `period` */
 export const PICKED_RANGE = 3;
+/* a period no longer offered: "this month" */
+const THIS_MONTH_RANGE = 2;
 /* the most columns a report keeps (every type has fewer) */
 const COLUMNS_MAX = 40;
 
 /** A report he made: its name, what it reports (0 Sales, 1 Orders, 2 Customers, 3 Visitors, 4 Abandoned carts,
     5 Payments, 6 Inventory, 7 Order lines, 8 Bastah commission statement: components/reportColumns.ts FILES), the period
-    (0 the last 7 days, 1 the last 30 days, 2 this month; 3 any month, 4 any quarter, 5 any year, 6 a custom range, kept
-    with its `period`), the file (0 CSV, 1 PDF) and the columns he ticked (their ids; left out on a report saved before
+    (2 this month; 3 any month, 4 any quarter, 5 any year, kept with its `period`), the file (0 CSV, 1 PDF) and the columns he ticked (their ids; left out on a report saved before
     the picker, which keeps the columns its file had then). id: when it was made (ms), which also names it in the list.
     Every day is a Jordan day. */
 export type SavedReport = { id: number; name: string; section: number; range: number; format: number; period?: Period; columns?: string[] };
 
 /** The period a report covers: a fixed one (worked out again from the day the file is made), else the one kept */
 export const reportPeriod = (r: Pick<SavedReport, "range" | "period">): Period => (r.range < PICKED_RANGE ? RANGE_PERIODS[r.range] : r.period ?? RANGE_PERIODS[1]);
-/** The kinds of period the picked ranges keep, in their order (3–6) */
-const PICKED_KINDS: readonly Period["kind"][] = ["month", "quarter", "year", "custom"];
+/** The kinds of period the picked ranges keep, in their order (3–5) */
+const PICKED_KINDS: readonly Period["kind"][] = ["month", "quarter", "year"];
 
 const whole = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < max ? v : null);
 
@@ -68,7 +75,9 @@ export function readReports(): SavedReport[] {
       const r = x as Record<string, unknown>;
       const name = cleanLine(r.name, 60);
       const section = whole(r.section, REPORT_TYPES);
-      const range = whole(r.range, REPORT_RANGES);
+      const kept = whole(r.range, REPORT_RANGES);
+      /* the last 7 or 30 days or a custom range (no longer offered): this month */
+      const range = kept !== null && !OFFERED_RANGES.includes(kept) ? THIS_MONTH_RANGE : kept;
       const format = whole(r.format, 2) ?? 0;
       if (typeof r.id !== "number" || !Number.isSafeInteger(r.id) || name.length < 2 || section === null || range === null) continue;
       /* a picked period keeps its month, quarter, year or days, of the kind its range names */
@@ -155,15 +164,27 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
      (its Orders and Conversion count them); not abandoned carts or the commission statement, read whole from the server */
   const cut = r.section !== 8 && r.section !== 4 ? cutNote(input.cutBefore, input.lang) : null;
   if (cut) meta.push([cut.label, cut.text]);
+  const words = reportsCopy[input.lang];
+  /* a month, quarter or year (closed months, owner 20 Dec 2026): each month that ended as it was saved when it closed,
+     never worked out again, and the open one live, added up (components/closedMonths.ts periodFile); the server's for
+     a signed-in store, this browser's for the tour (and a store kept only here) */
+  if (r.range >= PICKED_RANGE) {
+    const got = input.signedIn && !input.tour ? await serverFile(period, r.section, input.lang) : await periodFile(period, r.section, input.lang, input.now.getTime(), browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: input.now.getTime() }));
+    if (!got) return null;
+    const day = (t: number) => new Date(t).toLocaleDateString(dateLocale(input.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "long", year: "numeric" });
+    const ms = got.months;
+    const state = ms.length === 1 ? (ms[0].closedAt !== null ? words.closedMonth(day(ms[0].closedAt)) : words.openMonth) : ms.every((m) => m.closedAt !== null) ? words.closedMonths : words.someOpen;
+    meta.push([words.monthsLabel, state]);
+    const built = formatFile(got.file, pickedColumns(r.section, r.columns));
+    return { meta, rows: built.rows, ...(built.top.length ? { top: built.top } : {}), ...(built.bottom.length ? { bottom: built.bottom } : {}), ...(built.more.length ? { more: built.more } : {}) };
+  }
+  meta.push([words.monthsLabel, words.openMonth]);
   let carts: ReportCart[] | null = null;
-  let cartsNote: string | undefined;
   let statement: CommissionStatement | null = null;
   let rateBp = input.rateBp ?? SETTING_DEFAULTS.commission.rateBp;
   /* the tour first: its made-up store has its own carts and statement (the tour counts as signed in for its visits, but
      the server knows nothing of its store) */
   if (r.section === 4 && input.tour) carts = tourCarts(span);
-  /* the server keeps carts for the fixed periods only (server/storeCarts.ts: 7 days, 30 days, this month) */
-  else if (r.section === 4 && input.signedIn && r.range >= PICKED_RANGE) cartsNote = f.cartsFixedOnly;
   else if (r.section === 4 && input.signedIn) {
     const got = await allCarts(r.range);
     if (!got) return null;
@@ -205,7 +226,6 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     products: input.products,
     visits: input.visits,
     carts,
-    ...(cartsNote ? { cartsNote } : {}),
     ...(stockAtEnd ? { stockAtEnd } : {}),
     statement,
     rateBp,
@@ -214,12 +234,13 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   return { meta, rows: built.rows, ...(built.top.length ? { top: built.top } : {}), ...(built.bottom.length ? { bottom: built.bottom } : {}), ...(built.more.length ? { more: built.more } : {}) };
 }
 
-/* the tour's abandoned carts of the period (demoData.ts), as the files read a real store's: never a contact or city */
-function tourCarts(span: { from: number; to: number }): ReportCart[] {
-  return readTourCarts()
-    .filter((c) => c.at >= span.from && c.at < span.to)
-    .sort((a, b) => b.at - a.at)
-    .map((c) => ({ name: c.name, lines: c.lines.map((l) => ({ name: l.name, qty: l.qty })), total: c.total, updatedAt: c.at, reminders: c.sent, remindedAt: null, recovered: c.back, order: null, recoveredAt: null }));
+/* a month, quarter or year's file from the server (app/api/closed-months), with every column; null when it could not
+   be read */
+async function serverFile(period: Period, section: number, lang: "ar" | "en"): Promise<{ file: FrozenFile; months: MonthState[] } | null> {
+  const res = await merchantCall(`/api/closed-months?period=${encodeURIComponent(JSON.stringify(period))}&part=file&section=${section}&lang=${lang}`, "GET");
+  const file = res?.status === 200 && res.data?.result === "ok" ? cleanFrozen(res.data.file) : null;
+  const months = Array.isArray(res?.data?.months) ? (res.data.months as MonthState[]).filter((m) => m && typeof m.month === "string" && (m.closedAt === null || typeof m.closedAt === "number")) : [];
+  return file && months.length ? { file, months } : null;
 }
 
 /** The most pages of abandoned carts one file reads (the server gives them 100 at a time, newest first: 50,000 carts) */

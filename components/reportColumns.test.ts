@@ -304,9 +304,18 @@ function fakeStorage() {
 describe("the column choice is kept with the report", () => {
   beforeEach(fakeStorage);
   it("saves and reads back the columns he ticked", () => {
-    const r: SavedReport = { id: 1, name: "Week", section: 7, range: 0, format: 0, columns: ["number", "total", "commission"] };
+    const r: SavedReport = { id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total", "commission"] };
     writeReports([r]);
     expect(readReports()).toEqual([r]);
+  });
+  it("a report saved with the last 7 or 30 days or a custom range (no longer offered) reads as this month", () => {
+    localStorage.setItem(REPORTS_KEY, JSON.stringify([
+      { id: 1, name: "Week", section: 0, range: 0, format: 0 },
+      { id: 2, name: "Thirty", section: 0, range: 1, format: 0 },
+      { id: 3, name: "Custom", section: 0, range: 6, format: 0, period: { kind: "custom", from: "2026-11-01", to: "2026-11-09" } },
+      { id: 4, name: "Nov", section: 0, range: 3, format: 0, period: { kind: "month", year: 2026, month: 11 } },
+    ]));
+    expect(readReports().map((r) => [r.range, r.period ?? null])).toEqual([[2, null], [2, null], [2, null], [3, { kind: "month", year: 2026, month: 11 }]]);
   });
   it("a report saved before the picker (no columns) keeps the columns its file had", () => {
     localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 2, name: "Old sales", section: 0, range: 1, format: 1 }, { id: 3, name: "Old stock", section: 6, range: 0, format: 0 }]));

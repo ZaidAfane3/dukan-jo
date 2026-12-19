@@ -711,3 +711,17 @@ export async function periodFile(p: Period, section: number, lang: Lang, now: nu
   const ctx: FileInput = { lang, orders: [], products: [], visits: null, carts: null, statement: null, rateBp: input?.rateBp ?? 0, now: new Date(now) };
   return { file: mergeFileParts(section, parts, p, ctx), months: months.map((m) => ({ month: m, closedAt: closed.get(m)?.closedAt ?? null })) };
 }
+
+/** A file with every column as the server sent it (app/api/closed-months): itself when it looks right */
+export function cleanFrozen(v: unknown): FrozenFile | null {
+  if (!v || typeof v !== "object") return null;
+  const f = v as Partial<FrozenFile>;
+  const lines = (x: unknown) => Array.isArray(x) && x.every((l) => Array.isArray(l) && l.length === 2 && l.every((c) => typeof c === "string"));
+  if (typeof f.section !== "number" || !FILES[f.section] || (f.lang !== "ar" && f.lang !== "en")) return null;
+  if (!Array.isArray(f.ids) || !Array.isArray(f.head) || f.ids.length !== f.head.length || !Array.isArray(f.cells)) return null;
+  if (!f.cells.every((r) => Array.isArray(r) && r.every((c) => c === null || typeof c === "string" || typeof c === "number"))) return null;
+  if (f.total !== null && !Array.isArray(f.total)) return null;
+  if (f.note !== null && typeof f.note !== "string") return null;
+  if (!lines(f.top) || !lines(f.bottom) || !Array.isArray(f.more)) return null;
+  return f as FrozenFile;
+}
