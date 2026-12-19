@@ -6,104 +6,104 @@
    The rules below are the owner's, byte for byte, with one change: the font, "Readex Pro" in the spec, is the app's own
    Readex Pro from next/font (app/layout.tsx --font-sans), as components/cartsList.css does. The hex colours are the
    owner's art and stay as they are (CLAUDE.md: a hard-coded hex needs a comment; this is it). Everything is under .cm,
-   so nothing reaches another page. The dashboard page is white, so .cm keeps its Neutral panel, corners and padding.
+   so nothing reaches another page. Every size is 7/8 of the spec's (owner, 19 Dec 2026: "everything is perfect but it's so zoomed, a bit smaller"); lines of 1-2 px and the width breakpoints are kept. The dashboard page is white, so .cm keeps its Neutral panel, corners and padding.
    Left out (owner, 19 Dec 2026): the spec's «صفحة إلغاء الاشتراك» / "Unsubscribe page" form (.cm-unsub, .cm-fields,
    .cm-field, .cm-save) was removed from the app, so its rules are not here either. The blocks at the end (not in the
    spec) are the app's: the stopped-emails panel alone on the lower row, the draft's Edit / Delete beside "View", the
    card's look while loading, and the right-to-left strips. */
 
-.cm { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; padding: 28px; border-radius: 28px; background: #F5F4F6; color: #1F0433; font-family: var(--font-sans), "Readex Pro", system-ui, sans-serif; }
+.cm { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 24px; background: #F5F4F6; color: #1F0433; font-family: var(--font-sans), "Readex Pro", system-ui, sans-serif; }
 .cm *, .cm *::before, .cm *::after { box-sizing: border-box; }
 .cm h3, .cm h4, .cm p, .cm ul { margin: 0; padding: 0; }
 .cm-defs { position: absolute; }
 
 /* the tour notice */
-.cm-tour { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 22px; color: #6D33D6; }
-.cm-tour svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.cm-tour { display: flex; align-items: center; gap: 7px; font-size: 12px; line-height: 19px; color: #6D33D6; }
+.cm-tour svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* the three totals, each with a strip of its own colour */
-.cm-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.cm-total { position: relative; display: flex; flex-direction: column; padding: 22px 26px 26px; border-radius: 22px; background: #FFFFFF; overflow: hidden; }
-.cm-total::after { content: ""; position: absolute; inset: auto 0 0 0; height: 8px; background: var(--strip); transform-origin: left center; }
+.cm-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.cm-total { position: relative; display: flex; flex-direction: column; padding: 19px 23px 23px; border-radius: 19px; background: #FFFFFF; overflow: hidden; }
+.cm-total::after { content: ""; position: absolute; inset: auto 0 0 0; height: 7px; background: var(--strip); transform-origin: left center; }
 .cm-total-campaigns { --strip: #AE72FF; }
 .cm-total-sent { --strip: #9EEC98; }
 .cm-total-drafts { --strip: #F29F3D; }
-.cm-total-label { font-size: 14px; line-height: 22px; color: #6A5C78; }
-.cm-total-num { font-size: 40px; line-height: 50px; font-weight: 700; }
-.cm-total-sub { min-height: 20px; font-size: 13px; line-height: 20px; color: #6A5C78; }
+.cm-total-label { font-size: 12px; line-height: 19px; color: #6A5C78; }
+.cm-total-num { font-size: 35px; line-height: 44px; font-weight: 700; }
+.cm-total-sub { min-height: 18px; font-size: 11px; line-height: 18px; color: #6A5C78; }
 
 /* one campaign */
-.cm-list { display: flex; flex-direction: column; gap: 12px; }
-.cm-card { display: grid; grid-template-columns: 64px 210px minmax(0, 1fr) auto; grid-template-areas: "flag name result view"; align-items: center; column-gap: 32px; padding-inline-end: 30px; border-radius: 22px; background: #FFFFFF; overflow: hidden; }
+.cm-list { display: flex; flex-direction: column; gap: 10px; }
+.cm-card { display: grid; grid-template-columns: 56px 184px minmax(0, 1fr) auto; grid-template-areas: "flag name result view"; align-items: center; column-gap: 28px; padding-inline-end: 26px; border-radius: 19px; background: #FFFFFF; overflow: hidden; }
 .cm-flag { grid-area: flag; align-self: stretch; display: grid; place-items: center; background: #E8E4EB; }
-.cm-flag svg { width: 26px; height: 26px; fill: none; stroke: #1F0433; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.cm-flag svg { width: 23px; height: 23px; fill: none; stroke: #1F0433; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .cm-card.is-sent .cm-flag { background: #9EEC98; }
 .cm-card.is-sending .cm-flag { background: #F29F3D; }
-.cm-name { grid-area: name; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 26px 0; }
-.cm-name h3 { font-size: 20px; line-height: 28px; font-weight: 700; }
-.cm-status { font-size: 14px; line-height: 20px; font-weight: 700; color: #6A5C78; }
+.cm-name { grid-area: name; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 23px 0; }
+.cm-name h3 { font-size: 18px; line-height: 24px; font-weight: 700; }
+.cm-status { font-size: 12px; line-height: 18px; font-weight: 700; color: #6A5C78; }
 .cm-card.is-sent .cm-status { color: #1B6E37; }
 .cm-card.is-sending .cm-status { color: #9A4A00; }
-.cm-result { grid-area: result; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 22px 0; }
+.cm-result { grid-area: result; min-width: 0; display: flex; flex-direction: column; gap: 9px; padding: 19px 0; }
 .cm-steps { display: flex; }
-.cm-step { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.cm-step { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .cm-step:nth-child(1) { flex: 0.36; }
 .cm-step:nth-child(2) { flex: 0.34; }
 .cm-step:nth-child(3) { flex: 0.30; }
-.cm-step b { font-size: 26px; line-height: 34px; font-weight: 700; }
-.cm-step span { font-size: 14px; color: #6A5C78; white-space: nowrap; }
-.cm-funnel { display: block; width: 100%; height: 64px; }
+.cm-step b { font-size: 23px; line-height: 30px; font-weight: 700; }
+.cm-step span { font-size: 12px; color: #6A5C78; white-space: nowrap; }
+.cm-funnel { display: block; width: 100%; height: 56px; }
 .cm[dir="rtl"] .cm-funnel, [dir="rtl"] .cm:not([dir]) .cm-funnel { transform: scaleX(-1); }
-.cm-progress { display: flex; height: 14px; border-radius: 7px; background: #FFF1DC; }
-.cm-progress span { width: var(--p); border-radius: 7px; background: #F29F3D; transition: width 0.6s ease; }
-.cm-progress-note { font-size: 14px; line-height: 20px; color: #6A5C78; }
+.cm-progress { display: flex; height: 12px; border-radius: 6px; background: #FFF1DC; }
+.cm-progress span { width: var(--p); border-radius: 6px; background: #F29F3D; transition: width 0.6s ease; }
+.cm-progress-note { font-size: 12px; line-height: 18px; color: #6A5C78; }
 .cm-progress-note b { color: #1F0433; }
-.cm-view { grid-area: view; display: inline-flex; align-items: center; height: 40px; padding: 0 20px; border-radius: 20px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; color: #1F0433; font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.cm-view { grid-area: view; display: inline-flex; align-items: center; height: 35px; padding: 0 18px; border-radius: 18px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; color: #1F0433; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .cm-view:hover { box-shadow: inset 0 0 0 1.5px #1F0433; }
 .cm-view:focus-visible, .cm-save:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
 
 /* the two lower panels */
-.cm-lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; align-items: start; }
-.cm-panel { display: flex; flex-direction: column; padding: 26px 30px; border-radius: 22px; background: #FFFFFF; }
-.cm-panel h3 { font-size: 19px; line-height: 28px; font-weight: 700; }
-.cm-panel h4 { margin-top: 20px; font-size: 14px; line-height: 22px; font-weight: 700; }
-.cm-pair { display: flex; flex-wrap: wrap; gap: 8px 40px; margin-top: 10px; }
-.cm-pair div { display: flex; align-items: baseline; gap: 10px; }
-.cm-pair b { font-size: 36px; line-height: 44px; font-weight: 700; }
-.cm-pair span { font-size: 15px; color: #6A5C78; }
-.cm-reasons { list-style: none; display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
-.cm-reason { display: flex; align-items: center; gap: 14px; }
-.cm-reason-name { flex: none; width: 170px; font-size: 15px; line-height: 22px; }
-.cm-reason-bar { flex: 1; display: flex; height: 8px; border-radius: 4px; background: #F5F4F6; }
+.cm-lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; align-items: start; }
+.cm-panel { display: flex; flex-direction: column; padding: 23px 26px; border-radius: 19px; background: #FFFFFF; }
+.cm-panel h3 { font-size: 17px; line-height: 24px; font-weight: 700; }
+.cm-panel h4 { margin-top: 18px; font-size: 12px; line-height: 19px; font-weight: 700; }
+.cm-pair { display: flex; flex-wrap: wrap; gap: 7px 35px; margin-top: 9px; }
+.cm-pair div { display: flex; align-items: baseline; gap: 9px; }
+.cm-pair b { font-size: 32px; line-height: 38px; font-weight: 700; }
+.cm-pair span { font-size: 13px; color: #6A5C78; }
+.cm-reasons { list-style: none; display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.cm-reason { display: flex; align-items: center; gap: 12px; }
+.cm-reason-name { flex: none; width: 149px; font-size: 13px; line-height: 19px; }
+.cm-reason-bar { flex: 1; display: flex; height: 7px; border-radius: 4px; background: #F5F4F6; }
 .cm-reason-bar span { width: var(--p); border-radius: 4px; background: #AE72FF; }
-.cm-reason b { flex: none; min-width: 14px; font-size: 15px; font-weight: 700; text-align: end; }
-.cm-note { font-size: 13px; line-height: 20px; color: #6A5C78; }
-.cm-stopped .cm-note { margin-top: 18px; }
+.cm-reason b { flex: none; min-width: 12px; font-size: 13px; font-weight: 700; text-align: end; }
+.cm-note { font-size: 11px; line-height: 18px; color: #6A5C78; }
+.cm-stopped .cm-note { margin-top: 16px; }
 
 /* narrower */
 @container (max-width: 900px) {
-  .cm-card { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: "flag name view" "flag result result"; column-gap: 22px; padding-inline-end: 22px; }
-  .cm-name { padding: 20px 0 0; }
-  .cm-result { padding: 10px 0 22px; }
+  .cm-card { grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "flag name view" "flag result result"; column-gap: 19px; padding-inline-end: 19px; }
+  .cm-name { padding: 18px 0 0; }
+  .cm-result { padding: 9px 0 19px; }
   .cm-lower { grid-template-columns: 1fr; }
 }
 @container (max-width: 600px) {
-  .cm { padding: 16px; border-radius: 22px; }
+  .cm { padding: 14px; border-radius: 19px; }
   .cm-totals { grid-template-columns: 1fr; }
-  .cm-card { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: "flag name" "flag result" "flag view"; column-gap: 16px; padding-inline-end: 16px; }
-  .cm-flag svg { width: 20px; height: 20px; }
-  .cm-view { justify-self: start; margin-bottom: 18px; }
-  .cm-result { padding: 8px 0 14px; }
+  .cm-card { grid-template-columns: 38px minmax(0, 1fr); grid-template-areas: "flag name" "flag result" "flag view"; column-gap: 14px; padding-inline-end: 14px; }
+  .cm-flag svg { width: 18px; height: 18px; }
+  .cm-view { justify-self: start; margin-bottom: 16px; }
+  .cm-result { padding: 7px 0 12px; }
   .cm-step { flex-direction: column; align-items: flex-start; gap: 0; }
-  .cm-step b { font-size: 20px; line-height: 28px; }
-  .cm-step span { font-size: 12px; }
-  .cm-funnel { height: 44px; }
-  .cm-panel { padding: 22px 20px; }
-  .cm-reason-name { width: 130px; }
+  .cm-step b { font-size: 18px; line-height: 24px; }
+  .cm-step span { font-size: 10px; }
+  .cm-funnel { height: 38px; }
+  .cm-panel { padding: 19px 18px; }
+  .cm-reason-name { width: 114px; }
 }
 
 /* entrance, once when the page is first seen */
-.cm.is-waiting .cm-total, .cm.is-waiting .cm-card, .cm.is-waiting .cm-panel { opacity: 0; transform: translateY(14px); }
+.cm.is-waiting .cm-total, .cm.is-waiting .cm-card, .cm.is-waiting .cm-panel { opacity: 0; transform: translateY(12px); }
 .cm.is-waiting .cm-total::after { transform: scaleX(0); }
 .cm.is-waiting .cm-flag svg { transform: scale(0); }
 .cm.is-waiting .cm-funnel { clip-path: inset(0 100% 0 0); }
@@ -127,30 +127,30 @@
    takes the row's whole width, its two numbers and the reasons side by side when there is room, so the bars don't
    stretch across the page */
 .cm-lower.is-single { grid-template-columns: minmax(0, 1fr); }
-.cm-stopped-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 56px; align-items: start; }
-.cm-stopped-body .cm-reasons-box h4 { margin-top: 10px; }
+.cm-stopped-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 49px; align-items: start; }
+.cm-stopped-body .cm-reasons-box h4 { margin-top: 9px; }
 @container (max-width: 900px) {
   .cm-stopped-body { grid-template-columns: minmax(0, 1fr); }
-  .cm-stopped-body .cm-reasons-box h4 { margin-top: 20px; }
+  .cm-stopped-body .cm-reasons-box h4 { margin-top: 18px; }
 }
 
 /* "View" (and a draft's "Edit") is a button here: the spec's link look, without the browser's button frame. A draft also
    has "Delete" beside it, and asks once before deleting; they sit together in the card's "view" place. */
-.cm-act { grid-area: view; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-.cm button.cm-view { border: 0; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.cm-act { grid-area: view; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
+.cm button.cm-view { border: 0; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .cm button.cm-view:disabled { opacity: 0.6; cursor: default; }
-.cm-act-alert { flex-basis: 100%; font-size: 13px; line-height: 20px; color: #B42318; text-align: end; }
+.cm-act-alert { flex-basis: 100%; font-size: 11px; line-height: 18px; color: #B42318; text-align: end; }
 @container (max-width: 600px) {
-  .cm-act { justify-self: start; justify-content: flex-start; margin-bottom: 18px; }
+  .cm-act { justify-self: start; justify-content: flex-start; margin-bottom: 16px; }
   .cm-act .cm-view { margin-bottom: 0; }
   .cm-act-alert { text-align: start; }
 }
 /* a campaign by SMS / WhatsApp says so under its status */
-.cm-channel { font-size: 13px; line-height: 20px; color: #6A5C78; }
+.cm-channel { font-size: 11px; line-height: 18px; color: #6A5C78; }
 
 /* while the campaigns load: three empty cards, and the totals' numbers as soft bars */
-.cm-ghost { height: 112px; border-radius: 22px; background: #FFFFFF; }
-.cm-ghost-num { display: inline-block; width: 64px; height: 34px; margin: 8px 0; border-radius: 10px; background: #E8E4EB; vertical-align: middle; }
+.cm-ghost { height: 98px; border-radius: 19px; background: #FFFFFF; }
+.cm-ghost-num { display: inline-block; width: 56px; height: 30px; margin: 7px 0; border-radius: 9px; background: #E8E4EB; vertical-align: middle; }
 @media (prefers-reduced-motion: no-preference) {
   .cm-ghost, .cm-ghost-num { animation: cm-ghost 1.6s ease-in-out infinite; }
 }
