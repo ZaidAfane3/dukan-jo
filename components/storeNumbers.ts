@@ -146,10 +146,20 @@ export const firstSale = (o: Order): number | null => {
     end, never as they are now): its status (and a store order's payment) replayed from its history (orderFacts.ts
     steps). Nothing known to have changed since `t` (or no history kept): the order as it is now. A moment before its
     first step (an order he added himself is first saved to the server a moment after he made it, so its history starts
-    then): the order as it was first saved, never as it is today (owner, 20 Dec 2026, R21). */
+    then): the order as it was first saved, never as it is today (owner, 20 Dec 2026, R21). Facts behind what the order
+    is now (he changed it and the save, or the facts read after it, has not landed yet): what it is now starts at the
+    moment it was seen, max(last step, now), the same moment saleEntries dates that change, so a closed period never
+    reads a change made after it ended (R21, finding 4 of 20 Dec 2026). */
 export function orderAt<T extends Order & { payment?: CountedOrder["payment"] }>(o: T, t: number): T {
   const steps = stepsOf(o);
-  if (!steps || !steps.length || t > steps[steps.length - 1].at) return o;
+  if (!steps || !steps.length) return o;
+  const last = steps[steps.length - 1];
+  if (t > last.at) {
+    /* a cash order's payment is its status (storePayment); a card or CliQ one's is its own */
+    const behind = last.status !== o.status || (last.payment !== undefined && (o.pay === "card" || o.pay === "cliq") && last.payment !== o.payment);
+    if (!behind || t > Math.max(last.at, Date.now())) return o;
+    return { ...o, status: last.status, ...(last.payment !== undefined ? { payment: last.payment } : {}) };
+  }
   let cur: (typeof steps)[number] | null = null;
   for (const x of steps) {
     if (x.at < t) cur = x;
@@ -548,9 +558,34 @@ function productOf(line: { id?: number; name: string }, byId: Map<number, Produc
   return (line.id !== undefined ? byId.get(line.id) : undefined) ?? byName.get(line.name);
 }
 
-function productMaps(products: Product[]) {
+/* What a product list gives every report, worked out once per list (R12 + finding 19 of 20 Dec 2026: a file asks for it
+   on every day row, so a year file with many products would build it hundreds of times): its live products by id and
+   by name, and the stock figures of the Inventory report. A list is never changed in place (React state, the files'
+   input), so the same array always gives the same answer. */
+const PRODUCT_VIEWS = new WeakMap<Product[], ReturnType<typeof productViewOf>>();
+function productViewOf(products: Product[]) {
   const live = products.filter((p) => !p.deletedAt);
-  return { byId: new Map(live.map((p) => [p.id, p])), byName: new Map(live.map((p) => [p.name, p])) };
+  const counted = live.filter((p) => !p.unlimited);
+  const low = counted.filter((p) => p.quantity > 0 && p.quantity <= p.lowAt);
+  const out = counted.filter((p) => p.quantity <= 0);
+  return {
+    byId: new Map(live.map((p) => [p.id, p])),
+    byName: new Map(live.map((p) => [p.name, p])),
+    live,
+    counted,
+    low,
+    out,
+    lowList: [...out, ...low].map((p) => ({ name: p.name, quantity: Math.max(0, p.quantity), lowAt: p.lowAt })).sort((a, b) => a.quantity - b.quantity).slice(0, 10),
+    stock: counted.reduce((n, p) => n + Math.max(0, p.quantity), 0),
+  };
+}
+function productView(products: Product[]) {
+  let v = PRODUCT_VIEWS.get(products);
+  if (!v) {
+    v = productViewOf(products);
+    PRODUCT_VIEWS.set(products, v);
+  }
+  return v;
 }
 
 /** The sales split, cost of goods and free delivery of the sales in `span` (the orders that became sales in it: soldIn,
@@ -559,7 +594,7 @@ function productMaps(products: Product[]) {
     a file's day row reads its orders as they stood at the end of the file's whole period, so the rows add up to the
     Total); the end of `span` when left out. */
 export function salesFigures(orders: CountedOrder[], products: Product[], span: Span, asOf: number = span.to): SalesFigures {
-  const { byId, byName } = productMaps(products);
+  const { byId, byName } = productView(products);
   const list = orders.filter((o) => soldIn(o, span));
   let gross = 0;
   let discounts = 0;
@@ -914,11 +949,7 @@ export type InventoryReport = {
 };
 
 export function inventoryReport(products: Product[], orders: CountedOrder[], span: Span): InventoryReport {
-  const live = products.filter((p) => !p.deletedAt);
-  const counted = live.filter((p) => !p.unlimited);
-  const low = counted.filter((p) => p.quantity > 0 && p.quantity <= p.lowAt);
-  const out = counted.filter((p) => p.quantity <= 0);
-  const { byId, byName } = productMaps(products);
+  const { byId, byName, live, counted, low, out, lowList, stock } = productView(products);
   const sold = new Map<string, { id: number | null; name: string; qty: number }>();
   let units = 0;
   for (const o of orders) {
@@ -938,7 +969,7 @@ export function inventoryReport(products: Product[], orders: CountedOrder[], spa
   for (const r of sold.values()) byNameSold.set(r.name, (byNameSold.get(r.name) ?? 0) + r.qty);
   return {
     products: live.length,
-    stock: counted.reduce((n, p) => n + Math.max(0, p.quantity), 0),
+    stock,
     unlimited: live.length - counted.length,
     low: low.length,
     out: out.length,
@@ -946,6 +977,6 @@ export function inventoryReport(products: Product[], orders: CountedOrder[], spa
     sold: units,
     topSold: Array.from(byNameSold.entries()).map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name)).slice(0, 10),
     units: Array.from(sold.values()),
-    lowList: [...out, ...low].map((p) => ({ name: p.name, quantity: Math.max(0, p.quantity), lowAt: p.lowAt })).sort((a, b) => a.quantity - b.quantity).slice(0, 10),
+    lowList: lowList.map((x) => ({ ...x })),
   };
 }

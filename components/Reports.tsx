@@ -46,6 +46,7 @@ import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
 import { ReportSections, SECTION_TABS, type SectionTab } from "./ReportSections";
 import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
+import { cutNote } from "./orderCut";
 import { IC } from "./walletBits";
 import "./reports.css";
 
@@ -1474,12 +1475,14 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   }, [data.orders, data.products, visits.stats, span.from, span.to, prev.from, prev.to]);
 
   const activity = useMemo(
-    () => activityData(data.orders, visits.stats?.history ?? null, visits.stats?.weekHours ?? null, now, span.to),
+    () => activityData(data.orders, visits.stats?.history ?? null, visits.stats?.weekHours ?? null, now),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.orders, visits.stats, dayKey, span.to],
+    [data.orders, visits.stats, dayKey],
   );
 
   const loading = data.state === "loading";
+  /* the note when not every store order could be read (components/orderCut.ts) */
+  const cut = cutNote(data.cutBefore, lang);
   /* what a report's file is made from, read at the moment he makes it; nothing while his orders (or, signed in, his
      visits) are still loading, so a file is never made of numbers that aren't there yet */
   const inputs = (): ReportInputs | null => (data.state !== "ready" || (visits.on && !visits.loaded) ? null : {
@@ -1585,10 +1588,11 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
         </div>
       </div>
 
-      {data.cutBefore !== null && data.state !== "failed" && span.from < data.cutBefore && (
-        /* not every store order could be read: the figures before the oldest one read are not complete (R26) */
+      {cut && data.state !== "failed" && (
+        /* not every store order could be read: said for every period, the change badges' period before included (an
+           unread older order can be sold, refunded or owe commission in any of them: R26, R32) */
         <p role="status" className="rp-card" style={{ color: "var(--r-bad)", margin: "0 0 12px" }}>
-          {w.cut(new Date(data.cutBefore).toLocaleDateString(dateLocale(lang), { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric" }))}
+          {cut.text}
         </p>
       )}
       {data.state === "failed" ? (
@@ -1772,6 +1776,8 @@ function SectionReports() {
   const prevSpan = previousSpan(range as RangeKind, at);
   /* the reports worked out from the orders wait for them (Visitors and abandoned carts don't) */
   const needsOrders = !sample && section !== 3 && section !== 4;
+  /* the note when not every store order could be read (components/orderCut.ts) */
+  const cutLine = cutNote(data.cutBefore, lang);
 
   /* the period's first and last Jordan days, written in Jordan time */
   const formatDate = (d: Date) =>
@@ -1961,6 +1967,10 @@ function SectionReports() {
           </div>}
 
 
+          {/* not every store order could be read: the same note as the Reports page and the files, for every period (R32) */}
+          {needsOrders && data.state === "ready" && cutLine && (
+            <p role="status" className="mb-6 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{cutLine.text}</p>
+          )}
           {/* updatedAt is set once the page has read the store's numbers (or chosen the tour's): until then grey blocks,
               not the zeros it starts with, which would read as a store with no sales */}
           {!updatedAt || (needsOrders && data.state === "loading") ? (

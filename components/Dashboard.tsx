@@ -18,6 +18,7 @@ import { Skeleton } from "./Skeleton";
 import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, salesFigures, salesSeries } from "./storeNumbers";
 import { jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
+import { cutNote } from "./orderCut";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ThemeAccessNotice } from "./ThemeAccessNotice";
 import { useStoreVisits } from "./storeVisits";
@@ -298,6 +299,9 @@ export function Dashboard() {
   /* before the first answer the numbers are grey blocks, not zeros that read as "no sales" */
   const numbersLoading = data.state === "loading";
   const numbersFailed = data.state === "failed";
+  /* not every store order could be read: the year chart, this month's and last month's figures say so like Reports and
+     its files (components/orderCut.ts, R32) */
+  const cutLine = data.state === "ready" ? cutNote(data.cutBefore, lang) : null;
 
   usePageTitle(`${brandName(lang)} | ${h.pageTitle}`);
 
@@ -655,6 +659,9 @@ export function Dashboard() {
             {content[lang].onboarding.shipping.cityGone.split("{city}")[1] ?? ""}{" "}
             <a href="/delivery" className="font-bold underline underline-offset-2">{lang === "ar" ? "خيارات التوصيل" : "Delivery options"}</a>
           </p>
+        )}
+        {!tour && cutLine && (
+          <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{cutLine.text}</p>
         )}
         {/* not live yet, ready to sell with pickup only: delivery is not offered until he chooses how he delivers */}
         {!tour && setupRead && sell.ok && noShipping && (

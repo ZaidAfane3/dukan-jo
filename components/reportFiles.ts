@@ -17,8 +17,9 @@ import { storeToday } from "./records";
 import { reportsCopy } from "./reportsContent";
 import { cleanPeriod, periodSpans, RANGE_PERIODS, type Period } from "./storeNumbers";
 import { jordanDayKey, JORDAN_TZ } from "./jordanTime";
+import { cutNote } from "./orderCut";
 import { cleanStatement, type CommissionStatement } from "./commissionStatement";
-import { buildFile, pickedColumns, REPORT_TYPES, tourStatement, type ReportCart, type ReportOrder } from "./reportColumns";
+import { buildFile, pickedColumns, REPORT_TYPES, STOCK_AT_END_COLUMNS, tourStatement, type ReportCart, type ReportOrder } from "./reportColumns";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { readTourCarts } from "./demoData";
 import type { VisitStats } from "./visitStats";
@@ -116,8 +117,8 @@ export type ReportInputs = {
   rateBp?: number;
   storeName: string;
   now: Date;
-  /* not every store order could be read (components/useStoreOrders.ts cutBefore): figures before this moment are not
-     complete, and a file whose period starts before it says so (R26) */
+  /* not every store order could be read (components/useStoreOrders.ts cutBefore): the orders placed before this moment
+     are not read, and every file made from the orders says so, whatever its period (R26, R32: components/orderCut.ts) */
   cutBefore?: number | null;
 };
 
@@ -149,8 +150,11 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     [f.saved, when(r.id)],
     [f.made, when(input.now.getTime())],
   ];
-  /* never a silent cut (R26): a period starting before the oldest store order read says its figures are not complete */
-  if (input.cutBefore != null && span.from < input.cutBefore && r.section !== 8 && r.section !== 4 && r.section !== 3) meta.push([f.cut, f.cutText(new Date(input.cutBefore).toLocaleDateString(dateLocale(input.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric" }))]);
+  /* never a silent cut (R26, R32): when not every store order could be read, every file made from the orders says so,
+     whatever its period (an unread older order can be sold, refunded or owe commission in any later one), Visitors too
+     (its Orders and Conversion count them); not abandoned carts or the commission statement, read whole from the server */
+  const cut = r.section !== 8 && r.section !== 4 ? cutNote(input.cutBefore, input.lang) : null;
+  if (cut) meta.push([cut.label, cut.text]);
   let carts: ReportCart[] | null = null;
   let cartsNote: string | undefined;
   let statement: CommissionStatement | null = null;
@@ -177,10 +181,11 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
       if (!statement) return null;
     }
   }
-  /* the stock at the end of the period, when the Inventory file has that column (the tour: as it is now) */
+  /* the stock at the end of the period, when the Inventory file has a column that reads it (In stock, Status, Stock
+     value, Stock at period end: reportColumns.ts STOCK_AT_END_COLUMNS, R35; the tour: as it is now) */
   const columns = pickedColumns(r.section, r.columns);
   let stockAtEnd: Record<number, number | null> | undefined;
-  if (r.section === 6 && columns.includes("stockAtEnd") && input.signedIn && !input.tour) {
+  if (r.section === 6 && columns.some((c) => STOCK_AT_END_COLUMNS.includes(c)) && input.signedIn && !input.tour) {
     const res = await merchantCall(`/api/stock-history?at=${span.to}`, "GET");
     const v = res?.status === 200 && res.data?.result === "ok" ? res.data.stock : null;
     if (!v || typeof v !== "object") return null;

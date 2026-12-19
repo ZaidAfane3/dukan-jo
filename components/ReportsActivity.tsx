@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { reportsCopy } from "./reportsContent";
 import { firstSale, fromFils, isTestOrder, orderAt, orderSplit, type CountedOrder } from "./storeNumbers";
-import { jordanDayNumber, jordanParts } from "./jordanTime";
+import { dayNumberStart, jordanDayNumber, jordanParts } from "./jordanTime";
 import { merchantMoney } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
 
@@ -47,10 +47,10 @@ const weekday = (day: number) => (((day + 4) % 7) + 7) % 7;
 const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
 
 /** The card's numbers from the store's orders and the server's visits (history: each day's visits, Jordan dates;
-    weekHours: the last 30 days' visits by weekday and hour). A test order is judged as it stood at `asOf` (the end of
-    the Reports page's period, as its Orders section counts it: storeNumbers.ts ordersReport; now when left out), so a
-    closed period's days never change (R21). */
-export function activityData(orders: CountedOrder[], history: { day: string; visits: number }[] | null, weekHours: number[][] | null, now: Date, asOf: number = now.getTime()): ActivityData {
+    weekHours: the last 30 days' visits by weekday and hour). The card is a rolling view of the last days, whatever
+    period the page shows (owner, 20 Dec 2026, R34): an order is judged (a test order or not) as it stood at the end of
+    the Jordan day it was placed on, so a past day never changes, whichever period is picked. */
+export function activityData(orders: CountedOrder[], history: { day: string; visits: number }[] | null, weekHours: number[][] | null, now: Date): ActivityData {
   const today = dayNumber(now);
   const days: ActivityData["days"] = { orders: new Map(), sales: new Map(), visits: new Map() };
   const hours: ActivityData["hours"] = { orders: grid(), sales: grid(), visits: weekHours?.length === 7 ? weekHours.map((r) => r.slice(0, 24)) : grid() };
@@ -61,7 +61,7 @@ export function activityData(orders: CountedOrder[], history: { day: string; vis
     if (!o.created) continue;
     const at = jordanParts(o.created);
     const day = jordanDayNumber(o.created);
-    if (day <= today && !isTestOrder(orderAt(o, asOf))) {
+    if (day <= today && !isTestOrder(orderAt(o, dayNumberStart(day + 1)))) {
       add(days.orders, day, 1);
       /* by hour: the last 30 days, today included */
       if (day > today - 30) hours.orders[at.wd][at.h] += 1;

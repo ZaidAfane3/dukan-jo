@@ -126,7 +126,8 @@ describe("one store, every screen and file: the same figure to the fils", () => 
     expect(by(1003, 1)?.facts?.refunds).toEqual([{ amount: 28, at: t("2026-12-10"), undoneAt: null, sold: true }]);
     expect(by(1006, 1)?.facts?.refunds?.[0].sold).toBe(false);
     expect(by(1, 0)?.facts?.soldAt).toBe(t("2026-12-01", "10:00"));
-    expect(by(2, 0)?.facts?.soldAt).toBe(t("2026-12-15"));
+    /* the row that made it is later than he made it: its own created time (R30) */
+    expect(by(2, 0)?.facts?.soldAt).toBe(t("2026-12-15", "08:00"));
     expect(by(3, 0)?.facts).toBeUndefined();
   });
 
@@ -168,7 +169,7 @@ describe("one store, every screen and file: the same figure to the fils", () => 
       expect(f["Cash (JOD)"] + f["CliQ (JOD)"] + f["Card (JOD)"] + f["Way to pay not recorded (JOD)"]).toBe(dash.fils.charged);
       expect(f["Bastah commission (all orders) (JOD)"]).toBe(toFils(sum.commission.fee));
       expect(f["Cost of goods (JOD)"]).toBe(toFils(sum.cogs));
-      expect(f["Free delivery you paid for (JOD)"]).toBe(dash.fils.freeDelivery);
+      expect(f["Free delivery you paid for (all orders) (JOD)"]).toBe(dash.fils.freeDelivery);
       /* only the refund that gave money back */
       expect(f["Refunds (count)"]).toBe(1000);
       expect(f["Refunds (amount given back, delivery included) (JOD)"]).toBe(28_000);

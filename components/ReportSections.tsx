@@ -215,6 +215,18 @@ type Props = {
   activityOn: boolean;
 };
 
+/** The note under the profit (R37, finding 8 of 20 Dec 2026): nothing in these days has every cost known (no sale,
+    refund or cost of such an order) while something sold: how to see a profit; else the sales left out of it (unknown
+    cost); and an estimated free delivery (his own courier) inside it, only when it is one of the orders in the profit. */
+export function profitNoteOf(
+  sum: Pick<ReturnType<typeof summaryFigures>, "costedEntries" | "unknownCost" | "costsEstimated"> & { figures: { orders: number } },
+  s: { addCosts: string; costless: (amount: string) => string; withEstimate: string },
+  money: (v: number) => string,
+): string | undefined {
+  const lead = sum.figures.orders > 0 && sum.costedEntries === 0 ? s.addCosts : sum.unknownCost !== 0 ? s.costless(money(sum.unknownCost)) : "";
+  return [lead, sum.costsEstimated ? s.withEstimate : ""].filter(Boolean).join(" · ") || undefined;
+}
+
 export function ReportSections({ lang, tab, orders, products, span, prev, period, activity, activityOn }: Props) {
   const w = reportsCopy[lang];
   const s = w.sec;
@@ -258,9 +270,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
        total costs = net profit, always, to the fils; the Wallet's commission for these days (by the day delivered) is a
        note under the commission row when it differs */
     const { commission: fee, wallet, costs: totalCosts, profit: netProfit, refunds, afterRefunds, unknownCost } = sum;
-    /* nothing sold has every cost known: how to see a profit; and an estimated free delivery (his own courier) inside it */
-    const profitNote =
-      [f.orders > 0 && f.costedOrders === 0 ? s.addCosts : unknownCost !== 0 ? s.costless(money(unknownCost)) : "", sum.estimated ? s.withEstimate : ""].filter(Boolean).join(" · ") || undefined;
+    const profitNote = profitNoteOf(sum, s, money);
     /* the unknown-cost line shows whenever this period or the one before has some */
     const showUnknown = unknownCost !== 0 || sumPrev.unknownCost !== 0;
     const feePrev = sumPrev.commission;
@@ -296,7 +306,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
       ...(sum.vat !== null || sumPrev.vat !== null ? [{ info: s.vat, value: sum.vat ?? 0, before: sumPrev.vat ?? 0, tone: "bad" as const }] : []),
       /* the net sales after refunds of the orders with a cost not known: left out of the profit, said apart */
       ...(showUnknown ? [{ info: s.unknownLine, value: unknownCost, before: sumPrev.unknownCost, aside: true }] : []),
-      { info: s.costs, value: totalCosts, before: before.costs, tone: "bad", note: sum.estimated ? s.withEstimate : undefined },
+      { info: s.costs, value: totalCosts, before: before.costs, tone: "bad", note: sum.costsEstimated ? s.withEstimate : undefined },
       { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: profitNote },
     ];
     return (

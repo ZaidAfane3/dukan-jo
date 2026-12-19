@@ -538,7 +538,7 @@ describe("as it stood at the period's end, in every file (R21, R22)", () => {
     expect(ordersReport(o, nov)).toMatchObject({ all: 0, test: 1 });
     expect(salesSeries(o, NOW, "monthly").orders[10]).toBe(0);
     expect(salesSeries(o, NOW, "monthly").orders[11]).toBe(0);
-    expect(activityData(o, null, null, NOW, nov.to).days.orders.get(jordanDayNumber(t("2026-11-20"))) ?? 0).toBe(0);
+    expect(activityData(o, null, null, NOW).days.orders.get(jordanDayNumber(t("2026-11-20"))) ?? 0).toBe(0);
     const b = buildFile(1, ["day", "placed", "store", "dukkan"], NOV, input(o));
     expect(b.rows[b.rows.length - 1]).toEqual(["Total", "0", "0", "0"]);
     /* December, the month it was paid in, is where it counts as a sale; the Orders count of December has no order placed */

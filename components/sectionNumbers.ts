@@ -341,13 +341,17 @@ export function orderProfit(o: CountedOrder & OrderCommission, rateBp: number): 
     - `unknown`: «مبيعات بتكلفة غير معروفة (خارج الربح)»: the net sales after refunds of the orders with a cost not known
       (their sale on its day, a refund taken off on its day), left out of the profit whole;
     - `costed`: the orders that became sales in it with every cost known; `unknownSold`: the net sales of those that
-      became sales in it with a cost not known.
+      became sales in it with a cost not known;
+    - `withEntries`: the orders with every cost known that have any entry in it (a sale, a refund, commission, free
+      delivery), so a profit is shown; 0: nothing in it has a known cost (how to see a profit);
+    - `estimated`: some of the free delivery inside `costs` and `profit` is an estimate (his own courier); the free
+      delivery of an order whose cost is not known is in neither, so it never marks them (finding 6 of 20 Dec 2026).
     A period with none costed has a profit of 0. Any period is the sum of its days, and a closed one never changes. */
 export function profitIn(
   orders: (CountedOrder & OrderCommission)[],
   span: Span,
   rateBp: number,
-): { profit: number; costs: number; cogs: number; cogsBack: number; unknown: number; costed: number; unknownSold: number } {
+): { profit: number; costs: number; cogs: number; cogsBack: number; unknown: number; costed: number; unknownSold: number; withEntries: number; estimated: boolean } {
   let profit = 0;
   let costs = 0;
   let cogs = 0;
@@ -355,6 +359,8 @@ export function profitIn(
   let unknown = 0;
   let unknownSold = 0;
   let costed = 0;
+  let withEntries = 0;
+  let estimated = false;
   for (const o of orders) {
     const s = orderSplit(o);
     const c = s.totalOnly ? null : orderCogs(o);
@@ -372,8 +378,10 @@ export function profitIn(
     }
     if (soldIn(o, span)) costed += 1;
     const tax = orderVat(o) ?? 0;
+    let any = false;
     for (const e of sales) {
       if (!inDays(e.at, span)) continue;
+      any = true;
       profit += e.d * (s.net - c.fils - tax);
       costs += e.d * (c.fils + tax);
       cogs += e.d * c.fils;
@@ -382,17 +390,21 @@ export function profitIn(
     }
     for (const e of freeDeliveryEntries(o)) {
       if (!inDays(e.at, span)) continue;
+      any = true;
+      if (!e.exact) estimated = true;
       profit -= e.fils;
       costs += e.fils;
     }
     for (const e of commissionEntries(o, rateBp, "sold")) {
       if (!inDays(e.at, span)) continue;
+      any = true;
       const f = toFils(e.fee);
       profit -= f;
       costs += f;
     }
+    if (any) withEntries += 1;
   }
-  return { profit, costs, cogs, cogsBack, unknown, costed, unknownSold };
+  return { profit, costs, cogs, cogsBack, unknown, costed, unknownSold, withEntries, estimated };
 }
 
 /** The Summary's money (components/ReportSections.tsx, the older Reports view, the Sales file), the one identity
@@ -405,7 +417,9 @@ export function profitIn(
     sales tax: the tax inside its sales less the tax given back with refunds; null when no order of the period kept a
     rate). Every entry on its own day, so any period is the sum of its days and a closed one never changes. `wallet`:
     the Wallet's commission for the same days, apart (left out with `wallet: false`, for the files that never show it).
-    `estimated`: some of the free delivery (and so of the costs and the profit) is an estimate (his own courier).
+    `estimated`: some of the free delivery row is an estimate (his own courier); `costsEstimated`: some of the free
+    delivery inside total costs and profit is (profitIn: only the orders whose every cost is known);
+    `costedEntries`: the orders with every cost known that have anything in these days (0: no profit to show).
     `asOf`: the moment the orders placed in `span` are read at for what is still on its way (salesFigures). */
 export function summaryFigures(
   orders: (CountedOrder & OrderCommission)[],
@@ -426,6 +440,8 @@ export function summaryFigures(
   profit: number;
   unknownCost: number;
   estimated: boolean;
+  costsEstimated: boolean;
+  costedEntries: number;
   refunds: ReturnType<typeof refundsIn>;
   afterRefunds: number;
 } {
@@ -447,6 +463,8 @@ export function summaryFigures(
     profit: fromFils(p.profit),
     unknownCost: fromFils(p.unknown),
     estimated: figures.freeDeliveryEstimated,
+    costsEstimated: p.estimated,
+    costedEntries: p.withEntries,
     refunds,
     afterRefunds: fromFils(figures.fils.net - toFils(refunds.net)),
   };

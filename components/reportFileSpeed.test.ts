@@ -114,3 +114,26 @@ describe("cells keep their text", () => {
     expect(buildFile(7, ["placedAt"], { kind: "custom", from: "2026-12-19", to: "2026-12-19" }, { ...input("en"), orders: [o] }).rows[1]).toEqual(["19 Dec 2026, 23:30"]);
   });
 });
+
+describe("report files: a big product list is read once per file, not once per day row (R37, finding 19 of 20 Dec 2026)", () => {
+  /* 10,000 products: the Sales and Orders files ask for the products on each of their 353 day rows. Read once per file,
+     they cost next to nothing; read on every row, the file took 3-4 times as long (2.3 s against 0.2 s for Sales). Timed
+     against the same file with no products, in the same run, so a busy machine slows both alike. */
+  const PRODUCTS = Array.from({ length: 10_000 }, (_, i) => ({ id: i + 1, name: `P${i + 1}`, price: 10, sale: null, cost: 4, quantity: 5, lowAt: 2, unlimited: false, hidden: false, category: "c" })) as unknown as FileInput["products"];
+  const best = (section: number, products: FileInput["products"]) => {
+    let b = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      buildFile(section, columnsOf(section).map((c) => c.id), YEAR, { ...input("en"), products });
+      b = Math.min(b, performance.now() - t0);
+    }
+    return b;
+  };
+  it("Sales and Orders, every column, with 10,000 products: about as fast as with none", () => {
+    for (const section of [0, 1]) {
+      const none = best(section, []);
+      const many = best(section, PRODUCTS);
+      expect(many).toBeLessThan(none * 1.5 + 50);
+    }
+  }, 60_000);
+});

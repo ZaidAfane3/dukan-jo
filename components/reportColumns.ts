@@ -27,7 +27,7 @@ import { ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { storeToday } from "./records";
 import { commissionEntries, commissionIn, orderCommissionOf, owesCommission, profitIn, promotionName, promotionNames, summaryFigures, wayOf, type OrderCommission } from "./sectionNumbers";
-import { customerKey, customerTotals, divFils, freeDeliveryEntries, fromFils, inventoryReport, isSale, isTestOrder, orderAt, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, placedOrders, ratePercent, refundsIn, saleEntries, salesFigures, saleState, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
+import { collectInPeriod, customerKey, customerTotals, divFils, freeDeliveryEntries, fromFils, inventoryReport, isSale, isTestOrder, orderAt, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, placedOrders, ratePercent, refundsIn, saleEntries, salesFigures, saleState, soldIn, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDayNumber, jordanDays, JORDAN_TZ, keyOfDayNumber } from "./jordanTime";
 import { VISITS_DAYS_KEPT, type VisitStats } from "./visitStats";
 
@@ -329,8 +329,10 @@ type SalesRow = {
   unknownCost: number;
   refunds: { count: number; amount: number; net: number };
   afterRefunds: number;
-  /* some of its free delivery (so of its costs and profit) is an estimate (his own courier) */
+  /* some of its free delivery is an estimate (his own courier); `costsEstimated`: some inside its total costs and profit
+     (only the orders whose every cost is known: sectionNumbers.ts profitIn) */
   estimated: boolean;
+  costsEstimated: boolean;
 };
 
 /** One row of the Sales file: the Summary's figures of `span` over `orders` (sectionNumbers.ts summaryFigures, the one
@@ -355,6 +357,7 @@ function salesRow(day: string, orders: ReportOrder[], products: Product[], span:
     refunds: s.refunds,
     afterRefunds: s.afterRefunds,
     estimated: s.estimated,
+    costsEstimated: s.costsEstimated,
   };
 }
 
@@ -393,16 +396,16 @@ const SALES: FileDef<SalesRow> = {
     col<SalesRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", sum: true, value: (r) => r.cogs }),
     col<SalesRow>({ id: "cogsBack", ar: "منها بضاعة مرتجعة", en: "Of which goods returned", kind: "money", step1: true, sum: true, value: (r) => -r.cogsBack }),
     col<SalesRow>({ id: "cogsUnknown", ar: "قطع تكلفتها غير معروفة", en: "Units with cost unknown", kind: "count", sum: true, value: (r) => r.m.cogsUnknown }),
-    col<SalesRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته", en: "Free delivery you paid for", kind: "money", step1: true, sum: true, value: (r) => r.free, more: (rows, x) => (rows.some((r) => r.estimated) ? pair(x, ESTIMATED) : "") }),
+    col<SalesRow>({ id: "freeDelivery", ar: "توصيل مجاني تحمّلته (كل الطلبات)", en: "Free delivery you paid for (all orders)", kind: "money", step1: true, sum: true, value: (r) => r.free, more: (rows, x) => (rows.some((r) => r.estimated) ? pair(x, ESTIMATED) : "") }),
     /* the sales tax due (a store with a tax number): the tax inside the sales less the tax given back with refunds; 0 on a
        day with none */
     col<SalesRow>({ id: "vatDue", ar: "ضريبة المبيعات المستحقة (كل الطلبات)", en: "Sales tax due (all orders)", kind: "money", step1: true, sum: true, value: (r) => r.vatDue ?? 0 }),
     /* the costs of the orders whose every cost is known (cost of goods + their Bastah commission, free delivery and sales
        tax due; the Commission, Free delivery and Sales tax columns cover every order): net sales after refunds − sales
        with unknown cost − this = profit */
-    col<SalesRow>({ id: "costs", ar: "إجمالي التكاليف (طلبات معروفة التكلفة)", en: "Total costs (orders with every cost known)", kind: "money", sum: true, value: (r) => r.costs, more: (rows, x) => (rows.some((r) => r.estimated) ? pair(x, ESTIMATED) : "") }),
+    col<SalesRow>({ id: "costs", ar: "إجمالي التكاليف (طلبات معروفة التكلفة)", en: "Total costs (orders with every cost known)", kind: "money", sum: true, value: (r) => r.costs, more: (rows, x) => (rows.some((r) => r.costsEstimated) ? pair(x, ESTIMATED) : "") }),
     /* from the orders whose every cost is known; the others' net sales after refunds in the next column */
-    col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", sum: true, value: (r) => r.profit, more: (rows, x) => (rows.some((r) => r.estimated) ? pair(x, ESTIMATED) : "") }),
+    col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", sum: true, value: (r) => r.profit, more: (rows, x) => (rows.some((r) => r.costsEstimated) ? pair(x, ESTIMATED) : "") }),
     col<SalesRow>({ id: "unknownCost", ar: "مبيعات بتكلفة غير معروفة (خارج الربح)", en: "Sales with unknown cost (left out of profit)", kind: "money", sum: true, value: (r) => r.unknownCost }),
     col<SalesRow>({ id: "handTotalOnly", ar: "طلبات يدوية بالمجموع فقط", en: "Hand orders counted by total only", kind: "count", sum: true, value: (r) => r.m.handTotalOnly }),
     /* on the day of the refund, whichever day the order was sold on (a sale stays on its own day: storeNumbers.ts
@@ -523,12 +526,18 @@ function lineAt(o: ReportOrder, a: ReportOrder, end: number, rateBp: number): Li
   };
 }
 
-/** Paid or not: paid (a sale: money in), to collect (still on its way), a test order (nothing was charged), or "" for a
-    cancelled or refunded order */
-function paidState(o: ReportOrder, x: Ctx): string {
-  if (isTestOrder(o)) return x.t("تجريبي: لم يُحصَّل شيء", "Test: nothing charged");
-  const s = saleState(o);
-  return s === "sale" ? x.t("مدفوع", "Paid") : s === "expected" ? x.t("للتحصيل", "To collect") : "";
+/** Paid or not, as the order stood at the period's end (`r.a`): paid (a sale: money in), to collect (still on its way,
+    by the one rule Payments and the Wallet share: storeNumbers.ts collectInPeriod), received then moved back in the
+    period (its money is in the period's sales and its move back a refund, so it is not to collect: finding 5 of 20 Dec
+    2026), a test order (nothing was charged), or "" for a cancelled or refunded order */
+function paidState(r: LineRow, x: Ctx): string {
+  const a = r.a;
+  if (isTestOrder(a)) return x.t("تجريبي: لم يُحصَّل شيء", "Test: nothing charged");
+  const s = saleState(a);
+  if (s === "sale") return x.t("مدفوع", "Paid");
+  if (s !== "expected") return "";
+  const sold = soldIn(r.o, x.period.span);
+  return collectInPeriod(true, sold, a) ? x.t("للتحصيل", "To collect") : x.t("استُلم ثم أُعيد (محسوب مرتجعًا)", "Received, then moved back (counted as a refund)");
 }
 
 function channelText(o: ReportOrder, x: Ctx): string {
@@ -577,7 +586,7 @@ const LINES: FileDef<LineRow> = {
     col<LineRow>({ id: "number", ar: "رقم الطلب (رقم الفاتورة)", en: "Order no. (invoice no.)", kind: "text", on: true, value: (r) => `#${r.o.id}` }),
     col<LineRow>({ id: "placedAt", ar: "تاريخ ووقت الطلب", en: "Date and time placed", kind: "datetime", on: true, value: (r) => r.o.created }),
     col<LineRow>({ id: "deliveredAt", ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", value: (r) => r.at.delivered }),
-    col<LineRow>({ id: "status", ar: "الحالة", en: "Status", kind: "text", on: true, value: (r, x) => statusName(r.a.status, x.lang) }),
+    col<LineRow>({ id: "status", ar: "الحالة في نهاية الفترة", en: "Status at the end of the period", kind: "text", on: true, value: (r, x) => statusName(r.a.status, x.lang) }),
     col<LineRow>({ id: "channel", ar: "القناة", en: "Channel", kind: "text", on: true, value: (r, x) => channelText(r.o, x) }),
     col<LineRow>({ id: "customer", ar: "اسم العميل", en: "Customer name", kind: "text", on: true, value: (r) => r.o.customer }),
     col<LineRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", value: (r) => r.o.city ?? "" }),
@@ -589,7 +598,7 @@ const LINES: FileDef<LineRow> = {
     col<LineRow>({ id: "way", ar: "طريقة التوصيل والسرعة", en: "Delivery way and speed", kind: "text", value: (r, x) => wayText(r.o, x) }),
     col<LineRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, sum: true, value: (r) => r.m.charged }),
     col<LineRow>({ id: "pay", ar: "طريقة الدفع", en: "Way to pay", kind: "text", on: true, value: (r, x) => payName(r.o.pay ?? "none", x) }),
-    col<LineRow>({ id: "paid", ar: "مدفوع أم لا", en: "Paid or not", kind: "text", on: true, value: (r, x) => paidState(r.a, x) }),
+    col<LineRow>({ id: "paid", ar: "مدفوع أم لا في نهاية الفترة", en: "Paid or not at the end of the period", kind: "text", on: true, value: (r, x) => paidState(r, x) }),
     col<LineRow>({
       id: "rate",
       ar: "نسبة العمولة",
@@ -672,7 +681,7 @@ const CUSTOMERS: FileDef<CustomerRow> = {
     col<CustomerRow>({ id: "average", ar: "متوسط الطلب", en: "Average sold order", kind: "money", on: true, value: (r) => averageSoldOrder(r.net, r.orders) }),
     col<CustomerRow>({ id: "first", ar: "تاريخ أول طلب", en: "First order date", kind: "date", value: (r) => r.first }),
     col<CustomerRow>({ id: "last", ar: "تاريخ آخر طلب", en: "Last order date", kind: "date", on: true, value: (r) => r.last }),
-    col<CustomerRow>({ id: "lost", ar: "ملغاة / مسترجعة", en: "Cancelled / refunded", kind: "count", value: (r) => r.lost }),
+    col<CustomerRow>({ id: "lost", ar: "ملغاة / مسترجعة في نهاية الفترة", en: "Cancelled / refunded at the end of the period", kind: "count", value: (r) => r.lost }),
   ],
 };
 
@@ -699,9 +708,9 @@ const PAYMENTS: FileDef<PayRow> = {
     col<PayRow>({ id: "method", ar: "طريقة الدفع", en: "Payment method", kind: "text", on: true, legacy: true, value: (r, x) => payName(r.key, x) }),
     col<PayRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.orders }),
     col<PayRow>({ id: "received", ar: "المستلم (طلبات مدفوعة)", en: "Received (paid orders)", kind: "money", on: true, sum: true, value: (r) => r.received }),
-    col<PayRow>({ id: "toCollect", ar: "ما زال للتحصيل", en: "Still to collect", kind: "money", on: true, sum: true, value: (r) => r.toCollect }),
+    col<PayRow>({ id: "toCollect", ar: "ما زال للتحصيل في نهاية الفترة", en: "Still to collect at the end of the period", kind: "money", on: true, sum: true, value: (r) => r.toCollect }),
     col<PayRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.total }),
-    col<PayRow>({ id: "test", ar: "طلبات تجريبية غير محسوبة", en: "Test orders not counted", kind: "count", sum: true, value: (r) => r.test }),
+    col<PayRow>({ id: "test", ar: "طلبات تجريبية غير محسوبة في نهاية الفترة", en: "Test orders not counted at the end of the period", kind: "count", sum: true, value: (r) => r.test }),
     /* the money given back in the period (storeNumbers.ts refundsIn: an undone one put back on its day) */
     col<PayRow>({ id: "refunded", ar: "المسترجع", en: "Refunded", kind: "money", step1: true, sum: true, value: (r) => r.refunded }),
   ],
@@ -742,8 +751,25 @@ function skuText(p: Product): string {
   return [p.sku ?? "", ...own].filter(Boolean).join(" · ");
 }
 
-const stockStatus = (p: Product | null, x: Ctx) =>
-  !p ? x.t("لم يعد في منتجاتك", "No longer in your products") : p.unlimited ? x.t("متوفر", "In stock") : p.quantity <= 0 ? x.t("نفد", "Sold out") : p.quantity <= p.lowAt ? x.t("قارب على النفاد", "Running low") : x.t("متوفر", "In stock");
+/** A product's stock at the end of the file's period, null: no limit (owner, 20 Dec 2026, R35): the server's stock
+    history (server/reportData.ts stockAt, fetched whenever a column below needs it: reportFiles.ts STOCK_AT_END), so a
+    file of a period that ended never changes and its row never shows two stocks; without it (the tour): as it is now.
+    The one figure the In stock, Status, Stock value and Stock at period end columns read. */
+const stockAtEnd = (p: Product, x: Ctx): number | null => {
+  if (x.stockAtEnd && p.id in x.stockAtEnd) {
+    const v = x.stockAtEnd[p.id];
+    return v === null ? null : Math.max(0, v);
+  }
+  return p.unlimited ? null : Math.max(0, p.quantity);
+};
+/** The Inventory file's columns that read the stock at the end of the period (the file fetches it for them) */
+export const STOCK_AT_END_COLUMNS: readonly string[] = ["inStock", "status", "value", "stockAtEnd"];
+
+const stockStatus = (p: Product | null, x: Ctx) => {
+  if (!p) return x.t("لم يعد في منتجاتك", "No longer in your products");
+  const q = stockAtEnd(p, x);
+  return q === null ? x.t("متوفر", "In stock") : q <= 0 ? x.t("نفد", "Sold out") : q <= p.lowAt ? x.t("قارب على النفاد", "Running low") : x.t("متوفر", "In stock");
+};
 
 const INVENTORY: FileDef<StockRow> = {
   section: 6,
@@ -756,16 +782,34 @@ const INVENTORY: FileDef<StockRow> = {
     col<StockRow>({ id: "price", ar: "السعر الأصلي", en: "Regular price", kind: "money", on: true, legacy: true, value: (r) => r.p?.price ?? null }),
     col<StockRow>({ id: "sale", ar: "سعر التخفيض", en: "Sale price", kind: "money", on: true, legacy: true, value: (r) => r.p?.sale ?? null }),
     col<StockRow>({ id: "cost", ar: "سعر التكلفة", en: "Cost price", kind: "money", value: (r) => r.p?.cost ?? null }),
-    col<StockRow>({ id: "inStock", ar: "المتوفر", en: "In stock", kind: "text", on: true, legacy: true, value: (r, x) => (!r.p ? null : r.p.unlimited ? x.t("بلا حد", "No limit") : Math.max(0, r.p.quantity)) }),
-    col<StockRow>({ id: "options", ar: "المخزون لكل مقاس / لون", en: "Stock per size / colour", kind: "text", value: (r, x) => (r.p ? stockText(r.p, x) : "") }),
-    col<StockRow>({ id: "status", ar: "الحالة", en: "Status", kind: "text", on: true, legacy: true, value: (r, x) => stockStatus(r.p, x) }),
+    col<StockRow>({
+      id: "inStock",
+      ar: "المتوفر في نهاية الفترة",
+      en: "In stock at the end of the period",
+      kind: "text",
+      on: true,
+      legacy: true,
+      value: (r, x) => {
+        if (!r.p) return null;
+        const q = stockAtEnd(r.p, x);
+        return q === null ? x.t("بلا حد", "No limit") : q;
+      },
+    }),
+    /* each size's and colour's count is kept as it is now (the history keeps the product's sum) */
+    col<StockRow>({ id: "options", ar: "المخزون لكل مقاس / لون (الآن)", en: "Stock per size / colour (now)", kind: "text", value: (r, x) => (r.p ? stockText(r.p, x) : "") }),
+    col<StockRow>({ id: "status", ar: "الحالة في نهاية الفترة", en: "Status at the end of the period", kind: "text", on: true, legacy: true, value: (r, x) => stockStatus(r.p, x) }),
+    /* the cost price is not kept in the history: the stock at the period's end at today's cost, and the name says so */
     col<StockRow>({
       id: "value",
-      ar: "قيمة المخزون بالتكلفة",
-      en: "Stock value at cost",
+      ar: "قيمة المخزون في نهاية الفترة (بتكلفة اليوم)",
+      en: "Stock value at the end of the period (at today's cost)",
       kind: "money",
       sum: true,
-      value: (r) => (!r.p ? 0 : r.p.unlimited || r.p.cost === null ? null : (toFils(r.p.cost) * Math.max(0, r.p.quantity)) / 1000),
+      value: (r, x) => {
+        if (!r.p) return 0;
+        const q = stockAtEnd(r.p, x);
+        return q === null || r.p.cost === null ? null : fromFils(toFils(r.p.cost) * q);
+      },
     }),
     col<StockRow>({ id: "units", ar: "القطع المباعة في الفترة", en: "Units sold in period", kind: "count", on: true, sum: true, value: (r) => r.units }),
     col<StockRow>({ id: "shown", ar: "ظاهر / مخفي", en: "Shown / hidden", kind: "text", value: (r, x) => (!r.p ? "" : r.p.hidden ? x.t("مخفي", "Hidden") : x.t("ظاهر", "Shown")) }),
@@ -779,8 +823,7 @@ const INVENTORY: FileDef<StockRow> = {
       step1: true,
       value: (r, x) => {
         if (!r.p) return "";
-        /* the server's stock history (server/reportData.ts stockAt); without it (the tour): as it is now */
-        const v = x.stockAtEnd ? (r.p.id in x.stockAtEnd ? x.stockAtEnd[r.p.id] : null) : r.p.unlimited ? null : Math.max(0, r.p.quantity);
+        const v = stockAtEnd(r.p, x);
         return v === null ? x.t("بلا حد", "No limit") : v;
       },
     }),

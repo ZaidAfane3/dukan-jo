@@ -190,7 +190,7 @@ describe("free delivery he pays for (R7)", () => {
   it("with his own courier it is an estimate in the files, in its column's name and its cell, in Arabic too", () => {
     const own = order({ channel: 1, shipBy: "own", facts: { waived: { fee: 2, exact: false } } });
     const s = buildFile(0, ["day", "freeDelivery"], DEC, input([own]));
-    expect(s.rows[0][1]).toBe("Free delivery you paid for (estimated for your own courier) (JOD)");
+    expect(s.rows[0][1]).toBe("Free delivery you paid for (all orders) (estimated for your own courier) (JOD)");
     expect(buildFile(0, ["day", "freeDelivery"], DEC, input([own], { lang: "ar" })).rows[0][1]).toContain("تقديري");
     const l = buildFile(7, ["number", "freeDelivery"], DEC, input([own]));
     expect(l.rows[0][1]).toContain("estimated");
@@ -198,7 +198,7 @@ describe("free delivery he pays for (R7)", () => {
   });
   it("Bastah Ship's exact fee is not marked", () => {
     const ship = order({ channel: 1, shipBy: "dukkan", facts: { waived: { fee: 2, exact: true } } });
-    expect(buildFile(0, ["day", "freeDelivery"], DEC, input([ship])).rows[0][1]).toBe("Free delivery you paid for (JOD)");
+    expect(buildFile(0, ["day", "freeDelivery"], DEC, input([ship])).rows[0][1]).toBe("Free delivery you paid for (all orders) (JOD)");
   });
   it("only on orders that count: never on a cancelled or test order", () => {
     const cancelled = order({ channel: 1, status: "cancelled", facts: { waived: { fee: 2, exact: true } } });
