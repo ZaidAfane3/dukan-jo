@@ -16,7 +16,8 @@ import type { Order, OrderItem, Product } from "./records";
 import { lineFacts } from "./reportFacts";
 import type { SalesTax } from "./diwan/platformSettings";
 import type { StoreOrderRow } from "./useStoreOrders";
-import { merchantMoney } from "./moneyText";
+import { merchantMoney, roundFils } from "./moneyText";
+import { fromFils, toFils } from "./storeNumbers";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
 import { maskEmail } from "./safeEmail";
@@ -586,6 +587,14 @@ export function OrderPanel({
 type Way = "dukkan" | "own" | "pickup";
 export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy">;
 
+/* The manual order's delivery fee and total, to the fils (money has 3 decimals): the fee it starts from written to the
+   fils (2.125 stays 2.125, never cut to 2 decimals), a typed fee of up to 999 with up to 3 decimals (as cleanMoney /
+   typedMoney(…, 3)), and the total added up in whole fils. */
+export const manualFeeText = (fee: number | null): string => (fee === null || !Number.isFinite(fee) ? "" : String(roundFils(fee)));
+export const manualFeeOk = (text: string): boolean => /^\d{1,3}(\.\d{1,3})?$/.test(latin(text).trim());
+export const manualTotal = (lines: readonly { price: number; qty: number }[], fee: number): number =>
+  fromFils(lines.reduce((n, x) => n + toFils(x.price) * x.qty, 0) + toFils(fee));
+
 /** «طلب يدوي»: an order that came by phone or a message. The customer (name, mobile), the products from his own list
     (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Bastah Ship / his own courier /
     pickup, with the city, the fee and the address), the way to pay (CliQ or cash on delivery; Apple Pay and card are
@@ -627,7 +636,7 @@ export function ManualOrderPanel({
   const [way, setWay] = useState<Way>(startWay);
   const listFor = (w: Way) => (w === "pickup" ? cities.dukkan : cities[w].en.length ? cities[w] : KNOWN_CITIES);
   const [city, setCity] = useState(() => listFor(startWay)[lang][0] ?? "");
-  const feeFor = (w: Way) => (w === "pickup" ? "" : fees[w] !== null ? (fees[w] as number).toFixed(2) : "");
+  const feeFor = (w: Way) => (w === "pickup" ? "" : manualFeeText(fees[w]));
   const [fee, setFee] = useState(() => feeFor(startWay));
   const [address, setAddress] = useState("");
   const [pay, setPay] = useState<"cliq" | "cash">("cliq");
@@ -638,8 +647,9 @@ export function ManualOrderPanel({
     const p = sellable.find((x) => x.id === l.id);
     return p ? [{ p, l, price: unitPrice(p) as number }] : [];
   });
-  const subtotal = priced.reduce((n, x) => n + x.price * x.l.qty, 0);
-  const feeNow = way === "pickup" ? 0 : Number(fee) || 0;
+  const subtotal = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), 0);
+  const feeNow = way === "pickup" ? 0 : roundFils(Number(latin(fee).trim()) || 0);
+  const total = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), feeNow);
   const cityList = listFor(way)[lang];
 
   const submit = (e: React.FormEvent) => {
@@ -650,7 +660,7 @@ export function ManualOrderPanel({
     if (!mobile) next.phone = b.errPhone;
     if (way !== "pickup") {
       if (address.trim().length < 4) next.address = o.errAddress;
-      if (!/^\d{1,3}(\.\d{1,2})?$/.test(latin(fee).trim())) next.fee = b.errFee;
+      if (!manualFeeOk(fee)) next.fee = b.errFee;
     }
     if (!priced.length) next.products = b.errProducts;
     setErr(next);
@@ -663,7 +673,7 @@ export function ManualOrderPanel({
     onCreate({
       customer: name.trim(),
       phone: `0${mobile}`,
-      total: Math.round((subtotal + feeNow) * 1000) / 1000,
+      total,
       items,
       fulfil,
       shipBy: way,
@@ -803,7 +813,7 @@ export function ManualOrderPanel({
                 </div>
                 <div>
                   <label className="f" htmlFor="mo-fee">{b.feeLabel}</label>
-                  <input id="mo-fee" className="ob-field" dir="ltr" inputMode="decimal" maxLength={6} value={fee} onChange={(e) => setFee(latin(e.target.value).replace(/[^\d.]/g, ""))} {...inv("fee")} />
+                  <input id="mo-fee" className="ob-field" dir="ltr" inputMode="decimal" maxLength={7} value={fee} onChange={(e) => setFee(latin(e.target.value).replace(/[^\d.]/g, ""))} {...inv("fee")} />
                   {errLine("fee")}
                 </div>
               </div>
@@ -837,7 +847,7 @@ export function ManualOrderPanel({
         <div className="ob-mo-sum" aria-live="polite">
           <div className="ob-row"><span>{b.subtotal}</span><Money n={subtotal} lang={lang} /></div>
           <div className="ob-row"><span>{b.delivery}</span>{way === "pickup" ? <span>{b.noCharge}</span> : <Money n={feeNow} lang={lang} />}</div>
-          <div className="ob-row ob-tot"><b>{b.total}</b><b><Money n={subtotal + feeNow} lang={lang} /></b></div>
+          <div className="ob-row ob-tot"><b>{b.total}</b><b><Money n={total} lang={lang} /></b></div>
         </div>
       </form>
       <footer>

@@ -378,8 +378,8 @@ const real = {
     cartsFailed: "Your abandoned carts couldn't be loaded. Check your connection and try again.",
     cartsOpen: "Open abandoned carts",
     cartsReminders: { title: "Reminders sent", desc: "The reminder emails sent to customers about the carts they left." },
-    /* the profit counts only the products sold with a known cost (storeNumbers.ts salesFigures) */
-    profitFrom: (n: number, m: number) => `${n} of the ${m} products sold ${n === 1 ? "has" : "have"} a known cost: the profit is from ${n === 1 ? "it" : "those"} only`,
+    /* the profit counts only the sold orders whose every cost is known (sectionNumbers.ts profitIn) */
+    profitFrom: (n: number, m: number) => `${n} of the ${m} sold orders ${n === 1 ? "has" : "have"} every cost known: the profit is from ${n === 1 ? "it" : "those"} only`,
     /* what counts as a sale (storeNumbers.ts saleState), the same rule as the home page */
     expected: "Orders waiting for delivery: {n} · expected {amount}",
     notCharged: "Card or CliQ test orders not counted (nothing was charged): {n}",
@@ -427,7 +427,7 @@ const real = {
     cartsOpen: "فتح السلات المتروكة",
     cartsReminders: { title: "تذكيرات تم إرسالها", desc: "رسائل التذكير التي أُرسلت للعملاء عن السلات التي تركوها." },
     profitFrom: (n: number, m: number) =>
-      `${n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : n} من أصل ${arCount(m, { one: "منتج واحد", two: "منتجين مباعين", few: "منتجات مباعة", many: "منتجًا مباعًا" })} ${n === 1 ? "تكلفته معروفة" : "تكلفتها معروفة"}، والربح ${n === 1 ? "منه" : "منها"} وحده${n === 1 ? "" : "ا"}`,
+      `${n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n} من أصل ${arCount(m, { one: "طلب مباع واحد", two: "طلبين مباعين", few: "طلبات مباعة", many: "طلبًا مباعًا" })} ${n === 1 ? "تُعرف تكلفة كل منتجاته" : "تُعرف تكلفة كل منتجاتها"}، والربح ${n === 1 ? "منه" : "منها"} وحده${n === 1 ? "" : "ا"}`,
     expected: "طلبات بانتظار التوصيل: {n} · المتوقَّع {amount}",
     notCharged: "طلبات تجريبية بالبطاقة أو كليك لا تُحتسب (لم يُخصم أي مبلغ): {n}",
     failed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
@@ -1814,16 +1814,16 @@ function SectionReports() {
       fNow.expected.orders ? rw.expected.replace("{n}", String(fNow.expected.orders)).replace("{amount}", money2(fNow.expected.sales)) : "",
       fNow.notCharged ? rw.notCharged.replace("{n}", String(fNow.notCharged)) : "",
     ].filter(Boolean);
-    const p = fNow.products;
     Object.assign(cards[0], { info: sw.net, notes: salesNotes });
     Object.assign(cards[1], { info: sw.gross });
     Object.assign(cards[3], { info: sw.costs });
-    /* what was sold with no known cost is in net sales but not in the profit: said with its amount, so net sales − it −
-       costs = profit */
-    const profitNotes =
-      realNow.profit === null
-        ? []
-        : [p.withCost < p.all ? rw.profitFrom(p.withCost, p.all) : "", fNow.costUnknownSales > 0 ? sw.costless(money2(fNow.costUnknownSales)) : ""].filter(Boolean);
+    /* the orders with a cost not known are in net sales but not in the profit: said with their amount; nothing costed
+       sold: how to see a profit */
+    const noCost = fNow.orders > 0 && fNow.costedOrders === 0;
+    const profitNotes = [
+      noCost ? sw.addCosts : fNow.costedOrders < fNow.orders ? rw.profitFrom(fNow.costedOrders, fNow.orders) : "",
+      fNow.costUnknownSales > 0 ? sw.costless(money2(fNow.costUnknownSales)) : "",
+    ].filter(Boolean);
     Object.assign(cards[2], { info: sw.profit, notes: profitNotes });
     const set = (i: number, value: number | null, delta: number | null, note?: string) => Object.assign(rows[i], { value, delta, note });
     set(0, fNow.gross, d(fNow.gross, fPrev.gross), fNow.totalOnly ? sw.totalOnly(fNow.totalOnly) : undefined);
@@ -1843,11 +1843,8 @@ function SectionReports() {
     /* the total includes Bastah's commission, which has no row of its own on this page: said under it */
     set(7, figuresNow.costs, d(figuresNow.costs, figuresPrev.costs), rw.withCommission(money2(realNow.commission.fee)));
     rows[7].info = sw.costs;
-    if (realNow.profit === null) Object.assign(rows[8], { value: null, delta: null, note: sw.addCosts, href: "/products", info: sw.profit });
-    else {
-      set(8, realNow.profit, d(realNow.profit, realPrev.profit), profitNotes.length ? profitNotes.join(". ") : undefined);
-      rows[8].info = sw.profit;
-    }
+    set(8, realNow.profit, d(realNow.profit, realPrev.profit), profitNotes.length ? profitNotes.join(". ") : undefined);
+    rows[8].info = sw.profit;
   }
 
   const ab = abandonedFigures(range, seed, sample);

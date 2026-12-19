@@ -224,8 +224,8 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   const cats = useCategoryItems(products);
 
   const n = useMemo(() => {
-    /* the Summary's money, every row by the day the order was placed so they add up, and the Wallet's commission for
-       these days apart (sectionNumbers.ts summaryFigures) */
+    /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day,
+       and the Wallet's commission for these days apart (sectionNumbers.ts summaryFigures) */
     const sum = summaryFigures(orders, products, span, rate);
     const sumPrev = summaryFigures(orders, products, prev, rate);
     const f = sum.figures;
@@ -256,7 +256,9 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   if (tab === "summary") {
     /* every row by the day the order was placed (net sales − total costs = net profit); the Wallet's commission for
        these days (by the day delivered) is a note under the commission row when it differs */
-    const { commission: fee, wallet, costs: totalCosts, profit: netProfit } = sum;
+    const { commission: fee, wallet, costs: totalCosts, profit: netProfit, refunds, afterRefunds } = sum;
+    /* nothing sold has every cost known: how to see a profit; else the orders left out of it, with their amount */
+    const profitNote = f.orders > 0 && f.costedOrders === 0 ? s.addCosts : f.costUnknownSales > 0 ? s.costless(money(f.costUnknownSales)) : undefined;
     const feePrev = sumPrev.commission;
     const before = { costs: sumPrev.costs, profit: sumPrev.profit };
     /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
@@ -276,6 +278,9 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
       { info: s.gross, value: f.gross, before: fp.gross, note: f.totalOnly ? s.totalOnly(f.totalOnly) : undefined },
       { info: s.discounts, value: f.discounts, before: fp.discounts, tone: "bad" },
       { info: s.net, value: f.net, before: fp.net, tone: "good" },
+      /* a refund on its own day (the sale stays on its day), and net sales after the period's refunds: beside the sums */
+      { info: s.refunds, value: refunds.net, before: sumPrev.refunds.net, tone: "bad", aside: true },
+      { info: s.afterRefunds, value: afterRefunds, before: sumPrev.afterRefunds, aside: true },
       { info: s.delivery, value: f.delivery, before: fp.delivery },
       { info: s.charged, value: f.charged, before: fp.charged },
       { info: s.cogs, value: f.cogs, before: fp.cogs, tone: "bad", note: f.cogsUnknown ? s.unknownCost(f.cogsUnknown) : undefined },
@@ -283,7 +288,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
       { info: s.commissionBase, value: fee.base, before: feePrev.base, aside: true },
       { info: s.freeDelivery, value: f.freeDelivery, before: fp.freeDelivery, tone: "bad", note: freeNote },
       { info: s.costs, value: totalCosts, before: before.costs, tone: "bad" },
-      { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: netProfit === null ? s.addCosts : f.costUnknownSales > 0 ? s.costless(money(f.costUnknownSales)) : undefined, href: netProfit === null ? "/products" : undefined },
+      { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: profitNote },
     ];
     return (
       <div key="summary" className="rp-sec rp-reveal">
@@ -302,18 +307,10 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
             <Money value={totalCosts} currency={cur} />
           </Big>
         </Card>
-        <Card info={s.profit} size={6} side={netProfit === null ? undefined : badge(netProfit, before.profit)}>
-          {netProfit === null ? (
-            <div className="rp-bigbox">
-              <Link href="/products" className="rp-link">
-                {s.addCosts}
-              </Link>
-            </div>
-          ) : (
-            <Big tone="good" note={f.costUnknownSales > 0 ? <small className="rp-note">{s.costless(money(f.costUnknownSales))}</small> : undefined}>
-              <Money value={netProfit} currency={cur} />
-            </Big>
-          )}
+        <Card info={s.profit} size={6} side={badge(netProfit, before.profit)}>
+          <Big tone="good" note={profitNote ? <small className="rp-note">{profitNote}</small> : undefined}>
+            <Money value={netProfit} currency={cur} />
+          </Big>
         </Card>
         <Card info={s.summary} size={12}>
           <ul className="rp-sum">

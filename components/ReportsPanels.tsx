@@ -15,7 +15,7 @@ import { reportsCopy } from "./reportsContent";
 import { downloadCsv, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, defaultColumns, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { DateRangePicker } from "./dash/DatePicker";
-import { jordanDayKey, jordanParts } from "./jordanTime";
+import { JORDAN_TZ, jordanDayKey, jordanParts } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { ToastHost, toast as showToast } from "./dash/Toast";
@@ -222,9 +222,14 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
   );
 }
 
+/** The day a saved report was made, as the Manage list shows it: the Jordan day (the file's own "Created" line), whatever
+    time zone the browser is set to */
+export const savedReportDay = (t: number, lang: "ar" | "en") =>
+  new Date(t).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short", year: "numeric", timeZone: JORDAN_TZ });
+
 function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: number | null; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
-  const day = (t: number) => new Date(t).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short", year: "numeric" });
+  const day = (t: number) => savedReportDay(t, lang);
   /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted) */
   const columnsLine = (r: SavedReport) => {
     const offered = columnsOf(r.section).map((c) => c.id);

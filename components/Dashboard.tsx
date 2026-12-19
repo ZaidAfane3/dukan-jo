@@ -136,7 +136,8 @@ const KPI_ICONS: Record<"visits" | "sales" | "orders" | "avg", React.ReactNode> 
 /** A figure's change from the same days of last month: an outlined badge with an arrow and the percent (no sign), green
     up and red down, read aloud as "Up 12%". None when there is no change or nothing to compare with. */
 function ChangeBadge({ d, up, down }: { d: number | null; up: string; down: string }) {
-  const n = d === null ? 0 : Math.round(Math.abs(d));
+  /* `d` is a whole percent already (storeNumbers.ts percentChange with 0 decimals) */
+  const n = d === null ? 0 : Math.abs(d);
   if (!n || d === null) return null;
   const rise = d > 0;
   const c = rise ? "rgb(var(--success))" : "#B93A2B";
@@ -480,9 +481,10 @@ export function Dashboard() {
      month's) */
   const change = {
     visits: null,
-    sales: percentChange(thisMonth.net, lastMonth.net),
-    orders: percentChange(monthOrders.all, lastMonthOrders.all),
-    avg: percentChange(thisMonth.average, lastMonth.average),
+    /* whole percents, rounded once from the exact change (never a rounded one rounded again: 2.45% is 2%) */
+    sales: percentChange(thisMonth.net, lastMonth.net, 0),
+    orders: percentChange(monthOrders.all, lastMonthOrders.all, 0),
+    avg: percentChange(thisMonth.average, lastMonth.average, 0),
   };
   const peak = Math.max(...sales, 1);
   const tipLabel = (i: number) => (mode === "daily" ? `${i + 1} ${monthLong(month)}` : monthLong(i));

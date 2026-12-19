@@ -401,9 +401,17 @@ export type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" |
    it), or left an hour with no change (still open, or ordered only after that hour) */
 const ABANDONED = `(reminders > 0 OR abandoned_at IS NOT NULL OR (recovered_at IS NULL AND updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}))
                    OR recovered_at >= updated_at + make_interval(mins => ${CART_IDLE_MINUTES}))`;
-/* the start of a range of the page (reports.ranges): the last 7 days, the last 30 days, this month (Jordan time) */
-const SINCE = `CASE $2::int WHEN 0 THEN now() - interval '7 days' WHEN 1 THEN now() - interval '30 days'
-               ELSE date_trunc('month', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman' END`;
+/** The start of a range of the page (reports.ranges), in whole Jordan days like every other report period
+    (components/storeNumbers.ts periodSpans): the last 7 days and the last 30 days start at 00:00 Jordan time 6 / 29
+    days before today, this month at 00:00 on its 1st. `range`: the SQL of the range's number; `now`: the SQL of now
+    (a test gives a fixed moment). */
+export const cartsSince = (range: string, now = "now()") => {
+  const today = `date_trunc('day', ${now} AT TIME ZONE 'Asia/Amman')`;
+  return `CASE ${range} WHEN 0 THEN (${today} - interval '6 days') AT TIME ZONE 'Asia/Amman'
+               WHEN 1 THEN (${today} - interval '29 days') AT TIME ZONE 'Asia/Amman'
+               ELSE date_trunc('month', ${now} AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman' END`;
+};
+const SINCE = cartsSince("$2::int");
 
 /** The store's abandoned carts with their last change in the range (0, 1 or 2, as above), newest first, a page of
     LIST_PAGE at a time (`before`: where the page before ended, the `next` it gave; null for the first page), and for

@@ -51,6 +51,7 @@ import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
+import type { SalesTax } from "./diwan/platformSettings";
 
 type Draft = {
   kind: ProductKind;
@@ -299,6 +300,15 @@ function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listB
   return productsCopy[lang].linksLost(uses.names, uses.count);
 }
 
+/** A product's VAT rate as the form opens it (`vat`: the draft's, "" for Diwan's standard): a rate Bastah has since taken
+    off Diwan's list moves to the standard one, which its new orders save (components/reportFacts.ts productVat), and
+    `removed` keeps it for the note that says so; any other rate stays as it is. */
+export function vatOnOpen(vat: string, tax: SalesTax): { vat: string; removed: number | null } {
+  if (vat === "") return { vat, removed: null };
+  const n = Number(vat);
+  return tax.rates.includes(n) ? { vat, removed: null } : { vat: "", removed: Number.isFinite(n) ? n : null };
+}
+
 export function Products() {
   const { lang } = usePrefs();
   const p = productsCopy[lang];
@@ -332,6 +342,8 @@ export function Products() {
   const editingNow = useRef<number | "new" | null>(null);
   editingNow.current = editing;
   const [draft, setDraft] = useState<Draft>(blank);
+  /* the VAT rate the open product had that Bastah took off the list (vatOnOpen), for its note; null: none */
+  const [vatGone, setVatGone] = useState<number | null>(null);
   const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
   /* the product just saved: its row flashes and comes into view */
@@ -578,7 +590,7 @@ export function Products() {
       cost: amountText(x.cost),
       sku: x.sku ?? "",
       skus: x.skus ?? {},
-      vat: x.vatBp !== undefined ? String(x.vatBp) : "",
+      vat: vatOnOpen(x.vatBp !== undefined ? String(x.vatBp) : "", salesTax).vat,
       categories: x.categories,
       brand: x.brand,
       description: x.description,
@@ -597,6 +609,7 @@ export function Products() {
       restockPct: String(x.restockPct),
     };
     setEditing(x.id);
+    setVatGone(vatOnOpen(x.vatBp !== undefined ? String(x.vatBp) : "", salesTax).removed);
     opened.current = x;
     /* photos still on their way belong to the product they were picked for, never to this one */
     photoRound.current++;
@@ -617,6 +630,7 @@ export function Products() {
 
   const openNew = () => {
     setEditing("new");
+    setVatGone(null);
     opened.current = null;
     photoRound.current++;
     setPending([]);
@@ -1419,9 +1433,11 @@ export function Products() {
                             {salesTax.rates.filter((r) => r !== salesTax.standard).map((r) => (
                               <option key={r} value={String(r)}>{`${r / 100}%`}</option>
                             ))}
-                            {/* a rate it has that Bastah took off the list: shown as it is (the standard rate is used for it) */}
+                            {/* the standard rate chosen by its number (a rate Bastah took off the list never gets here: vatOnOpen) */}
                             {draft.vat !== "" && !salesTax.rates.filter((r) => r !== salesTax.standard).includes(Number(draft.vat)) && <option value={draft.vat}>{`${Number(draft.vat) / 100}%`}</option>}
                           </select>
+                          {/* the rate it had is no longer offered: it moved to the standard one, which its orders use */}
+                          {vatGone !== null && draft.vat === "" && <p role="status" className="pp-note">{p.vatGone(String(vatGone / 100), String(salesTax.standard / 100))}</p>}
                           <p className="pp-hint">{p.vatHint}</p>
                         </div>
                       )}

@@ -195,8 +195,8 @@ function words(ar: boolean) {
       profit: {
         title: t("صافي الربح", "Net profit"),
         desc: t(
-          "ما يبقى لك من صافي المبيعات بعد تكلفة المنتجات وعمولة بسطة والتوصيل المجاني الذي تحمّلته. المبيعات التي لا تُعرف تكلفتها لا تدخل فيه، كي لا تظهر ربحًا كاملًا. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح.",
-          "What you keep of your net sales after the cost of the products, Bastah's commission and the free delivery you paid for. Sales whose cost isn't known are left out, so they never show as 100% profit. Delivery fees customers paid aren't in the profit.",
+          "ما يبقى لك من الطلبات المباعة التي تُعرف تكلفة كل منتجاتها: صافي مبيعاتها بعد تكلفة منتجاتها وعمولة بسطة عليها والتوصيل المجاني الذي تحمّلته فيها. الطلب الذي فيه منتج تكلفته غير معروفة لا يدخل في الربح كله، ويظهر صافي مبيعاته وحده، كي لا يظهر ربحًا كاملًا. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح.",
+          "What you keep of the sold orders whose every product has a known cost: their net sales after the cost of their products, Bastah's commission on them and the free delivery you paid for on them. An order with any product whose cost isn't known is left out of the profit whole, and its net sales are shown apart, so it never shows as 100% profit. Delivery fees customers paid aren't in the profit.",
         ),
         formula: [t("صافي الربح", "Net profit"), "=", t("صافي المبيعات", "Net sales"), "−", t("تكلفة المنتجات", "Cost of goods"), "−", t("عمولة بسطة", "Bastah commission"), "−", t("توصيل مجاني تحمّلته", "Free delivery you paid for")],
       },
@@ -247,8 +247,8 @@ function words(ar: boolean) {
       commission: {
         title: t("عمولة بسطة", "Bastah commission"),
         desc: t(
-          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك بلا عمولة. يُحسب الطلب في يوم طلبه مثل باقي أسطر الملخص، أما المحفظة فتحسبه في يوم تسليمه، فإن اختلف رقمها لهذه الأيام ظهر تحت هذا السطر.",
-          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself have none. An order counts on the day it was placed, like every line of this summary; your Wallet counts it on the day it was delivered, so when its figure for these days differs, it shows under this line.",
+          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك أو من معاينة متجرك بلا عمولة. تُحسب العمولة في يوم بدئها (التسليم والدفع)، والطلب الذي يُسترجع أو يُلغى أو يعود عن «تم التوصيل» بعدها تُعاد عمولته في يوم ذلك، فلا تتغير أرقام فترة انتهت. إن اختلف رقم المحفظة لهذه الأيام ظهر تحت هذا السطر.",
+          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself or from your store preview have none. It counts on the day it began (delivered and paid); an order refunded, cancelled or moved back after that gives its commission back on that day, so a period that ended never changes. When your Wallet's figure for these days differs, it shows under this line.",
         ),
         formula: [t("عمولة بسطة", "Bastah commission"), "=", t("أساس العمولة", "Commission base"), "×", t("نسبة العمولة", "Commission rate")],
       },
@@ -277,6 +277,19 @@ function words(ar: boolean) {
       /* orders he added himself with only a total (no products): counted as gross sales with no discount or delivery */
       totalOnly: (n: number) =>
         t(`${n === 1 ? "طلب يدوي واحد" : `${n} من الطلبات اليدوية`} بلا منتجات، حُسب بإجماليه`, `${n === 1 ? "1 order you added" : `${n} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
+      /* refunds on their own day (a sale stays a sale on the day it became one), and net sales after them */
+      refunds: {
+        title: t("المرتجعات", "Refunds"),
+        desc: t(
+          "صافي مبيعات الطلبات التي استرجعتها في الفترة، أو ألغيتها أو أعدتها عن البيع بعد أن صارت مبيعة، في يوم ذلك أيًّا كان يوم بيعها. يبقى البيع في يوم بيعه، فلا تتغير أرقام فترة انتهت. والاسترجاع الذي تتراجع عنه يُعاد في يوم التراجع.",
+          "The net sales of the orders you refunded in the period, or cancelled or moved back after they were sold, on the day that happened, whatever day they were sold on. A sale stays on the day it was sold, so a period that ended never changes. A refund you undo is put back on the day you undo it.",
+        ),
+      },
+      afterRefunds: {
+        title: t("صافي المبيعات بعد المرتجعات", "Net sales after refunds"),
+        desc: t("صافي مبيعات الفترة بعد طرح المرتجعات التي تمّت فيها.", "The period's net sales less the refunds made in it."),
+        formula: [t("صافي المبيعات بعد المرتجعات", "Net sales after refunds"), "=", t("صافي المبيعات", "Net sales"), "−", t("المرتجعات", "Refunds")],
+      },
       /* free delivery with his own courier: what Bastah knows of his fee, not what he paid */
       estimated: t("تقديري لمندوبك الخاص", "Estimated for your own courier"),
 
