@@ -1,4 +1,6 @@
 import type { Pool, PoolClient } from "pg";
+import { stockMoves } from "@/components/reportFacts";
+import { noteStockMoves } from "./reportData";
 import { fallbackName, productFromCaption } from "@/components/instagramCaption";
 import { MEDIA_LIMITS } from "@/components/mediaRules";
 import { cleanProduct, INSTAGRAM_ID, type Product } from "@/components/records";
@@ -515,6 +517,8 @@ export async function importPosts(
         return result;
       }
       await writeKey(c, accountId, "seen-products", value);
+      /* the new products' stock, in the stock history (server/reportData.ts) */
+      await noteStockMoves(c, accountId, stockMoves(list, [...added.map((a) => a.product), ...list], new Set(added.map((a) => a.product.id))), "import");
       await writeKey(c, accountId, "seen-product-last-id", String(last));
       const total = await c.query(`SELECT COALESCE(SUM(length(key) + COALESCE(plain_len, length(value))), 0)::bigint AS total FROM store_data WHERE account_id = $1`, [accountId]);
       if (Number(total.rows[0].total) > MAX_TOTAL) {

@@ -1,0 +1,120 @@
+/* The facts kept for the reports (components/reportFacts.ts): each order line's cost, VAT rate and SKU from when it was
+   sold, the waived delivery fee, the stock moves between two copies of the products and his own orders' status changes. */
+import { describe, expect, it } from "vitest";
+import { cleanOrder, cleanProduct } from "./records";
+import { STATUS_KEYS } from "./ordersContent";
+import { SALES_TAX_DEFAULTS } from "./diwan/platformSettings";
+import { cleanSku, handOrderMoves, lineFacts, lineSku, productVat, stockLeaves, stockMoves, taxRegistered, waivedFee } from "./reportFacts";
+
+const tax = SALES_TAX_DEFAULTS;
+
+describe("lineFacts (what a line keeps of its product when it is sold)", () => {
+  const p = { id: 1, name: "Oud", price: 40, cost: 12.345, sku: "OUD-1", vatBp: 800 };
+
+  it("copies the cost price and SKU; the VAT rate only with a tax number", () => {
+    expect(lineFacts(p, {}, tax)).toEqual({ cost: 12.345, vatBp: 800, sku: "OUD-1" });
+    expect(lineFacts(p, {}, null)).toEqual({ cost: 12.345, sku: "OUD-1" });
+  });
+
+  it("a product with no cost price keeps none (never a made-up 0); no product: nothing", () => {
+    expect(lineFacts({ ...p, cost: null }, {}, null)).toEqual({ sku: "OUD-1" });
+    expect(lineFacts(undefined, {}, tax)).toEqual({});
+  });
+
+  it("is a copy: changing the product later never changes the line", () => {
+    const prod = { ...p };
+    const line = lineFacts(prod, {}, tax);
+    prod.cost = 99;
+    prod.vatBp = 1600;
+    expect(line).toEqual({ cost: 12.345, vatBp: 800, sku: "OUD-1" });
+  });
+
+  it("VAT: the chosen rate when it is one of Diwan's, else Diwan's standard rate", () => {
+    expect(productVat({}, tax)).toBe(1600);
+    expect(productVat({ vatBp: 400 }, tax)).toBe(400);
+    expect(productVat({ vatBp: 1234 }, tax)).toBe(1600);
+    expect(productVat({ vatBp: 0 }, tax)).toBe(0);
+  });
+
+  it("a store is registered for sales tax only with the switch on and a tax number typed", () => {
+    expect(taxRegistered({ taxOn: true, taxNumber: "123456" })).toBe(true);
+    expect(taxRegistered({ taxOn: true, taxNumber: "" })).toBe(false);
+    expect(taxRegistered({ taxOn: false, taxNumber: "123456" })).toBe(false);
+    expect(taxRegistered(null)).toBe(false);
+  });
+
+  it("SKU: the colour's own, else the size's own, else the product's", () => {
+    const shirt = { id: 2, kind: "clothing", sizes: [{ name: "M", quantity: 3 }], sku: "SH", skus: { "s:M": "SH-M", "c:red": "SH-RED" } };
+    expect(lineSku(shirt, { size: "M", colour: { id: "red" } })).toBe("SH-RED");
+    expect(lineSku(shirt, { size: "M" })).toBe("SH-M");
+    expect(lineSku(shirt, { size: "L" })).toBe("SH");
+  });
+
+  it("SKUs are cleaned like codes: Latin letters, digits and . - _ /, at most 40", () => {
+    expect(cleanSku(" ab-12 / x ")).toBe("ab-12/x");
+    expect(cleanSku("٤٥٦")).toBe("456");
+    expect(cleanSku("-x")).toBe("");
+    expect(cleanSku("عطر")).toBe("");
+    expect(cleanSku("A".repeat(60))).toHaveLength(40);
+  });
+
+  it("the records keep them: a product's SKUs and rate, an order line's facts", () => {
+    const prod = cleanProduct({ id: 3, name: "Cap", price: 5, kind: "clothing", sizes: [{ name: "L", quantity: 1 }], sku: "CAP", skus: { "s:L": "CAP-L", "s:XXL": "gone", "c:zz": "gone" }, vatBp: 400 });
+    expect(prod).toMatchObject({ sku: "CAP", skus: { "s:L": "CAP-L" }, vatBp: 400 });
+    const order = cleanOrder({ id: 1001, customer: "A", status: "pending", items: [{ id: 3, name: "Cap", qty: 1, price: 5, cost: 2.5, vatBp: 1600, sku: "CAP-L" }] });
+    expect(order?.items?.[0]).toMatchObject({ cost: 2.5, vatBp: 1600, sku: "CAP-L" });
+  });
+});
+
+describe("waivedFee (the delivery fee a free delivery discount waived)", () => {
+  it("the fee it would have paid, only when free delivery made it free", () => {
+    expect(waivedFee({ ships: true, fulfil: "delivery", free: true, fee: 3 })).toBe(3);
+    expect(waivedFee({ ships: true, fulfil: "delivery", free: false, fee: 3 })).toBeNull();
+    expect(waivedFee({ ships: true, fulfil: "pickup", free: true, fee: 3 })).toBeNull();
+    expect(waivedFee({ ships: false, fulfil: "delivery", free: true, fee: 3 })).toBeNull();
+    /* his own courier with no fee set: nothing known to waive */
+    expect(waivedFee({ ships: true, fulfil: "delivery", free: true, fee: null })).toBeNull();
+    expect(waivedFee({ ships: true, fulfil: "delivery", free: true, fee: 0 })).toBeNull();
+  });
+});
+
+describe("stockMoves (every change of a counted stock)", () => {
+  const plain = (q: number, extra = {}) => ({ id: 1, name: "Oud", quantity: q, ...extra });
+  const shirt = (m: number, l: number) => ({ id: 2, name: "Shirt", kind: "clothing", sizes: [{ name: "M", quantity: m }, { name: "L", quantity: l }] });
+  const hoodie = (redM: number) => ({ id: 3, name: "Hoodie", kind: "clothing", sizes: [{ name: "M", quantity: 0 }], colours: [{ id: "red", ar: "أحمر", en: "Red", hex: "#ff0000", sizes: { M: redM } }] });
+
+  it("a product, a size and a colour each on its own; nothing when nothing changed", () => {
+    expect(stockMoves([plain(10)], [plain(7)])).toEqual([{ productId: 1, size: "", colour: "", change: -3, after: 7, added: false }]);
+    expect(stockMoves([shirt(5, 2)], [shirt(5, 4)])).toEqual([{ productId: 2, size: "L", colour: "", change: 2, after: 4, added: false }]);
+    expect(stockMoves([hoodie(6)], [hoodie(1)])).toEqual([{ productId: 3, size: "M", colour: "red", change: -5, after: 1, added: false }]);
+    expect(stockMoves([plain(10), shirt(1, 1)], [plain(10), shirt(1, 1)])).toEqual([]);
+  });
+
+  it("a new product counts as added; one put in the bin goes to 0; unlimited keeps no count", () => {
+    expect(stockMoves([], [plain(4)])).toEqual([{ productId: 1, size: "", colour: "", change: 4, after: 4, added: true }]);
+    expect(stockMoves([plain(4)], [plain(4, { deletedAt: 1 })])).toEqual([{ productId: 1, size: "", colour: "", change: -4, after: 0, added: false }]);
+    expect(stockMoves([plain(4)], [plain(4, { unlimited: true })])).toEqual([{ productId: 1, size: "", colour: "", change: -4, after: null, added: false }]);
+  });
+
+  it("`only` reads just the products named", () => {
+    expect(stockMoves([plain(10), shirt(1, 1)], [plain(9), shirt(0, 1)], new Set([1]))).toHaveLength(1);
+    expect(stockLeaves([plain(1), shirt(1, 1)]).size).toBe(3);
+  });
+});
+
+describe("handOrderMoves (his own orders' status changes, from his saves)", () => {
+  const o = (id: number, status: string, total = 10) => ({ id, status, total, customer: "A" });
+
+  it("a new order, a changed status; the same status twice is nothing", () => {
+    expect(handOrderMoves([o(5, "pending")], [o(5, "processing"), o(6, "pending", 7.5)], STATUS_KEYS)).toEqual([
+      { orderNo: 5, from: "pending", to: "processing", total: 10 },
+      { orderNo: 6, from: null, to: "pending", total: 7.5 },
+    ]);
+    expect(handOrderMoves([o(5, "pending")], [o(5, "pending")], STATUS_KEYS)).toEqual([]);
+  });
+
+  it("a deleted order is no change; a status that is not one is not read", () => {
+    expect(handOrderMoves([o(5, "pending")], [], STATUS_KEYS)).toEqual([]);
+    expect(handOrderMoves([], [o(5, "lost")], STATUS_KEYS)).toEqual([]);
+  });
+});

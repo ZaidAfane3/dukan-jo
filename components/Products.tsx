@@ -14,6 +14,8 @@ import { FILTER_KEYS, kindWords, productsCopy, type FilterKey } from "./products
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } from "./ColoursEditor";
 import { usePrefs } from "./Prefs";
+import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
+import { INVOICE_KEY } from "./ordersContent";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
@@ -22,7 +24,7 @@ import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
 import { onServer } from "./merchantApi";
-import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
+import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanInvoice, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
@@ -64,6 +66,11 @@ type Draft = {
   price: string;
   sale: string;
   cost: string;
+  /* the product's own code (SKU), and each size's ("s:<size>") and colour's ("c:<id>") own (components/reportFacts.ts) */
+  sku: string;
+  skus: Record<string, string>;
+  /* its VAT rate in hundredths of a percent, typed as a choice ("" Diwan's standard rate) */
+  vat: string;
   categories: string[];
   brand: string;
   description: string;
@@ -99,6 +106,9 @@ const blank: Draft = {
   price: "",
   sale: "",
   cost: "",
+  sku: "",
+  skus: {},
+  vat: "",
   categories: [],
   brand: "",
   description: "",
@@ -297,6 +307,17 @@ export function Products() {
   /* Diwan's switch for product colours (platform setting product_colours): off, the form hides them and a save keeps
      the colours the product already has (the server does the same: server/productColours.ts) */
   const coloursFeature = usePublicSettings().product_colours?.on !== false;
+  /* Diwan's sales tax rates, and whether this store is registered for sales tax (its invoice settings): only then the
+     form asks a product's VAT rate */
+  const salesTax = usePublicSettings().sales_tax;
+  const [taxed, setTaxed] = useState(false);
+  useEffect(() => {
+    try {
+      setTaxed(taxRegistered(cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"))));
+    } catch {
+      /* storage blocked: not asked */
+    }
+  }, []);
   const cw = colourWords[lang];
 
   const [items, setItems] = useState<Product[]>([]);
@@ -511,7 +532,7 @@ export function Products() {
 
   /* Each product's words folded once (the store's own search folding: hamza forms, ة/ه, ى/ي, tashkeel and tatweel never
      stop a match): its name, categories, brand, and its colours and sizes in both languages */
-  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, ...x.categories, x.brand, ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
+  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, ...x.categories, x.brand, x.sku ?? "", ...Object.values(x.skus ?? {}), ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
 
   const shown = useMemo(() => {
     /* every word typed must be found, as in the store's search */
@@ -555,6 +576,9 @@ export function Products() {
       price: amountText(x.price),
       sale: amountText(x.sale),
       cost: amountText(x.cost),
+      sku: x.sku ?? "",
+      skus: x.skus ?? {},
+      vat: x.vatBp !== undefined ? String(x.vatBp) : "",
       categories: x.categories,
       brand: x.brand,
       description: x.description,
@@ -807,6 +831,11 @@ export function Products() {
       sale,
       /* a cost that is not an amount is left out rather than saved wrong */
       cost: money(num(draft.cost)),
+      /* his codes, each cleaned (one left empty or with nothing usable is none); only the sizes and colours it keeps */
+      sku: cleanSku(draft.sku) || undefined,
+      skus: cleanSkus(draft.skus, { kind: draft.kind, sizes: sized ? sizes : [], colours: coloursFeature ? colours : opened.current?.colours }),
+      /* its VAT rate: chosen only by a store registered for sales tax; any other keeps the one it had */
+      vatBp: taxed ? cleanVatBp(draft.vat === "" ? undefined : Number(draft.vat)) : opened.current?.vatBp,
       /* a new category typed but not added with its button still counts; only spaces is no category */
       ...(() => {
         const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat.current, NEW_CATEGORY_MAX)] });
@@ -1381,6 +1410,21 @@ export function Products() {
                         {/* a soft warning, it still saves: the cost is more than he sells it for */}
                         {cost !== null && !Number.isNaN(cost) && sellAt !== null && !Number.isNaN(sellAt) && cost > sellAt && <p role="status" className="pp-note">{p.costAbove}</p>}
                       </div>
+                      {/* its VAT rate: only for a store registered for sales tax (a tax number in its invoice settings) */}
+                      {taxed && (
+                        <div className="pp-f">
+                          <Lbl id="p-vat">{p.vat}</Lbl>
+                          <select id="p-vat" value={draft.vat} onChange={(e) => set("vat", e.target.value)} className="pp-field">
+                            <option value="">{p.vatStandard(String(salesTax.standard / 100))}</option>
+                            {salesTax.rates.filter((r) => r !== salesTax.standard).map((r) => (
+                              <option key={r} value={String(r)}>{`${r / 100}%`}</option>
+                            ))}
+                            {/* a rate it has that Bastah took off the list: shown as it is (the standard rate is used for it) */}
+                            {draft.vat !== "" && !salesTax.rates.filter((r) => r !== salesTax.standard).includes(Number(draft.vat)) && <option value={draft.vat}>{`${Number(draft.vat) / 100}%`}</option>}
+                          </select>
+                          <p className="pp-hint">{p.vatHint}</p>
+                        </div>
+                      )}
                     </div>
                   </section>
 
@@ -1393,6 +1437,30 @@ export function Products() {
                       <Lbl id="p-brand">{p.brand}</Lbl>
                       <input id="p-brand" value={draft.brand} onChange={(e) => set("brand", e.target.value)} placeholder={p.brandPh} maxLength={PRODUCT_MAX.brand} dir="auto" className="pp-field" />
                       <RudeNote lang={lang} text={draft.brand} />
+                    </div>
+                    {/* his own code (SKU), and one for each size and colour it has */}
+                    <div className="pp-f">
+                      <Lbl id="p-sku">{p.sku}</Lbl>
+                      <input id="p-sku" dir="ltr" value={draft.sku} onChange={(e) => set("sku", typedSku(e.target.value))} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
+                      <p className="pp-hint">{p.skuHint}</p>
+                      {(() => {
+                        const variants = [
+                          ...(kindHasSizes(draft.kind) ? draft.sizes.map((z) => sizeName(z.name)).filter(Boolean).map((z) => ({ key: sizeSkuKey(z), label: p.skuSize(z) })) : []),
+                          ...(coloursFeature && draft.colourOn ? draft.colours.filter((c) => c.ar || c.en).map((c) => ({ key: colourSkuKey(c.id), label: p.skuColour(lang === "ar" ? c.ar || c.en : c.en || c.ar) })) : []),
+                        ];
+                        return variants.length > 0 && (
+                          <details className="mt-2">
+                            <summary className="cursor-pointer text-sm font-semibold">{p.skus}</summary>
+                            <p className="pp-hint">{p.skusHint}</p>
+                            {variants.map((x) => (
+                              <label key={x.key} className="mt-2 block text-sm">
+                                <span className="mb-1 block">{x.label}</span>
+                                <input dir="ltr" value={draft.skus[x.key] ?? ""} onChange={(e) => set("skus", { ...draft.skus, [x.key]: typedSku(e.target.value) })} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
+                              </label>
+                            ))}
+                          </details>
+                        );
+                      })()}
                     </div>
                   </section>
 

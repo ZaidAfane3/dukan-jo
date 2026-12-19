@@ -166,6 +166,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   sms_daily_cap: ["WhatsApp messages a day", "رسائل واتساب في اليوم"],
   coupon_guesses: ["Wrong discount codes limit", "حد أكواد الخصم الخاطئة"],
   campaign_limits: ["Store campaign limits", "حدود حملات المتاجر"],
+  sales_tax: ["Sales tax rates", "نسب ضريبة المبيعات"],
   instagram_import: ["Import from Instagram", "الاستيراد من إنستغرام"],
   custom_domains: ["Connect your own domain", "ربط نطاق خاص"],
   store_english: ["Store language", "لغة المتجر"],

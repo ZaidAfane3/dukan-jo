@@ -4,9 +4,10 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { BOARD_STAGES, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey } from "./ordersContent";
+import { BOARD_STAGES, INVOICE_KEY, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { cleanInvoice, cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { taxRegistered } from "./reportFacts";
 import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { cleanLine } from "./safe";
 import { maskEmail } from "./safeEmail";
@@ -1155,13 +1156,17 @@ export function Orders() {
     if (!creating) return null;
     const ship = loadSetup()?.shipping;
     let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
+    /* a store registered for sales tax (its invoice settings): each line keeps its product's VAT rate */
+    let taxed = false;
     try {
       products = parseList(localStorage.getItem("seen-products"), cleanProduct);
+      taxed = taxRegistered(cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null")));
     } catch {
       /* storage blocked: no products to pick */
     }
     return {
       products,
+      tax: taxed ? platform.sales_tax : null,
       cities: { dukkan: shipCityLists(platform), own: ownCities(ship?.cities) },
       fees: { dukkan: platform.dukkan_ship.price, own: typeof ship?.fee === "number" ? ship.fee : null },
       way: ship?.mode === "own" ? ("own" as const) : ("dukkan" as const),
@@ -1578,7 +1583,7 @@ export function Orders() {
         </div>
       )}
 
-      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} cities={manual.cities} fees={manual.fees} way={manual.way} onClose={() => setCreating(false)} onCreate={createManual} />}
+      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} tax={manual.tax} cities={manual.cities} fees={manual.fees} way={manual.way} onClose={() => setCreating(false)} onCreate={createManual} />}
 
       <Toasts list={toasts} />
     </div>

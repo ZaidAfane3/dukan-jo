@@ -8,7 +8,7 @@ import type { VisitSource, VisitStats } from "./visitStats";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 21;
+export const DEMO_SEED_VERSION = 22;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -104,6 +104,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     price,
     sale: extra.sale ?? null,
     cost,
+    /* a sample code (SKU) for each product, as a merchant might keep them */
+    sku: `PF-${String(id).padStart(3, "0")}`,
     category: L(...category),
     categories: [category, ...(extra.more ?? [])].map((c) => L(...c)),
     brand: L(...brand),
@@ -219,10 +221,12 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     return nextNew++;
   };
 
-  type Line = { id: number; name: string; qty: number; price: number; image?: string; size?: string; colour?: { id: string; ar: string; en: string; hex: string } };
+  /* each line keeps its product's cost price and SKU when sold (components/reportFacts.ts lineFacts; the made-up store
+     is not registered for sales tax, so no VAT rate) */
+  type Line = { id: number; name: string; qty: number; price: number; image?: string; size?: string; colour?: { id: string; ar: string; en: string; hex: string }; cost?: number; sku?: string };
   const lineOf = (id: number, qty: number): Line => {
     const pr = products.find((x) => x.id === id) ?? products[0];
-    const line: Line = { id, name: pr.name, qty, price: pr.sale ?? pr.price, image: pr.images[0] };
+    const line: Line = { id, name: pr.name, qty, price: pr.sale ?? pr.price, image: pr.images[0], cost: pr.cost, sku: pr.sku };
     if (id === 12) {
       const c = pick(hoodie);
       line.colour = { id: c.id, ar: c.ar, en: c.en, hex: c.hex };

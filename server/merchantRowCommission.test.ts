@@ -29,7 +29,7 @@ describe("merchantRow commission", () => {
 
     /* the Wallet's ledger on the same orders */
     const s = { ...SETTING_DEFAULTS.commission, rateBp: 250 };
-    const orders: OrderRow[] = rows.map((r) => ({ id: r.id, number: r.number, status: r.status, pay: "cash", payment: "paid", subtotal: 100, discount: 0, total: 103, bp: 250, hours: null, placed, delivered: r.status === "delivered" ? delivered : null }));
+    const orders: OrderRow[] = rows.map((r) => ({ id: r.id, number: r.number, status: r.status, pay: "cash", payment: "paid", subtotal: 100, discount: 0, total: 103, bp: 250, hours: null, grace: null, placed, delivered: r.status === "delivered" ? delivered : null }));
     const held = new Map([
       ["2", { open: false, covered: 0, decision: "waive" as const, fee: 0, pausedMs: 0 }],
       ["3", { open: false, covered: 0, decision: "correct" as const, fee: 1.25, pausedMs: 0 }],

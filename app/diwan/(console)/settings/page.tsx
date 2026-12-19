@@ -81,6 +81,8 @@ export default function SettingsPage() {
             <CampaignTracking e={d.settings.campaign_tracking} />
             {/* how many campaigns a store can start in a day, and the days between two to the same customer */}
             <CampaignLimitsCard e={d.settings.campaign_limits} />
+            {/* the sales tax rates merchants registered for sales tax choose for their products, and the standard one */}
+            <SalesTaxCard e={d.settings.sales_tax} />
             {/* the merchant Reports page's newer parts, each on or off for every store */}
             <ReportsSwitches e={d.settings.reports_features} />
             {/* the Discounts page's kinds and options, each on or off for every store */}
@@ -581,6 +583,82 @@ function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
         })}
       </div>
       <p className="text-xs text-muted">{t("3 campaigns a day and 3 days between campaigns are the owner's numbers.", "3 حملات في اليوم و3 أيام بين الحملات أرقام المالك.")}</p>
+    </Section>
+  );
+}
+
+/* Sales tax (VAT) rates (owner, 19 Dec 2026; components/reportFacts.ts): the rates a merchant registered for sales tax
+   can choose for a product, and the standard one a product has while he chose none. Each order line keeps its rate when
+   it is sold, so a change here reaches only lines sold after it. Sample values: the owner confirms them with an
+   accountant. */
+function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
+  const t = useT();
+  const s = useSaver("sales_tax", e);
+  const v = s.value;
+  /* rates are typed as percents ("16, 8, 0"), kept in hundredths of a percent */
+  const pct = (bp: number) => String(bp / 100);
+  const bpOf = (x: string): number | null => {
+    const m = latin(x).trim();
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(m)) return null;
+    const bp = Math.round(Number(m) * 100);
+    return bp <= 10_000 ? bp : null;
+  };
+  const asText = (x: typeof v) => ({ rates: x.rates.map(pct).join(", "), standard: pct(x.standard) });
+  const [typed, setTyped] = useState<{ rates: string; standard: string }>(() => asText(e.value));
+  useEffect(() => setTyped(asText(v)), [v]);
+  const parts = typed.rates.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
+  const rates = parts.map(bpOf);
+  const ratesBad = !parts.length || parts.length > LIMITS.taxRates || rates.some((r) => r === null) || new Set(rates).size !== rates.length;
+  const standard = bpOf(typed.standard);
+  const standardBad = standard === null || (!ratesBad && !rates.includes(standard));
+  return (
+    <Section
+      title={t("Sales tax (VAT) rates", "نسب ضريبة المبيعات")}
+      sub={t(
+        "Only stores registered for sales tax (a tax number in their invoice settings) use these. Prices include the tax. Each product can have one of the rates; a product with none chosen has the standard rate. An order line keeps its rate when it is sold, so a change here only reaches what is sold after it.",
+        "تستخدمها فقط المتاجر المسجّلة في ضريبة المبيعات (رقم ضريبي في إعدادات فواتيرها). الأسعار شاملة الضريبة. لكل منتج نسبة من هذه النسب، والمنتج الذي لم تُختر له نسبة يأخذ النسبة الأساسية. يحفظ كل سطر في الطلب نسبته عند البيع، فلا يصل التغيير هنا إلا إلى ما يُباع بعده.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a value that fails the rules is still sent, so the server refuses it and the card says so */
+      onSave={() => void s.save({ rates: rates.map((r) => r ?? NaN), standard: standard ?? NaN })}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="sales-tax-rates" className="mb-1 block text-xs font-semibold text-muted">{t("Rates (%), separated by commas", "النسب (%)، تفصل بينها فواصل")}</label>
+          <input
+            id="sales-tax-rates"
+            dir="ltr"
+            type="text"
+            inputMode="decimal"
+            maxLength={80}
+            className={`${field} w-full`}
+            value={typed.rates}
+            aria-invalid={ratesBad}
+            aria-describedby={ratesBad ? "sales-tax-rates-bad" : undefined}
+            onChange={(x) => setTyped((o) => ({ ...o, rates: latin(x.target.value) }))}
+          />
+          {ratesBad && <p id="sales-tax-rates-bad" className="mt-1 text-xs text-red-600">{t(`1 to ${LIMITS.taxRates} different percents from 0 to 100, up to two decimals.`, `من 1 إلى ${LIMITS.taxRates} نسب مختلفة من 0 إلى 100، حتى منزلتين عشريتين.`)}</p>}
+        </div>
+        <div>
+          <label htmlFor="sales-tax-standard" className="mb-1 block text-xs font-semibold text-muted">{t("Standard rate (%)", "النسبة الأساسية (%)")}</label>
+          <input
+            id="sales-tax-standard"
+            dir="ltr"
+            type="text"
+            inputMode="decimal"
+            maxLength={6}
+            className={`${field} w-32`}
+            value={typed.standard}
+            aria-invalid={standardBad}
+            aria-describedby={standardBad ? "sales-tax-standard-bad" : undefined}
+            onChange={(x) => setTyped((o) => ({ ...o, standard: latin(x.target.value) }))}
+          />
+          {standardBad && <p id="sales-tax-standard-bad" className="mt-1 text-xs text-red-600">{t("One of the rates above.", "إحدى النسب أعلاه.")}</p>}
+        </div>
+      </div>
+      <p className="text-xs text-muted">{t("Sample rates (16% standard): confirm them with an accountant.", "نسب للتجربة (16% أساسية): تأكد منها مع محاسب.")}</p>
     </Section>
   );
 }
