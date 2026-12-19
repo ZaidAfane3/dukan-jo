@@ -62,7 +62,9 @@ export function InfoNote({ title, text }: { title: string; text: string }) {
         aria-label={title}
         aria-describedby={id}
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        /* a press only opens it: the pointer's hover or the tap's focus has opened it already, so a toggle closed it
+           again (on a phone one tap never opened it). Escape, a press outside it and leaving it close it. */
+        onClick={() => setOpen(true)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         className="grid h-[26px] w-[26px] cursor-help place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
