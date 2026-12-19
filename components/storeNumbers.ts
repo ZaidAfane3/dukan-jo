@@ -839,7 +839,10 @@ export function customerTotals(orders: CountedOrder[], span: Span): { people: Ma
     /* their purchases up to the period's end only: a closed period never shows a later one */
     if (!k || t === null || t >= span.to) continue;
     const placed = (o as { placed?: number }).placed;
-    const shown = placed !== undefined && t === o.created ? placed : t;
+    /* an order counted from a later save (savedLate) that was entered as a sale (it became one the day it was saved:
+       its save, or a status set a moment after it) is shown at its own time (C6: the customer's order dates); one sold
+       on a later day is shown then, as every other order is shown when it became a sale */
+    const shown = placed !== undefined && jordanDayNumber(t) === jordanDayNumber(o.created) ? placed : t;
     const e = ever.get(k) ?? { first: shown, last: shown, since: t };
     e.first = Math.min(e.first, shown);
     e.last = Math.max(e.last, shown);
