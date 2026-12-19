@@ -2,7 +2,7 @@
    the charts' bars and tooltip, the goal's bar and the moving parts. Every rule is inside .dh,
    so no other page changes. Light only (Dukkan has no dark mode). */
 .dh { --dh-ease: cubic-bezier(.22, 1, .36, 1); --dh-spring: cubic-bezier(.34, 1.56, .64, 1); --dh-good: rgb(var(--success));
-  --dh-line: rgb(var(--silver)); --dh-tint: rgb(var(--lavender-tint)); --dh-goal: linear-gradient(90deg, rgb(var(--dark)), rgb(var(--royal))); }
+  --dh-line: rgb(var(--silver)); --dh-tint: rgb(var(--lavender-tint)); --dh-goal: linear-gradient(90deg, rgb(var(--lavender-hover)), rgb(var(--lavender))); /* bright Lavender (owner, 19 Dec 2026: Dark to Royal looked too dark) */ }
 
 /* a word in the script font: the store's name in the greeting */
 .dh-acc { font-family: var(--font-ruqaa), var(--font-sans); font-weight: 700; color: rgb(var(--primary)); font-size: 1.12em; }

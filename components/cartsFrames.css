@@ -31,7 +31,9 @@
 .af-stat { margin-top: 14px; display: flex; align-items: flex-start; justify-content: center; gap: 12px; }
 .af-n { font-size: 32px; line-height: 38px; font-weight: 700; }
 .af-stat strong { display: block; font-size: 15px; line-height: 22px; font-weight: 700; }
-.af-stat strong em { margin-inline-start: 6px; font-style: normal; font-size: 16px; color: #1B6E37; }
+/* the share that came back: in the home page's change-badge rectangle (dashHome.css .dh-badge), owner 19 Dec 2026. Its
+   dir is ltr, so margin-inline-start fell on the wrong side in Arabic and it touched the words: a gap on both sides */
+.af-stat strong em { display: inline-flex; align-items: center; margin: 0 8px; padding: 0 6px; border: 1px solid rgb(var(--success)); border-radius: 6px; font-style: normal; font: 600 12px/18px var(--font-sans); color: rgb(var(--success)); vertical-align: 2px; }
 .af-stat div span { display: block; font-size: 12px; line-height: 18px; color: #6A5C78; }
 .af-frame.is-zero .af-n { color: #B9A9CC; }
 .af-frame.is-zero em { display: none; }

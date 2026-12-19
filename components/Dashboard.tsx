@@ -55,7 +55,6 @@ const words = {
     ownVisits: "Your own visits aren't counted",
     /* the orders (his browser's and his store's) could not be read */
     loadFailed: "Your orders couldn't be loaded. Check your connection and try again.", visitsFailed: "Your visitor numbers couldn't be loaded.", retry: "Try again",
-    expected: "Orders waiting for delivery: {n} · expected {amount}",
     notCharged: "Card or CliQ test orders not counted (nothing was charged): {n}",
     testOrders: "Test orders not counted: {n} (card or CliQ, nothing charged)",
     /* the setup is done and the store is closed until he opens it (owner, 15 Dec 2026): said above the date */
@@ -70,7 +69,6 @@ const words = {
     noVisitors: "لا زوار بعد", shareHint: "شارك رابط متجرك على واتساب أو إنستغرام. يظهر الزوار هنا خلال دقيقة.",
     ownVisits: "زياراتك أنت لا تُحتسب",
     loadFailed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", visitsFailed: "تعذّر تحميل أرقام الزوار.", retry: "حاول مرة أخرى",
-    expected: "طلبات بانتظار التوصيل: {n} · المتوقَّع {amount}",
     notCharged: "طلبات تجريبية بالبطاقة أو كليك لا تُحتسب (لم يُخصم أي مبلغ): {n}",
     testOrders: "طلبات تجريبية لا تُحتسب: {n} (بطاقة أو كليك، لم يُخصم أي مبلغ)",
     readyTitle: "متجرك جاهز", readySub: "لم يُفتح للعملاء بعد. افتحه متى كنت مستعدًا ليبدأ العملاء بزيارته والطلب منه.",
@@ -740,13 +738,9 @@ export function Dashboard() {
                     loading: numbersLoading,
                     failed: numbersFailed,
                     /* the same rule as Reports (storeNumbers.ts saleState): a sale is a delivered order; orders on their way
-                       are shown apart, and card or CliQ test orders (nothing charged) are not counted */
-                    note: thisMonth && (thisMonth.expected.orders || thisMonth.notCharged)
-                      ? [
-                          thisMonth.expected.orders ? w.expected.replace("{n}", String(thisMonth.expected.orders)).replace("{amount}", `${fmt(thisMonth.expected.sales)} ${cur}`) : "",
-                          thisMonth.notCharged ? w.notCharged.replace("{n}", String(thisMonth.notCharged)) : "",
-                        ].filter(Boolean).join("\n")
-                      : undefined,
+                       are not counted, and card or CliQ test orders (nothing charged) are not counted */
+                    /* orders on their way are not listed under it here (owner, 19 Dec 2026); Reports still shows them */
+                    note: thisMonth?.notCharged ? w.notCharged.replace("{n}", String(thisMonth.notCharged)) : undefined,
                     d: change.sales,
                   },
                   { k: "orders", title: h.orders, value: orderTotal, loading: numbersLoading, failed: numbersFailed, note: testOrders ? w.testOrders.replace("{n}", String(testOrders)) : undefined, d: change.orders },
@@ -782,7 +776,7 @@ export function Dashboard() {
               </div>
             </div>
 
-            {/* Monthly goal: the bar (Dark to Royal), the month's sales against it and the percent */}
+            {/* Monthly goal: the bar (Lavender), the month's sales against it and the percent */}
             <div className="mt-4 border-t border-fg/10 pt-4">
               {goal > 0 && !goalOpen ? (
                 <div>
