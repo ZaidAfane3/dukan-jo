@@ -24,10 +24,14 @@ PostgreSQL.
   days. Every report figure (the home page, Reports and the files) comes from one shared function per figure, in whole
   fils and Jordan days: a sale counts on the day it became one (read from that history, `components/orderHistory.ts`)
   and stays there; a later refund (or cancel or move back) is its own entry on its own day, so a period that ended never
-  changes; counts and amounts of a past period (still to collect, on the way, orders by status) are as they stood at
-  its end. Profit = net sales after refunds − total costs (cost of goods less goods returned, Bastah's commission as
-  its own dated entries, free delivery he paid for, and the sales tax due for a store with a tax number), counting only
-  the orders whose every cost is known (`components/sectionNumbers.ts` summaryFigures). The Bastah commission statement
+  changes; counts and amounts of a past period (still to collect, on the way, orders by status, test orders, every
+  Order lines cell) are as they stood at its end, and a file's day rows read their orders at the end of the file's
+  period, so they add up to its Total. Profit = net sales after refunds − sales with unknown cost − total costs (cost
+  of goods less goods returned, Bastah's commission as its own dated entries, free delivery he paid for, and the sales
+  tax due for a store with a tax number), where total costs and profit count only the orders whose every cost is known
+  (`components/sectionNumbers.ts` profitIn, summaryFigures). Reports read every store order page by page
+  (`GET /api/orders?all=1&before=…`); past the most pages read, the page and the files say from which day figures are
+  complete. The Bastah commission statement
   is the Wallet's own ledger as it stood at the period's end (commission given back on its own line); a commission
   payment counts on the day Bastah recorded it (its typed paid-on day is shown), and a corrected payment is kept in
   `payment_edits` as a reversal and a new entry on the day of the correction. A file longer than 400 days has one row

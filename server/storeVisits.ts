@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import type { Pool, PoolClient } from "pg";
 import { SLUG_RULE } from "@/components/safe";
-import { VISIT_KINDS, VISIT_SOURCES, type VisitCounts, type VisitKind, type VisitSource, type VisitStats } from "@/components/visitStats";
+import { VISIT_KINDS, VISIT_SOURCES, VISITS_DAYS_KEPT, type VisitCounts, type VisitKind, type VisitSource, type VisitStats } from "@/components/visitStats";
 import { visitorIp } from "./auth";
 import { blind } from "./crypto";
 import { db } from "./db";
@@ -38,7 +38,7 @@ const DAY_OF = (col: string) => `(${col} AT TIME ZONE '${TZ}')::date`;
 /* the hour of the day in Jordan, 0 to 23 */
 const HOUR_OF = (col: string) => `extract(hour FROM ${col} AT TIME ZONE '${TZ}')::int`;
 /* how far back the Reports page's visits by day reach: a year and the year before it, to compare the two */
-const HISTORY_DAYS = 731;
+const HISTORY_DAYS = VISITS_DAYS_KEPT;
 
 /* A new visit after this long without a page opened (the same as most shop analytics) */
 const VISIT_GAP_MINUTES = 30;

@@ -144,7 +144,7 @@ describe("each file type's columns and values for a sample store", () => {
       "Delivery fees (JOD)": "3.00",
       "Total charged to customers (JOD)": "39.00",
       "Cash (JOD)": "39.00",
-      "Bastah commission (JOD)": "0.90",
+      "Bastah commission (all orders) (JOD)": "0.90",
       "Cost of goods (JOD)": "16.00",
       "Profit (JOD)": "19.10",
     });
@@ -153,7 +153,7 @@ describe("each file type's columns and values for a sample store", () => {
        net sales said in "Sales with unknown cost") */
     expect(d17).toMatchObject({ "Gross sales (products) (JOD)": "12.345", "Hand orders counted by total only": "1", "Units with cost unknown": "0", "Profit (JOD)": "0.00" });
     const d19 = rows.find((r) => r.Day === "19 December 2026");
-    expect(d19).toMatchObject({ "Sold orders": "0", "Still on the way (orders)": "1", "Still on the way (net sales) (JOD)": "20.00" });
+    expect(d19).toMatchObject({ "Sold orders": "0", "Still on the way at the end of the period (orders)": "1", "Still on the way at the end of the period (net sales) (JOD)": "20.00" });
     const total = rows[rows.length - 1];
     expect(total).toMatchObject({ Day: "Total", "Sold orders": "2", "Gross sales (products) (JOD)": "52.345", "Net sales (products) (JOD)": "48.345", "Total charged to customers (JOD)": "51.345", "Profit (JOD)": "19.10" });
     /* the step-1 columns are offered now that the data is kept */
@@ -166,10 +166,10 @@ describe("each file type's columns and values for a sample store", () => {
     const { rows } = file(1);
     const d19 = rows.find((r) => r.Day === "19 December 2026");
     /* units sold: on the day the order became a sale (the order on its way is not one yet) */
-    expect(d19).toMatchObject({ "Orders placed": "2", Sold: "0", Cancelled: "1", "Still open": "1", "Store orders": "2", "Own courier": "1", Pickup: "1", "Units sold": "0", "Average sold order (JOD)": "0.00" });
+    expect(d19).toMatchObject({ "Orders placed": "2", Sold: "0", "Cancelled at the end of the period": "1", "Still open at the end of the period": "1", "Store orders": "2", "Own courier": "1", Pickup: "1", "Units sold": "0", "Average sold order (JOD)": "0.00" });
     const d18 = rows.find((r) => r.Day === "18 December 2026");
     /* the test order is not counted */
-    expect(d18).toMatchObject({ "Orders placed": "1", Delivered: "1", "Bastah Ship": "1", "Units sold": "2", "Average sold order (JOD)": "36.00" });
+    expect(d18).toMatchObject({ "Orders placed": "1", "Delivered at the end of the period": "1", "Bastah Ship": "1", "Units sold": "2", "Average sold order (JOD)": "36.00" });
     expect(rows[rows.length - 1]).toMatchObject({ Day: "Total", "Orders placed": "4", "Average sold order (JOD)": "24.173" });
   });
 
@@ -473,7 +473,7 @@ describe("the sales split holds to the fils for random orders", () => {
       }
       const days = rows.slice(0, -1);
       const total = rows[rows.length - 1];
-      for (const k of ["Gross sales (products) (JOD)", "Net sales (products) (JOD)", "Total charged to customers (JOD)", "Bastah commission (JOD)"]) {
+      for (const k of ["Gross sales (products) (JOD)", "Net sales (products) (JOD)", "Total charged to customers (JOD)", "Bastah commission (all orders) (JOD)"]) {
         expect(days.reduce((s, row) => s + f(row[c(k)]), 0)).toBe(f(total[c(k)]));
       }
       /* the Total line is the period's own figure */

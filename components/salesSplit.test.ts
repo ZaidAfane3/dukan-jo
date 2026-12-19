@@ -192,8 +192,8 @@ describe("property: the split always adds up, to the fils", () => {
       /* the identities, in whole fils */
       expect(f.gross - f.discounts).toBe(f.net);
       expect(f.net + f.delivery).toBe(f.charged);
-      const commission = toFils(x.commission.fee);
-      expect(toFils(x.costs)).toBe(f.cogs + commission + f.freeDelivery);
+      /* R23: one identity, whatever costs are known */
+      expect(toFils(x.afterRefunds) - toFils(x.unknownCost) - toFils(x.costs)).toBe(toFils(x.profit));
       /* the profit, counted below from the orders whose every line has a cost (R4) */
       /* every figure shown is a whole number of fils */
       for (const v of [x.figures.gross, x.figures.discounts, x.figures.net, x.figures.delivery, x.figures.charged, x.figures.average, x.costs, x.profit ?? 0, x.commission.fee])
@@ -243,7 +243,7 @@ describe("property: the split always adds up, to the fils", () => {
       expect(f.charged).toBe(charged);
       expect(f.cogs).toBe(cogs);
       expect(f.freeDelivery).toBe(free);
-      expect(commission).toBe(fee);
+      expect(toFils(x.commission.fee)).toBe(fee);
       expect(toFils(x.commission.base)).toBe(base);
       expect(toFils(x.profit)).toBe(profit);
       expect(f.costUnknownSales).toBe(unknown);

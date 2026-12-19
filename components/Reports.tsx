@@ -7,8 +7,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { cleanInvoice, cleanProduct, parseList, type Product } from "./records";
-import { taxRegistered } from "./reportFacts";
+import { cleanProduct, parseList, type Product } from "./records";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -16,18 +15,18 @@ import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
 import { arCount } from "./undo";
 import { sourceNames, type VisitCounts, type VisitStats } from "./visitStats";
-import { INVOICE_KEY, STATUS_KEYS, ordersCopy } from "./ordersContent";
+import { STATUS_KEYS, ordersCopy } from "./ordersContent";
 import {
   PAY_KEYS,
   customersReport,
   inventoryReport,
-  isTestOrder,
   ordersReport,
   paymentsReport,
   percentChange,
   periodSpans,
   previousSpan,
   rangeSpan,
+  ratePercent,
   salesFigures,
   salesSeries,
   type CountedOrder,
@@ -36,7 +35,6 @@ import {
   type RangeKind,
   type Span,
 } from "./storeNumbers";
-import { summaryFigures } from "./sectionNumbers";
 import { jordanDayKey, jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
@@ -45,7 +43,7 @@ import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
-import { ReportSections, SECTION_TABS, useCommissionRate, type SectionTab } from "./ReportSections";
+import { ReportSections, SECTION_TABS, type SectionTab } from "./ReportSections";
 import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
 import { IC } from "./walletBits";
@@ -199,11 +197,11 @@ function widgetData(w: ReportWidget, section: number, index: number, range: numb
       const [lo, hi] = w.rateRange;
       const b = Math.round((60 + rnd() * 240) * scale);
       const a = Math.max(1, Math.round((b * (lo + rnd() * (hi - lo))) / 100));
-      return { value: Math.round((a / b) * 1000) / 10, a, b, rows: [] };
+      return { value: ratePercent(a, b), a, b, rows: [] };
     }
     const a = Math.round((15 + rnd() * 50) * scale);
     const b = Math.round(a * (8 + rnd() * 12));
-    return { value: Math.round((a / b) * 1000) / 10, a, b, rows: [] };
+    return { value: ratePercent(a, b), a, b, rows: [] };
   }
   if (w.kind === "ratelist") {
     /* Each row is its own percentage (for example acceptance per payment method). */
@@ -383,7 +381,9 @@ const real = {
     profitFrom: (n: number, m: number) => `${n} of the ${m} sold orders ${n === 1 ? "has" : "have"} every cost known: the profit is from ${n === 1 ? "it" : "those"} only`,
     /* what counts as a sale (storeNumbers.ts saleState), the same rule as the home page */
     expected: "Orders waiting for delivery: {n} · expected {amount}",
-    notCharged: "Card or CliQ test orders not counted (nothing was charged): {n}",
+    notCharged: "Open card or CliQ test orders, not counted (nothing was charged): {n}",
+    /* every test order placed in the period, whatever its status (ordersReport.test), apart from the open ones above */
+    testPlaced: "Test orders placed, not counted (card or CliQ, nothing charged): {n}",
     failed: "Your orders couldn't be loaded. Check your connection and try again.",
     retry: "Try again",
     /* under the old page's total costs, which has no commission row */
@@ -393,26 +393,26 @@ const real = {
     average: { title: "Average sold order", desc: "The net sales of one sold order on average (products after discounts, without delivery fees).", formula: ["Average sold order", "=", "Net sales", "÷", "Sold orders"] },
     cancel: { title: "Cancellation rate", desc: "The share of the period's orders that were cancelled.", formula: ["Cancellation rate", "=", "Cancelled orders", "÷", "All orders", "×", "100"] },
     cancelItems: ["Cancelled orders", "All orders"],
-    byStatus: { title: "Orders by status", desc: "Where the period's orders are now." },
+    byStatus: { title: "Orders by status", desc: "Where the period's orders stood at the end of the period (now, for a period running to today)." },
     bySource: { title: "Orders by source", desc: "Orders placed in your online store, and orders you added yourself." },
     byWay: { title: "Delivery or pickup", desc: "How the period's orders reach your customers." },
     ways: ["Delivered", "Picked up from the store"],
     byDay: { title: "Orders by day", desc: "How many orders came in each day of the period." },
-    customers: { title: "Customers", desc: "Different customers who bought in the period, told apart by phone number or email. Cancelled and refunded orders are not counted." },
+    customers: { title: "Customers", desc: "Different customers who bought in the period, told apart by phone number or email. An order cancelled before it became a sale, and test orders, aren't counted; an order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day." },
     newCustomers: { title: "New customers", desc: "Customers whose first purchase from your store is in this period." },
     returning: { title: "Returning customer rate", desc: "The share of the period's customers who bought more than once in it.", formula: ["Returning rate", "=", "Returning customers", "÷", "All customers", "×", "100"] },
     returningItems: ["Returning customers", "All customers"],
     top: { title: "Customers with the most orders", desc: "Your most loyal customers in the period, ranked by number of orders." },
     ordersN: (n: number) => (n === 1 ? "1 order" : `${n} orders`),
     noContact: "Orders with no phone or email: {n}. They are not counted as customers.",
-    methods: { title: "Payment methods used", desc: "How the period's orders were paid, or will be paid on delivery, by number of orders and amount. Card or CliQ test orders (nothing was charged) and cancelled or refunded orders are not counted." },
+    methods: { title: "Payment methods used", desc: "How the period's orders were paid, or will be paid on delivery, by number of orders and amount. Received counts on the day of the sale (cash: on delivery; card or CliQ: when you mark the payment received; an order you added: once it is past New), still to collect on the day placed. An order cancelled before it became a sale, and test orders, aren't counted; an order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day." },
     pays: { card: "Card", cliq: "CliQ", cash: "Cash (on delivery or pickup)", none: "Not recorded (added by hand)" },
     electronic: { title: "Share of electronic payments", desc: "Orders paid by card or CliQ, out of the orders whose way of paying is known." },
     electronicItems: ["Electronic payments", "Payments with a known method"],
     products: { title: "Products", desc: "Products in your store, hidden ones too (not the ones in the bin)." },
     stock: { title: "Units in stock", desc: "All the units you have, over the products with a counted stock." },
     unlimited: "+ {n} with no stock limit",
-    sold: { title: "Units sold", desc: "Units sold in the period, without cancelled or refunded orders." },
+    sold: { title: "Units sold", desc: "Units sold in the period, on the day each order became a sale. An order cancelled before it became a sale, and test orders, aren't counted; an order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day." },
     availability: { title: "Stock availability by product", desc: "Products in stock, running low (at or under their own low stock amount) and sold out. Products with no stock limit count as in stock." },
     availItems: ["In stock", "Low stock", "Out of stock"],
     best: { title: "Best sellers", desc: "The products that sold the most units in the period." },
@@ -431,7 +431,8 @@ const real = {
     profitFrom: (n: number, m: number) =>
       `${n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n} من أصل ${arCount(m, { one: "طلب مباع واحد", two: "طلبين مباعين", few: "طلبات مباعة", many: "طلبًا مباعًا" })} ${n === 1 ? "تُعرف تكلفة كل منتجاته" : "تُعرف تكلفة كل منتجاتها"}، والربح ${n === 1 ? "منه" : "منها"} وحده${n === 1 ? "" : "ا"}`,
     expected: "طلبات بانتظار التوصيل: {n} · المتوقَّع {amount}",
-    notCharged: "طلبات تجريبية بالبطاقة أو كليك لا تُحتسب (لم يُخصم أي مبلغ): {n}",
+    notCharged: "طلبات تجريبية مفتوحة بالبطاقة أو كليك، لا تُحتسب (لم يُخصم أي مبلغ): {n}",
+    testPlaced: "طلبات تجريبية وصلت في الفترة، لا تُحتسب (بطاقة أو كليك، لم يُخصم أي مبلغ): {n}",
     failed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
     withCommission: (amount: string) => `يشمل عمولة بسطة: ${amount}`,
@@ -440,26 +441,26 @@ const real = {
     average: { title: "متوسط الطلب", desc: "صافي مبيعات الطلب المباع الواحد في المتوسط (المنتجات بعد الخصومات، دون رسوم التوصيل).", formula: ["متوسط الطلب", "=", "صافي المبيعات", "÷", "الطلبات المباعة"] },
     cancel: { title: "معدل الإلغاء", desc: "نسبة الطلبات الملغاة من طلبات الفترة.", formula: ["معدل الإلغاء", "=", "الطلبات الملغاة", "÷", "كل الطلبات", "×", "100"] },
     cancelItems: ["الطلبات الملغاة", "كل الطلبات"],
-    byStatus: { title: "الطلبات حسب الحالة", desc: "أين وصلت طلبات الفترة الآن." },
+    byStatus: { title: "الطلبات حسب الحالة", desc: "أين كانت طلبات الفترة في نهاية الفترة (الآن، لفترة تنتهي اليوم)." },
     bySource: { title: "الطلبات حسب المصدر", desc: "طلبات من متجرك الإلكتروني، وطلبات أضفتها بنفسك." },
     byWay: { title: "توصيل أو استلام", desc: "كيف تصل طلبات الفترة إلى عملائك." },
     ways: ["توصيل", "استلام من المتجر"],
     byDay: { title: "الطلبات حسب اليوم", desc: "كم طلبًا وصل في كل يوم من أيام الفترة." },
-    customers: { title: "العملاء", desc: "العملاء المختلفون الذين اشتروا خلال الفترة، نميّزهم برقم الهاتف أو البريد. لا تُحسب الطلبات الملغاة أو المستردة." },
+    customers: { title: "العملاء", desc: "العملاء المختلفون الذين اشتروا خلال الفترة، نميّزهم برقم الهاتف أو البريد. لا تُحسب الطلبات التي أُلغيت قبل أن تصير مبيعة ولا الطلبات التجريبية؛ والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع." },
     newCustomers: { title: "عملاء جدد", desc: "عملاء كان أول شراء لهم من متجرك في هذه الفترة." },
     returning: { title: "نسبة العملاء العائدين", desc: "نسبة عملاء الفترة الذين اشتروا أكثر من مرة خلالها.", formula: ["نسبة العائدين", "=", "العملاء العائدون", "÷", "كل العملاء", "×", "100"] },
     returningItems: ["العملاء العائدون", "كل العملاء"],
     top: { title: "العملاء الأكثر طلبًا", desc: "أكثر عملائك ولاءً خلال الفترة، مرتّبين حسب عدد الطلبات." },
     ordersN: (n: number) => (n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n <= 10 ? `${n} طلبات` : `${n} طلبًا`),
     noContact: "طلبات بلا هاتف أو بريد: {n}. لم تُحسب ضمن العملاء.",
-    methods: { title: "طرق الدفع المستخدمة", desc: "كيف دُفعت طلبات الفترة أو ستُدفع عند الاستلام، بعدد الطلبات والمبلغ. لا تُحتسب الطلبات التجريبية بالبطاقة أو كليك (لم يُخصم فيها أي مبلغ) ولا الملغاة أو المستردة." },
+    methods: { title: "طرق الدفع المستخدمة", desc: "كيف دُفعت طلبات الفترة أو ستُدفع عند الاستلام، بعدد الطلبات والمبلغ. المستلَم يُحسب يوم البيع (النقد: عند التسليم؛ البطاقة أو كليك: حين تؤكد استلام الدفعة؛ الطلب الذي أضفته: بعد مرحلة «جديد»)، وما زال للتحصيل يوم الطلب. لا تُحسب الطلبات التي أُلغيت قبل أن تصير مبيعة ولا الطلبات التجريبية؛ والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع." },
     pays: { card: "بطاقة", cliq: "كليك", cash: "نقدًا عند الاستلام", none: "غير مسجّلة (أُضيفت يدويًا)" },
     electronic: { title: "نسبة الدفع الإلكتروني", desc: "الطلبات المدفوعة ببطاقة أو كليك، من الطلبات المعروفة طريقة دفعها." },
     electronicItems: ["مدفوعات إلكترونية", "مدفوعات معروفة الطريقة"],
     products: { title: "المنتجات", desc: "منتجات متجرك، ومنها المخفية (دون التي في سلة المحذوفات)." },
     stock: { title: "القطع في المخزون", desc: "كل القطع المتوفرة لديك، في المنتجات ذات المخزون المعدود." },
     unlimited: "+ {n} بلا حد للمخزون",
-    sold: { title: "القطع المباعة", desc: "القطع المباعة خلال الفترة، دون الطلبات الملغاة أو المستردة." },
+    sold: { title: "القطع المباعة", desc: "القطع المباعة خلال الفترة، في يوم صار كل طلب مبيعًا. لا تُحسب الطلبات التي أُلغيت قبل أن تصير مبيعة ولا الطلبات التجريبية؛ والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع." },
     availability: { title: "توفّر المخزون حسب المنتج", desc: "منتجات متوفرة، وأخرى قاربت على النفاد (عند حد المخزون المنخفض لكل منتج أو أقل)، وأخرى نفدت. المنتجات بلا حد للمخزون تُحسب متوفرة." },
     availItems: ["متوفر", "مخزون منخفض", "نفد"],
     best: { title: "الأكثر مبيعًا", desc: "المنتجات التي بيع منها أكبر عدد من القطع خلال الفترة." },
@@ -917,7 +918,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     const peak = Math.max(...o.byDay.map((d) => d.orders), 1);
     return (
       <div className={grid}>
-        {card("ro-all", w.orders, <Stat delta={percentChange(o.all, before.all)} note={o.test ? w.notCharged.replace("{n}", String(o.test)) : undefined}><span dir="ltr"><AnimatedNumber value={o.all} /></span></Stat>)}
+        {card("ro-all", w.orders, <Stat delta={percentChange(o.all, before.all)} note={o.test ? w.testPlaced.replace("{n}", String(o.test)) : undefined}><span dir="ltr"><AnimatedNumber value={o.all} /></span></Stat>)}
         {card("ro-avg", w.average, <Stat delta={percentChange(f.average, fBefore.average)}><Money value={f.average} currency={cur} /></Stat>)}
         {card("ro-cancel", w.cancel, <Rate value={o.cancelRate} tone="text-rose-500" labels={w.cancelItems} a={o.byStatus.cancelled} b={o.all} />)}
         {card("ro-status", w.byStatus, <Bars rows={STATUS_KEYS.map((k) => ({ label: st[k], value: o.byStatus[k] }))} />)}
@@ -955,7 +956,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
   if (section === 2) {
     const c = customersReport(data.orders, span);
     const before = customersReport(data.orders, prev);
-    const rate = c.customers ? Math.round((c.repeat / c.customers) * 1000) / 10 : 0;
+    const rate = ratePercent(c.repeat, c.customers);
     return (
       <div className={grid}>
         {card("rc-all", w.customers, <Stat delta={percentChange(c.customers, before.customers)} note={c.unknown ? w.noContact.replace("{n}", String(c.unknown)) : undefined}><span dir="ltr"><AnimatedNumber value={c.customers} /></span></Stat>)}
@@ -975,7 +976,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     return (
       <div className={grid}>
         {card("rp-methods", w.methods, <Bars rows={keys.map((k) => ({ label: w.pays[k], value: p[k].count, shown: `${p[k].count} · ${money2(p[k].sum)}` }))} logos={keys.map((k) => logos[k])} />, false)}
-        {card("rp-online", w.electronic, <Rate value={known ? Math.round((online / known) * 1000) / 10 : 0} tone="text-success" labels={w.electronicItems} a={online} b={known} />)}
+        {card("rp-online", w.electronic, <Rate value={ratePercent(online, known)} tone="text-success" labels={w.electronicItems} a={online} b={known} />)}
       </div>
     );
   }
@@ -1453,7 +1454,9 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const periodOptions: [string, string][] = [...w.periods.map((t, i) => [String(i), t] as [string, string]), [String(OTHER), other ? w.periodName(other) : w.otherPeriod]];
 
   const figures = useMemo(() => {
-    const placed = (s: Span) => data.orders.filter((o) => o.created > 0 && o.created >= s.from && o.created < s.to && !isTestOrder(o)).length;
+    /* the orders placed, as the Orders section counts them (storeNumbers.ts ordersReport: each as it stood at the
+       period's end, a test order judged then too), so a closed period's count never changes (R21) */
+    const placed = (s: Span) => ordersReport(data.orders, s).all;
     const history = visits.stats?.history ?? null;
     /* the KPI badges' whole percent, rounded once from the exact pair (reportBits.tsx changeOf) */
     const d = (a: number, b: number) => changeOf(a, b);
@@ -1471,9 +1474,9 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   }, [data.orders, data.products, visits.stats, span.from, span.to, prev.from, prev.to]);
 
   const activity = useMemo(
-    () => activityData(data.orders, visits.stats?.history ?? null, visits.stats?.weekHours ?? null, now),
+    () => activityData(data.orders, visits.stats?.history ?? null, visits.stats?.weekHours ?? null, now, span.to),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.orders, visits.stats, dayKey],
+    [data.orders, visits.stats, dayKey, span.to],
   );
 
   const loading = data.state === "loading";
@@ -1488,6 +1491,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
     tour: demoActive(),
     storeName: loadSetup()?.name ?? "",
     now: new Date(),
+    cutBefore: data.cutBefore,
   });
 
   const kpis: { icon: keyof typeof ICON; label: string; node: React.ReactNode; money?: boolean; delta: number | null }[] = [
@@ -1581,6 +1585,12 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
         </div>
       </div>
 
+      {data.cutBefore !== null && data.state !== "failed" && span.from < data.cutBefore && (
+        /* not every store order could be read: the figures before the oldest one read are not complete (R26) */
+        <p role="status" className="rp-card" style={{ color: "var(--r-bad)", margin: "0 0 12px" }}>
+          {w.cut(new Date(data.cutBefore).toLocaleDateString(dateLocale(lang), { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric" }))}
+        </p>
+      )}
       {data.state === "failed" ? (
         /* the first read of the orders did not come: says so, with a way to ask again (never zeros) */
         <div role="alert" className="rp-card rp-none">
@@ -1760,21 +1770,8 @@ function SectionReports() {
   const at = (!sample && data.at) || updatedAt || new Date();
   const span = rangeSpan(range as RangeKind, at);
   const prevSpan = previousSpan(range as RangeKind, at);
-  const rate = useCommissionRate();
-  const realNow = sample ? null : summaryFigures(data.orders, data.products, span, rate);
-  /* a store registered for sales tax (its invoice settings: reportFacts.ts taxRegistered) */
-  const [taxed, setTaxed] = useState(false);
-  useEffect(() => {
-    try {
-      setTaxed(taxRegistered(cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"))));
-    } catch {
-      /* storage blocked: as a store with no tax number, unless its sales kept a rate */
-    }
-  }, []);
-  const realPrev = sample ? null : summaryFigures(data.orders, data.products, prevSpan, rate);
   /* the reports worked out from the orders wait for them (Visitors and abandoned carts don't) */
   const needsOrders = !sample && section !== 3 && section !== 4;
-  const money2 = (n: number) => `${merchantMoney(n)} ${cur}`;
 
   /* the period's first and last Jordan days, written in Jordan time */
   const formatDate = (d: Date) =>
@@ -1806,64 +1803,6 @@ function SectionReports() {
     { help: "totalCosts", label: r.rows[7], value: costs, tone: COST_TONE, slot: 12 },
     { help: "netProfit", label: r.rows[8], value: profit, tone: "text-success", slot: 13 },
   ];
-
-  if (realNow && realPrev) {
-    const rw = real[lang];
-    const sw = reportsCopy[lang].sec;
-    /* the sales split and the profit, from the one shared maths the Reports page's sections use (storeNumbers.ts
-       salesFigures, sectionNumbers.ts summaryFigures): gross − discounts = net; costs = cost of goods + Bastah's
-       commission + free delivery he paid for; profit = net − what has no known cost − costs. Delivery fees customers
-       paid pass on to the courier: not a cost */
-    const fNow = realNow.figures;
-    const fPrev = realPrev.figures;
-    /* a profit that is not known (nothing sold has a cost saved) has nothing to compare */
-    const d = (now: number | null, before: number | null) => (now === null || before === null ? null : percentChange(now, before));
-    const figuresNow = { net: fNow.net, gross: fNow.gross, profit: realNow.profit, costs: realNow.costs };
-    const figuresPrev = { net: fPrev.net, gross: fPrev.gross, profit: realPrev.profit, costs: realPrev.costs };
-    const keys = ["net", "gross", "profit", "costs"] as const;
-    keys.forEach((k, i) => Object.assign(cards[i], { value: figuresNow[k], delta: d(figuresNow[k], figuresPrev[k]) }));
-    /* what is not a sale yet, or never one, said under net sales; which products the profit comes from, under it */
-    const salesNotes = [
-      fNow.expected.orders ? rw.expected.replace("{n}", String(fNow.expected.orders)).replace("{amount}", money2(fNow.expected.sales)) : "",
-      fNow.notCharged ? rw.notCharged.replace("{n}", String(fNow.notCharged)) : "",
-    ].filter(Boolean);
-    Object.assign(cards[0], { info: sw.net, notes: salesNotes });
-    Object.assign(cards[1], { info: sw.gross });
-    Object.assign(cards[3], { info: sw.costs });
-    /* the orders with a cost not known are in net sales but not in the profit: said with their amount; nothing costed
-       sold: how to see a profit */
-    const noCost = fNow.orders > 0 && fNow.costedOrders === 0;
-    const profitNotes = [
-      noCost ? sw.addCosts : fNow.costedOrders < fNow.orders ? rw.profitFrom(fNow.costedOrders, fNow.orders) : "",
-      fNow.costUnknownSales > 0 ? sw.costless(money2(fNow.costUnknownSales)) : "",
-    ].filter(Boolean);
-    Object.assign(cards[2], { info: sw.profit, notes: profitNotes });
-    const set = (i: number, value: number | null, delta: number | null, note?: string) => Object.assign(rows[i], { value, delta, note });
-    set(0, fNow.gross, d(fNow.gross, fPrev.gross), fNow.totalOnly ? sw.totalOnly(fNow.totalOnly) : undefined);
-    rows[0].info = sw.gross;
-    set(1, fNow.discounts, d(fNow.discounts, fPrev.discounts));
-    rows[1].info = sw.discounts;
-    set(2, fNow.net, d(fNow.net, fPrev.net), salesNotes.length ? salesNotes.join(" · ") : undefined);
-    rows[2].info = sw.net;
-    set(3, realNow.cogs, d(realNow.cogs, realPrev.cogs), fNow.cogsUnknown ? sw.unknownCost(fNow.cogsUnknown) : undefined);
-    rows[3].info = sw.cogs;
-    /* «تكاليف الشحن» here is what he pays couriers himself: the free delivery he paid for (delivery fees customers paid
-       pass on to the courier and are not his cost) */
-    set(4, realNow.freeDelivery, d(realNow.freeDelivery, realPrev.freeDelivery), fNow.freeDeliveryEstimated ? sw.estimated : undefined);
-    rows[4].info = sw.freeDelivery;
-    /* «الضرائب»: the sales tax due of a store with a tax number (in the costs, taken off the profit: summaryFigures);
-       a store with none says so */
-    if (taxed || realNow.vat !== null || realPrev.vat !== null) {
-      set(5, realNow.vat ?? 0, d(realNow.vat ?? 0, realPrev.vat ?? 0));
-      rows[5].info = sw.vat;
-    } else set(5, null, null, rw.noTaxNumber);
-    set(6, null, null, rw.notTracked);
-    /* the total includes Bastah's commission, which has no row of its own on this page: said under it */
-    set(7, figuresNow.costs, d(figuresNow.costs, figuresPrev.costs), rw.withCommission(money2(realNow.commission.fee)));
-    rows[7].info = sw.costs;
-    set(8, realNow.profit, d(realNow.profit, realPrev.profit), profitNotes.length ? profitNotes.join(". ") : undefined);
-    rows[8].info = sw.profit;
-  }
 
   const ab = abandonedFigures(range, seed, sample);
   const tourProducts = useTourProducts();
@@ -2042,6 +1981,13 @@ function SectionReports() {
               <button type="button" onClick={() => refresh("summary")} disabled={!!busy.summary} className="mt-4 rounded-xl border border-fg/15 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">
                 {real[lang].retry}
               </button>
+            </div>
+          ) : section === 0 && !sample ? (
+            /* a real store's summary is the Reports page's own Summary (ReportSections.tsx, sectionNumbers.ts
+               summaryFigures): the same rows, refunds, net sales after refunds, sales with unknown cost and estimate
+               marks from the same functions, so the two views never disagree (R27) */
+            <div className="rp" dir={lang === "ar" ? "rtl" : "ltr"}>
+              <ReportSections lang={lang} tab="summary" orders={data.orders} products={data.products} span={span} prev={prevSpan} period={range} activity={activityData([], null, null, at)} activityOn={false} />
             </div>
           ) : section === 0 ? (
             <>

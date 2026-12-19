@@ -116,14 +116,31 @@ export function serverRows(list: unknown): StoreOrderRow[] {
   return out;
 }
 
-/** Every store order of the signed-in merchant, newest first (up to 10,000: the oldest past that are left out rather than
-    holding the page up), in one request (GET /api/orders?all=1). Throws when the server can't be reached, says no, or
-    takes longer than 30 s. */
-async function fetchStoreOrders(signal: AbortSignal): Promise<{ rows: StoreOrderRow[]; hand: Map<number, OrderFacts> }> {
-  const r = await fetch("/api/orders?all=1", { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) });
-  if (!r.ok) throw new Error(`orders ${r.status}`);
-  const j = (await r.json()) as { orders?: unknown; handFacts?: unknown };
-  return { rows: serverRows(j.orders), hand: handFactsOf(j.handFacts) };
+/** The most pages of store orders the pages read (of the server's 10,000): past it the oldest are not read, and the
+    pages and files say from which day their figures are complete (`cutBefore`), never a silent cut (R26) */
+export const STORE_ORDERS_PAGES = 20;
+
+/** Every store order of the signed-in merchant, newest first, page by page (GET /api/orders?all=1, then &before=<next>
+    until "next" is null). `cutBefore`: when STORE_ORDERS_PAGES pages were read and there are more, the time the oldest
+    order read was placed (figures before it are not complete), else null. Throws when the server can't be reached,
+    says no, or a page takes longer than 30 s. */
+export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = fetch): Promise<{ rows: StoreOrderRow[]; hand: Map<number, OrderFacts>; cutBefore: number | null }> {
+  const rows: StoreOrderRow[] = [];
+  let hand = new Map<number, OrderFacts>();
+  let before: string | null = null;
+  for (let page = 0; page < STORE_ORDERS_PAGES; page++) {
+    const r = await get(`/api/orders?all=1${before ? `&before=${before}` : ""}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) });
+    if (!r.ok) throw new Error(`orders ${r.status}`);
+    const j = (await r.json()) as { orders?: unknown; handFacts?: unknown; next?: unknown };
+    rows.push(...serverRows(j.orders));
+    if (page === 0) hand = handFactsOf(j.handFacts);
+    before = typeof j.next === "string" && /^\d+$/.test(j.next) ? j.next : null;
+    if (!before) return { rows, hand, cutBefore: null };
+  }
+  /* more than the pages read: from the oldest order read on, every figure is complete */
+  let oldest = Infinity;
+  for (const o of rows) if (o.created > 0 && o.created < oldest) oldest = o.created;
+  return { rows, hand, cutBefore: Number.isFinite(oldest) ? oldest : null };
 }
 
 function readLocal(): { orders: CountedOrder[]; products: Product[] } {
@@ -144,6 +161,9 @@ export type StoreOrders = {
   state: "loading" | "ready" | "failed";
   /** When the numbers were last read */
   at: Date | null;
+  /** Not every store order could be read (more than STORE_ORDERS_PAGES pages): the time the oldest one read was placed,
+      before which figures are not complete (the page and the files say so); null when every order was read */
+  cutBefore: number | null;
   /** Reads both again (a refresh button, "Try again"); resolves once the answer is in */
   reload: () => Promise<void>;
 };
@@ -157,6 +177,7 @@ export function useStoreOrders(): StoreOrders {
   const [handFacts, setHandFacts] = useState<Map<number, OrderFacts>>(() => new Map());
   const [state, setState] = useState<StoreOrders["state"]>("loading");
   const [at, setAt] = useState<Date | null>(null);
+  const [cutBefore, setCutBefore] = useState<number | null>(null);
   /* the check on its way: one at a time, aborted when the page closes or a reload starts a new one */
   const live = useRef<AbortController | null>(null);
   const loaded = useRef(false);
@@ -179,6 +200,7 @@ export function useStoreOrders(): StoreOrders {
       if (live.current !== req) return;
       setServer(got.rows);
       setHandFacts(got.hand);
+      setCutBefore(got.cutBefore);
       loaded.current = true;
       setState("ready");
       setAt(new Date());
@@ -234,5 +256,5 @@ export function useStoreOrders(): StoreOrders {
   }, [load]);
 
   const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local.orders, handFacts, demoActive()), ...server], [local.orders, handFacts, server]);
-  return { orders, products: local.products, state, at, reload };
+  return { orders, products: local.products, state, at, reload, cutBefore };
 }

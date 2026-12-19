@@ -910,18 +910,32 @@ export async function listStoreOrders(accountId: string, before: string | null =
   return { orders: page.map(merchantRow), next: more ? String(page[page.length - 1].id) : null, total };
 }
 
-/** Every store order of the shop at once, newest first, at most `max`: one query (the home page and Reports count them all),
-    each with what its status history says (server/reportData.ts orderFactsFor: when it became a sale, was paid,
-    cancelled or refunded, its refunds), and the same for the orders he keeps himself (`hand`, by their number) */
-export async function allStoreOrders(accountId: string, max = 10_000, q?: { query: PoolClient["query"] }): Promise<{ orders: MerchantStoreOrder[]; hand: Record<number, OrderFacts> }> {
+/** The shop's store orders for the home page and Reports, newest first, `max` at a time (the newest, or those older than
+    the order `before`, its server id), each with what its status history says (server/reportData.ts orderFactsFor: when
+    it became a sale, was paid, cancelled or refunded, its refunds), and the same for the orders he keeps himself
+    (`hand`, by their number). `next`: the id to ask for the page after, or null when there is none, so the pages read
+    every order and never cut one silently (owner, 20 Dec 2026, R26). */
+export async function allStoreOrders(
+  accountId: string,
+  max = 10_000,
+  q?: { query: PoolClient["query"] },
+  before: string | null = null,
+): Promise<{ orders: MerchantStoreOrder[]; hand: Record<number, OrderFacts>; next: string | null }> {
   const pool = q ?? (await db());
   const a = await storeArchive(accountId, pool);
-  const { rows } = await pool.query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1 ORDER BY id DESC LIMIT $2`, [accountId, max]);
-  const orders = rows.map(merchantRow);
+  const older = before && /^\d{1,18}$/.test(before) ? before : null;
+  const { rows } = await pool.query(
+    `SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${older ? " AND id < $3" : ""} ORDER BY id DESC LIMIT $2`,
+    older ? [accountId, max + 1, older] : [accountId, max + 1],
+  );
+  const more = rows.length > max;
+  const page = rows.slice(0, max);
+  const orders = page.map(merchantRow);
   const facts = await orderFactsFor(pool, accountId, orders);
   return {
     orders: orders.map((o) => (facts.store.has(o.serverId) ? { ...o, facts: { ...facts.store.get(o.serverId), ...(o.facts ?? {}) } } : o)),
     hand: Object.fromEntries(facts.hand),
+    next: more ? String(page[page.length - 1].id) : null,
   };
 }
 

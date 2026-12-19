@@ -177,9 +177,9 @@ describe("VAT: prices include it, once per rate per order (R5)", () => {
     const b = buildFile(0, ["day", "net", "vat", "profit", "unknownCost"], p, input(orders));
     const quiet = b.rows.find((r) => r[0] === "4 December 2026") as string[];
     const cell = (r: string[], name: string) => r[at(b.rows, name)];
-    expect([cell(quiet, "VAT"), cell(quiet, "Profit"), cell(quiet, "Sales with cost unknown")]).toEqual(["0.00", "0.00", "0.00"]);
+    expect([cell(quiet, "VAT"), cell(quiet, "Profit"), cell(quiet, "Sales with unknown cost")]).toEqual(["0.00", "0.00", "0.00"]);
     /* the profit of the costed order: 11.600 − 5.000 cost − 1.600 sales tax due (R14: not his money) = 5.000 */
-    expect([cell(total(b.rows), "VAT"), cell(total(b.rows), "Profit"), cell(total(b.rows), "Sales with cost unknown")]).toEqual(["4.80", "5.00", "23.20"]);
+    expect([cell(total(b.rows), "VAT"), cell(total(b.rows), "Profit"), cell(total(b.rows), "Sales with unknown cost")]).toEqual(["4.80", "5.00", "23.20"]);
     const sum = summaryFigures(orders, [], span(p as Period), 250);
     expect(sum.profit).toBe(5);
     expect(sum.figures.vat).toBe(4.8);

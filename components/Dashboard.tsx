@@ -56,8 +56,8 @@ const words = {
     ownVisits: "Your own visits aren't counted",
     /* the orders (his browser's and his store's) could not be read */
     loadFailed: "Your orders couldn't be loaded. Check your connection and try again.", visitsFailed: "Your visitor numbers couldn't be loaded.", retry: "Try again",
-    notCharged: "Card or CliQ test orders not counted (nothing was charged): {n}",
-    testOrders: "Test orders not counted: {n} (card or CliQ, nothing charged)",
+    notCharged: "Open card or CliQ test orders, not counted (nothing was charged): {n}",
+    testOrders: "Test orders placed, not counted (card or CliQ, nothing charged): {n}",
     /* the setup is done and the store is closed until he opens it (owner, 15 Dec 2026): said above the date */
     readyTitle: "Your store is ready", readySub: "It isn't open to customers yet. Open it whenever you're ready and customers can start visiting and ordering.",
     readyOpen: "Open your store", readyOpening: "Opening…", readyFailed: "Couldn't open your store. Try again.", readyNeeds: "Finish what's listed below first",
@@ -70,8 +70,8 @@ const words = {
     noVisitors: "لا زوار بعد", shareHint: "شارك رابط متجرك على واتساب أو إنستغرام. يظهر الزوار هنا خلال دقيقة.",
     ownVisits: "زياراتك أنت لا تُحتسب",
     loadFailed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", visitsFailed: "تعذّر تحميل أرقام الزوار.", retry: "حاول مرة أخرى",
-    notCharged: "طلبات تجريبية بالبطاقة أو كليك لا تُحتسب (لم يُخصم أي مبلغ): {n}",
-    testOrders: "طلبات تجريبية لا تُحتسب: {n} (بطاقة أو كليك، لم يُخصم أي مبلغ)",
+    notCharged: "طلبات تجريبية مفتوحة بالبطاقة أو كليك، لا تُحتسب (لم يُخصم أي مبلغ): {n}",
+    testOrders: "طلبات تجريبية وصلت في الفترة، لا تُحتسب (بطاقة أو كليك، لم يُخصم أي مبلغ): {n}",
     readyTitle: "متجرك جاهز", readySub: "لم يُفتح للعملاء بعد. افتحه متى كنت مستعدًا ليبدأ العملاء بزيارته والطلب منه.",
     readyOpen: "افتح متجرك", readyOpening: "جارٍ الفتح…", readyFailed: "تعذّر فتح متجرك. حاول مرة أخرى.", readyNeeds: "أكمل ما في القائمة أدناه أولًا",
     cancel: "إلغاء", minsAgo: "قبل 60 د", now: "الآن", noPay: "غير مسجّلة",

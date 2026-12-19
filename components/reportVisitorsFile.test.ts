@@ -96,3 +96,17 @@ describe("Visitors file: visitors and page views older than the server keeps are
     expect(b.top).toEqual([]);
   });
 });
+
+describe("Visitors file: visits older than the two years the server sends are 'not kept', never 0 (round 3, finding 30)", () => {
+  it("March 2024, made on 19 Dec 2026: Visits 'Not kept' on every day and in the Total, and a line above says why", () => {
+    const { b, rows } = file({ kind: "month", year: 2024, month: 3 }, input([], { visits: visitsOf([{ day: "2025-01-05", visits: 9 }]) }), ["day", "visits"]);
+    expect(day(rows, "10 March 2024").Visits).toBe("Not kept");
+    expect(rows[rows.length - 1]).toEqual({ Day: "Total", Visits: "Not kept" });
+    expect(b.top.some(([k, v]) => k === "Visits" && v.includes("731"))).toBe(true);
+  });
+  it("a day within the two years keeps its visits (0 when none)", () => {
+    const { rows } = file({ kind: "month", year: 2025, month: 2 }, input([], { visits: visitsOf([{ day: "2025-02-03", visits: 4 }]) }), ["day", "visits"]);
+    expect(day(rows, "3 February 2025").Visits).toBe("4");
+    expect(day(rows, "4 February 2025").Visits).toBe("0");
+  });
+});

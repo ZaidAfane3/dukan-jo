@@ -69,7 +69,9 @@ describe("report files: a year of 10,000 orders builds well under a second (find
     for (const section of [0, 1]) {
       const r = ms(section, "en");
       expect(r.rows).toBe(355);
-      expect(r.ms).toBeLessThan(900);
+      /* R12 "well under a second" (round 3, finding 36): the Sales file no longer works out the Wallet's commission it
+         never shows, so half a second is the bar (it took 0.65 to 0.85 s before) */
+      expect(r.ms).toBeLessThan(500);
     }
   }, 60_000);
 
@@ -103,7 +105,8 @@ describe("cells keep their text", () => {
   it("Order lines date cells in Jordan time (a fresh formatter each cell gave the same text)", () => {
     const o = { ...ORDERS[0], id: 1, created: J("2026-12-19T23:30:00"), status: "delivered", doneAt: J("2026-12-20T01:15:00"), commissionAt: undefined } as ReportOrder;
     for (const lang of ["en", "ar"] as const) {
-      const b = buildFile(7, ["number", "placedAt", "deliveredAt"], { kind: "custom", from: "2026-12-19", to: "2026-12-19" }, { ...input(lang), orders: [o], now: new Date("2026-12-21T12:00:00+03:00") });
+      /* the period runs to the 20th, the day it was delivered (R21: a closed period shows the order as it stood at its end) */
+      const b = buildFile(7, ["number", "placedAt", "deliveredAt"], { kind: "custom", from: "2026-12-19", to: "2026-12-20" }, { ...input(lang), orders: [o], now: new Date("2026-12-21T12:00:00+03:00") });
       const fresh = (t: number, time: boolean) =>
         new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB-u-ca-gregory", { timeZone: "Asia/Amman", day: "numeric", month: "short", year: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}) }).format(new Date(t));
       expect(b.rows[1]).toEqual(["#1", fresh(o.created, true), fresh(J("2026-12-20T01:15:00"), false)]);

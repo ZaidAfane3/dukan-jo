@@ -81,7 +81,7 @@ describe("an answer in January to an objection on a December order", () => {
     const now = asSent(waived, facts) as ReportOrder[];
     expect(buildFile(0, ids, dec, input(now)).rows).toEqual(buildFile(0, ids, dec, input(was)).rows);
     const b = buildFile(0, ids, jan, input(now));
-    expect(b.rows[0]).toEqual(["Day", "Net sales (products) (JOD)", "Bastah commission (JOD)", "Of which Bastah's answers to objections (JOD)", "Profit (JOD)"]);
+    expect(b.rows[0]).toEqual(["Day", "Net sales (products) (JOD)", "Bastah commission (all orders) (JOD)", "Of which Bastah's answers to objections (JOD)", "Profit (JOD)"]);
     const day = b.rows.find((r) => r[0] === "10 January 2027") as string[];
     expect(day.slice(1).map(fils)).toEqual([0, -2500, -2500, 2500]);
     expect(b.rows[b.rows.length - 1].slice(1).map(fils)).toEqual([0, -2500, -2500, 2500]);

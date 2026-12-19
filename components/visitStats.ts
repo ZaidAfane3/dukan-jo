@@ -14,6 +14,10 @@ export type VisitSource = (typeof VISIT_SOURCES)[number];
     minutes without opening anything); views: pages opened */
 export type VisitCounts = { visitors: number; visits: number; views: number };
 
+/** How many Jordan days of visits the server sends (server/storeVisits.ts `history`, today included): an older day's
+    visits are "not kept" in the files, never 0 (R19) */
+export const VISITS_DAYS_KEPT = 731;
+
 export type VisitStats = {
   lastHour: VisitCounts;
   today: VisitCounts;

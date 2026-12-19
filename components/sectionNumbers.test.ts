@@ -157,7 +157,11 @@ describe("net profit: the orders whose every cost is known (owner, 19 Dec 2026, 
     /* the commission row keeps the whole commission; the profit has nothing costed: 0 */
     expect(x.commission.fee).toBe(25);
     expect(x.profit).toBe(0);
-    expect(x.costs).toBe(31);
+    /* R23: total costs cover only the costed orders (none here); the order's net sales after refunds are said apart,
+       so net sales after refunds − sales with unknown cost − total costs = profit, exactly */
+    expect(x.costs).toBe(0);
+    expect(x.unknownCost).toBe(1000);
+    expect(x.afterRefunds - x.unknownCost - x.costs).toBe(x.profit);
   });
   it("the finding's case: Oud 2 × 10 (cost 9.5) beside a costless Candle 1000 with 3.000 free delivery at 5%: the Oud order breaks even", () => {
     const products = [product(1, "Oud", { price: 10, cost: 9.5 }), product(2, "Candle", { price: 1000, cost: null })];

@@ -54,6 +54,13 @@ const countsAsSale = (o: CountedOrder) => saleState(o) === "sale";
     for delivery; one he added himself still pending), never a refunded or cancelled one. The one rule the Payments card
     and file («ما زال للتحصيل») and the Wallet («يُحصّل عند التسليم») share. */
 export const stillToCollect = (o: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean => saleState(o) === "expected";
+/** The one rule for money "still to collect" in a period (owner, 20 Dec 2026, R17/R24), shared by Reports' Payments
+    (paymentsReport) and the Wallet's «يُحصّل عند التسليم» (server/commission.ts walletOf): the order was placed in the
+    period, it was still to collect as it stood at the period's end (`atEnd`: orderAt(o, end)), and it did NOT become a
+    sale in the period (a sale moved back is already in the period's sales; its move back is a refund on its day), so
+    the same money is never counted both as received and as still to collect. */
+export const collectInPeriod = (placedIn: boolean, soldInPeriod: boolean, atEnd: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean =>
+  placedIn && !soldInPeriod && stillToCollect(atEnd);
 
 /* ============================== money in fils ============================== */
 
@@ -72,6 +79,14 @@ export function divFils(a: number, b: number): number {
   const q = Number((BigInt(2) * x + y) / (BigInt(2) * y));
   return neg ? -q : q;
 }
+
+/** `part` of `whole` in percent to one decimal (12.5), worked out on whole numbers so an exact half always goes away
+    from 0 (201 of 400 is 50.3, never 50.2 from a binary fraction): the one rule for every rate the pages and files show
+    (cancellation, conversion, shares). 0 when `whole` is 0. */
+export const ratePercent = (part: number, whole: number): number => {
+  const v = divFils(Math.round(part) * 1000, Math.round(whole));
+  return v === 0 ? 0 : v / 10;
+};
 
 /* ============================== periods (Jordan time) ============================== */
 
@@ -129,7 +144,9 @@ export const firstSale = (o: Order): number | null => {
 
 /** An order as it stood just before `t` (owner, 19 Dec 2026: a closed period counts its orders as they stood at its
     end, never as they are now): its status (and a store order's payment) replayed from its history (orderFacts.ts
-    steps). Nothing known to have changed since `t` (or no history kept): the order as it is now. */
+    steps). Nothing known to have changed since `t` (or no history kept): the order as it is now. A moment before its
+    first step (an order he added himself is first saved to the server a moment after he made it, so its history starts
+    then): the order as it was first saved, never as it is today (owner, 20 Dec 2026, R21). */
 export function orderAt<T extends Order & { payment?: CountedOrder["payment"] }>(o: T, t: number): T {
   const steps = stepsOf(o);
   if (!steps || !steps.length || t > steps[steps.length - 1].at) return o;
@@ -138,7 +155,7 @@ export function orderAt<T extends Order & { payment?: CountedOrder["payment"] }>
     if (x.at < t) cur = x;
     else break;
   }
-  if (!cur) return o;
+  cur ??= steps[0];
   return { ...o, status: cur.status, ...(cur.payment !== undefined ? { payment: cur.payment } : {}) };
 }
 /** The day an order's money counts on: the day it first became a sale; one that never was: the day it was placed */
@@ -537,8 +554,11 @@ function productMaps(products: Product[]) {
 }
 
 /** The sales split, cost of goods and free delivery of the sales in `span` (the orders that became sales in it: soldIn,
-    whatever they are now), the one function the home page, Reports, its sections and the report files all read */
-export function salesFigures(orders: CountedOrder[], products: Product[], span: Span): SalesFigures {
+    whatever they are now), the one function the home page, Reports, its sections and the report files all read.
+    `asOf`: the moment the orders placed in `span` are read at for what is still on its way and the test orders (R22:
+    a file's day row reads its orders as they stood at the end of the file's whole period, so the rows add up to the
+    Total); the end of `span` when left out. */
+export function salesFigures(orders: CountedOrder[], products: Product[], span: Span, asOf: number = span.to): SalesFigures {
   const { byId, byName } = productMaps(products);
   const list = orders.filter((o) => soldIn(o, span));
   let gross = 0;
@@ -610,7 +630,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
       if (!e.exact) freeEstimated = true;
     }
     if (!inSpan(o, span)) continue;
-    const a = orderAt(o, span.to);
+    const a = orderAt(o, asOf);
     const st = saleState(a);
     if (st === "expected") {
       expectedOrders += 1;
@@ -647,7 +667,8 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
 
 /** sales: the net sales of each day (or month) (saleState "sale", by salesDay); orders: every order placed in it,
     whatever its status, like the Orders report counts them, so a new order shows at once even before it is delivered.
-    Card or CliQ test orders (isTestOrder) are in neither, like everywhere else on the home page and in Reports */
+    Card or CliQ test orders (isTestOrder) are not counted, each judged as it stood at the end of its period (R21: the
+    month for the daily chart, each month for the monthly one), as ordersReport does, so a closed month never changes */
 export type Series = { sales: number[]; orders: number[] };
 
 /** The home page's chart and the Reports page's daily sales: each Jordan day of the month `now` is in ("daily"), or
@@ -663,10 +684,11 @@ export function salesSeries(orders: CountedOrder[], now: Date | number, mode: "d
     if (p.y !== y || (mode === "daily" && p.m !== m)) return -1;
     return mode === "daily" ? p.d - 1 : p.m - 1;
   };
+  /* the end of each slot's period: the month of the daily chart, or each month of the year */
+  const endOf = (i: number) => (mode === "daily" ? jordanDayStart(y, m + 1, 1) : jordanDayStart(y, i + 2, 1));
   for (const o of orders) {
-    if (isTestOrder(o)) continue;
     const i = slot(o.created);
-    if (i >= 0) count[i] += 1;
+    if (i >= 0 && !isTestOrder(orderAt(o, endOf(i)))) count[i] += 1;
     const sold = firstSale(o);
     if (sold === null) continue;
     const j = slot(sold);
@@ -700,9 +722,18 @@ export type OrdersReport = {
   test: number;
 };
 
-export function ordersReport(orders: CountedOrder[], span: Span): OrdersReport {
+/** The orders placed in `span` that count (not a test order), each as it stood at `asOf` (orderAt; the end of `span`
+    when left out): the one list every count of placed orders reads (ordersReport, the Orders file's ways of delivery,
+    the Visitors file's orders, the Reports KPI), so a closed period never changes (R21) */
+export const placedOrders = <T extends CountedOrder>(orders: T[], span: Span, asOf: number = span.to): T[] =>
+  orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, asOf)).filter((o) => !isTestOrder(o));
+
+/** The orders placed in `span` and their counts, each as it stood at `asOf` (orderAt; the end of `span` when left out),
+    so a closed period never changes. A file's day row passes the end of the file's whole period (R22), so its rows add
+    up to its Total. */
+export function ordersReport(orders: CountedOrder[], span: Span, asOf: number = span.to): OrdersReport {
   /* the orders placed in the period, as they stood at its end (orderAt): a closed period never changes */
-  const placed = orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, span.to));
+  const placed = orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, asOf));
   const list = placed.filter((o) => !isTestOrder(o));
   const byStatus = { pending: 0, review: 0, processing: 0, shipping: 0, delivered: 0, cancelled: 0, refunded: 0 } as Record<StatusKey, number>;
   for (const o of list) byStatus[o.status] += 1;
@@ -729,7 +760,7 @@ export function ordersReport(orders: CountedOrder[], span: Span): OrdersReport {
     delivery: list.filter((o) => o.fulfil !== "pickup").length,
     online: list.filter((o) => o.channel === 1).length,
     manual: list.filter((o) => o.channel !== 1).length,
-    cancelRate: list.length ? Math.round((byStatus.cancelled / list.length) * 1000) / 10 : 0,
+    cancelRate: ratePercent(byStatus.cancelled, list.length),
     test: placed.length - list.length,
   };
 }
@@ -844,7 +875,7 @@ export function paymentsReport(orders: CountedOrder[], span: Span): Record<PayKe
        (a sale, later moved back) is never counted again as still to collect (its move back is a refund on its day) */
     const a = orderAt(o, span.to);
     if (isTestOrder(a)) row.test += 1;
-    else if (!sold && stillToCollect(a)) {
+    else if (collectInPeriod(true, sold, a)) {
       row.count += 1;
       row.toCollect += orderSplit(o).total;
     }

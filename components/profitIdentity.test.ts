@@ -25,7 +25,7 @@ import {
   type Span,
 } from "./storeNumbers";
 import { commissionIn, profitIn, promotionName, promotionNames, summaryFigures, FREE_DELIVERY_WORDS, type OrderCommission } from "./sectionNumbers";
-import { buildFile, type ReportOrder } from "./reportColumns";
+import { buildFile, FILES, type ReportOrder } from "./reportColumns";
 import { activityData } from "./ReportsActivity";
 import { jordanDayNumber, jordanDayStart } from "./jordanTime";
 import { cleanOrder, FREE_DELIVERY_OFFER } from "./records";
@@ -64,9 +64,10 @@ const show = (s: ReturnType<typeof summaryFigures>) => ({
   profit: F(s.profit),
   refunds: F(s.refunds.net),
   after: F(s.afterRefunds),
+  unknown: F(s.unknownCost),
 });
-/* the identity, to the fils */
-const adds = (s: ReturnType<typeof summaryFigures>) => expect(F(s.afterRefunds) - F(s.costs)).toBe(F(s.profit));
+/* the identity, to the fils (R13 + R23): net sales after refunds − sales with unknown cost − total costs = profit */
+const adds = (s: ReturnType<typeof summaryFigures>) => expect(F(s.afterRefunds) - F(s.unknownCost) - F(s.costs)).toBe(F(s.profit));
 const oud = [{ id: 1, name: "Oud", qty: 1, price: 100, cost: 60 }];
 /* a day row's cells (in fils) under the columns named, in that order (a file writes its columns in its own order) */
 const fileCells = (rows: string[][], day: string, names: string[]) => {
@@ -155,7 +156,7 @@ describe("Sales tax (R14, findings 17, 26)", () => {
     expect(fileCells(b.rows, "20 November", cols)).toEqual([16_000, 0, 16_000]);
     expect(fileCells(b.rows, "5 December", cols)).toEqual([0, 16_000, -16_000]);
     expect(fileCells(b.rows, "Total", cols)).toEqual([16_000, 16_000, 0]);
-    expect(b.rows[0]).toContain("Sales tax due (JOD)");
+    expect(b.rows[0]).toContain("Sales tax due (all orders) (JOD)");
     expect(buildFile(0, ["day", "vatDue"], BOTH, { ...input(o), lang: "ar" }).rows[0][1]).toContain("ضريبة المبيعات المستحقة");
   });
   it("the one switch is gone: delivery has no tax, in one function", () => {
@@ -416,12 +417,13 @@ const months: { y: number; m: number }[] = [
   { y: 2026, m: 12 },
 ];
 const monthSpan = ({ y, m }: { y: number; m: number }): Span => ({ from: jordanDayStart(y, m, 1), to: jordanDayStart(y, m + 1, 1) });
-const ADDITIVE = ["net", "cogs", "com", "free", "costs", "profit", "refunds", "after"] as const;
+const ADDITIVE = ["net", "cogs", "com", "free", "costs", "profit", "refunds", "after", "unknown"] as const;
 
 describe("property: random stores with history", () => {
   for (const seed of [11, 23, 47]) {
-    it(`seed ${seed}: every month and range adds up (after refunds − total costs = profit), ranges are the sum of their months, a closed month never changes`, () => {
-      const plans = randomStore(seed, 1);
+    it(`seed ${seed}: every month and range adds up (after refunds − unknown cost − total costs = profit), ranges are the sum of their months, a closed month never changes`, () => {
+      /* some lines with no cost kept (R23): the identity holds with them too */
+      const plans = randomStore(seed, seed === 11 ? 1 : 0.8);
       const END = t("2027-03-01", "00:00");
       vi.useFakeTimers();
       vi.setSystemTime(END);
@@ -456,14 +458,14 @@ describe("property: random stores with history", () => {
       for (const k of ADDITIVE) expect(rv[k]).toBe(sums[k]);
       expect(rv.vat ?? 0).toBe(vatSum);
       /* the Sales file's rows and its Total add up the same way, and its Total = the Summary */
-      const b = buildFile(0, ["day", "afterRefunds", "costs", "profit"], { kind: "month", year: 2026, month: 11 }, input(all as ReportOrder[], new Date(END)));
-      const cols = ["Net sales after refunds", "Total costs", "Profit"];
+      const b = buildFile(0, ["day", "afterRefunds", "unknownCost", "costs", "profit"], { kind: "month", year: 2026, month: 11 }, input(all as ReportOrder[], new Date(END)));
+      const cols = ["Net sales after refunds", "Sales with unknown cost", "Total costs", "Profit"];
       for (const row of b.rows.slice(1)) {
-        const [after, costs, profit] = fileCells(b.rows, row[0], cols);
-        expect(after - costs).toBe(profit);
+        const [after, unknown, costs, profit] = fileCells(b.rows, row[0], cols);
+        expect(after - unknown - costs).toBe(profit);
       }
       const nov = show(summaryFigures(all, [], monthSpan({ y: 2026, m: 11 }), RATE));
-      expect(fileCells(b.rows, "Total", cols)).toEqual([nov.after, nov.costs, nov.profit]);
+      expect(fileCells(b.rows, "Total", cols)).toEqual([nov.after, nov.unknown, nov.costs, nov.profit]);
     });
   }
 
@@ -482,3 +484,99 @@ describe("property: random stores with history", () => {
   });
 });
 
+
+/* ============================== R21 / R22: every file as it stood, rows adding up to the Total ============================== */
+
+describe("as it stood at the period's end, in every file (R21, R22)", () => {
+  /* the files with day rows or a Total, and Order lines and Customers (lists) */
+  const TYPES = [0, 1, 7, 2, 5] as const;
+  const every = (section: number) => FILES[section].columns.map((c: { id: string }) => c.id);
+  const cellFils = (v: string) => Math.round(Number(v) * 1000);
+
+  for (const seed of [5, 61]) {
+    it(`seed ${seed}: every sum column's day cells add up to its Total, in every file and month`, () => {
+      const plans = randomStore(seed, 0.8);
+      const END = t("2027-03-01", "00:00");
+      vi.useFakeTimers();
+      vi.setSystemTime(END);
+      const all = plans.map((p) => knownAt(p, END)).filter((o): o is CountedOrder & OrderCommission => o !== null) as ReportOrder[];
+      for (const m of months)
+        for (const section of [0, 1] as const) {
+          const b = buildFile(section, every(section), { kind: "month", year: m.y, month: m.m }, input(all, new Date(END)));
+          const head = b.rows[0];
+          const total = b.rows[b.rows.length - 1];
+          expect(total[0]).toBe("Total");
+          FILES[section].columns.forEach((c: { sum?: boolean; kind: string }, i: number) => {
+            if (!c.sum) return;
+            const days = b.rows.slice(1, -1).reduce((n, r) => n + (c.kind === "money" ? cellFils(r[i]) : Number(r[i])), 0);
+            expect([head[i], days]).toEqual([head[i], c.kind === "money" ? cellFils(total[i]) : Number(total[i])]);
+          });
+        }
+    });
+
+    it(`seed ${seed}: a closed month's files made again later are the same, cell for cell`, () => {
+      const plans = randomStore(seed, 0.8);
+      const END = t("2027-03-01", "00:00");
+      vi.useFakeTimers();
+      for (const m of months) {
+        const at = monthSpan(m).to;
+        const made = (T: number) => {
+          vi.setSystemTime(T);
+          const then = plans.map((p) => knownAt(p, T)).filter((o): o is CountedOrder & OrderCommission => o !== null) as ReportOrder[];
+          return TYPES.map((s) => buildFile(s, every(s), { kind: "month", year: m.y, month: m.m }, input(then, new Date(T))).rows);
+        };
+        const first = made(at);
+        expect(made(at + 20 * 86_400_000)).toEqual(first);
+        expect(made(END)).toEqual(first);
+      }
+    });
+  }
+
+  it("a card order paid after its month ends leaves that month's order count unchanged on every screen and file (finding 0)", () => {
+    const o = storeOrder({ id: 70, total: 30, status: "pending", pay: "card", payment: "paid", shipBy: "dukkan", created: t("2026-11-20") }, [st(null, "pending", t("2026-11-20")), pay("test", "paid", t("2026-12-10"))]);
+    const nov = sp(NOV);
+    expect(ordersReport(o, nov)).toMatchObject({ all: 0, test: 1 });
+    expect(salesSeries(o, NOW, "monthly").orders[10]).toBe(0);
+    expect(salesSeries(o, NOW, "monthly").orders[11]).toBe(0);
+    expect(activityData(o, null, null, NOW, nov.to).days.orders.get(jordanDayNumber(t("2026-11-20"))) ?? 0).toBe(0);
+    const b = buildFile(1, ["day", "placed", "store", "dukkan"], NOV, input(o));
+    expect(b.rows[b.rows.length - 1]).toEqual(["Total", "0", "0", "0"]);
+    /* December, the month it was paid in, is where it counts as a sale; the Orders count of December has no order placed */
+    expect(ordersReport(o, sp(DEC)).all).toBe(0);
+  });
+
+  it("an order he added by hand, first saved a moment after its period ended, is counted as first saved, never as it is today (finding 20)", () => {
+    /* created 30 Nov 23:59:59, its history (from the server's save) starts 1 Dec 00:00:01 */
+    const created = t("2026-11-30", "23:59") + 59_000;
+    const saved = t("2026-12-01", "00:00") + 1_000;
+    const now = { status: "refunded" as const, channel: 0 as const, pay: "cash" as const };
+    const facts = factsOf({ ...now, created }, [st(null, "pending", saved), st("pending", "processing", t("2026-12-03")), st("processing", "refunded", t("2026-12-20"))], [], false);
+    const o = { id: 61, customer: "A", phone: "", total: 25, items: [], created, ...now, facts: cleanFacts(JSON.parse(JSON.stringify(facts))) } as unknown as CountedOrder;
+    expect(orderAt(o, sp(NOV).to).status).toBe("pending");
+    expect(ordersReport([o], sp(NOV)).byStatus).toMatchObject({ pending: 1, refunded: 0 });
+    expect(paymentsReport([o], sp(NOV)).cash.toCollect).toBe(25);
+  });
+
+  it("Order lines of a closed month: status, paid, commission and dates as they stood at its end (findings 18, 28, 33)", () => {
+    const o = storeOrder({ id: 80, total: 100, status: "refunded", items: oud, pay: "cash", payment: "paid", created: t("2026-11-10"), doneAt: t("2026-11-12"), commissionAt: t("2026-11-12") }, [
+      st(null, "pending", t("2026-11-10")),
+      st("pending", "delivered", t("2026-11-12")),
+      st("delivered", "refunded", t("2026-12-05")),
+    ], [{ amount: 100, at: t("2026-12-05"), undoneAt: null }]);
+    const ids = ["number", "deliveredAt", "status", "paid", "commission", "paidAt", "refundedAt"];
+    const later = buildFile(7, ids, NOV, input(o)).rows[1];
+    expect(later).toEqual(["#80", "12 Nov 2026", "Delivered", "Paid", "5.00", "12 Nov 2026", ""]);
+    /* December: refunded then, its commission given back (0 left) */
+    expect(buildFile(7, ids, { kind: "custom", from: "2026-11-01", to: "2026-12-31" }, input(o)).rows[1]).toEqual(["#80", "12 Nov 2026", "Refunded", "", "0.00", "", "5 Dec 2026"]);
+  });
+});
+
+describe("rates from whole numbers (finding 44)", () => {
+  it("an exact half goes away from 0", () => {
+    expect(storeNumbers.ratePercent(201, 400)).toBe(50.3);
+    expect(storeNumbers.ratePercent(1, 8)).toBe(12.5);
+    expect(storeNumbers.ratePercent(0, 0)).toBe(0);
+    const orders = Array.from({ length: 400 }, (_, i) => cleanOrder({ id: i + 1, customer: "A", phone: "", total: 1, status: i < 201 ? "cancelled" : "pending", channel: 0, created: t("2026-11-05") }) as CountedOrder);
+    expect(ordersReport(orders, sp(NOV)).cancelRate).toBe(50.3);
+  });
+});

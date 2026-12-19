@@ -116,6 +116,9 @@ export type ReportInputs = {
   rateBp?: number;
   storeName: string;
   now: Date;
+  /* not every store order could be read (components/useStoreOrders.ts cutBefore): figures before this moment are not
+     complete, and a file whose period starts before it says so (R26) */
+  cutBefore?: number | null;
 };
 
 /** A report's file: the lines above it (its name, the store, the type, the period, when it was made), its rows (the
@@ -146,6 +149,8 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     [f.saved, when(r.id)],
     [f.made, when(input.now.getTime())],
   ];
+  /* never a silent cut (R26): a period starting before the oldest store order read says its figures are not complete */
+  if (input.cutBefore != null && span.from < input.cutBefore && r.section !== 8 && r.section !== 4 && r.section !== 3) meta.push([f.cut, f.cutText(new Date(input.cutBefore).toLocaleDateString(dateLocale(input.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric" }))]);
   let carts: ReportCart[] | null = null;
   let cartsNote: string | undefined;
   let statement: CommissionStatement | null = null;
@@ -156,8 +161,11 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   /* the server keeps carts for the fixed periods only (server/storeCarts.ts: 7 days, 30 days, this month) */
   else if (r.section === 4 && input.signedIn && r.range >= PICKED_RANGE) cartsNote = f.cartsFixedOnly;
   else if (r.section === 4 && input.signedIn) {
-    carts = await allCarts(r.range);
-    if (!carts) return null;
+    const got = await allCarts(r.range);
+    if (!got) return null;
+    carts = got.carts;
+    /* the safety cap was hit: a line above the table says so, never a silent cut (R6) */
+    if (got.cut) meta.push(input.lang === "ar" ? ["ملاحظة", `يعرض هذا الملف أحدث ${carts.length.toLocaleString("en-US")} سلة متروكة فقط`] : ["Note", `This file shows only the newest ${carts.length.toLocaleString("en-US")} abandoned carts`]);
   }
   if (r.section === 8) {
     if (input.tour) {
@@ -209,13 +217,18 @@ function tourCarts(span: { from: number; to: number }): ReportCart[] {
     .map((c) => ({ name: c.name, lines: c.lines.map((l) => ({ name: l.name, qty: l.qty })), total: c.total, updatedAt: c.at, reminders: c.sent, remindedAt: null, recovered: c.back, order: null, recoveredAt: null }));
 }
 
-/* every abandoned cart of the period, page after page (the server gives them 50 at a time); null when a page fails.
-   Only what the file shows is kept: never the cart's contact (its masked phone or email) or city */
-async function allCarts(range: number): Promise<ReportCart[] | null> {
+/** The most pages of abandoned carts one file reads (the server gives them 100 at a time, newest first: 50,000 carts) */
+export const CART_PAGES_MAX = 500;
+
+/* every abandoned cart of the period, page after page until the server has no next page (the server gives them 100 at a
+   time, server/storeCarts.ts LIST_PAGE); null when a page fails. `cut`: CART_PAGES_MAX pages were read and the server
+   still had more, so the file holds only the newest carts and says so. Only what the file shows is kept: never the
+   cart's contact (its masked phone or email) or city */
+async function allCarts(range: number): Promise<{ carts: ReportCart[]; cut: boolean } | null> {
   const out: ReportCart[] = [];
   const time = (v: unknown) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null);
   let next: string | null = null;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < CART_PAGES_MAX; i++) {
     const res = await merchantCall(`/api/abandoned-carts?range=${range}${next ? `&before=${encodeURIComponent(next)}` : ""}`, "GET");
     if (res?.status !== 200 || res.data?.result !== "ok" || !Array.isArray(res.data.carts)) return null;
     for (const c of res.data.carts as Record<string, unknown>[])
@@ -237,7 +250,7 @@ async function allCarts(range: number): Promise<ReportCart[] | null> {
     next = typeof res.data.next === "string" && res.data.next ? res.data.next : null;
     if (!next) break;
   }
-  return out;
+  return { carts: out, cut: next !== null };
 }
 
 /* ---------------- the files ---------------- */

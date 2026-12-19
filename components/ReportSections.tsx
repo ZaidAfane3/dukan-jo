@@ -28,7 +28,7 @@ import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { rateText } from "./commission";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
-import { customersReport, divFils, fromFils, ordersReport, toFils, type CountedOrder, type Span } from "./storeNumbers";
+import { customersReport, divFils, fromFils, ordersReport, ratePercent, toFils, type CountedOrder, type Span } from "./storeNumbers";
 import { JORDAN_TZ } from "./jordanTime";
 
 export type SectionTab = "summary" | "sales" | "orders";
@@ -245,7 +245,7 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
      nothing earlier, or no figure, to compare with). `lowerIsBetter`: a cost or a rate of things going wrong, where a
      rise is bad news (red) and a fall good (green) */
   const badge = (now: number | null, before: number | null, lowerIsBetter = false) => <Change value={changeOf(now, before)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
-  const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+  const pct = (a: number, b: number) => ratePercent(a, b);
 
   const channelName = (key: string) => {
     if (key === "online") return s.online;
@@ -254,15 +254,15 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
   };
 
   if (tab === "summary") {
-    /* every entry on its own day (sectionNumbers.ts summaryFigures): net sales after refunds − total costs = net profit
-       whenever every cost is known; the Wallet's commission for these days (by the day delivered) is a note under the
-       commission row when it differs */
-    const { commission: fee, wallet, costs: totalCosts, profit: netProfit, refunds, afterRefunds } = sum;
-    /* nothing sold has every cost known: how to see a profit; else the orders left out of it, with their amount; and
-       an estimated free delivery (his own courier) inside it */
+    /* every entry on its own day (sectionNumbers.ts summaryFigures): net sales after refunds − sales with unknown cost −
+       total costs = net profit, always, to the fils; the Wallet's commission for these days (by the day delivered) is a
+       note under the commission row when it differs */
+    const { commission: fee, wallet, costs: totalCosts, profit: netProfit, refunds, afterRefunds, unknownCost } = sum;
+    /* nothing sold has every cost known: how to see a profit; and an estimated free delivery (his own courier) inside it */
     const profitNote =
-      [f.orders > 0 && f.costedOrders === 0 ? s.addCosts : f.costUnknownSales > 0 ? s.costless(money(f.costUnknownSales)) : "", sum.estimated ? s.withEstimate : ""].filter(Boolean).join(" · ") ||
-      undefined;
+      [f.orders > 0 && f.costedOrders === 0 ? s.addCosts : unknownCost !== 0 ? s.costless(money(unknownCost)) : "", sum.estimated ? s.withEstimate : ""].filter(Boolean).join(" · ") || undefined;
+    /* the unknown-cost line shows whenever this period or the one before has some */
+    const showUnknown = unknownCost !== 0 || sumPrev.unknownCost !== 0;
     const feePrev = sumPrev.commission;
     const before = { costs: sumPrev.costs, profit: sumPrev.profit };
     /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
@@ -294,6 +294,8 @@ export function ReportSections({ lang, tab, orders, products, span, prev, period
       { info: s.freeDelivery, value: sum.freeDelivery, before: sumPrev.freeDelivery, tone: "bad", note: freeNote },
       /* a store with a tax number: the sales tax inside its sales, less the tax given back with refunds (not his money) */
       ...(sum.vat !== null || sumPrev.vat !== null ? [{ info: s.vat, value: sum.vat ?? 0, before: sumPrev.vat ?? 0, tone: "bad" as const }] : []),
+      /* the net sales after refunds of the orders with a cost not known: left out of the profit, said apart */
+      ...(showUnknown ? [{ info: s.unknownLine, value: unknownCost, before: sumPrev.unknownCost, aside: true }] : []),
       { info: s.costs, value: totalCosts, before: before.costs, tone: "bad", note: sum.estimated ? s.withEstimate : undefined },
       { info: s.profit, value: netProfit, before: before.profit, tone: "good", note: profitNote },
     ];

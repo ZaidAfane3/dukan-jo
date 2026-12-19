@@ -166,7 +166,7 @@ describe("one store, every screen and file: the same figure to the fils", () => 
       expect(f["Delivery fees (JOD)"]).toBe(dash.fils.delivery);
       expect(f["Total charged to customers (JOD)"]).toBe(dash.fils.charged);
       expect(f["Cash (JOD)"] + f["CliQ (JOD)"] + f["Card (JOD)"] + f["Way to pay not recorded (JOD)"]).toBe(dash.fils.charged);
-      expect(f["Bastah commission (JOD)"]).toBe(toFils(sum.commission.fee));
+      expect(f["Bastah commission (all orders) (JOD)"]).toBe(toFils(sum.commission.fee));
       expect(f["Cost of goods (JOD)"]).toBe(toFils(sum.cogs));
       expect(f["Free delivery you paid for (JOD)"]).toBe(dash.fils.freeDelivery);
       /* only the refund that gave money back */
@@ -265,7 +265,7 @@ describe("random stores: every screen and file agree to the fils", () => {
           const file = await salesFileTotal(orders, { range: 3, period: { kind: "month", year: 2026, month: m } });
           expect(file["Net sales (products) (JOD)"]).toBe(f.fils.net);
           expect(file["Total charged to customers (JOD)"]).toBe(f.fils.charged);
-          expect(file["Bastah commission (JOD)"]).toBe(toFils(sum.commission.fee));
+          expect(file["Bastah commission (all orders) (JOD)"]).toBe(toFils(sum.commission.fee));
           expect(file["Profit (JOD)"]).toBe(toFils(sum.profit));
         }
       }
