@@ -19,10 +19,17 @@ export const dynamic = "force-dynamic";
    before the store existed. */
 
 /* a contact-form message's email masked ("sa***@gmail.com"): the merchant never gets a customer's full email (owner,
-   18 Dec 2026). New ones are kept masked (server/storeContact.ts); this also covers the ones kept before. */
+   18 Dec 2026). New ones are kept masked (server/storeContact.ts); this also covers the ones kept before. The visitor's
+   full address (`email`, kept only so Bastah can send the merchant's reply: server/customerMail.ts) and his language
+   never leave the server: the page gets `canReply` (a reply can be sent) and `replied` (how many were) instead. */
 function shownParams(kind: unknown, p: Record<string, unknown>): Record<string, unknown> {
-  if (kind !== "contactMessage" || typeof p.subject !== "string") return p;
-  return { ...p, subject: p.subject.split(" · ").map((x) => (x.includes("@") ? maskEmail(x) : x)).join(" · ") };
+  if (kind !== "contactMessage") return p;
+  const { email, lang: _lang, ...rest } = p;
+  return {
+    ...rest,
+    ...(typeof rest.subject === "string" ? { subject: rest.subject.split(" · ").map((x) => (x.includes("@") ? maskEmail(x) : x)).join(" · ") } : {}),
+    canReply: typeof email === "string" && email.includes("@"),
+  };
 }
 
 export const GET = merchantRoute(async (_req, me) => {

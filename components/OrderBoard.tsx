@@ -328,8 +328,8 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus() ?? ref.current?.querySelector<HTMLElement>("button")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      /* a box opened over the panel (the confirm box, the invoice) closes first */
-      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print")) onClose();
+      /* a box opened over the panel (the confirm box, the invoice, «راسل العميل»'s form: .ob-over) closes first */
+      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print, .ob-over")) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => {

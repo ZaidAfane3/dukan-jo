@@ -111,6 +111,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     customer: L(...n),
     /* Not real numbers: the prefix 070 is not used in Jordan */
     phone: `070 000 ${String(1000 + i).slice(1)}0`.slice(0, 12),
+    /* masked as the merchant sees every customer email; the first order shows «راسل العميل» (sending is off in the tour) */
+    ...(i === 0 ? { email: "sa***@example.com" } : {}),
     total: totals[i],
     items: orderItems[i],
     status: statuses[i],
@@ -137,6 +139,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     note("n1", "reminderSent", { name: names[0][lang === "ar" ? 1 : 0] }, 14),
     note("n2", "couponCreated", { code: "WELCOME10" }, 95),
     note("n3", "reminderSent", { name: names[1][lang === "ar" ? 1 : 0] }, 260, true),
+    /* a message from the store's contact form: pressing it opens the reply form (sending is off in the tour) */
+    note("n4", "contactMessage", { name: names[2][lang === "ar" ? 1 : 0], subject: "ra***@example.com", note: L("Hello, do you deliver to Irbid?", "مرحبًا، هل توصلون إلى إربد؟") }, 40),
   ];
 
   return {

@@ -6,6 +6,8 @@ import { DemoStrip } from "./DemoBoot";
 import { demoActive, useDemo } from "./demoSandbox";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ContactReplyDialog } from "./CustomerMail";
 import { brandName, content, dateLocale } from "./content";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
@@ -17,6 +19,7 @@ import {
   markAllRead,
   markRead,
   notificationLink,
+  notificationsComplete,
   onNotificationsChange,
   refreshServerNotifications,
   serverNotificationText,
@@ -277,7 +280,7 @@ function ProofMark() {
 }
 
 /** One line of the bell's list, as the panel draws it */
-export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string };
+export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string; action?: string };
 
 /* each notification shows what it is about with its own two-tone icon (mock-up hpr.js:683-694, owner 9 Dec): an order
    bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Bastah's
@@ -339,6 +342,8 @@ export function BellPanel({
                   {item.kind === "announcement" && <em className="font-display text-[11px] font-bold not-italic leading-none tracking-[.02em] text-[rgb(var(--brand-deep))]">{n.server.announcement}</em>}
                   <b className={`break-words text-[13.5px] leading-normal ${item.read ? "font-medium" : "font-bold"}`}>{item.text}</b>
                   {item.body && <small className="whitespace-pre-line break-words text-[12.5px] leading-normal text-dk-muted">{item.body}</small>}
+                  {/* what pressing it does, when it is not just opening a page (a contact-form message: Reply) */}
+                  {item.action && <span className="text-[12px] font-semibold text-primary">{item.action}</span>}
                   <span className="text-[11.5px] text-dk-muted">{item.when}</span>
                 </span>
               </button>
@@ -455,9 +460,37 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
   }, [open, list]);
   const shown = list.filter((x) => tab === 0 || NOTIFICATION_TAB[x.kind] === tab);
 
+  /* a message from his store's contact form opens in a dialog where he replies through Bastah, so the visitor's email
+     stays hidden (owner, 19 Dec 2026: components/CustomerMail.tsx). Its email's button opens it too:
+     /dashboard?reply=<id>, once the server's list has it. */
+  const [reply, setReply] = useState<AppNotification | null>(null);
+  const replyAsked = useRef<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("reply");
+    if (id && /^\d{1,18}$/.test(id)) replyAsked.current = `s:${id}`;
+  }, []);
+  useEffect(() => {
+    const want = replyAsked.current;
+    if (!want || !notificationsComplete()) return;
+    replyAsked.current = null;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("reply");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const item = list.find((x) => x.id === want && x.kind === "contactMessage");
+    if (item) {
+      markRead(item.id);
+      setReply(item);
+    }
+  }, [list]);
+
   const router = useRouter();
   const pick = (item: AppNotification) => {
     markRead(item.id);
+    if (item.kind === "contactMessage") {
+      setOpen(false);
+      setReply(item);
+      return;
+    }
     const href = notificationLink(item);
     if (!href) return;
     setOpen(false);
@@ -537,9 +570,26 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
             /* an announcement's words, or the message a visitor wrote from the store's contact form */
             body: item.kind === "announcement" ? (lang === "ar" ? item.params.bodyAr : item.params.bodyEn) : item.kind === "contactMessage" ? item.params.note : undefined,
             when: ago(item.ts),
+            ...(item.kind === "contactMessage" ? { action: lang === "ar" ? "رد ←" : "Reply →" } : {}),
           }))}
         />
       )}
+      {reply &&
+        createPortal(
+          <ContactReplyDialog
+            lang={lang}
+            noticeId={reply.id.startsWith("s:") ? reply.id.slice(2) : ""}
+            name={reply.params.name ?? ""}
+            contact={reply.params.subject ?? ""}
+            message={reply.params.note ?? ""}
+            canReply={tour || (reply.id.startsWith("s:") && reply.params.canReply === "1")}
+            replied={Number(reply.params.replied) || 0}
+            tour={tour}
+            onClose={() => setReply(null)}
+            onReplied={() => void refreshServerNotifications({ again: true })}
+          />,
+          document.body,
+        )}
     </div>
   );
 }

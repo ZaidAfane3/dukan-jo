@@ -239,7 +239,9 @@ export function blind(text: string): string {
 export const lookupKeys = (q: string): [string, string] => [emailKey(q), phoneKey(savedMobile(q)) ?? ""];
 
 /** The notification details stored encrypted (server/notify.ts) */
-export const PRIVATE_PARAMS = ["subject", "note", "reason", "name"];
+/* email: a contact-form visitor's own address (server/storeContact.ts), kept so Bastah can send the merchant's reply;
+   never given to the merchant's browser (app/api/notifications) */
+export const PRIVATE_PARAMS = ["subject", "note", "reason", "name", "email"];
 
 /** The fingerprint of an email (lowercased, trimmed) */
 export const emailKey = (email: string) => blind(`email:${email.trim().toLowerCase()}`);

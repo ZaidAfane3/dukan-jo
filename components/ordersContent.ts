@@ -95,6 +95,8 @@ type OrdersCopy = {
   /* reaching the customer from the order: a call, WhatsApp with a first message ({n}: order number, {store}: store name) */
   call: string;
   whatsapp: string;
+  /* «راسل العميل»: a message Bastah emails to the customer (components/CustomerMail.tsx) */
+  messageCustomer: string;
   waText: string;
   waTextNoStore: string;
   /* an order Bastah Ship delivers: where its delivery is (Bastah's staff mark it) */
@@ -220,6 +222,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     payNotYet: "Payment not received yet. The pieces stay in your stock until you press “Payment received”.",
     call: "Call",
     whatsapp: "WhatsApp",
+    messageCustomer: "Message customer",
     waText: "Hello, about your order #{n} from {store}",
     waTextNoStore: "Hello, about your order #{n}",
     shipTitle: "Bastah Ship delivery",
@@ -334,6 +337,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     payNotYet: "لم يُستلم الدفع بعد. تبقى القطع في مخزونك حتى تضغط «تم استلام الدفع».",
     call: "اتصال",
     whatsapp: "واتساب",
+    messageCustomer: "راسل العميل",
     waText: "مرحبًا، بخصوص طلبك رقم {n} من {store}",
     waTextNoStore: "مرحبًا، بخصوص طلبك رقم {n}",
     shipTitle: "التوصيل عبر شحن بسطة",

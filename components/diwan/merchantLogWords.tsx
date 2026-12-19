@@ -49,6 +49,7 @@ export function merchantActionWords(t: T, action: string): string {
     "ticket.opened": ["Opened a ticket", "فتح تذكرة"],
     "document.sent": ["Sent a document", "أرسل مستندًا"],
     "campaign.sent": ["Sent a marketing campaign", "أرسل حملة تسويقية"],
+    "customer.emailed": ["Emailed a customer through Bastah", "راسل عميلًا عبر بسطة"],
   };
   const x = w[action];
   return x ? t(x[0], x[1]) : t("Something else", "شيء آخر");
@@ -118,6 +119,9 @@ export function MerchantLineText({ row, t, lang }: { row: MerchantLine; t: T; la
       detail =
         (m.channel === "mobile" ? t("by SMS / WhatsApp", "عبر الرسائل النصية / واتساب") : t("by email", "بالبريد الإلكتروني")) +
         t(` to ${str(m.recipients)} customers`, ` إلى ${str(m.recipients)} عميل`);
+      break;
+    case "customer.emailed":
+      detail = m.via === "contact" ? t("a reply to a contact-form message", "ردّ على رسالة من نموذج التواصل") : t("about an order", "بخصوص طلب");
       break;
   }
   return (

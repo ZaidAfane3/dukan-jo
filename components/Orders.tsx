@@ -30,7 +30,9 @@ import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
 import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
-import { storageEventIs } from "./demoSandbox";
+import { storageEventIs, useDemo } from "./demoSandbox";
+import { createPortal } from "react-dom";
+import { OrderMessageDialog } from "./CustomerMail";
 
 
 /* Kept in this browser so orders are still there when he comes back. */
@@ -275,6 +277,9 @@ export function Orders() {
   const deleting = useRef(false);
   /* "Payment received" is asked first (it takes the stock); `paying`: the order (its server id) on its way */
   const [askPaid, setAskPaid] = useState(false);
+  /* «راسل العميل»: the order (its keyOf) whose message form is open (components/CustomerMail.tsx) */
+  const [mailing, setMailing] = useState<string | null>(null);
+  const tour = useDemo();
   const [paying, setPaying] = useState<string | null>(null);
   /* the order's A4 invoice open in front of the page (components/InvoiceSheet.tsx OrderInvoice) */
   const [invoiceOpen, setInvoiceOpen] = useState(false);
@@ -1620,11 +1625,25 @@ export function Orders() {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {dial && <a href={`tel:${dial.tel}`} className={contactBtn}>{o.call}</a>}
             {dial?.wa && <a href={`https://wa.me/${dial.wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className={contactBtn}>{o.whatsapp}</a>}
+            {/* «راسل العميل» (owner, 19 Dec 2026): a subject and a message Bastah's server sends to the customer's full
+                email, which never reaches this page; a store order only (the tour shows it with sending off) */}
+            {maskEmail(row.email) && (row.serverId || tour) && (
+              <button type="button" onClick={() => setMailing(keyOf(row))} className={contactBtn}>{o.messageCustomer}</button>
+            )}
             {/* the customer's email masked, as text (owner, 18 Dec 2026: the merchant never sees a customer's full email,
                 components/safeEmail.ts); no mailto: the order emails reach the customer from Bastah's server */}
             {maskEmail(row.email) && <bdi dir="ltr" className="text-[var(--o-muted)]">{maskEmail(row.email)}</bdi>}
           </div>
         )}
+        {mailing === keyOf(row) &&
+          createPortal(
+            /* above the order's drawer and its scrim (orders.css .ob-drawer 71), like the board's own dialogs (.ob-dlg);
+               .ob-over: Escape closes only this form, not the drawer under it (OrderBoard.tsx OrderPanel) */
+            <div className="ob-over relative z-[90]">
+              <OrderMessageDialog lang={lang} orderId={row.serverId ?? ""} number={row.id} email={maskEmail(row.email)} tour={tour || !row.serverId} onClose={() => setMailing(null)} />
+            </div>,
+            document.body,
+          )}
         {row.channel === 0 && row.source !== undefined && (
           <p className="text-xs text-[var(--o-muted)]">{o.channel}: {o.channels[0]} · {o.sources[row.source]}</p>
         )}
