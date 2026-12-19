@@ -12,6 +12,7 @@ import { productCategories } from "@/components/records";
 import { productId } from "@/components/safeOrder";
 import { cleanCategoryList, matchCategory, storeCategories, withCategoryNames, withOtherCategory } from "@/components/storefront/categories";
 import { LANG_COOKIE } from "@/server/lang";
+import { onlyInOther } from "@/components/storefront/pageLanguage";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
 import { pageIdOfParam, pageParam } from "@/components/pageAddress";
@@ -82,11 +83,13 @@ function shownPage(pages: unknown[] | null, v: string): { id: number; address?: 
 }
 
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
-function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
+function firstView(store: { products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null; onlyLang?: "en" | "ar" }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
   const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
   const has = (list: unknown[] | null, n: number | null) => n !== null && !!list?.some((x) => !!x && typeof x === "object" && Number((x as { id?: unknown }).id) === n);
   const product = has(store.products, id(q.p)) ? id(q.p) : null;
-  const page = product === null && typeof q.page === "string" ? shownPage(store.pages, q.page)?.id ?? null : null;
+  /* a store in both languages: a page of his written in the other language only is not in this one (pageLanguage.ts) */
+  const here = store.onlyLang ? store.pages : store.pages?.filter((x) => !x || typeof x !== "object" || !onlyInOther(x as Parameters<typeof onlyInOther>[0], lang)) ?? null;
+  const page = product === null && typeof q.page === "string" ? shownPage(here, q.page)?.id ?? null : null;
   const cat = product === null && page === null ? storeCategory(store.products, q.category, lang, store.categories) : null;
   /* an address naming a product or a page customers can't open (deleted, hidden, or never there) is the store's own
      "page not found" from the first drawing (StorefrontTheme reads the address the same way), the page middleware.ts

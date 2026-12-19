@@ -23,9 +23,8 @@ export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
 export type StoreTexts = Record<TextKey, Bi>;
 /** The store's own wording for the words of its other pages (what an empty text of the merchant shows). doneText has none:
-    his message under the order number shows only when he wrote one. onlyIn has none either: said on a page of his shown
-    in the other language (a store in both languages, a page he wrote in one only: useStoreData build). */
-export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle" | "onlyIn", string>> = {
+    his message under the order number shows only when he wrote one. */
+export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle", string>> = {
   en: {
     back: "Back to the store",
     catEmpty: "There are no products in this category right now.",
@@ -33,7 +32,6 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
     notFound: "This page isn't available",
     notFoundText: "The link may be old, or the page was removed. Browse the store to find what you're looking for.",
     doneTitle: "Thank you, your order is in",
-    onlyIn: "This page is available in Arabic only.",
   },
   ar: {
     back: "العودة إلى المتجر",
@@ -42,7 +40,6 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
     notFound: "هذه الصفحة غير متاحة",
     notFoundText: "ربما الرابط قديم، أو أُزيلت الصفحة. تصفّح المتجر لتجد ما تبحث عنه.",
     doneTitle: "شكرًا لك، وصلنا طلبك",
-    onlyIn: "هذه الصفحة متوفرة بالإنجليزية فقط.",
   },
 };
 
@@ -891,7 +888,8 @@ const CHIP_SAMPLES: { label: Bi; color: string }[] = [
   { label: { en: "Offers", ar: "عروض" }, color: "#ffe36e" },
   { label: { en: "Gifts", ar: "هدايا" }, color: "#b9f3d0" },
 ];
-/** A colored button added to the row: the next sample words and color in turn, leading to the store's products (`to`) */
+/** A colored button added to the row: the next sample words and color in turn, leading to `to` (a theme's own design).
+    The designer's new ones have none (owner, 19 Dec 2026): hidden from customers until he picks where each goes. */
 export const newChip = (n: number, key: string, to = "") => ({ key, label: { ...CHIP_SAMPLES[n % CHIP_SAMPLES.length].label }, color: CHIP_SAMPLES[n % CHIP_SAMPLES.length].color, link: to });
 
 /* A new promo-banners element starts with one banner he can fill in. */
@@ -967,7 +965,7 @@ export function fontChoices(lang: "en" | "ar", picked?: string, text = false): F
 }
 
 /* A new row of colored chips (quick categories). Each chip has its own color and sits a little tilted. */
-export function newChips(id: string, /* where every chip leads at first: the store's products (see shopTarget), never nowhere */ to = ""): SectionConfig {
+export function newChips(id: string, /* where every chip leads at first (a theme's own design); none: hidden until he picks */ to = ""): SectionConfig {
   return {
     id,
     type: "chips",
@@ -1132,10 +1130,12 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
     that is gone (pages test #1, #11, #24): never shown, never leading somewhere else instead.
     - a link of a list (the header, the side menu, the footer, a dropdown) is left out; a header link keeps its place
       with no destination, so it is left out too (StorefrontTheme), and the side menu's choices still count right
+    - a picture tile and a dropdown's picture card (or picture link) are left out too, never shown leading nowhere
+      (owner, 19 Dec 2026); a tiles block or a dropdown with none left shows as empty ones do
     - a button (its words beside its link: `button` for `link`, `button2` for `link2`) loses its words and its link, so
       it is not drawn (a cover's main button would lead to the products with no link)
-    - anything else (a picture, a chip, a line of the bar, a "view all") loses its link: a chip is not drawn without one,
-      a picture shows without leading anywhere
+    - anything else (a slide, a chip, a line of the bar, a "view all") loses its link: a chip is not drawn without one,
+      a slide shows without leading anywhere
     The same object back when nothing leads to such a page. */
 export function hideDeadPageLinks<T>(v: T, shown: (id: number) => boolean): T {
   const dead = (x: unknown) => {
@@ -1148,7 +1148,7 @@ export function hideDeadPageLinks<T>(v: T, shown: (id: number) => boolean): T {
       const kept = x.filter((y) => {
         if (!y || typeof y !== "object" || Array.isArray(y)) return true;
         const o = y as Record<string, unknown>;
-        if (!isListLink(o) || !(dead(o.link) || dead(o.to))) return true;
+        if (!(isListLink(o) || isPictureLink(o)) || !(dead(o.link) || dead(o.to))) return true;
         changed = true;
         return false;
       });
@@ -1192,6 +1192,11 @@ const linkKeys = ["link", "link2", "to"];
    links under it (only its own link goes, its sub-links stay). */
 const isListLink = (o: Record<string, unknown>) =>
   !o.menu && !("image" in o) && !Array.isArray(o.links) && (isBi(o.label) ? !("color" in o) : typeof o.en === "string" && typeof o.ar === "string");
+/* a picture tile (Tile), a dropdown's picture card (NavMenuCard) or a dropdown link with its picture and no links under it:
+   a picture with its name that leads somewhere. Customers never get one whose page is gone (hideDeadPageLinks); deleting
+   the page in the designer keeps it, with no destination (dropPageLinks), so his picture is not lost. */
+const isPictureLink = (o: Record<string, unknown>) =>
+  !o.menu && typeof o.image === "string" && isBi(o.label) && !("color" in o) && !(Array.isArray(o.links) && o.links.length > 0);
 const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v as Bi).en === "string" && typeof (v as Bi).ar === "string";
 
 /** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the

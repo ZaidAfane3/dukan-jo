@@ -10,6 +10,7 @@ import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
 import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import { useStoreLanguage } from "./storeLanguageNow";
+import { onlyInOther } from "./pageLanguage";
 import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
@@ -93,9 +94,7 @@ export type StoreData = {
   /* address: its readable address in the store's links (pageAddress.ts), when it has one */
   /* legal: which of Bastah's three policies it is (returns, terms, privacy: platformSettings.ts legalOf), for the links
      the checkout and the thank-you show and the returns promise (sections.tsx sellsOf) */
-  /* titleLang / textLang: its title / its text is in the other language (a store in both languages, a page with no words in
-     this one: build), so the page says so and draws those words in their own language */
-  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; titleLang?: Lang; textLang?: Lang; /* its old addresses, which still open it (pageAddress.ts) */ was?: string[] }[];
+  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; /* its old addresses, which still open it (pageAddress.ts) */ was?: string[] }[];
   /* `blank`: a published page with nothing to show in this language (pageShows): customers have no link to it */
   hiddenPages?: (StoreData["pages"][number] & { blank?: true })[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
@@ -276,29 +275,20 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
      him (Diwan's templates, `auto`) still shows the other language where Bastah wrote only one. */
   const say = (p: ShowPage, b: Partial<Bi> | undefined) => b?.[lang]?.trim() || (p.auto === true ? b?.[other]?.trim() || "" : "");
   const pages = allPages.filter((p) => p.footer && say(p, p.title)).map((p) => ({ id: p.id, title: say(p, p.title) }));
-  const hasText = (p: ShowPage, l: Lang) => !!p.content?.[l]?.trim() || !richEmpty(p.rich?.[l]);
   const pageOf = (p: ShowPage): StoreData["pages"][number] => {
     /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
     const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
     const legal = legalOf(p);
-    const shown = { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}), ...(legal ? { legal } : {}), ...(Array.isArray(p.was) && p.was.length ? { was: p.was } : {}) };
-    /* A store in both languages, a page of his he wrote in the other language only (pages test, 18 Dec 2026): it still
-       opens, from a button, a shared link or the language button pressed on it, in the language it has, and says so
-       (StorefrontTheme), never "This page isn't available" nor the home page. Only when it has no title and no text at
-       all in this language: a page with words in this one shows only those, as before (owner, 17 Dec 2026). A page of
-       blocks with a title in the other language only gets that title (its blocks show in this one). */
-    if (!both || p.auto === true || shown.title) return shown;
-    const there = p.title?.[other]?.trim() ?? "";
-    if (!hasText(p, lang) && hasText(p, other)) {
-      const richThere = p.rich?.[other];
-      const { rich: _r, ...rest } = shown;
-      return { ...rest, title: there, content: p.content?.[other] || "", ...(richThere?.length ? { rich: richThere } : {}), ...(there ? { titleLang: other } : {}), textLang: other };
-    }
-    return there ? { ...shown, title: there, titleLang: other } : shown;
+    return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}), ...(legal ? { legal } : {}), ...(Array.isArray(p.was) && p.was.length ? { was: p.was } : {}) };
   };
-  /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked */
+  /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked.
+     A store in both languages, a page of his written in the other language only: not in this one at all (owner, 19 Dec
+     2026), the same as the footer leaving it out. A link to it is not shown (hideDeadPageLinks), its address and the
+     language button pressed on it show the store's "page not found", never the other language's words. The merchant
+     writes both versions. */
+  const notHere = (p: ShowPage) => both && onlyInOther(p, lang);
   const pageList = allPages.map(pageOf);
-  const shownPages = pageList.filter((pg) => pageShows(pg));
+  const shownPages = pageList.filter((pg, i) => pageShows(pg) && !notHere(allPages[i]));
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
@@ -321,7 +311,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     pages: shownPages,
     /* the merchant's own pages he turned off, or with nothing in this language (never a visitor's): the designer still
        shows one he is editing */
-    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.filter((pg) => !pageShows(pg)).map((pg) => ({ ...pg, blank: true as const }))],
+    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.filter((pg, i) => !pageShows(pg) || notHere(allPages[i])).map((pg) => ({ ...pg, blank: true as const }))],
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
