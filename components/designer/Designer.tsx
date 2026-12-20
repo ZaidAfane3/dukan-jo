@@ -25,6 +25,7 @@ import { Canvas } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
 import { DraftLeaveDialog } from "./DraftLeaveDialog";
+import { ownDialogOpen } from "./ownDialog";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
@@ -937,13 +938,13 @@ export function Designer() {
       /* Ctrl/Cmd+S saves his design (as the Save button), not the browser's "save page" */
       if (k === "s") {
         e.preventDefault();
-        if (!document.querySelector('[role="dialog"]')) saveKey.current();
+        if (!ownDialogOpen(document)) saveKey.current();
         return;
       }
       const redo = (k === "z" && e.shiftKey) || k === "y";
       if (k !== "z" && k !== "y") return;
-      /* A picture or dialog is open on top: leave the keys to it */
-      if (document.querySelector('[role="dialog"]')) return;
+      /* A picture or dialog is open on top: leave the keys to it (never the store's own inside the preview: ownDialog.ts) */
+      if (ownDialogOpen(document)) return;
       e.preventDefault();
       travel(redo);
     };
@@ -2273,7 +2274,7 @@ export function Designer() {
 
         {/* Preview: the store can be made smaller to see it all, and moved around. On a phone or a tablet it gives the screen to the open
             panel; it zooms in on the footer only once it is shown (frameOn), so the footer is in view when he switches to it. */}
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${phone && panelOpen && !phoneStore ? "hidden" : ""}`}>
+        <div data-designer-preview="" className={`flex min-h-0 min-w-0 flex-1 flex-col ${phone && panelOpen && !phoneStore ? "hidden" : ""}`}>
         {phoneView ? (
           <PhoneView lang={lang} version={draft} sample={sample} onComputer={() => setPhoneView(false)} />
         ) : (

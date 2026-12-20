@@ -115,11 +115,14 @@ async function savedMonths(accountId: string, months: readonly MonthKey[], c: Q)
   return out;
 }
 
-/** The month the store was made in (no month before it has anything to close) */
-async function firstMonth(accountId: string, c: Q): Promise<MonthKey | null> {
+/** The month the store was made in (no month before it has anything to close; a commission statement never starts
+    before it: components/closedMonths.ts statementSpan). null: no such account. */
+export async function storeFirstMonth(accountId: string, q?: Q): Promise<MonthKey | null> {
+  const c = q ?? ((await db()) as unknown as Q);
   const { rows } = await c.query(`SELECT created_at FROM accounts WHERE id = $1`, [accountId]);
   return rows[0]?.created_at ? monthOf(new Date(rows[0].created_at).getTime()) : null;
 }
+const firstMonth = (accountId: string, c: Q) => storeFirstMonth(accountId, c);
 
 /* the pool (its own connection is taken for a snapshot), or a caller's own connection, used as it is (a test's
    transaction) */
@@ -263,12 +266,17 @@ export async function periodStatement(accountId: string, from: string, to: strin
   if (!from.endsWith("-01") || !(to === lastDay || (to === today && tm === monthOf(now)))) return commissionStatementOf(accountId, from, to, c);
   const months: MonthKey[] = [];
   for (let m = fm; m <= tm; m = addMonths(m, 1)) months.push(m);
+  /* a month before the store was made adds nothing: it is skipped, never closed or worked out (closeBefore), so a far
+     start costs nothing (r2 PR #47; the statement route also starts at the store's first month: statementSpan) */
+  const first = await firstMonth(accountId, c);
+  const own = (m: MonthKey) => first !== null && m >= first;
   const closed = new Map(known ?? []);
-  const ask = months.filter((m) => !closed.has(m) && !tried?.has(m));
+  const ask = months.filter((m) => own(m) && !closed.has(m) && !tried?.has(m));
   if (ask.length) for (const [m, d] of await closedMonths(accountId, ask, now, c)) closed.set(m, d);
   const book = await markBook(accountId, c);
   const list: CommissionStatement[] = [];
   for (const m of months) {
+    if (!own(m)) continue;
     const d = closed.get(m);
     if (d?.statement) {
       list.push(d.statement);
@@ -278,7 +286,8 @@ export async function periodStatement(accountId: string, from: string, to: strin
     if (d?.before) continue;
     /* a month not closed (the open one, or one served live): its own days, opening where the last closed month ended */
     const s = await commissionStatementOf(accountId, `${m}-01`, m === tm ? to : lastDayOf(m), c, book);
-    const prev = list.length ? toFils(list[list.length - 1].closing) : await lastClosing(accountId, m, now, c, closed, tried);
+    /* the store's first month opens on nothing */
+    const prev = list.length ? toFils(list[list.length - 1].closing) : m === first ? null : await lastClosing(accountId, m, now, c, closed, tried);
     list.push(prev === null ? s : chainStatement(s, prev));
   }
   if (!list.length) return commissionStatementOf(accountId, from, to, c, book);

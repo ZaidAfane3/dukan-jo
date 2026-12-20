@@ -233,6 +233,13 @@ describe("each file type's columns and values for a sample store", () => {
     expect(rows[1]).toMatchObject({ Product: "Mug", "In stock at the end of the period": "No limit", "Stock value at the end of the period (at today's cost) (JOD)": "", "Units sold in period": "0", "Shown / hidden": "Hidden" });
   });
 
+  /* r2 PR #47: an unlimited product in colours (no sizes) keeps its colours' old numbers; the file says No limit */
+  it("Inventory: an unlimited product in colours is No limit, its colours too", () => {
+    const oud = product({ id: 3, name: "Oud", price: 30, cost: 10, quantity: 0, unlimited: true, colours: [{ id: "blk", ar: "أسود", en: "Black", hex: "#000000", quantity: 0 }, { id: "gld", ar: "ذهبي", en: "Gold", hex: "#ffd700", quantity: 4 }] });
+    const { rows } = file(6, { products: [...PRODUCTS, oud] });
+    expect(rows.find((r) => r.Product === "Oud")).toMatchObject({ "In stock at the end of the period": "No limit", "Status at the end of the period": "In stock", "Stock per size / colour (now)": "Black: No limit · Gold: No limit" });
+  });
+
   it("Abandoned carts: the customer's name only, the order it became", () => {
     const { rows } = file(4);
     expect(rows[0]).toMatchObject({ Customer: "Customer with no name", Products: "Shirt (M) × 1", "Total (JOD)": "20.00", "Cart status": "Became an order", "Reminders sent": "1", "Order it became": "#1004", "Order date": "19 Dec 2026" });

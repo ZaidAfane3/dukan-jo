@@ -1,6 +1,6 @@
 import { answer } from "@/server/auth";
 import { documentsRoute } from "@/server/documents";
-import { periodStatement } from "@/server/closedMonths";
+import { periodStatement, storeFirstMonth } from "@/server/closedMonths";
 import { statementSpan } from "@/components/closedMonths";
 import { storeToday } from "@/components/records";
 
@@ -23,7 +23,7 @@ export const GET = documentsRoute(async (req, me) => {
     from = `${today.slice(0, 7)}-01`;
     to = today;
   }
-  /* put in order, and never past today (components/closedMonths.ts statementSpan) */
-  ({ from, to } = statementSpan(from, to, today));
+  /* put in order, never past today and never before the store's first month (components/closedMonths.ts statementSpan) */
+  ({ from, to } = statementSpan(from, to, today, await storeFirstMonth(String(me.id))));
   return answer({ result: "ok", statement: await periodStatement(String(me.id), from, to) });
 });

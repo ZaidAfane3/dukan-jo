@@ -24,6 +24,12 @@ vi.mock("./storeVisits", () => ({
   },
 }));
 vi.mock("./reportData", () => ({ stockAt: async () => ({}) }));
+/* how many months before the store were worked out (closeBefore): a statement never goes through them (r2 PR #47) */
+const spied = vi.hoisted(() => ({ before: 0 }));
+vi.mock("@/components/closedMonths", async (orig) => {
+  const m = await orig<typeof import("@/components/closedMonths")>();
+  return { ...m, closeBefore: (x: string) => (spied.before++, m.closeBefore(x)) };
+});
 vi.mock("./commission", () => ({ storeCommission: async () => ({ rateBp: 250, payHours: 72, graceDays: 7 }) }));
 vi.mock("./commissionStatement", () => ({
   /* each month's own commission, opening on 0 (the chain is closedMonths' job) */
@@ -153,6 +159,13 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
       expect(dec).toMatchObject({ opening: 3.5, commission: 3, closing: 6.5 });
       const q4 = await periodStatement(A, "2026-10-01", "2026-12-20", now2, q as never);
       expect(q4).toMatchObject({ opening: 0, commission: 6.5, closing: 6.5 });
+      /* a far start (some 12,000 months before the store was made) skips them all: none worked out, the same figures */
+      spied.before = 0;
+      const started = Date.now();
+      const far = await periodStatement(A, "1000-01-01", "2026-12-20", now2, q as never);
+      expect(spied.before).toBe(0);
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(far).toMatchObject({ opening: 0, commission: 6.5, closing: 6.5 });
       /* a month not ended is never saved; one before the store was made is empty and never saved either */
       const sep = await closedMonths(A, ["2026-09", "2026-12"], now2, q);
       expect(sep.get("2026-09")?.figures.sum.figures.net).toBe(0);

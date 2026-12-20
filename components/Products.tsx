@@ -1493,7 +1493,7 @@ export function Products() {
                     {/* his own code (SKU), and one for each size and colour it has */}
                     <div className="pp-f">
                       <Lbl id="p-sku">{p.sku}</Lbl>
-                      <input id="p-sku" dir="ltr" value={draft.sku} onChange={(e) => set("sku", typedSku(e.target.value))} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
+                      <input id="p-sku" dir="ltr" value={draft.sku} onChange={(e) => set("sku", typedSku(e.target.value))} onBlur={() => setDraft((d) => (cleanSku(d.sku) === d.sku ? d : { ...d, sku: cleanSku(d.sku) }))} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
                       <p className="pp-hint">{p.skuHint}</p>
                       {(() => {
                         const variants = [
@@ -1507,7 +1507,7 @@ export function Products() {
                             {variants.map((x) => (
                               <label key={x.key} className="mt-2 block text-sm">
                                 <span className="mb-1 block">{x.label}</span>
-                                <input dir="ltr" value={draft.skus[x.key] ?? ""} onChange={(e) => set("skus", { ...draft.skus, [x.key]: typedSku(e.target.value) })} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
+                                <input dir="ltr" value={draft.skus[x.key] ?? ""} onChange={(e) => set("skus", { ...draft.skus, [x.key]: typedSku(e.target.value) })} onBlur={() => setDraft((d) => { const v = d.skus[x.key]; return v === undefined || cleanSku(v) === v ? d : { ...d, skus: { ...d.skus, [x.key]: cleanSku(v) } }; })} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
                               </label>
                             ))}
                           </details>

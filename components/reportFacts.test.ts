@@ -53,7 +53,9 @@ describe("lineFacts (what a line keeps of its product when it is sold)", () => {
   it("SKUs are cleaned like codes: Latin letters, digits and . - _ /, at most 40", () => {
     expect(cleanSku(" ab-12 / x ")).toBe("ab-12/x");
     expect(cleanSku("٤٥٦")).toBe("456");
-    expect(cleanSku("-x")).toBe("");
+    /* marks before the first letter or digit go, the code stays (r2 PR #47) */
+    expect(cleanSku("-x")).toBe("x");
+    expect(cleanSku(`-${"A".repeat(60)}`)).toBe("A".repeat(40));
     expect(cleanSku("عطر")).toBe("");
     expect(cleanSku("A".repeat(60))).toHaveLength(40);
   });
@@ -96,6 +98,15 @@ describe("stockMoves (every change of a counted stock)", () => {
     /* an unlimited one put in the bin: marked, its stock before was No limit, not 0 */
     expect(stockMoves([plain(0, { unlimited: true })], [plain(0, { unlimited: true, deletedAt: 1 })])).toEqual([{ productId: 1, size: "", colour: "", change: 0, after: 0, added: false, fromUnlimited: true }]);
     expect(stockMoves([plain(4)], [plain(4, { unlimited: true })])).toEqual([{ productId: 1, size: "", colour: "", change: -4, after: null, added: false }]);
+  });
+
+  it("an unlimited product with colours and no sizes is one No limit leaf, never its colours' numbers (r2 PR #47)", () => {
+    const oud = (unlimited: boolean, b: number, g: number) => ({ id: 5, name: "Oud", quantity: b + g, unlimited, colours: [{ id: "blk", ar: "أسود", en: "Black", hex: "#000000", quantity: b }, { id: "gld", ar: "ذهبي", en: "Gold", hex: "#ffd700", quantity: g }] });
+    expect([...stockLeaves([oud(true, 0, 0)]).values()]).toEqual([{ productId: 5, size: "", colour: "", stock: null }]);
+    expect([...stockLeaves([oud(true, 4, 6)]).values()]).toEqual([{ productId: 5, size: "", colour: "", stock: null }]);
+    expect([...stockLeaves([oud(false, 4, 6)]).values()].map((l) => l.stock)).toEqual([4, 6]);
+    /* a sale or a colour's old number changing on an unlimited product is no stock move */
+    expect(stockMoves([oud(true, 4, 6)], [oud(true, 3, 6)])).toEqual([]);
   });
 
   it("`only` reads just the products named", () => {
@@ -158,13 +169,25 @@ describe("handOrderTax: a hand order's rates only from the settings the server s
 });
 
 describe("the SKU box never shows a code that is saved empty (r1 PR #47)", () => {
-  it("a mark typed first is dropped as he types, so what the box shows is what is kept", () => {
-    expect(typedSku("-0042")).toBe("0042");
-    expect(typedSku("/A12")).toBe("A12");
-    expect(typedSku("._-/x")).toBe("x");
-    expect(typedSku("-")).toBe("");
-    /* marks after the first letter or digit stay, as he types them */
-    expect(typedSku("A12-")).toBe("A12-");
-    for (const v of ["-0042", "/A12", "-A12", "A-1/2", "٤٥٦", " _ab"]) expect(cleanSku(typedSku(v))).toBe(typedSku(v));
+  it("a code that starts with marks is saved without them, never empty", () => {
+    expect(cleanSku("-0042")).toBe("0042");
+    expect(cleanSku("/A12")).toBe("A12");
+    expect(cleanSku("._-/x")).toBe("x");
+    expect(cleanSku("-")).toBe("");
+    /* marks after the first letter or digit stay */
+    expect(cleanSku("A12-")).toBe("A12-");
+    expect(cleanSku(" A-1 / 2 ")).toBe("A-1/2");
+    /* what the box shows after he leaves it (cleanSku) is what is saved: cleaning again changes nothing */
+    for (const v of ["-0042", "/A12", "-A12", "A-1/2", "٤٥٦", " _ab"]) expect(cleanSku(cleanSku(typedSku(v)))).toBe(cleanSku(typedSku(v)));
+  });
+
+  /* r2 PR #47: the box dropped a mark on every keystroke, so deleting the "A" of "A-100" lost the dash too */
+  it("the box keeps what he types while he edits: a mark left first stays until he leaves it", () => {
+    expect(typedSku("-100")).toBe("-100");
+    expect(typedSku("B-100")).toBe("B-100");
+    expect(typedSku("-0042")).toBe("-0042");
+    /* spaces and characters a SKU never has still go as he types */
+    expect(typedSku(" A 1#2")).toBe("A12");
+    expect(typedSku("٤٥٦")).toBe("456");
   });
 });

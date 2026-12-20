@@ -823,8 +823,10 @@ function commissionOfRow(r: QueryResultRow): Pick<MerchantStoreOrder, "commissio
 /** The store's archive as it is now: Diwan's switch and default (platform setting 'order_archive') and the time the
     merchant chose himself (shops.archive_hours; NULL: Diwan's default). `chosen`: his own, or null. */
 export async function storeArchive(accountId: string | number, q?: { query: PoolClient["query"] }): Promise<ArchiveSetting & { chosen: number | null; fallback: number }> {
-  const s = await readSetting("order_archive");
-  const { rows } = await (q ?? (await db())).query(`SELECT archive_hours FROM shops WHERE account_id = $1`, [accountId]);
+  /* through the caller's connection: one held in a snapshot never waits for a second (r2 PR #47) */
+  const c = q ?? (await db());
+  const s = await readSetting("order_archive", c);
+  const { rows } = await c.query(`SELECT archive_hours FROM shops WHERE account_id = $1`, [accountId]);
   const raw = rows[0]?.archive_hours;
   const chosen = typeof raw === "number" && (ARCHIVE_HOURS as readonly number[]).includes(raw) ? raw : null;
   return { on: s.on, hours: chosen ?? s.hours, chosen, fallback: s.hours };

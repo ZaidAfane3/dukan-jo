@@ -280,6 +280,8 @@ export function Orders() {
   const [handFacts, setHandFacts] = useState<Map<number, OrderFacts> | "failed" | null>(null);
   /* why the order is deleted: required, and sent to Bastah with the deletion */
   const [reason, setReason] = useState("");
+  /* the order's history could not be read again when he pressed «حذف»: the dialog stays open with his reason and says so */
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   /* one deletion per dialog, even on a double click */
   const deleting = useRef(false);
@@ -556,6 +558,7 @@ export function Orders() {
 
   useEffect(() => {
     setReason("");
+    setDeleteFailed(false);
     deleting.current = false;
     if (!confirmDelete) return;
     reasonRef.current?.focus();
@@ -921,10 +924,14 @@ export function Orders() {
   const removeChecked = async (id: number) => {
     if (deleting.current || !deleteReasonOk(reason)) return;
     deleting.current = true;
+    setDeleteFailed(false);
     const fresh = serverMode() ? await handFactsNow() : new Map<number, OrderFacts>();
-    if (fresh) setHandFacts(fresh);
     deleting.current = false;
-    remove(id, fresh ?? "failed");
+    /* not read (offline, a slow or busy server): nothing deleted, and the dialog stays open with his reason and says why,
+       so he can try again (r2 PR #47: it closed with no word, and every try failed the same way) */
+    if (!fresh) return setDeleteFailed(true);
+    setHandFacts(fresh);
+    remove(id, fresh);
   };
 
   /* ---------------- the board (the owner's mock-up of 13 Dec 2026, V.orders) ---------------- */
@@ -1647,6 +1654,7 @@ export function Orders() {
               <span>{o.deleteReasonHint.replace("{min}", String(DELETE_REASON.min))}</span>
               <span dir="ltr">{reason.length}/{DELETE_REASON.max}</span>
             </p>
+            {deleteFailed && <p role="alert" className="mt-4 text-sm text-rose-600">{o.deleteCheckFailed}</p>}
             <div className="mt-6 flex gap-3">
               <button type="submit" disabled={!reasonOk} className="h-12 flex-1 rounded-xl bg-rose-600 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-rose-600">{o.deleteYes}</button>
               <button type="button" onClick={() => setConfirmDelete(false)} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{o.cancel}</button>

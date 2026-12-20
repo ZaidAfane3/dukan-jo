@@ -84,7 +84,8 @@ export const termsChanged = (a: Partial<CommissionSettings>, b: Partial<Commissi
 export async function storeCommission(accountId: string | number, q?: Q): Promise<CommissionSettings & { own: Partial<CommissionSettings> }> {
   const c = await pool(q);
   const [{ commission }, own] = await Promise.all([
-    readSettings(["commission"] as const),
+    /* through the caller's connection: one held in a snapshot never waits for a second (r2 PR #47) */
+    readSettings(["commission"] as const, c),
     c.query(`SELECT rate_bp, pay_hours, grace_days FROM shop_commission WHERE account_id = $1`, [accountId]),
   ]);
   const r = own.rows[0] ?? {};

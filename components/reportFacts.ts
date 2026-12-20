@@ -23,16 +23,19 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 /** The longest SKU kept */
 export const SKU_MAX = 40;
 /** A SKU as it is kept: Latin letters and digits, with ".", "-", "_" and "/" between them (Arabic digits become Latin,
-    spaces go), at most SKU_MAX; "" when nothing usable is left. Optional everywhere. */
+    spaces go), at most SKU_MAX; "" when nothing usable is left. Marks before the first letter or digit go, the rest is
+    kept ("-0042" is "0042": r1 PR #47 saved it empty with no word). Optional everywhere. */
 export function cleanSku(v: unknown): string {
   if (typeof v !== "string") return "";
-  const s = latin(v).replace(/\s+/g, "").replace(/[^A-Za-z0-9._/-]/g, "").slice(0, SKU_MAX);
-  return /^[A-Za-z0-9]/.test(s) ? s : "";
+  return skuChars(v).replace(/^[._/-]+/, "").slice(0, SKU_MAX);
 }
-/** What the SKU box keeps while he types: the same characters as cleanSku, and never a mark first (".", "-", "_", "/"):
-    cleanSku keeps no code that starts with one, so a box showing "-0042" was saved empty with no word (r1 PR #47); the
-    box drops the mark as he types it, so what he sees is what is saved */
-export const typedSku = (v: string): string => latin(v).replace(/\s+/g, "").replace(/[^A-Za-z0-9._/-]/g, "").replace(/^[._/-]+/, "").slice(0, SKU_MAX);
+/* the characters a SKU keeps: Latin letters, digits and . - _ / (Arabic digits become Latin, spaces and anything else go) */
+const skuChars = (v: string) => latin(v).replace(/\s+/g, "").replace(/[^A-Za-z0-9._/-]/g, "");
+/** What the SKU box keeps while he types: the characters cleanSku keeps, in the order he types them, marks first too,
+    so editing a code never loses a mark ("A-100": deleting the "A" to type "B" leaves "-100" in the box until he does,
+    r2 PR #47). The box shows cleanSku's answer once he leaves it (on blur), and the save keeps cleanSku's, so what he
+    sees after typing is what is saved. */
+export const typedSku = (v: string): string => skuChars(v).slice(0, SKU_MAX);
 
 /** The key of a size's or a colour's own SKU in a product's `skus` */
 export const sizeSkuKey = (size: string) => `s:${size}`;
@@ -135,7 +138,11 @@ const leafKey = (l: Pick<StockLeaf, "productId" | "size" | "colour">) => `${l.pr
 const productIdOf = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
 
 /** Every counted stock of a list of saved products, one leaf each: a product in colours by colour (and size), one in
-    sizes by size, any other as one; a product in the bin (deletedAt) has none. `only`: just these products. */
+    sizes by size, any other as one; a product in the bin (deletedAt) has none. `only`: just these products. A product
+    with no limit and no sizes is one leaf of null ("No limit") even when it has colours: the store sells its colours
+    without a count (safeOrder.ts colourStock, withColourTotals), and the colours' saved numbers are old or 0, never
+    its stock (r2 PR #47: an unlimited "Oud" in Black and Gold was "Sold out" in every Inventory file). A product in
+    sizes is always counted (safeOrder.ts sellableStock). */
 export function stockLeaves(products: unknown, only?: ReadonlySet<number>): Map<string, StockLeaf> {
   const out = new Map<string, StockLeaf>();
   for (const p of Array.isArray(products) ? products : []) {
@@ -148,13 +155,14 @@ export function stockLeaves(products: unknown, only?: ReadonlySet<number>): Map<
     };
     const colours = productColours(p);
     const sizes = productSizes(p);
-    if (colours.length) {
+    if (!sizes.length && isUnlimited(p)) add("", "", null);
+    else if (colours.length) {
       for (const c of colours) {
         if (c.sizes) for (const [size, n] of Object.entries(c.sizes)) add(size, c.id, n);
         else add("", c.id, c.quantity);
       }
     } else if (sizes.length) for (const s of sizes) add(s.name, "", s.quantity);
-    else add("", "", isUnlimited(p) ? null : Math.max(0, Math.floor(Number(p.quantity) || 0)));
+    else add("", "", Math.max(0, Math.floor(Number(p.quantity) || 0)));
   }
   return out;
 }

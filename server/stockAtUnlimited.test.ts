@@ -84,6 +84,29 @@ describe("stock at a moment for a product unlimited then", () => {
     expect((await stockAt(fakeDb(rows, after) as never, 1, END_DEC))[8]).toBe(3);
   });
 
+  /* r2 PR #47: an unlimited product with colours and no sizes keeps its colours' old numbers (0 or a hidden count);
+     the store sells it without a count, so its stock is No limit, never their sum */
+  it("an unlimited product with colours and no sizes is No limit, never its colours' numbers", async () => {
+    const colours = (b: number, g: number) => [{ id: "blk", ar: "أسود", en: "Black", hex: "#000000", quantity: b }, { id: "gld", ar: "ذهبي", en: "Gold", hex: "#ffd700", quantity: g }];
+    for (const [b, g] of [[0, 0], [4, 6]]) {
+      const now = [P({ id: 9, unlimited: true, quantity: 0, colours: colours(b, g) })];
+      expect((await stockAt(fakeDb([], now) as never, 1, END_DEC))[9]).toBeNull();
+    }
+    /* given counted colours on 10 Jan: December is No limit, from then the colours' count */
+    const before = [P({ id: 9, unlimited: true, quantity: 0, colours: colours(0, 0) })];
+    const after = [P({ id: 9, unlimited: false, quantity: 10, colours: colours(4, 6) })];
+    const rows = await written(before, after, t("2027-01-10"));
+    expect((await stockAt(fakeDb(rows, after) as never, 1, END_DEC))[9]).toBeNull();
+    expect((await stockAt(fakeDb(rows, after) as never, 1, t("2027-01-11")))[9]).toBe(10);
+    /* counted colours made unlimited on 10 Jan: December keeps the count, from then No limit */
+    const rows2 = await written(after, before, t("2027-01-10"));
+    expect((await stockAt(fakeDb(rows2, before) as never, 1, END_DEC))[9]).toBe(10);
+    expect((await stockAt(fakeDb(rows2, before) as never, 1, t("2027-01-11")))[9]).toBeNull();
+    /* a product in sizes is always counted, whatever its flag says */
+    const sized = [P({ id: 10, kind: "clothing", unlimited: true, quantity: 0, sizes: [{ name: "M", quantity: 2 }], colours: [{ id: "blk", ar: "أسود", en: "Black", hex: "#000000", sizes: { M: 2 } }] })];
+    expect((await stockAt(fakeDb([], sized) as never, 1, END_DEC))[10]).toBe(2);
+  });
+
   it("a count changed later still gives the count it started from; an old row without the mark keeps that rule", async () => {
     const before = [P({ quantity: 3 })];
     const after = [P({ quantity: 5 })];

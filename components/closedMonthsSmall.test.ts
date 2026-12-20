@@ -462,4 +462,16 @@ describe("the commission statement's days stop at today (r1 PR #47)", () => {
     /* the year 2026 asked to its last day: still whole months, the open one up to today (periodStatement) */
     expect(CM.statementSpan("2026-01-01", "2026-12-31", today)).toEqual({ from: "2026-01-01", to: today });
   });
+
+  /* r2 PR #47: 0001-01-01 had the server go through some 24,000 empty months before the store was made */
+  it("a far start begins at the store's first month; a span after it is kept as asked", () => {
+    const today = "2026-12-20";
+    expect(CM.statementSpan("0001-01-01", today, today, "2026-06")).toEqual({ from: "2026-06-01", to: today });
+    expect(CM.statementSpan(today, "0001-01-01", today, "2026-06")).toEqual({ from: "2026-06-01", to: today });
+    expect(CM.statementSpan("2026-06-15", "2026-07-10", today, "2026-06")).toEqual({ from: "2026-06-15", to: "2026-07-10" });
+    /* all of it before the store: one day, nothing in it */
+    expect(CM.statementSpan("2020-01-01", "2020-03-31", today, "2026-06")).toEqual({ from: "2020-03-31", to: "2020-03-31" });
+    /* the store not known: as before */
+    expect(CM.statementSpan("2020-01-01", "2026-11-30", today, null)).toEqual({ from: "2020-01-01", to: "2026-11-30" });
+  });
 });

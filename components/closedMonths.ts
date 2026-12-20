@@ -73,10 +73,13 @@ export const monthPeriod = (m: MonthKey): Period => {
 };
 /** The Jordan days a commission statement covers (app/api/wallet/statement): `from` to `to` (yyyy-mm-dd, put in
     order), never past the store's today: a day still to come holds nothing, and a far end (9999-12-31) made the server
-    work out each month up to it, live, one by one (r1 PR #47). Any length up to today is kept as asked. */
-export function statementSpan(from: string, to: string, today: string): { from: string; to: string } {
+    work out each month up to it, live, one by one (r1 PR #47); and never before the store's first month (`first`, the
+    month it was made in: server/closedMonths.ts storeFirstMonth): a month before it holds nothing, and a far start
+    (0001-01-01) made the server go through some 24,000 empty months (r2 PR #47). Any length in between is kept as asked. */
+export function statementSpan(from: string, to: string, today: string, first?: MonthKey | null): { from: string; to: string } {
   if (from > to) [from, to] = [to, from];
   if (to > today) to = today;
+  if (first && from < `${first}-01`) from = `${first}-01`;
   if (from > to) from = to;
   return { from, to };
 }

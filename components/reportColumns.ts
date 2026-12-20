@@ -773,7 +773,8 @@ function stockText(p: Product, x: Ctx): string {
   const name = (c: { ar: string; en: string }) => (x.lang === "ar" ? c.ar || c.en : c.en || c.ar);
   if (p.colours?.length)
     return p.colours
-      .map((c) => (c.sizes ? Object.entries(c.sizes).map(([s, n]) => `${name(c)} ${s}: ${n}`).join(" · ") : `${name(c)}: ${c.quantity ?? 0}`))
+      /* a product with no limit sells its colours with no count (reportFacts.ts stockLeaves): never its colours' old numbers */
+      .map((c) => (c.sizes ? Object.entries(c.sizes).map(([s, n]) => `${name(c)} ${s}: ${n}`).join(" · ") : `${name(c)}: ${p.unlimited ? x.t("بلا حد", "No limit") : c.quantity ?? 0}`))
       .join(" · ");
   if (p.sizes?.length) return p.sizes.map((s) => `${s.name}: ${s.quantity}`).join(" · ");
   return "";
