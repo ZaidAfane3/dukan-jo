@@ -555,7 +555,8 @@ export type SalesFigures = {
 /** The product an order line was: by its id (it survives a rename, and is never given to another product, see
     productIds.ts), else by its exact name for lines saved without one. Products in the bin no longer exist for this. */
 function productOf(line: { id?: number; name: string }, byId: Map<number, Product>, byName: Map<string, Product>) {
-  return (line.id !== undefined ? byId.get(line.id) : undefined) ?? byName.get(line.name);
+  /* a line with an id is that product's only (one in the bin: none, never a new product that took its name) */
+  return line.id !== undefined ? byId.get(line.id) : byName.get(line.name);
 }
 
 /* What a product list gives every report, worked out once per list (R12 + finding 19 of 20 Dec 2026: a file asks for it

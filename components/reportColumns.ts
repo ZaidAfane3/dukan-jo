@@ -794,9 +794,14 @@ function stockRows(x: Ctx): StockRow[] {
   return [...live.map((p) => ({ p, name: p.name, units: units.get(p.id) ?? 0 })), ...gone];
 }
 
-/* a product's SKU, then its sizes' and colours' own ("S: AB-1 · M: AB-2") */
-function skuText(p: Product): string {
-  const own = Object.entries(p.skus ?? {}).map(([k, v]) => `${k.slice(2)}: ${v}`);
+/* a product's SKU, then its sizes' and colours' own ("S: AB-1 · M: AB-2 · Red: AB-R"): a colour's code (c:<its id>)
+   under the colour's name in the file's language, as the stock column names it */
+function skuText(p: Product, x: Ctx): string {
+  const colourName = (id: string) => {
+    const c = p.colours?.find((k) => k.id === id);
+    return c ? (x.lang === "ar" ? c.ar || c.en : c.en || c.ar) : id;
+  };
+  const own = Object.entries(p.skus ?? {}).map(([k, v]) => `${k.startsWith("c:") ? colourName(k.slice(2)) : k.slice(2)}: ${v}`);
   return [p.sku ?? "", ...own].filter(Boolean).join(" · ");
 }
 
@@ -865,7 +870,7 @@ const INVENTORY: FileDef<StockRow> = {
     col<StockRow>({ id: "units", ar: "القطع المباعة في الفترة", en: "Units sold in period", kind: "count", on: true, sum: true, value: (r) => r.units }),
     col<StockRow>({ id: "shown", ar: "ظاهر / مخفي", en: "Shown / hidden", kind: "text", value: (r, x) => (!r.p ? "" : r.p.hidden ? x.t("مخفي", "Hidden") : x.t("ظاهر", "Shown")) }),
     /* his product code (and each size's / colour's own), and the stock as it was at the end of the period's last day */
-    col<StockRow>({ id: "sku", ar: "رمز المنتج (SKU)", en: "SKU", kind: "text", step1: true, value: (r) => (r.p ? skuText(r.p) : "") }),
+    col<StockRow>({ id: "sku", ar: "رمز المنتج (SKU)", en: "SKU", kind: "text", step1: true, value: (r, x) => (r.p ? skuText(r.p, x) : "") }),
     col<StockRow>({
       id: "stockAtEnd",
       end: true,
