@@ -181,6 +181,8 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     return { meta, rows: built.rows, ...(built.top.length ? { top: built.top } : {}), ...(built.bottom.length ? { bottom: built.bottom } : {}), ...(built.more.length ? { more: built.more } : {}) };
   }
   meta.push([words.monthsLabel, words.openMonth]);
+  /* a signed-in store whose visits could not be read now: no Visitors file (it would say visits aren't kept for it) */
+  if (r.section === 3 && input.signedIn && !input.tour && !input.visits) return null;
   let carts: ReportCart[] | null = null;
   let statement: CommissionStatement | null = null;
   let rateBp = input.rateBp ?? SETTING_DEFAULTS.commission.rateBp;
@@ -220,7 +222,9 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     const day = storeToday(input.now);
     const res = await merchantCall(`/api/wallet?from=${day}&to=${day}`, "GET");
     const v = res?.status === 200 ? Number(res.data?.wallet?.settings?.rateBp) : NaN;
-    if (Number.isFinite(v) && v >= 0) rateBp = v;
+    /* not read: no file, rather than one with Bastah's starting rate in place of the store's own */
+    if (!(Number.isFinite(v) && v >= 0)) return null;
+    rateBp = v;
   }
   const built = buildFile(r.section, columns, period, {
     lang: input.lang,

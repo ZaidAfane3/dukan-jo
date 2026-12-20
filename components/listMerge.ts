@@ -119,10 +119,14 @@ const asList = (text: string | null | undefined): unknown[] | null => {
   }
 };
 
+/* A field whose keys are merged one by one (a product's codes, one per size and colour: byField), its keys marked as
+   fields of their own, "skus.<key>", beside the field's own mark */
+const KEYED_FIELDS = new Set(["skus"]);
+
 /* An item's field marks, in the order of `names` (`at`: name -> place), adding the names it has that are not there yet */
 function fieldsOf(x: Record<string, unknown>, names: string[], at: Map<string, number>): string {
   const out: string[] = [];
-  for (const k of Object.keys(x)) {
+  const put = (k: string, v: unknown) => {
     let i = at.get(k);
     if (i === undefined) {
       i = names.length;
@@ -130,7 +134,12 @@ function fieldsOf(x: Record<string, unknown>, names: string[], at: Map<string, n
       at.set(k, i);
     }
     while (out.length < i) out.push(NO_FIELD);
-    out[i] = fieldMark(x[k]);
+    out[i] = fieldMark(v);
+  };
+  for (const k of Object.keys(x)) {
+    put(k, x[k]);
+    const v = x[k];
+    if (KEYED_FIELDS.has(k) && isMap(v)) for (const key of Object.keys(v)) put(`${k}.${key}`, v[key]);
   }
   return out.join("");
 }
@@ -236,11 +245,20 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
     /* only theirs changed it: their value (or none, when they removed the field) */
     if (counted.includes(k) ? !mineCounts : mh !== th && mh === baseOf(k)) {
       if (inTheirs) out[k] = theirs[k];
-    } else if (k === "skus" && mh !== baseOf(k) && th !== baseOf(k) && isMap(mine[k]) && isMap(theirs[k])) {
-      /* a product's codes, one per size (s:<size>) and colour (c:<id>), changed on both sides: code by code, this side's
-         over theirs, so a code only the other device typed (or moved with a size it renamed: sizeMoves.ts) stays; a code
-         of a size or colour the product no longer has is dropped when it is cleaned (reportFacts.ts cleanSkus) */
-      out[k] = { ...theirs[k], ...mine[k] };
+    } else if (KEYED_FIELDS.has(k) && mh !== baseOf(k) && th !== baseOf(k) && isMap(mine[k]) && isMap(theirs[k])) {
+      /* a product's codes, one per size (s:<size>) and colour (c:<id>), changed on both sides: code by code against the
+         base, as fields are: a code only the other side changed (typed, edited, cleared, or moved with a size it renamed:
+         sizeMoves.ts) takes theirs, one this side changed takes this side's, so a cleared code stays cleared. A code of a
+         size or colour the product no longer has is dropped when it is cleaned (reportFacts.ts cleanSkus). */
+      const a = mine[k] as Record<string, unknown>;
+      const b = theirs[k] as Record<string, unknown>;
+      const merged: Record<string, unknown> = {};
+      for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        const mineChanged = (has(a, key) ? fieldMark(a[key]) : NO_FIELD) !== baseOf(`${k}.${key}`);
+        const from = mineChanged ? a : b;
+        if (has(from, key)) merged[key] = from[key];
+      }
+      out[k] = merged;
     } else if (inMine) out[k] = mine[k];
   };
   for (const k of Object.keys(mine)) take(k);

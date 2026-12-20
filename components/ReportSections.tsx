@@ -47,13 +47,22 @@ export function useCommissionRate(): number {
   useEffect(() => {
     if (!onServer()) return;
     let live = true;
-    const day = storeToday();
-    void merchantCall(`/api/wallet?from=${day}&to=${day}`, "GET").then((r) => {
-      const v = r?.status === 200 ? Number(r.data.wallet?.settings?.rateBp) : NaN;
-      if (live && Number.isFinite(v) && v >= 0) setOwn(v);
-    });
+    let timer = 0;
+    /* asked again every 20 seconds until it comes (a failed read would otherwise leave Bastah's starting rate in place of
+       the store's own for the whole visit) */
+    const ask = () => {
+      const day = storeToday();
+      void merchantCall(`/api/wallet?from=${day}&to=${day}`, "GET").then((r) => {
+        if (!live) return;
+        const v = r?.status === 200 ? Number(r.data.wallet?.settings?.rateBp) : NaN;
+        if (Number.isFinite(v) && v >= 0) setOwn(v);
+        else timer = window.setTimeout(ask, 20_000);
+      });
+    };
+    ask();
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, []);
   return own ?? all;
