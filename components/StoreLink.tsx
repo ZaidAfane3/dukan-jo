@@ -30,7 +30,7 @@ const LINK_STEP = 2;
 const undoLink: Record<Lang, (s: string) => string> = { en: (s) => `Store link changed to ${s}`, ar: (s) => `تغيّر رابط المتجر إلى ${s}` };
 
 /* The store link: every store lives at Bastah's address followed by its own link name (components/siteAddress.ts, e.g.
-   dukkan-demo.afaneh.dev/olive), as the mock-up draws it (work-in-progress-dashboard-diwan.html V.link, 6 Dec 2026):
+   bastah.co/olive), as the mock-up draws it (work-in-progress-dashboard-diwan.html V.link, 6 Dec 2026):
    the link card, always open for typing, says at each key whether the link can be his, and Save shows inside the box
    once it changed; the QR code card beside it (StoreQrCard.tsx) is the store's printable code.
    Under the free address, «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026; CustomDomainCard.tsx):

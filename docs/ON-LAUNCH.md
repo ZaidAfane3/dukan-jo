@@ -81,11 +81,8 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 ## 2. Files with the demo address written in them
 
 - [x] public/llms.txt: the key links name bastah.co (owner, 20 Dec 2026).
-- [ ] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) still names the demo address:
-      change it when Zaid moves the server to a Bastah domain (owner, 17 Dec 2026).
-- [ ] public/opengraph-image.png: the card shows "dukkan-demo.afaneh.dev" in its corner. Edit docs/share-card/dukkan-card.html
-      (the domain line near the end) and render it again at 1200 x 630 (open it in Chrome at that size and screenshot, or
-      use Playwright), then compress (sharp, palette PNG) to keep it under ~300 KB for WhatsApp.
+- [x] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) is bastah.co (Zaid, #49).
+- [x] public/opengraph-image.png: the card shows bastah.co (Zaid, #50).
 
 ## 3. Search engines (the owner's accounts)
 
