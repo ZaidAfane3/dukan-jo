@@ -24,6 +24,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 import { cmFunnelPath, sharePct } from "./campaignFunnel";
 import "./campaignsList.css";
+import { arCount } from "./undo";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
@@ -71,6 +72,9 @@ const arCustomers = (n: number) => (n === 1 ? "عميل واحد" : n === 2 ? "�
 const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
 /* "every 3 days" / "in the last 3 days", and their Arabic twins (1, 2, 3-10, 11+ days) */
 const enDays = (n: number) => (n === 1 ? "day" : `${n} days`);
+/* campaigns counted: «حملة واحدة / حملتان / 3 حملات / 11 حملة», "1 campaign / 3 campaigns" (Diwan sets the daily limit) */
+const arCampaigns = (n: number) => arCount(n, { one: "حملة واحدة", two: "حملتين", few: "حملات", many: "حملة" });
+const enCampaigns = (n: number) => (n === 1 ? "1 campaign" : `${n} campaigns`);
 const arDays = (n: number) => (n === 1 ? "يوم" : n === 2 ? "يومين" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يومًا`);
 
 const copy = {
@@ -169,7 +173,7 @@ const copy = {
       test: "Send a test to me",
       testing: "Sending the test…",
       testDone: (to: string) => `A test was sent to ${to}.`,
-      limit: (u: number, m: number, g: number) => `You can send ${m} campaigns a day${g ? `, and each customer gets at most one from your store every ${enDays(g)}` : ""}. Sent today: ${u}.`,
+      limit: (u: number, m: number, g: number) => `You can send ${enCampaigns(m)} a day${g ? `, and each customer gets at most one from your store every ${enDays(g)}` : ""}. Sent today: ${u}.`,
       tooSoon: (n: number, g: number) => `${n === 1 ? "1 more customer" : `${n.toLocaleString("en")} more customers`} got one of your campaigns in the last ${enDays(g)}, so they're left out of this one.`,
       confirmTitle: "Send this campaign now?",
       confirmBody: (n: number) => `It goes to ${enCustomers(n)} by email, starting now. Once it starts it can't be changed or taken back.`,
@@ -203,7 +207,7 @@ const copy = {
       offline: "Couldn't reach the server. Check your connection and try again.",
       error: "Something went wrong. Try again.",
     } as Record<string, string>,
-    dailyLimit: (m: number) => `You've started ${m} campaigns today, the most in a day. You can send this one tomorrow; it's saved as a draft.`,
+    dailyLimit: (m: number) => `You've started ${enCampaigns(m)} today, the most in a day. You can send this one tomorrow; it's saved as a draft.`,
     tooSoon: (g: number) => `Everyone this campaign is for got one of your campaigns in the last ${enDays(g)}. Each customer gets at most one every ${enDays(g)}, so send it later; it's saved as a draft.`,
     details: {
       title: "Campaign details",
@@ -321,7 +325,7 @@ const copy = {
       test: "أرسل نسخة تجريبية إليّ",
       testing: "جارٍ إرسال النسخة التجريبية…",
       testDone: (to: string) => `أُرسلت نسخة تجريبية إلى ${to}.`,
-      limit: (u: number, m: number, g: number) => `يمكنك إرسال ${m} حملات في اليوم${g ? `، ولا تصل العميل أكثر من حملة واحدة من متجرك كل ${arDays(g)}` : ""}. أُرسل اليوم: ${u}.`,
+      limit: (u: number, m: number, g: number) => `يمكنك إرسال ${arCampaigns(m)} في اليوم${g ? `، ولا تصل العميل أكثر من حملة واحدة من متجرك كل ${arDays(g)}` : ""}. أُرسل اليوم: ${u}.`,
       tooSoon: (n: number, g: number) => `ويُستبعد منها ${arCustomers(n)} وصلتهم إحدى حملاتك خلال آخر ${arDays(g)}.`,
       confirmTitle: "إرسال هذه الحملة الآن؟",
       confirmBody: (n: number) => `ستُرسل إلى ${arCustomers(n)} بالبريد الإلكتروني، بدءًا من الآن. بعد أن تبدأ لا يمكن تعديلها أو التراجع عنها.`,
@@ -355,7 +359,7 @@ const copy = {
       offline: "تعذّر الوصول إلى الخادم. تحقّق من اتصالك وحاول مجددًا.",
       error: "حدث خطأ. حاول مجددًا.",
     } as Record<string, string>,
-    dailyLimit: (m: number) => `بدأت ${m} حملات اليوم، وهو الحد الأقصى في اليوم. يمكنك إرسال هذه الحملة غدًا، وهي محفوظة كمسودة.`,
+    dailyLimit: (m: number) => `بدأت ${arCampaigns(m)} اليوم، وهو الحد الأقصى في اليوم. يمكنك إرسال هذه الحملة غدًا، وهي محفوظة كمسودة.`,
     tooSoon: (g: number) => `كل من تستهدفهم هذه الحملة وصلتهم إحدى حملاتك خلال آخر ${arDays(g)}. لا تصل العميل أكثر من حملة واحدة كل ${arDays(g)}، فأرسلها لاحقًا، وهي محفوظة كمسودة.`,
     details: {
       title: "تفاصيل الحملة",

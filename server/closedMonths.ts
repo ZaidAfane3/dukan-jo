@@ -178,8 +178,15 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
   /* every ended month from the store's first up to the last asked (the chain of statements) */
   const chain: MonthKey[] = [];
   for (let m = first; m <= ended[ended.length - 1]; m = addMonths(m, 1)) chain.push(m);
-  const saved = await savedMonths(accountId, chain, c);
-  const missing = chain.filter((m) => !saved.has(m));
+  /* which of them are saved (the month names only: a saved month holds every file of it, so the whole chain's data is
+     never read), then the data of only the months asked for and of each saved month a missing one opens on */
+  const present = new Set(
+    ((await c.query(`SELECT month FROM closed_months WHERE account_id = $1 AND month = ANY($2::text[])`, [accountId, chain])).rows as { month: string }[]).map((r) => r.month),
+  );
+  const missing = chain.filter((m) => !present.has(m));
+  const need = new Set(ended.filter((m) => present.has(m)));
+  for (const m of missing) if (present.has(addMonths(m, -1))) need.add(addMonths(m, -1));
+  const saved = await savedMonths(accountId, [...need], c);
   if (missing.length) {
     /* every month's input read in ONE snapshot, with the marks of what it saw; nothing is saved from data that is not
        whole (not every order read, or its visits not read): those months are served live (with the note) and closed on
@@ -209,9 +216,8 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
       let prev: ClosedMonthData | null = null;
       const byMonth = new Map(read.map((r) => [r.month, r]));
       for (const m of chain) {
-        const have = saved.get(m);
-        if (have) {
-          prev = have;
+        if (present.has(m)) {
+          prev = saved.get(m) ?? null;
           continue;
         }
         const r = byMonth.get(m) as (typeof read)[number];
@@ -228,7 +234,7 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
         /* another request closed it first, from its own snapshot: the months after it are never closed from ours (its
            marks may have moved a change ours counted); they are what that request saved, or closed on a later one */
         if (!ins.rows.length) {
-          const rest = await savedMonths(accountId, chain.filter((x) => x > m), c);
+          const rest = await savedMonths(accountId, ended.filter((x) => x > m), c);
           for (const [k, d] of rest) saved.set(k, d);
           break;
         }

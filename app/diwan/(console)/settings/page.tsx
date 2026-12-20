@@ -639,7 +639,7 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
             aria-describedby={ratesBad ? "sales-tax-rates-bad" : undefined}
             onChange={(x) => setTyped((o) => ({ ...o, rates: latin(x.target.value) }))}
           />
-          {ratesBad && <p id="sales-tax-rates-bad" className="mt-1 text-xs text-red-600">{t(`1 to ${LIMITS.taxRates} different percents from 0 to 100, up to two decimals.`, `من 1 إلى ${LIMITS.taxRates} نسب مختلفة من 0 إلى 100، حتى منزلتين عشريتين.`)}</p>}
+          {ratesBad && <p id="sales-tax-rates-bad" className="mt-1 text-xs text-red-600">{t(`1 to ${LIMITS.taxRates} different percents from 0 to 100, up to two decimals.`, `من 1 إلى ${LIMITS.taxRates} نسبة مختلفة من 0 إلى 100، حتى منزلتين عشريتين.`)}</p>}
         </div>
         <div>
           <label htmlFor="sales-tax-standard" className="mb-1 block text-xs font-semibold text-muted">{t("Standard rate (%)", "النسبة الأساسية (%)")}</label>

@@ -29,6 +29,7 @@ import { plainToRich, richEmpty, richLength, richOf, richPlain, RICH_MAX, type R
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
 import { storageEventIs } from "./demoSandbox";
+import { arCount } from "./undo";
 
 type Bi = { en: string; ar: string };
 export type InfoPage = {
@@ -109,7 +110,7 @@ const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full bor
 /* the links named in a note about the links to a page: their words, else how many */
 const linkList = (names: string[], count: number, l: Lang) =>
   l === "ar"
-    ? names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`
+    ? names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ` (${arCount(count, { one: "رابط واحد", two: "رابطان", few: "روابط", many: "رابطًا" })})`
     : names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`;
 
 /** The links of his store that lead to page `id` (pages test #12): in his store design (the one on the store and the
