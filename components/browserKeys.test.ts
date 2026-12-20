@@ -31,7 +31,7 @@ const local = new FakeStorage();
 const win = Object.assign(new EventTarget(), { localStorage: local, sessionStorage: new FakeStorage() });
 Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, window: win });
 const ME = "a@x.com";
-local.setItem("dukkan-account", ME);
+local.setItem("bastah-account", ME);
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
 const { browserOnlyKey } = await import("./browserKeys");

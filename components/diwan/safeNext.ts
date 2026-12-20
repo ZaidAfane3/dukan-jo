@@ -3,7 +3,7 @@
 /** The Diwan address to go to after signing in, from ?next=: only a path inside /diwan on this same site (never the
     sign-in itself, another site, "//host" or a backslash trick), else the overview. */
 /* any fixed site will do: the address is read against it only to see that it stays on it */
-const BASE = "http://dukkan.invalid";
+const BASE = "http://bastah.invalid";
 
 export function safeNext(raw: string | null | undefined): string {
   if (!raw || raw.length > 2000 || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f]/.test(raw)) return "/diwan";

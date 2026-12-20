@@ -2,7 +2,7 @@ import { PACE_MS as RESEND_PACE_MS, resendTurn } from "./resendPace";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
-  cleanMerchantAudience, cleanMerchantContent, cleanUnsubText, dukkanLink, merchantCampaignProblems,
+  cleanMerchantAudience, cleanMerchantContent, cleanUnsubText, bastahLink, merchantCampaignProblems,
   MERCHANT_CAMPAIGNS_PER_DAY, UNSUB_REASONS, UNSUB_TEXT_DEFAULT, type MerchantAudience, type MerchantCampaignContent,
   type MerchantCampaignProblem, type UnsubReason, type UnsubText,
 } from "@/components/merchantCampaignRules";
@@ -11,7 +11,7 @@ import { reserveTry } from "./auth";
 import { blind, plainParams } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
-import { dukkanCampaignFoot } from "./emailWords";
+import { bastahCampaignFoot } from "./emailWords";
 import { readSetting } from "./settings";
 import { STORE_ORDERS_SQL } from "./shops";
 
@@ -72,6 +72,7 @@ type Lang = "ar" | "en";
 
 /* the link's signature: a keyed fingerprint of the account and of the email's language, so a link can't be made up for
    another merchant, nor its language changed */
+/* "dukkan-" stays in these two signatures: the links of emails already sent were signed with it (legacyNames.ts) */
 const unsubSig = (accountId: string, lang: Lang) => blind(`dukkan-marketing-unsub:${accountId}:${lang}`).slice(0, 32);
 const TOKEN = /^(\d{1,18})-(ar|en)-([0-9a-f]{32})$/;
 const tokenOf = (accountId: string, lang: Lang) => `${accountId}-${lang}-${unsubSig(accountId, lang)}`;
@@ -493,9 +494,9 @@ const TEST = { ar: "[تجربة]", en: "[Test]" };
     open picture (never a test's). */
 function emailOf(c: MerchantCampaignContent & { id?: string }, to: string, accountId: string | null, lang: Lang, test = false, opens = false): Email {
   const token = tokenOf(accountId ?? "0", lang);
-  const url = dukkanLink(c.buttonUrl);
+  const url = bastahLink(c.buttonUrl);
   const heading = lang === "ar" ? c.headingAr : c.headingEn;
-  const foot = dukkanCampaignFoot(lang);
+  const foot = bastahCampaignFoot(lang);
   /* the mail app's own "Unsubscribe": one click (RFC 8058, see the top of this file); none on a staff member's test */
   const headers = accountId ? marketingUnsubHeaders(accountId, lang) : undefined;
   return {

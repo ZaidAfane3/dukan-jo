@@ -1394,12 +1394,12 @@ function ShippingStep({ store, onSave }: StepProps) {
   const pickup = store.pickup;
   /* the ways to pay he takes: at least one Bastah has on, so customers can place orders (safeOrder orderPays) */
   const [pays, setPays] = useState<Payment[]>(store.pays ?? storePays(platform));
-  /* CliQ counts only once his Dukkan Card opens it, as on the server (walletCard.ts): CliQ alone while it is locked is
+  /* CliQ counts only once his Bastah Card opens it, as on the server (walletCard.ts): CliQ alone while it is locked is
      no way to pay */
   const card = useWalletCard();
   const paysMissing = () => {
-    const dukkanOn = gateCliq(storePays(platform), cliqForSell(card));
-    return dukkanOn.length > 0 && orderPays(dukkanOn, pays).length === 0;
+    const bastahOn = gateCliq(storePays(platform), cliqForSell(card));
+    return bastahOn.length > 0 && orderPays(bastahOn, pays).length === 0;
   };
 
   /* Bastah Ship: only needs a pickup place */
@@ -1804,7 +1804,7 @@ const liveWords = {
 function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen?: Payment[] }) {
   const { lang } = usePrefs();
   const t = liveWords[lang];
-  /* CliQ only once his Dukkan Card opens it (walletCard.ts cliqOffered), as the server gates it */
+  /* CliQ only once his Bastah Card opens it (walletCard.ts cliqOffered), as the server gates it */
   const card = useWalletCard();
   const pays = orderPays(storePays(usePublicSettings()), chosen).filter((p) => p !== "cliq" || cliqOffered(card));
   const sell = useSellReady({ proof: true });

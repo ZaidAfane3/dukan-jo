@@ -7,7 +7,7 @@ const nextConfig = {
   /* the Docker build sets SKIP_CHECKS=1 because the pipeline's `check` job type-checks in parallel; a local
      `npm run build` still checks types as before (Next 16 no longer runs ESLint in the build) */
   typescript: { ignoreBuildErrors: process.env.SKIP_CHECKS === "1" },
-  /* Dukkan serves its own pictures (/media/<id>) and never uses next/image, so Next's resizing address (/_next/image)
+  /* Bastah serves its own pictures (/media/<id>) and never uses next/image, so Next's resizing address (/_next/image)
      is switched off: it answers 404. Left on, anyone could ask it to resize a store's largest picture over and over and
      use up the server's memory and disk. */
   images: { unoptimized: true },
@@ -19,7 +19,7 @@ const nextConfig = {
      screen capture stays on for this site only: the designer's "Bug or idea" snaps the screen, and the browser asks first).
      Strict-Transport-Security: the live site is https only (http is sent on to https); browsers ignore it over http,
      so local development on http is not affected. No Content-Security-Policy yet: it can break pages (owner's decision). */
-  /* old addresses of pages that are gone, so an old link, bookmark or notification still lands somewhere: Dukkan no longer
+  /* old addresses of pages that are gone, so an old link, bookmark or notification still lands somewhere: Bastah no longer
      sells or connects domains ("Store domain" became "Store link", and Diwan's domains queue became the stores list, which
      shows each store's link), and Diwan's "Plans and payments" became "Payments" (no plans or free trial). Not permanent,
      so the names stay free to use again. */
@@ -69,7 +69,7 @@ const nextConfig = {
           },
         ],
       },
-      /* Dukkan's own pictures (theme screenshots, the demo stores' photos, payment logos, maps) were sent with
+      /* Bastah's own pictures (theme screenshots, the demo stores' photos, payment logos, maps) were sent with
          max-age=0, so every page view asked for each again. Browsers keep them a day now and may use a copy up to a week
          old while they check for a newer one. Not "immutable": saved store designs point at /demo/... without a version,
          so a file changed in place must still reach visitors. Files only (a name with an extension): /themes, /themes/mine

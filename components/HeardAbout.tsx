@@ -59,12 +59,12 @@ const LATE = 6000;
 const NOT_ON = ["/design", "/demo"];
 const notOn = (path: string) => NOT_ON.some((p) => path === p || path.startsWith(`${p}/`));
 
-/* this browser knows the account answered, skipped or was never to be asked: the server is not asked again ("dukkan-"
+/* this browser knows the account answered, skipped or was never to be asked: the server is not asked again ("bastah-"
    keys are never synced) */
-const DONE = "dukkan-heard-done:";
+const DONE = "bastah-heard-done:";
 /* this tab asks no more for this account: Diwan has it off, or the server could not be reached or keep a skip (asked
    again in a new tab or sign-in; a log out forgets it, components/forgetAccount.ts) */
-const CHECKED = "dukkan-heard-checked:";
+const CHECKED = "bastah-heard-checked:";
 /* the same, for when the browser's storage is blocked */
 const settledHere = new Set<string>();
 

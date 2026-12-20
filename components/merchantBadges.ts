@@ -29,7 +29,7 @@ export const countFor = (counts: State["counts"], href: string | null | undefine
 };
 
 const URL = "/api/badges";
-const EVENT = "dukkan-badges";
+const EVENT = "bastah-badges";
 const EVERY_MS = 60_000;
 let state: State = { counts: {}, bellSeen: null };
 /* each ask gets a number, and only the latest one's answer is used: a slow answer from before a page was opened can't

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { FromDukkanList } from "@/components/FromDukkan";
+import { FromBastahList } from "@/components/FromBastah";
 
 export const metadata: Metadata = {
   title: "بسطة | من بسطة",
   description: "Guides, news and rules from the Bastah team.",
 };
 
-export default function FromDukkanPage() {
-  return <FromDukkanList />;
+export default function FromBastahPage() {
+  return <FromBastahList />;
 }

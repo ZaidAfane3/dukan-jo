@@ -1,3 +1,4 @@
+import { readCookie } from "@/components/legacyNames";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { can } from "@/components/diwan/perms";
@@ -21,7 +22,7 @@ export const GET = staffRoute("tickets", async (req, staff, ctx) => {
     `s:${staff.id}`,
     (e) => e.n === number,
     async () => {
-      const s = await staffFromToken(req.cookies.get(STAFF_COOKIE)?.value, { touch: false });
+      const s = await staffFromToken(readCookie(req.cookies, STAFF_COOKIE), { touch: false });
       return !!s?.verified && s.id === staff.id && can(s, "tickets");
     },
   );

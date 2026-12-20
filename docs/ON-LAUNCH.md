@@ -63,8 +63,9 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 - [ ] **Already there, keep as they are:** `DATABASE_URL`, `DUKKAN_DATA_KEY`, `DIWAN_SETUP_KEY`, `RESEND_API_KEY`,
       `EMAIL_FROM`. Never rename or change `DUKKAN_DATA_KEY` for the Bastah name: it unlocks the customer details already
       saved, and a new name or value locks them for good.
-      `EMAIL_FROM` keeps its address, but check its name part says Bastah (`Bastah <no-reply@…>`): the example in
-      docker-compose.yml still says Dukkan, and the name is what every inbox shows as the sender (the code has no fallback).
+      `EMAIL_FROM` keeps its address; its name part is what every inbox shows as the sender (the code has no fallback).
+      Done 20 Dec 2026: the server's name part changed from Dukkan to Bastah (address unchanged, `.env` backed up first),
+      and the example in docker-compose.yml says Bastah.
 - [ ] **Connect with Instagram:** `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` (the read-only configuration
       that asks for `instagram_basic` only). Details in "Instagram import" below.
 - [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (`bastah.co`) once the domain opens the site.
@@ -211,7 +212,7 @@ www.example.com open the store: **the root is served and www.example.com is sent
       and his email until then); a full cart page as one more "Cart design" choice; uploading video files (links only until
       storage is decided); ordering many kinds at once (when there are wholesale merchants); pre-orders; a country/currency
       picker (when stores can sell outside Jordan).
-- [ ] Hide the "Continue without an account" button (kept for testing, owner decision 4 Dec) and make middleware ignore the `dukkan-guest` cookie (components/guest.ts), so signed-out visitors always go to sign-in.
+- [ ] Hide the "Continue without an account" button (kept for testing, owner decision 4 Dec) and make middleware ignore the `bastah-guest` (and old `dukkan-guest`) cookie (components/guest.ts), so signed-out visitors always go to sign-in.
 
 ## Orders and customer data (owner, 10 Dec 2026)
 

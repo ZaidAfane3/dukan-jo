@@ -103,7 +103,7 @@ const copy = {
     empty: "No campaigns yet. Create one to tell your customers about new products, offers or news.",
     tour: "Sample campaigns: nothing is saved or sent in the tour.",
     status: { draft: "Draft", sending: "Sending", sent: "Sent", failed: "Failed", stopped: "Stopped" } as Record<Status, string>,
-    stoppedDukkan: "Stopped by Bastah",
+    stoppedBastah: "Stopped by Bastah",
     stoppedSuspended: "Stopped (store suspended)",
     channel: { email: "Email", mobile: "SMS / WhatsApp" } as Record<CampaignChannel, string>,
     noSubject: "(no subject)",
@@ -256,7 +256,7 @@ const copy = {
     empty: "لا توجد حملات بعد. أنشئ حملة لتخبر عملاءك بالمنتجات الجديدة أو العروض أو الأخبار.",
     tour: "حملات تجريبية: لا يُحفظ أو يُرسل شيء في الجولة.",
     status: { draft: "مسودة", sending: "قيد الإرسال", sent: "أُرسلت", failed: "فشلت", stopped: "أُوقفت" } as Record<Status, string>,
-    stoppedDukkan: "أوقفتها بسطة",
+    stoppedBastah: "أوقفتها بسطة",
     stoppedSuspended: "أُوقفت (المتجر موقوف)",
     channel: { email: "بريد إلكتروني", mobile: "رسالة نصية / واتساب" } as Record<CampaignChannel, string>,
     noSubject: "(بلا عنوان)",
@@ -872,7 +872,7 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
    stopped red. On the list's cards only the words are used. */
 function statusOf(x: Row, c: Copy): { text: string; tone: string } {
   const bad = "bg-[#fbe6e4] text-[#c0362c]";
-  if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedDukkan : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: bad };
+  if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedBastah : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: bad };
   const tone: Record<Status, string> = {
     draft: "bg-dk-soft text-dk-muted",
     sending: "bg-[#fff4d6] text-[#8a6100]",

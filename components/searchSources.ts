@@ -11,7 +11,7 @@ import { cleanCoupon, cleanOrder, parseList, type Coupon, type Order } from "./r
 
 /** Fired on window when a search result is picked for the page already open (its address got a new ?open=ID): that
     page opens the item, as it does when it opens with ?open (Products, Coupons, Info pages) */
-export const SEARCH_OPEN = "dukkan-search-open";
+export const SEARCH_OPEN = "bastah-search-open";
 
 type Bi = { en: string; ar: string };
 

@@ -42,8 +42,8 @@ describe("a merchant's routes", () => {
   });
 
   it("a made-up or too long session cookie: still signed out", async () => {
-    expect((await orders.GET(request("/api/orders", { cookie: "dukkan-session=made-up" }))).status).toBe(401);
-    expect((await orders.GET(request("/api/orders", { cookie: `dukkan-session=${"x".repeat(5000)}` }))).status).toBe(401);
+    expect((await orders.GET(request("/api/orders", { cookie: "bastah-session=made-up" }))).status).toBe(401);
+    expect((await orders.GET(request("/api/orders", { cookie: `bastah-session=${"x".repeat(5000)}` }))).status).toBe(401);
   });
 
   it("a change from another site (CSRF) is refused before the session is even read", async () => {
@@ -65,7 +65,7 @@ describe("Diwan's routes", () => {
   });
   it("signed in but the 2-step code not given yet: 401", async () => {
     const n = asked.length;
-    expect((await diwanSettings.GET(request("/api/diwan/settings", { cookie: "dukkan-diwan=half" }), params({}))).status).toBe(401);
+    expect((await diwanSettings.GET(request("/api/diwan/settings", { cookie: "bastah-diwan=half" }), params({}))).status).toBe(401);
     /* the session was really looked up (and found half signed in) */
     expect(asked.slice(n).some((s) => s.includes("FROM staff_sessions"))).toBe(true);
   });

@@ -1,4 +1,8 @@
 import { restore, storedKeys, storedValue, unstore } from "./demoSandbox";
+import { oldName } from "./legacyNames";
+
+/* each name with its old "dukkan-" one beside it (legacyNames.ts): a key a tab on the old version wrote goes too */
+const withOld = (names: string[]) => [...names, ...names.flatMap((n) => oldName(n) ?? [])];
 
 /* Forgetting an account in this browser. Everything a signed-in merchant's pages keep here is a copy of what the server
    has (the store comes back from it at every sign-in, accounts.ts), but it holds his customers' names, phones and
@@ -7,44 +11,44 @@ import { restore, storedKeys, storedValue, unstore } from "./demoSandbox";
 
    What is the account's in this browser:
    - its store: "acct:<email>:<key>" in localStorage (demoSandbox.ts installAccounts);
-   - the "dukkan-<name>:<email>" keys kept beside it: the changes not sent yet (serverSync.ts outbox), the versions the
+   - the "bastah-<name>:<email>" keys kept beside it: the changes not sent yet (serverSync.ts outbox), the versions the
      next save names (bases) and the store orders the copy goes on from (revs), the support ticket drafts
      (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the account
      (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx);
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
-     how it heard about Bastah ("dukkan-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
+     how it heard about Bastah ("bastah-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
      of the account below (its profile, the store being synced, the 2-step ask, the bell and ticket lists of this tab).
    The language, the theme and the other device preferences are nobody's, and stay. So do Bastah's own copies (the
    theme catalog, the platform settings, the starter design) and the tab lease's id (the lease cookies themselves go
    with the account, oneTab.ts releaseTab). */
 
 /* the tab's notes that belong to whoever is signed in, though not named by the account */
-const TAB_NOTES = [
+const TAB_NOTES = withOld([
   "seen-account-profile",
   "seen-account-phone",
   "seen-signed-in",
-  "dukkan-synced",
-  "dukkan-2fa-ask",
-  "dukkan-2fa-new",
-  "dukkan-2fa-back",
-  "dukkan-theme-back",
+  "bastah-synced",
+  "bastah-2fa-ask",
+  "bastah-2fa-new",
+  "bastah-2fa-back",
+  "bastah-theme-back",
   "seen-notifications",
   "seen-tickets",
   "seen-coupons",
-];
+]);
 
 /* The keys that must outlive a sign-out the merchant did not choose, so his next sign-in here can still send what he
    changed: the outbox, the value of each key in it (the outbox names the key only), and the version each one goes on
    from (serverSync.ts readBases: a list is merged item by item with the server's, a key that is not a list is not put
    over a newer copy). His ticket drafts are words he wrote and never sent: kept the same way. */
-const OUTBOX = "dukkan-outbox:";
-const BASES = "dukkan-base:";
-const DRAFTS = "dukkan-ticket-drafts:";
+const OUTBOX = "bastah-outbox:";
+const BASES = "bastah-base:";
+const DRAFTS = "bastah-ticket-drafts:";
 
-/* the "dukkan-<name>:<email>" keys (see the list at the top) */
-const NAMED = [OUTBOX, BASES, DRAFTS, "dukkan-revs:", "dukkan-tab-message:", "dukkan-2fa-first-seen:", "dukkan-heard-done:"];
+/* the "bastah-<name>:<email>" keys (see the list at the top) */
+const NAMED = withOld([OUTBOX, BASES, DRAFTS, "bastah-revs:", "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:"]);
 /* the same in this tab (sessionStorage) */
-const TAB_NAMED = ["dukkan-heard-checked:"];
+const TAB_NAMED = withOld(["bastah-heard-checked:"]);
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
 const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
@@ -57,9 +61,9 @@ function unsentKeys(email: string): string[] {
   }
 }
 
-/* the account's keys in localStorage (its store, and any "dukkan-...:<email>" kept beside it), and its sends held for
+/* the account's keys in localStorage (its store, and any "bastah-...:<email>" kept beside it), and its sends held for
    Undo in this tab */
-const ownKey = (k: string, email: string) => k.startsWith(`acct:${email}:`) || (k.startsWith("dukkan-") && k.endsWith(`:${email}`));
+const ownKey = (k: string, email: string) => k.startsWith(`acct:${email}:`) || ((k.startsWith("bastah-") || k.startsWith("dukkan-")) && k.endsWith(`:${email}`));
 const heldDraft = (k: string, email: string) => HELD.some((p) => p.test(k)) && k.endsWith(`:${email}`);
 
 /** Removes from this browser everything kept for `email`. `keepUnsent`: the account was signed out without choosing to
@@ -86,6 +90,8 @@ export function forgetAccount(email: string, o: { keepUnsent: boolean }) {
       /* broken: removed below, and the change goes whole as before */
     }
   }
+  /* what is kept is kept under its old name too */
+  [...keep].forEach((k) => { const o = oldName(k); if (o) keep.add(o); });
   storedKeys("local").forEach((k) => ownKey(k, email) && !keep.has(k) && unstore("local", k));
   storedKeys("session").forEach((k) => {
     if (TAB_NOTES.includes(k) || TAB_NAMED.some((p) => k === p + email) || (!o.keepUnsent && heldDraft(k, email))) unstore("session", k);

@@ -23,7 +23,7 @@ export type Bi = { en: string; ar: string };
 /* Bastah Ship, Bastah's own delivery service: its flat price per order (also what a store's customer pays for delivery), the
    cities it picks up from, the short line under the price, the points listed beside it and its delivery speeds (`levels`).
    `former`: the names its cities had before Diwan renamed them (kept by the server, never edited: formerAfter) */
-export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels; rules: DeliveryRules; former?: FormerCity[] };
+export type BastahShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels; rules: DeliveryRules; former?: FormerCity[] };
 /* A name (English or Arabic) a city of Bastah Ship's list had before it was renamed, and the English name of that city
    now. A store keeps its pickup city as the merchant saved it (his setup, shops.pickup_city), so a renamed city must
    still be found under its old name (shipCityOf), or every store there would read "no longer picks up from" it. */
@@ -185,7 +185,7 @@ export const SALES_TAX_DEFAULTS: SalesTax = { rates: [1600, 1000, 800, 500, 400,
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
-  dukkan_ship: DukkanShip;
+  dukkan_ship: BastahShip;
   store_legal_templates: StoreLegalTemplates;
   support_contact: SupportContact;
   /* how soon Bastah's support team usually answers a ticket, in whole hours (1 to 168, a week): the merchant Support
@@ -646,7 +646,7 @@ function speedOf(v: unknown, served: Bi[]): ShipSpeed | null {
     English name that city has now. So a speed keeps running in a city renamed in place, deleted and written again under
     the same Arabic name, or renamed while a Speeds draft was open (speedOf drops a name no longer on the list). A city
     taken off keeps its old name, which speedOf then drops. Anything else is left as it is, for cleanSetting to judge. */
-export function followSpeedCities(v: unknown, was: DukkanShip, moves: { from: Bi; to: Bi | null }[]): unknown {
+export function followSpeedCities(v: unknown, was: BastahShip, moves: { from: Bi; to: Bi | null }[]): unknown {
   if (!isObj(v) || !isObj(v.levels)) return v;
   const name = (x: unknown) => {
     if (typeof x !== "string") return x;
@@ -676,7 +676,7 @@ function formerOf(v: unknown, cities: Bi[]): FormerCity[] {
 
 /** The city of Bastah Ship's list a saved pickup city is (its name now in either language, or a name it had before
     Diwan renamed it), or undefined when the list no longer has it. "" is no city. */
-export function shipCityOf(v: Pick<DukkanShip, "cities" | "former">, name: string): Bi | undefined {
+export function shipCityOf(v: Pick<BastahShip, "cities" | "former">, name: string): Bi | undefined {
   if (!name) return undefined;
   const now = v.cities.find((c) => c.en === name || c.ar === name);
   if (now) return now;
@@ -697,7 +697,7 @@ export function cityMoves(before: Bi[], after: Bi[], renamed: ReadonlyMap<string
 
 /** The former names after a save (`moves`: cityMoves): the ones kept before, following their city if it was renamed now
     (dropped with a city taken off), and each name a renamed city had in this save, in either language */
-export function formerAfter(before: DukkanShip, after: Bi[], moves: { from: Bi; to: Bi | null }[]): FormerCity[] {
+export function formerAfter(before: BastahShip, after: Bi[], moves: { from: Bi; to: Bi | null }[]): FormerCity[] {
   const target = (en: string) => moves.find((m) => m.from.en === en)?.to?.en ?? null;
   const kept = (before.former ?? []).flatMap((f) => {
     const en = target(f.en);
@@ -710,7 +710,7 @@ export function formerAfter(before: DukkanShip, after: Bi[], moves: { from: Bi; 
 /** The faster speeds a Bastah Ship value has switched on with no city at all: such a speed would stop everywhere while
     merchants still offer it, so the server refuses any save that leaves one, whatever the save changed (a city taken
     off or renamed by another staff member while a Speeds draft was open, a speed switched on again with none, ...) */
-export function speedsWithoutCity(v: DukkanShip): FastLevel[] {
+export function speedsWithoutCity(v: BastahShip): FastLevel[] {
   if (!v.levels.on) return [];
   return FAST_LEVELS.filter((k) => {
     const cities = v.levels[k].cities;

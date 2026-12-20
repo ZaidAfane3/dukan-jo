@@ -5,7 +5,7 @@ const channel = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 const mix = (name: string) => `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`;
 
 const config: Config = {
-  /* Dukkan has no dark mode (owner, 13 Dec 2026): every page is light. This stays on a selector nothing sets, because
+  /* Bastah has no dark mode (owner, 13 Dec 2026): every page is light. This stays on a selector nothing sets, because
      without it Tailwind's default would make any dark: class follow the device's dark setting */
   darkMode: ["selector", "[data-no-dark-mode]"],
   content: [
@@ -15,7 +15,7 @@ const config: Config = {
   ],
   theme: {
     extend: {
-      /* Dukkan's purple palette (16 Dec 2026): the values live in app/globals.css :root. Two kinds of brand colour:
+      /* Bastah's purple palette (16 Dec 2026): the values live in app/globals.css :root. Two kinds of brand colour:
          `ink` is the Lavender FILL (bg-ink text-onink: Dark words on it, hover:bg-deep), `primary` is the purple for
          TEXT, links, selected borders and focus rings on light (text-primary, border-primary, ring-primary).
          Lavender and Emerald are never text on a light surface. */

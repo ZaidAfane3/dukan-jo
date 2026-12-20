@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
+import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type BastahShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
 import { hourWords, LockMark, SpeedArt } from "@/components/ShipSpeed";
 import { Dialog } from "@/components/diwan/dialogs";
 import { Empty, area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
@@ -27,7 +27,7 @@ type History = { id: string; at: string; by: string | null; reason: string | nul
 /* cityCounts: the stores picking up from each city of value.cities (same order); goneCities: the pickup cities stores
    saved that are no longer on the list, with how many stores each */
 type Data = {
-  value: DukkanShip; saved: boolean; updatedAt: string | null; by: string | null; stores: number; canSeeStores: boolean;
+  value: BastahShip; saved: boolean; updatedAt: string | null; by: string | null; stores: number; canSeeStores: boolean;
   /* every recorded price change, newest first: the first page, the id to ask for the older ones from (null: no more), and
      whether the price now is not where the newest one ended (a change was never recorded) */
   history: History[]; historyNext?: string | null; historyGap?: boolean;
@@ -110,9 +110,9 @@ function ChangedLine({ d }: { d: Data }) {
 /** Saves only the part of the Bastah Ship setting one card changes; the server merges it into what is saved now, so
     another card's save never undoes it. Resolves to "" when saved, or what went wrong; `kept` gets the whole value
     the server saved (after its own clean-up, e.g. a city written twice kept once). */
-async function saveShip(_d: Data, part: Partial<DukkanShip>, reason = "", kept?: (v: DukkanShip) => void, renamed?: { from: string; to: string }[]): Promise<string> {
+async function saveShip(_d: Data, part: Partial<BastahShip>, reason = "", kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]): Promise<string> {
   const r = await send("/api/diwan/settings", "PUT", { key: "dukkan_ship", part, reason, ...(renamed?.length ? { renamed } : {}) });
-  if (r.ok && r.data?.value) kept?.(r.data.value as DukkanShip);
+  if (r.ok && r.data?.value) kept?.(r.data.value as BastahShip);
   /* "speed-cities": the cities' change would leave a switched-on speed with no city (the server refuses it) */
   return r.ok ? "" : r.status === 400 ? (r.data?.result === "speed-cities" ? "speed-cities" : "invalid") : "failed";
 }
@@ -330,7 +330,7 @@ function useSave(d: Data, onSaved: () => void) {
   /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
   const button = useSaveState();
   /* `kept`: the card shows what the server really saved, not what was typed */
-  const save = async (part: Partial<DukkanShip>, kept?: (v: DukkanShip) => void, renamed?: { from: string; to: string }[]) => {
+  const save = async (part: Partial<BastahShip>, kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]) => {
     setState("busy");
     button.start();
     const why = await saveShip(d, part, "", kept, renamed);

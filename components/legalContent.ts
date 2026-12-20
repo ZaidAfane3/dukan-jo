@@ -7,7 +7,7 @@ import type { Bi } from "./siteContent";
    page changes, change its `updated` date too (YYYY-MM-DD): the page shows it as "Last updated".
 
    Every line must match what Bastah really does. The facts behind them, so a later edit can check them again:
-   - passwords: scrypt with a salt per password (server/auth.ts hashPassword); sessions: cookie "dukkan-session",
+   - passwords: scrypt with a salt per password (server/auth.ts hashPassword); sessions: cookie "bastah-session",
      60 days, one device at a time (server/auth.ts)
    - sealed data: AES-256-GCM, "e1:" values, the key in the server's environment only (server/crypto.ts, the tables in
      server/encryptData.ts SEALED)

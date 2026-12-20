@@ -142,7 +142,7 @@ export function notSavedText(lang: Lang, missing: unknown, rawWhy: unknown): str
   return (why.live ? w.notSavedLive : w.notSaved).replace("{list}", parts.join(w.sep));
 }
 
-/** The rule's inputs from Diwan's settings as the pages have them. `cliqOpen`: whether his Dukkan Card opens CliQ
+/** The rule's inputs from Diwan's settings as the pages have them. `cliqOpen`: whether his Bastah Card opens CliQ
     (walletCard.ts cliqForSell): false leaves CliQ out of the ways to pay, as the server does (server/storeOrders.ts
     sellPlatform, commission.ts gatePays), so a store whose only way is a CliQ still locked is "pay" missing here too */
 export const sellPlatformOf = (s: PublicSettingsLike, cliqOpen?: boolean) => ({ pays: gateCliq(storePays(s), cliqOpen), shipCities: shipCityLists(s) });
@@ -191,7 +191,7 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
   /* and his own courier's setup step is finished only with a proof sent for it (sellWhy proofSent), as the server reads it
      before the store goes live the first time */
   const courierProof = proof && proofs.read ? proofSent(proofs.docs, asked?.shipping?.mode === "own" ? asked.shipping.phone : null) : undefined;
-  /* CliQ counts only once his Dukkan Card opens it, as on the server; the answer is waited for (`read`), so a store
+  /* CliQ counts only once his Bastah Card opens it, as on the server; the answer is waited for (`read`), so a store
      whose only way to pay is CliQ is not shown ready (or not ready) before the card is known */
   const card = useWalletCard();
   const sellPlatform = { ...sellPlatformOf(platform, cliqForSell(card)), ...(courierApproved === undefined ? {} : { courierApproved }), ...(courierProof === undefined ? {} : { courierProof }) };

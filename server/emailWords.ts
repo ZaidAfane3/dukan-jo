@@ -1022,7 +1022,7 @@ If it wasn't you, change your password right away and contact Bastah support.`,
 
 /** The line under Bastah's campaign email to a merchant, with the words of its link that stops Bastah's marketing
     emails. The rest of the email is what Bastah's team wrote in Diwan. */
-export const dukkanCampaignFoot = (lang: EmailLang): { text: string; link: string } =>
+export const bastahCampaignFoot = (lang: EmailLang): { text: string; link: string } =>
   lang === "ar"
     ? { text: "وصلتك هذه الرسالة لأن لديك متجرًا على بسطة. لا يُستقبل الرد عليها.", link: "إيقاف رسائل بسطة التسويقية" }
     : { text: "You got this email because you have a store on Bastah. Replies to it aren't read.", link: "Stop Bastah's marketing emails" };

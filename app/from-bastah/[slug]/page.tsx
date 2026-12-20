@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { FromDukkanPage } from "@/components/FromDukkan";
+import { FromBastahPage } from "@/components/FromBastah";
 
 export const metadata: Metadata = {
   title: "بسطة | من بسطة",
 };
 
-export default async function DukkanPage(props: { params: Promise<{ slug: string }> }) {
+export default async function BastahPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params;
-  return <FromDukkanPage slug={params.slug} />;
+  return <FromBastahPage slug={params.slug} />;
 }

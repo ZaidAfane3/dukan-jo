@@ -1,4 +1,4 @@
-import { cleanSetting, SETTING_DEFAULTS, shipCityOf, type DukkanShip } from "@/components/diwan/platformSettings";
+import { cleanSetting, SETTING_DEFAULTS, shipCityOf, type BastahShip } from "@/components/diwan/platformSettings";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { ORDERS_SQL, prepareShops, REAL_STORE_ORDER, shopListSql, STATUS_SQL } from "@/server/shops";
@@ -32,7 +32,7 @@ export const GET = staffRoute("shops.read", async (req) => {
     pool.query(`SELECT value FROM platform_settings WHERE key = 'dukkan_ship'`),
   ]);
   const total = count.rows[0].n;
-  const ship = (setting.rows[0] ? (cleanSetting("dukkan_ship", setting.rows[0].value) as DukkanShip | null) : null) ?? SETTING_DEFAULTS.dukkan_ship;
+  const ship = (setting.rows[0] ? (cleanSetting("dukkan_ship", setting.rows[0].value) as BastahShip | null) : null) ?? SETTING_DEFAULTS.dukkan_ship;
   const served = (city: unknown) => {
     const name = typeof city === "string" ? city.trim() : "";
     return !name || !!shipCityOf(ship, name);

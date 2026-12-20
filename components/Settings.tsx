@@ -599,7 +599,7 @@ export function Settings() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="settings" subtabs={[s.tab]} activeSub={0} />
 
-      {/* one column of cards, as wide as From Bastah's (FromDukkan.tsx), so the fields keep a comfortable length */}
+      {/* one column of cards, as wide as From Bastah's (FromBastah.tsx), so the fields keep a comfortable length */}
       <main data-lang-fade className="mx-auto max-w-[860px] px-5 py-8 md:px-10">
         <SettingsTop page="account" />
 

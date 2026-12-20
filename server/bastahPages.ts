@@ -1,9 +1,9 @@
 import { cleanLine, cleanLines } from "@/components/safe";
-import { PAGE_LIMITS, PAGE_SLUG } from "@/components/dukkanPageRules";
+import { PAGE_LIMITS, PAGE_SLUG } from "@/components/bastahPageRules";
 import type { Audience } from "./announce";
 import { cleanAudience } from "./audience";
 
-/* Bastah's pages for merchants (table dukkan_pages; the rules are in components/dukkanPages.tsx) */
+/* Bastah's pages for merchants (table dukkan_pages; the rules are in components/bastahPages.tsx) */
 
 export type PageInput = {
   slug: string;

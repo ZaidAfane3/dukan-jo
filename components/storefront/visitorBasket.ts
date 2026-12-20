@@ -12,7 +12,7 @@ import type { StoreProduct } from "./useStoreData";
 const KEEP_DAYS = 30;
 
 /** Where one store's basket is kept in this browser */
-export const basketStorageKey = (slug: string) => `dukkan-cart:${slug.trim().toLowerCase()}`;
+export const basketStorageKey = (slug: string) => `bastah-cart:${slug.trim().toLowerCase()}`;
 
 /* The kept basket as written: { at, items: { "<id>", "<id>|<size>", "<id>~<colour>|<size>" (basketKeys.ts): qty } } */
 function readItems(key: string): Record<string, unknown> | null {

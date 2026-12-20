@@ -1,3 +1,4 @@
+import { readCookie, setCookie } from "@/components/legacyNames";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { answer, guarded, sameOrigin, secureCookies, tooManyFor, visitorIp } from "./auth";
@@ -15,7 +16,7 @@ import { can, type Perm, type Role } from "@/components/diwan/perms";
 export { can, type Perm, type Role };
 export type Staff = { id: string; email: string; name: string; role: Role };
 
-export const STAFF_COOKIE = "dukkan-diwan";
+export const STAFF_COOKIE = "bastah-diwan";
 const HOURS = 12;
 /** minutes without use after which a staff session counts as ended (staffFromToken) */
 export const IDLE_MIN = 60;
@@ -41,26 +42,26 @@ export async function startStaffSession(res: NextResponse, req: NextRequest, sta
   if (!r.rowCount) return false;
   /* the session this browser held before ends: its cookie is replaced now, so a token the browser brought never lives on
      beside the new one */
-  const brought = req.cookies.get(STAFF_COOKIE)?.value;
+  const brought = readCookie(req.cookies, STAFF_COOKIE);
   if (brought && brought.length <= 100) await pool.query(`DELETE FROM staff_sessions WHERE token_hash = $1`, [tokenHash(brought)]);
   /* the language the sign-in page is in, for the staff emails (server/lang.ts) */
   const lang = cookieLang(req);
   if (lang) await pool.query(`UPDATE staff SET lang = $2 WHERE id = $1 AND lang IS DISTINCT FROM $2`, [staffId, lang]);
   if (Math.random() < 0.1) pool.query(`DELETE FROM staff_sessions WHERE expires_at < now()`).catch(() => {});
-  res.cookies.set(STAFF_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: HOURS * 3600 });
+  setCookie(req, res, STAFF_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: HOURS * 3600 });
   return true;
 }
 
 export async function endStaffSession(res: NextResponse, req: NextRequest): Promise<void> {
-  const token = req.cookies.get(STAFF_COOKIE)?.value;
+  const token = readCookie(req.cookies, STAFF_COOKIE);
   if (token) await (await db()).query(`DELETE FROM staff_sessions WHERE token_hash = $1`, [tokenHash(token)]);
-  res.cookies.set(STAFF_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: 0 });
+  setCookie(req, res, STAFF_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: 0 });
 }
 
 /** Ends every session of this staff member except the one this request comes from ("Sign out my other browsers", the
     Staff page; owner decision 2026-11-23: a lost laptop is signed out at once). Answers how many were ended. */
 export async function endOtherStaffSessions(req: NextRequest, staffId: string): Promise<number> {
-  const token = req.cookies.get(STAFF_COOKIE)?.value ?? "";
+  const token = readCookie(req.cookies, STAFF_COOKIE) ?? "";
   const r = await (await db()).query(`DELETE FROM staff_sessions WHERE staff_id = $1 AND token_hash <> $2`, [staffId, tokenHash(token)]);
   return r.rowCount ?? 0;
 }
@@ -121,7 +122,7 @@ function devOwner(): Promise<Staff & { verified: boolean }> {
    ticket stream (server/ticketEvents.ts) can't send headers of its own, so asking for one (Accept: text/event-stream,
    which the browser sends by itself) counts as a background load too. */
 export const currentStaff = (req: NextRequest) =>
-  staffFromToken(req.cookies.get(STAFF_COOKIE)?.value, {
+  staffFromToken(readCookie(req.cookies, STAFF_COOKIE), {
     touch: req.headers.get("x-diwan-background") !== "1" && !(req.headers.get("accept") ?? "").includes("text/event-stream"),
   });
 

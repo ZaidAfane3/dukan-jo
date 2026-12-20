@@ -10,8 +10,8 @@ import { isStaffPage } from "./diwan/nav";
    so a merchant moving between pages (without reloading) sees the prices and featured themes staff set in Diwan.
    Pages that show themes call useCatalog() to be drawn again when it changes. */
 
-const CACHE = "dukkan-catalog";
-const EVENT = "dukkan-catalog";
+const CACHE = "bastah-catalog";
+const EVENT = "bastah-catalog";
 const MIN_GAP = 60_000;
 
 let loaded = false;

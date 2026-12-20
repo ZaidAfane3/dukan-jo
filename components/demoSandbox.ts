@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
+import { moveStorageKeys } from "./legacyNames";
 import { queueSave, storageFull } from "./serverSync";
 import { browserOnlyKey } from "./browserKeys";
 
@@ -19,6 +20,19 @@ type Maps = { local: Record<string, string>; session: Record<string, string>; v?
 
 const proto = typeof Storage !== "undefined" ? Storage.prototype : null;
 const orig = proto && { get: proto.getItem, set: proto.setItem, remove: proto.removeItem, clear: proto.clear, key: proto.key };
+
+/* The Bastah rename (legacyNames.ts): the page's first inline script already gave the browser's old "dukkan-" keys their
+   "bastah-" names. Done once more here, before this file changes how storage works and before the pages read it, in
+   case the site's own code ever runs ahead of that script. Twice is the same as once. */
+if (typeof window !== "undefined") {
+  for (const n of ["localStorage", "sessionStorage"] as const) {
+    try {
+      moveStorageKeys(window[n]);
+    } catch {
+      /* storage blocked */
+    }
+  }
+}
 
 let maps: Maps | null = null;
 
@@ -211,7 +225,7 @@ export function installDemoIfActive() {
    account's name ("acct:<email>:seen-products"), so two accounts never see each other's store. The language, the
    theme, the accounts themselves, the browser's own keys (bastah-... and dukkan-...) and Saad's private copies
    (saad-...) are shared (components/browserKeys.ts) and never sent to the server. Nobody signed in: the plain keys. */
-const ACCOUNT = "dukkan-account";
+const ACCOUNT = "bastah-account";
 let account: string | null = null;
 let accountsOn = false;
 const shared = (k: string) => PASS.has(k) || browserOnlyKey(k);

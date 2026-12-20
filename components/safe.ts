@@ -672,7 +672,7 @@ export function dashboardNext(raw: string | null | undefined): string | null {
   if (!raw || raw.length > 2000 || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f]/.test(raw)) return null;
   try {
     /* any fixed site will do: the address is read against it only to see that it stays on it */
-    const base = "http://dukkan.invalid";
+    const base = "http://bastah.invalid";
     const u = new URL(raw, base);
     if (u.origin !== base || pageAccess(u.pathname, u.searchParams) !== "merchant") return null;
     return `${u.pathname}${u.search}${u.hash}`;

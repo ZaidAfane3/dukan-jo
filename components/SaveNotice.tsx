@@ -80,9 +80,9 @@ export function SaveNotice() {
   const signedOutNote = why === "signed-out" || why === "signed-out-elsewhere";
   useEffect(() => {
     if (!signedOutNote) return;
-    /* signed in in this tab, or another tab of this browser just named an account (accounts.ts "dukkan-account") */
+    /* signed in in this tab, or another tab of this browser just named an account (accounts.ts "bastah-account") */
     const look = (e?: Event) => {
-      const named = e instanceof StorageEvent && e.key === "dukkan-account" && !!e.newValue;
+      const named = e instanceof StorageEvent && e.key === "bastah-account" && !!e.newValue;
       if (signedInAs() || named) setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? null : w));
     };
     window.addEventListener("storage", look);

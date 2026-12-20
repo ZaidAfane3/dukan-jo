@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* Colors are stored as RGB channels so Tailwind opacity modifiers work.
-   Dukkan's colours (purple rebrand, 16 Dec 2026; the spec is Bastah-brand-colours-prompt.md): Lavender on a light
+   Bastah's colours (purple rebrand, 16 Dec 2026; the spec is Bastah-brand-colours-prompt.md): Lavender on a light
    Neutral page. Neutral and white are most of the screen, Lavender carries the main buttons, the chosen items and the
    charts' highlight, the text is Dark. Lavender and Emerald are light colours: never text on a light surface (Purple
    text and Success text are for that), and the words on a Lavender or Emerald fill are Dark, never white. There is no
@@ -709,7 +709,7 @@ html.dsb-on::-webkit-scrollbar { display: none; width: 0; height: 0; }
 html.dsb-on body :not(.store-preview, .store-preview *, .dash-mock, .dash-mock *) { scrollbar-color: transparent transparent; }
 html.dsb-on body [data-dsr]:not(.store-preview *, .dash-mock *) { scrollbar-color: rgb(var(--control) / .6) transparent; }
 
-/* ---- Dukkan's note under a wrong field (components/FieldCheck.tsx), in place of the browser's grey bubble ---- */
+/* ---- Bastah's note under a wrong field (components/FieldCheck.tsx), in place of the browser's grey bubble ---- */
 .dk-field-check {
   position: fixed;
   z-index: 200;
@@ -741,7 +741,7 @@ html.dsb-on body [data-dsr]:not(.store-preview *, .dash-mock *) { scrollbar-colo
 @media (prefers-reduced-motion: reduce) { .dk-field-check { animation: none; } }
 [aria-invalid="true"]:is(input, textarea, select) { border-color: rgb(244 63 94) !important; }
 
-/* ---- Radio buttons: one round Dukkan style everywhere (a ring, and a dot in the page's main colour when chosen),
+/* ---- Radio buttons: one round Bastah style everywhere (a ring, and a dot in the page's main colour when chosen),
    instead of each browser's own. Radios drawn as cards or chips hide the real one (sr-only) and are left alone. ---- */
 input[type="radio"]:not(.sr-only) {
   -webkit-appearance: none;
@@ -764,7 +764,7 @@ input[type="radio"]:not(.sr-only)::before {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 9999px;
-  /* a store's own pages use the store's colour (--sf-primary), Dukkan's pages use Dukkan's */
+  /* a store's own pages use the store's colour (--sf-primary), Bastah's pages use Bastah's */
   background: var(--sf-primary, rgb(var(--primary)));
   transform: scale(0);
   transition: transform 0.15s ease;
@@ -1231,7 +1231,7 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 @keyframes sd-cursor { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-40px, -60px); } }
 .sd-cursor { animation: sd-cursor 3.2s cubic-bezier(.22, 1, .36, 1) infinite; }
 @media (prefers-reduced-motion: reduce) { .sd-cursor { animation: none; } }
-/* ---- Dukkan Ship's delivery speeds (components/ShipSpeed.tsx): the two-tone pictures and their motion ----
+/* ---- Bastah Ship's delivery speeds (components/ShipSpeed.tsx): the two-tone pictures and their motion ----
    A truck for standard and express (it faces the way the page reads, so it is turned round in Arabic) and a clock for
    same day. They move while their card is hovered, holds the focus, or was just picked (.spd-go on the card, or .on on a
    checkout choice): the wheels turn, the road runs, express leans with speed lines, the clock's hands go round. Still

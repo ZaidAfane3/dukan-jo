@@ -10,7 +10,7 @@ import { audit, staffRoute } from "@/server/staff";
 import { forgetConfirmation, hasRealPassword, staffConfirmed } from "@/server/staffConfirm";
 import { inTransaction } from "@/server/tickets";
 import { notify } from "@/server/notify";
-import type { Bi, CommissionSettings, DukkanShip, PaymentMethods } from "@/components/diwan/platformSettings";
+import type { Bi, CommissionSettings, BastahShip, PaymentMethods } from "@/components/diwan/platformSettings";
 import { orderPays } from "@/components/safeOrder";
 import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
@@ -110,17 +110,17 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     if (key === "dukkan_ship") {
       /* what each city became (kept, renamed in either language, or taken off), and the old names of the renamed ones:
          worked out here from what was saved, never taken from the browser */
-      const was = now as DukkanShip;
-      moves = cityMoves(was.cities, (value as DukkanShip).cities, renamed);
+      const was = now as BastahShip;
+      moves = cityMoves(was.cities, (value as BastahShip).cities, renamed);
       /* the faster speeds follow their cities the same way, whichever card saved (a Speeds draft opened before a rename
          still names the old city): cleaned again with their cities moved (followSpeedCities) */
       const followed = cleanSetting(key, followSpeedCities(sent, was, moves));
       if (followed === null) throw BAD;
-      const { former: _sent, ...rest } = followed as DukkanShip;
+      const { former: _sent, ...rest } = followed as BastahShip;
       const former = formerAfter(was, rest.cities, moves);
       value = { ...rest, ...(former.length ? { former } : {}) };
       /* no switched-on speed may be left running nowhere, whichever card saved */
-      const speeds = speedsWithoutCity(value as DukkanShip);
+      const speeds = speedsWithoutCity(value as BastahShip);
       if (speeds.length) {
         refusal = { result: "speed-cities", speeds };
         throw REFUSED;
@@ -147,9 +147,9 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
       if (to.silver > was.silver) {
         /* through this transaction's connection, never a second one while it is held (r3 PR #47) */
         const { payment_methods } = await readSettings(["payment_methods"] as const, c);
-        const dukkanOn = storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>);
+        const bastahOn = storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>);
         const keep = (await publishedPayState(c))
-          .filter((st) => !st.kept && levelOf(st.delivered, was) >= CLIQ_LEVEL && levelOf(st.delivered, to) < CLIQ_LEVEL && onlyCliq(orderPays(dukkanOn, st.chosen)))
+          .filter((st) => !st.kept && levelOf(st.delivered, was) >= CLIQ_LEVEL && levelOf(st.delivered, to) < CLIQ_LEVEL && onlyCliq(orderPays(bastahOn, st.chosen)))
           .map((st) => st.id);
         if (keep.length && body?.confirm !== true) {
           refusal = { result: "confirm", stores: keep.length, why: "cliq" };
@@ -189,7 +189,7 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     }
   }
   if (key === "store_legal_templates") await forgetConfirmation(req);
-  if (key === "dukkan_ship") await tellCityGone(out.before as DukkanShip, moves);
+  if (key === "dukkan_ship") await tellCityGone(out.before as BastahShip, moves);
   if (key === "payment_methods") await tellPayOff(payOff);
   return answer({ result: "ok", value });
 });
@@ -209,7 +209,7 @@ async function carryRenamedCities(c: { query: (sql: string, values?: unknown[]) 
    one of them (saved in English or Arabic, or a name it had before a rename) get a message in their bell saying to choose
    another pickup city (their Home and Delivery options say so too). Sent after the save, once per store; a failure is
    logged and does not undo the save. */
-async function tellCityGone(before: DukkanShip, moves: { from: Bi; to: Bi | null }[]) {
+async function tellCityGone(before: BastahShip, moves: { from: Bi; to: Bi | null }[]) {
   const gone = moves.flatMap((m) => (m.to ? [] : [m.from]));
   if (!gone.length) return;
   try {

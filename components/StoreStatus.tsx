@@ -68,7 +68,7 @@ const words = {
 let inFlight: Promise<boolean> | null = null;
 /** Fired on window when the store was paused or opened here (the switches shown and the dashboard home read it again;
     the menu may be open while an undo runs) */
-export const STORE_STATUS_EVENT = "dukkan-store-status";
+export const STORE_STATUS_EVENT = "bastah-store-status";
 const SHOWN = STORE_STATUS_EVENT;
 
 /** Pauses or opens the store: kept in this browser and sent to the server at once, on its own. False when the server did

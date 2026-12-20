@@ -1,4 +1,4 @@
-import { cleanSetting, SETTING_DEFAULTS, shipCityOf, type DukkanShip } from "@/components/diwan/platformSettings";
+import { cleanSetting, SETTING_DEFAULTS, shipCityOf, type BastahShip } from "@/components/diwan/platformSettings";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { prepareShops, SHIP_SQL } from "@/server/shops";
@@ -27,7 +27,7 @@ export const GET = staffRoute("settings", async (req, me) => {
     pool.query(`SELECT pickup_city AS city, count(*)::int AS n FROM shops WHERE ship_mode = 'seen' GROUP BY pickup_city`),
   ]);
   const r = row.rows[0];
-  const value = (r ? (cleanSetting("dukkan_ship", r.value) as DukkanShip | null) : null) ?? SETTING_DEFAULTS.dukkan_ship;
+  const value = (r ? (cleanSetting("dukkan_ship", r.value) as BastahShip | null) : null) ?? SETTING_DEFAULTS.dukkan_ship;
   /* the list can only show changes that were recorded: when the price now is not where the newest change listed ended
      (or, with none listed, not the starting price), a change was made without being recorded (or the saved setting was
      put back outside Diwan), and the page says so rather than letting the list look complete */

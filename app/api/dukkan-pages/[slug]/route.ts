@@ -1,4 +1,4 @@
-import { PAGE_SLUG } from "@/components/dukkanPageRules";
+import { PAGE_SLUG } from "@/components/bastahPageRules";
 import { answer } from "@/server/auth";
 import { AUDIENCE_HAS, PAGE_SINCE } from "@/server/announce";
 import { db } from "@/server/db";

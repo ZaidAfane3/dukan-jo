@@ -86,7 +86,7 @@ export function cleanMerchantContent(v: Record<string, unknown>): MerchantCampai
 
 /** The button's address when it is a page on Bastah's own address (https), else null: an email in Bastah's name never
     sends merchants to another site */
-export function dukkanLink(url: string): string | null {
+export function bastahLink(url: string): string | null {
   if (!url) return null;
   try {
     const u = new URL(url);
@@ -118,7 +118,7 @@ function problemsOf(c: MerchantCampaignContent, sending: boolean): MerchantCampa
     buttonLabelEn: M.buttonLabel, buttonLabelAr: M.buttonLabel, buttonUrl: M.buttonUrl,
   };
   for (const k of CONTENT_KEYS) if (c[k].length > max[k]) out.push({ field: k, why: "long" });
-  if (c.buttonUrl && !dukkanLink(c.buttonUrl)) out.push({ field: "buttonUrl", why: "link" });
+  if (c.buttonUrl && !bastahLink(c.buttonUrl)) out.push({ field: "buttonUrl", why: "link" });
   if (sending) {
     for (const k of ["subjectEn", "subjectAr", "bodyEn", "bodyAr"] as const) if (!c[k]) out.push({ field: k, why: "missing" });
     if (c.buttonUrl || c.buttonLabelEn || c.buttonLabelAr) {

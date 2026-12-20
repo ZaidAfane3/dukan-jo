@@ -1,3 +1,4 @@
+import { readCookie } from "@/components/legacyNames";
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_PAGES, isStoreAddress, pageAccess, signInAddress } from "@/components/safe";
 import { GUEST_COOKIE } from "@/components/guest";
@@ -7,7 +8,7 @@ import { LANG_COOKIE } from "@/server/lang";
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
    the store is looked up. So, only for an address that could be a store link (one part, a link name, not one of the
    platform's own pages: safe.ts isStoreAddress), this asks first whether a shop has that link and gives the not-found
-   page with a real 404 when there is no such store. A store Dukkan suspended is no store to a visitor either: its "store
+   page with a real 404 when there is no such store. A store Bastah suspended is no store to a visitor either: its "store
    unavailable" page is given with a 404 too. The question is a one-row check (app/api/store-exists), not the whole
    store: the page reads that once, right after. If the check can't be answered within 1.5 s the visit goes on as usual.
 
@@ -162,13 +163,13 @@ const BAD_LINK_PAGE = `<!doctype html>
 /* The session cookies (server/auth.ts COOKIE for merchants, server/staff.ts STAFF_COOKIE for Diwan staff). Here only
    whether one is there is looked at, never whether it is still good: that takes the database. A cookie that ran out or
    was replaced lets the page open, and the page itself then sends the visitor to sign in (accounts.ts syncOnOpen). */
-const MERCHANT_COOKIE = "dukkan-session";
-const STAFF_COOKIE = "dukkan-diwan";
-const hasCookie = (req: NextRequest, name: string) => !!req.cookies.get(name)?.value;
+const MERCHANT_COOKIE = "bastah-session";
+const STAFF_COOKIE = "bastah-diwan";
+const hasCookie = (req: NextRequest, name: string) => !!readCookie(req.cookies, name);
 /* "Continue without an account" was pressed in this browser (components/guest.ts): the dashboard pages and the tour open
    for him, with a store kept in his browser only. The mark only lets the page be sent: it is never a session, and every
    API still asks for a real one (it answers 401 to a guest). */
-const isGuest = (req: NextRequest) => req.cookies.get(GUEST_COOKIE)?.value === "1";
+const isGuest = (req: NextRequest) => readCookie(req.cookies, GUEST_COOKIE) === "1";
 
 /* A page of the merchant's dashboard (components/safe.ts pageAccess) opened with no session: it is sent to sign in at once
    (307), and comes back to the page asked for once signed in (?next=, the path and query). A guest (the sign-in page's

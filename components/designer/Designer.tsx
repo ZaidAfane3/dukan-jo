@@ -142,7 +142,7 @@ type Tab = "pages" | "identity" | "options" | "texts";
 const PANEL_W = 320;
 const PANEL_MIN = 288;
 const PANEL_MAX = 640;
-const PANEL_KEY = "dukkan-designer-panel";
+const PANEL_KEY = "bastah-designer-panel";
 
 /** Where two designs differ, as paths ("config.footer.about"). `leaf` says what kind of value changed there:
     "text", "number", or null when it is not a single value (a toggle, a list that grew or shrank, a part added or removed). */

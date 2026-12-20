@@ -660,7 +660,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                       <Icon name={t} size={22} />
                     </span>
                     <span>{w.types[t].t}</span>
-                    <small className={`block text-[11.5px] ${tone.muted}`}>{c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByDukkan}`}</small>
+                    <small className={`block text-[11.5px] ${tone.muted}`}>{c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByBastah}`}</small>
                   </span>
                   <span>
                     <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${PILL[st]}`}>{st === "exp" && c.limit > 0 && c.used >= c.limit && couponDates(c) !== "ended" ? w.usedUp : w.status[st]}</span>

@@ -18,9 +18,9 @@ const words = {
 
 /* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload that brings the
    server's copy right after (accounts.ts syncOnOpen) still shows it */
-const NOTE = "dukkan-theme-back";
+const NOTE = "bastah-theme-back";
 /* the tab has the store as the server has it (accounts.ts SYNCED): the check waits for it, at most this many tries */
-const SYNCED = "dukkan-synced";
+const SYNCED = "bastah-synced";
 const TRIES = 10;
 
 const readNote = (): string => {

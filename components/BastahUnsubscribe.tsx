@@ -74,7 +74,7 @@ const undoneHere = (t: string) => {
   }
 };
 
-export function DukkanUnsubscribe(props: { token: string; linkLang: "ar" | "en"; text: UnsubText }) {
+export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en"; text: UnsubText }) {
   const { token, linkLang, text } = props;
   const { lang, setLang } = usePrefs();
   const w = words[lang];
