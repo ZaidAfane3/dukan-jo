@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
-import { cleanPage } from "@/server/dukkanPages";
+import { cleanPage } from "@/server/bastahPages";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
 import { onePage, pageRow, pageRowsSql } from "./rows";
@@ -9,7 +9,7 @@ import { onceByKey } from "@/server/onceKey";
 
 export const dynamic = "force-dynamic";
 
-/* Bastah's pages for merchants (components/dukkanPages.tsx), run from Diwan's marketing pages */
+/* Bastah's pages for merchants (components/bastahPages.tsx), run from Diwan's marketing pages */
 
 const MAX = 120_000;
 

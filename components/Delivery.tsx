@@ -524,11 +524,11 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
      greyed here, as the checkout and the server refuse it (server/commission.ts). It can be turned on only once the
      card says it is open (walletCard.ts cliqOffered): not while the card is on its way, nor when it could not be read */
   const card = useWalletCard();
-  const dukkanOn = storePays(usePublicSettings());
-  const on = dukkanOn.filter((p) => p !== "cliq" || cliqOffered(card));
+  const bastahOn = storePays(usePublicSettings());
+  const on = bastahOn.filter((p) => p !== "cliq" || cliqOffered(card));
   const lockedCliq = card.open === false;
-  /* CliQ greyed only until the card's answer is here: no "not available on Dukkan" under it, Dukkan has it on */
-  const waitingCliq = !lockedCliq && dukkanOn.includes("cliq");
+  /* CliQ greyed only until the card's answer is here: no "not available on Bastah" under it, Bastah has it on */
+  const waitingCliq = !lockedCliq && bastahOn.includes("cliq");
   return (
     <fieldset aria-describedby={`${id}-note`}>
       <legend className="mb-1 text-sm font-semibold">{t.title}<RequiredMark /></legend>

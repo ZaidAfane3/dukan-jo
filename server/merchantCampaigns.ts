@@ -2,7 +2,7 @@ import { PACE_MS as RESEND_PACE_MS, resendTurn } from "./resendPace";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
-  cleanMerchantAudience, cleanMerchantContent, cleanUnsubText, dukkanLink, MARKETING_PAUSE_DAYS, merchantCampaignProblems,
+  cleanMerchantAudience, cleanMerchantContent, cleanUnsubText, bastahLink, MARKETING_PAUSE_DAYS, merchantCampaignProblems,
   MERCHANT_CAMPAIGNS_PER_DAY, UNSUB_REASONS, UNSUB_TEXT_DEFAULT, type MerchantAudience, type MerchantCampaignContent,
   type MerchantCampaignProblem, type UnsubReason, type UnsubText,
 } from "@/components/merchantCampaignRules";
@@ -11,7 +11,7 @@ import { reserveTry, tooManyFor } from "./auth";
 import { blind, emailKey, plainParams } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
-import { dukkanCampaignFoot } from "./emailWords";
+import { bastahCampaignFoot } from "./emailWords";
 import { readSetting } from "./settings";
 import { STORE_ORDERS_SQL } from "./shops";
 
@@ -480,9 +480,9 @@ const TEST = { ar: "[تجربة]", en: "[Test]" };
     open picture (never a test's). */
 function emailOf(c: MerchantCampaignContent & { id?: string }, to: string, accountId: string | null, lang: Lang, test = false, opens = false): Email {
   const token = tokenOf(accountId ?? "0", lang);
-  const url = dukkanLink(c.buttonUrl);
+  const url = bastahLink(c.buttonUrl);
   const heading = lang === "ar" ? c.headingAr : c.headingEn;
-  const foot = dukkanCampaignFoot(lang);
+  const foot = bastahCampaignFoot(lang);
   /* the page only (a link a mail app may offer): no List-Unsubscribe-Post, so nothing is turned off in one click */
   const headers = accountId ? { "List-Unsubscribe": `<${unsubPage(token)}>` } : undefined;
   return {

@@ -215,17 +215,17 @@ export function visitorDesign(own: unknown, template: unknown, pages: unknown[] 
    the cities it reaches (the list of the delivery setup); with his own delivery, or none chosen yet, no city at all. */
 const cityList = (l: string[], and: string, comma: string) => (l.length > 1 ? `${l.slice(0, -1).join(comma)}${and}${l[l.length - 1]}` : l[0] ?? "");
 /* Bastah Ship's cities as Bastah's staff set them in Diwan (platform settings, dukkan_ship) */
-const dukkanCities = (platform?: PublicSettings): Bi => {
+const bastahCities = (platform?: PublicSettings): Bi => {
   const l = shipCityLists(platform ?? publicSettings());
   return { en: cityList(l.en, " and ", ", "), ar: l.ar.join(" و") };
 };
 const anyCity: Bi = { en: "Straight to your door", ar: "حتى باب بيتك" };
 /* `shipMode`: how the store delivers (none chosen yet: undefined); the merchant's own pages read it from his setup */
 function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
-  const stock = [{ en: "Irbid, Amman and Salt", ar: "إربد وعمّان والسلط" }, dukkanCities(platform), anyCity];
+  const stock = [{ en: "Irbid, Amman and Salt", ar: "إربد وعمّان والسلط" }, bastahCities(platform), anyCity];
   const ours = (d?: Bi) => !!d && stock.some((x) => x.en === d.en && x.ar === d.ar);
   if (!cfg.sections.some((s) => s.type === "perks" && s.settings.items.some((p) => ours(p.desc)))) return cfg;
-  const line = shipMode === "seen" ? dukkanCities(platform) : anyCity;
+  const line = shipMode === "seen" ? bastahCities(platform) : anyCity;
   return { ...cfg, sections: cfg.sections.map((s) => (s.type === "perks" ? { ...s, settings: { ...s.settings, items: s.settings.items.map((p) => (ours(p.desc) ? { ...p, desc: { ...line } } : p)) } } : s)) };
 }
 

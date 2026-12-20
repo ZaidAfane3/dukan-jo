@@ -17,8 +17,8 @@ import {
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { draftOwner, dropDraft, HeldSendBar, heldWords, keepDraft, takeDraft, useHeldSend } from "./heldSend";
-import { pageText, useMerchant } from "./FromDukkan";
-import type { MerchantPage } from "./dukkanPages";
+import { pageText, useMerchant } from "./FromBastah";
+import type { MerchantPage } from "./bastahPages";
 import { replyWithin, usePublicSettings } from "./platformPublic";
 import { leaveUnasked } from "./serverSync";
 import { DRAFTS_MAX, loadDrafts, newDraftId, putDraft, removeDraft, type TicketDraft } from "./ticketDrafts";
@@ -69,7 +69,7 @@ function ticketWhen(ts: number, lang: Lang) {
 
 /* Bastah's own replies carry Bastah's B (mock-up mps.js:1597): an avatar is a square spot, so the B alone
    (components/BastahLogo.tsx), Purple on the white chat */
-function DukkanAvatar({ label }: { label: string }) {
+function BastahAvatar({ label }: { label: string }) {
   return (
     <span role="img" aria-label={label} className="grid h-8 w-8 shrink-0 place-items-center">
       <BastahLogo variant="mark" height={32} hidden />
@@ -1359,7 +1359,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
                   {sv.you.trim().charAt(0).toUpperCase()}
                 </span>
               ) : (
-                <DukkanAvatar label={sv.dukkan} />
+                <BastahAvatar label={sv.dukkan} />
               )}
               <div className={`min-w-0 rounded-[18px] border px-3.5 py-2.5 ${mine ? "border-transparent bg-dk-tint" : "border-dk-line bg-white"}`}>
                 <p className={`font-display text-xs font-bold ${mine ? "text-dk-brand-ink" : "text-dk-ink"}`}>{mine ? sv.you : sv.dukkan}</p>

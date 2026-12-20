@@ -6,7 +6,7 @@ import { GUEST_COOKIE } from "@/components/guest";
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
    the store is looked up. So, only for an address that could be a store link (one part, a link name, not one of the
    platform's own pages: safe.ts isStoreAddress), this asks first whether a shop has that link and gives the not-found
-   page with a real 404 when there is no such store. A store Dukkan suspended is no store to a visitor either: its "store
+   page with a real 404 when there is no such store. A store Bastah suspended is no store to a visitor either: its "store
    unavailable" page is given with a 404 too. The question is a one-row check (app/api/store-exists), not the whole
    store: the page reads that once, right after. If the check can't be answered within 1.5 s the visit goes on as usual.
 

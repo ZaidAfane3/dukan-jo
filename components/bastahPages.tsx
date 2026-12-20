@@ -11,7 +11,7 @@ import { Fragment } from "react";
    - lines starting with "- " are a list
    - [words](https://… or /path) is a link (only web addresses and Bastah's own pages; anything else stays plain text) */
 
-export * from "./dukkanPageRules";
+export * from "./bastahPageRules";
 
 const LINK = /\[([^\]\n]{1,200})\]\(([^)\s]{1,500})\)/g;
 /** A link a page may have: a web address, or a page of Bastah itself (/path, never //other-site) */

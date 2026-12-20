@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { PageHead } from "./dash/PageHead";
-import { PageBody, type MerchantPage } from "./dukkanPages";
+import { PageBody, type MerchantPage } from "./bastahPages";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
@@ -14,7 +14,7 @@ import { EmptyState } from "./dash/EmptyState";
 /* "From Bastah": the guides, news and rules Bastah's team publishes for merchants (made in Diwan's marketing pages,
    /diwan/pages), read here in the dashboard. Only for a signed-in account: they come from Bastah's server. */
 
-export const fromDukkanWords = {
+export const fromBastahWords = {
   en: {
     title: "From Bastah", h1: ["Guides and news ", "from our team"], sub: "Guides, news and rules from the Bastah team.", empty: "Nothing from Bastah yet. New guides and news will show here.",
     signedOut: "Sign in to your account to read Bastah's pages.", pinned: "Pinned", unread: "New", back: "All pages", missing: "This page is not available.", failed: "Could not load. Check your connection and try again.", retry: "Try again",
@@ -52,7 +52,7 @@ export function useMerchant<T>(path: string, pick: (d: Record<string, any>) => T
 
 function Frame({ children }: { children: React.ReactNode }) {
   const { lang } = usePrefs();
-  const w = fromDukkanWords[lang];
+  const w = fromBastahWords[lang];
   usePageTitle(`${brandName(lang)} | ${w.title}`);
   return (
     <div className="dash min-h-screen bg-page">
@@ -67,7 +67,7 @@ function Note({ text, retry }: { text: string; retry?: () => void }) {
   return (
     <div className="rounded-2xl bg-card p-6 text-center text-sm text-muted shadow-sm ring-1 ring-fg/10">
       <p>{text}</p>
-      {retry && <button type="button" onClick={retry} className="mt-3 rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-onink">{fromDukkanWords[lang].retry}</button>}
+      {retry && <button type="button" onClick={retry} className="mt-3 rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-onink">{fromBastahWords[lang].retry}</button>}
     </div>
   );
 }
@@ -84,7 +84,7 @@ const dateOf = (v: string | null, lang: "en" | "ar") => (v ? new Date(v).toLocal
 /** A page in the list of Bastah's pages. Also drawn by Diwan's preview (components/diwan/MerchantPreview.tsx), where it
     links nowhere (href null). */
 export function PageListCard({ page: p, lang, href = `/from-bastah/${p.slug}` }: { page: MerchantPage; lang: "en" | "ar"; href?: string | null }) {
-  const w = fromDukkanWords[lang];
+  const w = fromBastahWords[lang];
   const x = pageText(p, lang);
   const cls = "block rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10 transition hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
   const inner = (
@@ -115,9 +115,9 @@ export function PageArticle({ page, lang }: { page: MerchantPage; lang: "en" | "
 }
 
 /** The list of Bastah's pages for this shop */
-export function FromDukkanList() {
+export function FromBastahList() {
   const { lang } = usePrefs();
-  const w = fromDukkanWords[lang];
+  const w = fromBastahWords[lang];
   const [again, setAgain] = useState(0);
   const s = useMerchant("/api/dukkan-pages", (d) => (Array.isArray(d.pages) ? (d.pages as MerchantPage[]) : []), again);
   return (
@@ -146,9 +146,9 @@ export function FromDukkanList() {
 }
 
 /** One of Bastah's pages */
-export function FromDukkanPage({ slug }: { slug: string }) {
+export function FromBastahPage({ slug }: { slug: string }) {
   const { lang } = usePrefs();
-  const w = fromDukkanWords[lang];
+  const w = fromBastahWords[lang];
   const [again, setAgain] = useState(0);
   const s = useMerchant(`/api/dukkan-pages/${encodeURIComponent(slug)}`, (d) => d.page as MerchantPage, again);
   return (

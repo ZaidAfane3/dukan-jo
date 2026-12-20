@@ -69,7 +69,7 @@ type Action = "pause" | "off" | "on";
 const dayOf = (iso: string, lang: "ar" | "en") =>
   new Date(iso).toLocaleDateString(lang === "ar" ? "ar-JO" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Amman" });
 
-export function DukkanUnsubscribe(props: { token: string; state: State; until: string | null; linkLang: "ar" | "en"; text: UnsubText }) {
+export function BastahUnsubscribe(props: { token: string; state: State; until: string | null; linkLang: "ar" | "en"; text: UnsubText }) {
   const { token, linkLang, text } = props;
   const { lang, setLang } = usePrefs();
   const w = words[lang];

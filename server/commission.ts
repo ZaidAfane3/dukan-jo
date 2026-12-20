@@ -135,12 +135,12 @@ export async function keepCliq(c: Q, accountIds: readonly (string | number)[]): 
     keepCliqAfterUndelivered), so a store that never reached Silver can't open CliQ for good by moving an order back.
     `dukkanOn`: the ways to pay Bastah has on now (storeOrders storePaysFrom). Run after the change, inside its
     transaction. */
-export async function keepCliqIfOnlyWay(c: Q, accountId: string | number, dukkanOn: readonly Payment[]): Promise<void> {
+export async function keepCliqIfOnlyWay(c: Q, accountId: string | number, bastahOn: readonly Payment[]): Promise<void> {
   if ((await cardOf(accountId, c)).cliqOpen) return;
   const { rows } = await c.query(`SELECT store_pays FROM shops WHERE account_id = $1 AND published`, [accountId]);
   if (!rows.length) return;
   const chosen = rows[0].store_pays == null ? undefined : savedPays(String(rows[0].store_pays).split(","));
-  if (onlyCliq(orderPays(dukkanOn, chosen))) await keepCliq(c, [accountId]);
+  if (onlyCliq(orderPays(bastahOn, chosen))) await keepCliq(c, [accountId]);
 }
 
 export type OrderRow = {
@@ -365,8 +365,8 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
 
   /* his ways to pay now: what Bastah has on and he chose, CliQ only once it is open to him */
   const setup = cleanSetup(parseJson(setupRow.rows[0]?.value));
-  const dukkanOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
-  const pays = gatePays(orderPays(dukkanOn as Payment[], setup?.pays), card.cliqOpen) as WalletPay[];
+  const bastahOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
+  const pays = gatePays(orderPays(bastahOn as Payment[], setup?.pays), card.cliqOpen) as WalletPay[];
 
   /* his store number (server/storeNumber.ts), on his Bastah Card and in his transfer note; never his account id. A shop
      row without one yet (made a moment ago) gets it now. */

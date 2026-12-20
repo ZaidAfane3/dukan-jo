@@ -821,14 +821,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [fulfilRaw, setFulfil] = useState<Fulfil>("delivery");
   /* only a way the store offers: if it stops offering pickup the order is delivered, with no delivery it is picked up */
   const fulfil: Fulfil = fulfils.includes(fulfilRaw) ? fulfilRaw : fulfils[0] ?? "delivery";
-  const dukkanDelivers = shipMode === "seen" && canDeliver && ships && fulfil === "delivery";
+  const bastahDelivers = shipMode === "seen" && canDeliver && ships && fulfil === "delivery";
   /* his own courier takes it: his own delivery options, when he added some and Diwan has them on (safeOrder ownSpeeds) */
   const ownDelivers = shipMode === "own" && !!offer && canDeliver && ships && fulfil === "delivery";
   const cityOk = !!form.city && (cities.en.includes(form.city) || cities.ar.includes(form.city));
   const speeds: SpeedOffer[] =
-    (!dukkanDelivers && !ownDelivers) || !cityOk ? []
+    (!bastahDelivers && !ownDelivers) || !cityOk ? []
     : speedFix && speedFix.city === form.city ? speedFix.speeds
-    : dukkanDelivers ? shipSpeeds(platform.dukkan_ship, offeredSpeeds, form.city, now)
+    : bastahDelivers ? shipSpeeds(platform.dukkan_ship, offeredSpeeds, form.city, now)
     : ownSpeeds({ options: ownOptions }, offer?.fee ?? null, platform.dukkan_ship.rules);
   /* the speed he picked while this city has it; otherwise standard (said under the choice: speedGone) */
   const speed = speeds.find((x) => speedKey(x) === speedPicked) ?? speeds[0] ?? null;
@@ -1129,7 +1129,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       lines: lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}), ...(l.colour ? { colour: l.colour } : {}) })),
       /* the Bastah Ship speed only when Bastah Ship takes it to him (the server prices it and checks it is his to have) */
       /* (or his own courier's option, by its id, when his courier takes it) */
-      customer: { ...sent, contact, fulfil, pay, ...((dukkanDelivers || ownDelivers) && speed ? { speed: speedKey(speed) } : {}) },
+      customer: { ...sent, contact, fulfil, pay, ...((bastahDelivers || ownDelivers) && speed ? { speed: speedKey(speed) } : {}) },
       ...(cp?.ok ? { coupon: cp.coupon.code } : {}),
     };
     const fp = JSON.stringify(order);
@@ -1203,7 +1203,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       const tSpeed = typeof t?.speed === "string" && t.speed !== "standard" && (SHIP_LEVELS.includes(t.speed as ShipLevel) || OWN_SPEED_ID.test(t.speed)) ? t.speed : undefined;
       if (t && (typeof t.fee === "number" || t.fee === null) && t.freeDelivery && typeof t.freeDelivery.min === "number") setTermsFix({ fee: t.fee, fd: { on: t.freeDelivery.on === true, min: t.freeDelivery.min }, ...(tSpeed ? { speed: tSpeed } : {}) });
       /* a speed's price may have changed in Diwan: the page asks for Bastah's settings again */
-      if (dukkanDelivers || ownDelivers) void refreshPublicSettings(true);
+      if (bastahDelivers || ownDelivers) void refreshPublicSettings(true);
       const c = t?.coupon && typeof t.coupon === "object" ? cleanCoupon(t.coupon as Record<string, unknown>) : null;
       if (c) setRemoteCoupon(c);
       /* the automatic discounts as they are now, and the ones this customer can't have */
@@ -1852,7 +1852,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         </div>
       )}
       {/* same day runs in his city but its last order time has passed: it is back tomorrow */}
-      {dukkanDelivers && cityOk && sameDayPast(platform.dukkan_ship, offeredSpeeds, form.city, now) && (
+      {bastahDelivers && cityOk && sameDayPast(platform.dukkan_ship, offeredSpeeds, form.city, now) && (
         <p className="text-xs opacity-70">{w.sameLate.replace("{hour}", hourWords(platform.dukkan_ship.levels.sameDay.cutoff, lang))}</p>
       )}
       {speedGone && <p role="status" className="text-xs font-semibold text-amber-700">{w.speedGone.replace("{name}", seenSpeeds.current[speedPicked] ? speedName(seenSpeeds.current[speedPicked], lang) : "")}</p>}

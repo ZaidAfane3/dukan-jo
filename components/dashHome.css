@@ -1,6 +1,6 @@
 /* The merchant home page (components/Dashboard.tsx), as the owner's mock-up draws it: only what Tailwind can't say well,
    the charts' bars and tooltip, the goal's bar and the moving parts. Every rule is inside .dh,
-   so no other page changes. Light only (Dukkan has no dark mode). */
+   so no other page changes. Light only (Bastah has no dark mode). */
 .dh { --dh-ease: cubic-bezier(.22, 1, .36, 1); --dh-spring: cubic-bezier(.34, 1.56, .64, 1); --dh-good: rgb(var(--success));
   --dh-line: rgb(var(--silver)); --dh-tint: rgb(var(--lavender-tint)); --dh-goal: linear-gradient(90deg, rgb(var(--dark)), rgb(var(--royal))); }
 

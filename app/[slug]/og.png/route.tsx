@@ -85,7 +85,7 @@ function shade(c: string, f: number): string {
   return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
 }
 
-async function dukkanCard(origin: string) {
+async function bastahCard(origin: string) {
   const res = await fetch(`${origin}/opengraph-image.png`).catch(() => null);
   return new Response(res?.ok ? await res.arrayBuffer() : null, { status: res?.ok ? 200 : 404, headers: { "content-type": "image/png", "cache-control": "public, max-age=3600" } });
 }
@@ -96,7 +96,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const origin = process.env.NODE_ENV === "production" ? `http://127.0.0.1:${process.env.PORT || 3000}` : req.nextUrl.origin;
   if (tooMany(req, "share-card", 60, 10)) return new Response(null, { status: 429 });
   const store = await publicStore(slug).catch(() => null);
-  if (!store || store.status !== "open") return dukkanCard(origin);
+  if (!store || store.status !== "open") return bastahCard(origin);
 
   const color = hex(store.setup.color);
   const name = store.setup.name || store.setup.slug;
@@ -199,6 +199,6 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
     return res;
   } catch (e) {
     console.error("[share card]", slug, (e as Error)?.message ?? e);
-    return dukkanCard(origin);
+    return bastahCard(origin);
   }
 }

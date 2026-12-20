@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
-import { PAGE_NEXT, PAGE_STATUSES, type PageStatus } from "@/components/dukkanPageRules";
+import { PAGE_NEXT, PAGE_STATUSES, type PageStatus } from "@/components/bastahPageRules";
 import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
-import { cleanPage, PAGE_COLUMNS, type PageInput } from "@/server/dukkanPages";
+import { cleanPage, PAGE_COLUMNS, type PageInput } from "@/server/bastahPages";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
 import { onePage } from "../rows";

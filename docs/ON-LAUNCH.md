@@ -71,7 +71,7 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 - [ ] public/llms.txt: the key links name dukkan-demo.afaneh.dev. Replace with the final domain.
 - [ ] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) still names the demo address:
       change it when Zaid moves the server to a Bastah domain (owner, 17 Dec 2026).
-- [ ] public/opengraph-image.png: the card shows "dukkan-demo.afaneh.dev" in its corner. Edit docs/share-card/dukkan-card.html
+- [ ] public/opengraph-image.png: the card shows "dukkan-demo.afaneh.dev" in its corner. Edit docs/share-card/bastah-card.html
       (the domain line near the end) and render it again at 1200 x 630 (open it in Chrome at that size and screenshot, or
       use Playwright), then compress (sharp, palette PNG) to keep it under ~300 KB for WhatsApp.
 

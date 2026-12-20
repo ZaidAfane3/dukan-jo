@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DukkanUnsubscribe } from "@/components/DukkanUnsubscribe";
+import { BastahUnsubscribe } from "@/components/BastahUnsubscribe";
 import { marketingUnsubInfo, readUnsubText, unsubLinkLang } from "@/server/merchantCampaigns";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export default async function BastahUnsubscribePage({ searchParams }: { searchPa
   const token = typeof sp.t === "string" ? sp.t.slice(0, 100) : "";
   const [info, text] = await Promise.all([token ? marketingUnsubInfo(token).catch(() => null) : null, readUnsubText()]);
   return (
-    <DukkanUnsubscribe
+    <BastahUnsubscribe
       token={info ? token : ""}
       state={info?.state ?? "on"}
       until={info?.until ?? null}

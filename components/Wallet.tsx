@@ -139,7 +139,7 @@ function CardDefs() {
   );
 }
 
-function DukkanCard({ level, w, store, mini = false, onOpen, expanded }: { level: number; w: W; store?: { name: string; number: string }; mini?: boolean; onOpen?: (btn: HTMLElement) => void; expanded?: boolean }) {
+function BastahCard({ level, w, store, mini = false, onOpen, expanded }: { level: number; w: W; store?: { name: string; number: string }; mini?: boolean; onOpen?: (btn: HTMLElement) => void; expanded?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   /* the shine follows the cursor while it moves over the card, and fades when it leaves (not with reduced motion) */
   const move = (e: React.PointerEvent) => {
@@ -478,7 +478,7 @@ export function Wallet() {
             <section className="wl-panel wl-hero">
               <div className="wl-hero-top">
                 <div className="wl-own">
-                  <DukkanCard level={fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)} w={w} store={d.store} expanded={modal?.kind === "card"} onOpen={(btn) => open("card", btn)} />
+                  <BastahCard level={fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)} w={w} store={d.store} expanded={modal?.kind === "card"} onOpen={(btn) => open("card", btn)} />
                   <p className="wl-own-cap">
                     <b>{w.level(fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)).Card}</b>
                     <span> · {deliveredText(fresh === "idle" ? delivered : Math.max(delivered, steps[CLIQ_LEVEL]), lang)}</span>
@@ -1302,10 +1302,10 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
       <div className="wl-lvtop">
         <div className="wl-stage">
           <div className="wl-fadew">
-            <DukkanCard level={lv} w={w} store={d.store} />
+            <BastahCard level={lv} w={w} store={d.store} />
             {fadeFrom !== null && (
               <div className="wl-fadeold" aria-hidden>
-                <DukkanCard level={fadeFrom} w={w} store={d.store} />
+                <BastahCard level={fadeFrom} w={w} store={d.store} />
               </div>
             )}
           </div>
@@ -1362,7 +1362,7 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
           return (
             <li key={k} className={`wl-stop ${st}`}>
               <span className="wl-stop-c">
-                <DukkanCard level={k} w={w} mini />
+                <BastahCard level={k} w={w} mini />
                 {st !== "nx" && <span className="wl-stop-b">{st === "lock" ? <Icon k="lock" size={13} /> : <Line d={TICK} size={12} />}</span>}
               </span>
               <b>

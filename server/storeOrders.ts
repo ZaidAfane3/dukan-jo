@@ -404,14 +404,14 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        can have now: Diwan has it on (and the speed choice as a whole), the merchant offers it, it runs in the city and,
        for same day, it is before the cut-off, Jordan time (safeOrder shipSpeeds). Anything else is refused with the
        speeds there are, never quietly changed to another speed or price. Its price comes from Diwan's settings only. */
-    const dukkanDelivers = ships && checked.value.fulfil === "delivery" && checkoutShipMode(setup) === "seen";
+    const bastahDelivers = ships && checked.value.fulfil === "delivery" && checkoutShipMode(setup) === "seen";
     /* his own courier: standard (his fee) or one of his own options that is on, while Diwan has them on and within
        Diwan's cap (safeOrder ownSpeeds), priced from his saved setup only; anything else is refused the same way */
     const ownDelivers = ships && checked.value.fulfil === "delivery" && checkoutShipMode(setup) === "own" && !!offer;
-    const speeds = dukkanDelivers ? shipSpeeds(ship, setup?.shipping?.speeds, checked.value.city) : ownDelivers ? ownSpeeds(setup?.shipping, offer?.fee ?? null, ship.rules) : [];
+    const speeds = bastahDelivers ? shipSpeeds(ship, setup?.shipping?.speeds, checked.value.city) : ownDelivers ? ownSpeeds(setup?.shipping, offer?.fee ?? null, ship.rules) : [];
     const asked = customer.speed === undefined || customer.speed === null || customer.speed === "" ? "standard" : customer.speed;
-    const speed = dukkanDelivers || ownDelivers ? speeds.find((x) => speedKey(x) === asked) : undefined;
-    if ((dukkanDelivers || ownDelivers) && !speed) return { status: 400, body: { result: "invalid", fields: ["speed"], choices: { ...choices, speeds } } };
+    const speed = bastahDelivers || ownDelivers ? speeds.find((x) => speedKey(x) === asked) : undefined;
+    if ((bastahDelivers || ownDelivers) && !speed) return { status: 400, body: { result: "invalid", fields: ["speed"], choices: { ...choices, speeds } } };
 
     /* delivery: free for pickup and with a free delivery discount (the Discounts page, or the old free delivery offer
        read as one: components/discounts.ts); otherwise the merchant's own fee (his own courier) or Bastah Ship's price

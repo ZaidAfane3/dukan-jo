@@ -1,7 +1,7 @@
 /* The Liquid Glass checkbox and switch (components/dash/Checkbox.tsx, components/dash/Switch.tsx), rebuilt from the
    redesign mock-up (wip/glass-checkbox.js, wip/glass-switch.js), whose look and motion are adapted from Liquid Glass UI
    (https://liquidglass.onemorethink.dev), MIT License, Copyright (c) 2026 Bilal Abdullah Gürşen:
-   licenses/liquidglass-LICENSE.txt. In the Dukkan brand colours, light only. */
+   licenses/liquidglass-LICENSE.txt. In the Bastah brand colours, light only. */
 
 /* ======================= Checkbox ======================= */
 /* The springs of the original (fill: speed 18, critical damping, 587 ms; press: speed 16, damping .6, 867 ms, so it

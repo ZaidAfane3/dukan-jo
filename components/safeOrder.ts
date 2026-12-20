@@ -8,7 +8,7 @@
 import { isJordanMobile, jordanMobile } from "./phone";
 import { cleanLine, cleanMoney, cleanParagraph, cleanText, visibleLength } from "./safe";
 import { roundFils } from "./moneyText";
-import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type DukkanShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
+import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -191,7 +191,7 @@ export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi; key?: string
     time. The checkout (storefront/Cart.tsx) shows these and the server (server/storeOrders.ts) accepts only these, each
     priced from Diwan's settings, never from the browser. No city yet: every speed that runs in at least one city. */
 /* (`anyHour`: leave the cut-off out, to tell whether only the hour keeps same day away) */
-export function shipSpeeds(ship: Pick<DukkanShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
+export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
   const served = city ? ship.cities.find((c) => c.en === city || c.ar === city) : undefined;
   const out: SpeedOffer[] = [{ level: "standard", fee: toFils(ship.price), time: ship.levels.standard.time }];
   /* Diwan switched the speed choice off as a whole: standard only, whatever the merchant chose */
@@ -208,7 +208,7 @@ export function shipSpeeds(ship: Pick<DukkanShip, "price" | "cities" | "levels">
 }
 
 /** Same day would be offered for this city now but for its cut-off: the checkout says it is back tomorrow */
-export function sameDayPast(ship: Pick<DukkanShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now()): boolean {
+export function sameDayPast(ship: Pick<BastahShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now()): boolean {
   if (!city || jordanHour(now) < ship.levels.sameDay.cutoff) return false;
   return shipSpeeds(ship, offered, city, now, true).some((x) => x.level === "sameDay");
 }
@@ -249,8 +249,8 @@ export const savedPays = (v: unknown): Payment[] | undefined => (Array.isArray(v
 /** The ways a store's customer can pay now, the same on the page (Cart.tsx) and on the server (server/storeOrders.ts):
     the ones Bastah has on (Diwan, `dukkanOn`) that the merchant chose (`chosen`, see savedPays; not saved: all of
     Bastah's). None: the store can't take orders. */
-export const orderPays = (dukkanOn: readonly Payment[], chosen: readonly Payment[] | undefined): Payment[] =>
-  PAYMENTS.filter((p) => dukkanOn.includes(p) && (chosen === undefined || chosen.includes(p)));
+export const orderPays = (bastahOn: readonly Payment[], chosen: readonly Payment[] | undefined): Payment[] =>
+  PAYMENTS.filter((p) => bastahOn.includes(p) && (chosen === undefined || chosen.includes(p)));
 
 /** What a store still needs before it can sell: "pay" (no way to pay is on: orderPays is empty) and "delivery" (no way
     for customers to get their orders: pickup is off and there is no valid delivery choice). */

@@ -23,7 +23,7 @@ const text = {
     copied: "Link copied",
     soon: "Your storefront is not live yet",
     customer: "Technical support",
-    fromDukkan: "From Bastah: guides and news",
+    fromBastah: "From Bastah: guides and news",
     notif: "Customize notifications",
     language: "Language",
     switchTo: "Switch language to Arabic",
@@ -37,7 +37,7 @@ const text = {
     copied: "تم نسخ الرابط",
     soon: "متجرك غير منشور بعد",
     customer: "الدعم الفني",
-    fromDukkan: "من بسطة: أدلة وأخبار",
+    fromBastah: "من بسطة: أدلة وأخبار",
     notif: "تخصيص الإشعارات",
     language: "اللغة",
     switchTo: "التبديل إلى اللغة الإنجليزية",
@@ -229,7 +229,7 @@ export function ProfileMenu() {
           {!tour && (
             <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-bastah")}>
               <DkIcon name="book" size={20} />
-              {t.fromDukkan}
+              {t.fromBastah}
             </button>
           )}
         </div>

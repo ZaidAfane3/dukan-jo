@@ -3,11 +3,11 @@
 import { useState, useEffect } from "react";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
 import { MockDashboard, PreviewPanel, PreviewTabs, Screens, type Look } from "@/components/diwan/MerchantPreview";
-import { fromDukkanWords, PageArticle, PageListCard } from "@/components/FromDukkan";
+import { fromBastahWords, PageArticle, PageListCard } from "@/components/FromBastah";
 import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
-import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/dukkanPages";
+import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/bastahPages";
 import { latin } from "@/components/digits";
 import { dateLocale } from "@/components/content";
 import { usePrefs } from "@/components/Prefs";
@@ -286,7 +286,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   /* the preview: the "From Bastah" link at the bottom of the bell's panel (it is also in the profile menu, no longer in
      the side menu), the page in its list (pinned ones first), and the page opened */
   const L = look.lang;
-  const w = fromDukkanWords[L];
+  const w = fromBastahWords[L];
   const page = {
     slug, titleEn: form.titleEn || "Title", titleAr: form.titleAr || "العنوان", summaryEn: form.summaryEn, summaryAr: form.summaryAr,
     bodyEn: form.bodyEn || "No text yet.", bodyAr: form.bodyAr || "لا يوجد نص بعد.", inMenu: form.inMenu, publishedAt: new Date().toISOString(), seen: false,

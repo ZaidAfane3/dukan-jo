@@ -1175,7 +1175,7 @@ function Pages() {
   );
 }
 
-/* From Bastah (components/FromDukkan.tsx): the head in the 860px column, then the list of guides and news (cards of the
+/* From Bastah (components/FromBastah.tsx): the head in the 860px column, then the list of guides and news (cards of the
    page's own loading height: their date chips, title and summary) */
 function FromBastah() {
   return (
