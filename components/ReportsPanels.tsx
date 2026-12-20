@@ -14,7 +14,7 @@ import { dateLocale } from "./content";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, pickedColumns, reportPeriod as filePeriod, TYPE_ORDER } from "./reportColumns";
-import { ColumnPicker } from "./ReportColumnPicker";
+import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
 import { inTypeOrder, quickColumns } from "./reportPicker";
 import { JORDAN_TZ, jordanParts } from "./jordanTime";
 import type { Period } from "./storeNumbers";
@@ -510,7 +510,7 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
               </div>
             </fieldset>
             {/* the file's columns: sections with switches, a new report on its Quick look columns (owner, 20 Dec 2026: IDEA 2, no ready-made sets) */}
-            <ColumnPicker key={section} lang={lang} section={section} columns={columns} onChange={setColumns} meta={`${pdf ? "PDF" : "CSV"} · ${rowsLine}`} />
+            <ColumnPicker key={section} lang={lang} section={section} columns={columns} onChange={setColumns} />
           </div>
           <div className="rp-preview" aria-hidden="true">
             <div className="rp-sheet">
@@ -555,6 +555,8 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
               </div>
             </div>
           </div>
+          {/* what the file will hold: always in view, just above «إنشاء تقرير» (owner, 20 Dec 2026) */}
+          <ColumnSummary key={section} lang={lang} section={section} columns={columns} meta={`${pdf ? "PDF" : "CSV"} · ${rowsLine}`} />
         </div>
         <footer className="rp-foot">
           <button className="rp-create" type="submit">{initial ? w.saveEdit : w.createTitle}</button>

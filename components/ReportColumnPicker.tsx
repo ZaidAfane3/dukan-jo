@@ -39,12 +39,10 @@ const Icon = ({ children, className = "" }: { children: React.ReactNode; classNa
 const FOLD_MS = 340;
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** section: the report type (saved section number); columns: the ones in the file now, in the type's order; meta: the
-    bar's "CSV · 31 rows, one per day" */
-export function ColumnPicker({ lang, section, columns, onChange, meta }: { lang: "ar" | "en"; section: number; columns: string[]; onChange: (next: string[]) => void; meta: string }) {
+/** section: the report type (saved section number); columns: the ones in the file now, in the type's order */
+export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" | "en"; section: number; columns: string[]; onChange: (next: string[]) => void }) {
   const w = reportsCopy[lang].files.picker;
   const uid = useId();
-  const root = useRef<HTMLDivElement>(null);
   const offered = columnsOf(section);
   const nameOf = (id: string) => {
     const c = offered.find((x) => x.id === id);
@@ -82,6 +80,70 @@ export function ColumnPicker({ lang, section, columns, onChange, meta }: { lang:
       );
   };
 
+  /* a change that would leave the file with no column is refused, and says so */
+  const pick = (next: string[] | null) => {
+    if (next) onChange(next);
+    else toast({ title: w.needOne, tone: "bad", duration: 2400 });
+  };
+
+  return (
+    <div className="rp-pick">
+      <h3 className="rp-pick-t">{w.title}</h3>
+      <div className="rp-grps">
+        {groups.map((g) => {
+          const isOpen = open.has(g.key);
+          const n = g.ids.filter((id) => have.has(id)).length;
+          const name = groupName(g.key, lang);
+          return (
+            <div key={g.key} className={`rp-grp${isOpen ? " is-open" : ""}`} data-g={g.key}>
+              <div className="rp-grp-h">
+                <button type="button" className="rp-grp-t" aria-expanded={isOpen} aria-controls={`${uid}-${g.key}`} onClick={() => fold(g.key, !isOpen)}>
+                  <Icon className="rp-grp-i">{GROUP_ICONS[g.key]}</Icon>
+                  <span className="rp-grp-nm">
+                    <b>{name}</b>
+                    <span>{w.inGroup(n, g.ids.length)}</span>
+                  </span>
+                  <svg className="rp-grp-chev" viewBox="0 0 24 24" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+                <Switch checked={groupOn(section, columns, g.key)} onCheckedChange={(v) => pick(withGroup(section, columns, g.key, v))} aria-label={w.groupAll(name)} />
+              </div>
+              <div className="rp-grp-b" id={`${uid}-${g.key}`} inert={!isOpen}>
+                <div className="rp-grp-in">
+                  {shown.has(g.key) && (
+                    <div className="rp-opts">
+                      {g.ids.map((id) => {
+                        const sid = `${uid}-c-${id}`;
+                        const label = nameOf(id);
+                        return (
+                          <label key={id} htmlFor={sid} className={`rp-opt${have.has(id) ? " is-on" : ""}`}>
+                            <span className="rp-opt-nm">{label}</span>
+                            <InfoTip align="end" info={{ title: label, desc: columnHelp(section, id, lang) }} />
+                            <Switch id={sid} checked={have.has(id)} onCheckedChange={(v) => pick(withColumn(section, columns, id, v))} aria-label={label} />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The bar that always says what the file will hold: how many columns, their names, the file and its rows. It floats
+    just above «إنشاء تقرير» the whole time the panel scrolls (owner, 20 Dec 2026), see-through so what is under it shows
+    (reportPanel.css .rp-sum). meta: "CSV · 31 rows, one per day" */
+export function ColumnSummary({ lang, section, columns, meta }: { lang: "ar" | "en"; section: number; columns: string[]; meta: string }) {
+  const w = reportsCopy[lang].files.picker;
+  const offered = columnsOf(section);
+  const nameOf = (id: string) => {
+    const c = offered.find((x) => x.id === id);
+    return c ? (lang === "ar" ? c.ar : c.en) : id;
+  };
   /* the count in the bar grows for a moment when it changes (not when the panel opens) */
   const countRef = useRef<HTMLElement>(null);
   const first = useRef(true);
@@ -97,59 +159,8 @@ export function ColumnPicker({ lang, section, columns, onChange, meta }: { lang:
     el.classList.add("is-bump");
   }, [columns.length]);
 
-  /* a change that would leave the file with no column is refused, and says so */
-  const pick = (next: string[] | null) => {
-    if (next) onChange(next);
-    else toast({ title: w.needOne, tone: "bad", duration: 2400 });
-  };
-
   return (
-    <div ref={root} className="rp-pick">
-      <div>
-        <h3 className="rp-pick-t">{w.title}</h3>
-        <div className="rp-grps">
-          {groups.map((g) => {
-            const isOpen = open.has(g.key);
-            const n = g.ids.filter((id) => have.has(id)).length;
-            const name = groupName(g.key, lang);
-            return (
-              <div key={g.key} className={`rp-grp${isOpen ? " is-open" : ""}`} data-g={g.key}>
-                <div className="rp-grp-h">
-                  <button type="button" className="rp-grp-t" aria-expanded={isOpen} aria-controls={`${uid}-${g.key}`} onClick={() => fold(g.key, !isOpen)}>
-                    <Icon className="rp-grp-i">{GROUP_ICONS[g.key]}</Icon>
-                    <span className="rp-grp-nm">
-                      <b>{name}</b>
-                      <span>{w.inGroup(n, g.ids.length)}</span>
-                    </span>
-                    <svg className="rp-grp-chev" viewBox="0 0 24 24" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
-                  </button>
-                  <Switch checked={groupOn(section, columns, g.key)} onCheckedChange={(v) => pick(withGroup(section, columns, g.key, v))} aria-label={w.groupAll(name)} />
-                </div>
-                <div className="rp-grp-b" id={`${uid}-${g.key}`} inert={!isOpen}>
-                  <div className="rp-grp-in">
-                    {shown.has(g.key) && (
-                      <div className="rp-opts">
-                        {g.ids.map((id) => {
-                          const sid = `${uid}-c-${id}`;
-                          const label = nameOf(id);
-                          return (
-                            <label key={id} htmlFor={sid} className={`rp-opt${have.has(id) ? " is-on" : ""}`}>
-                              <span className="rp-opt-nm">{label}</span>
-                              <InfoTip align="end" info={{ title: label, desc: columnHelp(section, id, lang) }} />
-                              <Switch id={sid} checked={have.has(id)} onCheckedChange={(v) => pick(withColumn(section, columns, id, v))} aria-label={label} />
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      {/* what the file will hold, always in view at the bottom of the columns */}
+    <div className="rp-sum-dock">
       <div className="rp-sum">
         <span className="rp-sum-n">
           <b ref={countRef}>{columns.length}</b>

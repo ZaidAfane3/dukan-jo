@@ -134,7 +134,7 @@
 /* ---------- the column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» of
    Downloads/Dukkan-QA/column-picker-ideas.html, components/ReportColumnPicker.tsx), the mock-up's look and motion at the
    panel's 7/8 sizes, on the app's colour tokens (reports.css --r-*, app/globals.css) ---------- */
-.rp-cr .rp-pick { display: flex; flex-direction: column; gap: 14px; }
+.rp-cr .rp-pick { display: block; }
 .rp-cr .rp-pick-t { margin: 0 0 9px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--r-ink); }
 
 /* the sections: a card each that folds open, its name with how many of its columns are in, and its own switch */
@@ -167,8 +167,13 @@
   .rp-cr .rp-opts { grid-template-columns: 1fr 1fr; }
   .rp-cr .rp-opt:nth-child(odd) { border-inline-end: 1px solid var(--r-line); }
 }
-/* the bar: how many columns, their names, the file and its rows; it stays at the bottom while the columns scroll */
-.rp-cr .rp-sum { position: sticky; bottom: 12px; z-index: 20; display: flex; align-items: center; gap: 14px; min-height: 53px; padding: 10px 16px; border-radius: 16px; background: var(--r-ink); color: var(--r-white); box-shadow: 0 2px 8px rgb(var(--dark) / 0.08), 0 19px 44px rgb(var(--dark) / 0.16); }
+/* the bar: how many columns, their names, the file and its rows (components/ReportColumnPicker.tsx ColumnSummary). It
+   floats just above «إنشاء تقرير» the whole time the panel scrolls (owner, 20 Dec 2026): the dock is the panel body's
+   last thing, sticky at its bottom and of no height, so it takes no room; the bar is see-through Dark, blurring what
+   passes under it */
+.rp-cr .rp-sum-dock { position: sticky; bottom: 0; z-index: 20; flex: none; height: 0; }
+.rp-cr .rp-sum { position: absolute; inset-inline: 16px; bottom: 12px; display: flex; align-items: center; gap: 14px; min-height: 53px; padding: 10px 16px; border-radius: 16px; background: rgb(var(--dark) / 0.72); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); color: var(--r-white); box-shadow: 0 2px 8px rgb(var(--dark) / 0.08), 0 19px 44px rgb(var(--dark) / 0.14); }
+@container (min-width: 640px) { .rp-cr .rp-sum { inset-inline: 22px; } }
 .rp-cr .rp-sum-n { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .rp-cr .rp-sum-n b { display: inline-block; font-size: 21px; line-height: 1; font-weight: 600; }
 .rp-cr .rp-sum-n b.is-bump { animation: rp-bump 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -176,7 +181,7 @@
 .rp-cr .rp-sum-n span { font-size: 11px; opacity: 0.8; }
 .rp-cr .rp-sum-c { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); }
 .rp-cr[dir="rtl"] .rp-sum-c { -webkit-mask-image: linear-gradient(to right, transparent, black 15%); mask-image: linear-gradient(to right, transparent, black 15%); }
-.rp-cr .rp-sum-c span { flex: none; height: 23px; padding: 0 9px; border-radius: 12px; background: var(--r-ink-2); font-size: 10.5px; font-weight: 500; display: inline-flex; align-items: center; white-space: nowrap; }
+.rp-cr .rp-sum-c span { flex: none; height: 23px; padding: 0 9px; border-radius: 12px; background: color-mix(in srgb, var(--r-white) 14%, transparent); font-size: 10.5px; font-weight: 500; display: inline-flex; align-items: center; white-space: nowrap; }
 .rp-cr .rp-sum-m { flex: none; font-size: 10.5px; opacity: 0.75; white-space: nowrap; }
 /* a narrow panel (a phone): the count and the file only */
 @container (max-width: 420px) {
