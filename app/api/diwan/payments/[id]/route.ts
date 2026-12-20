@@ -116,7 +116,7 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
     const { version: _v, id: _id, ...old } = before;
     /* the payment is named by its number (kept as a number, so it stays readable for its history); the old and new values
        are the line's details (sealed like every text in them) */
-    await audit(req, staff.id, "shop.payment_edit", { type: "shop", id: String(was.account_id) }, reason, { payment: Number(id), before: old, after, store: await shopNameOf(String(was.account_id)) }, c);
+    await audit(req, staff.id, "shop.payment_edit", { type: "shop", id: String(was.account_id) }, reason, { payment: Number(id), before: old, after, store: await shopNameOf(String(was.account_id), c) }, c);
     await c.query("COMMIT");
     return answer({ result: "ok", payment: shown(now[0] as Row) });
   } catch (e) {

@@ -142,7 +142,8 @@ export function storePaysFrom(methods: Record<string, { on: boolean }>): Payment
     Inside the change's transaction, after it. */
 export async function keepCliqAfterUndelivered(c: PoolClient, accountId: string | number, wasOpen: boolean): Promise<void> {
   if (!wasOpen) return;
-  const { payment_methods } = await readSettings(["payment_methods"] as const);
+  /* through the caller's connection (r3 PR #47: a read through the pool while it holds one, server/settings.ts Reader) */
+  const { payment_methods } = await readSettings(["payment_methods"] as const, c);
   await keepCliqIfOnlyWay(c, accountId, storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>));
 }
 

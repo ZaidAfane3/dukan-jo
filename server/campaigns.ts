@@ -15,7 +15,7 @@ import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
 import { resendTurn } from "./resendPace";
-import { readSetting } from "./settings";
+import { readSetting, readSettings, type Reader } from "./settings";
 import type { CampaignLimits } from "@/components/diwan/platformSettings";
 import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
 
@@ -324,8 +324,9 @@ async function recentlyReached(q: Q, accountId: string, gapDays: number): Promis
   return new Set(rows.map((r) => String(r.contact_hash)));
 }
 
-/** How a store's campaigns are limited now (Diwan's campaign_limits) */
-export const campaignLimits = (): Promise<CampaignLimits> => readSetting("campaign_limits");
+/** How a store's campaigns are limited now (Diwan's campaign_limits; `q`: the connection to read through, a held one
+    when the caller holds one, server/settings.ts Reader) */
+export const campaignLimits = (q?: Reader): Promise<CampaignLimits> => readSetting("campaign_limits", q);
 
 /** How many of the store's customers a campaign with this audience would reach now (`count`), and how many more match
     it but are left out because one of the store's campaigns reached them within the last `gapDays` days (`tooSoon`) */
@@ -548,7 +549,9 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     if (problems.length) return await done({ status: 400 as const, body: { result: "invalid" as const, problems } });
     if (cur.channel === "mobile" && !MOBILE_SENDING) return await done({ status: 409 as const, body: { result: "mobile-soon" as const } });
     if (!emailOn()) return await done({ status: 503 as const, body: { result: "no-sender" as const } });
-    const limits = await campaignLimits();
+    /* the settings through this transaction's own connection, never a second one from the pool while it is held (r3
+       PR #47: every start at once each held one and waited for another) */
+    const { campaign_limits: limits, campaign_tracking: tracking } = await readSettings(["campaign_limits", "campaign_tracking"], c);
     const today = await c.query(`SELECT count(*)::int AS n FROM store_campaigns WHERE account_id = $1 AND ${USED_TODAY}`, [accountId]);
     if (Number(today.rows[0]?.n) >= limits.perDay) return await done({ status: 429 as const, body: { result: "daily-limit" as const, max: limits.perDay } });
 
@@ -574,7 +577,7 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     const up = await c.query(
       `UPDATE store_campaigns SET status = 'sending', recipients = $3, sender = $4, started_at = now(), updated_at = now(), note = NULL, tracked = $5, too_soon = $6
         WHERE id = $1 AND account_id = $2 RETURNING ${COLUMNS}`,
-      [id, accountId, people.length, plainText(shop.store), cur.channel === "email" && (await readSetting("campaign_tracking")).on, tooSoon],
+      [id, accountId, people.length, plainText(shop.store), cur.channel === "email" && tracking.on, tooSoon],
     );
     await c.query("COMMIT");
     started = listed(rowOf(up.rows[0]));

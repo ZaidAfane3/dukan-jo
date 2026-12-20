@@ -1163,8 +1163,10 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-acct:hover { transform: translateY(-1px); }
 .dk-acct:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 .dk-acct.is-face { width: 100%; height: 100%; pointer-events: none; transform: none; box-sizing: border-box; }
-/* the face drawn again over the open menu sits in a box measured to the pixel: a fraction short made the name end in «…» */
-.dk-acct.is-face .dk-an { overflow: visible; text-overflow: clip; }
+/* the face drawn again over the open menu sits in a box measured to the pixel: a fraction short made a name that fits
+   end in «…». Its name box keeps its width (no shrinking to that fraction) and gets 2px more room, still cut with «…»
+   when the name is longer: shown in full it ran over the chevron and out of the pill (r3 PR #47) */
+.dk-acct.is-face .dk-an { flex-shrink: 0; max-width: calc(9rem + 2px); }
 .dk-an { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.6; } /* the chip's font is 13px/1: with overflow hidden a one-line box cut off the bottom of Arabic letters («متجر عطور», owner 19 Dec 2026) */
 .dk-ach { display: grid; color: inherit; }
 .dk-ach svg { width: 14px; height: 14px; stroke: currentColor; transition: transform .3s var(--dk-ease); }

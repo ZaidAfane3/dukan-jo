@@ -6,7 +6,7 @@ import type { OrderFacts } from "./orderFacts";
 import { handFactsOf } from "./useStoreOrders";
 
 /* the reason's rule lives in orderDeleteRule.ts, so the server can use it too */
-export { DELETE_REASON, cleanDeleteReason, deleteReasonOk, everSale } from "./orderDeleteRule";
+export { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale } from "./orderDeleteRule";
 
 /* Deleting an order needs a reason. The reason is kept with the deletion so it reaches Bastah if anything goes wrong.
 

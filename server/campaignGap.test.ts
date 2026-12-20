@@ -21,7 +21,11 @@ let inserted: string[] = [];
 let started: unknown[] | null = null;
 
 const query = async (sql: string, values: unknown[] = []) => {
-  if (sql.includes("FROM platform_settings")) return { rows: values[0] === "campaign_limits" && limits ? [{ value: limits }] : [] };
+  /* one setting (readSetting) or several at once (readSettings: "Send now" reads its two through its own connection) */
+  if (sql.includes("FROM platform_settings")) {
+    const asked = ([] as unknown[]).concat(values[0]);
+    return { rows: asked.includes("campaign_limits") && limits ? [{ key: "campaign_limits", value: limits }] : [] };
+  }
   if (sql.includes("FROM store_orders")) return { rows: [A, B].map((e) => ({ contact: e, status: "delivered", created_at: new Date().toISOString() })) };
   if (sql.includes("FROM store_campaign_recipients r JOIN store_campaigns c")) {
     const days = Number(values[1]);

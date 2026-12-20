@@ -109,7 +109,8 @@ export async function nextCodeRules(q: Q, accountIds: string[]): Promise<{ lists
     const { rows } = await q.query(`SELECT account_id, value FROM store_data WHERE account_id = ANY($1::bigint[]) AND key = 'seen-coupons'`, [ids]);
     for (const r of rows) lists.set(String(r.account_id), parseList((r.value as string | undefined) ?? null, cleanCoupon));
   }
-  const { discount_features } = await readSettings(["discount_features"] as const);
+  /* through the caller's connection (r3 PR #47: a read through the pool while it holds one, server/settings.ts Reader) */
+  const { discount_features } = await readSettings(["discount_features"] as const, q);
   return { lists, features: discount_features };
 }
 

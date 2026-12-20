@@ -155,7 +155,7 @@ export const PUT = staffRoute("billing", async (req, staff, ctx) => {
        ON CONFLICT (account_id) DO UPDATE SET rate_bp = $2, pay_hours = $3, grace_days = $4, updated_by = $5, updated_at = now()`,
       [id, after.rateBp, after.payHours, after.graceDays, staff.id],
     );
-    await audit(req, staff.id, "shop.commission", { type: "shop", id }, null, { before, after, store: await shopNameOf(id) }, c);
+    await audit(req, staff.id, "shop.commission", { type: "shop", id }, null, { before, after, store: await shopNameOf(id, c) }, c);
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});

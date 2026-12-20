@@ -333,6 +333,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     const phone = ownCourierPhone(setup[1] as string);
     if (phone !== null) await handOverProofs(await db(), a.id, phone, courierBefore).catch((e) => console.error("[documents] hand over", a.id, e));
   };
+  /* a save answered inside the transaction that still hands over (not-ready): done after the connection is given back */
+  let handOverAfter = false;
   const client = await (await db()).connect();
   try {
     await client.query("BEGIN");
@@ -398,7 +400,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
          It is still checked below as a store going live, so a store that can't sell yet keeps its first design back, as
          before. */
       const firstSave = before("seen-storefront") === null && after("seen-storefront") !== null;
-      const autoOpen = firstSave && (await readSetting("setup_auto_open")).on;
+      /* through this save's connection, never a second one while it is held (r3 PR #47) */
+      const autoOpen = firstSave && (await readSetting("setup_auto_open", client)).on;
       if (firstSave && !autoOpen && !pausedIn(after("seen-maintenance"))) {
         const closed = maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } });
         const i = set.findIndex(([k]) => k === "seen-maintenance");
@@ -469,7 +472,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         /* nothing else in it (a list sent back "stale" is something: it is answered as usual, for the browser to merge) */
         if (!set.length && !remove.length && !Object.keys(stale).length) {
           await client.query("ROLLBACK");
-          await handOver();
+          /* once this connection is given back (below): handOver reads through the pool (r3 PR #47) */
+          handOverAfter = true;
           return answer({ result: "not-ready", missing, why, refused }, 409);
         }
       }
@@ -582,6 +586,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     throw e;
   } finally {
     client.release();
+    if (handOverAfter) await handOver();
   }
   let lostLink: string | null = null;
   if ([...set.map(([k]) => k), ...(remove as string[])].some((k) => SHOP_KEYS.has(k))) {

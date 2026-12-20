@@ -9,7 +9,9 @@ type Queryable = { query: (text: string, values?: unknown[]) => Promise<{ rows: 
     its design there), so the reminders page, his customers' emails and the dashboard agree before launch too. A saved
     value that can't be read counts as none (Arabic only). */
 export async function storeLangOf(c: Queryable, accountId: string): Promise<StoreLanguage> {
-  const { on } = await readSetting("store_english");
+  /* through his connection: a checkout reads this inside its transaction, and asking the pool for a second connection
+     while one is held can wait for good once every connection is held so (r3 PR #47, server/settings.ts Reader) */
+  const { on } = await readSetting("store_english", c);
   if (!on) return "both";
   const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key IN ('seen-storefront', 'seen-design-draft')`, [accountId]);
   const value = (key: string): unknown => {

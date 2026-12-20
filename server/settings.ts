@@ -9,7 +9,7 @@ import { db } from "./db";
 /** A connection to read through: a caller's own client (a transaction or a snapshot it holds), else the pool. A reader
     inside a held client must pass it: asking the pool for a second connection while one is held can wait for good once
     every connection is held the same way (server/closedMonths.ts inSnapshot, r2 PR #47). */
-type Reader = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
+export type Reader = { query: (sql: string, params: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 
 /** One setting as Bastah uses it now (`q`: the connection to read through, see Reader) */
 export async function readSetting<K extends SettingKey>(key: K, q?: Reader): Promise<PlatformSettings[K]> {

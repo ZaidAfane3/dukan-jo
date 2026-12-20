@@ -145,7 +145,8 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
       if (termsChanged(was, to)) await keepOrderTerms(c, was);
       /* a higher Silver: the published stores it takes below Silver whose only way to pay is CliQ keep CliQ */
       if (to.silver > was.silver) {
-        const { payment_methods } = await readSettings(["payment_methods"] as const);
+        /* through this transaction's connection, never a second one while it is held (r3 PR #47) */
+        const { payment_methods } = await readSettings(["payment_methods"] as const, c);
         const dukkanOn = storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>);
         const keep = (await publishedPayState(c))
           .filter((st) => !st.kept && levelOf(st.delivered, was) >= CLIQ_LEVEL && levelOf(st.delivered, to) < CLIQ_LEVEL && onlyCliq(orderPays(dukkanOn, st.chosen)))
@@ -227,7 +228,8 @@ async function tellCityGone(before: DukkanShip, moves: { from: Bi; to: Bi | null
 async function storesLeftWithoutPay(c: { query: (sql: string, values?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }, before: PaymentMethods, after: PaymentMethods): Promise<string[]> {
   const was = storePaysFrom(before);
   const will = storePaysFrom(after);
-  const { commission } = await readSettings(["commission"] as const);
+  /* through the caller's transaction, never a second connection while it is held (r3 PR #47) */
+  const { commission } = await readSettings(["commission"] as const, c);
   return (await publishedPayState(c))
     .filter((st) => {
       const cliq = st.kept || levelOf(st.delivered, commission) >= CLIQ_LEVEL;

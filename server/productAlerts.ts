@@ -25,7 +25,8 @@ const parse = (v: string | undefined): unknown => {
     product are put back. Run inside the save's transaction. Gives the value to keep (the same text when nothing changed,
     or the section is on). */
 export async function keepAlertsWhenOff(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<string> {
-  if ((await readSetting("product_alerts")).on) return value;
+  /* through the caller's connection (r3 PR #47: a read through the pool while it holds one, server/settings.ts Reader) */
+  if ((await readSetting("product_alerts", c)).on) return value;
   const incoming = parse(value);
   if (!Array.isArray(incoming)) return value;
   const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);

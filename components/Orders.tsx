@@ -16,7 +16,7 @@ import { nextOrderNumber } from "./orderNumbers";
 import { publicSettings, refreshPublicSettings, shipCityLists, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { loadSetup } from "./setup";
 import { RequiredMark } from "./Required";
-import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, everSale, handFactsNow, logDeletion, unlogDeletion } from "./orderDeletions";
+import { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale, handFactsNow, logDeletion, unlogDeletion } from "./orderDeletions";
 import type { OrderFacts } from "./orderFacts";
 import { serverMode } from "./notifications";
 import { onlineRev, pullOnlineKeys, SAVES_CONFIRMED } from "./serverSync";
@@ -285,6 +285,11 @@ export function Orders() {
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   /* one deletion per dialog, even on a double click */
   const deleting = useRef(false);
+  /* the delete dialog's opening: a new number each time it opens or closes, so a history read on its way when he
+     closed it (or opened it again) deletes nothing (orderDeleteRule.ts afterDeleteCheck) */
+  const deleteTurn = useRef(0);
+  /* «حذف» pressed and the order's history being read again: the dialog's buttons wait, and it says so */
+  const [deleteChecking, setDeleteChecking] = useState(false);
   /* "Payment received" is asked first (it takes the stock); `paying`: the order (its server id) on its way */
   const [askPaid, setAskPaid] = useState(false);
   /* «راسل العميل»: the order (its keyOf) whose message form is open (components/CustomerMail.tsx) */
@@ -559,7 +564,9 @@ export function Orders() {
   useEffect(() => {
     setReason("");
     setDeleteFailed(false);
+    setDeleteChecking(false);
     deleting.current = false;
+    deleteTurn.current += 1;
     if (!confirmDelete) return;
     reasonRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setConfirmDelete(false);
@@ -925,13 +932,18 @@ export function Orders() {
     if (deleting.current || !deleteReasonOk(reason)) return;
     deleting.current = true;
     setDeleteFailed(false);
-    const fresh = serverMode() ? await handFactsNow() : new Map<number, OrderFacts>();
+    setDeleteChecking(true);
+    const got = await afterDeleteCheck(deleteTurn.current, () => deleteTurn.current, async () => (serverMode() ? await handFactsNow() : new Map<number, OrderFacts>()));
+    /* he closed the dialog (or opened it again) while the read was on its way: nothing deleted; closing reset the
+       dialog's state already (r3 PR #47) */
+    if (got.kind === "gone") return;
     deleting.current = false;
+    setDeleteChecking(false);
     /* not read (offline, a slow or busy server): nothing deleted, and the dialog stays open with his reason and says why,
        so he can try again (r2 PR #47: it closed with no word, and every try failed the same way) */
-    if (!fresh) return setDeleteFailed(true);
-    setHandFacts(fresh);
-    remove(id, fresh);
+    if (got.kind === "failed") return setDeleteFailed(true);
+    setHandFacts(got.facts);
+    remove(id, got.facts);
   };
 
   /* ---------------- the board (the owner's mock-up of 13 Dec 2026, V.orders) ---------------- */
@@ -1646,6 +1658,7 @@ export function Orders() {
               aria-describedby="d-hint"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
+              readOnly={deleteChecking}
               placeholder={o.deleteReasonPh}
               maxLength={DELETE_REASON.max}
               className={`${field} block resize-y py-3 leading-relaxed`}
@@ -1655,9 +1668,10 @@ export function Orders() {
               <span dir="ltr">{reason.length}/{DELETE_REASON.max}</span>
             </p>
             {deleteFailed && <p role="alert" className="mt-4 text-sm text-rose-600">{o.deleteCheckFailed}</p>}
+            {deleteChecking && <p role="status" className="mt-4 text-sm text-muted">{o.deleteChecking}</p>}
             <div className="mt-6 flex gap-3">
-              <button type="submit" disabled={!reasonOk} className="h-12 flex-1 rounded-xl bg-rose-600 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-rose-600">{o.deleteYes}</button>
-              <button type="button" onClick={() => setConfirmDelete(false)} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{o.cancel}</button>
+              <button type="submit" disabled={!reasonOk || deleteChecking} aria-busy={deleteChecking || undefined} className="h-12 flex-1 rounded-xl bg-rose-600 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-rose-600">{o.deleteYes}</button>
+              <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleteChecking} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{o.cancel}</button>
             </div>
           </form>
         </div>

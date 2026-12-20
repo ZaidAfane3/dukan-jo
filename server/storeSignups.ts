@@ -432,8 +432,8 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
   if (ok === "closed" || ok === "sold-out") return { status: 409, body: { result: ok } };
   const pool = await db();
   /* how many are still waiting for a press (those given back included; those in a batch being sent are not) */
-  const left = async () =>
-    Number((await pool.query(`SELECT count(*)::int AS n FROM store_signups WHERE account_id = $1 AND kind = 'back_in_stock' AND product_id = $2 AND size = $3 AND notified_at IS NULL AND claim_key IS NULL`, [accountId, g.id, g.size])).rows[0]?.n ?? 0);
+  const left = async (q: { query: typeof pool.query } = pool) =>
+    Number((await q.query(`SELECT count(*)::int AS n FROM store_signups WHERE account_id = $1 AND kind = 'back_in_stock' AND product_id = $2 AND size = $3 AND notified_at IS NULL AND claim_key IS NULL`, [accountId, g.id, g.size])).rows[0]?.n ?? 0);
 
   const key = `back-in-stock:${randomUUID()}`;
   /* the batch: each reader's allowances taken at once, before anything is waited for; the ones over a limit are not
@@ -470,8 +470,9 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
     }
     if (!picked.rows.length) {
       await c.query("ROLLBACK");
-      /* nobody waits for a press, but some are in a batch still being settled: they are being told, not gone */
-      const inBatch = await pool.query(
+      /* nobody waits for a press, but some are in a batch still being settled: they are being told, not gone (through
+         this connection, out of its transaction now: never a second one while it is held, r3 PR #47) */
+      const inBatch = await c.query(
         `SELECT 1 FROM store_signups WHERE account_id = $1 AND kind = 'back_in_stock' AND product_id = $2 AND size = $3 AND notified_at IS NULL AND claim_key IS NOT NULL LIMIT 1`,
         [accountId, g.id, g.size],
       );
@@ -482,7 +483,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
       await c.query("ROLLBACK");
       for (const b of backs) b();
       console.info(`[dev] back in stock: ${go.length} email(s) for product ${g.id} (email is off, nothing was sent)`);
-      return { status: 200, body: { result: "ok", sent: 0, left: await left(), stub: true } };
+      return { status: 200, body: { result: "ok", sent: 0, left: await left(c), stub: true } };
     }
     if (unusable.length) await c.query(`UPDATE store_signups SET notified_at = now(), email = '' WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, unusable]);
     if (go.length)

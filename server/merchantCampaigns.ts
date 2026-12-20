@@ -461,7 +461,7 @@ export async function startMerchantCampaign(id: string, staffId: string): Promis
       `UPDATE merchant_campaigns SET status = 'sending', recipients = $2, started_by = $3, started_at = now(), updated_at = now(), note = NULL,
               opens_counted = $4 WHERE id = $1`,
       /* whether its emails count opens is fixed now, so every batch (and one sent again) is the very same email */
-      [id, n, staffId, (await readSetting("merchant_campaign_opens")).on],
+      [id, n, staffId, (await readSetting("merchant_campaign_opens", c)).on],
     );
     await c.query("COMMIT");
     started = true;
