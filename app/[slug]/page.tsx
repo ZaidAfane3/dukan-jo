@@ -62,10 +62,11 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
    (?category=<name>) the store really shows is its own address; anything else (a search, a cart link, made-up or old
    parts) is the store's home. The store's link name as saved, so /My-Store and /my-store count as one, and a category
    in the store's own spelling. A page drawn in English keeps ?lang=en (the address without it is the Arabic page), so a
-   search engine and a shared link both get the English one. */
-function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar"): string {
+   search engine and a shared link both get the English one. A store in one language has one address for each page, with
+   no ?lang= (as its links and the sitemap have it: pageLanguage.ts storeLinkLang), English only too. */
+function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; categories?: unknown[]; pages: unknown[] | null; onlyLang?: "ar" | "en" | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar"): string {
   const home = `/${encodeURIComponent(store.setup.slug)}`;
-  const inLang = (u: string) => (lang === "en" ? `${u}${u.includes("?") ? "&" : "?"}lang=en` : u);
+  const inLang = (u: string) => (lang === "en" && !store.onlyLang ? `${u}${u.includes("?") ? "&" : "?"}lang=en` : u);
   const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
   if (typeof q.p === "string" && has(store.products, q.p)) return inLang(`${home}?p=${encodeURIComponent(q.p)}`);
   const page = typeof q.page === "string" ? shownPage(pagesOpenIn(store.pages, lang), q.page) : null;

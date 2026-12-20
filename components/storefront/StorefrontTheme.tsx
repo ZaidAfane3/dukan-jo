@@ -1348,7 +1348,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const taglineHole = !tagline && spotted("identity:tagline");
   /* The logo and name lead to the store's home page: its own address on the public store (a new tab opens it as any
      link does), the home page in place everywhere else. In the designer a click edits them. */
-  const homeHref = routed && visitor ? `/${visitor.setup.slug}` : "#";
+  /* in the language he reads, as every other link (a new tab or a copied link keeps it: storeLinkLang) */
+  const homeHref = routed && visitor ? storeAddress(visitor.setup.slug, { product: null, page: null }, data.pages, linkLang) : "#";
   const goHome = () => {
     setMenu(false);
     if (queryNow.current.trim()) endSearch(true);

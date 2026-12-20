@@ -51,6 +51,7 @@ const COUNTED_FIELDS: Record<string, readonly string[]> = {
   "seen-products": ["quantity", "sizes", "colours", "soldOnline"],
   "seen-coupons": ["used", "usedOnline"],
 };
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /* the counted fields that split an item's stock (its sizes, its colours): see byField */
 const SPLIT_FIELDS = new Set(["sizes", "colours"]);
 
@@ -235,6 +236,11 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
     /* only theirs changed it: their value (or none, when they removed the field) */
     if (counted.includes(k) ? !mineCounts : mh !== th && mh === baseOf(k)) {
       if (inTheirs) out[k] = theirs[k];
+    } else if (k === "skus" && mh !== baseOf(k) && th !== baseOf(k) && isMap(mine[k]) && isMap(theirs[k])) {
+      /* a product's codes, one per size (s:<size>) and colour (c:<id>), changed on both sides: code by code, this side's
+         over theirs, so a code only the other device typed (or moved with a size it renamed: sizeMoves.ts) stays; a code
+         of a size or colour the product no longer has is dropped when it is cleaned (reportFacts.ts cleanSkus) */
+      out[k] = { ...theirs[k], ...mine[k] };
     } else if (inMine) out[k] = mine[k];
   };
   for (const k of Object.keys(mine)) take(k);

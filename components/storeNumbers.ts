@@ -667,7 +667,11 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     if (!inSpan(o, span)) continue;
     const a = orderAt(o, asOf);
     const st = saleState(a);
-    if (st === "expected") {
+    /* still on its way by the one rule the Payments file and the Wallet use (collectInPeriod): a sale in the period
+       later moved back is already in its sales (and its refunds), not money still coming. "In the period" runs to
+       `asOf`, the whole file's end, so a day row and the Total judge an order alike (an order is never a sale before
+       it is placed, so from `span.from` is the same as from its own day) */
+    if (collectInPeriod(true, soldIn(o, { from: span.from, to: asOf }), a)) {
       expectedOrders += 1;
       expectedSales += orderSplit(o).net;
     } else if (st === "none" && isSale(a)) notCharged += 1;
