@@ -4,21 +4,21 @@ import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { syncOnOpen } from "./accounts";
 import { isStaffPage } from "./diwan/nav";
-import { isStoreAddress } from "./safe";
+import { isSitePage, isStoreAddress } from "./safe";
 import { carryTour, demoActive, dropCarryFromAddress, endDemo, installAccounts, installDemoIfActive, reseedDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { OtherTabScreen } from "./OtherTabScreen";
 import { SaveNotice } from "./SaveNotice";
 
 const words = {
-  en: { label: "Platform tour: fake data only", create: "Create your own store", end: "End the tour" },
-  ar: { label: "تجربة المنصة: بيانات وهمية فقط", create: "أنشئ متجرك الخاص", end: "إنهاء التجربة" },
+  en: { create: "Create your own store", end: "End the tour" },
+  ar: { create: "أنشئ متجرك الخاص", end: "إنهاء التجربة" },
 };
 
 /* Switches the browser's storage to the tour's made-up copy (see demoSandbox.ts) before any page
    reads its data, and shows a small bar while the tour is running. It sits first in the layout. */
-/* In the tour every form can be opened and looked at, but never filled in or sent. Fields are
-   switched off and say "Fake demo" where they are empty, and a note sits on top of each form.
+/* In the tour every form can be opened and looked at, but never filled in or sent. Text fields are
+   switched off (choices stay usable) and say "Fake demo" where they are empty, and a note sits on top of each form.
    It works on the page itself, so it covers every form without changing each page. */
 function useFormLock(on: boolean, lang: "en" | "ar") {
   useEffect(() => {
@@ -41,7 +41,13 @@ function useFormLock(on: boolean, lang: "en" | "ar") {
         form.dataset.demoLock = "1";
         /* a form marked data-demo-quiet says it itself (a one-row form the note would squeeze into: StoreLink.tsx) */
         if (!form.hasAttribute("data-demo-quiet")) form.setAttribute("data-demo-note", note);
-        form.querySelectorAll<HTMLElement>("input, textarea, select, button[type=submit]").forEach(lockField);
+        /* choices (a radio, a tick, a list, a slider) stay usable: they only change what the form shows, such as the
+           report's CSV / PDF preview (owner, 19 Dec 2026: "in demo I was just pressing PDF and CSV"); typing and sending
+           stay off, so nothing can be filled in or sent */
+        form.querySelectorAll<HTMLElement>("input, textarea, button[type=submit]").forEach((el) => {
+          if (el instanceof HTMLInputElement && /^(radio|checkbox|range|color)$/.test(el.type)) return;
+          lockField(el);
+        });
       });
       /* The settings page keeps its fields outside of form tags */
       if (window.location.pathname.startsWith("/settings")) {
@@ -106,9 +112,8 @@ function useTour() {
 }
 
 /* The bar is near-black. It carries the .dash class (for the dashboard's font weights), and .dash sets the
-   text to the page's own colour, which is near-black and wins over the bar's text-white. So the label and the
+   text to the page's own colour, which is near-black and wins over the bar's text-white. So the buttons (no label: owner, 20 Dec 2026) and the
    end button say white themselves. */
-const label = "text-xs font-semibold text-white sm:text-sm";
 const create = "rounded-lg bg-brand-light px-3.5 py-1.5 text-xs font-bold text-brand-dark transition hover:bg-brand-pale";
 const end = "rounded-lg border border-white/50 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10";
 
@@ -128,19 +133,23 @@ export function DemoBoot() {
     installAccounts();
   }
   const { on, lang, w } = useTour();
-  useFormLock(on && !staff, lang);
+  const path = usePathname() ?? "";
+  /* Bastah's public website (home, privacy, terms, the site pages) is not part of the tour: no tour bar there and its
+     forms stay usable; the tour keeps running, so going back to the dashboard carries on with it (owner, 20 Dec 2026:
+     "after going into demo then going into home page the bar stays there") */
+  const site = isSitePage(path);
+  useFormLock(on && !staff && !site, lang);
   useCarryTour(on && !staff);
   /* a signed-in account: check its session and bring in its store from the server (accounts.ts) */
   useEffect(() => void (notMerchantPage() || syncOnOpen()), []);
   /* In the store designer the bar sits higher, so it does not cover the zoom controls at the bottom of the canvas */
-  const inDesigner = (usePathname() ?? "").startsWith("/design");
+  const inDesigner = path.startsWith("/design");
   if (staff) return null;
   /* a signed-in store: a change the server refused for good is said, on every page (the tour saves nothing) */
   /* ...and when another tab of the account is the active one, the screen that says so (oneTab.ts) */
-  if (!on) return <><SaveNotice /><OtherTabScreen /></>;
+  if (!on || site) return <><SaveNotice /><OtherTabScreen /></>;
   return (
     <div role="status" data-undo-avoid className={`demo-pill dash fixed ${inDesigner ? "bottom-20" : "bottom-4"} start-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-brand-dark px-4 py-2.5 text-white shadow-2xl ring-1 ring-white/15 rtl:translate-x-1/2`}>
-      <span className={label}>{w.label}</span>
       <div className="flex gap-2">
         <button type="button" onClick={() => endDemo("/signup")} className={create}>{w.create}</button>
         <button type="button" onClick={() => endDemo()} className={end}>{w.end}</button>
@@ -162,7 +171,6 @@ export function DemoStrip() {
   if (!on) return null;
   return (
     <div role="status" className="dash flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-brand-dark px-5 py-2 text-white md:px-10">
-      <span className={label}>{w.label}</span>
       <div className="flex gap-2">
         <button type="button" onClick={() => endDemo("/signup")} className={create}>{w.create}</button>
         <button type="button" onClick={() => endDemo()} className={end}>{w.end}</button>

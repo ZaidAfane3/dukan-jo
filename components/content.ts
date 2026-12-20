@@ -123,7 +123,6 @@ export type Content = {
     hexHint: string;
     hexInvalid: string;
     nameLabel: string;
-    nameHint: string;
     namePh: string;
     descLabel: string;
     descHint: string;
@@ -239,7 +238,7 @@ export type Content = {
       errName: string;
       errAddress: string;
     };
-    service: { label: string; hint: string; phoneLabel: string; phonePh: string; invalid: string; previewHint: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; waInvalid: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
+    service: { label: string; hint: string; phoneLabel: string; phonePh: string; invalid: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; waInvalid: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
     link: {
       label: string;
       hint: string;
@@ -315,7 +314,6 @@ export type Content = {
     cols: [string, string, string, string, string];
     emptyOrders: string;
     /** the tour's sample orders (no store of his own to read): the mock-up's five */
-    latestSample: { n: number; name: string; city: string; pay: "cliq" | "cash" | "card"; status: "pending" | "review" | "processing" | "shipping" | "delivered"; total: string }[];
     cartsTitle: string;
     /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart) */
     cartsToday: string;
@@ -638,7 +636,6 @@ export const content: Record<Lang, Content> = {
       hexHint: "Type any hex code, like #ae72ff or 0af, or pick a color.",
       hexInvalid: "That isn't a valid hex code. Use 3 or 6 characters, like #ae72ff.",
       nameLabel: "Store name",
-      nameHint: "Choose a distinctive name for your brand.",
       namePh: "For example: Olive & Co",
       descLabel: "Store description",
       descHint: "Add a short, attractive description for your visitors.",
@@ -754,7 +751,6 @@ export const content: Record<Lang, Content> = {
         phoneLabel: "Phone number",
         phonePh: "7X XXX XXXX",
         invalid: "Enter a valid mobile number, e.g. 0791234567",
-        previewHint: "Your number appears in your store footer",
         contact: "Contact us",
         useSame: "Use the same number registered in your account",
         registered: "Registered number",
@@ -789,12 +785,12 @@ export const content: Record<Lang, Content> = {
       sections: ["Sales", "Orders", "Customers", "Visitors", "Abandoned carts", "Payments", "Inventory"],
       manage: "Manage reports",
       ranges: ["Last 7 days", "Last 30 days", "This month"],
-      cards: ["Net sales", "Total sales", "Net profit", "Total costs"],
+      cards: ["Net sales", "Gross sales", "Net profit", "Total costs"],
       recommended: "Recommended",
       refresh: "Refresh",
       updated: "Updated at",
       summary: "Summary",
-      rows: ["Total sales", "Discounts", "Net sales", "Cost of goods sold", "Shipping costs", "Taxes", "Payment fees", "Total costs", "Net profit"],
+      rows: ["Gross sales", "Discounts", "Net sales", "Cost of goods sold", "Free delivery you paid for", "Taxes", "Payment fees", "Total costs", "Net profit"],
       sampleToggle: "Preview with sample data",
       sampleNote: "Sample data, not real sales",
       soon: "This report is coming soon in this prototype.",
@@ -841,17 +837,18 @@ export const content: Record<Lang, Content> = {
         ],
       },
       help: {
+        /* the sales split (owner, 19 Dec 2026), as everywhere in Reports (reportsContent.ts sec) */
         totalSales: {
-          title: "Total sales",
-          desc: "The value of all orders before discounts are applied. It includes products, shipping and taxes, and does not include refunds.",
-          formula: ["Total sales", "=", "(Product prices before discount", "×", "Quantity sold)", "+", "Shipping fees", "+", "Taxes", "−", "Refunds"],
+          title: "Gross sales",
+          desc: "What the products sold were worth before discounts: each product's price × its quantity, without delivery fees. Orders cancelled before they became a sale, and test orders, aren't in it. An order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day.",
+          formula: ["Gross sales", "=", "Product price", "×", "Quantity"],
         },
-        netSales: { title: "Net sales", desc: "Total sales after subtracting discounts.", formula: ["Net sales", "=", "Total sales", "−", "Discounts"] },
-        netProfit: { title: "Net profit", desc: "Your profit after deducting total costs from net sales.", formula: ["Net profit", "=", "Net sales", "−", "Total costs"] },
-        totalCosts: { title: "Total costs", desc: "Everything it costs to make these sales: the cost of your products (as recorded in each product's details), shipping, taxes, payment fees, and any extra fees such as a cash-on-delivery charge." },
-        discounts: { title: "Discounts", desc: "The value of coupons and offers applied to orders." },
-        cogs: { title: "Cost of goods sold", desc: "What the products you sold cost you." },
-        shipping: { title: "Shipping costs", desc: "What you paid carriers to deliver orders." },
+        netSales: { title: "Net sales", desc: "What the products sold came to after discounts, without delivery fees.", formula: ["Net sales", "=", "Gross sales", "−", "Discounts"] },
+        netProfit: { title: "Net profit", desc: "What you keep of your net sales after the cost of the products, Bastah's commission and the free delivery you paid for. Delivery fees customers paid aren't in it.", formula: ["Net profit", "=", "Net sales", "−", "Total costs"] },
+        totalCosts: { title: "Total costs", desc: "The costs of these sales: the cost of the products sold, Bastah's commission and the free delivery you paid for. Delivery fees customers paid pass on to the courier, so they aren't a cost." },
+        discounts: { title: "Discounts", desc: "What discount codes and offers took off the products. A free delivery isn't a discount here." },
+        cogs: { title: "Cost of goods sold", desc: "What the products you sold cost you, from the cost saved with each product on the order the day it sold." },
+        shipping: { title: "Free delivery you paid for", desc: "The delivery fees a free delivery discount waived, which you still pay the courier: exact with Bastah Ship, an estimate with your own courier." },
         taxes: { title: "Taxes", desc: "Taxes collected or owed on these sales." },
         fees: { title: "Payment fees", desc: "Fees charged by payment providers on each order." },
         abandoned: { title: "Abandoned carts", desc: "Carts where a customer added products but left without completing the order, in the selected period." },
@@ -881,7 +878,7 @@ export const content: Record<Lang, Content> = {
       netSales: "Net sales",
       orders: "Orders",
       totalOrders: "Total orders",
-      avgOrder: "Average order",
+      avgOrder: "Average sold order",
       chartLabel: "Sales chart",
       viewReports: "See all reports",
       up: "Up ",
@@ -900,13 +897,6 @@ export const content: Record<Lang, Content> = {
       allOrders: "All orders",
       cols: ["#", "Customer", "Payment", "Status", "Total"],
       emptyOrders: "Data will appear here once it's available.",
-      latestSample: [
-        { n: 1049, name: "Mariam Haddad", city: "Amman · Jubeiha", pay: "cliq", status: "pending", total: "64" },
-        { n: 1048, name: "Ahmad Zoubi", city: "Irbid", pay: "cash", status: "pending", total: "23.5" },
-        { n: 1047, name: "Heba Qasem", city: "Amman · Shmeisani", pay: "cliq", status: "processing", total: "41" },
-        { n: 1046, name: "Lina Abdullah", city: "Amman · Abdoun", pay: "cliq", status: "pending", total: "50" },
-        { n: 1045, name: "Hamza Khalil", city: "Irbid", pay: "cash", status: "pending", total: "30.5" },
-      ],
       cartsTitle: "Abandoned carts",
       cartsToday: "carts you can remind today",
       cartsWaiting: "Sales waiting in carts",
@@ -1219,7 +1209,6 @@ export const content: Record<Lang, Content> = {
       hexHint: "اكتب أي رمز لون مثل #ae72ff أو 0af، أو اختر لونًا.",
       hexInvalid: "هذا ليس رمز لون صحيحًا. استخدم 3 أو 6 خانات مثل #ae72ff.",
       nameLabel: "اسم المتجر",
-      nameHint: "اختر اسمًا مميزًا لعلامتك التجارية.",
       namePh: "مثال: زيتون وشركاه",
       descLabel: "وصف المتجر",
       descHint: "أضف وصفًا موجزًا وجذابًا يظهر لزوّار متجرك.",
@@ -1333,7 +1322,6 @@ export const content: Record<Lang, Content> = {
         phoneLabel: "رقم الجوال",
         phonePh: "7X XXX XXXX",
         invalid: "أدخل رقم جوال صحيح، مثل 0791234567",
-        previewHint: "سيظهر رقمك في تذييل متجرك",
         contact: "تواصل معنا",
         useSame: "استخدام نفس الرقم المسجَّل في حسابك",
         registered: "الرقم المسجّل",
@@ -1373,7 +1361,7 @@ export const content: Record<Lang, Content> = {
       refresh: "تحديث",
       updated: "آخر تحديث",
       summary: "الملخص",
-      rows: ["إجمالي المبيعات", "الخصومات", "صافي المبيعات", "تكلفة المنتجات المباعة", "تكاليف الشحن", "الضرائب", "رسوم الدفع الإلكتروني", "إجمالي التكاليف", "صافي الأرباح"],
+      rows: ["إجمالي المبيعات", "الخصومات", "صافي المبيعات", "تكلفة المنتجات المباعة", "توصيل مجاني تحمّلته", "الضرائب", "رسوم الدفع الإلكتروني", "إجمالي التكاليف", "صافي الأرباح"],
       sampleToggle: "معاينة ببيانات تجريبية",
       sampleNote: "بيانات تجريبية وليست مبيعات حقيقية",
       soon: "هذا التقرير قادم قريبًا في هذا النموذج الأولي.",
@@ -1422,15 +1410,15 @@ export const content: Record<Lang, Content> = {
       help: {
         totalSales: {
           title: "إجمالي المبيعات",
-          desc: "إجمالي قيمة المبيعات قبل تطبيق الخصومات، ويشمل المنتجات والشحن والضرائب، ولا يشمل المسترجعات.",
-          formula: ["إجمالي المبيعات", "=", "(أسعار المنتجات قبل الخصم", "×", "الكمية المباعة)", "+", "رسوم الشحن", "+", "الضرائب", "−", "المسترجعات"],
+          desc: "قيمة المنتجات المباعة قبل الخصومات: سعر كل منتج × كميته، دون رسوم التوصيل. الطلبات التي أُلغيت قبل أن تصير مبيعة، والطلبات التجريبية، لا تدخل فيه. والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع.",
+          formula: ["إجمالي المبيعات", "=", "سعر المنتج", "×", "الكمية"],
         },
-        netSales: { title: "صافي المبيعات", desc: "إجمالي المبيعات بعد خصم الخصومات.", formula: ["صافي المبيعات", "=", "إجمالي المبيعات", "−", "الخصومات"] },
-        netProfit: { title: "صافي الأرباح", desc: "إجمالي الأرباح بعد خصم إجمالي التكاليف من صافي المبيعات.", formula: ["صافي الأرباح", "=", "صافي المبيعات", "−", "إجمالي التكاليف"] },
-        totalCosts: { title: "إجمالي التكاليف", desc: "كل ما تكلّفه هذه المبيعات: تكلفة المنتجات (حسب التكلفة المسجّلة في بيانات كل منتج)، والشحن، والضرائب، ورسوم الدفع الإلكتروني، وأي رسوم إضافية مثل رسوم الدفع عند الاستلام." },
-        discounts: { title: "الخصومات", desc: "قيمة الكوبونات والعروض المطبّقة على الطلبات." },
-        cogs: { title: "تكلفة المنتجات المباعة", desc: "ما كلّفتك المنتجات التي بعتها." },
-        shipping: { title: "تكاليف الشحن", desc: "ما دفعته لشركات التوصيل لتوصيل الطلبات." },
+        netSales: { title: "صافي المبيعات", desc: "قيمة المنتجات المباعة بعد الخصومات، دون رسوم التوصيل.", formula: ["صافي المبيعات", "=", "إجمالي المبيعات", "−", "الخصومات"] },
+        netProfit: { title: "صافي الأرباح", desc: "ما يبقى لك من صافي المبيعات بعد تكلفة المنتجات وعمولة بسطة والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء لا تدخل فيه.", formula: ["صافي الأرباح", "=", "صافي المبيعات", "−", "إجمالي التكاليف"] },
+        totalCosts: { title: "إجمالي التكاليف", desc: "تكاليف هذه المبيعات: تكلفة المنتجات المباعة، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء تمرّ إلى شركة التوصيل، فليست تكلفة." },
+        discounts: { title: "الخصومات", desc: "ما خصمته أكواد الخصم والعروض من المنتجات. التوصيل المجاني ليس خصمًا هنا." },
+        cogs: { title: "تكلفة المنتجات المباعة", desc: "ما كلّفتك المنتجات التي بعتها، من التكلفة المحفوظة مع كل منتج في الطلب يوم بيعه." },
+        shipping: { title: "توصيل مجاني تحمّلته", desc: "رسوم التوصيل التي أعفى منها خصم توصيل مجاني، وتدفعها أنت لشركة التوصيل: دقيقة مع شحن بسطة، وتقديرية مع مندوبك الخاص." },
         taxes: { title: "الضرائب", desc: "الضرائب المحصّلة أو المستحقة على هذه المبيعات." },
         fees: { title: "رسوم الدفع الإلكتروني", desc: "الرسوم التي تفرضها جهات الدفع على كل طلب." },
         abandoned: { title: "عدد السلات المتروكة", desc: "السلات التي أضاف فيها العميل منتجات ثم غادر دون إتمام الطلب، خلال الفترة المحددة." },
@@ -1479,13 +1467,6 @@ export const content: Record<Lang, Content> = {
       allOrders: "كل الطلبات",
       cols: ["#", "العميل", "الدفع", "الحالة", "المجموع"],
       emptyOrders: "ستظهر البيانات هنا عند توفّرها.",
-      latestSample: [
-        { n: 1049, name: "مريم حداد", city: "عمّان · الجبيهة", pay: "cliq", status: "pending", total: "64" },
-        { n: 1048, name: "أحمد الزعبي", city: "إربد", pay: "cash", status: "pending", total: "23.5" },
-        { n: 1047, name: "هبة قاسم", city: "عمّان · الشميساني", pay: "cliq", status: "processing", total: "41" },
-        { n: 1046, name: "لينا عبدالله", city: "عمّان · عبدون", pay: "cliq", status: "pending", total: "50" },
-        { n: 1045, name: "حمزة خليل", city: "إربد", pay: "cash", status: "pending", total: "30.5" },
-      ],
       cartsTitle: "السلات المتروكة",
       cartsToday: "سلة يمكنك تذكير أصحابها اليوم",
       cartsWaiting: "مبيعات تنتظر في السلات",

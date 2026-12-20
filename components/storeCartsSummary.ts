@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { merchantCall, onServer } from "./merchantApi";
+import { demoActive } from "./demoSandbox";
+import { tourCartSums } from "./demoData";
 
 /* The home page and Reports show a signed-in store's abandoned carts in short: the sums of the list on Marketing >
    Abandoned carts (GET /api/abandoned-carts, server/storeCarts.ts listStoreCarts). */
@@ -19,8 +21,8 @@ export type CartSums = {
 };
 
 /** The signed-in store's abandoned carts for a range (0: last 7 days, 1: last 30 days, 2: this month), read when the
-    page opens, when the range changes and when he comes back to the tab. `on`: a signed-in store outside the tour (only
-    such a store's carts are kept). sums is null while they load, or when the server did not answer (`failed`). */
+    page opens, when the range changes and when he comes back to the tab. `on`: a signed-in store (only such a store's
+    carts are kept), or the platform tour (its made-up carts). sums is null while they load, or when the server did not answer (`failed`). */
 export function useCartSums(range: number): { on: boolean; sums: CartSums | null; failed: boolean; reload: () => Promise<void> } {
   const [on, setOn] = useState(false);
   const [sums, setSums] = useState<CartSums | null>(null);
@@ -53,12 +55,18 @@ export function useCartSums(range: number): { on: boolean; sums: CartSums | null
     } else setFailed(true);
   }, [range]);
   useEffect(() => {
+    /* the platform tour: the sums of its made-up carts (demoData.ts), the same ones Marketing > Abandoned carts lists */
+    if (demoActive()) {
+      setOn(true);
+      setSums(tourCartSums(range));
+      return;
+    }
     if (!onServer()) return;
     setOn(true);
     void reload();
     const inView = () => document.visibilityState === "visible" && void reload();
     document.addEventListener("visibilitychange", inView);
     return () => document.removeEventListener("visibilitychange", inView);
-  }, [reload]);
+  }, [reload, range]);
   return { on, sums, failed, reload };
 }

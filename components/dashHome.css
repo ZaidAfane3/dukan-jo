@@ -2,7 +2,7 @@
    the charts' bars and tooltip, the goal's bar and the moving parts. Every rule is inside .dh,
    so no other page changes. Light only (Bastah has no dark mode). */
 .dh { --dh-ease: cubic-bezier(.22, 1, .36, 1); --dh-spring: cubic-bezier(.34, 1.56, .64, 1); --dh-good: rgb(var(--success));
-  --dh-line: rgb(var(--silver)); --dh-tint: rgb(var(--lavender-tint)); --dh-goal: linear-gradient(90deg, rgb(var(--dark)), rgb(var(--royal))); }
+  --dh-line: rgb(var(--silver)); --dh-tint: rgb(var(--lavender-tint)); --dh-goal: rgb(var(--dark)), rgb(var(--royal)) 45%, rgb(var(--lavender-hover)) 80%, rgb(var(--lavender)); }
 
 /* a word in the script font: the store's name in the greeting */
 .dh-acc { font-family: var(--font-ruqaa), var(--font-sans); font-weight: 700; color: rgb(var(--primary)); font-size: 1.12em; }
@@ -39,7 +39,12 @@ html[lang=en] .dh-acc { font-family: var(--font-elegant-ar), Georgia, serif; fon
 
 /* ---- the monthly goal: Dark to Royal ---- */
 .dh-meter { height: 10px; border-radius: 10px; overflow: hidden; background: rgb(var(--soft)); }
-.dh-meter > span { display: block; height: 100%; border-radius: 10px; background: var(--dh-goal); }
+/* The monthly goal's fill: the old Dark-to-Royal start, brightening toward Lavender the further it gets (owner, 19 Dec
+   2026). The colours are spread over the whole track (100cqw) and the fill only shows the part reached: dark at 10%,
+   Royal at half, bright Lavender at the goal. */
+.dh-meter { container-type: inline-size; }
+.dh-meter > span { display: block; height: 100%; border-radius: 10px; background-image: linear-gradient(90deg, var(--dh-goal)); background-size: 100cqw 100%; background-repeat: no-repeat; background-position: left center; }
+.dh-meter > span:dir(rtl) { background-image: linear-gradient(270deg, var(--dh-goal)); background-position: right center; }
 .dh-gcin input { text-transform: uppercase; font-family: ui-monospace, Consolas, monospace; }
 
 /* ---- the last hour's visitors: the newest five minutes full Lavender, the bars growing in one by one ---- */

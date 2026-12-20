@@ -255,19 +255,19 @@ const none = { en: "", ar: "" };
 const PAGES: Record<string, { hero: Hero; part: React.ReactNode }> = {
   "/solutions/payments": {
     hero: { crumbs: [{ label: PAYMENTS.crumb }], eyebrow: PAYMENTS.eyebrow, title: PAYMENTS.title, lead: PAYMENTS.lead },
-    part: <ShotPart url="bastah.store" />,
+    part: <ShotPart url="bastah.co" />,
   },
   "/solutions/shipping": {
     hero: { crumbs: [{ label: SHIPPING.crumb }], eyebrow: SHIPPING.eyebrow, title: SHIPPING.title, lead: SHIPPING.lead },
-    part: <ShotPart url="bastah.store" />,
+    part: <ShotPart url="bastah.co" />,
   },
   "/solutions/store-design": {
     hero: { crumbs: [{ label: STORE_DESIGN_META.title }], eyebrow: STORE_DESIGN.hero.eyebrow, title: STORE_DESIGN.hero.title, lead: STORE_DESIGN.hero.lead },
-    part: <ShotPart url="bastah.store/design" />,
+    part: <ShotPart url="bastah.co/design" />,
   },
   "/solutions/marketing": {
     hero: { crumbs: [{ label: MARKETING_META.title }], eyebrow: MARKETING.hero.eyebrow, title: MARKETING.hero.title, lead: MARKETING.hero.lead },
-    part: <ShotPart url="bastah.store/marketing" />,
+    part: <ShotPart url="bastah.co/marketing" />,
   },
   "/solutions/themes": {
     hero: { crumbs: [{ label: THEMES_META.title }], eyebrow: THEMES_PAGE.hero.eyebrow, title: THEMES_PAGE.hero.title, lead: THEMES_PAGE.hero.lead, actions: false },

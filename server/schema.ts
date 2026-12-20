@@ -706,9 +706,16 @@ export const DIWAN_SCHEMA = `
     /* the support email merchants see, when it was saved from Diwan while the old name's address was still the default:
        moved once to the new default (only that exact old address; any other address staff wrote stays) */
     IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'bastah-rename-2') THEN
-      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.store"')
+      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.co"')
         WHERE key = 'support_contact' AND value->>'email' = 'hello@dukkan.store';
       INSERT INTO start_seeds (key) VALUES ('bastah-rename-2');
+    END IF;
+    /* Bastah's domain is bastah.co (owner, 20 Dec 2026), not bastah.store: the default support address saved before that
+       moves once to hello@bastah.co (only that exact address; any other address staff wrote stays) */
+    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'bastah-co-domain') THEN
+      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.co"')
+        WHERE key = 'support_contact' AND value->>'email' = 'hello@bastah.store';
+      INSERT INTO start_seeds (key) VALUES ('bastah-co-domain');
     END IF;
   END $$;
   INSERT INTO catalog_themes (id, source, status, price, sort, released_at) VALUES
@@ -1010,6 +1017,30 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS edited_by BIGINT REFERENCES staff (id);
+  /* Each correction of a payment (owner, 19 Dec 2026, R15): when, by whom, and its values before and after, so the
+     commission statement can replay a payment's history (server/commission.ts paymentEntriesOf): a correction is the old
+     amount reversed and the new one entered on the moment it was made, and a closed statement never changes. Written in
+     the same step as the correction (app/api/diwan/payments/[id] PATCH). Corrections made before this was kept are only
+     in the activity log: those payments count as they are now, from when they were recorded. */
+  CREATE TABLE IF NOT EXISTS payment_edits (
+    id            BIGSERIAL PRIMARY KEY,
+    payment_id    BIGINT NOT NULL REFERENCES payments (id) ON DELETE CASCADE,
+    account_id    BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    staff_id      BIGINT REFERENCES staff (id),
+    old_amount    NUMERIC(10, 3) NOT NULL,
+    old_method    TEXT NOT NULL,
+    old_reference TEXT NOT NULL DEFAULT '',
+    old_paid_on   DATE NOT NULL,
+    old_purpose   TEXT,
+    new_amount    NUMERIC(10, 3) NOT NULL,
+    new_method    TEXT NOT NULL,
+    new_reference TEXT NOT NULL DEFAULT '',
+    new_paid_on   DATE NOT NULL,
+    new_purpose   TEXT
+  );
+  CREATE INDEX IF NOT EXISTS payment_edits_account ON payment_edits (account_id, at);
+  CREATE INDEX IF NOT EXISTS payment_edits_payment ON payment_edits (payment_id);
   /* ---------- whether a store order's delivery fee was left for the store to confirm (server/storeOrders.ts) ----------
      fee_open: true when his own courier had no fee set and the delivery was not free (the customer was told "Confirmed by
      the store"), false when not. Empty on orders placed before it was kept: the Orders page works it out from the
@@ -1169,7 +1200,7 @@ export const DIWAN_SCHEMA = `
      words, sealed like the store's other data. audience: who it is for (components/campaignRules.ts cleanAudience).
      recipients, sent, failed, skipped: counts only (skipped: unsubscribed meanwhile, or never reached because it was
      stopped). sender: the store's name when it started, the emails' sender (fixed, so a batch sent again is the very same
-     email). started_at counts towards the store's 3 campaigns a day (not one that failed with none sent). They go with the account. */
+     email). started_at counts towards the store's campaigns a day (Diwan's campaign_limits.perDay; not one that failed with none sent). They go with the account. */
   CREATE TABLE IF NOT EXISTS store_campaigns (
     id           BIGSERIAL PRIMARY KEY,
     account_id   BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
@@ -1193,6 +1224,9 @@ export const DIWAN_SCHEMA = `
     started_at   TIMESTAMPTZ,
     finished_at  TIMESTAMPTZ
   );
+  /* too_soon: customers its audience matched but left out when it started, because one of the store's campaigns
+     reached them within Diwan's campaign_limits.gapDays (anti-spam, owner 19 Dec 2026). A count only. */
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS too_soon INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX IF NOT EXISTS store_campaigns_account ON store_campaigns (account_id, id DESC);
   CREATE INDEX IF NOT EXISTS store_campaigns_started ON store_campaigns (account_id, started_at) WHERE started_at IS NOT NULL;
   CREATE INDEX IF NOT EXISTS store_campaigns_sending ON store_campaigns (started_at) WHERE status = 'sending';
@@ -1305,12 +1339,20 @@ export const DIWAN_SCHEMA = `
     at         TIMESTAMPTZ NOT NULL DEFAULT now()
   );
   /* paused_until: set when the reader chose "pause this store's emails for 30 days" instead (NULL: unsubscribed for
-     good). Until then he is left out like the others; after it he gets the store's campaigns again. Rows kept before
+     good). The page no longer offers a pause (owner, 19 Dec 2026: one-click unsubscribe); rows paused before still keep
+     the reader out until their pause ends. Until then he is left out like the others; after it he gets the store's campaigns again. Rows kept before
      this column are unsubscribes for good, as they were. */
   ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS paused_until TIMESTAMPTZ;
-  /* store_unsub_reasons: how many times readers gave each reason when they paused or unsubscribed (the optional choice
-     on the unsubscribe page): a count per store and reason only, with nothing of who gave it (no address, no
-     fingerprint, no date). The merchant sees these counts on Marketing > Campaigns. */
+  /* reason: the one-line reason this unsubscribe's reader picked on the unsubscribe page after unsubscribing (one of
+     components/campaignRules.ts UNSUB_REASONS; NULL: none picked), set once (server/campaigns.ts unsubReasonGiven). The
+     counts the merchant sees on Marketing > Campaigns are counted from these rows (listCampaigns), so Undo, which
+     deletes the row, takes its reason away too, and unsubscribing again can't count one twice (review, 19 Dec 2026).
+     Rows from before have none. */
+  ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS reason TEXT;
+  /* reason_given and store_unsub_reasons: how reasons were kept before (a yes/no on the row, and a count per store and
+     reason that Undo never took back). No longer written or read since the reason is kept on the row (19 Dec 2026);
+     kept so older databases need no change (accounts are reset at launch, so their old counts are simply left out). */
+  ALTER TABLE store_unsubscribes ADD COLUMN IF NOT EXISTS reason_given BOOLEAN NOT NULL DEFAULT false;
   CREATE TABLE IF NOT EXISTS store_unsub_reasons (
     account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     reason     TEXT NOT NULL,
@@ -1318,7 +1360,8 @@ export const DIWAN_SCHEMA = `
     PRIMARY KEY (account_id, reason)
   );
   /* store_unsub_pages: the merchant's own short words on his store's unsubscribe page, one per language (plain text,
-     sealed, components/campaignRules.ts UNSUB_MESSAGE_MAX). Empty: the page's default words. Kept in a table of its own,
+     sealed). No longer written or read (owner, 19 Dec 2026: the page always shows its default words); kept so older
+     databases need no change. Kept in a table of its own,
      not in store_data, so the browser's saving of the store's data can never write it without the server's cleaning. */
   CREATE TABLE IF NOT EXISTS store_unsub_pages (
     account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
@@ -1760,6 +1803,117 @@ export const DIWAN_SCHEMA = `
   /* next_coupon: the id of the next-order coupon that ran when the order was placed (server/nextOrderCodes.ts
      runningNextCoupon): its code is made from that coupon once the order is delivered (giveNextCode); NULL: none ran */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS next_coupon TEXT;
+
+  /* ---------- what the reports need, kept when it happens (owner's report rebuild, step 1, 19 Dec 2026) ----------
+     Only new tables and columns: no existing row is changed (accounts are reset at launch, so older rows are not filled
+     in; whatever reads these copes with NULL / no rows). Written by server/reportData.ts; the rules in
+     components/reportFacts.ts. No customer's name, mobile, email or address is in any of them.
+
+     commission_grace_days: the grace days after an order's commission is late, as they were for the store when the order
+     was placed (like commission_hours above), so a later change in Diwan never changes an older order's grace (owner,
+     19 Dec 2026: "if we change the commission today, last week's commission and data must never change"). NULL on orders
+     placed before: given the values they have now before Diwan changes them (server/commission.ts keepOrderTerms).
+     delivery_waived: the delivery fee the order would have paid when a free delivery discount (a coupon, an automatic
+     one or the "free delivery over X" offer) made it free: what the merchant pays the courier for it. NULL: no fee was
+     waived. Who delivers it is ship_by, kept with the order when it was placed: 'dukkan' (Bastah Ship's price from
+     Diwan: exact) or 'own' (his own courier's fee as he set it: his estimate). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_grace_days INTEGER;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_waived NUMERIC(12, 3);
+  /* tax_number: the store's sales tax number as it was when the order was placed (R33, components/reportFacts.ts
+     taxNumberAtSale), '' when the store was not registered for sales tax then; its invoice prints this one, never a number
+     typed later. NULL on orders placed before (their invoice falls back to the number in the settings now:
+     components/sheetVat.ts invoiceTax). The orders he keeps himself keep it in their saved list (store_data "seen-orders"). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS tax_number TEXT;
+
+  /* Every status change of an order, in the order it happened, never changed or removed after (only with its store
+     order, or its account). A store order's rows carry its id; one he keeps himself (added by hand or from his store
+     preview, store_data "seen-orders") has none and is found by its number (numbers are never given twice in a store:
+     components/orderNumbers.ts). field 'status': from_value -> to_value of the order's status (from_value NULL: the
+     order was made); field 'payment': a store order's payment_status ('test'/'unpaid' -> 'paid' and back). actor: who
+     changed it: the customer (placing it), the merchant, Bastah Ship's courier (Diwan's marks) or the system. changed_at
+     is the server's time of the change (for his own orders: when his browser's save reached the server). */
+  CREATE TABLE IF NOT EXISTS order_status_history (
+    id             BIGSERIAL PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    order_no       INTEGER NOT NULL,
+    store_order_id BIGINT REFERENCES store_orders (id) ON DELETE CASCADE,
+    source         TEXT NOT NULL CHECK (source IN ('store', 'hand')),
+    field          TEXT NOT NULL DEFAULT 'status' CHECK (field IN ('status', 'payment')),
+    from_value     TEXT,
+    to_value       TEXT NOT NULL,
+    actor          TEXT NOT NULL CHECK (actor IN ('merchant', 'system', 'courier', 'customer')),
+    changed_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS order_status_history_order ON order_status_history (account_id, order_no, id);
+  CREATE INDEX IF NOT EXISTS order_status_history_at ON order_status_history (account_id, changed_at);
+  /* a page of store orders reads only its own orders' rows (server/reportData.ts orderFactsFor) */
+  CREATE INDEX IF NOT EXISTS order_status_history_store ON order_status_history (store_order_id) WHERE store_order_id IS NOT NULL;
+
+  /* Refunds: one row per refund, with its amount, so a part refund can be added later (lines: which lines and how many,
+     NULL for a whole order). Today a refund is the whole order: written when an order becomes refunded, with its whole
+     total. undone_at: the order left refunded again (his undo, or he changed its status back): the refund did not stand;
+     a report counts a row only while it is not undone (or was undone after the period it reports). reason: why (sealed,
+     server/crypto.ts, when the pages come to ask for it; NULL today). */
+  CREATE TABLE IF NOT EXISTS order_refunds (
+    id             BIGSERIAL PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    order_no       INTEGER NOT NULL,
+    store_order_id BIGINT REFERENCES store_orders (id) ON DELETE CASCADE,
+    source         TEXT NOT NULL CHECK (source IN ('store', 'hand')),
+    amount         NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
+    lines          JSONB,
+    reason         TEXT,
+    actor          TEXT NOT NULL CHECK (actor IN ('merchant', 'system', 'courier', 'customer')),
+    refunded_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    undone_at      TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS order_refunds_account ON order_refunds (account_id, refunded_at);
+  CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (account_id, order_no) WHERE undone_at IS NULL;
+  CREATE INDEX IF NOT EXISTS order_refunds_store ON order_refunds (store_order_id) WHERE store_order_id IS NOT NULL;
+
+  /* Every change of a counted stock: a product, its size ('' none: the size's name as saved) and its colour ('' none: the
+     colour's id), by how many (change: the new count less the old, unlimited counted as 0) and the count after it
+     (stock_after; NULL: unlimited from then). reason: 'sale' (an order took it), 'cancel' / 'refund' (an order gave it
+     back), 'back' (an order moved back to waiting gave it back), 'edit' (the merchant's save of his products: his own
+     changes, and what his own and preview orders moved in his browser), 'new' (a product, size or colour added) or
+     'import' (Instagram import). The stock at any moment is the last stock_after before it. */
+  CREATE TABLE IF NOT EXISTS stock_history (
+    id             BIGSERIAL PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    product_id     BIGINT NOT NULL,
+    size           TEXT NOT NULL DEFAULT '',
+    colour         TEXT NOT NULL DEFAULT '',
+    change         INTEGER NOT NULL,
+    stock_after    INTEGER,
+    reason         TEXT NOT NULL CHECK (reason IN ('sale', 'cancel', 'refund', 'back', 'edit', 'new', 'import')),
+    order_no       INTEGER,
+    store_order_id BIGINT REFERENCES store_orders (id) ON DELETE SET NULL,
+    changed_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS stock_history_at ON stock_history (account_id, changed_at);
+  CREATE INDEX IF NOT EXISTS stock_history_product ON stock_history (account_id, product_id, id);
+  /* the stock was unlimited before this change (a count given to a product that had no limit): its stock then was
+     "No limit", not 0 (server/reportData.ts stockAt). Older rows are false and keep the count rule. */
+  ALTER TABLE stock_history ADD COLUMN IF NOT EXISTS from_unlimited BOOLEAN NOT NULL DEFAULT false;
+
+  /* Closed months (owner, 20 Dec 2026): a store's month that has ended (Jordan time), worked out ONCE and kept as it was
+     when it closed, never worked out again (server/closedMonths.ts, components/closedMonths.ts closeMonth): its Reports
+     figures, its Bastah commission statement and every report file with every column. month: 'YYYY-MM'; closed_at: when
+     it was worked out (the first request that needed it after it ended: there is no timer); data: the saved JSON, sealed
+     (server/crypto.ts: it holds customers' names), so TEXT, not JSONB. One row per store and month: two requests closing
+     the same month at once save it once (INSERT … ON CONFLICT DO NOTHING). */
+  CREATE TABLE IF NOT EXISTS closed_months (
+    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    month       TEXT NOT NULL CHECK (month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+    closed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    data        TEXT NOT NULL,
+    UNIQUE (account_id, month)
+  );
+  /* marks: what the closing saw (components/closedMonths.ts MonthMarks, JSON: the highest ids of the store's status
+     changes, refunds, payments, payment corrections and objections, and the refunds undone and objections answered in
+     the month): a change it did not see counts in a later month (markedAt), never in none and never in two. Only ids,
+     nothing private, so not sealed. A new column only: no row is changed. */
+  ALTER TABLE closed_months ADD COLUMN IF NOT EXISTS marks TEXT;
 
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}

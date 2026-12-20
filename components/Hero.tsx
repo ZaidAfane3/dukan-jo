@@ -1,6 +1,7 @@
 "use client";
 
-import { Arrow, Icon, useAppLink, useMagnetic } from "./Nav";
+import { useId } from "react";
+import { Arrow, useAppLink, useMagnetic } from "./Nav";
 import { linkAttrs } from "./siteContent";
 import { Headline, Shot } from "./Sections";
 import { useSite } from "./useSiteContent";
@@ -36,7 +37,8 @@ export function Hero() {
             )}
           </div>
           <div>
-            <span className="hero__note">
+            <span className="hero__note rgp-line">
+              <RegistrationPin />
               {h.note}
             </span>
           </div>
@@ -54,11 +56,11 @@ export function Hero() {
           <div className="phone">
             <Shot name="store-mada-m" widths={[300, 500, 700]} fallback={700} sizes="260px" alt={h.phoneAlt} width={1170} height={2532} eager />
           </div>
+          {/* the two cards carry the real marks: CliQ's logo for the CliQ payment, Bastah's B for Bastah Ship (owner, 18 Dec 2026) */}
           <div className="chip chip--a">
-            <span className="chip__ic">
-              <Icon>
-                <path d="M5 12L9.66667 17L19 7" />
-              </Icon>
+            <span className="chip__ic chip__ic--logo">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logos/cliq-tight.png" alt="CliQ" width={515} height={229} />
             </span>
             <span>
               {h.paid.title}
@@ -66,10 +68,9 @@ export function Hero() {
             </span>
           </div>
           <div className="chip chip--b">
-            <span className="chip__ic" style={{ background: "var(--brand-tint)", color: "var(--brand-deep)" }}>
-              <Icon>
-                <path d="M14 18L14 7C14 5.34315 12.6569 4 11 4L2 4M2 8L8 8M2 12L5 12M2 16L2 17C2 17.5523 2.44772 18 3 18L4 18M10 18L14 18M20 18L21 18C21.5523 18 22 17.5523 22 17L22 13C22 12.4696 21.7893 11.9609 21.4142 11.5858L18.4142 8.58579C18.0391 8.21071 17.5304 8 17 8L14 8M9 18C9 19.1046 8.1046 20 7 20C5.8954 20 5 19.1046 5 18C5 16.8954 5.8954 16 7 16C8.1046 16 9 16.8954 9 18ZM19 18C19 19.1046 18.1046 20 17 20C15.8954 20 15 19.1046 15 18C15 16.8954 15.8954 16 17 16C18.1046 16 19 16.8954 19 18Z" fill="none" />
-              </Icon>
+            <span className="chip__ic chip__ic--logo">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/bastah-b.svg" alt="" width={104} height={104} />
             </span>
             <span>
               {h.ship.title}
@@ -79,5 +80,71 @@ export function Hero() {
         </div>
       </div>
     </section>
+  );
+}
+
+/* The registration line's map pin: a pin pushed into a wall map, flying a waving Jordanian flag (owner brief
+   Bastah-registration-pin-prompt.md, 19 Dec 2026). Decorative (the line beside it says the same), never mirrored in
+   Arabic, and played once by CSS alone (home.css .rgp). The cloth's four shapes come from one wavy top edge; the star is
+   Jordan's seven-pointed star, one point straight up, in the red triangle where the real flag has it. */
+const PIN_WAVE = [0, 0.4, 0.8, 1.1, 1.4, 1.6, 1.7, 1.7, 1.5, 1.2, 0.7, 0.1, -0.6, -1.3, -2.1, -2.8, -3.4, -3.8, -4.1, -4.1, -4, -3.6, -2.9, -2.1, -1.1];
+const PIN_STEP = 3.5; // the cloth's width (84) in 24 steps
+const PIN_STRIPE = 18; // one stripe; the cloth is three stripes tall
+
+/** the band of cloth between two heights below its top edge, following the wave */
+function pinCloth(from: number, to: number) {
+  const edge = (dy: number) => PIN_WAVE.map((y, i) => `${(i * PIN_STEP).toFixed(1)},${(y + dy).toFixed(1)}`);
+  return [...edge(from), ...edge(to).reverse()].join(" ");
+}
+
+/* The seven-pointed star: outer radius 8, inner 3.2 (sharp points that still read as seven at the pin's size; the real
+   flag's star is rounder and smaller), centred on the cloth's middle line at the triangle's inner centre. */
+const PIN_STAR = Array.from({ length: 14 }, (_, i) => {
+  const a = -Math.PI / 2 + (i * Math.PI) / 7;
+  const r = i % 2 ? 3.2 : 8;
+  return `${(14.8 + r * Math.cos(a)).toFixed(2)},${(28.45 + r * Math.sin(a)).toFixed(2)}`;
+}).join(" ");
+const PIN_FLAG = pinCloth(0, 3 * PIN_STRIPE);
+
+function RegistrationPin() {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const head = `rgp-head-${uid}`;
+  const clip = `rgp-flag-clip-${uid}`;
+  /* Hard-coded hexes are the flag's own colours (black, white, green #007A3D, red #CE1126) and its light and shade:
+     a flag is never recoloured to the brand (repo rule exception). The pin, its head and the ring use tokens (home.css). */
+  return (
+    <svg className="rgp" viewBox="0 0 124 134" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id={head} cx="0.35" cy="0.3" r="0.8">
+          <stop className="rgp-head-hi" offset="0" />
+          <stop className="rgp-head-mid" offset="0.5" />
+          <stop className="rgp-head-lo" offset="1" />
+        </radialGradient>
+        <clipPath id={clip}>
+          <polygon points={PIN_FLAG} />
+        </clipPath>
+      </defs>
+      <ellipse className="rgp-ring" cx="34" cy="124" rx="30" ry="5.5" fill="none" strokeWidth="1.5" />
+      <ellipse className="rgp-shadow" cx="34" cy="124" rx="9" ry="2.2" />
+      <g className="rgp-pin">
+        <path className="rgp-needle" d="M24 14 L34 124" strokeWidth="3" strokeLinecap="round" />
+        <g className="rgp-flag">
+          <g transform="translate(27 20) rotate(5.2)">
+            <polygon points={pinCloth(0, PIN_STRIPE)} fill="#000000" />
+            <polygon points={pinCloth(PIN_STRIPE, 2 * PIN_STRIPE)} fill="#FFFFFF" />
+            <polygon points={pinCloth(2 * PIN_STRIPE, 3 * PIN_STRIPE)} fill="#007A3D" />
+            <polygon points="0,0 42,26.4 0,54" fill="#CE1126" />
+            <polygon points={PIN_STAR} fill="#FFFFFF" />
+            <g clipPath={`url(#${clip})`}>
+              <rect x="25" y="-10" width="13" height="74" fill="#000000" fillOpacity="0.13" />
+              <rect x="52" y="-10" width="15" height="74" fill="#FFFFFF" fillOpacity="0.16" />
+              <rect x="72" y="-10" width="12" height="74" fill="#000000" fillOpacity="0.1" />
+            </g>
+            <polygon className="rgp-edge" points={PIN_FLAG} fill="none" strokeWidth="0.8" />
+          </g>
+        </g>
+        <circle cx="23.5" cy="10" r="8" fill={`url(#${head})`} />
+      </g>
+    </svg>
   );
 }

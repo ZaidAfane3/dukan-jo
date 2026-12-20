@@ -57,7 +57,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       const first = was[0] as { same: boolean; reference: string | null } | undefined;
       return first && (!first.same || (first.reference ?? "") !== reference) ? answer({ result: "key-used" }, 409) : answer({ result: "ok" });
     }
-    await audit(req, staff.id, "shop.payment", { type: "shop", id }, note || null, { payment: String(rows[0].id), amount, method, ...(purpose ? { purpose } : {}), store: await shopNameOf(id) }, c);
+    await audit(req, staff.id, "shop.payment", { type: "shop", id }, note || null, { payment: String(rows[0].id), amount, method, ...(purpose ? { purpose } : {}), store: await shopNameOf(id, c) }, c);
     await notify(id, "paymentReceived", { amount, method }, c);
     await c.query("COMMIT");
   } catch (e) {

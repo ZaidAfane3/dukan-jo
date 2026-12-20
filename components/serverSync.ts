@@ -22,6 +22,7 @@ import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, ty
 import { bounceIfSuspended } from "./suspended";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
+import { browserOnlyKey } from "./browserKeys";
 
 /* ---------------- store orders and the saved stock ----------------
    Customers' orders on the public store take their products out of the saved stock on the server, and count a
@@ -369,7 +370,13 @@ export function resumeSaves() {
   if (!me || halted || !gate() || resumed === me) return;
   resumed = me;
   let any = false;
-  for (const [k, mark] of Object.entries(readOutbox(me))) {
+  const kept = readOutbox(me);
+  /* a browser-only key left waiting by an older page (bastah-... before they were shared, components/browserKeys.ts):
+     the server refuses it, so it is crossed out, never sent */
+  const own = Object.keys(kept).filter(browserOnlyKey);
+  if (own.length) editOutbox(me, (o) => own.forEach((k) => delete o[k]));
+  for (const [k, mark] of Object.entries(kept)) {
+    if (browserOnlyKey(k)) continue;
     /* this tab already has its own change of it on the way */
     if (pending.has(k) || marks.has(k)) continue;
     pending.set(k, accountValue(k));
@@ -411,6 +418,9 @@ let saveNowPressed = 0;
     "invalid", or "media-full" when the store's space for pictures is full) */
 export const SAVE_REFUSED = "bastah-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
+
+/** Fired on window when the server confirmed a save; detail is the keys it now has (string[]) */
+export const SAVES_CONFIRMED = "bastah-saves-confirmed";
 
 /** Fired on window when changes could not reach the server and wait to be sent again (detail true: no connection, or
     the server is busy), and when they have gone since (detail false). SaveNotice.tsx says so. */
@@ -854,7 +864,8 @@ function keepRefusedDesign(design: string) {
     } catch {
       /* not a draft: only the design is kept */
     }
-    const keep = was && typeof was === "object" && !Array.isArray(was) ? was : {};
+    /* (the language a draft with no design kept alone is in the design sent: storage.ts pendingDraftLanguage) */
+    const { language: _language, ...keep } = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
     localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ ...keep, config }));
   } catch {
     /* not a design, or storage full: the server's copy still comes back */
@@ -1130,6 +1141,10 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     else batch.forEach((_, k) => !keep.has(k) && settle(owner, k, sent.get(k)));
   }
 
+  /* the keys the server now has: pages that read what the server works out from them (an order's facts:
+     useStoreOrders) read it again */
+  const done = Array.from(batch.keys()).filter((k) => !again.has(k));
+  if (done.length && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: done }));
   if (!again.size) {
     /* a key waiting for its pictures keeps the growing wait between tries */
     if (!wait) failures = 0;

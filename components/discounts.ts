@@ -23,6 +23,7 @@
 
 import { DISCOUNT_FEATURES, type DiscountFeatures } from "./diwan/platformSettings";
 import { percentOf, roundFils } from "./moneyText";
+import { fromFils, splitFils, toFils } from "./storeNumbers";
 import { COUPON_CODE, couponDates, count, discountType, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
 import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
@@ -154,6 +155,9 @@ export type DiscountResult = {
   orderOff: number;
   /* the two together (the order's `discount`): never more than the products come to */
   discount: number;
+  /* what the product discounts took off each line, by the index of input.lines (the line's own product discount, kept
+     on the order line at checkout so its sales tax is worked out on what it was sold for: storeNumbers.ts orderVat) */
+  lineOff: number[];
   freeDelivery: boolean;
   /* discounts left out only because of who the customer is (new / returning / used it before): the server sends them
      back so the cart can leave them out too */
@@ -196,6 +200,16 @@ function forCustomer(c: Coupon, who: DiscountCustomer): boolean {
   return true;
 }
 
+/* `percent` % taken ONCE on the total of `values` (the lines at `idx`, in JOD), never more than that total, then shared
+   over those lines by value with the largest-remainder rule (splitFils) in whole fils, written into `off` */
+function spreadPercent(off: number[], idx: number[], values: number[], percent: number): void {
+  if (!idx.length) return;
+  const total = fils(values.reduce((n, v) => n + v, 0));
+  const take = Math.min(total, percentOf(total, percent));
+  const parts = splitFils(toFils(take), values.map(toFils));
+  idx.forEach((i, k) => (off[i] = fromFils(parts[k])));
+}
+
 /* What a product discount (amount off products, buy X get Y) takes off each line, by line index; null when the cart
    doesn't meet it (`why`: its minimum, or none of its products) */
 function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] = []): { off: number[] } | { why: "min" | "items" } {
@@ -208,11 +222,17 @@ function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] =
     const amount = fils(mine.reduce((n, l) => n + l.qty * l.price, 0));
     const pieces = mine.reduce((n, l) => n + l.qty, 0);
     if ((c.minOrder > 0 && amount < c.minOrder) || ((c.minQty ?? 0) > 0 && pieces < (c.minQty ?? 0))) return { why: "min" };
+    if (c.kind === "percent") {
+      /* a percent is taken once on the total of its own lines, then shared over them by line value (largest remainder),
+         never rounded per line and added up: the same goods on two lines or on one get the same off */
+      const idx = lines.map((l, i) => (mine.includes(l) ? i : -1)).filter((i) => i >= 0);
+      spreadPercent(off, idx, idx.map((i) => fils(lines[i].qty * lines[i].price)), c.value);
+      return { off };
+    }
     lines.forEach((l, i) => {
       if (!mine.includes(l)) return;
-      const total = fils(l.qty * l.price);
-      /* a percent of the line, or a fixed amount off each piece, never more than the line */
-      off[i] = Math.min(total, c.kind === "percent" ? percentOf(total, c.value) : fils(l.qty * Math.min(l.price, c.value)));
+      /* a fixed amount off each piece, never more than the line */
+      off[i] = Math.min(fils(l.qty * l.price), fils(l.qty * Math.min(l.price, c.value)));
     });
     return { off };
   }
@@ -280,11 +300,21 @@ function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] =
   if (c.perOrder) times = Math.min(times, c.perOrder);
   if (times < 1) return { why: (onlyBuy + both) > 0 ? "min" : "items" };
   /* the pieces got (gotFor above; fewer times always fit too) are the ones discounted */
-  (gotFor(times) ?? []).forEach((n, i) => {
+  const gotN = gotFor(times) ?? [];
+  if (c.getKind === "pct") {
+    /* a percent is taken once on all the got pieces' total (as a product discount's percent is), then shared over
+       their lines by value: never rounded per piece or per line and added up, which took a fils too many off */
+    const idx = gotN.map((n, i) => (n ? i : -1)).filter((i) => i >= 0);
+    spreadPercent(off, idx, idx.map((i) => fils(gotN[i] * lines[i].price)), c.getVal ?? 0);
+    return { off };
+  }
+  gotN.forEach((n, i) => {
     if (!n) return;
     const l = lines[i];
-    const each = c.getKind === "pct" ? percentOf(l.price, c.getVal ?? 0) : c.getKind === "each" ? Math.min(l.price, c.getVal ?? 0) : l.price;
-    off[i] = fils(Math.min(l.qty * l.price, n * each));
+    /* an amount each or free is exact per piece */
+    const got = fils(n * l.price);
+    const take = c.getKind === "each" ? n * Math.min(l.price, c.getVal ?? 0) : got;
+    off[i] = fils(Math.min(l.qty * l.price, take));
   });
   return { off };
 }
@@ -305,7 +335,12 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   const pieces = lines.reduce((n, l) => n + l.qty, 0);
   const skip = new Set(input.skip ?? []);
   const notFor: string[] = [];
-  const empty: DiscountResult = { applied: [], coupon: null, refusal: null, productOff: 0, orderOff: 0, discount: 0, freeDelivery: false, notFor };
+  /* (each of input.lines: one with no pieces takes nothing) */
+  const offOf = (off: number[]) => {
+    let i = 0;
+    return input.lines.map((l) => (l.qty > 0 ? (off[i++] ?? 0) : 0));
+  };
+  const empty: DiscountResult = { applied: [], coupon: null, refusal: null, productOff: 0, orderOff: 0, discount: 0, freeDelivery: false, notFor, lineOff: input.lines.map(() => 0) };
 
   /* free delivery: delivered to an address, the city among its cities, and the fee within its limit */
   const shipFits = (c: Coupon): boolean => {
@@ -414,7 +449,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
       freeDelivery = true;
       amountOf.set(c.id, input.fee ?? 0);
     }
-    return { amountOf, productOff, orderOff, freeDelivery };
+    return { amountOf, productOff, orderOff, freeDelivery, lineOff: lineBest.map((b) => b.off) };
   };
 
   /* A free delivery the cart is delivered to but doesn't reach (its minimum is on what is paid after the discounts it
@@ -437,7 +472,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     got = settle(chosen);
   }
   if (!chosen.length) return { ...empty, refusal };
-  const { amountOf, productOff, orderOff, freeDelivery } = got;
+  const { amountOf, productOff, orderOff, freeDelivery, lineOff } = got;
 
   /* the ones that took something off (free delivery: that it applied, whatever the fee) */
   const applied: AppliedDiscount[] = chosen
@@ -447,7 +482,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
      left out of an order being placed */
   if (coupon && !applied.some((a) => a.id === coupon!.id) && input.placing) coupon = null;
   if (coupon && !applied.some((a) => a.id === coupon!.id)) applied.unshift({ id: coupon.id, code: coupon.code, name: coupon.name, dtype: discountType(coupon), amount: 0 });
-  return { applied, coupon, refusal, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor };
+  return { applied, coupon, refusal, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor, lineOff: offOf(lineOff) };
 }
 
 /** The saved discounts after an order used them: each counts one more use, by its id (`by: -1`: the order was

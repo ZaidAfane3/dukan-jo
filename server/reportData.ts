@@ -1,0 +1,231 @@
+import type { PoolClient } from "pg";
+import { STATUS_KEYS } from "@/components/ordersContent";
+import { cleanInvoice } from "@/components/records";
+import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
+import { cleanOrder } from "@/components/records";
+import { factsOf, type HistoryRow, type RefundRow } from "@/components/orderHistory";
+import type { OrderFacts } from "@/components/orderFacts";
+import type { CountedOrder } from "@/components/storeNumbers";
+import type { StatusKey as StoreStatus } from "@/components/ordersContent";
+import type { SalesTax } from "@/components/diwan/platformSettings";
+import { plainText } from "./crypto";
+import { markedAt, type MarkBook } from "@/components/closedMonths";
+import { bookOf } from "./closedMarks";
+
+/* What the reports need, written when it happens (owner's report rebuild, step 1, 19 Dec 2026; the tables:
+   server/schema.ts order_status_history, order_refunds, stock_history; the rules: components/reportFacts.ts). Each
+   writer runs inside the transaction of the change it records, so the record is kept exactly when the change is.
+
+   Every place that changes an order's status or payment writes here:
+   - server/storeOrders.ts placeStoreOrder (the order made: by the customer), setStoreOrderStatus (the merchant's Orders
+     page), confirmStoreOrderPayment (his "Payment received");
+   - server/shipOrders.ts markShipOrder (Bastah Ship's courier marks, from Diwan);
+   - app/api/store PUT (noteMerchantSave): his own orders (added by hand or from his store preview), whose status his
+     browser changes and saves with his list.
+   And every place that changes a counted stock: server/storeOrders.ts moveOrderStock (store orders taking or giving back
+   their stock), the same save (his edits of his products, and what his own orders moved in his browser) and
+   server/instagram.ts (products imported). */
+
+type Q = Pick<PoolClient, "query">;
+
+export type Actor = "merchant" | "system" | "courier" | "customer";
+export type OrderRef = { accountId: string | number; orderNo: number; storeOrderId?: string | number | null };
+
+/** One change of an order's status (`field` "status") or of a store order's payment ("payment"). `from` null: the order
+    was made. Nothing is written when nothing changed. */
+export async function noteOrderChange(c: Q, o: OrderRef & { field?: "status" | "payment"; from: string | null; to: string; actor: Actor }): Promise<void> {
+  if (o.from === o.to) return;
+  await c.query(
+    `INSERT INTO order_status_history (account_id, order_no, store_order_id, source, field, from_value, to_value, actor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", o.field ?? "status", o.from, o.to, o.actor],
+  );
+}
+
+/** An order's status change with its refund: becoming refunded writes one refund of its whole `total` (refunds are
+    whole orders today); leaving refunded marks its refund that still stands undone. Plus the status change itself. */
+export async function noteStatusMove(c: Q, o: OrderRef & { from: string | null; to: string; actor: Actor; total: number }): Promise<void> {
+  if (o.from === o.to) return;
+  await noteOrderChange(c, { ...o, field: "status" });
+  if (o.to === "refunded") {
+    await c.query(
+      `INSERT INTO order_refunds (account_id, order_no, store_order_id, source, amount, actor) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", Math.round(Math.max(0, o.total) * 1000) / 1000, o.actor],
+    );
+  } else if (o.from === "refunded") {
+    await c.query(
+      `UPDATE order_refunds SET undone_at = now() WHERE account_id = $1 AND order_no = $2 AND source = $3 AND undone_at IS NULL`,
+      [o.accountId, o.orderNo, o.storeOrderId ? "store" : "hand"],
+    );
+  }
+}
+
+export type StockReason = "sale" | "cancel" | "refund" | "back" | "edit" | "new" | "import";
+
+/** The stock moves found between two copies of the products, kept with their reason (a move that added a product, size
+    or colour is kept as "new" when the reason is "edit"), and the order that made them (none for his own saves) */
+export async function noteStockMoves(c: Q, accountId: string | number, moves: StockMove[], reason: StockReason, order?: { orderNo: number; storeOrderId?: string | number | null }): Promise<void> {
+  if (!moves.length) return;
+  await c.query(
+    `INSERT INTO stock_history (account_id, product_id, size, colour, change, stock_after, reason, order_no, store_order_id, from_unlimited)
+     SELECT $1, t.p, t.s, t.c, t.d, t.a, t.r, $2, $3, t.u FROM unnest($4::bigint[], $5::text[], $6::text[], $7::int[], $8::int[], $9::text[], $10::boolean[]) AS t(p, s, c, d, a, r, u)`,
+    [
+      accountId,
+      order?.orderNo ?? null,
+      order?.storeOrderId ?? null,
+      moves.map((m) => m.productId),
+      /* size names are the merchant's words, kept unsealed like an order's lines */
+      moves.map((m) => plainText(m.size)),
+      moves.map((m) => m.colour),
+      moves.map((m) => m.change),
+      moves.map((m) => m.after),
+      moves.map((m) => (reason === "edit" && m.added ? "new" : reason)),
+      /* it was unlimited before this change (stockAt: its stock then was "No limit") */
+      moves.map((m) => m.fromUnlimited === true),
+    ],
+  );
+}
+
+/** The reason a store order's stock moved, from the status it moved to: taken, or given back by a cancel, a refund or
+    a move back to waiting */
+export const stockReasonFor = (take: boolean, status: string): StockReason => (take ? "sale" : status === "refunded" ? "refund" : status === "cancelled" ? "cancel" : "back");
+
+const parse = (v: unknown): unknown => {
+  if (typeof v !== "string") return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+};
+
+/** A merchant's save (app/api/store PUT), inside its transaction and before it is written: the status changes of his own
+    orders and the stock changes of his products, found against what the server has now (read here, in the same
+    transaction, under the shop's lock the save already holds). `set`: the keys and values the save keeps, as it will
+    write them. */
+export async function noteMerchantSave(c: Q, accountId: string | number, set: readonly (readonly [string, unknown])[]): Promise<void> {
+  const orders = set.find(([k]) => k === "seen-orders");
+  const products = set.find(([k]) => k === "seen-products");
+  if (!orders && !products) return;
+  const keys = [...(orders ? ["seen-orders"] : []), ...(products ? ["seen-products"] : [])];
+  const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, keys]);
+  const stored = new Map<string, unknown>(rows.map((r: { key: string; value: string }) => [r.key, r.value]));
+  if (orders) {
+    for (const m of handOrderMoves(parse(stored.get("seen-orders")), parse(orders[1]), STATUS_KEYS)) {
+      await noteStatusMove(c, { accountId, orderNo: m.orderNo, from: m.from, to: m.to, actor: "merchant", total: m.total });
+    }
+  }
+  if (products) {
+    /* a first save of his products (nothing kept yet) counts every product as new */
+    await noteStockMoves(c, accountId, stockMoves(parse(stored.get("seen-products")) ?? [], parse(products[1]) ?? []), "edit");
+  }
+}
+
+/** The store's sales tax rates for its order lines now: Diwan's rates when the store is registered for sales tax (its
+    invoice settings, `invoice`: the saved INVOICE_KEY value), else null (it keeps no rate) */
+export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
+  return taxRegistered(cleanInvoice(typeof invoice === "string" ? parse(invoice) : invoice)) ? tax : null;
+}
+
+/* ---------------- reading it back ---------------- */
+
+/** Each order's facts from its status history and refunds (components/orderHistory.ts factsOf), for the merchant's
+    pages (GET /api/orders?all=1): his store orders by their server id, and the orders he keeps himself (store_data
+    "seen-orders", read here as his last save has them) by their number. An order taken out of his list (deleted) is not
+    read: its rows stay in the history but belong to no order any page shows.
+    Each ?all=1 page reads only the history and refunds of its own store orders (`store`), and those of the orders he
+    keeps himself (with the seen-orders list) only when `hand` is true (the first page, the only one that sends them), so
+    a store read in many pages reads each row once, never the whole account's history once per page (R32). */
+export async function orderFactsFor(c: Q, accountId: string | number, store: readonly { serverId: string; status: StoreStatus; pay?: CountedOrder["pay"]; payment?: CountedOrder["payment"]; created?: number }[], hand = true, book?: MarkBook | null): Promise<{ store: Map<string, OrderFacts>; hand: Map<number, OrderFacts> }> {
+  const out = { store: new Map<string, OrderFacts>(), hand: new Map<number, OrderFacts>() };
+  if (!hand && !store.length) return out;
+  const ids = store.map((o) => o.serverId);
+  /* this page's store orders, and with the first page his own orders too (server/schema.ts: by store_order_id, indexed) */
+  const which = `account_id = $1 AND (${hand ? "source = 'hand' OR " : ""}(source = 'store' AND store_order_id = ANY($2::bigint[])))`;
+  const [hist, refunds, saved, marks] = await Promise.all([
+    c.query(`SELECT id, order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
+    c.query(`SELECT id, order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
+    hand ? c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]) : Promise.resolve({ rows: [] as { value: string }[] }),
+    bookOf(accountId, c as never, book),
+  ]);
+  /* each change at the moment the closed months' watermarks count it (components/closedMonths.ts markedAt): one a
+     closed month did not see (written just before its end, committed after it closed) counts in a later month */
+  const at = (kind: "h" | "r" | "u", id: unknown, v: unknown) => markedAt(marks, kind, Number(id), new Date(v as string).getTime());
+  const keyOf = (r: { source: string; store_order_id: unknown; order_no: unknown }) => (r.source === "store" ? `s:${String(r.store_order_id)}` : `h:${Number(r.order_no)}`);
+  const rowsBy = new Map<string, HistoryRow[]>();
+  for (const r of hist.rows) {
+    const k = keyOf(r);
+    const list = rowsBy.get(k) ?? [];
+    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: at("h", r.id, r.changed_at) });
+    rowsBy.set(k, list);
+  }
+  const refundsBy = new Map<string, RefundRow[]>();
+  for (const r of refunds.rows) {
+    const k = keyOf(r);
+    const list = refundsBy.get(k) ?? [];
+    list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: at("r", r.id, r.refunded_at), undoneAt: r.undone_at ? at("u", r.id, r.undone_at) : null });
+    refundsBy.set(k, list);
+  }
+  for (const o of store) {
+    const k = `s:${o.serverId}`;
+    if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
+    const f = factsOf({ status: o.status, channel: 1, pay: o.pay, payment: o.payment, created: o.created }, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], true);
+    if (Object.keys(f).length) out.store.set(o.serverId, f);
+  }
+  if (!hand) return out;
+  const list = parse(saved.rows[0]?.value);
+  for (const x of Array.isArray(list) ? list : []) {
+    const o = x && typeof x === "object" ? cleanOrder(x as Record<string, unknown>) : null;
+    if (!o || out.hand.has(o.id)) continue;
+    const k = `h:${o.id}`;
+    if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
+    const f = factsOf(o as CountedOrder, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], false);
+    if (Object.keys(f).length) out.hand.set(o.id, f);
+  }
+  return out;
+}
+
+/** The stock of each of his products as it was at a moment (`at`, ms), from the stock history: each counted stock (a
+    product, or each of its sizes / colours) is the last count kept before then; one whose first change came after it
+    was what that change started from (0 for one added then, null for one that was unlimited before it: the row's
+    from_unlimited mark; an older row without the mark counts that as 0); one never changed is as it is now. A product is the sum of
+    its counts; null: unlimited ("No limit"). Only the products he has now (the Inventory file lists those). */
+export async function stockAt(c: Q, accountId: string | number, at: number): Promise<Record<number, number | null>> {
+  const when = new Date(at);
+  const [before, after, saved] = await Promise.all([
+    c.query(
+      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after FROM stock_history
+        WHERE account_id = $1 AND changed_at < $2 ORDER BY product_id, size, colour, id DESC`,
+      [accountId, when],
+    ),
+    c.query(
+      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after, change, reason, from_unlimited FROM stock_history
+        WHERE account_id = $1 AND changed_at >= $2 ORDER BY product_id, size, colour, id ASC`,
+      [accountId, when],
+    ),
+    c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]),
+  ]);
+  const key = (p: unknown, s: unknown, col: unknown) => `${Number(p)}|${String(s ?? "")}|${String(col ?? "")}`;
+  const leaves = new Map<string, { productId: number; stock: number | null }>();
+  /* now: every counted stock of his products */
+  const products = parse(saved.rows[0]?.value);
+  const live = new Set<number>();
+  for (const l of stockLeaves(products ?? []).values()) {
+    leaves.set(key(l.productId, l.size, l.colour), { productId: l.productId, stock: l.stock });
+    live.add(l.productId);
+  }
+  /* changed after the moment: what its first change started from */
+  for (const r of after.rows) {
+    const after0 = r.stock_after == null ? null : Number(r.stock_after);
+    const start = r.reason === "new" ? 0 : (after0 ?? 0) - Number(r.change);
+    leaves.set(key(r.product_id, r.size, r.colour), { productId: Number(r.product_id), stock: r.reason !== "new" && r.from_unlimited === true ? null : Math.max(0, start) });
+  }
+  /* changed before it: its last count then */
+  for (const r of before.rows) leaves.set(key(r.product_id, r.size, r.colour), { productId: Number(r.product_id), stock: r.stock_after == null ? null : Number(r.stock_after) });
+  const out: Record<number, number | null> = {};
+  for (const l of leaves.values()) {
+    if (!live.has(l.productId)) continue;
+    const was = out[l.productId];
+    out[l.productId] = was === null || l.stock === null ? null : (was ?? 0) + l.stock;
+  }
+  return out;
+}

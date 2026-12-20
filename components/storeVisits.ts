@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { merchantCall, onServer } from "./merchantApi";
+import { demoActive } from "./demoSandbox";
+import { tourVisitStats } from "./demoData";
 import type { VisitKind, VisitStats } from "./visitStats";
 
 /* The merchant's pages read his store's visitor numbers here (components/visitStats.ts has what they mean), and the public
@@ -28,6 +30,13 @@ export function useStoreVisits(): { stats: VisitStats | null; on: boolean; loade
     }
   }, []);
   useEffect(() => {
+    /* the platform tour: its made-up store's visitors (demoData.ts), read once like its orders */
+    if (demoActive()) {
+      setStats(tourVisitStats());
+      setOn(true);
+      setLoaded(true);
+      return;
+    }
     if (!onServer()) return;
     setOn(true);
     void reload();

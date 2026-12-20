@@ -54,6 +54,11 @@ type OrdersCopy = {
   /* opens the order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice), when Diwan has invoice printing on */
   invoiceBtn: string;
   deleteAsk: string;
+  /* a hand order that was ever a sale can't be deleted (R31, orderDeleteRule.ts everSale): why, in place of Delete */
+  deleteSold: string;
+  /* its history could not be checked yet (or the check failed): Delete waits */
+  deleteChecking: string;
+  deleteCheckFailed: string;
   deleteReason: string;
   deleteReasonPh: string;
   deleteReasonHint: string;
@@ -93,8 +98,9 @@ type OrdersCopy = {
   /* such an order moved on (Processing, Out for delivery, Delivered) before its payment was marked received */
   payNotYet: string;
   /* reaching the customer from the order: a call, WhatsApp with a first message ({n}: order number, {store}: store name) */
-  call: string;
   whatsapp: string;
+  /* «راسل العميل»: a message Bastah emails to the customer (components/CustomerMail.tsx) */
+  messageCustomer: string;
   waText: string;
   waTextNoStore: string;
   /* an order Bastah Ship delivers: where its delivery is (Bastah's staff mark it) */
@@ -186,6 +192,9 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     delete: "Delete order",
     invoiceBtn: "Invoice",
     deleteAsk: "Delete this order? This cannot be undone.",
+    deleteSold: "This order was counted in your sales; cancel it instead",
+    deleteChecking: "Checking this order's history…",
+    deleteCheckFailed: "This order's history couldn't be checked, so it can't be deleted now. Try again later.",
     deleteReason: "Why are you deleting this order?",
     deleteReasonPh: "This reason will be sent to Bastah in case anything goes wrong.",
     deleteReasonHint: "Write at least {min} characters.",
@@ -218,8 +227,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paySaving: "Saving…",
     payFailed: "The payment couldn't be saved. Check your connection and try again.",
     payNotYet: "Payment not received yet. The pieces stay in your stock until you press “Payment received”.",
-    call: "Call",
     whatsapp: "WhatsApp",
+    messageCustomer: "Message customer",
     waText: "Hello, about your order #{n} from {store}",
     waTextNoStore: "Hello, about your order #{n}",
     shipTitle: "Bastah Ship delivery",
@@ -300,6 +309,9 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     delete: "حذف الطلب",
     invoiceBtn: "الفاتورة",
     deleteAsk: "هل تريد حذف هذا الطلب؟ لا يمكن التراجع عن ذلك.",
+    deleteSold: "هذا الطلب دخل في مبيعاتك؛ ألغِه بدلًا من حذفه",
+    deleteChecking: "جارٍ التحقق من سجل هذا الطلب…",
+    deleteCheckFailed: "تعذّر التحقق من سجل هذا الطلب، لذا لا يمكن حذفه الآن. حاول لاحقًا.",
     deleteReason: "لماذا تحذف هذا الطلب؟",
     deleteReasonPh: "سيتم إرسال هذا السبب إلى بسطة في حال حدوث أي مشكلة.",
     deleteReasonHint: "اكتب {min} أحرف على الأقل.",
@@ -332,8 +344,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paySaving: "جارٍ الحفظ…",
     payFailed: "تعذّر حفظ الدفع. تأكد من اتصالك وحاول مرة أخرى.",
     payNotYet: "لم يُستلم الدفع بعد. تبقى القطع في مخزونك حتى تضغط «تم استلام الدفع».",
-    call: "اتصال",
     whatsapp: "واتساب",
+    messageCustomer: "راسل العميل",
     waText: "مرحبًا، بخصوص طلبك رقم {n} من {store}",
     waTextNoStore: "مرحبًا، بخصوص طلبك رقم {n}",
     shipTitle: "التوصيل عبر شحن بسطة",
@@ -514,6 +526,8 @@ const boardEn = {
   note: "Note (optional)",
   created: "Order created",
   noProducts: "Add products on the Products page first.",
+  /* a store registered for sales tax whose page has not heard Bastah's tax rates yet (reportFacts.ts handOrderTax) */
+  taxWaiting: "Bastah's sales tax rates haven't loaded yet, so this order's products will be saved without a tax rate.",
 };
 export type BoardCopy = typeof boardEn;
 
@@ -649,6 +663,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     note: "ملاحظة (اختياري)",
     created: "أُنشئ الطلب",
     noProducts: "أضف منتجات من صفحة المنتجات أولًا.",
+    taxWaiting: "لم تصل نسب ضريبة المبيعات من بسطة بعد، لذا ستُحفظ منتجات هذا الطلب دون نسبة ضريبة.",
   },
 };
 
@@ -1010,6 +1025,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     sub: "Subtotal",
     ship: "Shipping fees",
     tax0: "Sales tax (0%)",
+    taxIn: "Sales tax included ({rate}%)",
     taxNo: "Tax no.",
     grand: "Grand total",
     notes: "Order notes",
@@ -1064,6 +1080,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     sub: "الإجمالي الفرعي",
     ship: "رسوم الشحن",
     tax0: "ضريبة المبيعات (0%)",
+    taxIn: "ضريبة المبيعات (مشمولة) {rate}%",
     taxNo: "الرقم الضريبي",
     grand: "إجمالي الطلب",
     notes: "ملاحظات على الطلب",

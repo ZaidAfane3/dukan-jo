@@ -46,9 +46,9 @@ export type PublicStoreOpen = {
   freeDelivery: { on: boolean; min: number };
   /* the store's automatic discounts running now (the Discounts page), as the cart applies them; codes are never sent */
   discounts?: unknown[];
-  /* the store is in Arabic only (its English is off: components/storeEnglish.ts): no language button, every visitor in
-     Arabic. Left out (an older answer): both languages. */
-  arabicOnly?: boolean;
+  /* the store's one language, Arabic or English (its «لغة المتجر» / "Store language": components/storeEnglish.ts): no
+     language button, every visitor in it. Left out: both languages. */
+  onlyLang?: "ar" | "en";
   /* its customers' ratings they allowed on its page, newest first (server/storeRatings.ts; the reviews block shows them).
      Left out: none. */
   ratings?: ShownRating[];

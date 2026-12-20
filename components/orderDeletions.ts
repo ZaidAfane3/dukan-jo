@@ -2,9 +2,11 @@ import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { cleanDeleteReason, deleteReasonOk } from "./orderDeleteRule";
 import { cleanLine } from "./safe";
+import type { OrderFacts } from "./orderFacts";
+import { handFactsOf } from "./useStoreOrders";
 
 /* the reason's rule lives in orderDeleteRule.ts, so the server can use it too */
-export { DELETE_REASON, cleanDeleteReason, deleteReasonOk } from "./orderDeleteRule";
+export { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale } from "./orderDeleteRule";
 
 /* Deleting an order needs a reason. The reason is kept with the deletion so it reaches Bastah if anything goes wrong.
 
@@ -121,4 +123,12 @@ async function takeBack(orderId: number, tries = 0): Promise<void> {
   if (tries > 0 && loadDeletions().some((d) => d.orderId === orderId)) return;
   const r = await merchantCall(`/api/order-deletions?orderId=${orderId}`, "DELETE");
   if ((r === null || r.status >= 500) && tries < 2) setTimeout(() => void takeBack(orderId, tries + 1), 5_000 * (tries + 1));
+}
+
+/** The facts of the orders he keeps himself, read from their status history on the server (GET /api/orders?hand=1,
+    server/reportData.ts orderFactsFor), by their number: whether one was ever a sale, which can't be deleted (R31,
+    orderDeleteRule.ts everSale). null when they could not be read (offline, or refused). */
+export async function handFactsNow(): Promise<Map<number, OrderFacts> | null> {
+  const r = await merchantCall("/api/orders?hand=1", "GET");
+  return r && r.status === 200 && r.data.result === "ok" ? handFactsOf(r.data.handFacts) : null;
 }

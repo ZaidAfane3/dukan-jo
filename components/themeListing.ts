@@ -50,7 +50,11 @@ export const LISTING_LIMITS = { name: 40, tagline: 120, about: 1200, feature: 14
    ("mine-...") keep theirs. */
 export const THEME_ID = /^[a-z][a-z0-9-]{1,30}$/;
 export const CODE_THEME_IDS = ["dukkan", "mada", "atelier", "lamma"];
-export const themeIdOk = (id: unknown): id is string => typeof id === "string" && THEME_ID.test(id) && !id.startsWith("mine-") && !CODE_THEME_IDS.includes(id);
+/* ids a new theme can never take: the code's themes, and "bastah", which the code reads as its default design (themes.ts
+   findTheme), so a Diwan theme with it would open as the free default and could not be bought (Diwan's themeIdFor then
+   gives it "bastah-2") */
+const RESERVED_THEME_IDS = [...CODE_THEME_IDS, "bastah"];
+export const themeIdOk = (id: unknown): id is string => typeof id === "string" && THEME_ID.test(id) && !id.startsWith("mine-") && !RESERVED_THEME_IDS.includes(id);
 
 /** English and Arabic words, cleaned; null when both are empty */
 export function cleanBi(v: unknown, max: number, multiline = false): Bi | null {

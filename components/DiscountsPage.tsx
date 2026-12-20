@@ -46,6 +46,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { StackToast } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
 import { storageEventIs } from "./demoSandbox";
+import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 const KEY = "seen-coupons";
 /* every key a change on this page writes, for its undo (storageUndo) */
@@ -577,6 +578,7 @@ function Head({ lang, eyebrow, h1, sub, right }: { lang: Lang; eyebrow: string; 
           <h1 className="text-[32px] font-bold leading-[1.2]">
             {h1[0]}
             <span className={`text-primary ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),var(--font-sans)]" : "italic [font-family:var(--font-lp-calli),Georgia,serif]"}`}>{h1[1]}</span>
+            <InfoNote title={marketingNotes.discounts.title[lang]} text={marketingNotes.discounts[lang]} />
           </h1>
           {sub && <p className={`mt-1.5 max-w-[620px] ${tone.muted}`}>{sub}</p>}
         </div>

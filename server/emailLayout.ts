@@ -9,7 +9,8 @@ import { SITE_HOST } from "@/components/siteAddress";
 
    What an email looks like, top to bottom, on Bastah's purple palette (light only: there is no dark mode):
    - the header: Bastah's full logo on light (public/brand/bastah-email-logo.png, from public/brand/bastah-logo-on-light.svg;
-     the name is part of the artwork, never typed beside it); a store's own
+     the name is part of the artwork, never typed beside it); Diwan's emails to its team show Diwan's logo instead
+     (public/diwan/png/diwan-lockup-800.png, 240px wide); a store's own
      email to its customers (a campaign, an order step, a cart reminder, back in stock) shows the store's name instead;
    - a white card with a big cropped piece of the B mark in two opposite corners (public/brand/bastah-email-corner-*.png,
      drawn by scripts/email-corners.mjs): the B's bottom-left part in the top corner at the end of the reading line, its
@@ -89,7 +90,8 @@ export type Email = {
   contact?: string;
   /* a store's own email to its customers (a campaign, server/campaigns.ts): the store's name as the sender's name and on
      top of the email instead of Bastah's, its own line under the email instead of Bastah's (why it came, with the link
-     that stops them), and mail headers (List-Unsubscribe, so mail apps offer their own "Unsubscribe") */
+     that stops them), and mail headers (List-Unsubscribe and List-Unsubscribe-Post, so mail apps offer their own one-click
+     "Unsubscribe") */
   sender?: string;
   foot?: { lang: EmailLang; text: string; link?: Button };
   headers?: Record<string, string>;
@@ -128,6 +130,11 @@ export const EMAIL_BRAND_URL = `https://${SITE_HOST}/brand/`;
 export const EMAIL_LOGO_URL = `${EMAIL_BRAND_URL}bastah-email-logo.png`;
 /** Bastah's B alone in Purple (scripts/email-logo.mjs), a 42×42 PNG drawn at 14×14 beside "Powered by Bastah" (too small for the name) */
 export const EMAIL_MARK_URL = `${EMAIL_BRAND_URL}bastah-email-b.png`;
+/** Where Diwan's pictures live (public/diwan/png, the owner's files as they came). The preview swaps this too. */
+export const EMAIL_DIWAN_URL = `https://${SITE_HOST}/diwan/png/`;
+/** Diwan's logo for the emails Diwan sends its team (help "staff": sign-in codes, email changes, staff changes): the
+    symbol beside «ديوان» and "Diwan", an 800×309 PNG with a clear background, drawn 240px wide (owner's spec, 18 Dec 2026) */
+export const EMAIL_DIWAN_LOGO_URL = `${EMAIL_DIWAN_URL}diwan-lockup-800.png`;
 /* the corner pieces: 240px PNGs drawn at 120px (76px on a phone); "-rtl" is the mirrored pair for Arabic */
 const CORNER = 120;
 const cornerUrl = (where: "top" | "bottom", lang: EmailLang) => `${EMAIL_BRAND_URL}bastah-email-corner-${where}${lang === "ar" ? "-rtl" : ""}.png`;
@@ -365,12 +372,18 @@ function blockOf(lang: EmailLang, heading: string | undefined, text: string, but
   return `<div dir="${dir}" lang="${lang}" style="text-align:${align}">${h}${codeBox}${lines}${box}${buttonOf(lang, button)}</div>`;
 }
 
-/* the header: Bastah's full logo (its name drawn in it, so the picture's alt text is the only name read), or a store's
-   name on its own emails */
-function headerOf(lang: EmailLang, sender: string | undefined, both: boolean): string {
+/* the header: Bastah's full logo (its name drawn in it, so the picture's alt text is the only name read), Diwan's logo on
+   the emails Diwan sends its team, or a store's name on its own emails */
+function headerOf(lang: EmailLang, sender: string | undefined, both: boolean, help?: Email["help"]): string {
   const dir = dirOf(lang);
   if (sender)
     return `<td dir="${dir}" style="padding:0 4px 18px;font-family:${DISPLAY};font-size:19px;font-weight:700;line-height:1.3;color:${INK};text-align:${startOf(lang)}">${escapeHtml(sender)}</td>`;
+  /* a fixed drawing: the symbol stays on the left whatever the email's direction */
+  if (help === "staff")
+    return `<td dir="${dir}" style="padding:0 4px 18px;text-align:${startOf(lang)}">
+<table role="presentation" dir="${dir}" cellpadding="0" cellspacing="0" align="${startOf(lang)}"><tr>
+<td style="padding:0;vertical-align:middle"><img src="${escapeHtml(EMAIL_DIWAN_LOGO_URL)}" width="240" height="93" alt="ديوان Diwan" style="display:block;width:240px;height:93px;border:0"></td>
+</tr></table></td>`;
   const name = both ? `${NAME.ar} · ${NAME.en}` : NAME[lang];
   return `<td dir="${dir}" style="padding:0 4px 18px;text-align:${startOf(lang)}">
 <table role="presentation" dir="${dir}" cellpadding="0" cellspacing="0" align="${startOf(lang)}"><tr>
@@ -446,7 +459,7 @@ export function htmlOf(e: Omit<Email, "to">): string {
 <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preview)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PAGE}" style="background:${PAGE}"><tr><td class="dk-wrap" align="center" style="padding:32px 16px">
 <table role="presentation" dir="${dir}" align="center" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto">
-<tr>${headerOf(first, e.sender, !!parts && langs.length > 1)}</tr>
+<tr>${headerOf(first, e.sender, !!parts && langs.length > 1, e.help)}</tr>
 <tr><td bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:16px;overflow:hidden">
 ${top}${middle}${help}
 </td></tr>

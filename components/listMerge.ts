@@ -51,6 +51,7 @@ const COUNTED_FIELDS: Record<string, readonly string[]> = {
   "seen-products": ["quantity", "sizes", "colours", "soldOnline"],
   "seen-coupons": ["used", "usedOnline"],
 };
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /* the counted fields that split an item's stock (its sizes, its colours): see byField */
 const SPLIT_FIELDS = new Set(["sizes", "colours"]);
 
@@ -60,7 +61,9 @@ export type ItemMarks = Record<string, number>;
 /** The marks of the items' fields, kept small (a list of products can hold hundreds, orders thousands, in the browser's
     storage): the names of the fields once for the whole list (`n`), and per item id one text of 4 letters per field, in
     that order (`h`; "0000" for a field the item does not have, and those at the end left out) */
-export type FieldMarks = { n: string[]; h: Record<string, string> };
+export type FieldMarks = { n: string[]; h: Record<string, string>; k?: Record<string, Record<string, string>> };
+/* `k`: per item id, the marks of the keys of its keyed fields (KEYED_FIELDS: "skus.<key>" -> 4 letters), kept with the
+   item and not in `n`, since such keys (a colour's random id) differ from item to item and would grow every item's text */
 
 /** What a list's merge goes on from: the marks of its items as the server had them, and of their fields (none in a
     base kept by an older version of the app) */
@@ -118,6 +121,18 @@ const asList = (text: string | null | undefined): unknown[] | null => {
   }
 };
 
+/* A field whose keys are merged one by one (a product's codes, one per size and colour: byField), each key's mark kept
+   for the item ("skus.<key>": FieldMarks.k), beside the field's own mark */
+const KEYED_FIELDS = new Set(["skus"]);
+function keyedOf(x: Record<string, unknown>): Record<string, string> | null {
+  let out: Record<string, string> | null = null;
+  for (const k of KEYED_FIELDS) {
+    const v = x[k];
+    if (isMap(v)) for (const key of Object.keys(v)) (out ??= {})[`${k}.${key}`] = fieldMark(v[key]);
+  }
+  return out;
+}
+
 /* An item's field marks, in the order of `names` (`at`: name -> place), adding the names it has that are not there yet */
 function fieldsOf(x: Record<string, unknown>, names: string[], at: Map<string, number>): string {
   const out: string[] = [];
@@ -154,7 +169,11 @@ export function marksOf(text: string | null | undefined): Required<ListMarks> | 
   const at = new Map<string, number>();
   m.forEach((x, id) => {
     out[id] = mark(x);
-    if (isRecord(x)) f.h[id] = fieldsOf(x, f.n, at);
+    if (isRecord(x)) {
+      f.h[id] = fieldsOf(x, f.n, at);
+      const keyed = keyedOf(x);
+      if (keyed) (f.k ??= {})[id] = keyed;
+    }
   });
   return { m: out, f };
 }
@@ -168,7 +187,7 @@ export function withItemsOf(base: ListMarks, text: string | null, ids: Set<strin
   if (!items) return base;
   const m = { ...base.m };
   /* the field names stay in their places, new ones go at the end: the other items' field marks still read right */
-  const f = base.f && isFieldMarks(base.f) ? { n: [...base.f.n], h: { ...base.f.h } } : undefined;
+  const f: FieldMarks | undefined = base.f && isFieldMarks(base.f) ? { n: [...base.f.n], h: { ...base.f.h }, ...(isRecord(base.f.k) ? { k: { ...base.f.k } } : {}) } : undefined;
   const at = f && new Map(f.n.map((k, i) => [k, i]));
   for (const id of ids) {
     const x = items.get(id);
@@ -177,6 +196,9 @@ export function withItemsOf(base: ListMarks, text: string | null, ids: Set<strin
     if (f && at) {
       if (isRecord(x)) f.h[id] = fieldsOf(x, f.n, at);
       else delete f.h[id];
+      const keyed = isRecord(x) ? keyedOf(x) : null;
+      if (keyed) (f.k ??= {})[id] = keyed;
+      else if (f.k) delete f.k[id];
     }
   }
   return f ? { m, f } : { m };
@@ -210,7 +232,7 @@ function bothChanged(mine: unknown, theirs: unknown, bin: boolean): unknown {
    out) is a change of "deletedAt" like any other, so a delete still carries the other side's edits.
    `counted`: the stock and its online count (COUNTED_FIELDS), taken all from one side: this side's when it changed any
    of them (the server then takes again the sales its count is behind), the other side's otherwise. */
-function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>, counted: readonly string[] = []): Record<string, unknown> {
+function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>, counted: readonly string[] = [], keyedBase: Record<string, unknown> = {}): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const baseOf = (k: string) => {
     const i = at.get(k);
@@ -235,6 +257,21 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
     /* only theirs changed it: their value (or none, when they removed the field) */
     if (counted.includes(k) ? !mineCounts : mh !== th && mh === baseOf(k)) {
       if (inTheirs) out[k] = theirs[k];
+    } else if (KEYED_FIELDS.has(k) && mh !== baseOf(k) && th !== baseOf(k) && isMap(mine[k]) && isMap(theirs[k])) {
+      /* a product's codes, one per size (s:<size>) and colour (c:<id>), changed on both sides: code by code against the
+         base, as fields are: a code only the other side changed (typed, edited, cleared, or moved with a size it renamed:
+         sizeMoves.ts) takes theirs, one this side changed takes this side's, so a cleared code stays cleared. A code of a
+         size or colour the product no longer has is dropped when it is cleaned (reportFacts.ts cleanSkus). */
+      const a = mine[k] as Record<string, unknown>;
+      const b = theirs[k] as Record<string, unknown>;
+      const merged: Record<string, unknown> = {};
+      for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        const b0 = keyedBase[`${k}.${key}`];
+        const mineChanged = (has(a, key) ? fieldMark(a[key]) : NO_FIELD) !== (typeof b0 === "string" ? b0 : NO_FIELD);
+        const from = mineChanged ? a : b;
+        if (has(from, key)) merged[key] = from[key];
+      }
+      out[k] = merged;
     } else if (inMine) out[k] = mine[k];
   };
   for (const k of Object.keys(mine)) take(k);
@@ -281,7 +318,8 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     const fb = fields?.h[id];
     if (!fields || typeof fb !== "string" || !isRecord(m) || !isRecord(t)) return bothChanged(m, t, bin);
     at ??= new Map(fields.n.map((k, i) => [k, i]));
-    return byField(m, t, fb, at, COUNTED_FIELDS[key]);
+    const kb = isRecord(fields.k) ? fields.k[id] : undefined;
+    return byField(m, t, fb, at, COUNTED_FIELDS[key], isRecord(kb) ? kb : {});
   };
   /* whether the other side's copy of an item differs from the base only in its counted fields (COUNTED_FIELDS): known
      only with the base's field marks of it, otherwise taken as an edit */

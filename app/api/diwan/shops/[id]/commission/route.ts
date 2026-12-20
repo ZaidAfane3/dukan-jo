@@ -1,6 +1,6 @@
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
-import { commissionSummary, DELIVERED_AT, keepOrderTerms } from "@/server/commission";
+import { commissionSummary, DELIVERED_AT, keepOrderTerms, termsChanged } from "@/server/commission";
 import { readSetting } from "@/server/settings";
 import { body, notFound, shopId, shopNameOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
@@ -112,7 +112,7 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
 });
 
 /** { rate ("2.5": a percent, or "" for the default), payHours, graceDays (each a whole number, or "" / null for the
-    default), myPassword }. A new rate or hours to pay applies to orders placed from now on. Card thresholds (silver,
+    default), myPassword }. A new rate, hours to pay or grace days applies to orders placed from now on. Card thresholds (silver,
     gold, black) are refused: every store has the same ones (owner, 14 Dec 2026), so an old page or a hand-made request
     that still sends one is told no instead of having it quietly dropped. */
 export const PUT = staffRoute("billing", async (req, staff, ctx) => {
@@ -146,8 +146,8 @@ export const PUT = staffRoute("billing", async (req, staff, ctx) => {
     const was = await c.query(`SELECT rate_bp, pay_hours, grace_days FROM shop_commission WHERE account_id = $1 FOR UPDATE`, [id]);
     const before = Object.fromEntries(FIELDS.map((f) => [f, was.rows[0]?.[COLUMN[f]] ?? null]));
     const after = Object.fromEntries(FIELDS.map((f) => [f, next[f] ?? null]));
-    /* his orders placed before keep the rate and hours they had (the store's own then, else the default) */
-    if (before.rateBp !== after.rateBp || before.payHours !== after.payHours) await keepOrderTerms(c, d, id);
+    /* his orders placed before keep the rate, hours and grace days they had (the store's own then, else the default) */
+    if (termsChanged(before, after)) await keepOrderTerms(c, d, id);
     /* the level_* columns are left as they are: no longer read (server/commission.ts storeCommission), never rewritten */
     await c.query(
       `INSERT INTO shop_commission (account_id, rate_bp, pay_hours, grace_days, updated_by, updated_at)
@@ -155,7 +155,7 @@ export const PUT = staffRoute("billing", async (req, staff, ctx) => {
        ON CONFLICT (account_id) DO UPDATE SET rate_bp = $2, pay_hours = $3, grace_days = $4, updated_by = $5, updated_at = now()`,
       [id, after.rateBp, after.payHours, after.graceDays, staff.id],
     );
-    await audit(req, staff.id, "shop.commission", { type: "shop", id }, null, { before, after, store: await shopNameOf(id) }, c);
+    await audit(req, staff.id, "shop.commission", { type: "shop", id }, null, { before, after, store: await shopNameOf(id, c) }, c);
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});

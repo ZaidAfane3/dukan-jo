@@ -86,6 +86,20 @@ let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
 let again: Promise<void> | null = null;
 
+/* a notice as the server sends it (GET /api/notifications, GET /api/notifications/<id>) */
+type ServerItem = { id: string; kind: string; params: Record<string, unknown>; ts: number; read: boolean };
+const fromServer = (x: ServerItem): AppNotification => ({
+  id: `s:${x.id}`,
+  kind: x.kind as ServerKind,
+  /* shown as plain text only */
+  params: Object.fromEntries(Object.entries(x.params ?? {}).map(([k, v]) => [k, typeof v === "boolean" ? (v ? "1" : "") : String(v ?? "")])),
+  /* the server dates an announcement from when it reached this store (never before the store joined); a
+     clock here behind the server's must not show it "in" the future either */
+  ts: Math.min(Number(x.ts) || 0, Date.now()),
+  at: Number(x.ts) || 0,
+  read: !!x.read,
+});
+
 /** True when the bell (and Support) talk to the server: a merchant is signed in and the tour is not running */
 export const serverMode = () => typeof window !== "undefined" && !demoActive() && !!signedInAs();
 
@@ -112,20 +126,8 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
       /* signed out while the page was open: if Bastah suspended the store, the merchant is shown why */
       if (r.status === 401) void bounceIfSuspended();
       if (!r.ok) return;
-      const j = (await r.json()) as { items?: { id: string; kind: string; params: Record<string, unknown>; ts: number; read: boolean }[] };
-      serverList = (j.items ?? [])
-        .filter((x) => SERVER_KINDS.has(x.kind))
-        .map((x) => ({
-          id: `s:${x.id}`,
-          kind: x.kind as ServerKind,
-          /* shown as plain text only */
-          params: Object.fromEntries(Object.entries(x.params ?? {}).map(([k, v]) => [k, typeof v === "boolean" ? (v ? "1" : "") : String(v ?? "")])),
-          /* the server dates an announcement from when it reached this store (never before the store joined); a
-             clock here behind the server's must not show it "in" the future either */
-          ts: Math.min(Number(x.ts) || 0, Date.now()),
-          at: Number(x.ts) || 0,
-          read: !!x.read,
-        }));
+      const j = (await r.json()) as { items?: ServerItem[] };
+      serverList = (j.items ?? []).filter((x) => SERVER_KINDS.has(x.kind)).map(fromServer);
       serverAnswered = true;
       changed();
     })
@@ -136,6 +138,21 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
       loading = null;
     });
   return loading;
+}
+
+/** One message from the store's contact form by its server id (digits), for its email's "Reply in Bastah" link when
+    the bell's list doesn't hold it (an older one: the bell has only the newest and the unread ones). null: the server
+    has no such message of this shop (gone, or not his); "offline": no answer. Not added to the bell's list. */
+export async function fetchContactNotice(id: string): Promise<AppNotification | null | "offline"> {
+  try {
+    const r = await fetch(`/api/notifications/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store" });
+    if (r.status === 404) return null;
+    if (!r.ok) return "offline";
+    const j = (await r.json()) as { item?: ServerItem };
+    return j.item && j.item.kind === "contactMessage" ? fromServer(j.item) : null;
+  } catch {
+    return "offline";
+  }
 }
 
 /* (in parts of up to 100 ids, what the server takes at once: "mark all as read" may hold more) */
@@ -184,7 +201,9 @@ export function pushNotification(kind: LocalKind, params: Record<string, string>
 export function markRead(id: string) {
   if (id.startsWith("s:")) {
     const item = serverList.find((n) => n.id === id);
-    if (!item || item.read) return;
+    /* one the list doesn't hold (an older contact message opened from its email: fetchContactNotice): the server only */
+    if (!item) return markServer({ ids: [id.slice(2)] });
+    if (item.read) return;
     serverList = serverList.map((n) => (n.id === id ? { ...n, read: true } : n));
     markServer({ ids: [id.slice(2)] });
     changed();

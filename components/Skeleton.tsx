@@ -117,9 +117,13 @@ export function PageSkeleton() {
               <Bar className="h-4 flex-1" />
             </div>
           </div>
-          {/* the registered-company line (home.css .hero__note) */}
-          <div className="flex h-[53px] items-start pt-[18px] ltr:h-[51px]">
-            <div className="flex h-[26px] w-[286px] items-center gap-2 ltr:h-[25px] ltr:w-[385px]">
+          {/* the registered-company line (home.css .hero__note) with its map pin at the start (.rgp: 88 px wide, 72 px on
+              phones, where the words wrap to two lines); the bone is the pin's flag, which the picture never mirrors */}
+          <div className="flex h-[113px] items-start gap-[18px] pt-[18px] max-[600px]:h-[96px] max-[600px]:gap-[14px]">
+            <div className="relative h-[95px] w-[88px] shrink-0 max-[600px]:h-[78px] max-[600px]:w-[72px]">
+              <Bone className="absolute left-[19px] top-[11px] h-[43px] w-[60px] !rounded-md max-[600px]:left-[16px] max-[600px]:top-[9px] max-[600px]:h-[35px] max-[600px]:w-[49px]" />
+            </div>
+            <div className="flex h-[95px] w-[286px] items-center ltr:w-[385px] max-[600px]:h-[78px] max-[600px]:w-[200px] ltr:max-[600px]:w-[200px]">
               <Bar className="h-3 flex-1" />
             </div>
           </div>

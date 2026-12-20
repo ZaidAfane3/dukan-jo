@@ -1,14 +1,16 @@
 "use client";
 
+import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, radiusValue, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, RETURN_WORDS, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
+import { LEGAL_PAGES } from "../diwan/platformSettings";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
@@ -16,11 +18,12 @@ import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
+import { storeLinkLang } from "./pageLanguage";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMethodIcon } from "../PaymentMethodIcon";
-import { CartPanel, freeMissText, type FreeMiss, type LostLine } from "./Cart";
+import { CartPanel, freeMissText, type FreeMiss, type LostLine, type StorePolicyLink } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
@@ -55,7 +58,7 @@ const COLUMN_PAD = `max(0px, calc((100% - ${STORE_COLUMN}px) / 2))`;
    category keeps the category (its Back goes back to it), but the address names the product only. */
 type View = { product: number | null; page: number | null; cat?: string | null; q?: string };
 /** What the server read in the address of the public store (app/[slug]/page.tsx), for the first drawing */
-export type FirstView = { product: number | null; page: number | null; cat: string | null };
+export type FirstView = { product: number | null; page: number | null; cat: string | null; /* the address names a product or a page customers can't open: the store's "not found" */ lost?: boolean };
 /* the category's part of the address (the server reads the same: app/[slug]/page.tsx, components/jsonLd.tsx) */
 const CATEGORY_PARAM = "category";
 /** The address of a view of the public store, worked out the same on the server and in the browser (no window): its
@@ -63,10 +66,13 @@ const CATEGORY_PARAM = "category";
 /* a page in the address: its readable address when it has one (`pages`: the store's pages), else its number */
 type Paged = readonly { id: number; address?: string }[];
 const pagePart = (id: number, pages: Paged) => encodeURIComponent(pageParam(pages.find((p) => p.id === id) ?? { id }));
-function storeAddress(slug: string, v: View, pages: Paged = []): string {
+/* `lang`: the language the view is shown in, kept in the address (?lang=) where a link without it would open in another
+   one (pageLanguage.ts storeLinkLang) */
+function storeAddress(slug: string, v: View, pages: Paged = [], lang?: "ar" | "en"): string {
   const q = v.product !== null ? `?p=${v.product}` : v.page !== null ? `?page=${pagePart(v.page, pages)}` : v.cat ? `?${CATEGORY_PARAM}=${encodeURIComponent(v.cat)}` : "";
-  return `/${encodeURIComponent(slug)}${q}`;
+  return `/${encodeURIComponent(slug)}${q}${lang ? `${q ? "&" : "?"}lang=${lang}` : ""}`;
 }
+
 /* `pages`: the store's pages, to find one by its readable address (an address naming none of them: NaN, "not found") */
 function viewInAddress(pages: Paged = []): View & { q: string; cat: string } {
   try {
@@ -162,10 +168,10 @@ type Props = {
   /* The public store: the language the server drew it in (the visitor's language cookie), kept for the browser's first
      drawing so it matches; then the page's own language (Prefs) takes over */
   firstLang?: "en" | "ar";
-  /* The store is in Arabic only (its English off while Diwan's switch is on: components/storeEnglish.ts): drawn in Arabic
-     whatever the page's language, with no language button. The public store (the server says) and the merchant's own
-     preview of it (app/store); never the designer, which shows the language he writes in. */
-  onlyArabic?: boolean;
+  /* The store is in one language only, Arabic or English (its «لغة المتجر» / "Store language" while Diwan's switch is on:
+     components/storeEnglish.ts): drawn in it whatever the page's language, with no language button. The public store (the
+     server says), the merchant's own preview of it (app/store), and the designer while its boxes write that language. */
+  onlyLang?: "ar" | "en";
   /* The store's loading screen: the store itself, drawn from its design by this very code (its page colour, header, bands,
      sections in their order and layout, the product or page the address opens), with every word, picture and icon shown as
      a quiet block in the store's own colours (globals.css [data-sf-skeleton]). Nothing in it can be used, and it does
@@ -176,21 +182,32 @@ type Props = {
 /** The store's other pages the designer can show (see showView) */
 export type DesignView = "category" | "search" | "searchNone" | "notFound";
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyLang, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
   const platform = usePublicSettings();
   const megaOn = platform.mega_menu.on;
-  const config = useMemo(() => (megaOn ? lightPage(given) : withoutMegaMenu(lightPage(given))), [given, megaOn]);
+  const shaped = useMemo(() => (megaOn ? lightPage(given) : withoutMegaMenu(lightPage(given))), [given, megaOn]);
   const prefs = usePrefs();
   const { setLang } = prefs;
   /* before the first paint, so a browser whose own choice differs never shows the server's language */
   const [awake, setAwake] = useState(false);
   useLayoutEffect(() => setAwake(true), []);
-  const lang = onlyArabic ? "ar" : firstLang && !awake ? firstLang : prefs.lang;
+  const lang = onlyLang ?? (firstLang && !awake ? firstLang : prefs.lang);
   const c = copy[lang];
   const saved = useStoreData(lang, sample);
+  /* For customers (never in the designer, whose panels mark such a link in red), nothing leads to a page they can't open:
+     one he deleted or hid, or with nothing in this language (config.ts hideDeadPageLinks: the link or button is not
+     shown, rather than leading to the products or the home page). A theme's sample page (its own preview) is left to
+     openPage as before. */
+  const openIds = saved.pages.map((p) => p.id).join(",");
+  const forCustomers = !design;
+  const pageOpens = useMemo(() => {
+    const ids = new Set(openIds ? openIds.split(",").map(Number) : []);
+    return (id: number) => ids.has(id) || samplePageId(id);
+  }, [openIds]);
+  const config = useMemo(() => (forCustomers ? hideDeadPageLinks(shaped, pageOpens) : shaped), [shaped, forCustomers, pageOpens]);
   /* the public store (app/[slug]): the store as Bastah's server sent it, for a visitor (see visitorStore.ts) */
   const visitor = useVisitorStore();
   /* Kept the same object while nothing in it changes, so the parts of the store that use it do not draw again on every key in the designer */
@@ -293,6 +310,17 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      browser for this store (visitorBasket.ts). Both are taken back once the store's products are in (`settled`); until
      then the basket's count and total are not shown, so a kept basket never flashes as empty. */
   const routed = (!!visitor || addressed) && !design && !skeleton;
+  /* the address names its language (?lang=, a shared link): read once the page is in the browser (the server's drawing
+     and the browser's first one agree without it), for the language the store's links keep (storeLinkLang) */
+  const [addressNamesLang, setAddressNamesLang] = useState(false);
+  useEffect(() => {
+    try {
+      setAddressNamesLang(new URLSearchParams(window.location.search).has("lang"));
+    } catch {
+      /* no address to read */
+    }
+  }, []);
+  const linkLang = storeLinkLang(lang, onlyLang, addressNamesLang);
   const basketStore = routed && visitor ? basketStorageKey(visitor.setup.slug) : "";
   const [settled, setSettled] = useState(!routed);
   /* the lines the kept basket lost when the page opened again (see readBasket), told in the cart */
@@ -510,7 +538,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const [ownProduct, setOwnProduct] = useState<number | null>(firstView?.product ?? null);
   /* The address named a product or a page the store doesn't have (any more, or hidden from customers): the store's own
      "page not found" shows in its look, with the way back to the store (never the home page as if nothing happened) */
-  const [lost, setLost] = useState(false);
+  const [lost, setLost] = useState(!!firstView?.lost);
   /* A category of the store: its products only, with its name as the heading (in the designer: none) */
   const [ownCat, setOwnCat] = useState<string | null>(firstView?.cat ?? null);
   /* the newest, for the browser's events and for closing a product opened from a category */
@@ -626,7 +654,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      preview's keeps the rest of its own address (?theme=…). */
   const addressFor = (v: View): string | undefined => {
     if (!routed) return undefined;
-    if (visitor) return storeAddress(visitor.setup.slug, v, data.pages);
+    if (visitor) return storeAddress(visitor.setup.slug, v, data.pages, linkLang);
     try {
       return addressOf(v, data.pages);
     } catch {
@@ -634,6 +662,18 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     }
   };
   const categoryHref = (name: string) => addressFor({ product: null, page: null, cat: name });
+  /* the store's published policies in the visitor's language, for the checkout's links by the order button and the
+     thank-you's return policy (pages test 18 Dec 2026): each at its own address, opened in a new tab so the checkout
+     stays as it is; where the store has no addresses of its own (the designer) the cart closes and the page opens */
+  const cartPolicies: StorePolicyLink[] = LEGAL_PAGES.flatMap((k) => {
+    const pg = data.pages.find((x) => x.legal === k);
+    if (!pg || !pg.title.trim()) return [];
+    const href = addressFor({ product: null, page: pg.id });
+    return [{ key: k, title: pg.title, ...(href ? { href } : { onOpen: () => { setCartOpen(false); setQuick(null); openPageS(pg.id); } }) }];
+  });
+  /* a page of the store's own address (?page=<its address or number>), for its links: only a page customers can open
+     (one that is gone has no link at all: hideDeadPageLinks) */
+  const pageHref = (id: number) => (data.pages.some((p) => p.id === id) ? addressFor({ product: null, page: id }) : undefined);
   /* A menu link that names one of the store's categories (its words, in either language) and leads to a part of the
      home page ("Women" to the products) leads to that category's own page instead. Links to a page of the store or a
      web address, and links that name no category, stay as they are. Not in the designer. */
@@ -784,6 +824,23 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (popAt.y !== null) window.scrollTo(0, popAt.y);
     else root.current?.scrollIntoView({ block: "start" });
   }, [popAt]);
+  /* The page open is no longer one of the store's in this language (the language button pressed on a page with nothing
+     to show in the other one): the store's "page not found", as a reload of the same address shows, never the home page
+     under the page's address; back on the page once it is one again. An address that opened on "page not found" (a
+     page written in the other language only: useStoreData) opens the page once the language button makes it one. */
+  useEffect(() => {
+    if (design || !settled) return;
+    if (ownPage !== null) {
+      setLost(!data.pages.some((p) => p.id === ownPage));
+      return;
+    }
+    if (!lost || !routed || ownProduct !== null) return;
+    const v = viewInAddress(data.pages);
+    if (v.product === null && v.page !== null && data.pages.some((p) => p.id === v.page)) {
+      setPageId(v.page);
+      setLost(false);
+    }
+  }, [design, settled, ownPage, data.pages, lost, routed, ownProduct]);
   /* (in the designer, a page he turned off is still shown while he edits it, marked as hidden) */
   const shownPage = pageId !== null ? data.pages.find((p) => p.id === pageId) ?? (design ? data.hiddenPages?.find((p) => p.id === pageId) : undefined) : undefined;
   const shownHidden = !!design && pageId !== null && !data.pages.some((p) => p.id === pageId) && !!shownPage;
@@ -1057,7 +1114,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the addresses of products and categories, for their links (the same while the store's address is the same) */
   const addressSlug = routed ? (visitor ? visitor.setup.slug : "/") : "";
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const hrefs = useMemo(() => (addressSlug ? { product: (id: number) => addressFor({ product: id, page: null }), category: categoryHref } : null), [addressSlug]);
+  const pagesKey = data.pages.map((p) => `${p.id}:${p.address ?? ""}`).join(",");
+  const hrefs = useMemo(() => (addressSlug ? { product: (id: number) => addressFor({ product: id, page: null }), category: categoryHref, page: pageHref } : null), [addressSlug, pagesKey, linkLang]);
   const showSectionS = useCallback((id: string) => {
     if (!latest.current.design) latest.current.showSection(id);
   }, []);
@@ -1067,7 +1125,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
   const sellsNow = sellsOf(platform, data);
-  const sellsKey = `${sellsNow.pays.join()}|${sellsNow.delivers}`;
+  const sellsKey = `${sellsNow.pays.join()}|${sellsNow.delivers}|${sellsNow.returns}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const sells = useMemo(() => sellsNow, [sellsKey]);
   /* the public store only: where its newsletter block sends a visitor's email (POST /api/public/store/<link>/newsletter),
@@ -1136,20 +1194,34 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
   /* the search bar and the basket are always there, and the header always stays in view while scrolling (no longer
      switches in the designer; older saved designs that turned them off get them back) */
-  const h = { ...config.header, showSearch: true, showCart: true, sticky: true, ...(onlyArabic ? { showLanguage: false } : {}) };
+  /* the language button: never in a store in one language; while Diwan's store_english is on, a design that chose its
+     language shows it for both only (storeEnglish.ts), whatever its old switch says */
+  const chosenLang = platform.store_english.on && config.header.storeLanguage ? config.header.storeLanguage : null;
+  const h = { ...config.header, showSearch: true, showCart: true, sticky: true, ...(onlyLang ? { showLanguage: false } : chosenLang ? { showLanguage: chosenLang === "both" } : {}) };
   /* The language button (header.showLanguage, off unless he turns it on; with Diwan's store_english switch on it is the
-     store's English switch, components/storeEnglish.ts, and a store in Arabic only never shows it): it switches the store between Arabic and
+     store's language, components/storeEnglish.ts, and a store in one language never shows it): it switches the store between Arabic and
      English for this visitor, and on the public store it is remembered for this store, so he finds it in his language
      when he comes back. A text he wrote in one language only shows in that language only (sections.tsx inLang). In
      the designer it shows where it goes, and a click picks the header as anywhere else. */
-  /* the footer's own language button (footer.showLanguage): a store with English only, like the header's */
-  const footLang = !!config.footer.showLanguage && !onlyArabic;
+  /* the footer's own language button (footer.showLanguage): never in a store in one language, like the header's */
+  const footLang = !!config.footer.showLanguage && !onlyLang;
   const langStore = routed && visitor ? `bastah-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
   const switchLang = (e: React.MouseEvent) => {
     if (design) return;
     e.stopPropagation();
     const to = lang === "ar" ? "en" : "ar";
     setLang(to);
+    /* an address that names a language (?lang=, a shared link) names the new one, so the address and the page agree (a
+       reload or a copied link opens what he sees) */
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.has("lang")) {
+        u.searchParams.set("lang", to);
+        window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+      }
+    } catch {
+      /* the address stays as it is */
+    }
     if (langStore) {
       try {
         localStorage.setItem(langStore, to);
@@ -1163,6 +1235,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (!langStore || !(h.showLanguage || footLang) || langPicked.current) return;
     langPicked.current = true;
     try {
+      /* a link that names its language (?lang=ar or ?lang=en, a shared link: Prefs shows it in it) wins for this visit
+         over the language he picked here before (pages test, 18 Dec 2026); his pick stays kept for his next visit */
+      const asked = new URLSearchParams(window.location.search).get("lang");
+      if (asked === "ar" || asked === "en") return;
       const kept = localStorage.getItem(langStore);
       if ((kept === "ar" || kept === "en") && kept !== lang) setLang(kept);
     } catch {
@@ -1273,7 +1349,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const taglineHole = !tagline && spotted("identity:tagline");
   /* The logo and name lead to the store's home page: its own address on the public store (a new tab opens it as any
      link does), the home page in place everywhere else. In the designer a click edits them. */
-  const homeHref = routed && visitor ? `/${visitor.setup.slug}` : "#";
+  /* in the language he reads, as every other link (a new tab or a copied link keeps it: storeLinkLang) */
+  const homeHref = routed && visitor ? storeAddress(visitor.setup.slug, { product: null, page: null }, data.pages, linkLang) : "#";
   const goHome = () => {
     setMenu(false);
     if (queryNow.current.trim()) endSearch(true);
@@ -1295,7 +1372,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     goHome();
   };
   const brand = (
-    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
+    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5"} ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} tile />}
       {(nameShown || tagline || taglineHole) && (
         /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
@@ -1305,7 +1382,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
             <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
           ) : (
-            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
+            /* on a phone a name with no room on one line goes on to a second (whole words), and only then ends with "…"
+               (pages test, 18 Dec 2026: «متجر الحافة» showed as «متجر...» at 360–390px beside the language button) */
+            <span dir="auto" className={`max-w-full font-extrabold tracking-tight ${compact ? "line-clamp-2 break-words text-base leading-tight" : "truncate text-xl"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
           ))}
           {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
@@ -1319,7 +1398,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
   /* the search bar opened from its icon (declared before the buttons that use it) */
   const [searchOpen, setSearchOpen] = useState(false);
-  const iconBtn = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white ring-1 ring-black/[0.08] transition hover:ring-black/25";
+  /* a little smaller on a phone, so the row keeps room for the store name beside five buttons (the language button
+     too: pages test, 18 Dec 2026, «متجر الحافة» was cut to «متجر...» at 390px) */
+  const iconBtn = `grid ${compact ? "h-9 w-9" : "h-10 w-10"} shrink-0 place-items-center rounded-full bg-white ring-1 ring-black/[0.08] transition hover:ring-black/25`;
   /* the white buttons and boxes of the header and the menu: their icons and words in the page's colors worked out again
      for white (the page text's rule), so the light text of a dark page never sits on white */
   const onWhite = surfaceInk(ctx, "#ffffff");
@@ -1481,7 +1562,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const searchWidth = { small: "max-w-xs", medium: "max-w-xl", large: "max-w-3xl" }[searchSize];
   const searchWidthMid = { small: "w-44", medium: "w-64", large: "w-80" }[searchSize];
   const actions = (
-    <div className={`flex shrink-0 items-center gap-2 ${nameEnd ? "flex-row-reverse" : ""}`}>
+    <div className={`flex shrink-0 items-center ${compact ? "gap-1.5" : "gap-2"} ${nameEnd ? "flex-row-reverse" : ""}`}>
               {langButton(iconBtn, onWhite)}
               {searchIcon && searchPop(
                 <button type="button" onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={iconBtn} style={onWhite}>
@@ -1490,7 +1571,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               )}
               {accountButton(iconBtn, onWhite)}
               {h.showCart && (
-                <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white ps-3 pe-3 text-sm font-bold ring-1 ring-black/[0.08] transition hover:ring-black/25" style={onWhite}>
+                <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white text-sm font-bold ring-1 ring-black/[0.08] transition hover:ring-black/25 ${compact ? "h-9 px-2.5" : "h-10 px-3"}`} style={onWhite}>
                   <span className="relative">
                     {icons.bag}
                     {cart.count > 0 && (
@@ -1673,6 +1754,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       e.preventDefault();
       return openCategory(cat);
     }
+    /* a page's link is a real address too (navA): Ctrl/Cmd/Shift+click opens it in a new tab or window */
+    if (to && pageIdOf(to) !== null && routed && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return;
     e.preventDefault();
     if (!to) return;
     /* a page of the store, a part of this page, or an address (a web address opens in a new tab; mail and phone in place) */
@@ -1689,7 +1772,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   /* a menu link's address and click: its category's address, else its part of the page */
   const navA = (l: { to?: string; cat?: string | null }) => (l.to && productOfLink(l.to) !== null && !l.cat ? { href: linkProps(l.to, ctx).href, onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat) } : {
-    href: (l.cat && categoryHref(l.cat)) || (l.to ? `#${categoryOfLink(l.to) !== null ? shop : l.to}` : "#"),
+    /* a page of the store: its own address (pages test #9) */
+    href: (l.cat && categoryHref(l.cat)) || (!l.cat && l.to && pageIdOf(l.to) !== null ? pageHref(pageIdOf(l.to)!) : undefined) || (l.to ? `#${categoryOfLink(l.to) !== null ? shop : l.to}` : "#"),
     onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat),
   });
   /* From a page of the store back to the home page, then to its part */
@@ -1941,7 +2025,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} spotted={spotted("announcement")} />
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
@@ -2055,7 +2139,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           /* the name takes its room first: the search bar gives way (down to a usable width) before the name is cut, and a
              name cut at last ends with "…"; the basket never wraps. With the name at the end the row is mirrored (the menu
              button at the outer edge, the buttons at the start) */
-          <div className={`flex items-center gap-3 ${nameEnd ? "flex-row-reverse" : ""} ${compact ? "px-4 py-3" : "px-8 py-4"}`}>
+          <div className={`flex items-center ${nameEnd ? "flex-row-reverse" : ""} ${compact ? "gap-2 px-3 py-3" : "gap-3 px-8 py-4"}`}>
             {menuBtn}
             <div className={`min-w-0 ${compact ? "flex-1" : "max-w-[60%] shrink"}`}>{brand}</div>
 
@@ -2082,7 +2166,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -2119,7 +2203,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -2144,7 +2228,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <div className="mx-auto max-w-3xl">
                 {shownHidden && (
                   <p className="mb-5 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-                    {"blank" in shownPage && shownPage.blank
+                    {"untitled" in shownPage && shownPage.untitled
+                      ? lang === "ar" ? "هذه الصفحة بلا عنوان بالعربية: لا يراها العملاء بالعربية ولا يرون أي رابط إليها حتى تضيف لها عنوانًا بالعربية" : "This page has no title in English: customers don't see it in English, or any link to it, until you give it an English title"
+                      : "blank" in shownPage && shownPage.blank
                       ? lang === "ar" ? "هذه الصفحة فارغة بالعربية: لا يرى العملاء أي رابط إليها حتى تضيف لها عنوانًا أو نصًا بالعربية" : "This page is empty in English: customers see no link to it until you give it a title or text in English"
                       : lang === "ar" ? "هذه الصفحة مخفية: لا يراها العملاء حتى تشغّل «منشورة»" : "This page is hidden: customers can't see it until you turn on Published"}
                   </p>
@@ -2156,19 +2242,21 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 <h1 className={`mt-6 font-extrabold leading-tight text-[var(--sf-title)] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>{shownPage.title}</h1>
                 {/* a page written with the formatting bar shows its formatting (drawn with React elements only: richText.tsx);
                     one saved before shows its plain text, a paragraph per line */}
-                {shownPage.rich ? (
-                  <RichBody doc={shownPage.rich} className={`mt-8 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`} />
-                ) : shownPage.content.trim() && (
-                  <div className={`mt-8 space-y-5 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`}>
-                    {shownPage.content.split("\n").map((l) => l.trim()).filter((l, i) => l && !(i === 0 && l === shownPage.title)).map((l, i) => (
-                      <p key={i}>{l}</p>
-                    ))}
-                  </div>
-                )}
+                <div>
+                  {shownPage.rich ? (
+                    <RichBody doc={shownPage.rich} className={`mt-8 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`} />
+                  ) : shownPage.content.trim() && (
+                    <div className={`mt-8 space-y-5 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`}>
+                      {shownPage.content.split("\n").map((l) => l.trim()).filter((l, i) => l && !(i === 0 && l === shownPage.title)).map((l, i) => (
+                        <p key={i}>{l}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
             {/* The elements of the page, built in the designer like the home page */}
-            {shownPage.sections.map((s) => renderSection(s, ctx))}
+            {(forCustomers ? hideDeadPageLinks(shownPage.sections, pageOpens) : shownPage.sections).map((s) => renderSection(s, ctx))}
             {design && shownPage.sections.length === 0 && (
               <p className="mx-8 mb-10 mt-4 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 py-10 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
                 {shownPage.rich || shownPage.content.trim()
@@ -2203,7 +2291,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} partShows={partShows} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} pageHref={pageHref} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} partShows={partShows} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
 
@@ -2260,7 +2348,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               /* the items he left out of this group in the designer */
               /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
               const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && ((isOther(h) && isOther(key)) || sameCategory(h, key, data.catList))));
-              const shown = rows.filter((r) => !left(String(r.key))).filter(sideFirstTime);
+              /* a row that opens a page of the store is a real link to its address, like a category's (pages test #9) */
+              const shown = rows.filter((r) => !left(String(r.key))).filter(sideFirstTime).map((r) => (r.href || r.out || r.sub || r.page === undefined ? r : { ...r, href: pageHref(r.page) }));
               if (!shown.length) return null;
               const heading = it.title?.[lang]?.trim() || drawerHeading(it.kind, lang);
               return (
@@ -2273,7 +2362,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           const cls = config.theme.titleStyle === "pop" ? "w-full rounded-full border-2 border-[var(--sf-text)] bg-white px-5 py-2.5 text-start text-base font-bold transition duration-200 hover:-translate-y-0.5 hover:scale-[1.02]" : "w-full rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition duration-200 hover:bg-black/[0.05] hover:ps-4";
                           const style = { ...(config.theme.titleStyle === "pop" ? onWhite : {}), ...(linkColor(r.color, drawerLinkOn) ? { color: r.color } : {}) };
                           if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} cards={r.sub.cards} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
-                          /* a category is a real link (its own address: a new tab opens it); the rest are buttons */
+                          /* a category or a page is a real link (its own address: a new tab opens it); the rest are buttons */
                           if (r.out) return <a href={r.href} target={r.out.target} rel={r.out.rel} onClick={() => setMenu(false)} className={`block ${cls}`} style={style}><bdi>{r.title}</bdi></a>;
                           return r.href ? (
                             <a href={r.href} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); r.on(); }} className={`block ${cls}`} style={style}>
@@ -2317,14 +2406,14 @@ function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, pr
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 
-function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
+function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, noReturns = false, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* the store has no return policy customers can open: a message promising returns is left out (sections.tsx Sells.returns) */ noReturns?: boolean; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
   const a = config.announcement;
   /* only what he wrote in this language: an empty message is skipped (never the other language's words in its place) */
   const written = a.show ? a.messages.map((m) => ({ ...m, label: m.text[lang] ?? "", bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || m.bold) : [];
   /* a message naming the free delivery amount (FREE_DELIVERY_AMOUNT) gets the store's own amount, the one the cart and the
      product page use; while the offer is off it is left out, so it never promises what the store doesn't give */
   const namesFree = (m: { label: string; bold: string }) => m.label.includes(FREE_DELIVERY_AMOUNT) || m.bold.includes(FREE_DELIVERY_AMOUNT);
-  const kept = written.filter((m) => !namesFree(m) || freeAmount);
+  const kept = written.filter((m) => (!namesFree(m) || freeAmount) && !(noReturns && RETURN_WORDS.test(`${m.label} ${m.bold}`)));
   const own = kept.map((m) => (namesFree(m) ? { ...m, label: m.label.split(FREE_DELIVERY_AMOUNT).join(freeAmount), bold: m.bold.split(FREE_DELIVERY_AMOUNT).join(freeAmount) } : m));
   /* The free delivery offer is one more message of the same bar, so there is never a second bar. With the basket empty it
      only repeats the amount, so it is left out when a message of his already names it. */
@@ -2364,8 +2453,9 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   const item = (m: (typeof list)[number], key: string, extra = "") => {
     /* his text color, unless it vanishes on the bar's color: then the automatic one */
     const color = inkOn(m);
-    /* a message whose link goes to a block customers don't see (the one rule: linkShows) shows as plain words */
-    const lead = m.link && m.link.trim() && !design && linkShows(m.link, [m.text.en, m.text.ar]);
+    /* a message is plain words: its "where it goes when pressed" setting was removed (owner, 18 Dec 2026), so a link an
+       older design saved is not followed either (the bar's side links keep theirs) */
+    const lead = false as boolean;
     /* <bdi>: his words keep their own direction ("خصم 20%" in an English store, or inside the left-to-right ticker).
        The bold words first, then the message in a lighter weight. */
     const words = m.bold ? <><bdi className="font-extrabold">{m.bold}</bdi>{m.label.trim() && <> <bdi className="font-normal">{m.label}</bdi></>}</> : <bdi>{m.label}</bdi>;
@@ -2548,7 +2638,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, onSection, toCategory, toProduct, partShows, reportSlug = "", signup, pays = [], langSwitch = null }: { /* whether a link to a block of the home page shows (partLinkShows: the header's and side menu's one rule) */ partShows?: (link: string, labels: (string | undefined)[]) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
+function Footer({ config, data, compact, lang, shop, design, logo, namePlace, onPage, pageHref, onSection, toCategory, toProduct, partShows, reportSlug = "", signup, pays = [], langSwitch = null }: { /* whether a link to a block of the home page shows (partLinkShows: the header's and side menu's one rule) */ partShows?: (link: string, labels: (string | undefined)[]) => boolean; /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; /* a page's own address (?page=), so its link opens in a new tab or is copied (pages test #9, #22) */ pageHref?: (id: number) => string | undefined; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string; /* where a link to a category that is gone leads: the products customers see (shopTarget) */ shop: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2601,7 +2691,11 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
       const href = toCategory.href(cat);
       return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); toCategory.open(cat); } };
     }
-    if (to.kind === "page") return { href: "#", onClick: (e) => { e.preventDefault(); onPage(to.id); } };
+    if (to.kind === "page") {
+      /* its own address (a new tab or a copied link opens the page); a plain click opens it in place */
+      const href = pageHref?.(to.id);
+      return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); onPage(to.id); } };
+    }
     if (to.kind === "product") return toProduct ? toProduct(to.id) : null;
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     /* a category the store no longer has (renamed or removed): all the products */
@@ -2888,21 +2982,26 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
 }
 
 /* the tab's title on the public store (pageTitle.ts keeps it when Next puts its own <title> back) */
-/** The store's own "page not found", in its look: the merchant's words (the designer's "Page not found" page) or the
-    store's, and the way back to the store */
+/** The store's own "page not found", in Bastah's "not found" look (components/StoreNotice.tsx: the 404 whose 0 is a
+    magnifying glass, and the raised key) drawn in the store's own colours (.nf-store, storeMissing.css; owner, 20 Dec
+    2026): the merchant's words (the designer's "Page not found" page) or the store's, and the key back to the store */
 function NotFoundView({ lang, compact, config, onBack }: { lang: "en" | "ar"; compact: boolean; config: StorefrontConfig; onBack: () => void }) {
   const own = (k: "notFound" | "notFoundText" | "back") => config.texts[k]?.[lang]?.trim() ?? "";
   return (
-    <section data-not-found className={`grid place-items-center text-center ${compact ? "min-h-[420px] px-4 py-14" : "min-h-[560px] px-8 py-20"}`}>
-      <div className="max-w-lg">
-        <h1 className={`font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+    <section data-not-found className={`nf-store grid place-items-center text-center ${compact ? "min-h-[420px] px-4 py-12" : "min-h-[560px] px-8 py-16"}`}>
+      <div className="nf max-w-xl">
+        <StoreMissingArt />
+        <h1 className={`mt-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${compact ? "text-3xl" : "text-4xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
           {own("notFound") || pageWords[lang].notFound}
         </h1>
         <p className="mt-4 text-base leading-relaxed text-sf-text/75 [overflow-wrap:anywhere]">
           {own("notFoundText") || pageWords[lang].notFoundText}
         </p>
-        <button type="button" onClick={onBack} className="mt-7 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 text-sm font-bold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5">
-          {own("back") || pageWords[lang].back}
+        <button type="button" onClick={onBack} className="nf-key">
+          <span className="nf-key-face">
+            <span className="nf-key-label">{own("back") || pageWords[lang].back}</span>
+            <span className="nf-key-arrow"><KeyArrow /></span>
+          </span>
         </button>
       </div>
     </section>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCatalog } from "./catalog";
 import { usePrefs } from "./Prefs";
-import { findTheme, leaveUnboughtTheme } from "./themes";
+import { findTheme, leaveUnboughtTheme, themeAddress } from "./themes";
 
 /* On the merchant's home page (Dashboard.tsx): a store whose theme in use is a paid one it never bought (no purchase
    recorded on the server: server/themeOwnership.ts) goes back to Bastah's free default theme, the normal way
@@ -99,7 +99,7 @@ export function ThemeAccessNotice() {
       </span>
       <p className="min-w-0 flex-1 text-sm font-semibold leading-relaxed">
         {w.back(name)}{" "}
-        <Link href={`/themes?theme=${encodeURIComponent(left)}`} onClick={close} className="whitespace-nowrap font-bold text-primary underline underline-offset-2">
+        <Link href={`/themes?theme=${encodeURIComponent(themeAddress(left))}`} onClick={close} className="whitespace-nowrap font-bold text-primary underline underline-offset-2">
           {w.buy}
         </Link>
       </p>

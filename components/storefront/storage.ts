@@ -6,6 +6,7 @@ import { loadSetup } from "../setup";
 import { ANNOUNCE_MESSAGES_MAX, BAR_LINKS_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
 import { keptPageChanges, withPageChanges } from "../pageChanges";
 import type { InfoPage } from "../InfoPages";
+import { draftLanguage, headerWithLanguage, type StoreLanguage } from "../storeEnglish";
 
 /* The merchant's design, kept in this browser. Missing parts fall back to the starter design,
    so a design saved by an older version still loads after new options are added.
@@ -275,6 +276,14 @@ export function loadDesignDraft(): StorefrontConfig | null {
   }
 }
 
+/** The store language picked in setup before the store had any design (storeLanguageNow.ts saveMyStoreLanguage keeps it
+    alone in the draft), for the designer to put on the design it makes (Designer.tsx initial); null when the draft has a
+    design (its own language counts) or the store is live (its own design counts) */
+export function pendingDraftLanguage(): StoreLanguage | null {
+  const d = readDraft();
+  return d && !d.config && !storeIsLive() ? draftLanguage(d) : null;
+}
+
 /** The pages the draft's design leads to (see draftPages), or null when there is no draft or it changes no page */
 export function loadDesignDraftPages(): InfoPage[] | null {
   const d = readDraft();
@@ -286,7 +295,11 @@ export function loadDesignDraftPages(): InfoPage[] | null {
     not keep it. */
 export function saveDesignDraft(config: StorefrontConfig): boolean {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...(readDraft() ?? {}), config: merge(sanitizeDesign(config)) }));
+    /* a draft with no design yet, only the language picked in setup (pendingDraftLanguage): the design takes it */
+    const { language: _language, ...rest } = readDraft() ?? {};
+    const pending = rest.config ? null : draftLanguage({ language: _language });
+    const cfg = pending ? { ...config, header: headerWithLanguage(config.header, pending) } : config;
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, config: merge(sanitizeDesign(cfg)) }));
     return true;
   } catch {
     return false;

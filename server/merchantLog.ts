@@ -41,14 +41,17 @@ export type MerchantAction =
   | "ticket.opened"
   | "document.sent"
   /* his store's customers: a marketing campaign started (server/campaigns.ts), with how many it goes to */
-  | "campaign.sent";
+  | "campaign.sent"
+  /* he wrote to one customer through Bastah (server/customerMail.ts): `via` "order" («راسل العميل») or "contact" (a
+     reply to a contact-form message); never who, nor the words */
+  | "customer.emailed";
 
 export const MERCHANT_ACTIONS: readonly MerchantAction[] = [
   "signup", "signin", "signout", "password.change", "password.reset", "email.change-asked", "email.change", "phone.change", "profile.change",
   "twostep.on", "twostep.off", "twostep.recovery-used",
   "store.setup-step", "store.setup-done", "store.ready", "store.opened", "store.live", "store.offline", "store.paused", "store.resumed", "store.name", "store.link",
   "store.theme", "store.delivery", "store.first-product", "store.first-order",
-  "theme.bought", "ticket.opened", "document.sent", "campaign.sent",
+  "theme.bought", "ticket.opened", "document.sent", "campaign.sent", "customer.emailed",
 ];
 
 export type MerchantMeta = Record<string, string | number | boolean | null>;

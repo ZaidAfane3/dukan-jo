@@ -10,8 +10,8 @@ import { STAFF_COOKIE, staffFromToken } from "@/server/staff";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  /* Arabic first; DiwanShell sets the tab's title in the staff's language, with the page's name */
-  title: "ديوان | فريق بسطة",
+  /* Arabic first, ending in Diwan's name; DiwanShell sets the tab's title in the staff's language, with the page's name */
+  title: "فريق بسطة · ديوان",
   robots: { index: false, follow: false },
 };
 

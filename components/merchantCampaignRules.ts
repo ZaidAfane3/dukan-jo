@@ -132,7 +132,8 @@ function problemsOf(c: MerchantCampaignContent, sending: boolean): MerchantCampa
 
 /* ---------------- the page that turns these emails off (/unsubscribe/bastah) ---------------- */
 
-/** How long "Pause for 30 days" stops these emails; after it they come again by themselves */
+/** How long "Pause for 30 days" stopped these emails: the page no longer offers it (one click, owner 19 Dec 2026), but
+    pauses made before still run out by themselves */
 export const MARKETING_PAUSE_DAYS = 30;
 
 /** Why a merchant stopped them (optional; Diwan sees counts per reason only) */
@@ -145,12 +146,12 @@ export const UNSUB_REASON_WORDS: Record<UnsubReason, { en: string; ar: string }>
   other: { en: "Other", ar: "سبب آخر" },
 };
 
-/** The message at the top of the page, which Bastah's team can change in Diwan (each language up to this long); an
-    empty one shows the default */
+/** The message under "You're unsubscribed" on the page, which Bastah's team can change in Diwan (each language up to
+    this long); an empty one shows the default */
 export const UNSUB_TEXT_MAX = 1_000;
 export const UNSUB_TEXT_DEFAULT = {
-  en: "Pause or stop Bastah's marketing emails? While they're off you won't get Bastah's news and offers. Your account's own emails (sign-in codes, new orders, replies to your tickets) still come.",
-  ar: "هل تريد إيقاف رسائل بسطة التسويقية مؤقتًا أو نهائيًا؟ ما دامت متوقفة لن تصلك أخبار بسطة وعروضها. رسائل حسابك (رموز الدخول والطلبات الجديدة والردود على تذاكرك) تبقى كما هي.",
+  en: "You won't get Bastah's news and offers any more. Your account's own emails (sign-in codes, new orders, replies to your tickets) still come.",
+  ar: "لن تصلك أخبار بسطة وعروضها بعد الآن. رسائل حسابك (رموز الدخول والطلبات الجديدة والردود على تذاكرك) تبقى كما هي.",
 };
 export type UnsubText = { en: string; ar: string };
 

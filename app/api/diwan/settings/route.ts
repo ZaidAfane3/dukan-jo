@@ -14,7 +14,7 @@ import type { Bi, CommissionSettings, BastahShip, PaymentMethods } from "@/compo
 import { orderPays } from "@/components/safeOrder";
 import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
-import { gatePays, keepCliq, keepOrderTerms, onlyCliq, publishedPayState } from "@/server/commission";
+import { gatePays, keepCliq, keepOrderTerms, termsChanged, onlyCliq, publishedPayState } from "@/server/commission";
 import { readSettings } from "@/server/settings";
 import { CLIQ_LEVEL, levelOf } from "@/components/commission";
 
@@ -138,14 +138,15 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
         throw REFUSED;
       }
     }
-    /* a new default commission rate or hours to pay: orders placed before keep the ones they had */
+    /* a new default commission rate, hours to pay or grace days: orders placed before keep the ones they had */
     if (key === "commission") {
       const was = now as CommissionSettings;
       const to = value as CommissionSettings;
-      if (was.rateBp !== to.rateBp || was.payHours !== to.payHours) await keepOrderTerms(c, was);
+      if (termsChanged(was, to)) await keepOrderTerms(c, was);
       /* a higher Silver: the published stores it takes below Silver whose only way to pay is CliQ keep CliQ */
       if (to.silver > was.silver) {
-        const { payment_methods } = await readSettings(["payment_methods"] as const);
+        /* through this transaction's connection, never a second one while it is held (r3 PR #47) */
+        const { payment_methods } = await readSettings(["payment_methods"] as const, c);
         const bastahOn = storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>);
         const keep = (await publishedPayState(c))
           .filter((st) => !st.kept && levelOf(st.delivered, was) >= CLIQ_LEVEL && levelOf(st.delivered, to) < CLIQ_LEVEL && onlyCliq(orderPays(bastahOn, st.chosen)))
@@ -227,7 +228,8 @@ async function tellCityGone(before: BastahShip, moves: { from: Bi; to: Bi | null
 async function storesLeftWithoutPay(c: { query: (sql: string, values?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }, before: PaymentMethods, after: PaymentMethods): Promise<string[]> {
   const was = storePaysFrom(before);
   const will = storePaysFrom(after);
-  const { commission } = await readSettings(["commission"] as const);
+  /* through the caller's transaction, never a second connection while it is held (r3 PR #47) */
+  const { commission } = await readSettings(["commission"] as const, c);
   return (await publishedPayState(c))
     .filter((st) => {
       const cliq = st.kept || levelOf(st.delivered, commission) >= CLIQ_LEVEL;

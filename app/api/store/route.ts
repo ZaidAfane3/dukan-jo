@@ -1,6 +1,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { answer, currentAccount, guarded, otherAccount, sameOrigin, startRunning, tooManyFor, readJsonOr, unreadable, type SessionAccount } from "@/server/auth";
 import { hasDoubleDash, reservedForNew } from "@/components/safe";
+import { browserOnlyKey } from "@/components/browserKeys";
 import { cleanSetup } from "@/components/safeAccount";
 import { seal } from "@/server/crypto";
 import { approvedFor, courierApprovals, handOverProofs, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
@@ -27,6 +28,7 @@ import { keepAlertsWhenOff } from "@/server/productAlerts";
 import { keepProductColours } from "@/server/productColours";
 import { keepInvoiceMarksWhenOff } from "@/server/invoiceMarks";
 import { INVOICE_KEY } from "@/components/ordersContent";
+import { noteMerchantSave } from "@/server/reportData";
 
 /* the keys whose save may name the version it was made from (see PUT "base") */
 const VERSIONED = (k: string) => LIST_KEYS.has(k) || VERSION_KEYS.has(k);
@@ -78,7 +80,7 @@ const MAX_TOTAL = 20_000_000;
    character that can't be seen or stored (a null character), and never the mark of a sealed value (server/crypto.ts:
    db.ts would open it on the way out). */
 const okKey = (k: string) =>
-  k.length > 0 && k.length <= MAX_KEY && !/[\u0000-\u001f\u007f]/.test(k) && !k.startsWith("e1:") && !k.startsWith("bastah-") && !k.startsWith("dukkan-") && !k.startsWith("saad-") && !k.startsWith("acct:");
+  k.length > 0 && k.length <= MAX_KEY && !/[\u0000-\u001f\u007f]/.test(k) && !k.startsWith("e1:") && !browserOnlyKey(k) && !k.startsWith("acct:");
 
 /* the keys that decide whether the store is live and ready to sell (see PUT "not-ready") */
 const LIVE_KEYS = ["seen-setup", "seen-storefront", "seen-maintenance"];
@@ -331,6 +333,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     const phone = ownCourierPhone(setup[1] as string);
     if (phone !== null) await handOverProofs(await db(), a.id, phone, courierBefore).catch((e) => console.error("[documents] hand over", a.id, e));
   };
+  /* a save answered inside the transaction that still hands over (not-ready): done after the connection is given back */
+  let handOverAfter = false;
   const client = await (await db()).connect();
   try {
     await client.query("BEGIN");
@@ -396,7 +400,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
          It is still checked below as a store going live, so a store that can't sell yet keeps its first design back, as
          before. */
       const firstSave = before("seen-storefront") === null && after("seen-storefront") !== null;
-      const autoOpen = firstSave && (await readSetting("setup_auto_open")).on;
+      /* through this save's connection, never a second one while it is held (r3 PR #47) */
+      const autoOpen = firstSave && (await readSetting("setup_auto_open", client)).on;
       if (firstSave && !autoOpen && !pausedIn(after("seen-maintenance"))) {
         const closed = maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } });
         const i = set.findIndex(([k]) => k === "seen-maintenance");
@@ -467,7 +472,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         /* nothing else in it (a list sent back "stale" is something: it is answered as usual, for the browser to merge) */
         if (!set.length && !remove.length && !Object.keys(stale).length) {
           await client.query("ROLLBACK");
-          await handOver();
+          /* once this connection is given back (below): handOver reads through the pool (r3 PR #47) */
+          handOverAfter = true;
           return answer({ result: "not-ready", missing, why, refused }, 409);
         }
       }
@@ -551,6 +557,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         rewritten[ORDER_NUMBER_KEY] = String(kept);
       }
     }
+    /* the reports' history (server/reportData.ts): the status changes of his own orders and the stock changes of his
+       products in this save, against what the server has now, kept only with the save */
+    await noteMerchantSave(client, a.id, set);
     if (remove.length) await client.query(`DELETE FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [a.id, remove]);
     if (set.length) {
       /* every key in one statement (a save can hold up to 500), so the locks above are held for one round trip, not one
@@ -577,6 +586,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     throw e;
   } finally {
     client.release();
+    if (handOverAfter) await handOver();
   }
   let lostLink: string | null = null;
   if ([...set.map(([k]) => k), ...(remove as string[])].some((k) => SHOP_KEYS.has(k))) {

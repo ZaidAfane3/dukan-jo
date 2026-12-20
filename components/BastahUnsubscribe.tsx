@@ -2,74 +2,79 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BastahLogo } from "./BastahLogo";
-import { MARKETING_PAUSE_DAYS, UNSUB_REASONS, UNSUB_REASON_WORDS, type UnsubReason, type UnsubText } from "./merchantCampaignRules";
+import { UNSUB_REASONS, UNSUB_REASON_WORDS, type UnsubReason, type UnsubText } from "./merchantCampaignRules";
 import { LangSwitch, usePrefs } from "./Prefs";
 
 /* The page "Stop Bastah's marketing emails" in a campaign from Bastah's team leads to (app/unsubscribe/bastah,
-   server/merchantCampaigns.ts). Owner decisions 2026-11-24:
-   - never one click: the merchant types his account's email, and only when it is the address of the account the link
-     was made for does anything change. A wrong address is told so, without ever showing the right one;
-   - then he picks "Pause for 30 days" (they come again after it by themselves) or "Unsubscribe from all", with an
-     optional reason (Diwan sees counts per reason only). "Turn them on again" undoes either, the same way;
-   - the message at the top is Bastah's team's to change in Diwan (Marketing > Campaigns to merchants);
-   - it opens in the language of the email the link came from (signed in the link), without keeping that as the
-     visitor's choice; the site's language switch changes it like on any page.
-   His account's own emails (sign-in codes, new orders, tickets) are not marketing and still come. A link that isn't a
-   real one says so. */
+   server/merchantCampaigns.ts), and where a mail app's own "Unsubscribe" leads when it opens the address in a browser.
+   One click (owner, 19 Dec 2026; it reversed the 2026-11-24 rule that the merchant type his account's email): the
+   server's GET changes nothing (a mail scanner that opens every link stops nobody's emails); this page's script stops
+   them as it loads, then says "You're unsubscribed" with Bastah's team's message under it (changed in Diwan, Marketing >
+   Campaigns to merchants), an "Undo" that turns them on again for that same account, and an optional reason in one line
+   (Diwan sees counts per reason only). It opens in the language of the email the link came from (signed in the link),
+   without keeping that as the visitor's choice; the site's language switch changes it in place like on any page. After
+   an "Undo", a reload of this tab doesn't stop them again (kept in this tab only); a fresh open of the email's link
+   does. His account's own emails (sign-in codes, new orders, tickets) are not marketing and still come. A link that
+   isn't a real one says so and does nothing. */
 
 const words = {
   ar: {
     title: "رسائل بسطة التسويقية",
-    label: "بريد حسابك في بسطة",
-    hint: "اكتب البريد الذي وصلتك عليه الرسالة.",
-    reason: "لماذا؟ (اختياري)",
-    noReason: "بلا سبب",
-    pause: `إيقاف مؤقت لمدة ${MARKETING_PAUSE_DAYS} يومًا`,
-    off: "إلغاء الاشتراك في كل رسائل بسطة التسويقية",
-    on: "تشغيلها من جديد",
+    working: "جارٍ إلغاء اشتراكك…",
+    done: "تم إلغاء اشتراكك",
+    undo: "تراجع",
+    back: "عدت مشتركًا",
+    backLine: "ستصلك رسائل بسطة التسويقية من جديد.",
+    again: "إلغاء الاشتراك",
     busy: "جارٍ الحفظ…",
-    isPaused: (d: string) => `رسائل بسطة التسويقية متوقفة مؤقتًا حتى ${d}، ثم تعود وحدها.`,
-    isOff: "رسائل بسطة التسويقية متوقفة لهذا الحساب.",
-    donePause: (d: string) => `تم. لن تصلك رسائل بسطة التسويقية حتى ${d}.`,
-    doneOff: "تم. لن تصلك رسائل بسطة التسويقية بعد الآن.",
-    doneOn: "ستصلك رسائل بسطة التسويقية من جديد.",
-    empty: "اكتب بريد حسابك أولًا.",
-    mismatch: "هذا البريد ليس بريد الحساب الذي أُرسلت إليه هذه الرسالة. اكتب البريد الذي وصلتك عليه الرسالة.",
-    slow: "محاولات كثيرة. حاول مجددًا بعد ساعة.",
+    reason: "لماذا؟ (اختياري)",
+    reasonNone: "اختر سببًا",
+    thanks: "شكرًا لك.",
     bad: "هذا الرابط غير صالح. افتح الرابط من آخر رسالة وصلتك من بسطة.",
+    slow: "محاولات كثيرة. انتظر قليلًا ثم حاول مجددًا.",
     fail: "تعذّر الحفظ. تحقّق من اتصالك وحاول مجددًا.",
+    retry: "حاول مجددًا",
   },
   en: {
     title: "Bastah's marketing emails",
-    label: "Your Bastah account's email",
-    hint: "Type the address this email reached you at.",
-    reason: "Why? (optional)",
-    noReason: "No reason",
-    pause: `Pause Bastah's marketing emails for ${MARKETING_PAUSE_DAYS} days`,
-    off: "Unsubscribe from all Bastah marketing emails",
-    on: "Turn them on again",
+    working: "Unsubscribing you…",
+    done: "You're unsubscribed",
+    undo: "Undo",
+    back: "You're subscribed again",
+    backLine: "You'll get Bastah's marketing emails again.",
+    again: "Unsubscribe",
     busy: "Saving…",
-    isPaused: (d: string) => `Bastah's marketing emails are paused until ${d}, then they come again by themselves.`,
-    isOff: "Bastah's marketing emails are off for this account.",
-    donePause: (d: string) => `Done. You won't get Bastah's marketing emails until ${d}.`,
-    doneOff: "Done. You won't get Bastah's marketing emails any more.",
-    doneOn: "You'll get Bastah's marketing emails again.",
-    empty: "Type your account's email first.",
-    mismatch: "That isn't the email of the account this message was sent to. Type the address the email reached you at.",
-    slow: "Too many tries. Try again in an hour.",
+    reason: "Why? (optional)",
+    reasonNone: "Choose a reason",
+    thanks: "Thank you.",
     bad: "This link isn't valid. Open the link from the latest email Bastah sent you.",
+    slow: "Too many tries. Wait a while and try again.",
     fail: "It couldn't be saved. Check your connection and try again.",
+    retry: "Try again",
   },
 };
 
-type State = "on" | "off" | "paused";
-type Action = "pause" | "off" | "on";
+type State = "working" | "off" | "on";
+type Action = "off" | "on";
+/* this tab's note that its reader pressed "Undo" for a link (sessionStorage: this tab only, gone when it closes) */
+const undoneKey = (t: string) => `bastah-unsub-undone:${t}`;
+const note = (t: string, on: boolean) => {
+  try {
+    if (on) sessionStorage.setItem(undoneKey(t), "1");
+    else sessionStorage.removeItem(undoneKey(t));
+  } catch {
+    /* storage off: a reload stops them again, as the link says */
+  }
+};
+const undoneHere = (t: string) => {
+  try {
+    return sessionStorage.getItem(undoneKey(t)) === "1";
+  } catch {
+    return false;
+  }
+};
 
-/* the date a pause ends, as in Jordan */
-const dayOf = (iso: string, lang: "ar" | "en") =>
-  new Date(iso).toLocaleDateString(lang === "ar" ? "ar-JO" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Amman" });
-
-export function BastahUnsubscribe(props: { token: string; state: State; until: string | null; linkLang: "ar" | "en"; text: UnsubText }) {
+export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en"; text: UnsubText }) {
   const { token, linkLang, text } = props;
   const { lang, setLang } = usePrefs();
   const w = words[lang];
@@ -84,48 +89,60 @@ export function BastahUnsubscribe(props: { token: string; state: State; until: s
     setShown(true);
   }, [linkLang, setLang]);
 
-  const [state, setState] = useState<State>(props.state);
-  const [until, setUntil] = useState<string | null>(props.until);
-  const [email, setEmail] = useState("");
-  const [reason, setReason] = useState<UnsubReason | "">("");
+  const [state, setState] = useState<State>("working");
   const [busy, setBusy] = useState<Action | null>(null);
-  const [err, setErr] = useState("");
-  const [done, setDone] = useState<Action | null>(null);
+  const [problem, setProblem] = useState<{ what: "fail" | "slow" | "bad"; retry: Action } | null>(null);
+  const [reason, setReason] = useState<UnsubReason | "">("");
+  const [thanked, setThanked] = useState(false);
+
+  const post = (body: Record<string, unknown>) =>
+    fetch("/api/public/dukkan-unsubscribe", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ t: token, ...body }),
+    });
 
   const send = async (action: Action) => {
-    if (!email.trim()) return setErr(w.empty);
     setBusy(action);
-    setErr("");
-    setDone(null);
+    setProblem(null);
     try {
-      const r = await fetch("/api/public/dukkan-unsubscribe", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ t: token, email: email.trim(), action, ...(action !== "on" && reason ? { reason } : {}) }),
-      });
-      const j = await r.json().catch(() => null);
-      if (r.ok) {
-        setState(action === "on" ? "on" : action === "off" ? "off" : "paused");
-        setUntil(action === "pause" ? new Date(Date.now() + MARKETING_PAUSE_DAYS * 86_400_000).toISOString() : null);
-        setDone(action);
-      } else setErr(j?.result === "mismatch" ? w.mismatch : j?.result === "slow-down" ? w.slow : j?.result === "none" ? w.bad : w.fail);
+      const r = await post({ action });
+      if (r.status === 429) return setProblem({ what: "slow", retry: action });
+      if (r.status === 404) return setProblem({ what: "bad", retry: action });
+      if (!r.ok) throw new Error(String(r.status));
+      note(token, action === "on");
+      setState(action);
+      if (action === "on") {
+        setReason("");
+        setThanked(false);
+      }
     } catch {
-      setErr(w.fail);
+      setProblem({ what: "fail", retry: action });
     } finally {
       setBusy(null);
     }
   };
 
-  const btn = "inline-flex min-h-11 w-full items-center justify-center rounded-xl px-5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60";
-  const main = `${btn} bg-ink text-onink hover:bg-deep`;
-  const second = `${btn} border border-fg/20 hover:bg-soft`;
-  const status =
-    done === "pause" && until ? w.donePause(dayOf(until, lang))
-    : done === "off" ? w.doneOff
-    : done === "on" ? w.doneOn
-    : null;
-  const now = state === "paused" && until ? w.isPaused(dayOf(until, lang)) : state === "off" ? w.isOff : null;
+  /* the one click: as the page opens, once (React's second run in development included) */
+  const started = useRef(false);
+  useEffect(() => {
+    if (!token || started.current) return;
+    started.current = true;
+    if (undoneHere(token)) setState("on");
+    else void send("off");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  const pick = async (v: UnsubReason | "") => {
+    setReason(v);
+    if (!v || thanked) return;
+    /* the latest one is kept by the server; a failure here is not worth troubling the merchant with */
+    const r = await post({ action: "reason", reason: v }).catch(() => null);
+    if (r?.ok) setThanked(true);
+  };
+
+  const plain = "inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-fg/20 px-5 py-2 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-60";
   return (
     <main className={`grid min-h-screen place-items-center bg-page px-4 py-10 text-fg transition-opacity ${shown ? "opacity-100" : "opacity-0"}`}>
       <div className="w-full max-w-md rounded-3xl bg-card p-7 shadow-sm ring-1 ring-fg/10">
@@ -136,62 +153,48 @@ export function BastahUnsubscribe(props: { token: string; state: State; until: s
             <LangSwitch />
           </div>
         </header>
-        <h1 className="mt-5 text-xl font-bold">{w.title}</h1>
+        <p className="mt-5 text-sm font-semibold text-muted">{w.title}</p>
         {!token ? (
           <p className="mt-3 text-sm leading-relaxed text-muted">{w.bad}</p>
+        ) : state === "working" ? (
+          <p role="status" className="mt-3 text-sm font-semibold text-muted">{problem ? "" : w.working}</p>
         ) : (
-          <form onSubmit={(e) => (e.preventDefault(), void send(state === "on" ? "pause" : "on"))}>
-            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed">{text[lang]}</p>
-            {status ? (
-              <p role="status" className="mt-4 rounded-xl bg-success-tint px-4 py-3 text-sm font-semibold leading-relaxed text-success" suppressHydrationWarning>
-                {status}
-              </p>
-            ) : (
-              now && <p className="mt-4 rounded-xl bg-soft px-4 py-3 text-sm font-semibold leading-relaxed" suppressHydrationWarning>{now}</p>
-            )}
-            <label htmlFor="unsub-email" className="mt-5 block text-sm font-semibold">{w.label}</label>
-            <input
-              id="unsub-email"
-              type="email"
-              dir="ltr"
-              autoComplete="email"
-              maxLength={320}
-              value={email}
-              onChange={(e) => (setEmail(e.target.value), setErr(""))}
-              className="mt-1.5 h-11 w-full rounded-xl border border-control bg-card px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
-            />
-            <p className="mt-1 text-xs text-muted">{w.hint}</p>
-            {state !== "off" && (
-              <fieldset className="mt-5">
-                <legend className="text-sm font-semibold">{w.reason}</legend>
-                <div className="mt-2 grid gap-1.5">
-                  {(["", ...UNSUB_REASONS] as const).map((r) => (
-                    <label key={r || "none"} className="flex cursor-pointer items-center gap-2 text-sm">
-                      <input type="radio" name="reason" value={r} checked={reason === r} onChange={() => setReason(r)} className="accent-primary" />
-                      {r ? UNSUB_REASON_WORDS[r][lang] : w.noReason}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            <div className="mt-5 grid gap-2.5">
-              {state === "on" && (
-                <button type="submit" disabled={!!busy} className={main}>{busy === "pause" ? w.busy : w.pause}</button>
-              )}
-              {state !== "off" && (
-                <button type="button" disabled={!!busy} onClick={() => void send("off")} className={state === "on" ? second : main}>
-                  {busy === "off" ? w.busy : w.off}
-                </button>
-              )}
-              {state !== "on" && (
-                <button type={state === "off" ? "submit" : "button"} disabled={!!busy} onClick={state === "off" ? undefined : () => void send("on")} className={second}>
-                  {busy === "on" ? w.busy : w.on}
-                </button>
-              )}
+          <>
+            <h1 className="mt-2 text-xl font-bold">{state === "on" ? w.back : w.done}</h1>
+            <p role="status" className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{state === "on" ? w.backLine : text[lang]}</p>
+            <div className="mt-5">
+              <button type="button" onClick={() => void send(state === "on" ? "off" : "on")} disabled={!!busy} className={plain}>
+                {busy ? w.busy : state === "on" ? w.again : w.undo}
+              </button>
             </div>
-          </form>
+            {state === "off" && (
+              <div className="mt-4 flex items-center gap-2 text-sm">
+                <label htmlFor="unsub-reason" className="shrink-0 text-muted">{w.reason}</label>
+                <select
+                  id="unsub-reason"
+                  value={reason}
+                  onChange={(e) => void pick(e.target.value as UnsubReason | "")}
+                  disabled={thanked}
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-control bg-card px-2 text-sm text-fg outline-none focus:border-primary disabled:opacity-70"
+                >
+                  <option value="">{w.reasonNone}</option>
+                  {UNSUB_REASONS.map((x) => <option key={x} value={x}>{UNSUB_REASON_WORDS[x][lang]}</option>)}
+                </select>
+                {thanked && <span role="status" className="shrink-0 text-success">{w.thanks}</span>}
+              </div>
+            )}
+          </>
         )}
-        {err && <p role="alert" className="mt-3 text-sm text-rose-600">{err}</p>}
+        {problem && (
+          <div className="mt-3">
+            <p role="alert" className="text-sm text-rose-600">{w[problem.what]}</p>
+            {state === "working" && problem.what !== "bad" && (
+              <button type="button" onClick={() => void send(problem.retry)} disabled={!!busy} className={`${plain} mt-3`}>
+                {busy ? w.busy : w.retry}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </main>
   );

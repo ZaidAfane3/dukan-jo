@@ -368,7 +368,7 @@ export function Nav() {
       </header>
 
       {/* The phone menu: the same links in two groups, the language and the two buttons */}
-      <div className={`sheet${sheet ? " open" : ""}`} id="sheet" role="dialog" aria-modal="true" aria-label={nav.menu} ref={sheetBox}>
+      <div className={`sheet${sheet ? " open" : ""}`} id="sheet" role="dialog" aria-modal={sheet ? "true" : undefined} aria-label={nav.menu} ref={sheetBox}>
         <div className="sheet__top">
           <SiteLogo />
           <button

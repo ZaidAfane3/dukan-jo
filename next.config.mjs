@@ -15,7 +15,8 @@ const nextConfig = {
   poweredByHeader: false,
   /* Security headers on every page, file and API answer. Frames: SAMEORIGIN, not DENY, because the theme store shows a
      theme's preview in a frame from this same site (components/ThemePopup.tsx); no other site may frame Bastah.
-     Permissions-Policy switches off what Bastah never uses (copying to the clipboard, which it does use, stays on).
+     Permissions-Policy switches off what Bastah never uses (copying to the clipboard, which it does use, stays on;
+     screen capture stays on for this site only: the designer's "Bug or idea" snaps the screen, and the browser asks first).
      Strict-Transport-Security: the live site is https only (http is sent on to https); browsers ignore it over http,
      so local development on http is not affected. No Content-Security-Policy yet: it can break pages (owner's decision). */
   /* old addresses of pages that are gone, so an old link, bookmark or notification still lands somewhere: Bastah no longer
@@ -64,7 +65,7 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=()",
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(self), accelerometer=(), gyroscope=(), magnetometer=()",
           },
         ],
       },

@@ -101,7 +101,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       waived: count("waive"),
       corrected: count("correct"),
       kept: count("keep"),
-      store: await shopNameOf(id),
+      store: await shopNameOf(id, c),
     }, c);
     await notify(id, "objectionAnswered", { case: String(o.id), result }, c);
     await c.query("COMMIT");

@@ -12,12 +12,15 @@ import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
 import { cardFromWallet } from "./walletCard";
 import { sendNow } from "./serverSync";
-import { storeToday } from "./records";
+import { cleanOrder, parseList, storeToday } from "./records";
+import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
+import { dayNumberOfKey, dayNumberStart } from "./jordanTime";
+import { collectInPeriod, fromFils, orderAt, toFils, type CountedOrder } from "./storeNumbers";
 import { BastahLogo } from "./BastahLogo";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
-import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
+import { CLIQ_LEVEL, commissionOf, levelOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
 import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type IconKey, type Lang, type WalletToastMsg } from "./walletBits";
 import Link from "next/link";
 import "./wallet.css";
@@ -65,8 +68,8 @@ function words(lang: Lang) {
     stamp: t("بانتظار التأكيد", "Awaiting confirmation"),
     when: (hours: number) =>
       t(
-        `كل عمولة تُدفع خلال ${hoursText(hours, "ar")} من انتهاء فترة الإرجاع لطلبها، أو من التوصيل إن لم تكن لديك فترة إرجاع.`,
-        `Each commission is due ${hoursText(hours, "en")} after its order's return period ends, or after delivery if you have no return period.`,
+        `للطلبات الجديدة: كل عمولة تُدفع خلال ${hoursText(hours, "ar")} من انتهاء فترة الإرجاع لطلبها، أو من التوصيل إن لم تكن لديك فترة إرجاع. ويحتفظ كل طلب بمدة الدفع ومهلة السماح اللتين طُلب بهما.`,
+        `For new orders: each commission is due ${hoursText(hours, "en")} after its order's return period ends, or after delivery if you have no return period. Each order keeps the hours to pay and grace days it was placed with.`,
       ),
   };
 }
@@ -228,13 +231,91 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
     payee: SETTING_DEFAULTS.commission_payee,
     level: { delivered: 0, index: 0, cliqOpen: false, kept: false },
     period: { from, to, today, sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, commissionPaid: 0, cashToCollect: 0, commission: 0 },
-    due: { amount: 0, late: 0, payBy: null, held: 0 },
+    due: { amount: 0, late: 0, pastGrace: 0, payBy: null, held: 0 },
     objection: { on: false, reviewDays: SETTING_DEFAULTS.commission_objection.reviewDays, latest: null },
     notice: null,
     pays: ["cash"],
     rows: [],
     rowsCut: 0,
     now: Date.now(),
+  };
+}
+
+/** What the platform tour shows: the made-up store's own store orders (demoData.ts), worked out the way the server works
+    out a real store's (server/commission.ts) and the way the tour's statement does (reportColumns.ts tourStatement):
+    customers' payments and Bastah's commission on each delivered order, due within the hours to pay after delivery and
+    paid when they end (the tour's made-up payment, dated on its due moment, so "Commission paid" for a period is the
+    statement's "Paid to Bastah" for it); refunded ones owe nothing; cash orders placed in the period and still on their
+    way at its end, never one already a sale in it, are money to collect (storeNumbers collectInPeriod, Reports'
+    Payments rule). Every sum in whole fils. The tour pays nothing and objects to nothing (those buttons need a
+    signed-in store). */
+export function tourWallet(from: string, to: string, today: string): WalletData {
+  const w = emptyWallet(from, to, today);
+  const s = w.settings;
+  let orders: NonNullable<ReturnType<typeof cleanOrder>>[];
+  try {
+    orders = parseList(localStorage.getItem("seen-orders"), cleanOrder).filter((o) => o.channel === 1);
+  } catch {
+    return w;
+  }
+  const now = Date.now();
+  const dayOf = (t: number) => storeToday(new Date(t));
+  const inPeriod = (t: number) => dayOf(t) >= from && dayOf(t) <= to;
+  /* the period's end: the end of its last day, or now for one running to today (the statement's asOf) */
+  const end = Math.min(now, dayNumberStart((dayNumberOfKey(to) ?? 0) + 1));
+  const delivered = orders.filter((o) => o.status === "delivered").length;
+  const index = levelOf(delivered, s);
+  const rows: WalletRow[] = [];
+  const f = { sales: 0, paid: 0, collect: 0, commission: 0, due: 0, cash: 0, cliq: 0, card: 0 };
+  let payByNext: number | null = null;
+  for (const o of [...orders].sort((a, b) => b.created - a.created)) {
+    const pay = o.pay ?? "cash";
+    const fee = commissionOf(o.total - (o.delivery ?? 0), s.rateBp);
+    const row = { n: o.id, customer: o.customer, pay, amount: o.total, at: o.created };
+    let sold = false;
+    if (o.status === "delivered") {
+      const done = o.doneAt ?? o.created;
+      const payBy = done + s.payHours * 3_600_000;
+      sold = inPeriod(done);
+      if (payBy > now) {
+        rows.push({ ...row, fee, state: "due", hoursLeft: Math.max(1, Math.ceil((payBy - now) / 3_600_000)) });
+        f.due += toFils(fee);
+        payByNext = payByNext === null ? payBy : Math.min(payByNext, payBy);
+      } else if (sold) rows.push({ ...row, fee, state: "paid" });
+      /* paid on its due moment: in the period that moment falls in (tourStatement's payment day) */
+      if (payBy <= now && inPeriod(payBy)) f.paid += toFils(fee);
+      if (sold) {
+        f.sales += toFils(o.total);
+        f[pay] += toFils(o.total);
+        f.commission += toFils(fee);
+      }
+    } else if (o.status === "refunded") {
+      if (inPeriod(o.created)) rows.push({ ...row, fee: null, state: "back" });
+    } else if (o.status !== "cancelled") rows.push({ ...row, fee, state: "after" });
+    /* the tour's orders keep no history: as they are now, before the period's end (orderAt) */
+    if (pay === "cash" && collectInPeriod(inPeriod(o.created), sold, orderAt({ ...o, channel: 1 } as unknown as CountedOrder, end))) f.collect += toFils(o.total);
+  }
+  const period = {
+    ...w.period,
+    sales: fromFils(f.sales),
+    commissionPaid: fromFils(f.paid),
+    commission: fromFils(f.commission),
+    cashToCollect: fromFils(f.collect),
+    byPay: { cash: fromFils(f.cash), cliq: fromFils(f.cliq), card: fromFils(f.card) },
+  };
+  const due = { ...w.due, amount: fromFils(f.due), payBy: payByNext };
+  const cliqOpen = index >= CLIQ_LEVEL;
+  const chosen = loadSetup()?.pays ?? ["cash"];
+  return {
+    ...w,
+    /* «اعترض على العمولة» opens the tour's own statement (components/WalletObjection.tsx tourObjection) */
+    objection: { ...w.objection, on: true },
+    level: { delivered, index, cliqOpen, kept: false },
+    period,
+    due,
+    pays: chosen.filter((p): p is "cash" | "cliq" => p === "cash" || (p === "cliq" && cliqOpen)),
+    rows,
+    now,
   };
 }
 
@@ -273,7 +354,7 @@ export function Wallet() {
     const n = ++asked.current;
     if (!onServer()) {
       setShown(q);
-      return setData(emptyWallet(q.from, q.to, day));
+      return setData(demoActive() ? tourWallet(q.from, q.to, day) : emptyWallet(q.from, q.to, day));
     }
     const r = await merchantCall(`/api/wallet?from=${q.from}&to=${q.to}`, "GET");
     if (n !== asked.current) return;
@@ -687,7 +768,21 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
         </p>
         <Amount w={w} v={d.period.commissionPaid} lang={lang} />
         <p className="wl-fn">
-          <span dir="ltr">{rateText(d.settings.rateBp)}%</span> {t("من كل طلب مُسلَّم", "of each delivered order")}
+          {/* each order keeps the rate it was placed at: when the period's orders were charged at another, today's rate is
+              named as today's and the period's own are listed (R24) */}
+          {(d.period.rates ?? []).some((r) => r !== d.settings.rateBp) ? (
+            <>
+              {t("النسبة اليوم ", "Today's rate ")}
+              <span dir="ltr">{rateText(d.settings.rateBp)}%</span>
+              {t("، وتحتفظ الطلبات الأقدم بنسبتها (هذه الفترة: ", "; older orders keep theirs (this period: ")}
+              <span dir="ltr">{(d.period.rates ?? []).map((r) => `${rateText(r)}%`).join(" · ")}</span>
+              {t(")", ")")}
+            </>
+          ) : (
+            <>
+              <span dir="ltr">{rateText(d.settings.rateBp)}%</span> {t("من كل طلب مُسلَّم", "of each delivered order")}
+            </>
+          )}
         </p>
       </div>
       <div className="wl-fig">
@@ -726,8 +821,11 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
      in the last 30 days) turns it into «تابع اعتراضك», to the same page, and an open one shows the amber pill. */
   const latest = d.objection.latest;
   const isOpen = latest?.status === "open";
-  const canObject = onServer() && d.objection.on && (due || d.period.commission > 0);
+  const canObject = (onServer() || demoActive()) && d.objection.on && (due || d.period.commission > 0);
   const caseNo = latest ? <span dir="ltr">#{latest.n}</span> : null;
+  /* the late part split by its grace period: past it (ended) and still in it, in whole fils */
+  const pastGrace = Math.min(d.due.pastGrace ?? 0, d.due.late);
+  const inGrace = fromFils(toFils(d.due.late) - toFils(pastGrace));
   const cm = (v: number) => (
     <>
       {w.jod} <span dir="ltr">{money(v)}</span>
@@ -757,20 +855,32 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
           )}
           {due ? (
             <>
-              {d.due.payBy !== null && (
+              {/* only a deadline still ahead (never a time already past) */}
+              {d.due.payBy !== null && d.due.payBy > d.now && (
                 <p className="a">
                   {t("ادفع قبل ", "Pay by ")}
                   <bdi>{payByText(d.due.payBy, lang)}</bdi>
                 </p>
               )}
-              {d.due.late > 0 && (
+              {/* the late part still in its grace period, and the part whose grace period has ended (R24) */}
+              {inGrace > 0 && (
                 <p className="b">
                   {t("منها ", "Of it, ")}
                   <b>
-                    {cm(d.due.late)}
+                    {cm(inGrace)}
                     {t(" متأخرة", " is late")}
                   </b>
                   {t("، في مهلة السماح", ", in the grace period")}
+                </p>
+              )}
+              {pastGrace > 0 && (
+                <p className="b">
+                  {t("منها ", "Of it, ")}
+                  <b>
+                    {cm(pastGrace)}
+                    {t(" متأخرة", " is late")}
+                  </b>
+                  {t("، انتهت مهلة السماح", ", the grace period has ended")}
                 </p>
               )}
             </>
@@ -912,7 +1022,7 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
           if (!(k === "cliq" && !d.level.cliqOpen) && !storePays(platform).includes(k))
             return (
               <div key={k} data-mk={k} className="wl-m off soon" aria-disabled="true">
-                <span className="wl-soon">{t("غير متاح على بسطة حاليًا", "Not available on Bastah right now")}</span>
+                <span className="wl-soon">{t("قريبًا!", "Coming soon!")}</span>
                 <div className="wl-mt">
                   <Logo k={k} />
                   <span className="wl-sw" aria-hidden />
@@ -976,7 +1086,8 @@ function stateWords(w: W, lang: Lang, r: WalletRow): string {
     case "paid":
       return t("مدفوعة", "Paid");
     case "late":
-      return t("متأخرة · مهلة السماح", "Late · grace period");
+      /* its grace period over (graceLeft 0): never said to be still in it (R24) */
+      return r.graceLeft === 0 ? t("متأخرة · انتهت مهلة السماح", "Late · grace ended") : t("متأخرة · مهلة السماح", "Late · grace period");
     case "back":
       return t("مسترجع", "Refunded");
     case "held":
@@ -1090,7 +1201,7 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
                     <td>
                       <span
                         className={`wl-pill ${r.state}`}
-                        title={r.state === "late" ? `${t("باقٍ ", "")}${daysText(r.graceLeft ?? 0, lang)}${t(" من مهلة السماح", " of the grace period left")}` : undefined}
+                        title={r.state === "late" ? (r.graceLeft === 0 ? t("انتهت مهلة السماح", "The grace period has ended") : `${t("باقٍ ", "")}${daysText(r.graceLeft ?? 0, lang)}${t(" من مهلة السماح", " of the grace period left")}`) : undefined}
                       >
                         {stateWords(w, lang, r)}
                       </span>
@@ -1439,6 +1550,12 @@ function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
           "Your customers pay you directly, and you pay Bastah its commission on each order. For example, a 50 JOD order:",
         )}
       </p>
+      <p className="wl-msub">
+        {t(
+          "النسبة ومدة الدفع ومهلة السماح هنا هي الحالية، للطلبات الجديدة؛ ويحتفظ كل طلب بما طُلب به.",
+          "The rate, hours to pay and grace days here are today's, for new orders; each order keeps the ones it was placed with.",
+        )}
+      </p>
       <ol className="wl-jflow">
         {steps.map(([k, b, s], i) => (
           <li key={k}>
@@ -1626,7 +1743,7 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
                   </>
                 )}
               </div>
-              {d.due.payBy !== null && (
+              {d.due.payBy !== null && d.due.payBy > d.now && (
                 <small>
                   {t("ادفع قبل ", "Pay by ")}
                   <bdi>{payByText(d.due.payBy, lang)}</bdi>

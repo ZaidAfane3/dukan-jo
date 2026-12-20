@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
@@ -20,6 +21,8 @@ import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, 
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { demoActive } from "./demoSandbox";
+import { TOUR_COURIER_KEY, type TourCourier } from "./demoData";
 import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
 import { cliqOffered, useWalletCard } from "./walletCard";
 import { sendNow } from "./serverSync";
@@ -27,6 +30,8 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 import { moneyText } from "./moneyText";
 import { ScooterArt, StallArt, TickMark, VanArt, WarnMark } from "./deliveryOptionsArt";
 import "./deliveryOptions.css";
+import { MultiSelect } from "./dash/Select";
+import { useStoreLanguage } from "./storefront/storeLanguageNow";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -124,7 +129,8 @@ export function Delivery() {
      save never turns it into "free" without him writing 0 */
   const [fee, setFee] = useState("");
   /* the cities his own courier delivers to (English names); every city until he chooses */
-  const [cities, setCities] = useState<string[]>(KNOWN_CITIES.en);
+  /* none picked until he picks (owner, 18 Dec 2026: "by default cities he delivers to isn't selected") */
+  const [cities, setCities] = useState<string[]>([]);
   /* with Bastah Ship: the faster speeds he offers (standard always). A speed Bastah's team switched off is kept as he
      chose it (not shown), so it comes back offered when they switch it on again */
   const [speeds, setSpeeds] = useState<FastLevel[]>([]);
@@ -167,10 +173,24 @@ export function Delivery() {
         setName(v.shipping.name);
         setPhone(v.shipping.phone);
         setFee(v.shipping.fee !== undefined ? String(v.shipping.fee) : "");
-        setCities(ownCities(v.shipping.cities).en);
+        setCities(savedCities(v.shipping.cities));
         const saved = savedOwnSpeeds(v.shipping.options);
         setOpts(saved.map((o) => ({ ...o, price: String(o.price) })));
         setOwnFree(savedFreeOwn(v.shipping.free, saved));
+      } else if (demoActive()) {
+        /* the tour store ships with Bastah Ship; its own courier is filled in too, for a visitor who switches to it */
+        try {
+          const c = JSON.parse(localStorage.getItem(TOUR_COURIER_KEY) ?? "null") as TourCourier | null;
+          if (c) {
+            setKind(c.kind);
+            setName(c.name);
+            setPhone(c.phone);
+            setFee(String(c.fee));
+            setCities(savedCities(c.cities));
+          }
+        } catch {
+          /* the courier's fields stay empty */
+        }
       }
     } else setMode(null);
   };
@@ -182,9 +202,17 @@ export function Delivery() {
   /* a link to his own courier's
      proofs (#courier-proof, from that list or the top bar's proof mark): they show once the setup is read, so the page
      scrolls to them then */
+  /* the link opens the proofs' part even when he folded it shut (a shut part's insides can't be reached); once only:
+     the part then stays open (Fold's must) and he can fold it again */
+  const [proofLinked, setProofLinked] = useState(false);
   useEffect(() => {
     const hash = ready ? window.location.hash : "";
-    if (hash === "#courier-proof") document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+    if (hash !== "#courier-proof") return;
+    setProofLinked(true);
+    requestAnimationFrame(() => {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+      setProofLinked(false);
+    });
   }, [ready]);
   /* only this page can put the options back in its form: its undo goes when it closes */
   useEffect(() => () => dropUndos("delivery"), []);
@@ -225,7 +253,8 @@ export function Delivery() {
       const was = (loadSetup() ?? setup)?.shipping;
       shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities), ...(opts.length ? { options: opts.map(optSaved) } : {}), ...(ownFree ? { free: ownFree.filter((id) => opts.some((o) => o.id === id)) } : {}) };
     }
-    setErrors(next);
+    /* drawn now, so a part folded shut opens before the cursor goes into it (a shut part can't take the cursor) */
+    flushSync(() => setErrors(next));
     const first = (["city", "address", "name", "phone", "fee", "cities", "options", "proof"] as const).find((k) => next[k]);
     if (first) {
       /* the first field with a mistake comes into view (centred, clear of the bar on top) with the cursor in it; a list
@@ -388,8 +417,8 @@ export function Delivery() {
                 <textarea id="d-courier-note" value={courierNote} onChange={(e) => setCourierNote(e.target.value)} rows={2} maxLength={ACCOUNT_LIMITS.courierNote} placeholder={w.courierNotePh} className={`${field} h-auto resize-none py-2.5`} />
                 <p className="mt-1.5 text-xs text-muted">{w.courierNoteHint}</p>
               </div>
-              <SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} />
-              <FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} />
+              <Fold k="speeds" title={speedWords[lang].title}><SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} /></Fold>
+              <Fold k="free" title={freeWords[lang].title}><FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} /></Fold>
             </div>
           )}
 
@@ -425,10 +454,11 @@ export function Delivery() {
                 <input id="d-fee" dir="ltr" inputMode="decimal" aria-required aria-invalid={!!errors.fee} aria-describedby="d-fee-note" value={fee} onChange={(e) => { setFee(typedMoney(e.target.value, 3)); setErrors((x) => ({ ...x, fee: undefined })); }} placeholder="0" className={`${field} h-11 max-w-[12rem] text-start ${errors.fee ? bad : ""}`} />
                 <p id="d-fee-note" className={`mt-1.5 text-xs ${errors.fee ? "text-rose-600" : "text-muted"}`}>{errors.fee ?? w.feeHint}</p>
               </div>
-              <OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} />
-              <OwnOptions lang={lang} rules={platform.dukkan_ship.rules} value={opts} onChange={(v) => { setOpts(v); setErrors((x) => ({ ...x, options: undefined })); }} free={ownFree} onFree={setOwnFree} error={errors.options} />
+              <Fold k="cities" title={cityWords[lang].label} open={!!errors.cities}><OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} /></Fold>
+              <Fold k="options" title={optWords[lang].title} open={!!errors.options}><OwnOptions lang={lang} rules={platform.dukkan_ship.rules} value={opts} onChange={(v) => { setOpts(v); setErrors((x) => ({ ...x, options: undefined })); }} free={ownFree} onFree={setOwnFree} error={errors.options} /></Fold>
+              <Fold k="proof" title={s.proofLabel} open={!!errors.proof || !!proof.error || proofLinked}>
               <div id="courier-proof" className="scroll-mt-24">
-                <p className="mb-1 text-sm font-semibold">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
+                <p className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
                 <p className="mb-1 text-xs text-muted">{s.proofHint}</p>
                 {/* what counts as proof, by example: the papers Bastah's team approve (owner decision 2026-12-04) */}
                 <p className="mb-1 text-xs text-muted">{s.proofExample}</p>
@@ -456,6 +486,7 @@ export function Delivery() {
                 <ProofRows proofs={proof.proofs} s={s} phone={phone} onRemove={(f) => void proof.remove(f)} />
                 {proof.sends && <p className="mt-3 text-xs text-muted">{s.serverNote}</p>}
               </div>
+              </Fold>
             </div>
           )}
 
@@ -464,6 +495,7 @@ export function Delivery() {
             <label ref={pickupRow} className={`do-pickup${pickup ? " is-on" : ""}`}>
               <input
                 type="checkbox"
+                role="switch"
                 checked={pickup}
                 onChange={(e) => {
                   setPickup(e.target.checked);
@@ -471,7 +503,10 @@ export function Delivery() {
                   if (e.target.checked) setPicked((x) => ({ el: "pickup", n: (x?.n ?? 0) + 1 }));
                 }}
               />
-              <span className="do-box"><TickMark /></span>
+              {/* a show/hide switch, like the ways to pay above (owner, 18 Dec 2026: a switch reads better than a tick box) */}
+              <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${pickup ? "bg-ink" : "bg-fg/20"}`}>
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${pickup ? "left-[22px]" : "left-0.5"}`} />
+              </span>
               <span className="do-text"><strong>{s.pickupLabel}</strong><span>{s.pickupHint}</span></span>
               <StallArt />
             </label>
@@ -493,7 +528,8 @@ export const payWords = {
     title: "Ways to pay",
     sub: "Choose how customers can pay you at checkout.",
     names: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" } as Record<Payment, string>,
-    unavailable: "Not available on Bastah right now",
+    /* a way to pay Bastah has off for now: «قريبًا» (owner, 18 Dec 2026) */
+    unavailable: "Coming soon",
     cliqLocked: "Opens with the Silver card",
     none: "Customers can't place orders until you turn on at least one way to pay.",
     save: "Save",
@@ -505,7 +541,7 @@ export const payWords = {
     sub: "اختر كيف يدفع لك العملاء عند إتمام الطلب.",
     /* the name once, in the page's language, beside its mark (owner, 15 Dec: never «كليك CliQ» next to the CliQ logo) */
     names: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
-    unavailable: "غير متاح على بسطة حاليًا",
+    unavailable: "قريبًا",
     /* CliQ before the Silver Bastah Card (components/Wallet.tsx) */
     cliqLocked: "تُفتح مع البطاقة الفضية",
     none: "لا يستطيع العملاء إتمام الطلب حتى تفعّل طريقة دفع واحدة على الأقل.",
@@ -616,7 +652,7 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
   return (
     <div className="grid gap-3">
       <div>
-        <p className="mb-0.5 text-sm font-semibold">{t.title}</p>
+        <p className="mb-0.5 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</p>
         <p className="text-xs text-muted">{t.hint}</p>
       </div>
       {/* PARITY: use the shared entrance animation (the mock-up brings the cards in one after another) */}
@@ -640,6 +676,7 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
               <span className="grid place-items-center">
                 <input
                   type="checkbox"
+                  role="switch"
                   className="peer absolute opacity-0"
                   checked={on}
                   disabled={!fast || !avail}
@@ -650,9 +687,9 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
                     if (e.target.checked) setJust({ k: fast, n: Date.now() });
                   }}
                 />
-                {/* the box: orange with its tick while offered. PARITY: use GlassCheck (the mock-up's Liquid Glass checkbox) */}
-                <span aria-hidden className={`grid h-[22px] w-[22px] place-items-center rounded-[7px] border-[1.6px] transition-colors duration-200 ${on ? "border-brand bg-brand text-onink" : "border-fg/30 text-transparent"}`}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                {/* a show/hide switch, like the ways to pay (owner, 18 Dec 2026: a switch reads better than a tick box) */}
+                <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-ink" : "bg-fg/20"}`}>
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
                 </span>
               </span>
               <span className={`grid h-12 place-items-center ${avail ? "" : "opacity-55"}`}><SpeedArt level={k} /></span>
@@ -743,7 +780,7 @@ export function FreeSpeeds({ lang, platform, offered, value, onChange }: { lang:
   const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
   return (
     <fieldset aria-describedby="d-free-note">
-      <legend className="mb-1 text-sm font-semibold">{t.title}</legend>
+      <legend className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</legend>
       <p id="d-free-note" className="mb-3 text-xs text-muted">{t.hint}{!can && ` ${t.fixed}`}</p>
       <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-fg/15 p-3">
         <label className="flex cursor-not-allowed items-center gap-2.5 text-sm">
@@ -815,6 +852,17 @@ const optWords = {
   },
 };
 
+/** A name or time typed into the box of language `l`. A store in both languages: only that one. A store in one language
+    also writes it into the hidden language while that one is empty or said the same; words he wrote there before,
+    different, are kept, except when he empties the box he sees: the hidden one is emptied too, so a time he removes is
+    gone in both (an option needs its time in both languages or in neither, okOpt, and he can't reach the hidden box) */
+export function typedBi(b: Bi, l: "ar" | "en", v: string, both: boolean): Bi {
+  const h = l === "ar" ? "en" : "ar";
+  if (both) return { ...b, [l]: v };
+  if (!visibleLength(optLine(v))) return { ...b, [l]: v, [h]: "" };
+  return b[h].trim() && b[h] !== b[l] ? { ...b, [l]: v } : { ...b, [l]: v, [h]: v };
+}
+
 /** With his own courier: «خيارات توصيل إضافية», his own options beside his fee (owner, 14 Dec 2026: "optional, they
     have one and they fill it as they want"). Each has a name and a time he writes in both languages, a price, an
     "offered" box, and (while Diwan lets merchants choose) whether his free delivery covers it. At most Diwan's cap
@@ -822,6 +870,13 @@ const optWords = {
     the ones that are on (safeOrder ownSpeeds). While Diwan has the feature off only a note shows (nothing is lost). */
 export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }: { lang: Lang; rules: DeliveryRules; value: OptDraft[]; onChange: (v: OptDraft[]) => void; free: string[] | undefined; onFree: (v: string[]) => void; error?: string }) {
   const t = optWords[lang];
+  /* the boxes of his store's languages only (its «لغة المتجر» / "Store language": storeEnglish.ts). A store in one language
+     also writes what he types into the other language while that one is empty or said the same (an option is kept only
+     with a name in each, safeOrder savedOwnSpeeds); words he wrote there before, different, are kept as they are, until
+     he empties the box (typedBi) */
+  const storeLang = useStoreLanguage();
+  const langs: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
+  const typed = (b: Bi, l: "ar" | "en", v: string): Bi => typedBi(b, l, v, langs.length > 1);
   if (!rules.ownSpeeds) return value.length ? <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{t.off}</p> : null;
   /* the ones his free delivery covers now: his own choice, or Diwan's default until he chooses */
   const freeOn = freeKeys("own", { free, options: value.map((o) => ({ ...o, price: 0 })) }, rules);
@@ -831,7 +886,7 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
   const small = `${field} h-10`;
   return (
     <fieldset id="d-options" aria-describedby="d-options-note">
-      <legend className="mb-1 text-sm font-semibold">{t.title}</legend>
+      <legend className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</legend>
       <p id="d-options-note" className={`mb-3 text-xs ${error ? "text-rose-600" : "text-muted"}`}>{error ?? t.hint}</p>
       <div className="grid gap-3">
         {value.map((o, i) => {
@@ -845,21 +900,21 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
                 </label>
                 <button type="button" onClick={() => { onChange(value.filter((x) => x.id !== o.id)); if (free) onFree(free.filter((x) => x !== o.id)); }} className="text-xs font-semibold text-rose-600 underline-offset-2 hover:underline">{t.remove}</button>
               </div>
-              {(["ar", "en"] as const).map((l) => (
+              {langs.map((l) => (
                 <label key={`n${l}`} className="grid gap-1 text-xs font-semibold text-muted">
                   {l === "ar" ? t.nameAr : t.nameEn}
-                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.name} value={o.name[l]} aria-invalid={wrong && !visibleLength(optLine(o.name[l]))} onChange={(e) => set(o.id, { name: { ...o.name, [l]: e.target.value } as Bi })} className={`${small} text-fg ${wrong && !visibleLength(optLine(o.name[l])) ? bad : ""}`} />
+                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.name} value={o.name[l]} aria-invalid={wrong && !visibleLength(optLine(o.name[l]))} onChange={(e) => set(o.id, { name: typed(o.name, l, e.target.value) })} className={`${small} text-fg ${wrong && !visibleLength(optLine(o.name[l])) ? bad : ""}`} />
                 </label>
               ))}
               <label className="grid gap-1 text-xs font-semibold text-muted">
                 {t.price}
                 <input dir="ltr" inputMode="decimal" value={o.price} placeholder="0" aria-invalid={wrong && cleanMoney(o.price, OWN_SPEED_LIMITS.price) === ""} onChange={(e) => set(o.id, { price: typedMoney(e.target.value, 3) })} className={`${small} max-w-[12rem] text-start text-fg ${wrong && cleanMoney(o.price, OWN_SPEED_LIMITS.price) === "" ? bad : ""}`} />
               </label>
-              <span className="hidden sm:block" />
-              {(["ar", "en"] as const).map((l) => (
+              {langs.length > 1 && <span className="hidden sm:block" />}
+              {langs.map((l) => (
                 <label key={`t${l}`} className="grid gap-1 text-xs font-semibold text-muted">
                   {l === "ar" ? t.timeAr : t.timeEn}
-                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.time} value={o.time[l]} placeholder={l === lang ? t.timePh : undefined} onChange={(e) => set(o.id, { time: { ...o.time, [l]: e.target.value } as Bi })} className={`${small} text-fg`} />
+                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.time} value={o.time[l]} placeholder={l === lang || langs.length === 1 ? t.timePh : undefined} onChange={(e) => set(o.id, { time: typed(o.time, l, e.target.value) })} className={`${small} text-fg`} />
                 </label>
               ))}
               {rules.freeChoice && (
@@ -883,8 +938,8 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
 }
 
 const cityWords = {
-  en: { label: "Cities you deliver to", hint: "Customers can order delivery only to these cities.", all: "All cities", none: "Choose at least one city you deliver to." },
-  ar: { label: "المدن التي توصّل إليها", hint: "يستطيع العملاء طلب التوصيل إلى هذه المدن فقط.", all: "كل المدن", none: "اختر مدينة واحدة على الأقل توصّل إليها." },
+  en: { label: "Cities you deliver to", hint: "Customers can order delivery only to these cities.", all: "All cities", pick: "Choose cities", more: "+{n}", none: "Choose at least one city you deliver to." },
+  ar: { label: "المدن التي توصّل إليها", hint: "يستطيع العملاء طلب التوصيل إلى هذه المدن فقط.", all: "كل المدن", pick: "اختر المدن", more: "+{n}", none: "اختر مدينة واحدة على الأقل توصّل إليها." },
 };
 
 /** With his own courier: the cities he delivers to (safeOrder KNOWN_CITIES, saved by their English names), with an "All
@@ -892,25 +947,31 @@ const cityWords = {
     setup's shipping step shows the same picker. `id` goes on the "All cities" box, where a mistake brings the cursor. */
 export function OwnCities({ lang, id, value, onChange, error }: { lang: Lang; id: string; value: string[]; onChange: (v: string[]) => void; error?: string }) {
   const t = cityWords[lang];
-  const all = KNOWN_CITIES.en.every((c) => value.includes(c));
-  const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
+  const name = (en: string) => KNOWN_CITIES[lang][KNOWN_CITIES.en.indexOf(en as (typeof KNOWN_CITIES.en)[number])] ?? en;
+  /* the pill names the first two cities picked and counts the rest («عمّان، الزرقاء +3») */
+  const summary = (v: string[]) => {
+    const shown = v.slice(0, 2).map(name).join(lang === "ar" ? "، " : ", ");
+    return v.length > 2 ? `${shown} ${t.more.replace("{n}", String(v.length - 2))}` : shown;
+  };
   return (
-    <fieldset aria-describedby={`${id}-note`}>
-      <legend className="mb-1 text-sm font-semibold">{t.label}<RequiredMark /></legend>
+    <div>
+      <p id={`${id}-label`} className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{t.label}<RequiredMark /></p>
       <p id={`${id}-note`} className={`mb-3 text-xs ${error ? "text-rose-600" : "text-muted"}`}>{error ?? t.hint}</p>
-      <label className="mb-2 flex w-fit cursor-pointer items-center gap-2.5 text-sm font-semibold">
-        <input id={id} type="checkbox" checked={all} onChange={() => onChange(all ? [] : [...KNOWN_CITIES.en])} aria-invalid={!!error} className={box} />
-        {t.all}
-      </label>
-      <div className={`grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border p-3 sm:grid-cols-3 ${error ? "border-rose-500" : "border-fg/15"}`}>
-        {KNOWN_CITIES.en.map((c, i) => (
-          <label key={c} className="flex cursor-pointer items-center gap-2.5 text-sm">
-            <input type="checkbox" checked={value.includes(c)} onChange={(e) => onChange(savedCities(e.target.checked ? [...value, c] : value.filter((x) => x !== c)))} className={box} />
-            {KNOWN_CITIES[lang][i]}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+      {/* a drop-down of the cities, several picked at once (owner, 18 Dec 2026: was a grid of tick boxes) */}
+      <MultiSelect
+        id={id}
+        values={value}
+        onChange={(v) => onChange(savedCities(v))}
+        options={KNOWN_CITIES.en.map((c, i) => ({ value: c, label: KNOWN_CITIES[lang][i] }))}
+        allLabel={t.all}
+        summary={summary}
+        placeholder={t.pick}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-note`}
+        aria-invalid={!!error}
+        className="w-full"
+      />
+    </div>
   );
 }
 
@@ -923,5 +984,43 @@ export function CityGone({ text, city, id = "d-city-gone" }: { text: string; cit
       <bdi>{city}</bdi>
       {after}
     </p>
+  );
+}
+
+/* A part of the page that folds shut to save room (owner, 18 Dec 2026: "each part of the delivery options can be put
+   away, it takes a lot of the page"): its name and an arrow; open on his first visit, then as he left it (kept in this
+   browser), and always open while it has a mistake to fix. The part's own heading hides inside (the fold names it). */
+const FOLDS_KEY = "bastah-delivery-folds";
+function Fold({ k, title, open: must, children }: { k: string; title: string; open?: boolean; children: React.ReactNode }) {
+  const [shut, setShut] = useState(false);
+  const body = useId();
+  useEffect(() => {
+    try { setShut(!!(JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>)[k]); } catch { /* storage unavailable: open */ }
+  }, [k]);
+  /* a part opened for a mistake (or a link) stays open once the mistake is fixed: it doesn't fold shut under his hand */
+  useEffect(() => {
+    if (must) setShut(false);
+  }, [must]);
+  const open = !shut || !!must;
+  const flip = () => {
+    const next = open;
+    setShut(next);
+    try {
+      const all = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>;
+      localStorage.setItem(FOLDS_KEY, JSON.stringify({ ...all, [k]: next }));
+    } catch { /* not kept: fine */ }
+  };
+  return (
+    <div className="rounded-2xl border border-fg/15">
+      <button type="button" aria-expanded={open} aria-controls={body} onClick={flip} className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-start text-sm font-semibold transition hover:bg-fg/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+        <span className="min-w-0 flex-1">{title}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <div id={body} inert={!open} className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        <div className="min-h-0 overflow-hidden">
+          <div className="fold-bare px-4 pb-4">{children}</div>
+        </div>
+      </div>
+    </div>
   );
 }

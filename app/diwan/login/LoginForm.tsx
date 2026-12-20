@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { usePageTitle } from "@/components/pageTitle";
 import { LangSwitch } from "@/components/Prefs";
-import { DiwanMark } from "@/components/diwan/icons";
 import { PAPER } from "@/components/diwan/Shell";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
 import { nextPage } from "@/components/diwan/signInAgain";
@@ -15,7 +14,7 @@ import { latin } from "@/components/digits";
    replaced in the same step as the code. Nobody is signed in before the code is right. A browser where the code was
    typed is remembered: there, next time, the password alone signs in (the server answers step "done").
    While Diwan has no staff at all, the first owner can be made here with the server's setup key.
-   The look is kept quiet on purpose: Diwan's mark and name, one card with a title and a line under it, plain labels
+   The look is kept quiet on purpose: Diwan's logo, one card with a title and a line under it, plain labels
    over plain fields, one button. */
 
 type Step = "password" | "code" | "setup";
@@ -32,8 +31,6 @@ async function post(url: string, body: unknown): Promise<Reply> {
   }
 }
 
-/* the name is set in Ruq'ah, as in the console's top bar */
-const RUQAA = { fontFamily: "var(--font-ruqaa), var(--font-sans)" };
 /* Diwan's field, a little taller for a sign-in; 16px text on phones so the page does not zoom in on a tap */
 const input = `${field} h-11 text-base sm:text-sm`;
 const label = "mb-1.5 block text-sm font-medium";
@@ -58,7 +55,7 @@ export function LoginForm() {
   const [note, setNote] = useState("");
 
   /* the tab's title in the staff's language, again on a language switch and when Next's metadata title lands after it */
-  usePageTitle(t("Diwan | Sign in", "ديوان | تسجيل الدخول"));
+  usePageTitle(t("Sign in · Diwan", "تسجيل الدخول · ديوان"));
 
   useEffect(() => {
     fetch("/api/diwan/setup", { cache: "no-store" })
@@ -265,11 +262,12 @@ export function LoginForm() {
       </div>
 
       <main className="mx-auto w-full max-w-sm px-4 pb-16 pt-6 sm:pt-12">
-        {/* Diwan's mark and name, and who this page is for */}
+        {/* Diwan's logo (the owner's file, public/diwan/svg: the symbol above «ديوان» and "Diwan", drawn as it is, never
+            retyped or mirrored), 180px high and centred, and who this page is for. The picture's words are its name. */}
         <div className="mb-8 flex flex-col items-center text-center">
-          <DiwanMark className="h-10 w-10 text-primary" />
-          <p lang="ar" className="mt-3 text-[30px] leading-none" style={RUQAA}>الديوان</p>
-          <p className="mt-2 text-sm text-muted">{t("Diwan · Staff only", "للموظفين فقط")}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/diwan/svg/diwan-lockup-stacked.svg" alt="ديوان Diwan" width={145} height={180} draggable={false} className="block h-[180px] w-auto max-w-none select-none" />
+          <p className="mt-9 text-sm text-muted">{t("Staff only", "للموظفين فقط")}</p>
         </div>
 
         <div className="rounded-2xl bg-card p-6 shadow-[0_1px_2px_rgb(var(--dark)/0.04),0_12px_32px_-16px_rgb(var(--dark)/0.18)] ring-1 ring-fg/[0.08] sm:p-7">

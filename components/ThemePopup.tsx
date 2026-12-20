@@ -5,16 +5,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { loadSetup } from "./setup";
 import { storeAddress } from "./siteAddress";
-import { Glyph } from "./themeIcons";
+import { Glyph, TwoTone } from "./themeIcons";
 import { EASE, roundBtn, shadowLg } from "./themeLook";
 import { themeWords } from "./themesContent";
-import type { ThemeInfo } from "./themes";
+import { themeAddress, type ThemeInfo } from "./themes";
 
 /* Theme previews in a window over the page (not a new tab). The founders' gift that was here is a pop-up run from Diwan
    now (the "theme-gift" template, components/popupTemplates.tsx). */
 
 /** Where a theme's view-only page is: a theme's sample store, or a design he saved, drawn on his own store */
-export const previewUrl = (t: ThemeInfo) => (t.custom ? `/store?saved=${t.id}` : `/store?theme=${t.id}`);
+export const previewUrl = (t: ThemeInfo) => (t.custom ? `/store?saved=${t.id}` : `/store?theme=${themeAddress(t.id)}`);
 
 /* a theme's own sample store is not his store: the window says so instead of showing his address over it, and says it
    is opening until the store has loaded */
@@ -29,8 +29,10 @@ const LEAVE_MS = 320;
 /** A theme's store in a window over the page, to scroll through only (nothing in it can be clicked). Esc, the × or a click
     outside closes it. As in the mock-up (themes-account.js TA.preview): at most 1080px wide and 88% of the screen tall, a
     window bar (three dots, «معاينة الثيم» with the theme's name under it, the store's address, a round ×) over a blurred
-    page; it fades in and lifts as it opens, fades out as it closes, and the × takes the focus. */
-export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: () => void }) {
+    page; it fades in and lifts as it opens, fades out as it closes, and the × takes the focus.
+    `details`: the theme's words beside the store (the theme store's cards are short, so its line, its description, what is
+    inside and the buy button are here): a column at the side on a wide screen, above the store on a narrow one. */
+export function PreviewWindow({ theme, onClose, details }: { theme: ThemeInfo; onClose: () => void; details?: React.ReactNode }) {
   const { lang } = usePrefs();
   const w = themeWords[lang];
   const reduced = useReducedMotion() ?? false;
@@ -95,7 +97,14 @@ export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: (
             <Glyph name="x" size={18} />
           </button>
         </div>
-        <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} loading={frameWords[lang].loading} />
+        {details ? (
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <div className="max-h-[42%] shrink-0 overflow-y-auto border-b border-dk-line p-5 lg:max-h-none lg:w-[340px] lg:border-b-0 lg:border-e">{details}</div>
+            <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} loading={frameWords[lang].loading} />
+          </div>
+        ) : (
+          <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} loading={frameWords[lang].loading} />
+        )}
       </motion.div>
     </motion.div>
   );
@@ -144,10 +153,24 @@ function ScaledStore({ src, title, loading }: { src: string; title: string; load
   );
 }
 
-/** The small round eye beside a theme's name: opens its preview window */
-export function PreviewEye({ onOpen, name }: { onOpen: () => void; name?: string }) {
+/** The small round eye beside a theme's name: opens its preview window.
+    `store`: the theme store's card eye (owner, 18 Dec 2026: "more creative"): a little bigger, two-tone (Dark outline over a
+    Lavender-tint eye), and on hover it sits on the pale Lavender wash while the eye opens a touch wider. */
+export function PreviewEye({ onOpen, name, label: own, store = false }: { onOpen: () => void; name?: string; label?: string; store?: boolean }) {
   const { lang } = usePrefs();
-  const label = themeWords[lang].store.preview;
+  const label = own ?? themeWords[lang].store.preview;
+  if (store)
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={name ? `${label}: ${name}` : label}
+        title={label}
+        className="group/eye grid h-9 w-9 shrink-0 place-items-center rounded-full border border-dk-line bg-card transition duration-300 hover:border-brand-2 hover:bg-dk-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+      >
+        <TwoTone name="eye" size={19} className="transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover/eye:scale-y-[1.18] group-hover/eye:scale-x-110 motion-reduce:transition-none" />
+      </button>
+    );
   return (
     <button type="button" onClick={onOpen} aria-label={name ? `${label}: ${name}` : label} title={label} className={roundBtn}>
       <Glyph name="eye" size={16} />

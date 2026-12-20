@@ -40,11 +40,12 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
     return () => window.removeEventListener("keydown", esc);
   }, [open]);
   useEffect(() => setOpen(false), [path]);
-  /* the tab's title in the staff's language, with the page's name (the menu's own words); Overview, and pages that are
-     not in the menu, keep Diwan's own line (usePageTitle puts it back when Next's fixed metadata title lands after it) */
+  /* the tab's title in the staff's language: the page's name (the menu's own words), then « · Diwan» / « · ديوان» (the
+     owner's Diwan logo spec, 18 Dec 2026); Overview, and pages that are not in the menu, keep Diwan's own line
+     (usePageTitle puts it back when Next's fixed metadata title lands after it) */
   const here = navItemFor(path);
   const pageName = here && here.href !== "/diwan" ? here : undefined;
-  usePageTitle(pageName ? t(`Diwan | ${pageName.en}`, `ديوان | ${pageName.ar}`) : t("Diwan | Bastah staff", "ديوان | فريق بسطة"));
+  usePageTitle(pageName ? t(`${pageName.en} · Diwan`, `${pageName.ar} · ديوان`) : t("Bastah staff · Diwan", "فريق بسطة · ديوان"));
 
   const signOut = async () => {
     await send("/api/diwan/auth/logout", "POST");
@@ -109,17 +110,21 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
     </nav>
   );
 
-  /* the brand at the top of the sidebar (html:46-47, 1190): the dark arch-topped tile with «د», then «ديوان» and what it is */
+  /* the brand at the top of the sidebar, a link to Overview: Diwan's logo (the owner's files, public/diwan/svg, drawn as
+     they are: never retyped, recoloured or mirrored, so dir="rtl" can't reorder it). Open: the one-line lockup, 40px high,
+     for the white sidebar; slim: the symbol alone, 32px high. The picture's words are its name, read once; the space under
+     it keeps the logo's clear margin (half the symbol's height) from the menu. */
   const brand = (slim: boolean) => (
-    <Link href="/diwan" className="flex items-center gap-2.5 rounded-[10px] px-2 pb-3.5 pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <span aria-hidden className="grid h-[38px] w-[34px] shrink-0 place-items-center rounded-[17px_17px_9px_9px] bg-dk-ink font-display text-[17px] font-bold text-white">
-        د
-      </span>
-      {!slim && (
-        <span className="min-w-0 font-display text-[18px] font-bold leading-tight">
-          {t("Diwan", "ديوان")}
-          <small className="block font-body text-[11px] font-medium text-dk-muted">{t("Bastah's team console", "لوحة فريق بسطة")}</small>
-        </span>
+    <Link
+      href="/diwan"
+      className={`flex shrink-0 items-center rounded-[10px] pb-[18px] pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${slim ? "justify-center px-0" : "px-2"}`}
+    >
+      {slim ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src="/diwan/svg/diwan-symbol.svg" alt="ديوان Diwan" width={34} height={32} draggable={false} className="block h-8 w-auto max-w-none select-none" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src="/diwan/svg/diwan-lockup-horizontal.svg" alt="ديوان Diwan" width={192} height={40} draggable={false} className="block h-10 w-auto max-w-none select-none" />
       )}
     </Link>
   );

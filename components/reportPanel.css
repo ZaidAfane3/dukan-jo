@@ -1,0 +1,214 @@
+/* «إنشاء تقرير», the create-report side panel (components/ReportsPanels.tsx, CreateForm): the owner's spec of 18 Dec 2026
+   (Downloads/Bastah-create-report-prompt.md, demo Bastah-create-report-demo.html), its CSS as given, hex colours included
+   (the spec fixes them: Dark #1F0433, Lavender #AE72FF, Purple text #6D33D6, Silver #E8E4EB, Neutral #F5F4F6, Muted
+   #6A5C78, placeholder #A99DB5, Success #1B6E37 on #E3F4E7, red #B42318).
+
+   Two changes to the spec's text, so the Reports page isn't broken:
+   - Scoped: the page (components/reports.css) already uses .rp (its root), .rp-head, .rp-label, .rp-field, .rp-grid and
+     .rp-chart for other things. The panel's root carries "rp rp-cr" and every rule below starts at .rp-cr, so the spec's
+     rules win inside the panel and the page's own rules stay as they were. A few page properties the spec doesn't set
+     would still leak into the panel; they are reset in "page rules the panel doesn't take" at the end.
+   - The spec's two descriptions under the format cards (.rp-hint) are left out: the owner removed them (18 Dec,
+     "just let him choose format").
+   Every size is 7/8 of the spec's (owner, 19 Dec 2026: "so huge and zoomed in"); lines of 1-2 px and the width
+   breakpoint are kept.
+   Plus: the font is the app's Readex Pro (var(--font-sans); next/font gives it another family name), English (ltr)
+   mirrors the drop-down arrow and the format name, and the name's error keeps its red outline and line. */
+
+.rp-cr { container-type: inline-size; height: 100%; display: flex; flex-direction: column; background: #FFFFFF; color: #1F0433; font-family: var(--font-sans), "Readex Pro", system-ui, sans-serif; }
+.rp-cr *, .rp-cr *::before { box-sizing: border-box; }
+
+/* header and footer */
+.rp-cr .rp-head { flex: none; display: flex; align-items: center; gap: 9px; padding: 14px 16px; border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-head-icon { flex: none; width: 19px; height: 19px; fill: none; stroke: #6D33D6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rp-cr .rp-title { flex: 1; margin: 0; font-size: 16px; line-height: 24px; font-weight: 700; }
+.rp-cr .rp-close { flex: none; width: 33px; height: 33px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; cursor: pointer; }
+.rp-cr .rp-close svg { width: 14px; height: 14px; fill: none; stroke: #1F0433; stroke-width: 2; stroke-linecap: round; }
+.rp-cr .rp-foot { flex: none; display: flex; align-items: center; gap: 9px; padding: 12px 16px; border-top: 1px solid #E8E4EB; background: #FFFFFF; }
+.rp-cr .rp-create, .rp-cr .rp-cancel { height: 42px; border: 0; border-radius: 21px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.rp-cr .rp-create { flex: 1; padding: 0 23px; background: #1F0433; color: #FFFFFF; }
+.rp-cr .rp-cancel { flex: none; padding: 0 19px; background: #FFFFFF; color: #1F0433; box-shadow: inset 0 0 0 1.5px #E8E4EB; }
+.rp-cr .rp-close:focus-visible, .rp-cr .rp-create:focus-visible, .rp-cr .rp-cancel:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
+
+/* the form */
+.rp-cr .rp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.rp-cr .rp-form { flex: none; display: flex; flex-direction: column; gap: 16px; padding: 18px 16px; }
+.rp-cr .rp-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rp-cr .rp-label { padding: 0; font-size: 11px; line-height: 18px; font-weight: 600; color: #6A5C78; }
+.rp-cr .rp-input, .rp-cr .rp-select { width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background-color: #FFFFFF; box-shadow: inset 0 0 0 1.5px #E8E4EB; color: #1F0433; font: inherit; font-size: 13px; line-height: 21px; }
+.rp-cr .rp-input::placeholder { color: #A99DB5; }
+.rp-cr .rp-select { -webkit-appearance: none; appearance: none; padding-inline-end: 37px; font-weight: 600; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%231F0433' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left 12px center; }
+.rp-cr .rp-input:focus, .rp-cr .rp-select:focus { outline: none; box-shadow: inset 0 0 0 2px #6D33D6; }
+.rp-cr .rp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* the two formats */
+.rp-cr .rp-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.rp-cr .rp-format { position: relative; display: flex; align-items: center; gap: 9px; height: 51px; padding: 0 10px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px #E8E4EB; cursor: pointer; transition: box-shadow 0.15s ease; }
+.rp-cr .rp-format input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.rp-cr .rp-format.is-on { box-shadow: inset 0 0 0 2px #6D33D6; }
+.rp-cr .rp-format:has(input:focus-visible) { outline: 2px solid #6D33D6; outline-offset: 2px; }
+.rp-cr .rp-file { flex: none; display: block; width: 24px; height: 31px; }
+.rp-cr .rp-format-name { flex: 1; min-width: 0; font-size: 12px; line-height: 19px; font-weight: 700; text-align: right; }
+.rp-cr .rp-radio { flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #B9A9CC; transition: box-shadow 0.15s ease; }
+.rp-cr .rp-format.is-on .rp-radio { box-shadow: inset 0 0 0 5px #6D33D6; }
+
+/* the preview: a sheet for CSV, a page for PDF. Not on the panel itself (owner, 20 Dec 2026): a card that rises under
+   the format cards while the pointer is on one, showing that one, and slips away when it leaves (a keyboard: while a
+   format has focus, the chosen one). Not on touch screens, where nothing hovers */
+.rp-cr .rp-fmt-field { position: relative; }
+.rp-cr .rp-preview { position: absolute; top: calc(100% + 8px); inset-inline-start: 0; z-index: 30; width: min(320px, 100%); height: 219px; overflow: hidden; background: #F5F4F6; border-radius: 16px; box-shadow: 0 0 0 1px #E8E4EB, 0 18px 44px rgba(31, 4, 51, 0.16); pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(8px) scale(0.98); transform-origin: 50% 0; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.3s; }
+@media (hover: hover) {
+  .rp-cr .rp-fmt-field:has(.rp-format:hover) .rp-preview { opacity: 1; visibility: visible; transform: none; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
+}
+.rp-cr .rp-fmt-field:has(input:focus-visible) .rp-preview { opacity: 1; visibility: visible; transform: none; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
+.rp-cr .rp-sheet, .rp-cr .rp-page { position: absolute; top: 23px; left: 0; right: 0; margin: 0 auto; background: #FFFFFF; transition: opacity 0.2s ease, transform 0.2s ease; }
+.rp-cr .rp-sheet { width: min(301px, calc(100% - 32px)); border-radius: 12px 12px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -7px 26px rgba(31, 4, 51, 0.10); overflow: hidden; }
+.rp-cr .rp-page { width: min(234px, calc(100% - 63px)); padding: 19px 19px 0; border-radius: 5px 5px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -7px 26px rgba(31, 4, 51, 0.12); display: flex; flex-direction: column; gap: 12px; }
+.rp-cr .rp-page, .rp-cr.is-pdf .rp-sheet { opacity: 0; transform: translateY(35px); }
+.rp-cr.is-pdf .rp-page { opacity: 1; transform: none; }
+/* the hovered format's picture, whichever is chosen */
+.rp-cr .rp-fmt-field:has(.rp-format:first-child:hover) .rp-sheet, .rp-cr .rp-fmt-field:has(.rp-format:last-child:hover) .rp-page { opacity: 1; transform: none; }
+.rp-cr .rp-fmt-field:has(.rp-format:first-child:hover) .rp-page, .rp-cr .rp-fmt-field:has(.rp-format:last-child:hover) .rp-sheet { opacity: 0; transform: translateY(35px); animation: none; }
+.rp-cr .rp-doc-icon { flex: none; display: block; width: 18px; height: 22px; }
+.rp-cr .rp-doc-name { font-size: 12px; line-height: 19px; font-weight: 700; color: #1F0433; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.2em; margin-block: -0.2em; }
+.rp-cr .rp-doc-name:empty::before { content: ""; display: block; width: 96px; height: 9px; margin: 5px 0; border-radius: 4px; background: #E8E4EB; }
+.rp-cr .rp-doc-meta { flex: none; font-size: 10px; line-height: 18px; color: #6A5C78; white-space: nowrap; }
+.rp-cr .rp-doc-bar { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-doc-bar .rp-doc-name { flex: 1; min-width: 0; }
+.rp-cr .rp-grid-row { display: grid; grid-template-columns: 26px repeat(4, 1fr); border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-grid-row > b { display: grid; place-items: center; height: 26px; background: #F5F4F6; font-size: 10px; font-weight: 400; color: #6A5C78; }
+.rp-cr .rp-grid-row > span { display: flex; align-items: center; height: 26px; padding: 0 9px; border-inline-start: 1px solid #E8E4EB; }
+.rp-cr .rp-grid-row i, .rp-cr .rp-table-row i { display: block; width: var(--w); height: 7px; border-radius: 4px; background: #E8E4EB; }
+.rp-cr .rp-grid-letters { background: #F5F4F6; }
+.rp-cr .rp-grid-letters > b, .rp-cr .rp-grid-letters > span { height: 21px; }
+.rp-cr .rp-grid-letters > span { justify-content: center; font-size: 10px; font-weight: 600; color: #6A5C78; }
+.rp-cr .rp-grid-head > span { background: #E3F4E7; }
+.rp-cr .rp-grid-head i { background: #1B6E37; }
+.rp-cr .rp-page-top { display: flex; align-items: flex-start; gap: 9px; }
+.rp-cr .rp-page-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rp-cr .rp-page-titles .rp-doc-name { font-size: 15px; line-height: 23px; }
+.rp-cr .rp-page-titles .rp-doc-name:empty::before { margin: 7px 0; }
+.rp-cr .rp-chart { display: flex; align-items: flex-end; gap: 6px; height: 84px; padding: 0 4px; border-bottom: 1.5px solid #E8E4EB; }
+.rp-cr .rp-chart i { flex: 1; height: var(--h); border-radius: 4px 4px 0 0; background: #AE72FF; transform-origin: 50% 100%; }
+.rp-cr .rp-table-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid #E8E4EB; }
+.rp-cr .rp-table-row > span { flex: var(--f); }
+.rp-cr .rp-table-row i { height: 6px; }
+.rp-cr .rp-table-head i { background: #1F0433; }
+
+/* narrow panel */
+@container (max-width: 380px) {
+  .rp-cr .rp-row, .rp-cr .rp-formats { grid-template-columns: 1fr; }
+}
+
+/* played when the panel opens and when the format changes */
+.rp-cr.is-playing:not(.is-pdf) .rp-sheet, .rp-cr.is-playing.is-pdf .rp-page { animation: rp-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.rp-cr.is-playing .rp-step { animation: rp-step 0.3s ease-out both; animation-delay: calc(0.22s + var(--i) * 0.045s); }
+.rp-cr.is-playing .rp-chart i { animation: rp-grow 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.2s + var(--i) * 0.04s); }
+@keyframes rp-rise { from { opacity: 0; transform: translateY(35px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes rp-step { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes rp-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .rp-cr .rp-sheet, .rp-cr .rp-page, .rp-cr .rp-format, .rp-cr .rp-radio { transition: none; }
+  .rp-cr .rp-preview, .rp-cr .rp-fmt-field:has(.rp-format:hover) .rp-preview, .rp-cr .rp-fmt-field:has(input:focus-visible) .rp-preview { transform: none; transition: opacity 0.15s ease, visibility 0s linear 0.15s; }
+}
+
+/* ---------- not in the spec: what the app needs around it ---------- */
+
+/* the file icons' "CSV" / "PDF" in the app's Readex Pro (the drawing's own font-family names a family next/font renames) */
+.rp-cr .rp-file text, .rp-cr .rp-doc-icon text { font-family: var(--font-sans), "Readex Pro", system-ui, sans-serif; }
+
+/* the drop-downs: app/globals.css draws every select's arrow itself (select:not([multiple]):not([size]), stronger than
+   the spec's .rp-select), so the spec's arrow, size and place are set again here, at the same strength plus one */
+.rp-cr .rp-select:not([multiple]):not([size]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%231F0433' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-size: auto; background-repeat: no-repeat; background-position: left 12px center; padding-inline-end: 37px; line-height: 21px; }
+
+/* English: the same layout mirrored, the drop-down's arrow at the end side and the format's name from the start */
+.rp-cr[dir="ltr"] .rp-select:not([multiple]):not([size]) { background-position: right 12px center; }
+.rp-cr[dir="ltr"] .rp-format-name { text-align: left; }
+
+/* the format cards' real radios: invisible and over the whole card (the spec's .rp-radio is what shows). app/globals.css
+   styles every radio (input[type="radio"]:not(.sr-only), as strong as the spec's rule), so the spec's sizes are set again
+   one step stronger, and the app's radio dot and its motion stay off them */
+.rp-cr .rp-format input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; border: 0; transition: none; }
+.rp-cr .rp-format input[type="radio"]::before { content: none; transition: none; }
+
+/* the name's error (unchanged behaviour: under 2 letters, the box turns red and the line says why) */
+.rp-cr .rp-input.bad { box-shadow: inset 0 0 0 2px var(--r-bad); }
+.rp-cr .rp-err { margin: 0; }
+
+/* page rules the panel doesn't take (components/reports.css: .rp-head, .rp-label, .rp-field, .rp-grid, .rp-chart) */
+.rp-cr .rp-head { margin: 0; flex-wrap: nowrap; justify-content: normal; }
+.rp-cr .rp-label { display: block; margin: 0; }
+.rp-cr .rp-field { width: auto; height: auto; border-radius: 0; background: none; font-size: inherit; outline: none; transition: none; }
+.rp-cr .rp-grid { display: block; gap: 0; }
+.rp-cr .rp-chart { width: auto; overflow: visible; }
+
+/* ---------- the column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» of
+   Downloads/Dukkan-QA/column-picker-ideas.html, components/ReportColumnPicker.tsx), the mock-up's look and motion at the
+   panel's 7/8 sizes, on the app's colour tokens (reports.css --r-*, app/globals.css) ---------- */
+.rp-cr .rp-pick { display: block; }
+.rp-cr .rp-pick-t { margin: 0 0 9px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--r-ink); }
+
+/* the sections: a card each that folds open, its name with how many of its columns are in, and its own switch */
+.rp-cr .rp-grps { display: flex; flex-direction: column; gap: 9px; }
+.rp-cr .rp-grp { background: var(--r-white); border-radius: 14px; box-shadow: 0 1px 2px rgb(var(--dark) / 0.04), 0 9px 26px rgb(var(--dark) / 0.06), inset 0 0 0 1px var(--r-line); }
+.rp-cr .rp-grp-h { display: flex; align-items: center; gap: 7px; padding-inline-end: 12px; }
+.rp-cr .rp-grp-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 51px; padding: 0 14px; border: 0; background: none; font: inherit; color: var(--r-ink); text-align: start; cursor: pointer; border-radius: 14px; }
+.rp-cr .rp-grp-t:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: -2px; }
+.rp-cr .rp-grp-i { width: 23px; height: 23px; }
+.rp-cr .rp-grp-nm { min-width: 0; display: flex; flex-direction: column; }
+.rp-cr .rp-grp-nm b { font-size: 13px; line-height: 19px; font-weight: 600; }
+.rp-cr .rp-grp-nm span { font-size: 11px; line-height: 16px; color: var(--r-muted); }
+.rp-cr .rp-grp-chev { margin-inline-start: auto; flex: none; width: 16px; height: 16px; fill: none; stroke: var(--r-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rp-cr .rp-grp.is-open .rp-grp-chev { transform: rotate(180deg); }
+/* the fold: its height from 0 to its own (a section's switches are drawn only while it is open or folding) */
+.rp-cr .rp-grp-b { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rp-cr .rp-grp.is-open .rp-grp-b { grid-template-rows: 1fr; }
+@starting-style { .rp-cr .rp-grp.is-open .rp-grp-b { grid-template-rows: 0fr; } }
+/* cut while it moves; once open nothing is cut, so a column's «؟» card can show over the next section */
+.rp-cr .rp-grp-in { min-height: 0; overflow: hidden; }
+.rp-cr .rp-grp.is-open .rp-grp-in { animation: rp-unclip 0s 0.34s forwards; }
+@keyframes rp-unclip { to { overflow: visible; } }
+/* the columns: one to a row in the panel (two in a wider one), the name, its «؟» and its switch; the whole row toggles */
+.rp-cr .rp-opts { display: grid; grid-template-columns: 1fr; border-top: 1px solid var(--r-line); }
+.rp-cr .rp-opt { display: flex; align-items: center; gap: 10px; min-height: 47px; padding: 7px 14px; border-bottom: 1px solid var(--r-line); cursor: pointer; transition: background 0.15s; }
+.rp-cr .rp-opt:last-child { border-bottom: 0; border-radius: 0 0 14px 14px; }
+.rp-cr .rp-opt:hover { background: rgb(var(--neutral) / 0.6); }
+.rp-cr .rp-opt-nm { flex: 1; min-width: 0; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--r-ink); }
+@container (min-width: 600px) {
+  .rp-cr .rp-opts { grid-template-columns: 1fr 1fr; }
+  .rp-cr .rp-opt:nth-child(odd) { border-inline-end: 1px solid var(--r-line); }
+}
+/* the bar: how many columns and their names (components/ReportColumnPicker.tsx ColumnSummary). It
+   floats just above «إنشاء تقرير» the whole time the panel scrolls (owner, 20 Dec 2026): the dock is the panel body's
+   last thing, sticky at its bottom and of no height, so it takes no room; the bar is see-through Dark, blurring what
+   passes under it */
+.rp-cr .rp-sum-dock { position: sticky; bottom: 0; z-index: 20; flex: none; height: 0; }
+/* the form fills the body, so the bar sits at the bottom even when the sections are closed, and ends with room for the
+   bar, so the last section can scroll out from under it */
+.rp-cr .rp-body > .rp-form { flex: 1 0 auto; padding-bottom: 82px; align-content: start; }
+.rp-cr .rp-sum { position: absolute; inset-inline: 16px; bottom: 12px; display: flex; align-items: center; gap: 14px; min-height: 53px; padding: 10px 16px; border-radius: 16px; background: rgb(var(--dark) / 0.72); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); color: var(--r-white); box-shadow: 0 2px 8px rgb(var(--dark) / 0.08), 0 19px 44px rgb(var(--dark) / 0.14); }
+@container (min-width: 640px) { .rp-cr .rp-sum { inset-inline: 22px; } }
+.rp-cr .rp-sum-n { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.rp-cr .rp-sum-n b { display: inline-block; font-size: 21px; line-height: 1; font-weight: 600; }
+.rp-cr .rp-sum-n b.is-bump { animation: rp-bump 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes rp-bump { 40% { transform: scale(1.2); color: var(--r-brand); } }
+.rp-cr .rp-sum-n span { font-size: 11px; opacity: 0.8; }
+.rp-cr .rp-sum-c { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); }
+.rp-cr[dir="rtl"] .rp-sum-c { -webkit-mask-image: linear-gradient(to right, transparent, black 15%); mask-image: linear-gradient(to right, transparent, black 15%); }
+.rp-cr .rp-sum-c span { flex: none; height: 23px; padding: 0 9px; border-radius: 12px; background: color-mix(in srgb, var(--r-white) 14%, transparent); font-size: 10.5px; font-weight: 500; display: inline-flex; align-items: center; white-space: nowrap; }
+/* a narrow panel (a phone): the count only */
+@container (max-width: 420px) {
+  .rp-cr .rp-sum-c { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-cr .rp-grp-chev, .rp-cr .rp-grp-b, .rp-cr .rp-opt { transition: none; }
+  .rp-cr .rp-grp.is-open .rp-grp-in { animation: none; overflow: visible; }
+  .rp-cr .rp-sum-n b.is-bump { animation: none; }
+}
+
+/* the big panel (owner, 20 Dec 2026: «إنشاء تقرير» clearly big on a computer, reports.css .rp-drawer): the name, type,
+   period and format fields two to a row, the columns below across the whole width */
+@container (min-width: 640px) {
+  .rp-cr .rp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; padding: 20px 22px; align-items: start; }
+  .rp-cr .rp-form > .rp-pick { grid-column: 1 / -1; }
+}

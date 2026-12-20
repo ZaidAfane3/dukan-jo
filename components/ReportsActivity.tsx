@@ -15,7 +15,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { reportsCopy } from "./reportsContent";
-import { isTestOrder, saleState, type CountedOrder } from "./storeNumbers";
+import { firstSale, fromFils, isTestOrder, orderAt, orderSplit, type CountedOrder } from "./storeNumbers";
+import { dayNumberStart, jordanDayNumber, jordanParts } from "./jordanTime";
 import { merchantMoney } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
 
@@ -29,8 +30,9 @@ const ROW_WD = [6, 0, 1, 2, 3, 4, 5];
 export type Metric = "orders" | "sales" | "visits";
 type Mode = "calendar" | "hours";
 
-/** What the card draws: each day's orders, sales and visits (by day number: days since 1 Jan 1970 of the local date),
-    and the last 30 days by weekday and hour. visits null: not counted for this store (not signed in, or the tour). */
+/** What the card draws: each day's orders, net sales and visits (by day number: days since 1 Jan 1970 of the Jordan
+    date, jordanTime.ts), and the last 30 days by Jordan weekday and hour. visits null: not counted for this store (not
+    signed in, or the tour). */
 export type ActivityData = {
   today: number;
   days: Record<Metric, Map<number, number>>;
@@ -38,33 +40,47 @@ export type ActivityData = {
   visitsKnown: boolean;
 };
 
-/** The day number of a local date */
-export const dayNumber = (d: Date) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
+/** The day number of a moment's Jordan date */
+export const dayNumber = (d: Date) => jordanDayNumber(d.getTime());
 /* Sunday 0 (day 0, 1 Jan 1970, was a Thursday) */
 const weekday = (day: number) => (((day + 4) % 7) + 7) % 7;
 const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));
 
 /** The card's numbers from the store's orders and the server's visits (history: each day's visits, Jordan dates;
-    weekHours: the last 30 days' visits by weekday and hour) */
+    weekHours: the last 30 days' visits by weekday and hour). The card is a rolling view of the last days, whatever
+    period the page shows (owner, 20 Dec 2026, R34): an order is judged (a test order or not) as it stood at the end of
+    the Jordan day it was placed on, so a past day never changes, whichever period is picked. */
 export function activityData(orders: CountedOrder[], history: { day: string; visits: number }[] | null, weekHours: number[][] | null, now: Date): ActivityData {
   const today = dayNumber(now);
   const days: ActivityData["days"] = { orders: new Map(), sales: new Map(), visits: new Map() };
   const hours: ActivityData["hours"] = { orders: grid(), sales: grid(), visits: weekHours?.length === 7 ? weekHours.map((r) => r.slice(0, 24)) : grid() };
   const add = (m: Map<number, number>, k: number, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+  /* sales are added up in whole fils (storeNumbers.ts orderSplit: net sales) and turned into JOD at the end; each order
+     counts on the day it was placed, its sale on the day its money counts on (firstSale) */
   for (const o of orders) {
-    if (!o.created || isTestOrder(o)) continue;
-    const at = new Date(o.created);
-    const day = dayNumber(at);
-    if (day > today) continue;
-    const sale = saleState(o) === "sale" ? o.total : 0;
-    add(days.orders, day, 1);
-    if (sale) add(days.sales, day, sale);
-    /* by hour: the last 30 days, today included */
-    if (day > today - 30) {
-      hours.orders[at.getDay()][at.getHours()] += 1;
-      hours.sales[at.getDay()][at.getHours()] += sale;
+    if (!o.created) continue;
+    const at = jordanParts(o.created);
+    const day = jordanDayNumber(o.created);
+    if (day <= today && !isTestOrder(orderAt(o, dayNumberStart(day + 1)))) {
+      add(days.orders, day, 1);
+      /* by hour: the last 30 days, today included */
+      if (day > today - 30) hours.orders[at.wd][at.h] += 1;
+    }
+    /* the day it became a sale, whatever it is now (a sale stays a sale on its day: storeNumbers.ts firstSale, as the
+       chart, the KPI and the Sales file), so a past day never changes after a later refund or cancel */
+    const t = firstSale(o);
+    if (t === null || !(t > 0)) continue;
+    const sday = jordanDayNumber(t);
+    if (sday > today) continue;
+    const sale = orderSplit(o).net;
+    if (sale) add(days.sales, sday, sale);
+    if (sday > today - 30) {
+      const sat = jordanParts(t);
+      hours.sales[sat.wd][sat.h] += sale;
     }
   }
+  for (const [k, v] of days.sales) days.sales.set(k, fromFils(v));
+  hours.sales = hours.sales.map((row) => row.map(fromFils));
   for (const h of history ?? []) {
     const t = Date.parse(`${h.day}T00:00:00Z`);
     if (Number.isFinite(t)) days.visits.set(Math.floor(t / DAY), h.visits);
@@ -162,11 +178,12 @@ export function Seg<T extends string>({ label, options, value, onPick, rtl }: { 
 
 type Cell = { c: number; r: number; v: number; day?: number; title: string };
 
-export function ReportsActivity({ data, lang, campaignsHref }: { data: ActivityData; lang: "ar" | "en"; campaignsHref: string }) {
+/* `start`: the view it opens on (Report sections' «أوقات الذروة» opens by hour); `help`: a «?» beside its title */
+export function ReportsActivity({ data, lang, campaignsHref, start = "calendar", help }: { data: ActivityData; lang: "ar" | "en"; campaignsHref: string; start?: Mode; help?: React.ReactNode }) {
   const w = reportsCopy[lang].heat;
   const cur = reportsCopy[lang].currency;
   const rtl = lang === "ar";
-  const [mode, setMode] = useState<Mode>("calendar");
+  const [mode, setMode] = useState<Mode>(start);
   const [metric, setMetric] = useState<Metric>("orders");
   const [active, setActive] = useState<{ c: number; r: number } | null>(null);
   /* the entrance plays once per view; resizes and hovers draw without it */
@@ -392,7 +409,10 @@ export function ReportsActivity({ data, lang, campaignsHref }: { data: ActivityD
     <section ref={card} className="rp-card rp-s7 rp-reveal rp-hm">
       <div className="rp-hm-hd">
         <div>
-          <h2>{mode === "hours" ? w.hoursTitle : w.title}</h2>
+          <h2>
+            {help}
+            {mode === "hours" ? w.hoursTitle : w.title}
+          </h2>
           <p>{mode === "hours" ? w.hoursSub : w.perDay[metric]}</p>
         </div>
         <div className="rp-hm-sw">

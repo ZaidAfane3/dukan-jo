@@ -8,8 +8,8 @@ import { bi } from "./words";
 export const CONTACT_META = {
   title: bi("Contact", "تواصل معنا"),
   description: bi(
-    "Contact the Bastah team in Amman. Email hello@bastah.store at any time, or try the platform now and continue without an account to look around.",
-    "تواصل مع فريق بسطة في عمّان. راسلنا على hello@bastah.store في أي وقت، أو جرّب المنصة الآن واختر المتابعة بدون حساب لتتعرف عليها.",
+    "Contact the Bastah team in Amman. Email hello@bastah.co at any time, or try the platform now and continue without an account to look around.",
+    "تواصل مع فريق بسطة في عمّان. راسلنا على hello@bastah.co في أي وقت، أو جرّب المنصة الآن واختر المتابعة بدون حساب لتتعرف عليها.",
   ),
 };
 
@@ -17,7 +17,7 @@ export const CONTACT_WORDS = {
   eyebrow: CONTACT_META.title,
   headline: { before: bi("We are", "نحن"), highlight: bi("close", "قريبون"), after: bi("to you.", "منك.") },
   lead: bi("A real team in Amman. Write to us at any time.", "فريق حقيقي في عمّان. راسلنا في أي وقت."),
-  email: "hello@bastah.store",
+  email: "hello@bastah.co",
   place: bi("Amman, Jordan", "عمّان، الأردن"),
   phone: bi("Phone number", "رقم الهاتف"),
   phonePending: bi("To confirm", "بانتظار التأكيد"),

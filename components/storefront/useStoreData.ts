@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
 import { publicSettings, usePublicSettings } from "../platformPublic";
-import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
+import { legalOf, pagesForShow, starterLegalPages, type LegalPage, type PublicSettings } from "../diwan/platformSettings";
 import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
 import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
+import { pageOpensIn } from "./pageLanguage";
 import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
@@ -90,9 +91,12 @@ export type StoreData = {
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   /* address: its readable address in the store's links (pageAddress.ts), when it has one */
-  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string }[];
-  /* `blank`: a published page with nothing to show in this language (pageShows): customers have no link to it */
-  hiddenPages?: (StoreData["pages"][number] & { blank?: true })[];
+  /* legal: which of Bastah's three policies it is (returns, terms, privacy: platformSettings.ts legalOf), for the links
+     the checkout and the thank-you show and the returns promise (sections.tsx sellsOf) */
+  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[]; address?: string; legal?: LegalPage; /* its old addresses, which still open it (pageAddress.ts) */ was?: string[] }[];
+  /* `blank`: a published page with nothing to show in this language (pageShows), or `untitled`: with no title in it
+     (pageLanguage.ts pageOpensIn): customers have no link to it */
+  hiddenPages?: (StoreData["pages"][number] & { blank?: true; untitled?: true })[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -120,7 +124,7 @@ export type StoreData = {
 
 type Bi = { en: string; ar: string };
 /* a page as the store reads it (InfoPages.tsx InfoPage, or what the server sent a visitor) */
-type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[]; address?: string };
+type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[]; address?: string; was?: string[] };
 
 const demo: { name: Bi; category: Bi; price: number; sale: number | null; featured: boolean; hue: number; qty?: number }[] = [
   { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: WARM_HUE.orange },
@@ -235,8 +239,11 @@ export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
 export { categoriesOf, inCategory, matchCategory } from "./categories";
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
-   name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
-function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
+   name and phone then never fall back to the signed-in account's own (that would be the visitor's account).
+   `shownIn`: the language his store is shown in, for its pages (their words and which open: pageLanguage.ts), when it is
+   not `lang` (the designer's panels, drawn in the dashboard's language: a store in one language is shown in that one;
+   StoreShownIn). Exported for its tests. */
+export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], shownIn: Lang = lang): StoreData {
   const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
@@ -255,7 +262,9 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   /* a product with no category shows under "Other", in every theme */
   const products: StoreProduct[] = isDemo ? sampleProducts(lang) : withOtherCategory(withCategoryNames(saved, catList, lang), lang);
 
-  const other = lang === "ar" ? "en" : "ar";
+  /* his pages in the language the store shows them in */
+  const pageLang = visitor ? lang : shownIn;
+  const other = pageLang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
   /* his own preview shows the pages as the store will (the server does the same for visitors): an automated policy with
      Diwan's template, plain text where Diwan switched the formatting off (platformSettings.ts pagesForShow) */
@@ -268,16 +277,23 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   /* A page's title and text in the language shown only: his page with no title in this language has no link in the footer,
      and an emptied text shows nothing, never the other language's words (owner, 17 Dec 2026). A policy Bastah writes for
      him (Diwan's templates, `auto`) still shows the other language where Bastah wrote only one. */
-  const say = (p: ShowPage, b: Partial<Bi> | undefined) => b?.[lang]?.trim() || (p.auto === true ? b?.[other]?.trim() || "" : "");
+  const say = (p: ShowPage, b: Partial<Bi> | undefined) => b?.[pageLang]?.trim() || (p.auto === true ? b?.[other]?.trim() || "" : "");
   const pages = allPages.filter((p) => p.footer && say(p, p.title)).map((p) => ({ id: p.id, title: say(p, p.title) }));
-  const pageOf = (p: ShowPage) => {
+  const pageOf = (p: ShowPage): StoreData["pages"][number] => {
     /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
-    const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
-    return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}) };
+    const rich = p.content?.[pageLang] ? p.rich?.[pageLang] : p.auto === true ? p.rich?.[pageLang] ?? p.rich?.[other] : p.rich?.[pageLang];
+    const legal = legalOf(p);
+    return { id: p.id, title: say(p, p.title), content: p.content?.[pageLang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [], ...(p.address ? { address: p.address } : {}), ...(legal ? { legal } : {}), ...(Array.isArray(p.was) && p.was.length ? { was: p.was } : {}) };
   };
-  /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked */
+  /* only the pages with something to show in this language (pageShows); the designer still shows him the others, marked.
+     A page of his with no title in this language: not in this one at all (owner, 19 Dec 2026), the same as the footer
+     leaving it out, by the one rule the server's first drawing and its 404 check read too (pageLanguage.ts pageOpensIn;
+     a store in one language is shown in it only, so the same rule holds there). A link to it is not shown
+     (hideDeadPageLinks), its address and the language button pressed on it show the store's "page not found", never the
+     other language's words. The merchant writes both versions. */
+  const notHere = (p: ShowPage) => !pageOpensIn(p, pageLang);
   const pageList = allPages.map(pageOf);
-  const shownPages = pageList.filter((pg) => pageShows(pg));
+  const shownPages = pageList.filter((pg, i) => pageShows(pg) && !notHere(allPages[i]));
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
@@ -300,7 +316,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     pages: shownPages,
     /* the merchant's own pages he turned off, or with nothing in this language (never a visitor's): the designer still
        shows one he is editing */
-    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.filter((pg) => !pageShows(pg)).map((pg) => ({ ...pg, blank: true as const }))],
+    hiddenPages: visitor ? [] : [...everyPage.filter((p) => !p.published).map(pageOf), ...pageList.flatMap((pg, i) => (notHere(allPages[i]) ? [{ ...pg, blank: true as const, untitled: true as const }] : !pageShows(pg) ? [{ ...pg, blank: true as const }] : []))],
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
@@ -327,8 +343,15 @@ const empty: StoreData = { name: "", description: "", color: "#ae72ff", phone: "
 /** The store's data has been read (the first draw has none yet: it is read after the page is in the browser) */
 export const storeDataReady = (d: StoreData) => d !== empty;
 
+/** The language the merchant's own store is shown in, when the page drawing it is in another (the designer: his store in
+    one language, edited in the dashboard's other language); null: the language each reader asks for (the preview's) */
+export const StoreShownIn = createContext<Lang | null>(null);
+
 export function useStoreData(lang: Lang, sample = false): StoreData {
   const visitor = useVisitorStore();
+  /* his pages are checked in the language customers read them in: a page of an English store with only an English title
+     is on it, also while the designer is in Arabic (the returns promise, sellsOf) */
+  const shownIn = useContext(StoreShownIn) ?? lang;
   /* the public store's legal pages when it never saved its own: Diwan's text, the same on the server's drawing and the
      browser's first one (usePublicSettings gives the starting values until the page is in the browser) */
   const platform = usePublicSettings();
@@ -338,7 +361,7 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
      code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
-  const [data, setData] = useState<StoreData>(() => (visitor ? build(lang, sample, visitor, legal) : empty));
+  const [data, setData] = useState<StoreData>(() => (visitor ? buildStoreData(lang, sample, visitor, legal) : empty));
   const built = useRef(visitor ? { lang, sample, visitor, legal } : null);
   useEffect(() => {
     /* the public store: the server's copy, which this browser's storage can't change (already built for the first drawing) */
@@ -346,16 +369,16 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
       const b = built.current;
       if (b && b.lang === lang && b.sample === sample && b.visitor === visitor && b.legal === legal) return;
       built.current = { lang, sample, visitor, legal };
-      setData(build(lang, sample, visitor, legal));
+      setData(buildStoreData(lang, sample, visitor, legal));
       return;
     }
     built.current = null;
-    setData(build(lang, sample));
+    setData(buildStoreData(lang, sample, null, undefined, shownIn));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
-    const onStorage = () => setData(build(lang, sample));
+    const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal, coloursOn]);
+  }, [lang, sample, visitor, legal, coloursOn, shownIn]);
   /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
      preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
      the live store hides. Until the server answered, it shows what is saved. */

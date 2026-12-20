@@ -37,12 +37,12 @@ import { videoOf } from "../storefront/video";
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
-import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, useCategoryList, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
+import { LinkPicker, LinkTargets, NameOpensCategory, PictureMover, pageLinkNote, pageLinkState, useCategoryList, useStoreLangs, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
 import { coverFirstAnywhere, emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, shopAt, showOnWords, type PartData, type Sells } from "../storefront/sections";
 import { useShownRatings } from "../storefront/ratings";
 import { storePays, usePublicSettings } from "../platformPublic";
-import { storeArabicOnly } from "../storeEnglish";
+import { designLanguage, headerWithLanguage, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, storeOnlyLang, type StoreLanguage } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
 import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
@@ -1303,6 +1303,14 @@ function usePartData(lang: Lang): { partData: PartData; sells: Sells } {
    destination say, and the note's look (it opens the place to choose a destination) */
 /* a button with words and nowhere to go: the store leaves the button out (the rest of the block stays) */
 const hiddenWords = { en: "The button stays hidden from customers until you choose where it goes.", ar: "الزر مخفي عن العملاء حتى تختار إلى أين يأخذهم." };
+/* a picture tile whose page he deleted (owner, 19 Dec 2026): it keeps that link, so customers don't see it (config.ts
+   hideDeadPageLinks) until he picks another place; said on its card while the card is closed too */
+const tilePageGoneWords = { en: "Hidden from customers: its page was deleted. Choose where it goes.", ar: "مخفية عن العملاء: حُذفت صفحتها. اختر وجهتها من جديد." };
+/* its page has no title in a language of the store (storefront/pageLanguage.ts): hidden from the customers reading it */
+const tilePageUntitledWords = {
+  en: { ar: "Hidden from customers reading Arabic: its page has no Arabic title. Give the page an Arabic title.", en: "Hidden from customers reading English: its page has no English title. Give the page an English title." },
+  ar: { ar: "مخفية عن العملاء بالعربية: صفحتها بلا عنوان بالعربية. أضف للصفحة عنوانًا بالعربية.", en: "مخفية عن العملاء بالإنجليزية: صفحتها بلا عنوان بالإنجليزية. أضف للصفحة عنوانًا بالإنجليزية." },
+};
 const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
 const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100";
 /* the note on a closed item card: opens the card, then the part inside it that the note points at */
@@ -1687,9 +1695,9 @@ const showOnMenu = {
   ar: { label: "يظهر على:", both: "كلاهما", phone: "الجوال", computer: "الكمبيوتر" },
 };
 
-/* `shop`: the store's products part customers see (see shopTarget), where new coloured buttons lead at first (a chip with
-   no link is hidden from customers; a banner button with none already leads to the products, so a new banner has none) */
-function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig {
+/* New coloured buttons start with no link (owner, 19 Dec 2026): a chip with none is hidden from customers until he picks
+   where each goes (its card says so). A banner button with none already leads to the products, so a new banner has none. */
+function defaultSection(type: SectionType, lang: Lang): SectionConfig {
   if (type === "text") return newTextSection(newId("text"));
   if (type === "collection") return newCollection(newId("collection"));
   if (type === "slides") return newSlides(newId("slides"));
@@ -1697,7 +1705,7 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
   if (type === "banners") return newBanners(newId("banners"));
   if (type === "perks") return newPerks(newId("perks"));
   if (type === "ribbon") return newRibbon(newId("ribbon"));
-  if (type === "chips") return newChips(newId("chips"), shop);
+  if (type === "chips") return newChips(newId("chips"));
   if (type === "newsletter") return newNewsletter(newId("newsletter"));
   if (type === "contact") return newContact(newId("contact"));
   if (type === "video") return newVideo(newId("video"));
@@ -1988,7 +1996,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
           lang={lang}
           onClose={() => setPicker(false)}
           onPick={(type) => {
-            const s = defaultSection(type, lang, shopNow);
+            const s = defaultSection(type, lang);
             setSections((all) => [...all, s]);
             setPicker(false);
             setEditing(s.id);
@@ -2734,7 +2742,9 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange,
                 /* the preview and the live store leave this perk out: said on its card, seen while it is closed too */
                 const why = perkHiddenBy(p, lang, perksSells);
                 if (!why) return null;
-                const words = why === "delivery"
+                const words = why === "returns"
+                  ? lang === "ar" ? "لا يراه العملاء: ليس في متجرك سياسة استبدال واسترجاع ظاهرة. أظهرها من «السياسات» ليظهر." : "Customers don't see it: your store has no visible return and exchange policy. Make it visible in “Policies” to show it."
+                  : why === "delivery"
                   ? lang === "ar" ? "لا يراه العملاء: متجرك لا يوصّل الطلبات إلى البيت. فعّل التوصيل من «خيارات التوصيل» ليظهر." : "Customers don't see it: your store doesn't deliver to the door. Turn on delivery in “Delivery options” to show it."
                   : lang === "ar" ? "لا يراه العملاء: لا توجد طريقة دفع مفعّلة في متجرك. فعّل طريقة دفع ليظهر." : "Customers don't see it: no way to pay is on in your store. Turn one on to show it.";
                 return <p className="text-xs font-semibold text-amber-800">{words}</p>;
@@ -2802,7 +2812,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange,
             <Part lang={lang} label={sectionBgT[lang].title} hint={sectionBgT[lang].hint} preview={!s.bg ? sectionBgT[lang].none : isGradient(s.bg) ? popT[lang].fillGradient : s.bg} icon={s.bg ? <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: s.bg }} /> : undefined}>
               <div className="space-y-3">
                 <Seg value={s.bg ? "own" : "none"} onChange={(k) => onChange({ ...s, bg: k === "none" ? undefined : "#f3ecff" })} options={[{ key: "none", label: sectionBgT[lang].none }, { key: "own", label: popT[lang].pickColor }]} />
-                {s.bg && <FillPicker lang={lang} value={s.bg} fallback="#f3ecff" onChange={(bg) => onChange({ ...s, bg: bg || undefined })} label={sectionBgT[lang].title} list={["#f3ecff", "#dcc6ff", "#f5f4f6", "#ffffff", "#3c1c54", "#1f0433"]} />}
+                {s.bg && <FillPicker lang={lang} value={s.bg} fallback="#f3ecff" onChange={(bg) => onChange({ ...s, bg: bg || undefined })} label={sectionBgT[lang].title} list={["#f3ecff", "#dcc6ff", "#1f0433"]} />}
               </div>
             </Part>
           </div>
@@ -3107,8 +3117,8 @@ function SampleSwitch({ lang }: { lang: Lang }) {
    mint/teal, Bastah's Lavender in each. The discount colours fill a badge with white or Dark words (onColor): reds and
    pinks first, then Cobalt, Dark and Lavender. The title colours are words on the light page, so each has 3:1 or more
    on white (Lavender, the brand, about 3:1): Lavender, Royal, Forest, Cobalt, Crimson, Raspberry, Plum, Dark. */
-const SALE_SWATCHES = ["#e11d48", "#c62839", "#b0265e", "#2f54c8", "#1f0433", "#ae72ff"];
-const TITLE_SWATCHES = ["#ae72ff", "#3c1c54", "#2e7d32", "#2f54c8", "#c62839", "#b0265e", "#7a2e8e", "#1f0433"];
+const SALE_SWATCHES = ["#e11d48", "#b0265e", "#2f54c8", "#1f0433", "#ae72ff"];
+const TITLE_SWATCHES = ["#ae72ff", "#2e7d32", "#2f54c8", "#c62839", "#b0265e", "#1f0433"];
 
 function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: string; store: string; text?: string }) {
   const fill = color || store || "#ae72ff";
@@ -3253,12 +3263,12 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
       {/* The page background: a color, or a picture / GIF / video he attaches (the color still shows through its veil) */}
       <div data-attn="background" className={attn === "background" ? "attention" : ""}>
       <Part lang={lang} force={attn === "background"} label={popT[lang].pageBgTitle}>
-        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f5f4f6", "#f3ecff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
+        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
       </Part>
       </div>
       <div data-attn="text" className={attn === "text" ? "attention" : ""}>
       <Part lang={lang} force={attn === "text"} label={t.text}>
-        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1f0433", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} accept={isDarkPageText} refuse={t.textTooLight} />
+        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1f0433"]} accept={isDarkPageText} refuse={t.textTooLight} />
       </Part>
       {/* outside the boxes, so it shows while he changes the background too */}
       <Bad show={!readsOn(th.text, th.background)} text={popT[lang].lowContrastText} />
@@ -4193,7 +4203,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
 const draftColor = "#ae72ff";
 /* Dark second, so "Add color" after the Lavender slide gives a Dark one (before: orange then espresso, and the old dark teal before that).
    Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
-const bgSwatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#2e7d32", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+const bgSwatches = ["#ae72ff", "#1f0433", "#2e7d32", "#2f6fde", "#d9534f"];
 /* a new color slide takes the first color of the list that no other slide has yet (an empty color is the store color) */
 const nextColor = (list: HeroBg[]) => {
   const used = list.filter((b) => b.kind === "color").map((b) => (b.color || draftColor).toLowerCase());
@@ -4682,7 +4692,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const setId = (patch: Partial<StorefrontConfig["identity"]>) => setCfg((c) => ({ ...c, identity: { ...c.identity, ...patch } }));
   /* the store's own details (its name, description and color, kept with the store, not the design) */
   const setStore = (patch: Partial<Draft["identity"]>) => update((d) => ({ ...d, identity: { ...d.identity, ...patch } }));
-  /* the description of the language the designer is in */
+  /* the description of the language the designer is in (a store in the other language only: its own, as the panels get its
+     two descriptions swapped, translations.ts arabicView) */
   const descNow = (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
@@ -4705,6 +4716,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   ];
   return (
     <>
+      <StoreLanguagePicker lang={lang} cfg={cfg} setCfg={setCfg} />
       <label data-attn="name" className="block">
         <span className="mb-1.5 block text-sm font-semibold">{t.identity.name}</span>
         <input value={draft.identity.name} onChange={(e) => setStore({ name: e.target.value })} maxLength={40} className={`${input} h-11`} />
@@ -4776,47 +4788,51 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
           <ColorPicker value={draft.identity.color} onChange={(color) => setStore({ color })} label={t.identity.hex} bad={t.identity.hexBad} />
         </Part>
       </div>
-      <StoreEnglishSwitch lang={lang} cfg={cfg} setCfg={setCfg} />
     </>
   );
 }
 
-/* The words of the store's English switch (components/storeEnglish.ts) */
+/* The words around the store's language (components/storeEnglish.ts) */
 const englishT = {
   ar: {
-    title: "اللغة الإنجليزية",
-    on: "متجرك بالعربية والإنجليزية: يظهر زر اللغة في رأس الصفحة، والنصوص الإنجليزية تكتبها أنت.",
-    off: "متجرك بالعربية فقط، دون زر لتغيير اللغة.",
-    header: "يظهر زر اللغة في رأس الصفحة عند تفعيل «اللغة الإنجليزية» في «هوية المتجر».",
+    header: `يظهر زر اللغة في رأس الصفحة حين تكون «${STORE_LANGUAGE_WORDS.ar.label}» «${STORE_LANGUAGE_WORDS.ar.options.both}» في «هوية المتجر».`,
+    footer: `يعمل فقط حين تكون «${STORE_LANGUAGE_WORDS.ar.label}» «${STORE_LANGUAGE_WORDS.ar.options.both}» في «هوية المتجر».`,
   },
   en: {
-    title: "English",
-    on: "Your store is in Arabic and English: a language button shows in the header, and you write the English texts.",
-    off: "Your store is in Arabic only, with no button to change the language.",
-    header: "The language button shows in the header when “English” is on in “Store identity”.",
+    header: `The language button shows in the header when the “${STORE_LANGUAGE_WORDS.en.label}” is “${STORE_LANGUAGE_WORDS.en.options.both}” in “Store identity”.`,
+    footer: `Works only when the “${STORE_LANGUAGE_WORDS.en.label}” is “${STORE_LANGUAGE_WORDS.en.options.both}” in “Store identity”.`,
   },
 } as const;
 
-/** «اللغة الإنجليزية» / "English": a store is Arabic only until he turns it on (Diwan's store_english switch; off there, it
-    is not shown and the header's own language button switch is, as before). Kept as header.showLanguage, so the language
-    button follows it. Turning it on tells him, for 4 seconds he can't skip, that he writes the English himself. */
-function StoreEnglishSwitch({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+/** «لغة المتجر» / "Store language": Arabic, English, or both (components/storeEnglish.ts), the same drop-down as the setup's
+    Store identity step and the same value (the design's header.storeLanguage). Only while Diwan's store_english switch is
+    on; off there, it is not shown and the header's own language button switch is, as before. Choosing both tells him, for
+    4 seconds he can't skip, that he writes every text in both languages himself (EnglishNotice). */
+function StoreLanguagePicker({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const feature = usePublicSettings().store_english.on;
   const [notice, setNotice] = useState(false);
   if (!feature) return null;
-  const on = cfg.header.showLanguage === true;
-  const w = englishT[lang];
+  const value = designLanguage(cfg);
+  const w = STORE_LANGUAGE_WORDS[lang];
   return (
     <div data-attn="english">
-      <Toggle
-        on={on}
-        onChange={(showLanguage) => {
-          setCfg((c) => ({ ...c, header: { ...c.header, showLanguage } }));
-          if (showLanguage) setNotice(true);
-        }}
-        label={w.title}
-      />
-      <p className="mt-1 text-[11px] leading-relaxed text-muted">{on ? w.on : w.off}</p>
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-semibold">{w.label}</span>
+        <select
+          value={value}
+          onChange={(e) => {
+            const l = e.target.value as StoreLanguage;
+            setCfg((c) => ({ ...c, header: headerWithLanguage(c.header, l) }));
+            if (l === "both") setNotice(true);
+          }}
+          className={`${input} h-11`}
+        >
+          {STORE_LANGUAGES.map((l) => (
+            <option key={l} value={l}>{w.options[l]}</option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-1 text-[11px] leading-relaxed text-muted">{w.hint}</p>
       {notice && <EnglishNotice lang={lang} onClose={() => setNotice(false)} />}
     </div>
   );
@@ -4986,14 +5002,17 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         </Blocked>}
       </div>
       {/* the visitors' language button (header.showLanguage), in every header look; off unless he turns it on. With Diwan's
-          store_english switch on it is the store's English switch, in Store identity (StoreEnglishSwitch): only said here */}
+          store_english switch on it follows the store's language, in Store identity (StoreLanguagePicker): only said here */}
       <div className="space-y-3 border-t border-fg/10 pt-4">
         <h3 className={heading}>{w.language}</h3>
         {englishFeature ? (
           <p className="text-[11px] leading-relaxed text-muted">{englishT[lang].header}</p>
         ) : (
         <div>
-          <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: { ...c.header, showLanguage } }))} label={w.langBtn} />
+          {/* Diwan's switch off: every store is in both languages and this is only the button. A store language chosen while
+              it was on follows it (on: both; off: the one it had, Arabic for both), so turning Diwan's switch on again keeps
+              what he sees now */}
+          <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: c.header.storeLanguage ? headerWithLanguage(c.header, showLanguage ? "both" : c.header.storeLanguage === "en" ? "en" : "ar") : { ...c.header, showLanguage } }))} label={w.langBtn} />
           <p className="mt-1 text-[11px] leading-relaxed text-muted">{cfg.header.showLanguage ? w.langOn : w.langOff}</p>
           {cfg.header.showLanguage && <p className="mt-1 text-[11px] leading-relaxed text-muted">{w.langWrite}</p>}
         </div>
@@ -5222,6 +5241,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const navCats = useStoreCategories(lang);
   const navList = useCategoryList();
   const navProducts = useStoreProducts();
+  /* the store's languages: a link to a page with no title in one of them is hidden from its customers */
+  const storeLangs = useStoreLangs();
   /* the header link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<number | null>(null);
   /* a link just added opens by itself, the others stay closed under their names */
@@ -5298,6 +5319,24 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                         {megaWords[lang].gone}
                       </button>
                     );
+                  /* a link to one of his pages that was deleted (red), is hidden or has no title in a language of the
+                     store (amber): customers (in that language) don't see it (pages test #1, #11; pageLanguage.ts); the
+                     same words as the picker, so it is seen with the card folded too */
+                  const pageState = !noName && !l.menu ? pageLinkState(l.to, storeLangs) : null;
+                  if (pageState === "gone")
+                    return (
+                      <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
+                        <span aria-hidden>⚠</span>
+                        {pageLinkNote(lang, pageState)}
+                      </button>
+                    );
+                  if (pageState)
+                    return (
+                      <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100">
+                        <span aria-hidden>⚠</span>
+                        {pageLinkNote(lang, pageState)}
+                      </button>
+                    );
                   /* a dropdown with nothing in it yet (no categories, or no finished link) */
                   if (!noName && l.menu && !dropdownFilled(l.menu, navCats, lang, navList, linkUnseen))
                     return (
@@ -5356,7 +5395,6 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
 /* a dropdown heading (links under it) whose link goes to a block customers don't see: the store shows it as plain words */
 const headingLinkUnseen = { en: "Customers see this heading as plain words: the section it leads to is hidden or empty.", ar: "يرى العملاء هذا العنوان كنص فقط: القسم الذي يقود إليه مخفي أو فارغ." };
 /* a message of the bar whose link goes to a block customers don't see: the store shows the message without its link */
-const announceLinkUnseen = { en: "Customers see this message without its link: the section it leads to is hidden or empty.", ar: "يرى العملاء هذه الرسالة بلا رابط: القسم الذي يقود إليه مخفي أو فارغ." };
 function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const t = dc[lang].sub.announcement;
   const a = cfg.announcement;
@@ -5461,11 +5499,6 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
               <input value={m.lead?.[lang] ?? ""} onChange={(e) => edit(i, { lead: { en: m.lead?.en ?? "", ar: m.lead?.ar ?? "", [lang]: e.target.value } })} aria-label={t.lead} maxLength={ANNOUNCE_LEAD_MAX} className={`${input} h-11 font-bold`} />
               <CharCount value={m.lead?.[lang] ?? ""} text={m.lead} max={ANNOUNCE_LEAD_MAX} />
               <RudeNote lang={lang} text={m.lead?.[lang] ?? ""} />
-            </Field>
-            <Field label={t.linkLabel} hint={t.linkHint}>
-              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} labels={[m.text.en, m.text.ar]} />
-              {/* the store shows the message, as plain words */}
-              {linkUnseen(m.link, [m.text.en, m.text.ar]) && <p className="mt-1.5 text-[11px] font-semibold text-amber-700">{announceLinkUnseen[lang]}</p>}
             </Field>
             <Blocked when={a.motion === "ticker"} why={why(lang, `لا يعمل مع «${t.ticker}» (من «${t.motion}»).`, `Doesn't work with “${t.ticker}” (in “${t.motion}”).`)}>
               <div className="space-y-3">{msgColors(m, (patch) => edit(i, patch))}</div>
@@ -5713,7 +5746,7 @@ function FooterBottomForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   const w = footBottomT[lang];
   const platform = usePublicSettings();
   const englishOn = platform.store_english.on;
-  const arabicOnly = storeArabicOnly(cfg, englishOn);
+  const oneLang = storeOnlyLang(cfg, englishOn) !== null;
   const takes = orderPays(storePays(platform), savedPays(loadSetup()?.pays));
   const set = (patch: Partial<StorefrontConfig["footer"]>) => setCfg((c) => ({ ...c, footer: { ...c.footer, ...patch } }));
   return (
@@ -5723,7 +5756,7 @@ function FooterBottomForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
           <Toggle on={!!cfg.footer.showPays} onChange={(showPays) => set({ showPays })} label={w.pays} />
           <p className="mt-1.5 text-xs leading-relaxed text-muted">{takes.length ? w.paysHint : w.paysNone}</p>
         </div>
-        <Blocked when={arabicOnly} why={why(lang, `يعمل فقط عند تشغيل «${englishT.ar.title}» في «${dc.ar.rows.nameLogo}».`, `Works only when “${englishT.en.title}” is on in “${dc.en.rows.nameLogo}”.`)}>
+        <Blocked when={oneLang} why={why(lang, englishT.ar.footer, englishT.en.footer)}>
           <div>
             <Toggle on={!!cfg.footer.showLanguage} onChange={(showLanguage) => set({ showLanguage })} label={w.lang} />
             <p className="mt-1.5 text-xs leading-relaxed text-muted">{w.langHint}</p>
@@ -5758,11 +5791,12 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const w = headerLookT[lang];
   /* the store's first block skips one showing nothing (config.ts firstDrawn), which can differ by language (a text block
      with words in one only) and by screen size: offered when the store puts the header over the cover in ANY language it
-     shows, at either size (sections.tsx coverFirstAnywhere). An Arabic-only store shows only its Arabic, which is in the
-     boxes' language here (translations.ts TextLang: the designer in English writes its Arabic in the English places) */
+     shows, at either size (sections.tsx coverFirstAnywhere). A store in one language shows only it, which is in the
+     boxes' language here (translations.ts TextLang: the designer in the other language writes it in its own places) */
   const { partData, sells } = usePartData(lang);
-  const arabicIn: Lang = useTextLang(lang) === lang ? "ar" : lang;
-  const storeLangs: Lang[] = storeArabicOnly(cfg, usePublicSettings().store_english.on) ? [arabicIn] : ["ar", "en"];
+  const swappedHere = useTextLang(lang) !== lang;
+  const only = storeOnlyLang(cfg, usePublicSettings().store_english.on);
+  const storeLangs: Lang[] = only ? [swappedHere ? lang : only] : ["ar", "en"];
   const pp = popT[lang];
   const hd = cfg.header;
   const set = (patch: Partial<StorefrontConfig["header"]>) => setCfg((c) => ({ ...c, header: { ...c.header, ...patch } }));
@@ -5774,7 +5808,7 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       <Part lang={lang} label={w.bg} hint={w.bgHint} preview={hd.background ? hd.background : w.samePage} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: ground }} />}>
         <div className="space-y-3">
           <Seg value={hd.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : "#1f0433" })} options={[{ key: "auto", label: w.samePage }, { key: "own", label: pp.pickColor }]} />
-          {hd.background && <ColorPicker value={hd.background} onChange={(background) => set({ background })} label={w.bg} bad={dc[lang].identity.hexBad} list={["#1f0433", "#3c1c54", "#111111", "#ffffff", "#f3ecff", "#ae72ff"]} />}
+          {hd.background && <ColorPicker value={hd.background} onChange={(background) => set({ background })} label={w.bg} bad={dc[lang].identity.hexBad} list={["#1f0433", "#3c1c54", "#ffffff"]} />}
         </div>
       </Part>
       <ColorChip lang={lang} label={w.text} value={hd.text || undefined} auto={autoInk} on={ground} onChange={(text) => set({ text })} onReset={() => set({ text: "" })} />
@@ -5814,13 +5848,13 @@ function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: St
         <Part lang={lang} label={t.luxe.footerBg} preview={colorPreview(f.background)} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.bg }} />}>
           <div className="space-y-3">
             <Seg value={f.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : bgHex })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
-            {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#f5f4f6", "#16120f", "#ffffff"]} /> : autoRow(auto.bg)}
+            {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#1f0433", "#3c1c54", "#f5f4f6"]} /> : autoRow(auto.bg)}
           </div>
         </Part>
         <Part lang={lang} label={t.luxe.footerText} preview={f.text && drawn.autoText ? pp.autoColor : colorPreview(f.text)} flag={f.text && drawn.autoText ? pp.lowContrast : undefined} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
           <div className="space-y-3">
             <Seg value={f.text ? "own" : "auto"} onChange={(k) => set({ text: k === "auto" ? "" : hexOr(drawn.text, autoText) })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
-            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#ffffff", "#dcc6ff", "#1f0433", "#e9e1d3", "#c9a46a"]} /> : autoRow(autoText)}
+            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#ffffff", "#dcc6ff", "#1f0433", "#e9e1d3"]} /> : autoRow(autoText)}
           </div>
           <Bad show={!!f.text && drawn.autoText} text={pp.lowContrast} />
         </Part>
@@ -6262,6 +6296,8 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
   const tileCats = useStoreCategories(lang);
   const tileList = useCategoryList();
   const tileProducts = useStoreProducts();
+  /* the store's languages: a tile to a page with no title in one of them is hidden from its customers (pageLanguage.ts) */
+  const storeLangs = useStoreLangs();
   const tileGone = (l?: string) => {
     const named = categoryOfLink(l);
     if (named !== null) return !matchCategory(named, tileCats, tileList);
@@ -6326,6 +6362,12 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 set({ items: items.filter((_, j) => j !== i) });
               }}
               removeLabel={t.removeTile}
+              note={(() => {
+                /* its page deleted, or with no title in a language of the store: hidden from those customers */
+                const st = pageLinkState(x.link, storeLangs);
+                const say = st === "gone" ? tilePageGoneWords[lang] : st === "untitled-ar" || st === "untitled-en" ? tilePageUntitledWords[lang][st === "untitled-ar" ? "ar" : "en"] : "";
+                return say ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{say}</button> : undefined;
+              })()}
             >
               {cropping && cropping.key === x.key && (
                 <ImageCropper
@@ -6577,7 +6619,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
                 <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `لا يعمل مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Doesn't work with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <div className="space-y-3">
                     <Part lang={lang} label={lx.bannerPanelColor}>
-                      <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f3ecff", "#fff5f8", "#f4efe6", "#1f0433", "#12100d", "#ae72ff", "#b03a5b"]} />
+                      <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f4efe6", "#1f0433", "#ae72ff", "#b03a5b"]} />
                       {x.panelColor && (
                         <button type="button" onClick={() => edit(i, { panelColor: "" })} className="mt-2 text-sm font-semibold text-primary hover:underline">{lx.bannerPanelAuto}</button>
                       )}
@@ -6647,10 +6689,10 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
       </Blocked>
       <Stepper lang={lang} label={lx.ribbonSize} value={s.settings.size ?? 18} auto={s.settings.size === undefined} min={12} max={120} onChange={(size) => set({ size })} onReset={() => set({ size: undefined })} />
       <Part lang={lang} label={lx.ribbonBg}>
-        <FillPicker lang={lang} value={s.settings.background} fallback="#1f0433" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#16120f", "#ffffff"]} />
+        <FillPicker lang={lang} value={s.settings.background} fallback="#1f0433" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#1f0433", "#3c1c54", "#ffffff"]} />
       </Part>
       <Part lang={lang} label={lx.ribbonText}>
-        <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#dcc6ff", "#ae72ff", "#ffffff", "#c9a46a", "#1f0433"]} />
+        <ColorPicker value={s.settings.color} onChange={(color) => set({ color })} label={lx.ribbonText} bad={dc[lang].identity.hexBad} list={["#dcc6ff", "#ffffff", "#c9a46a", "#1f0433"]} />
         {/* hard to read on his band: one color gives way to an automatic one, a gradient keeps his (decision #23) */}
         <Bad show={!!s.settings.color && !!s.settings.background && !readsOn(s.settings.color, s.settings.background)} text={isGradient(s.settings.background) ? popT[lang].lowContrastKept : popT[lang].lowContrast} />
       </Part>
@@ -6679,7 +6721,6 @@ type ChipsEl = Extract<SectionConfig, { type: "chips" }>;
 
 function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s: SectionConfig) => void }) {
   const pp = popT[lang];
-  const shopNow = useContext(ShopNow);
   const t = dc[lang];
   const items = s.settings.items ?? [];
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -6758,7 +6799,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
         </div>
       ))}
       </ItemList>
-      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, newChip(items.length, newKey(), shopNow)])} />
+      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, newChip(items.length, newKey())])} />
 
       <div className="space-y-3 rounded-xl bg-soft/70 p-3">
         <p className="text-sm font-semibold">{pp.chipRules}</p>
@@ -6818,7 +6859,7 @@ function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: News
       <Part lang={lang} label={pp.nBg}>
         <div className="space-y-3">
           {inFoot && <Seg value={st.background ? "own" : "footer"} onChange={(k) => set({ background: k === "footer" ? "" : "#2b1b47" })} options={[{ key: "footer", label: footSignT[lang].footerColors }, { key: "own", label: pp.pickColor }]} />}
-          {(!inFoot || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />}
+          {(!inFoot || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#ae72ff", "#ffffff"]} />}
         </div>
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
@@ -6840,7 +6881,7 @@ function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: News
             {text(pop.text, (t) => setPop({ text: t }), pp.popText, true, "popup", <SubFontField lang={lang} value={pop.textFont} onChange={(textFont) => setPop({ textFont })} />)}
             {text(pop.button, (button) => setPop({ button }), pp.popButton, false, "popup")}
             <Part lang={lang} label={pp.popBg} field="popup">
-              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#fff6ea", "#dcc6ff", "#ffe36e", "#2b1b47"]} />
+              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#dcc6ff", "#ffe36e", "#2b1b47"]} />
             </Part>
             <Part lang={lang} label={pp.popAccent} field="popup">
               <ColorPicker value={pop.accent} onChange={(accent) => setPop({ accent })} label={pp.popAccent} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />
@@ -6854,7 +6895,7 @@ function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: News
       })()}
       <SubscribersBox lang={lang} />
       <Part lang={lang} label={pp.nButtonColor}>
-        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#ae72ff", "#c9b6ff", "#ffffff"]} />
+        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#ae72ff", "#ffffff"]} />
       </Part>
     </>
   );
@@ -7169,7 +7210,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
               <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabWhere} web={web} labels={[x.label?.en, x.label?.ar]} />
               {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
-              {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
+              {/* a page that is gone: the picker above says so in red (PageLink.tsx pageGone) */}
               {problem === "outside" && <p role="alert" className="text-xs font-semibold text-rose-600">{pp.linkOutside}</p>}
               {unseen && <p className="text-xs font-semibold text-amber-700">{ownLinkUnseen[lang]}</p>}
               {tabs.length > 1 && <MoveRow lang={lang} first={i === 0} last={i === tabs.length - 1} onMove={(d) => move(i, i + d)} />}

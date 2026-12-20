@@ -1,0 +1,53 @@
+/* The designer's leave question when the changes are kept as a draft ("the stall in dashes"): Designer.tsx,
+   DraftLeaveDialog.tsx. This CSS is the owner's spec of 18 Dec 2026 (Downloads/Bastah-unsaved-popup-prompt.md), kept as
+   he wrote it, hex colours included (the brand colours of CLAUDE.md, by his own choice). The one change: the font list
+   starts with var(--font-sans), the name next/font gives Readex Pro here (app/layout.tsx), so the face really loads. */
+.ud { container-type: inline-size; width: 100%; max-width: 612px; font-family: var(--font-sans), "Readex Pro", system-ui, sans-serif; }
+.ud-in { display: flex; align-items: stretch; gap: 20px; padding: 14px; background: #FFFFFF; border-radius: 28px; box-shadow: 0 30px 70px rgba(31, 4, 51, 0.35); }
+
+/* the Dark side: the stall and the stamp */
+.ud-side { flex: none; width: 210px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px 0; background: #1F0433; border-radius: 22px; }
+.ud-stall { display: block; width: 156px; height: auto; direction: ltr; }
+.ud-stamp { display: inline-block; transform: rotate(-5deg); padding: 2px 12px; border: 2px dashed #9A4A00; border-radius: 7px; background: #FFF1DC; color: #9A4A00; font-size: 15px; line-height: 25px; font-weight: 700; white-space: nowrap; }
+
+/* the text and the three buttons */
+.ud-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px 4px 4px 6px; }
+.ud-title { margin: 0; font-size: 21px; line-height: 32px; font-weight: 700; color: #1F0433; }
+.ud-lead { margin: 8px 0 0; font-size: 14px; line-height: 26px; color: #1F0433; }
+.ud-text { margin: 2px 0 0; font-size: 14px; line-height: 26px; color: #6A5C78; text-wrap: pretty; }
+.ud-actions { margin-top: auto; padding-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ud-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 44px; padding: 0 10px; border: 0; border-radius: 14px; font: inherit; font-size: 14px; line-height: 24px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+.ud-btn svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ud-btn:focus-visible { outline: 2px solid #6D33D6; outline-offset: 2px; }
+.ud-save { grid-column: 1 / -1; height: 48px; font-size: 15px; background: #AE72FF; color: #1F0433; }
+.ud-save:hover { background: #9F5CFA; }
+.ud-stay { background: #FFFFFF; color: #1F0433; box-shadow: inset 0 0 0 1.5px #E8E4EB; }
+.ud-stay:hover { box-shadow: inset 0 0 0 1.5px #1F0433; }
+.ud-leave { background: transparent; color: #B42318; }
+.ud-leave:hover { background: #FDECEA; }
+
+/* narrow: the Dark side becomes a band on top */
+@container (max-width: 520px) {
+  .ud-in { flex-direction: column; gap: 14px; }
+  .ud-side { width: auto; flex-direction: row; gap: 22px; padding: 14px 0; }
+  .ud-stall { width: 112px; }
+  .ud-main { padding: 0 6px 4px; }
+}
+
+/* entrance, played once each time the pop-up opens */
+.ud-dash, .ud-seam, .ud-counter, .ud-roof, .ud-goods { transform-box: fill-box; transform-origin: 50% 100%; }
+.ud.is-playing .ud-dash { animation: ud-fade 0.35s ease-out both; }
+.ud.is-playing .ud-seam { animation: ud-fade 0.3s ease-out 0.15s both; }
+.ud.is-playing .ud-counter { animation: ud-rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both; }
+.ud.is-playing .ud-roof { animation: ud-drop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0.5s both; }
+.ud.is-playing .ud-goods { animation: ud-pop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) 0.8s both; }
+.ud.is-playing .ud-stamp { animation: ud-thump 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) 1.05s both; }
+@keyframes ud-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ud-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes ud-drop { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes ud-pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
+@keyframes ud-thump { from { opacity: 0; transform: rotate(-14deg) scale(1.7); } to { opacity: 1; transform: rotate(-5deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .ud.is-playing .ud-dash, .ud.is-playing .ud-seam, .ud.is-playing .ud-counter, .ud.is-playing .ud-roof, .ud.is-playing .ud-goods, .ud.is-playing .ud-stamp { animation: none; }
+  .ud-btn { transition: none; }
+}

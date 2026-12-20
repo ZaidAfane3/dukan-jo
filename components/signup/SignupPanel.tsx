@@ -50,10 +50,22 @@ function Race({ live, c, titles }: { live: boolean; c: (typeof content)["ar"]["s
   const [reached, setReached] = useState(0); /* steps done, 0-6 */
   const [shown, setShown] = useState(0); /* the step the words under the stall show (6: ready) */
   const [out, setOut] = useState(false);
+  /* the words' box glides to its new height (owner, 18 Dec 2026: after step 6 the card snapped shorter): the height of
+     what is inside, followed as it changes, with a .3 s transition on the box */
+  const words = useRef<HTMLDivElement>(null);
+  const [wordsH, setWordsH] = useState<number | null>(null);
+  useEffect(() => {
+    const el = words.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setWordsH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   /* the first step is done 0.95 s after the page shows (was 1.85 s: the owner wanted it to start sooner, 16 Dec 2026), then
      one every 1.25 s;
-     the words change a quarter of a second after each step (they fade out and back in) */
+     the words change a quarter of a second after each step (they fade out and back in), the last one too: the
+     "ready" words take its place the same way */
   useEffect(() => {
     if (!live) return;
     const timers: number[] = [];
@@ -67,14 +79,11 @@ function Race({ live, c, titles }: { live: boolean; c: (typeof content)["ar"]["s
       const last = k === STEPS;
       later(() => {
         setReached(k);
-        if (last) setShown(k);
-        else {
-          setOut(true);
-          later(() => {
-            setShown(k);
-            setOut(false);
-          }, 250);
-        }
+        setOut(true);
+        later(() => {
+          setShown(k);
+          setOut(false);
+        }, 250);
       }, at + (last ? 600 : 750));
       at += 1250;
     }
@@ -103,29 +112,34 @@ function Race({ live, c, titles }: { live: boolean; c: (typeof content)["ar"]["s
             {reached}/{STEPS}
           </span>
         </div>
-        <div className={`flex min-w-0 flex-col items-start gap-3 transition-[opacity,transform] duration-[250ms] ${out ? "translate-y-1.5 opacity-0" : ""}`}>
-          {task ? (
-            <>
-              <span className="font-sans text-[13px] font-semibold text-lavender">
-                {c.step} {shown + 1}
-              </span>
-              <b className="font-sans text-lg font-bold leading-snug text-white">{task.title}</b>
-              <p className="m-0 text-sm text-white/70">{task.text}</p>
-              <span className="text-[13px] text-white/70">{task.time}</span>
-              {/* a picture of the button only: the panel is aria-hidden */}
-              <span className="inline-flex h-11 items-center gap-1.5 rounded-[14px] bg-ink px-5 font-sans text-sm font-semibold text-onink hover:bg-deep">
-                {c.start}
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100">
-                  <path d="m9 6 6 6-6 6" />
-                </svg>
-              </span>
-            </>
-          ) : (
-            <>
-              <b className="font-sans text-lg font-bold leading-snug text-white">{c.done.title}</b>
-              <p className="m-0 text-sm text-white/70">{c.done.text}</p>
-            </>
-          )}
+        <div
+          style={wordsH === null ? undefined : { height: wordsH }}
+          className="w-full min-w-0 overflow-hidden transition-[height] duration-300 ease-out motion-reduce:transition-none"
+        >
+          <div ref={words} className={`flex min-w-0 flex-col items-start gap-3 transition-[opacity,transform] duration-[250ms] ${out ? "translate-y-1.5 opacity-0" : ""}`}>
+            {task ? (
+              <>
+                <span className="font-sans text-[13px] font-semibold text-lavender">
+                  {c.step} {shown + 1}
+                </span>
+                <b className="font-sans text-lg font-bold leading-snug text-white">{task.title}</b>
+                <p className="m-0 text-sm text-white/70">{task.text}</p>
+                <span className="text-[13px] text-white/70">{task.time}</span>
+                {/* a picture of the button only: the panel is aria-hidden */}
+                <span className="inline-flex h-11 items-center gap-1.5 rounded-[14px] bg-ink px-5 font-sans text-sm font-semibold text-onink hover:bg-deep">
+                  {c.start}
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </span>
+              </>
+            ) : (
+              <>
+                <b className="font-sans text-lg font-bold leading-snug text-white">{c.done.title}</b>
+                <p className="m-0 text-sm text-white/70">{c.done.text}</p>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

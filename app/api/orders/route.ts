@@ -2,6 +2,8 @@ import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { allStoreOrders, findStoreOrders, listStoreOrders, onlineRev, storeArchive, storeOrderByNumber, storeOrderCounts, type OrderView } from "@/server/storeOrders";
 import { merchantRoute } from "@/server/tickets";
+import { orderFactsFor } from "@/server/reportData";
+import { ALL_ORDERS_PAGE } from "@/components/orderCut";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +12,12 @@ export const dynamic = "force-dynamic";
    browser, a page at a time:
      GET /api/orders                the newest page: { orders, next, total, rev }
      GET /api/orders?before=<id>    the page of orders older than that one (its id from "next"), until "next" is null
-     GET /api/orders?all=1          every order at once, newest first (up to 10,000): { orders } (the home page's numbers)
+     GET /api/orders?all=1          the orders for the home page's and Reports' numbers, newest first, ALL_PAGE at a time,
+                                    each with its history's dates (`facts`), and those of the orders kept in his browser:
+                                    { orders, handFacts, next }; with &before=<id> (its "next") the page older than that
+                                    one, until "next" is null (components/useStoreOrders.ts reads every page)
+     GET /api/orders?hand=1         only the facts of the orders kept in his browser, by their number: { handFacts } (the
+                                    Orders page: one ever a sale can't be deleted, components/orderDeleteRule.ts everSale)
      GET /api/orders?number=<n>     one order by its number (a link to an order not loaded yet): { orders: [it] or [] }
      GET /api/orders?q=<text>&status=<s>   the newest 100 that match a search and/or are in that status, among all of
                                     them (the page has not loaded every order): { orders, next, total }, `total` counting
@@ -23,8 +30,9 @@ export const dynamic = "force-dynamic";
    carries `archive`: the store's archive setting (Diwan's switch, the time he chose or Diwan's default), and with
    view=board `archived`: how many store orders are in the archive. Every order
    carries `archived` (when it went to the archive) when it is there. */
-/* the most orders ?all=1 gives (100 pages of ORDERS_PAGE) */
-const ALL_MAX = 10_000;
+/* the orders one ?all=1 page gives (components/orderCut.ts ALL_ORDERS_PAGE, shared with the browser's page count); the
+   browser asks for the next page until there is none */
+const ALL_PAGE = ALL_ORDERS_PAGE;
 
 export const GET = merchantRoute(async (req, me) => {
   const sp = req.nextUrl.searchParams;
@@ -33,15 +41,24 @@ export const GET = merchantRoute(async (req, me) => {
     const one = await storeOrderByNumber(me.id, number);
     return answer({ result: "ok", orders: one ? [one] : [] });
   }
+  if (sp.get("hand") === "1") {
+    /* the facts of his own orders alone (no store order is read), from their status history */
+    const facts = await orderFactsFor(await db(), me.id, []);
+    return answer({ result: "ok", handFacts: Object.fromEntries(facts.hand) });
+  }
   const v = sp.get("view");
   const view: OrderView = v === "board" || v === "archive" ? v : "all";
   const q = sp.get("q");
   const status = sp.get("status");
   if (q !== null || status !== null) return answer({ result: "ok", ...(await findStoreOrders(me.id, q ?? "", status, sp.get("before"), undefined, view)) });
   if (sp.get("all") === "1") {
-    /* every store order at once (the home page and Reports count them all, components/useStoreOrders.ts), in one query.
-       Past ALL_MAX the oldest are left out, as the browser did. */
-    return answer({ result: "ok", orders: await allStoreOrders(me.id, ALL_MAX), next: null });
+    /* the store orders a page at a time (the home page and Reports count them all, components/useStoreOrders.ts reads
+       every page: never a silent cut, R26), with each order's dates from its status history, and the same for the orders
+       he keeps himself (`handFacts`, by their number, with the first page: components/useStoreOrders.ts puts them on his
+       browser's orders) */
+    const before = sp.get("before");
+    const all = await allStoreOrders(me.id, ALL_PAGE, undefined, before);
+    return answer({ result: "ok", orders: all.orders, ...(before ? {} : { handFacts: all.hand }), next: all.next });
   }
   const before = sp.get("before");
   const page = await listStoreOrders(me.id, before, undefined, view);

@@ -6,15 +6,19 @@
    size, in the form's size order). The product's stock is all of them together (safeOrder.ts "colours"). Reorder with the
    arrows, remove with ×, at most 12.
    Less to fill (owner, 16 Dec 2026): a usual colour (quick add, or a usual swatch picked for a colour not named yet) has
-   no name box, only its name as text in the dashboard's language; it still saves both its names. His own colour has ONE
-   name box, in the dashboard's language: what he types is that language's name, and the other language's name follows
-   it, unless that one already says something else (an older colour named in both). */
+   no name box, only its name as text in the dashboard's language; it still saves both its names. His own colour has a
+   name box per language his store is in (owner, 18 Dec 2026: «لغة المتجر», storeEnglish.ts): ONE in a store in one
+   language, in that language (an older colour named only in the other: that name; chosen once per colour, oneNameField),
+   where the other language's name follows what he types unless that one already says something else (an older colour
+   named in both); an Arabic and an English box in a store in both. */
 
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { latin } from "./digits";
 import { COLOUR_MAX } from "./safeOrder";
 import { XIcon } from "./productFields";
+import { sizeMoves } from "./sizeMoves";
+import { formLangs, oneNameField, STORE_LANGUAGE_WORDS, type StoreLanguage } from "./storeEnglish";
 
 /** One colour as the form edits it. `cells`: a stock per size, in the same order as the form's sizes (Products.tsx moves
     them with the sizes); `qty`: its stock without sizes. Typed, so strings. */
@@ -118,13 +122,27 @@ export const colourWords: Record<Lang, {
 /** The usual colour a colour is (its two names and its swatch exactly one of COLOUR_PRESETS'), or undefined: his own */
 export const presetOf = (c: { ar: string; en: string; hex: string }) => COLOUR_PRESETS.find((x) => x.ar === c.ar.trim() && x.en === c.en.trim() && x.hex === c.hex.toLowerCase());
 
+/** What typing `v` in a colour's name box for language `l` changes. In a store in both languages: that name only. In a
+    store in one language (`oneLanguage`; the box's language chosen once, oneNameField): the other name follows what he
+    types while it is empty or says the same, and is kept when it says something else (a usual colour whose swatch he
+    changed, an older colour named in both), also while he empties the box to type a new name, so the name he types is
+    never written over it (r4 PR #47: emptying «أزرق» and typing wrote "Blue…" over the English name). */
+export function typedColourName(c: { ar: string; en: string }, v: string, l: Lang, oneLanguage: boolean): Partial<ColourDraft> {
+  const mine = c[l];
+  const twin = c[l === "ar" ? "en" : "ar"];
+  return oneLanguage && (!twin.trim() || twin === mine) ? { ar: v, en: v } : { [l]: v };
+}
+
 const digits = (v: string) => latin(v).replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").slice(0, 6);
 const count = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
 /** A colour's stock as typed: its cells together (with sizes) or its quantity */
 export const colourTotal = (c: ColourDraft, sized: boolean, sizeCount: number) => (sized ? c.cells.slice(0, sizeCount).reduce((n, v) => n + count(v), 0) : count(c.qty));
 
-export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited, pics, error, addPhoto, onBusy }: {
+export function ColoursEditor({ lang, languages = "both", colours, onChange, sizes, sized, unlimited, pics, error, addPhoto, onBusy }: {
   lang: Lang;
+  /* the languages his store is in (its «لغة المتجر» / "Store language": storeEnglish.ts): his own colour's name is asked
+     in those (one box in a store in one language, an Arabic and an English box in a store in both) */
+  languages?: StoreLanguage;
   colours: ColourDraft[];
   onChange: (next: ColourDraft[]) => void;
   /* the form's sizes, in its order (their names head the grid's columns) */
@@ -164,16 +182,15 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
   }, []);
   const edit = (id: string, patch: Partial<ColourDraft>) => onChange(colours.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const named = (c: ColourDraft) => (lang === "ar" ? c.ar || c.en : c.en || c.ar) || w.colour;
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  /* his own colour's one name box: the dashboard's language's name (empty: the other one's, so an old colour named only in
-     the other language shows its name). Typing sets this language's name; the other one follows while it is empty or
-     the same text (or the box was showing it), and is kept when it already says something else. */
-  const typeName = (c: ColourDraft, v: string) => {
-    const mine = c[lang];
-    const twin = c[other];
-    const follows = !mine.trim() || !twin.trim() || twin === mine;
-    edit(c.id, follows ? { ar: v, en: v } : { [lang]: v });
-  };
+  /* the name boxes of his own colour: one per language his store is in (the dashboard's first) */
+  const nameLangs = formLangs(languages, lang);
+  /* a store in one language: which name its one box edits on each colour, chosen once per colour (oneNameField, as the
+     categories window does), and again only if the store's language changes while the form is open */
+  const pins = useRef({ languages, map: new Map<string, "ar" | "en">() });
+  if (pins.current.languages !== languages) pins.current = { languages, map: new Map() };
+  /* the language each name box of a colour edits: its own in a store in both; the pinned one in a store in one */
+  const boxLang = (c: ColourDraft, l: Lang): Lang => (nameLangs.length > 1 ? l : oneNameField(pins.current.map, nameLangs[0], c));
+  const typeName = (c: ColourDraft, v: string, l: Lang) => edit(c.id, typedColourName(c, v, l, nameLangs.length === 1));
   const add = (preset?: { ar: string; en: string; hex: string }) => {
     if (colours.length >= COLOUR_MAX.count) return;
     const c: ColourDraft = { id: newColourId(colours), ar: preset?.ar ?? "", en: preset?.en ?? "", hex: preset?.hex ?? "#888888", qty: "", cells: sizes.map(() => ""), images: [] };
@@ -288,17 +305,33 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
                     </div>
                   )}
                 </div>
-                {/* a usual colour: its name as text; his own: one name box in the dashboard's language */}
+                {/* a usual colour: its name as text; his own: a name box in each of his store's languages */}
                 {preset ? (
                   <span className="block h-10 min-w-[110px] flex-1 truncate px-3 text-sm font-semibold leading-10 text-dk-ink">{lang === "ar" ? preset.ar : preset.en}</span>
                 ) : (
-                  <input data-first="" value={c[lang] || c[other]} onChange={(e) => typeName(c, e.target.value)} maxLength={COLOUR_MAX.name} placeholder={w.name} aria-label={`${w.name} (${i + 1})`} dir={lang === "ar" ? "rtl" : "ltr"} className="pp-field h-10 min-w-[110px] flex-1" />
+                  nameLangs.map((box, n) => {
+                    const l = boxLang(c, box);
+                    return (
+                    <input
+                      key={box}
+                      data-first={n === 0 ? "" : undefined}
+                      value={c[l]}
+                      onChange={(e) => typeName(c, e.target.value, l)}
+                      maxLength={COLOUR_MAX.name}
+                      placeholder={nameLangs.length > 1 ? `${w.name} (${STORE_LANGUAGE_WORDS[lang].options[l]})` : w.name}
+                      aria-label={`${w.name}${nameLangs.length > 1 ? ` (${STORE_LANGUAGE_WORDS[lang].options[l]})` : ""} (${i + 1})`}
+                      dir={l === "ar" ? "rtl" : "ltr"}
+                      lang={l}
+                      className="pp-field h-10 min-w-[110px] flex-1"
+                    />
+                    );
+                  })
                 )}
                 {/* without sizes: its own quantity (none while the stock is unlimited) */}
                 {!sized && !unlimited && (
                   <span className="relative block w-[150px]">
                     <input data-first={preset ? "" : undefined} value={c.qty} onChange={(e) => edit(c.id, { qty: digits(e.target.value) })} inputMode="numeric" dir="ltr" placeholder={w.qty} aria-label={`${w.qty}: ${named(c)}`} className="pp-field h-10 pe-16 text-start" />
-                    {(c.ar.trim() || c.en.trim()) && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{lang === "ar" ? "نفد" : "Sold out"}</em>}
+                    {(c.ar.trim() || c.en.trim()) && c.qty.trim() !== "" && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{lang === "ar" ? "نفد" : "Sold out"}</em>}
                   </span>
                 )}
                 <div className="ms-auto flex items-center gap-1">
@@ -413,19 +446,7 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
     each untouched size the same object, changes one in place, adds at the end of its list and sorts by moving them), so
     each next size takes the cells of the size it was. A new size starts empty. */
 export function moveCells(colours: ColourDraft[], prev: object[], next: object[]): ColourDraft[] {
-  const used = new Set<number>();
-  const at = next.map((z) => {
-    const i = prev.indexOf(z);
-    if (i >= 0) used.add(i);
-    return i;
-  });
-  if (prev.length === next.length) {
-    const free = prev.map((_, i) => i).filter((i) => !used.has(i));
-    let k = 0;
-    at.forEach((v, j) => {
-      if (v < 0) at[j] = free[k++] ?? -1;
-    });
-  }
+  const at = sizeMoves(prev, next);
   if (at.every((v, j) => v === j) && prev.length === next.length) return colours;
   return colours.map((c) => ({ ...c, cells: at.map((i) => (i >= 0 ? c.cells[i] ?? "" : "")) }));
 }

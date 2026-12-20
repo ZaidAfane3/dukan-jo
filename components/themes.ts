@@ -201,6 +201,10 @@ export const themes: ThemeInfo[] = [
 
 /* Bastah's own starting design: free, always in My themes, so he can go back to it whenever he wants. It is the design a new store starts with. */
 export const DEFAULT_THEME_ID = "dukkan";
+/* Bastah's default theme keeps its old id "dukkan" in saved designs and purchases; addresses show "bastah" (owner,
+   18 Dec 2026: no Dukkan anywhere a merchant can see), and an old ?theme=dukkan link still opens it */
+export const themeAddress = (id: string) => (id === DEFAULT_THEME_ID ? "bastah" : id);
+export const themeFromAddress = (id: string | null | undefined) => (id === "bastah" ? DEFAULT_THEME_ID : id);
 export const defaultTheme: ThemeInfo = {
   id: DEFAULT_THEME_ID,
   name: bi("Bastah (default)", "بسطة (الأساسي)"),
@@ -265,8 +269,15 @@ export function storeThemes(): ThemeInfo[] {
 /** Whether the theme store marks this theme as featured */
 export const isFeatured = (id: string) => !!listing?.get(id)?.featured;
 
+/** When the theme came into the theme store (Diwan: first made live), for the store's "Newest" sort; 0 when not known */
+export const themeReleasedAt = (id: string) => {
+  const at = listing?.get(id)?.releasedAt;
+  const ms = at ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? ms : 0;
+};
+
 export const findTheme = (id: string | null | undefined): ThemeInfo | null => {
-  if (id === DEFAULT_THEME_ID) return defaultTheme;
+  if (id === DEFAULT_THEME_ID || id === "bastah") return defaultTheme;
   const t = themes.find((x) => x.id === id) ?? designThemes.find((x) => x.id === id);
   return t ? withListing(t) : null;
 };

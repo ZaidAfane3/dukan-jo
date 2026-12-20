@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
-import { demoOff, demoOffText } from "./demoSandbox";
+import { demoActive, demoOff, demoOffText } from "./demoSandbox";
+import { TOUR_SIGNUPS_KEY } from "./demoData";
 import { LengthCounter } from "./LengthCounter";
 import { merchantCall, onServer } from "./merchantApi";
 import {
@@ -18,6 +19,8 @@ import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { EmptyState } from "./dash/EmptyState";
+import { useStoreLanguage } from "./storefront/storeLanguageNow";
+import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
@@ -173,7 +176,18 @@ export function CustomerEmails() {
   /* the answer of an older read (another tab chosen meanwhile) is dropped */
   const reading = useRef(0);
 
-  useEffect(() => setLive(onServer()), []);
+  /* the platform tour's made-up sign-ups (demoData.ts: numbers only), shown without the row actions */
+  const [tourData, setTourData] = useState<{ newsletter: Stats; back: BackStats } | null>(null);
+  useEffect(() => {
+    setLive(onServer());
+    if (!demoActive()) return;
+    try {
+      const v = JSON.parse(localStorage.getItem(TOUR_SIGNUPS_KEY) ?? "null") as { newsletter?: Stats; back?: BackStats } | null;
+      if (v?.newsletter && v.back && Array.isArray(v.back.groups)) setTourData({ newsletter: v.newsletter, back: v.back });
+    } catch {
+      /* the zeros stay */
+    }
+  }, []);
 
   /* gives the back-in-stock numbers it read (null: none, or an older read) */
   const read = useCallback(async (k: Kind, quiet = false): Promise<BackStats | null> => {
@@ -359,7 +373,7 @@ export function CustomerEmails() {
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-success-tint text-success" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
                     </td>
                     <td className={`${td} text-end`}>
-                      {g.waiting > 0 &&
+                      {live && g.waiting > 0 &&
                         (asking === k ? (
                           <span className="inline-flex flex-wrap items-center justify-end gap-2">
                             <span className="text-xs font-semibold">{c.clearAsk(g.waiting)}</span>
@@ -413,6 +427,7 @@ export function CustomerEmails() {
           <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-dk-ink">
             {c.head.title}
             <span className={accent(lang)}>{c.head.accent}</span>
+            <InfoNote title={marketingNotes.emails.title[lang]} text={marketingNotes.emails[lang]} />
           </h1>
           <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
         </header>
@@ -439,7 +454,9 @@ export function CustomerEmails() {
           <div role="tabpanel" aria-label={c.tabs[kind]} className="mt-4">
             <p className="text-sm text-muted">{c.tabHint[kind]}</p>
 
-            {live === false ? (
+            {live === false && tourData ? (
+              kind === "newsletter" ? newsletter(tourData.newsletter) : backInStock(tourData.back)
+            ) : live === false ? (
               <>
                 <p className="mt-5 rounded-xl border border-dashed border-fg/20 px-4 py-6 text-center text-sm text-muted">{c.tour}</p>
                 {kind === "newsletter" ? newsletter(NO_STATS) : backInStock(NO_BACK)}
@@ -685,6 +702,10 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   c: NoticeCopy; lang: Lang; notice: Notice; tour: boolean; onClose: () => void; onSaved: (n: Notice) => void; onOff: () => void;
 }) {
   const e = c.editor;
+  /* the languages his store is in (its «لغة المتجر» / "Store language": storeEnglish.ts): only their boxes; one not shown
+     keeps its saved words, and his customers get the email in the store's language */
+  const storeLang = useStoreLanguage();
+  const langs: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
   const [text, setText] = useState<NoticeText>(notice.text);
   const [long, setLong] = useState<NoticeLong[]>([]);
   const [problem, setProblem] = useState("");
@@ -703,7 +724,8 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     last.current = { lang: l, field: f, at: el.selectionStart ?? el.value.length };
   };
   const addWord = (k: NoticeToken) => {
-    const at = last.current ?? { lang, field: "body" as const, at: text[lang].body.length };
+    const first = langs.includes(lang) ? lang : langs[0];
+    const at = last.current ?? { lang: first, field: "body" as const, at: text[first].body.length };
     const word = NOTICE_TOKENS[k][at.lang];
     const cur = text[at.lang][at.field] || NOTICE_DEFAULTS[notice.step][at.lang][at.field];
     const pos = Math.min(at.at, cur.length);
@@ -760,7 +782,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     </>
   );
   return (
-    <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide>
+    <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide={langs.length > 1}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{e.intro}</p>
         {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{e.tour}</p>}
@@ -772,8 +794,8 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
             </button>
           ))}
         </div>
-        <div className="grid gap-5 md:grid-cols-2">
-          {(["ar", "en"] as const).map((l) => (
+        <div className={`grid gap-5 ${langs.length > 1 ? "md:grid-cols-2" : ""}`}>
+          {langs.map((l) => (
             <fieldset key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} className="space-y-3">
               <legend className="mb-1 text-sm font-bold">{e[l]}</legend>
               <div>

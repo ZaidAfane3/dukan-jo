@@ -41,7 +41,7 @@ export const ABOUT_WORDS = {
   ],
   registerUrl: "https://ccr.mit.gov.jo/mitq/faces/HomePage",
   check: bi("Check the registration", "تحقق من السجل"),
-  email: "hello@bastah.store",
+  email: "hello@bastah.co",
   /* the mock-up's line, with its own "to come" note */
   founders: bi("Founder story and photos", "قصة المؤسسين وصورهم"),
   foundersPending: bi("Content to come from Bastah", "بانتظار المحتوى من بسطة"),
