@@ -2,9 +2,9 @@
    himself, components/customDomain.ts, comes on top of it and never replaces it). It is one
    setting for the whole app: NEXT_PUBLIC_SITE_HOST when the build sets it, else the address below. When Bastah moves to
    its final domain, change it here (or set the variable) and every page that shows a store's address follows. */
-export const SITE_HOST = (process.env.NEXT_PUBLIC_SITE_HOST || "dukkan-demo.afaneh.dev").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+export const SITE_HOST = (process.env.NEXT_PUBLIC_SITE_HOST || "dev.bastah.co").replace(/^https?:\/\//, "").replace(/\/+$/, "");
 
-/** What comes before a store's link name, as people see it: "dukkan-demo.afaneh.dev/" */
+/** What comes before a store's link name, as people see it: "dev.bastah.co/" */
 export const STORE_PREFIX = `${SITE_HOST}/`;
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
