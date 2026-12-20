@@ -61,6 +61,21 @@ export function storeArabicOnly(design: unknown, featureOn: boolean): boolean {
   return storeLanguage(design, featureOn) === "ar";
 }
 
+/** Which name the one box of a store in one language («لغة المتجر» Arabic or English) edits on a row (a category in
+    ProductCategories.tsx, his own colour in ColoursEditor.tsx): the name it has in the store's language, or the other one
+    when it has only that (an older one saved in both languages, or one added with letters of the other). Chosen once, the
+    first time the row is shown (`pins`, kept by the editor by the row's id), never from the text as he types: emptying the
+    box to type a new name would otherwise switch it to the other name, and what he typed would join that one (r3, r4
+    PR #47). */
+export function oneNameField(pins: Map<string, "ar" | "en">, language: "ar" | "en", r: { id: string; ar: string; en: string }): "ar" | "en" {
+  const pinned = pins.get(r.id);
+  if (pinned) return pinned;
+  const other = language === "en" ? "ar" : "en";
+  const f = r[language] || !r[other] ? language : other;
+  pins.set(r.id, f);
+  return f;
+}
+
 /** The languages a form asks a store's words in, in the order its boxes show: the store's one language, or both (the
     dashboard's language first) */
 export function formLangs(l: StoreLanguage, dashboard: "ar" | "en"): ("ar" | "en")[] {

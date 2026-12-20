@@ -23,7 +23,8 @@ import { arCount, sameJson } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XIcon } from "./productFields";
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 import { announceCategoryRenames } from "./categoryChanges";
-import type { StoreLanguage } from "./storeEnglish";
+import { oneNameField, type StoreLanguage } from "./storeEnglish";
+export { oneNameField };
 
 const words = {
   en: {
@@ -117,20 +118,6 @@ const rowOf = (c: CategoryItem): Row => ({ id: c.id, ar: c.ar, en: c.en, ...(c.m
    of the category: it is kept as he marked it) */
 const ROW_FIELDS = ["ar", "en", "main"] as const;
 const fieldOf = (x: Row | CategoryItem, f: (typeof ROW_FIELDS)[number]) => x[f] ?? "";
-
-/** Which name the one box of a store in one language («لغة المتجر» Arabic or English) edits on a row: the name he has in
-    the store's language, or the other one when the row has only that (an older category saved in both languages, or one
-    added with letters of the other). Chosen once, the first time the row is shown (`pins`, kept by the window), never
-    from the text as he types: emptying the box to type a new name would otherwise switch it to the other name, and
-    what he typed would join that one (r3 PR #47). */
-export function oneNameField(pins: Map<string, "ar" | "en">, language: "ar" | "en", r: { id: string; ar: string; en: string }): "ar" | "en" {
-  const pinned = pins.get(r.id);
-  if (pinned) return pinned;
-  const other = language === "en" ? "ar" : "en";
-  const f = r[language] || !r[other] ? language : other;
-  pins.set(r.id, f);
-  return f;
-}
 
 /** The window's rows once his list changed while it was open (`start`: the list it went by; `fresh`: the list now, renamed,
     deleted or added to in another tab), field by field: each name (and the main category) he changed stays as he typed
