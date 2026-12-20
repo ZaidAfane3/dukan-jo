@@ -4,6 +4,7 @@ import { demoActive } from "./demoSandbox";
 import { tourVisitStats } from "./demoData";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./dash/EmptyState";
+import { GooeyMenu, Select } from "./dash/Select";
 import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -46,7 +47,7 @@ import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
 import { ReportSections, SECTION_TABS, useCommissionRate, type SectionTab } from "./ReportSections";
 import { bestSellers, monthEnded, monthOf, monthsOfPeriod, monthsStatus, pageFigures, previousPeriod, periodFigures, SETTLE_MS, type MonthState, type PageFigures } from "./closedMonths";
 import { browserSource } from "./tourClosedMonths";
-import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
+import { ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
 import { cutNote } from "./orderCut";
 import { IC } from "./walletBits";
@@ -1034,8 +1035,6 @@ const ICON = {
   eye: { d: "M2 12C3.0523 7.3229 7.206 4 12 4C16.794 4 20.9477 7.3229 22 12C20.9477 16.6771 16.794 20 12 20C7.206 20 3.0523 16.6771 2 12ZM15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z", tint: "M2 12c1.05-4.68 5.2-8 10-8s8.95 3.32 10 8c-1.05 4.68-5.2 8-10 8S3.05 16.68 2 12Z" },
   users: { d: "M8 13H10C13.3137 13 16 15.6863 16 19V20C16 20.5523 15.5523 21 15 21H3C2.44772 21 2 20.5523 2 20V19C2 15.6863 4.68629 13 8 13ZM9 3C10.6569 3 12 4.34315 12 6C12 7.65685 10.6569 9 9 9C7.34315 9 6 7.65685 6 6C6 4.34315 7.34315 3 9 3ZM16 3C17.6569 3 19 4.34315 19 6C19 7.65685 17.6569 9 16 9M18.3333 13.4713C20.554 14.409 22 16.589 22 19V20C22 20.5523 21.5523 21 21 21", tint: "M8 13h2a6 6 0 0 1 6 6v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-1a6 6 0 0 1 6-6Z" },
   box: { d: "M2.3084 7.0066L12 12M12 12L21.6916 7.0066M12 12L12 22M12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 15.9263C22 16.6786 21.5779 17.3672 20.9075 17.7086L12.9075 21.7822C12.3373 22.0726 11.6627 22.0726 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178Z", tint: "M12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 15.9263C22 16.6786 21.5779 17.3672 20.9075 17.7086L12.9075 21.7822C12.3373 22.0726 11.6627 22.0726 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178Z" },
-  /* «أقسام التقارير»: a grid of four, one of them filled */
-  sections: { d: "M4 3h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 3h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM4 13h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1ZM14 13h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z", tint: "M4 3h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" },
 } as const;
 const Ico = ({ k, size }: { k: keyof typeof ICON; size: number }) => <TwoTone d={ICON[k].d} tint={ICON[k].tint} size={size} />;
 
@@ -1467,12 +1466,8 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const firstYear = jordanParts(firstAt ?? now.getTime()).y;
   const closePicker = useCallback((focusBack: boolean) => {
     setPicking(false);
-    if (focusBack) requestAnimationFrame(() => periodBox.current?.querySelector<HTMLButtonElement>(`[data-v="${OTHER}"]`)?.focus({ preventScroll: true }));
+    if (focusBack) requestAnimationFrame(() => periodBox.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }));
   }, []);
-  const periodOptions: [string, string][] = [
-    ["0", w.periodName(THIS_MONTH)],
-    [String(OTHER), other ? w.periodName(other) : w.otherPeriod],
-  ];
 
   /* this month's figures and the same first days of last month's, from the store's orders now (the commission at the
      store's own rate, as the Wallet reads it) */
@@ -1569,51 +1564,38 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
 
   return (
     <div className="rp" dir={rtl ? "rtl" : "ltr"}>
-      {/* The heading: the eyebrow with the page's menu icon, the title with its accent word, the line under it, and on
-          the other side the period, the report sections, «إدارة التقارير» and «+ إنشاء تقرير».
-          PARITY: use PageHead */}
-      <span className="rp-eyebrow rp-reveal">
-        <Ico k="reports" size={15} />
-        {w.eyebrow}
-      </span>
-      <div className="rp-head rp-reveal">
-        <div>
-          <h1>
-            {w.title[0]}
-            <em>{w.title[1]}</em>
-          </h1>
-          <p>{w.sub}</p>
-          {/* closed months (owner, 20 Dec 2026): whether the period's figures are saved or still move */}
-          {status && (
-            <p className="rp-closed" role="status">
-              {status}
-            </p>
-          )}
-        </div>
+      {/* The heading on one line (owner, 20 Dec 2026, Downloads/Dukkan-QA/reports-header-ideas.html idea 1, with the
+          create button's drop-down): «التقارير» and whether the period is saved, then the period and «+ إنشاء تقرير ▾»
+          (its ▾: «إدارة التقارير»); under it the tabs «نظرة عامة | الملخص | المبيعات | الطلبات». No eyebrow, no line
+          under the title, no «أقسام التقارير» button or back link, no icons on the buttons. */}
+      <div className="rp-head rp-head--line rp-reveal">
+        <h1>{w.eyebrow}</h1>
+        {/* closed months (owner, 20 Dec 2026): whether the period's figures are saved or still move */}
+        {status && (
+          <p className="rp-closed" role="status">
+            {status}
+          </p>
+        )}
         <div className="rp-bar">
-          {/* PARITY: use Pill (the gliding pill) */}
-          {/* the second choice, «فترة أخرى», opens the choice of a month, quarter or year each time it is pressed (Enter or
-              Space too); the arrow keys move onto it without opening when a period is already picked */}
-          <div
-            ref={periodBox}
-            className="rp-period"
-            onClickCapture={(e) => {
-              if ((e.target as Element).closest(`[data-v="${OTHER}"]`)) setPicking((o) => !o);
-            }}
-          >
-            <Seg
-              label={w.periodLabel}
-              rtl={rtl}
-              value={String(period)}
-              onPick={(v) => {
-                const n = Number(v);
-                if (n !== OTHER) {
-                  setPeriod(n);
+          {/* the period (the app's drop-down): this month, the other period picked if any, and «فترة أخرى…», which
+              opens the choice of a month, quarter or year */}
+          <div ref={periodBox} className="rp-period">
+            <Select
+              size="sm"
+              aria-label={w.periodLabel}
+              value={period === OTHER && other ? "other" : "this"}
+              onChange={(v) => {
+                if (v === "this") {
+                  setPeriod(0);
                   setPicking(false);
-                } else if (other) setPeriod(OTHER);
+                } else if (v === "other") setPeriod(OTHER);
                 else setPicking(true);
               }}
-              options={periodOptions}
+              options={[
+                { value: "this", label: w.periodName(THIS_MONTH) },
+                ...(other ? [{ value: "other", label: w.periodName(other) }] : []),
+                { value: "pick", label: w.otherPeriodPick },
+              ]}
             />
             {picking && (
               <OtherRange
@@ -1629,25 +1611,20 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
               />
             )}
           </div>
-          {/* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become this one button;
-              it opens the report sections, and pressed again goes back to the overview */}
-          <button type="button" className={`rp-btn rp-btn--ghost${sections ? " rp-btn--on" : ""}`} aria-pressed={sections} onClick={() => openSections(!sections)}>
-            <Ico k="sections" size={16} />
-            {w.sections}
-          </button>
-          {features.files && (
-            <>
-              <button type="button" className="rp-btn rp-btn--ghost" onClick={() => setPanel("manage")}>
-                <FileIcon />
-                {w.manage}
-              </button>
-              <button type="button" className="rp-btn rp-btn--ink" onClick={() => setPanel("create")}>
-                + {w.create}
-              </button>
-            </>
-          )}
+          {features.files && <CreateSplit lang={lang} onCreate={() => setPanel("create")} onManage={() => setPanel("manage")} />}
         </div>
       </div>
+      {/* the overview and the report sections as one row of tabs, kept in the address (?view=sections&tab=…) */}
+      <nav className="rp-utabs rp-reveal" role="tablist" aria-label={w.sec.tabsLabel}>
+        {(["overview", ...SECTION_TABS] as const).map((t) => {
+          const on = t === "overview" ? !sections : sections && tab === t;
+          return (
+            <button key={t} type="button" role="tab" aria-selected={on} className={on ? "is-on" : undefined} onClick={() => (t === "overview" ? openSections(false) : openSections(true, t))}>
+              {t === "overview" ? w.sec.overview : w.sec.tabs[t]}
+            </button>
+          );
+        })}
+      </nav>
 
       {cut && data.state !== "failed" && (
         /* not every store order could be read: said for every period, the change badges' period before included (an
@@ -1668,12 +1645,6 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
         failedBox
       ) : sections ? (
         <>
-          <div className="rp-secbar rp-reveal">
-            <Seg label={w.sec.tabsLabel} rtl={rtl} value={tab} onPick={(t) => openSections(true, t)} options={SECTION_TABS.map((t) => [t, w.sec.tabs[t]] as [SectionTab, string])} />
-            <button type="button" className="rp-link" onClick={() => openSections(false)}>
-              <span aria-hidden>{rtl ? "→" : "←"}</span> {w.sec.back}
-            </button>
-          </div>
           {loading || !shown ? (
             <div className="rp-sec" aria-busy="true">
               <p className="rp-sr" role="status">{w.loading}</p>
@@ -1752,6 +1723,38 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
         </>
       )}
       {features.files && <ReportsPanels open={panel} setOpen={setPanel} lang={lang} inputs={inputs} />}
+    </div>
+  );
+}
+
+/* «+ إنشاء تقرير ▾» (owner, 20 Dec 2026): the dark button makes a report; its ▾ drops the app's menu with
+   «إدارة التقارير» (the list of saved reports, where creating one lands too) */
+function CreateSplit({ lang, onCreate, onManage }: { lang: "ar" | "en"; onCreate: () => void; onManage: () => void }) {
+  const w = reportsCopy[lang];
+  const more = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rp-split">
+      <button type="button" className="rp-btn rp-btn--ink" onClick={onCreate}>
+        + {w.create}
+      </button>
+      <button ref={more} type="button" className="rp-btn rp-btn--ink rp-split-more" aria-label={w.moreFiles} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      <GooeyMenu
+        open={open}
+        onClose={(why) => {
+          setOpen(false);
+          if (why === "escape") more.current?.focus();
+        }}
+        anchor={more}
+        align="end"
+        width={220}
+        aria-label={w.moreFiles}
+        items={[{ key: "manage", label: w.manage, onSelect: onManage }]}
+      />
     </div>
   );
 }

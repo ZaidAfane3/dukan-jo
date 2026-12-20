@@ -70,7 +70,8 @@ function words(ar: boolean) {
     sub: t("المبيعات، الزوار، الدفع، والأوقات الأنشط.", "Sales, visitors, payments and your busiest hours."),
     /* the page's period: this month (chosen first, its name: periodName); then «فترة أخرى» opens the choice of any month,
        quarter or year (every day a Jordan day; closed months, owner 20 Dec 2026: whole months only) */
-    otherPeriod: t("فترة أخرى", "Other period"),
+    /* the period drop-down's last row: opens the choice of a month, quarter or year (owner, 20 Dec 2026) */
+    otherPeriodPick: t("فترة أخرى…", "Another period…"),
     otherTitle: t("اختر الفترة", "Choose the period"),
     otherKinds: { month: t("أي شهر", "Any month"), quarter: t("أي ربع سنة", "Any quarter"), year: t("أي سنة", "Any year") },
     pickMonth: t("الشهر", "Month"),
@@ -117,6 +118,8 @@ function words(ar: boolean) {
     },
     manage: t("إدارة التقارير", "Manage reports"),
     create: t("إنشاء تقرير", "Create report"),
+    /* the ▾ beside «إنشاء تقرير»: its menu holds «إدارة التقارير» */
+    moreFiles: t("خيارات التقارير", "Report options"),
     /* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become one button; it opens
        the three sections below (sec), the owner's model being a store-performance report (18 Dec 2026) */
     sections: t("أقسام التقارير", "Report sections"),
@@ -190,7 +193,8 @@ function words(ar: boolean) {
     sec: {
       tabsLabel: t("أقسام التقارير", "Report sections"),
       tabs: { summary: t("الملخص", "Summary"), sales: t("المبيعات", "Sales"), orders: t("الطلبات", "Orders") },
-      back: t("العودة إلى النظرة العامة", "Back to the overview"),
+      /* the first tab, the page as it opens (owner, 20 Dec 2026: the overview is a tab, no back link) */
+      overview: t("نظرة عامة", "Overview"),
       /* the sales split (owner, 19 Dec 2026), the same on the home page, here and in the files (storeNumbers.ts
          orderSplit / salesFigures): gross − discounts = net; net + delivery = total charged */
       gross: {

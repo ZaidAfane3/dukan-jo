@@ -45,6 +45,25 @@
 .rp[dir="rtl"] .rp-head h1 em { font-family: var(--font-ruqaa), var(--font-elegant-ar), serif; font-style: normal; font-size: 1.12em; }
 .rp-head p { margin: 6px 0 0; color: var(--r-muted); max-width: 620px; }
 .rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* the head on one line (owner, 20 Dec 2026): «التقارير», the saved/live line beside it, the period and the create button
+   at the other end; the tabs under it with a Lavender line under the open one */
+.rp-head--line { align-items: center; justify-content: flex-start; gap: 6px 14px; margin: 6px 0 0; }
+.rp-head--line h1 { font-size: 28px; }
+.rp-head.rp-head--line p.rp-closed { margin: 0; color: var(--r-muted); font-size: 13px; font-weight: 400; }
+.rp-head--line .rp-bar { margin-inline-start: auto; gap: 10px; }
+.rp-utabs { display: flex; gap: 28px; margin: 14px 0 22px; border-bottom: 1px solid var(--r-line); overflow-x: auto; scrollbar-width: none; }
+.rp-utabs button { position: relative; flex: none; padding: 4px 0 12px; font: 500 14px/1.4 var(--font-sans); color: var(--r-muted); transition: color 0.2s; }
+.rp-utabs button:hover { color: var(--r-ink); }
+.rp-utabs button.is-on { color: var(--r-ink); font-weight: 600; }
+.rp-utabs button.is-on::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 2.5px; border-radius: 2px; background: var(--r-brand); }
+.rp-utabs button:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; border-radius: 4px; }
+/* «+ إنشاء تقرير ▾»: one dark pill in two parts, a thin line between them */
+.rp-split { display: inline-flex; }
+.rp-split > .rp-btn:first-child { border-start-end-radius: 0; border-end-end-radius: 0; padding-inline-end: 14px; }
+.rp-split-more { border-start-start-radius: 0; border-end-start-radius: 0; padding-inline: 11px; border-inline-start: 1px solid rgb(255 255 255 / 0.18); }
+.rp-split-more svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s; }
+.rp-split-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.rp-split .rp-btn--ink:hover { transform: none; }
 
 /* the period: PARITY: use Pill (the gliding pill) */
 .rp-tabs { display: inline-flex; background: var(--r-soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
