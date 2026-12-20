@@ -66,8 +66,8 @@ export function saveMyStoreLanguage(l: StoreLanguage): boolean {
 }
 
 /* The language alone in the designer's draft (a store not live yet, with no design in it yet: everything else the draft
-   keeps stays) */
-function keepLanguageOnly(l: StoreLanguage): boolean {
+   keeps stays). The designer's «غادر دون حفظ» puts it back after dropping his changes (Designer.tsx exitLeave). */
+export function keepLanguageOnly(l: StoreLanguage): boolean {
   const d = readJson(DRAFT_KEY);
   const rest = d && typeof d === "object" && !Array.isArray(d) ? d : {};
   try {

@@ -138,13 +138,16 @@ export function GooeyMenu({
   const fid = `dk-gx-goo-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   /* open → in the page, folded onto the pill; one frame later it unfolds. close → folds back, then leaves. */
   useEffect(() => {
     if (open) {
       setMounted(true);
       setGeo(null);
-      setAct(-1);
+      /* a menu of rows opens on its first one, so Enter or Space picks it at once (the menu-button pattern) */
+      setAct(itemsRef.current ? itemsRef.current.findIndex((i) => !i.disabled) : -1);
       return;
     }
     setShown(false);

@@ -104,9 +104,15 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     setList(readReports());
     /* he lands in «إدارة التقارير» with the new report at the top of his list (owner, 20 Dec 2026) */
     setOpen("manage");
-    const ok = await makeFile(r);
-    if (!ok) return toast(w.notMade, r.name, true);
-    toast(w.saved, r.format ? w.printHint : reportFileName(r.name, "csv", lang));
+    /* its row in the list waits while the file is made, like «تنزيل» (no second file from a press meanwhile) */
+    setMaking(r.id);
+    try {
+      const ok = await makeFile(r);
+      if (!ok) return toast(w.notMade, r.name, true);
+      toast(w.saved, r.format ? w.printHint : reportFileName(r.name, "csv", lang));
+    } finally {
+      setMaking(null);
+    }
   };
 
   const download = async (r: SavedReport) => {
@@ -233,9 +239,10 @@ export const savedReportDay = (t: number, lang: "ar" | "en") =>
 function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: number | null; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
   const day = (t: number) => savedReportDay(t, lang);
-  /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted) */
+  /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted), as the create
+     panel's bar counts them: a day file's «اليوم» is not one he picks (reportPicker.ts pickedOnly) */
   const columnsLine = (r: SavedReport) => {
-    const offered = columnsOf(r.section).map((c) => c.id);
+    const offered = pickedOnly(r.section, columnsOf(r.section).map((c) => c.id));
     const picked = pickedColumns(r.section, r.columns);
     return w.columnsLine(offered.filter((id) => picked.includes(id)).length, offered.length);
   };

@@ -19,6 +19,7 @@ import { dismissToast, toast, ToastHost } from "../dash/Toast";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
 import { PhoneView } from "./PhoneView";
+import { keepLanguageOnly } from "../storefront/storeLanguageNow";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
@@ -1681,7 +1682,17 @@ export function Designer() {
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
   /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
   const exitSave = () => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); };
-  const exitLeave = () => { /* his saved draft (a store not live yet) stays as he saved it; only the changes since go */ if (!templateMode) keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null); setSaved(JSON.stringify(draft)); leave(); };
+  const exitLeave = () => {
+    /* his saved draft (a store not live yet) stays as he saved it; only the changes since go. The store language he
+       picked in setup (kept alone in the draft, storage.ts pendingDraftLanguage) is not one of those changes: it stays */
+    if (!templateMode) {
+      const lang = pendingDraftLanguage();
+      keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null);
+      if (lang && !pendingDraftLanguage()) keepLanguageOnly(lang);
+    }
+    setSaved(JSON.stringify(draft));
+    leave();
+  };
   const attnNow = attn && problemNow?.id === attn.id ? attn : null;
   /* The save button turns green and says "Saved" for a moment once the server has the save */
   const justSaved = !dirty && saving.state === "success";

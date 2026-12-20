@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
@@ -201,9 +202,13 @@ export function Delivery() {
   /* a link to his own courier's
      proofs (#courier-proof, from that list or the top bar's proof mark): they show once the setup is read, so the page
      scrolls to them then */
+  /* the link opens the proofs' part even when he folded it shut (a shut part's insides can't be reached) */
+  const [proofLinked, setProofLinked] = useState(false);
   useEffect(() => {
     const hash = ready ? window.location.hash : "";
-    if (hash === "#courier-proof") document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+    if (hash !== "#courier-proof") return;
+    setProofLinked(true);
+    requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
   }, [ready]);
   /* only this page can put the options back in its form: its undo goes when it closes */
   useEffect(() => () => dropUndos("delivery"), []);
@@ -244,7 +249,8 @@ export function Delivery() {
       const was = (loadSetup() ?? setup)?.shipping;
       shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities), ...(opts.length ? { options: opts.map(optSaved) } : {}), ...(ownFree ? { free: ownFree.filter((id) => opts.some((o) => o.id === id)) } : {}) };
     }
-    setErrors(next);
+    /* drawn now, so a part folded shut opens before the cursor goes into it (a shut part can't take the cursor) */
+    flushSync(() => setErrors(next));
     const first = (["city", "address", "name", "phone", "fee", "cities", "options", "proof"] as const).find((k) => next[k]);
     if (first) {
       /* the first field with a mistake comes into view (centred, clear of the bar on top) with the cursor in it; a list
@@ -446,7 +452,7 @@ export function Delivery() {
               </div>
               <Fold k="cities" title={cityWords[lang].label} open={!!errors.cities}><OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} /></Fold>
               <Fold k="options" title={optWords[lang].title} open={!!errors.options}><OwnOptions lang={lang} rules={platform.dukkan_ship.rules} value={opts} onChange={(v) => { setOpts(v); setErrors((x) => ({ ...x, options: undefined })); }} free={ownFree} onFree={setOwnFree} error={errors.options} /></Fold>
-              <Fold k="proof" title={s.proofLabel} open={!!errors.proof || !!proof.error}>
+              <Fold k="proof" title={s.proofLabel} open={!!errors.proof || !!proof.error || proofLinked}>
               <div id="courier-proof" className="scroll-mt-24">
                 <p className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
                 <p className="mb-1 text-xs text-muted">{s.proofHint}</p>
@@ -987,6 +993,10 @@ function Fold({ k, title, open: must, children }: { k: string; title: string; op
   useEffect(() => {
     try { setShut(!!(JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>)[k]); } catch { /* storage unavailable: open */ }
   }, [k]);
+  /* a part opened for a mistake (or a link) stays open once the mistake is fixed: it doesn't fold shut under his hand */
+  useEffect(() => {
+    if (must) setShut(false);
+  }, [must]);
   const open = !shut || !!must;
   const flip = () => {
     const next = open;

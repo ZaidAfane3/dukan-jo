@@ -1367,6 +1367,9 @@ function useClosedFigures(
   const server = onServer();
   const now = useRef(input.now);
   now.current = input.now;
+  /* a picked period that still has this month in it (December, Q4, 2026) moves with the orders like «هذا الشهر»: on the
+     server path it is asked again at each read of the orders (every minute), its last answer staying in view meanwhile */
+  const moving = !!period && monthsOfPeriod(period, input.now).some((m) => !monthEnded(m, input.now));
   useEffect(() => {
     if (!period || (!server && !input.ready)) return;
     let live = true;
@@ -1378,7 +1381,7 @@ function useClosedFigures(
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tries, server, server || input.ready, server ? null : input.orders, server ? null : input.products, server ? null : input.visits]);
+  }, [key, tries, server, server || input.ready, server ? null : input.orders, server ? null : input.products, server ? null : input.visits, server && moving ? input.now : null]);
   const retry = useCallback(() => {
     setGot({ key: "", result: null });
     setTries((n) => n + 1);
