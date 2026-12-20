@@ -1,10 +1,10 @@
 /* Words of the theme store and the "My themes" page. The names and descriptions of the themes are in themes.ts. */
 
-/* the noun after a count of themes: «ثيم / ثيمين / 5 ثيمات / 12 ثيمًا / 100 ثيم» (as undo.ts arCount, kept here: server
-   pages read these words, and undo.ts is browser code) */
+/* the noun after a written count of themes: «1 ثيم / 2 ثيم / 5 ثيمات / 12 ثيمًا / 100 ثيم» (as undo.ts arCount, kept
+   here: server pages read these words, and undo.ts is browser code) */
 const arThemes = (n: number) => {
   const r = n % 100;
-  return n === 1 ? "ثيم" : n === 2 ? "ثيمين" : r >= 3 && r <= 10 ? "ثيمات" : n >= 100 && r <= 2 ? "ثيم" : "ثيمًا";
+  return n <= 2 ? "ثيم" : r >= 3 && r <= 10 ? "ثيمات" : n >= 100 && r <= 2 ? "ثيم" : "ثيمًا";
 };
 
 export const themeWords = {
@@ -166,7 +166,7 @@ export const themeWords = {
       themes: (n: number) => arThemes(n),
       sortBy: "ترتيب حسب",
       sorts: { relevance: "الأنسب", newest: "الأحدث", "price-asc": "السعر: من الأقل إلى الأعلى", "price-desc": "السعر: من الأعلى إلى الأقل" },
-      showN: (n: number) => `عرض ${n === 1 ? "ثيم واحد" : n === 2 ? "ثيمين" : `${n} ${arThemes(n)}`}`,
+      showN: (n: number) => `عرض ${n === 1 ? "ثيم واحد" : n === 2 ? "ثيمَين" : `${n} ${arThemes(n)}`}`,
       emptyTitle: "لا يوجد ثيم يطابق هذا الفلتر",
       emptyHint: "امسح الفلتر لترى كل الثيمات.",
       details: "المعاينة والتفاصيل",

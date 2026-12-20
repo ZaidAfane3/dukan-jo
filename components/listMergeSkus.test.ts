@@ -23,3 +23,10 @@ describe("product codes changed on two devices", () => {
     expect(merged(base, b, a)).toEqual({ "s:M": "M9", "s:L": "L1", "c:7": "RED" });
   });
 });
+
+describe("the marks of product codes stay small", () => {
+  it("1000 products with coloured codes: marks grow with the products, not their square", () => {
+    const list = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, name: `P${i}`, skus: Object.fromEntries(Array.from({ length: 4 }, (_, j) => [`c:${i}x${j}abcd`, `C${i}-${j}`])) }));
+    expect(JSON.stringify(marksOf(JSON.stringify(list))).length).toBeLessThan(200_000);
+  });
+});
