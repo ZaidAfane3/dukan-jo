@@ -52,7 +52,7 @@ const SECOND_LEVEL = new Set(["com", "net", "org", "edu", "gov", "co", "ac", "sc
 const RESERVED_ENDINGS = ["localhost", "local", "internal", "test", "invalid", "example", "onion", "arpa", "lan", "home", "corp"];
 const RESERVED_ROOTS = ["example.com", "example.net", "example.org"];
 /* Bastah's own addresses: the site's (components/siteAddress.ts), its final domain and the demo's */
-const OURS = ["bastah.store", "afaneh.dev", "dukkan.store"];
+const OURS = ["bastah.co", "bastah.store", "afaneh.dev", "dukkan.store"];
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
