@@ -10,6 +10,7 @@
 
 import "./gooey.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { placeIn, refit, type Rect } from "./gooeyPlace";
 import { createPortal } from "react-dom";
 
 /* ---------- the original's springs, turned into CSS linear() curves (gooey.js:24-31) ---------- */
@@ -42,7 +43,6 @@ const ROW = spring(420, 26, 1);
 const CHEV = spring(300, 20, 1);
 const ROW_H = 44;
 const PAD = 10;
-const GAP = 12;
 const MAXH = 340;
 
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -56,23 +56,9 @@ export function GooeyChevron() {
   );
 }
 
-type Rect = { left: number; top: number; width: number; height: number };
-
-/* where the panel goes: under the pill (or over it when there is no room below), lined up with the pill's start edge
-   (its right edge in Arabic), kept 8px inside the window (gooey.js:107-112) */
+/* where the panel goes (components/dash/gooeyPlace.ts placeIn), in this window */
 function place(r: DOMRect, w: number, h: number, align: "start" | "end"): Rect {
-  const rtl = document.documentElement.dir === "rtl";
-  const atRight = (rtl && align === "start") || (!rtl && align === "end");
-  let left = atRight ? r.right - w : r.left;
-  left = Math.max(8, Math.min(left, window.innerWidth - 8 - w));
-  const below = window.innerHeight - r.bottom;
-  const up = below < h + GAP + 8 && r.top > below;
-  /* never taller than the room on that side: the rest scrolls inside it (.dk-gx-box overflow-y: auto). A taller panel
-     ran off the bottom of a short window, and the page scrolling closes it, so its last rows could not be reached
-     (owner, 19 Dec 2026: the store menu «متجر عطور») */
-  const room = Math.max(120, (up ? r.top : below) - GAP - 8);
-  const fit = Math.min(h, room);
-  return { left, top: up ? r.top - GAP - fit : r.bottom + GAP, width: w, height: fit };
+  return placeIn(r, w, h, align, { rtl: document.documentElement.dir === "rtl", width: window.innerWidth, height: window.innerHeight });
 }
 
 export type GooeyCloseReason = "escape" | "outside" | "tab" | "face" | "resize" | "select";
@@ -196,8 +182,9 @@ export function GooeyMenu({
     const fit = () => {
       const h = Math.min(el.scrollHeight, maxHeight);
       setGeo((g) => {
-        if (!g || Math.abs(g.pr.height - h) < 2 || !anchor.current) return g;
-        return { ...g, pr: place(anchor.current.getBoundingClientRect(), g.pr.width, h, align) };
+        if (!g || !anchor.current) return g;
+        const pr = refit(g.pr, place(anchor.current.getBoundingClientRect(), g.pr.width, h, align));
+        return pr ? { ...g, pr } : g;
       });
     };
     const ro = new ResizeObserver(fit);

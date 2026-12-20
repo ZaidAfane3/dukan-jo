@@ -842,6 +842,17 @@ const optWords = {
   },
 };
 
+/** A name or time typed into the box of language `l`. A store in both languages: only that one. A store in one language
+    also writes it into the hidden language while that one is empty or said the same; words he wrote there before,
+    different, are kept, except when he empties the box he sees: the hidden one is emptied too, so a time he removes is
+    gone in both (an option needs its time in both languages or in neither, okOpt, and he can't reach the hidden box) */
+export function typedBi(b: Bi, l: "ar" | "en", v: string, both: boolean): Bi {
+  const h = l === "ar" ? "en" : "ar";
+  if (both) return { ...b, [l]: v };
+  if (!visibleLength(optLine(v))) return { ...b, [l]: v, [h]: "" };
+  return b[h].trim() && b[h] !== b[l] ? { ...b, [l]: v } : { ...b, [l]: v, [h]: v };
+}
+
 /** With his own courier: «خيارات توصيل إضافية», his own options beside his fee (owner, 14 Dec 2026: "optional, they
     have one and they fill it as they want"). Each has a name and a time he writes in both languages, a price, an
     "offered" box, and (while Diwan lets merchants choose) whether his free delivery covers it. At most Diwan's cap
@@ -851,13 +862,11 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
   const t = optWords[lang];
   /* the boxes of his store's languages only (its «لغة المتجر» / "Store language": storeEnglish.ts). A store in one language
      also writes what he types into the other language while that one is empty or said the same (an option is kept only
-     with a name in each, safeOrder savedOwnSpeeds); words he wrote there before, different, are kept as they are */
+     with a name in each, safeOrder savedOwnSpeeds); words he wrote there before, different, are kept as they are, until
+     he empties the box (typedBi) */
   const storeLang = useStoreLanguage();
   const langs: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
-  const typed = (b: Bi, l: "ar" | "en", v: string): Bi => {
-    const h = l === "ar" ? "en" : "ar";
-    return langs.length > 1 || (b[h].trim() && b[h] !== b[l]) ? { ...b, [l]: v } : { ...b, [l]: v, [h]: v };
-  };
+  const typed = (b: Bi, l: "ar" | "en", v: string): Bi => typedBi(b, l, v, langs.length > 1);
   if (!rules.ownSpeeds) return value.length ? <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{t.off}</p> : null;
   /* the ones his free delivery covers now: his own choice, or Diwan's default until he chooses */
   const freeOn = freeKeys("own", { free, options: value.map((o) => ({ ...o, price: 0 })) }, rules);

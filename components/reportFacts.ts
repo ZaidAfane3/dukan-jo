@@ -29,8 +29,10 @@ export function cleanSku(v: unknown): string {
   const s = latin(v).replace(/\s+/g, "").replace(/[^A-Za-z0-9._/-]/g, "").slice(0, SKU_MAX);
   return /^[A-Za-z0-9]/.test(s) ? s : "";
 }
-/** What the SKU box keeps while he types (the same characters as cleanSku, a leading mark allowed until he goes on) */
-export const typedSku = (v: string): string => latin(v).replace(/\s+/g, "").replace(/[^A-Za-z0-9._/-]/g, "").slice(0, SKU_MAX);
+/** What the SKU box keeps while he types: the same characters as cleanSku, and never a mark first (".", "-", "_", "/"):
+    cleanSku keeps no code that starts with one, so a box showing "-0042" was saved empty with no word (r1 PR #47); the
+    box drops the mark as he types it, so what he sees is what is saved */
+export const typedSku = (v: string): string => latin(v).replace(/\s+/g, "").replace(/[^A-Za-z0-9._/-]/g, "").replace(/^[._/-]+/, "").slice(0, SKU_MAX);
 
 /** The key of a size's or a colour's own SKU in a product's `skus` */
 export const sizeSkuKey = (size: string) => `s:${size}`;

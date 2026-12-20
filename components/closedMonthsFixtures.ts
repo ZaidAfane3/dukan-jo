@@ -15,7 +15,7 @@ export const RATE = 250;
 export const PAY_HOURS = 72;
 export const hk = (k: string) => k;
 export const lastDay = (m: MonthKey) => new Date(monthSpan(m).to - 1 + 3 * 3_600_000).toISOString().slice(0, 10);
-export const WORDS = { closedMonth: (d: string) => `closed ${d}`, openMonth: "open", closedMonths: "all closed", someOpen: "some open", notClosed: "not closed", someNotClosed: "some not closed", beforeStore: "before" };
+export const WORDS = { closedMonth: (d: string) => `closed ${d}`, openMonth: "open", closedMonths: "all closed", someOpen: "some open", notClosed: "not closed", someNotClosed: "some not closed", beforeStore: "before", beforeOpen: "before, open" };
 
 /** A localStorage in memory (the tour's storage); returns its map to clear between tests */
 export function memoryStorage(): Map<string, string> {

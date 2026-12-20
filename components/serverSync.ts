@@ -21,6 +21,7 @@ import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, ty
 import { bounceIfSuspended } from "./suspended";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
+import { browserOnlyKey } from "./browserKeys";
 
 /* ---------------- store orders and the saved stock ----------------
    Customers' orders on the public store take their products out of the saved stock on the server, and count a
@@ -368,7 +369,13 @@ export function resumeSaves() {
   if (!me || halted || !gate() || resumed === me) return;
   resumed = me;
   let any = false;
-  for (const [k, mark] of Object.entries(readOutbox(me))) {
+  const kept = readOutbox(me);
+  /* a browser-only key left waiting by an older page (bastah-... before they were shared, components/browserKeys.ts):
+     the server refuses it, so it is crossed out, never sent */
+  const own = Object.keys(kept).filter(browserOnlyKey);
+  if (own.length) editOutbox(me, (o) => own.forEach((k) => delete o[k]));
+  for (const [k, mark] of Object.entries(kept)) {
+    if (browserOnlyKey(k)) continue;
     /* this tab already has its own change of it on the way */
     if (pending.has(k) || marks.has(k)) continue;
     pending.set(k, accountValue(k));

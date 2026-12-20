@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
 import { queueSave, storageFull } from "./serverSync";
+import { browserOnlyKey } from "./browserKeys";
 
 /* The platform tour. While it runs, the dashboard reads and writes a separate copy of the browser's
    storage that starts filled with made-up data. A visitor's (or merchant's) real saved data is never
@@ -208,11 +209,12 @@ export function installDemoIfActive() {
 
 /* Each account has its own store. While someone is signed in, everything saved in this browser is kept under that
    account's name ("acct:<email>:seen-products"), so two accounts never see each other's store. The language, the
-   theme, the accounts themselves and Saad's private copies (saad-...) are shared. Nobody signed in: the plain keys. */
+   theme, the accounts themselves, the browser's own keys (bastah-... and dukkan-...) and Saad's private copies
+   (saad-...) are shared (components/browserKeys.ts) and never sent to the server. Nobody signed in: the plain keys. */
 const ACCOUNT = "dukkan-account";
 let account: string | null = null;
 let accountsOn = false;
-const shared = (k: string) => PASS.has(k) || k.startsWith("dukkan-") || k.startsWith("saad-");
+const shared = (k: string) => PASS.has(k) || browserOnlyKey(k);
 
 /* The account was signed out in another tab of this browser, which forgot it here (forgetAccount.ts), while this tab
    still goes by it until it has left. Its pages keep nothing more of the account's own data meanwhile (a list saved

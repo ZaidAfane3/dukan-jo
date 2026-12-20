@@ -1821,8 +1821,8 @@ function Commission({ e }: { e: Entry<"commission"> }) {
     <Section
       title={t("Bastah's commission and cards", "عمولة بسطة والبطاقات")}
       sub={t(
-        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Bastah Card needs. A store's page can set its own commission, time to pay and grace; the cards are the same for every store. A new commission or time applies to orders placed after the change.",
-        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات بسطة. يمكن تحديد عمولة ومدة دفع ومهلة سماح خاصة في صفحة المتجر، أما البطاقات فواحدة لكل المتاجر. تسري العمولة أو المدة الجديدة على الطلبات بعد التغيير.",
+        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Bastah Card needs. A store's page can set its own commission, time to pay and grace; the cards are the same for every store. A new commission, time to pay or grace applies to orders placed after the change; orders placed before keep theirs.",
+        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات بسطة. يمكن تحديد عمولة ومدة دفع ومهلة سماح خاصة في صفحة المتجر، أما البطاقات فواحدة لكل المتاجر. تسري العمولة أو مدة الدفع أو مهلة السماح الجديدة على الطلبات بعد التغيير، وتبقى للطلبات السابقة قيمها.",
       )}
       info={s.info}
       state={s.state}

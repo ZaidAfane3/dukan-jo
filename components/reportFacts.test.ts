@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { cleanOrder, cleanProduct } from "./records";
 import { STATUS_KEYS } from "./ordersContent";
 import { SALES_TAX_DEFAULTS } from "./diwan/platformSettings";
-import { cleanSku, handOrderMoves, handOrderTax, lineFacts, lineSku, productVat, stockLeaves, stockMoves, taxNumberAtSale, taxRegistered, waivedFee } from "./reportFacts";
+import { cleanSku, handOrderMoves, handOrderTax, lineFacts, lineSku, productVat, stockLeaves, stockMoves, taxNumberAtSale, taxRegistered, typedSku, waivedFee } from "./reportFacts";
 
 const tax = SALES_TAX_DEFAULTS;
 
@@ -154,5 +154,17 @@ describe("handOrderTax: a hand order's rates only from the settings the server s
     expect(taxNumberAtSale({ taxOn: false, taxNumber: "123456789" })).toBe("");
     expect(taxNumberAtSale({ taxOn: true, taxNumber: "" })).toBe("");
     expect(taxNumberAtSale(null)).toBe("");
+  });
+});
+
+describe("the SKU box never shows a code that is saved empty (r1 PR #47)", () => {
+  it("a mark typed first is dropped as he types, so what the box shows is what is kept", () => {
+    expect(typedSku("-0042")).toBe("0042");
+    expect(typedSku("/A12")).toBe("A12");
+    expect(typedSku("._-/x")).toBe("x");
+    expect(typedSku("-")).toBe("");
+    /* marks after the first letter or digit stay, as he types them */
+    expect(typedSku("A12-")).toBe("A12-");
+    for (const v of ["-0042", "/A12", "-A12", "A-1/2", "٤٥٦", " _ab"]) expect(cleanSku(typedSku(v))).toBe(typedSku(v));
   });
 });

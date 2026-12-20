@@ -301,8 +301,8 @@ function ValuesForm({ id, d, close, saved }: { id: string; d: Data; close: () =>
     <div className="space-y-3">
       <p className="text-sm text-muted">
         {t(
-          "Leave a box empty to use Diwan's default (shown in grey). A new commission or hours to pay applies to orders placed from now on.",
-          "اترك الخانة فارغة لاستخدام القيمة الافتراضية في الديوان (الظاهرة بالرمادي). تسري العمولة أو ساعات الدفع الجديدة على الطلبات من الآن فصاعدًا.",
+          "Leave a box empty to use Diwan's default (shown in grey). A new commission, hours to pay or grace days applies to orders placed from now on; orders placed before keep theirs.",
+          "اترك الخانة فارغة لاستخدام القيمة الافتراضية في الديوان (الظاهرة بالرمادي). تسري العمولة أو ساعات الدفع أو أيام السماح الجديدة على الطلبات من الآن فصاعدًا، وتبقى للطلبات السابقة قيمها.",
         )}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -112,7 +112,7 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
 });
 
 /** { rate ("2.5": a percent, or "" for the default), payHours, graceDays (each a whole number, or "" / null for the
-    default), myPassword }. A new rate or hours to pay applies to orders placed from now on. Card thresholds (silver,
+    default), myPassword }. A new rate, hours to pay or grace days applies to orders placed from now on. Card thresholds (silver,
     gold, black) are refused: every store has the same ones (owner, 14 Dec 2026), so an old page or a hand-made request
     that still sends one is told no instead of having it quietly dropped. */
 export const PUT = staffRoute("billing", async (req, staff, ctx) => {

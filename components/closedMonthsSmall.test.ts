@@ -145,6 +145,21 @@ describe("C5 a month before the store opened", () => {
     expect(monthsStatus([before("2026-07"), { month: "2026-08", closedAt: t("2026-09-01") }, { month: "2026-09", closedAt: t("2026-10-01") }], NOW, EN, day)).toBe(EN.closedMonths);
   });
 
+  it("monthsStatus: a store made this month never hears 'closed months saved' (r1 PR #47)", () => {
+    const NOW = t("2026-12-20");
+    const before = (month: MonthKey) => ({ month, closedAt: null, before: true as const });
+    const open = { month: "2026-12", closedAt: null };
+    /* made on 3 Dec, Q4 2026: October and November before it, December open, nothing closed */
+    expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, EN, day)).toBe("Before your store opened; this month not closed yet");
+    expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, AR, day)).toBe("قبل افتتاح متجرك، والشهر الحالي لم يُقفل بعد");
+    expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, EN, day)).not.toBe(EN.someOpen);
+    /* Q4 seen on 5 Oct: October open, November and December still to come, none closed */
+    const OCT = t("2026-10-05");
+    expect(monthsStatus([{ month: "2026-10", closedAt: null }, { month: "2026-11", closedAt: null }, open], OCT, EN, day)).toBe(EN.openMonth);
+    /* one month really closed: closed months saved */
+    expect(monthsStatus([before("2026-10"), { month: "2026-11", closedAt: t("2026-12-01") }, open], NOW, EN, day)).toBe(EN.someOpen);
+  });
+
   it("the tour (and a store kept only in this browser): a month before its first order is 'before your store opened', never closed today", async () => {
     const NOW = t("2026-12-20");
     vi.useFakeTimers();
@@ -432,5 +447,19 @@ describe("the tour's status log: a change made after a month closed in the brows
     expect(F(owedNow.closing)).toBe(0);
     expect(F(dec.closing)).toBe(F(owedNow.closing));
     expect(F(dec.back)).toBe(2500);
+  });
+});
+
+describe("the commission statement's days stop at today (r1 PR #47)", () => {
+  it("a far end is cut to today, a reversed span is put in order, a span up to today is kept whole", () => {
+    const today = "2026-12-20";
+    /* 9999-12-31 had the server work out about 95,000 months live, one by one */
+    expect(CM.statementSpan("2026-12-01", "9999-12-31", today)).toEqual({ from: "2026-12-01", to: today });
+    expect(CM.statementSpan("9999-12-31", "2025-01-01", today)).toEqual({ from: "2025-01-01", to: today });
+    expect(CM.statementSpan("2020-01-01", "2026-11-30", today)).toEqual({ from: "2020-01-01", to: "2026-11-30" });
+    /* both days to come: today alone */
+    expect(CM.statementSpan("2027-01-01", "2027-03-31", today)).toEqual({ from: today, to: today });
+    /* the year 2026 asked to its last day: still whole months, the open one up to today (periodStatement) */
+    expect(CM.statementSpan("2026-01-01", "2026-12-31", today)).toEqual({ from: "2026-01-01", to: today });
   });
 });

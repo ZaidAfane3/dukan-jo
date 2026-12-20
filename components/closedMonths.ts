@@ -71,6 +71,16 @@ export const monthPeriod = (m: MonthKey): Period => {
   const [year, month] = parts(m);
   return { kind: "month", year, month };
 };
+/** The Jordan days a commission statement covers (app/api/wallet/statement): `from` to `to` (yyyy-mm-dd, put in
+    order), never past the store's today: a day still to come holds nothing, and a far end (9999-12-31) made the server
+    work out each month up to it, live, one by one (r1 PR #47). Any length up to today is kept as asked. */
+export function statementSpan(from: string, to: string, today: string): { from: string; to: string } {
+  if (from > to) [from, to] = [to, from];
+  if (to > today) to = today;
+  if (from > to) from = to;
+  return { from, to };
+}
+
 /** A month has ended in Jordan time by `now` */
 export const monthEnded = (m: MonthKey, now: number): boolean => monthSpan(m).to <= now;
 
@@ -962,11 +972,12 @@ const stateOf = (month: MonthKey, d: ClosedMonthData | undefined): MonthState =>
 /** The line that says whether a period's months are closed: one month closed (with the day it closed: `day`), still
     open, ended but not closed yet (its data could not be read whole), or before the store was made; a quarter or a
     year, all of them closed (a month before the store counts as closed), or the open month among them, or some not
-    closed yet */
+    closed yet; with no month really closed it never says closed months were saved: the open month (with months still to
+    come), or months before the store and the open month (a store made this month: `beforeOpen`) */
 export function monthsStatus(
   months: readonly MonthState[],
   now: number,
-  w: { closedMonth: (date: string) => string; openMonth: string; closedMonths: string; someOpen: string; notClosed: string; someNotClosed: string; beforeStore: string },
+  w: { closedMonth: (date: string) => string; openMonth: string; closedMonths: string; someOpen: string; notClosed: string; someNotClosed: string; beforeStore: string; beforeOpen: string },
   day: (t: number) => string,
 ): string | null {
   if (!months.length) return null;
@@ -974,6 +985,7 @@ export function monthsStatus(
   if (months.length === 1) return months[0].before ? w.beforeStore : months[0].closedAt !== null ? w.closedMonth(day(months[0].closedAt)) : stuck ? w.notClosed : w.openMonth;
   if (stuck) return w.someNotClosed;
   if (months.every((m) => m.before)) return w.beforeStore;
+  if (!months.some((m) => m.closedAt !== null)) return months.some((m) => m.before) ? w.beforeOpen : w.openMonth;
   return months.every((m) => m.closedAt !== null || m.before) ? w.closedMonths : w.someOpen;
 }
 
