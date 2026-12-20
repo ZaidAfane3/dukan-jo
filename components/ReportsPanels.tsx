@@ -16,7 +16,7 @@ import { reportsCopy } from "./reportsContent";
 import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
-import { inTypeOrder, quickColumns } from "./reportPicker";
+import { inTypeOrder, pickedOnly, quickColumns } from "./reportPicker";
 import { JORDAN_TZ, jordanParts } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
@@ -381,7 +381,7 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
     }
     /* the picker never leaves the file with none (reportPicker.ts); its columns as the type offers them now */
     const ticked = inTypeOrder(section, columns);
-    if (!ticked.length) return showToast({ title: w.picker.needOne, tone: "bad", duration: 2400 });
+    if (!pickedOnly(section, ticked).length) return showToast({ title: w.picker.needOne, tone: "bad", duration: 2400 });
     /* a fixed period keeps no `period` (an edit from a picked one to a fixed one drops it) */
     onCreate({ name: clean, section, range, format, period: range >= PICKED_RANGE && picked ? picked : undefined, columns: ticked });
   };

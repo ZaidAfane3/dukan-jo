@@ -14,7 +14,7 @@ import { toast } from "./dash/Toast";
 import { InfoTip } from "./reportBits";
 import { columnsOf } from "./reportColumns";
 import { columnHelp, groupName } from "./reportColumnsContent";
-import { groupOn, groupsOf, withColumn, withGroup, type GroupKey } from "./reportPicker";
+import { groupOn, groupsOf, pickedOnly, withColumn, withGroup, type GroupKey } from "./reportPicker";
 import { reportsCopy } from "./reportsContent";
 
 /* the sections' icons, two-tone like every Bastah icon (reports.css .rp-tt: a Dark line over one Lavender-tint shape) */
@@ -144,6 +144,8 @@ export function ColumnSummary({ lang, section, columns }: { lang: "ar" | "en"; s
     const c = offered.find((x) => x.id === id);
     return c ? (lang === "ar" ? c.ar : c.en) : id;
   };
+  /* the columns he picked: a day file's «اليوم» is in the file but not in the bar (owner, 20 Dec 2026) */
+  const picked = pickedOnly(section, columns);
   /* the count in the bar grows for a moment when it changes (not when the panel opens) */
   const countRef = useRef<HTMLElement>(null);
   const first = useRef(true);
@@ -157,17 +159,17 @@ export function ColumnSummary({ lang, section, columns }: { lang: "ar" | "en"; s
     el.classList.remove("is-bump");
     void el.offsetWidth;
     el.classList.add("is-bump");
-  }, [columns.length]);
+  }, [picked.length]);
 
   return (
     <div className="rp-sum-dock">
       <div className="rp-sum">
         <span className="rp-sum-n">
-          <b ref={countRef}>{columns.length}</b>
-          <span>{w.inFile(columns.length)}</span>
+          <b ref={countRef}>{picked.length}</b>
+          <span>{w.inFile(picked.length)}</span>
         </span>
         <span className="rp-sum-c" aria-hidden>
-          {columns.map((id) => (
+          {picked.map((id) => (
             <span key={id}>{nameOf(id)}</span>
           ))}
         </span>

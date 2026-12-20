@@ -101,11 +101,13 @@ describe("the sections", () => {
 
   it("switching a column or a section keeps the type's order, and never leaves the file empty", () => {
     expect(withColumn(0, ["net", "day"], "sold", true)).toEqual(["day", "sold", "net"]);
-    expect(withColumn(0, ["day", "net"], "net", false)).toEqual(["day"]);
+    expect(withColumn(0, ["day", "net"], "net", false)).toBeNull();
     expect(withColumn(2, ["spent"], "spent", false)).toBeNull();
     expect(withGroup(0, ["day"], "pay", true)).toEqual(["day", "cash", "cliq", "card", "payNone"]);
     expect(withGroup(0, ["day", "cash", "card", "profit"], "pay", false)).toEqual(["day", "profit"]);
-    expect(withGroup(3, ["visits", "views"], "visits", false)).toEqual(["day"]);
+    expect(withGroup(3, ["visits", "views", "orders"], "visits", false)).toEqual(["day", "orders"]);
+    /* only the days left: refused (owner, 20 Dec 2026: the day is not one he picks) */
+    expect(withGroup(3, ["visits", "views"], "visits", false)).toBeNull();
     expect(withGroup(6, ["product", "brand"], "details", false)).toBeNull();
     /* a section with some in, switched on, fills in the rest */
     expect(withGroup(0, ["net"], "money", true)).toEqual(["day", "gross", "discounts", "net", "delivery", "charged"]);

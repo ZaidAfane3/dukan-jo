@@ -6,8 +6,8 @@
    its words reportsContent.ts and reportColumnsContent.ts).
 
    A report keeps its columns as before (SavedReport.columns: string[], in the type's own order); an older one simply
-   opens with its own columns on. The file always has at least one column: a change that would leave none is refused
-   (null). A day file's
+   opens with its own columns on. The file always has at least one column he picked (a day file's day does not count):
+   a change that would leave none is refused (null). A day file's
    «اليوم» / Day column (Sales, Orders, Visitors: what its rows are) is always in, first, and in no section (owner, 20 Dec
    2026: no «التواريخ» / Dates section; the other dates sit with what they date). No «عمولة بسطة» section either (owner,
    20 Dec 2026): Bastah's commission is a cost, in «التكاليف والربح»; on the commission statement, where every column is
@@ -106,16 +106,20 @@ export function groupOn(section: number, columns: readonly string[], key: GroupK
   return ids.length > 0 && ids.every((id) => have.has(id));
 }
 
-/** The columns with one column switched on or off, in the type's order; null when that would leave the file with none */
+/** The columns he picked: all but the type's fixed ones (a day file's day, which the bar does not show, owner 20 Dec 2026) */
+export const pickedOnly = (section: number, columns: readonly string[]): string[] => columns.filter((id) => !fixedOf(section).includes(id));
+
+/** `next` when it keeps at least one column he picked (a file of only its days says nothing), else null */
+const keepsOne = (section: number, next: string[]): string[] | null => (pickedOnly(section, next).length ? next : null);
+
+/** The columns with one column switched on or off, in the type's order; null when that would leave none he picked */
 export function withColumn(section: number, columns: readonly string[], id: string, on: boolean): string[] | null {
-  const next = inTypeOrder(section, on ? [...columns, id] : columns.filter((x) => x !== id));
-  return next.length ? next : null;
+  return keepsOne(section, inTypeOrder(section, on ? [...columns, id] : columns.filter((x) => x !== id)));
 }
 
-/** The columns with a whole section switched on or off, in the type's order; null when that would leave none */
+/** The columns with a whole section switched on or off, in the type's order; null when that would leave none he picked */
 export function withGroup(section: number, columns: readonly string[], key: GroupKey, on: boolean): string[] | null {
   const ids = groupsOf(section).find((g) => g.key === key)?.ids ?? [];
   const drop = new Set(ids);
-  const next = inTypeOrder(section, on ? [...columns, ...ids] : columns.filter((x) => !drop.has(x)));
-  return next.length ? next : null;
+  return keepsOne(section, inTypeOrder(section, on ? [...columns, ...ids] : columns.filter((x) => !drop.has(x))));
 }
