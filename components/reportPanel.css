@@ -52,13 +52,23 @@
 .rp-cr .rp-radio { flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #B9A9CC; transition: box-shadow 0.15s ease; }
 .rp-cr .rp-format.is-on .rp-radio { box-shadow: inset 0 0 0 5px #6D33D6; }
 
-/* the preview: a sheet for CSV, a page for PDF */
-.rp-cr .rp-preview { flex: 1; position: relative; min-height: 219px; overflow: hidden; background: #F5F4F6; border-top: 1px solid #E8E4EB; }
+/* the preview: a sheet for CSV, a page for PDF. Not on the panel itself (owner, 20 Dec 2026): a card that rises under
+   the format cards while the pointer is on one, showing that one, and slips away when it leaves (a keyboard: while a
+   format has focus, the chosen one). Not on touch screens, where nothing hovers */
+.rp-cr .rp-fmt-field { position: relative; }
+.rp-cr .rp-preview { position: absolute; top: calc(100% + 8px); inset-inline-start: 0; z-index: 30; width: min(320px, 100%); height: 219px; overflow: hidden; background: #F5F4F6; border-radius: 16px; box-shadow: 0 0 0 1px #E8E4EB, 0 18px 44px rgba(31, 4, 51, 0.16); pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(8px) scale(0.98); transform-origin: 50% 0; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.3s; }
+@media (hover: hover) {
+  .rp-cr .rp-fmt-field:has(.rp-format:hover) .rp-preview { opacity: 1; visibility: visible; transform: none; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
+}
+.rp-cr .rp-fmt-field:has(input:focus-visible) .rp-preview { opacity: 1; visibility: visible; transform: none; transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
 .rp-cr .rp-sheet, .rp-cr .rp-page { position: absolute; top: 23px; left: 0; right: 0; margin: 0 auto; background: #FFFFFF; transition: opacity 0.2s ease, transform 0.2s ease; }
 .rp-cr .rp-sheet { width: min(301px, calc(100% - 32px)); border-radius: 12px 12px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -7px 26px rgba(31, 4, 51, 0.10); overflow: hidden; }
 .rp-cr .rp-page { width: min(234px, calc(100% - 63px)); padding: 19px 19px 0; border-radius: 5px 5px 0 0; box-shadow: 0 0 0 1px #E8E4EB, 0 -7px 26px rgba(31, 4, 51, 0.12); display: flex; flex-direction: column; gap: 12px; }
 .rp-cr .rp-page, .rp-cr.is-pdf .rp-sheet { opacity: 0; transform: translateY(35px); }
 .rp-cr.is-pdf .rp-page { opacity: 1; transform: none; }
+/* the hovered format's picture, whichever is chosen */
+.rp-cr .rp-fmt-field:has(.rp-format:first-child:hover) .rp-sheet, .rp-cr .rp-fmt-field:has(.rp-format:last-child:hover) .rp-page { opacity: 1; transform: none; }
+.rp-cr .rp-fmt-field:has(.rp-format:first-child:hover) .rp-page, .rp-cr .rp-fmt-field:has(.rp-format:last-child:hover) .rp-sheet { opacity: 0; transform: translateY(35px); animation: none; }
 .rp-cr .rp-doc-icon { flex: none; display: block; width: 18px; height: 22px; }
 .rp-cr .rp-doc-name { font-size: 12px; line-height: 19px; font-weight: 700; color: #1F0433; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.2em; margin-block: -0.2em; }
 .rp-cr .rp-doc-name:empty::before { content: ""; display: block; width: 96px; height: 9px; margin: 5px 0; border-radius: 4px; background: #E8E4EB; }
@@ -99,6 +109,7 @@
 @keyframes rp-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) {
   .rp-cr .rp-sheet, .rp-cr .rp-page, .rp-cr .rp-format, .rp-cr .rp-radio { transition: none; }
+  .rp-cr .rp-preview, .rp-cr .rp-fmt-field:has(.rp-format:hover) .rp-preview, .rp-cr .rp-fmt-field:has(input:focus-visible) .rp-preview { transform: none; transition: opacity 0.15s ease, visibility 0s linear 0.15s; }
 }
 
 /* ---------- not in the spec: what the app needs around it ---------- */
@@ -167,11 +178,14 @@
   .rp-cr .rp-opts { grid-template-columns: 1fr 1fr; }
   .rp-cr .rp-opt:nth-child(odd) { border-inline-end: 1px solid var(--r-line); }
 }
-/* the bar: how many columns, their names, the file and its rows (components/ReportColumnPicker.tsx ColumnSummary). It
+/* the bar: how many columns and their names (components/ReportColumnPicker.tsx ColumnSummary). It
    floats just above «إنشاء تقرير» the whole time the panel scrolls (owner, 20 Dec 2026): the dock is the panel body's
    last thing, sticky at its bottom and of no height, so it takes no room; the bar is see-through Dark, blurring what
    passes under it */
 .rp-cr .rp-sum-dock { position: sticky; bottom: 0; z-index: 20; flex: none; height: 0; }
+/* the form fills the body, so the bar sits at the bottom even when the sections are closed, and ends with room for the
+   bar, so the last section can scroll out from under it */
+.rp-cr .rp-body > .rp-form { flex: 1 0 auto; padding-bottom: 82px; align-content: start; }
 .rp-cr .rp-sum { position: absolute; inset-inline: 16px; bottom: 12px; display: flex; align-items: center; gap: 14px; min-height: 53px; padding: 10px 16px; border-radius: 16px; background: rgb(var(--dark) / 0.72); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); color: var(--r-white); box-shadow: 0 2px 8px rgb(var(--dark) / 0.08), 0 19px 44px rgb(var(--dark) / 0.14); }
 @container (min-width: 640px) { .rp-cr .rp-sum { inset-inline: 22px; } }
 .rp-cr .rp-sum-n { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
@@ -182,11 +196,9 @@
 .rp-cr .rp-sum-c { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); }
 .rp-cr[dir="rtl"] .rp-sum-c { -webkit-mask-image: linear-gradient(to right, transparent, black 15%); mask-image: linear-gradient(to right, transparent, black 15%); }
 .rp-cr .rp-sum-c span { flex: none; height: 23px; padding: 0 9px; border-radius: 12px; background: color-mix(in srgb, var(--r-white) 14%, transparent); font-size: 10.5px; font-weight: 500; display: inline-flex; align-items: center; white-space: nowrap; }
-.rp-cr .rp-sum-m { flex: none; font-size: 10.5px; opacity: 0.75; white-space: nowrap; }
-/* a narrow panel (a phone): the count and the file only */
+/* a narrow panel (a phone): the count only */
 @container (max-width: 420px) {
   .rp-cr .rp-sum-c { display: none; }
-  .rp-cr .rp-sum-m { margin-inline-start: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rp-cr .rp-grp-chev, .rp-cr .rp-grp-b, .rp-cr .rp-opt { transition: none; }

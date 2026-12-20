@@ -51,10 +51,10 @@ export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" 
   const groups = groupsOf(section);
   const have = new Set(columns);
 
-  /* the open sections (the first one open, as in the mock-up) and the ones on the page: a closing one stays until it has
-     folded, a closed one's switches are not drawn */
-  const [open, setOpen] = useState<Set<GroupKey>>(() => new Set(groups.slice(0, 1).map((g) => g.key)));
-  const [shown, setShown] = useState<Set<GroupKey>>(() => new Set(groups.slice(0, 1).map((g) => g.key)));
+  /* the open sections (all closed at first, owner 20 Dec 2026: a short list of names and counts) and the ones on the
+     page: a closing one stays until it has folded, a closed one's switches are not drawn */
+  const [open, setOpen] = useState<Set<GroupKey>>(() => new Set());
+  const [shown, setShown] = useState<Set<GroupKey>>(() => new Set());
   const timers = useRef(new Map<GroupKey, number>());
   useEffect(() => {
     const t = timers.current;
@@ -134,10 +134,10 @@ export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" 
   );
 }
 
-/** The bar that always says what the file will hold: how many columns, their names, the file and its rows. It floats
-    just above «إنشاء تقرير» the whole time the panel scrolls (owner, 20 Dec 2026), see-through so what is under it shows
-    (reportPanel.css .rp-sum). meta: "CSV · 31 rows, one per day" */
-export function ColumnSummary({ lang, section, columns, meta }: { lang: "ar" | "en"; section: number; columns: string[]; meta: string }) {
+/** The bar that always says what the file will hold: how many columns and their names (owner, 20 Dec 2026: no "CSV ·
+    20 rows, one per day" in it). It floats just above «إنشاء تقرير» the whole time the panel scrolls, see-through so
+    what is under it shows (reportPanel.css .rp-sum) */
+export function ColumnSummary({ lang, section, columns }: { lang: "ar" | "en"; section: number; columns: string[] }) {
   const w = reportsCopy[lang].files.picker;
   const offered = columnsOf(section);
   const nameOf = (id: string) => {
@@ -171,7 +171,6 @@ export function ColumnSummary({ lang, section, columns, meta }: { lang: "ar" | "
             <span key={id}>{nameOf(id)}</span>
           ))}
         </span>
-        <span className="rp-sum-m">{meta}</span>
       </div>
     </div>
   );

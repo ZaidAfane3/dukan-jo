@@ -8,12 +8,12 @@
    the list makes the file again from the numbers as they are now; «حذف» takes it out of the list. Both panels are there
    only while Diwan has report files on (platform setting reports_features.files); the server keeps no list when off. */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cleanLine } from "./safe";
 import { dateLocale } from "./content";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
-import { columnsOf, pickedColumns, reportPeriod as filePeriod, TYPE_ORDER } from "./reportColumns";
+import { columnsOf, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
 import { inTypeOrder, quickColumns } from "./reportPicker";
 import { JORDAN_TZ, jordanParts } from "./jordanTime";
@@ -396,12 +396,6 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
     </label>
   );
   const pdf = format === PDF;
-  /* the bar's rows line: a day file's days (or months, in a long period) as the file will have them */
-  const rowsLine = useMemo(() => {
-    const p = filePeriod(range >= PICKED_RANGE && picked ? picked : reportPeriod({ range, period: undefined }), new Date(now));
-    return w.picker.rows(section, p.days.length, p.monthly);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, range, year, month, quarter, lang]);
   return (
     <section ref={root} className={`rp rp-cr${pdf ? " is-pdf" : ""}`} dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} aria-labelledby="rp-title">
       <form onSubmit={submit} noValidate className="contents">
@@ -496,7 +490,7 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
               </div>
             )}
             {range === PICKED_RANGE + 2 && <div className="rp-row">{yearField}</div>}
-            <fieldset className="rp-field">
+            <fieldset className="rp-field rp-fmt-field">
               <legend className="rp-label">{w.format}</legend>
               <div className="rp-formats">
                 {w.formats.map((f, i) => (
@@ -508,55 +502,57 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
                   </label>
                 ))}
               </div>
+              {/* a picture of the file: only while the pointer is on a format (that format's), then it slips away (owner,
+                  20 Dec 2026: no drawing taking room under the columns) */}
+                <div className="rp-preview" aria-hidden="true">
+                  <div className="rp-sheet">
+                    <div className="rp-doc-bar">
+                      <FormatIcon pdf={false} className="rp-doc-icon" />
+                      <span className="rp-doc-name" dir="auto">{typed}</span>
+                      <span className="rp-doc-meta">{meta}</span>
+                    </div>
+                    <div className="rp-grid">
+                      <div className="rp-grid-row rp-grid-letters"><b /><span>A</span><span>B</span><span>C</span><span>D</span></div>
+                      {SHEET_ROWS.map((row, r) => (
+                        <div key={r} className={`rp-grid-row${r ? "" : " rp-grid-head"} rp-step`} style={css({ "--i": r })}>
+                          <b>{r + 1}</b>
+                          {row.map((v, c) => (
+                            <span key={c}><i style={css({ "--w": `${v}%` })} /></span>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rp-page">
+                    <div className="rp-page-top">
+                      <div className="rp-page-titles">
+                        <span className="rp-doc-name" dir="auto">{typed}</span>
+                        <span className="rp-doc-meta">{meta}</span>
+                      </div>
+                      <FormatIcon pdf className="rp-doc-icon" />
+                    </div>
+                    <div className="rp-chart">
+                      {BARS.map((h, i) => (
+                        <i key={i} style={css({ "--h": `${h}%`, "--i": i })} />
+                      ))}
+                    </div>
+                    <div className="rp-table">
+                      {TABLE_ROWS.map((row, r) => (
+                        <div key={r} className={`rp-table-row rp-step${r ? "" : " rp-table-head"}`} style={css({ "--i": r + 6 })}>
+                          {row.map((v, c) => (
+                            <span key={c} style={css({ "--f": TABLE_FLEX[c] })}><i style={css({ "--w": `${v}%` })} /></span>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
             </fieldset>
             {/* the file's columns: sections with switches, a new report on its Quick look columns (owner, 20 Dec 2026: IDEA 2, no ready-made sets) */}
             <ColumnPicker key={section} lang={lang} section={section} columns={columns} onChange={setColumns} />
           </div>
-          <div className="rp-preview" aria-hidden="true">
-            <div className="rp-sheet">
-              <div className="rp-doc-bar">
-                <FormatIcon pdf={false} className="rp-doc-icon" />
-                <span className="rp-doc-name" dir="auto">{typed}</span>
-                <span className="rp-doc-meta">{meta}</span>
-              </div>
-              <div className="rp-grid">
-                <div className="rp-grid-row rp-grid-letters"><b /><span>A</span><span>B</span><span>C</span><span>D</span></div>
-                {SHEET_ROWS.map((row, r) => (
-                  <div key={r} className={`rp-grid-row${r ? "" : " rp-grid-head"} rp-step`} style={css({ "--i": r })}>
-                    <b>{r + 1}</b>
-                    {row.map((v, c) => (
-                      <span key={c}><i style={css({ "--w": `${v}%` })} /></span>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="rp-page">
-              <div className="rp-page-top">
-                <div className="rp-page-titles">
-                  <span className="rp-doc-name" dir="auto">{typed}</span>
-                  <span className="rp-doc-meta">{meta}</span>
-                </div>
-                <FormatIcon pdf className="rp-doc-icon" />
-              </div>
-              <div className="rp-chart">
-                {BARS.map((h, i) => (
-                  <i key={i} style={css({ "--h": `${h}%`, "--i": i })} />
-                ))}
-              </div>
-              <div className="rp-table">
-                {TABLE_ROWS.map((row, r) => (
-                  <div key={r} className={`rp-table-row rp-step${r ? "" : " rp-table-head"}`} style={css({ "--i": r + 6 })}>
-                    {row.map((v, c) => (
-                      <span key={c} style={css({ "--f": TABLE_FLEX[c] })}><i style={css({ "--w": `${v}%` })} /></span>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
           {/* what the file will hold: always in view, just above «إنشاء تقرير» (owner, 20 Dec 2026) */}
-          <ColumnSummary key={section} lang={lang} section={section} columns={columns} meta={`${pdf ? "PDF" : "CSV"} · ${rowsLine}`} />
+          <ColumnSummary key={section} lang={lang} section={section} columns={columns} />
         </div>
         <footer className="rp-foot">
           <button className="rp-create" type="submit">{initial ? w.saveEdit : w.createTitle}</button>
