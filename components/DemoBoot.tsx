@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { syncOnOpen } from "./accounts";
 import { isStaffPage } from "./diwan/nav";
-import { isStoreAddress } from "./safe";
+import { isSitePage, isStoreAddress } from "./safe";
 import { carryTour, demoActive, dropCarryFromAddress, endDemo, installAccounts, installDemoIfActive, reseedDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { OtherTabScreen } from "./OtherTabScreen";
@@ -134,16 +134,21 @@ export function DemoBoot() {
     installAccounts();
   }
   const { on, lang, w } = useTour();
-  useFormLock(on && !staff, lang);
+  const path = usePathname() ?? "";
+  /* Bastah's public website (home, privacy, terms, the site pages) is not part of the tour: no tour bar there and its
+     forms stay usable; the tour keeps running, so going back to the dashboard carries on with it (owner, 20 Dec 2026:
+     "after going into demo then going into home page the bar stays there") */
+  const site = isSitePage(path);
+  useFormLock(on && !staff && !site, lang);
   useCarryTour(on && !staff);
   /* a signed-in account: check its session and bring in its store from the server (accounts.ts) */
   useEffect(() => void (notMerchantPage() || syncOnOpen()), []);
   /* In the store designer the bar sits higher, so it does not cover the zoom controls at the bottom of the canvas */
-  const inDesigner = (usePathname() ?? "").startsWith("/design");
+  const inDesigner = path.startsWith("/design");
   if (staff) return null;
   /* a signed-in store: a change the server refused for good is said, on every page (the tour saves nothing) */
   /* ...and when another tab of the account is the active one, the screen that says so (oneTab.ts) */
-  if (!on) return <><SaveNotice /><OtherTabScreen /></>;
+  if (!on || site) return <><SaveNotice /><OtherTabScreen /></>;
   return (
     <div role="status" data-undo-avoid className={`demo-pill dash fixed ${inDesigner ? "bottom-20" : "bottom-4"} start-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-brand-dark px-4 py-2.5 text-white shadow-2xl ring-1 ring-white/15 rtl:translate-x-1/2`}>
       <span className={label}>{w.label}</span>
