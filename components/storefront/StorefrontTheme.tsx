@@ -1,5 +1,6 @@
 "use client";
 
+import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
@@ -2981,21 +2982,26 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
 }
 
 /* the tab's title on the public store (pageTitle.ts keeps it when Next puts its own <title> back) */
-/** The store's own "page not found", in its look: the merchant's words (the designer's "Page not found" page) or the
-    store's, and the way back to the store */
+/** The store's own "page not found", in Bastah's "not found" look (components/StoreNotice.tsx: the 404 whose 0 is a
+    magnifying glass, and the raised key) drawn in the store's own colours (.nf-store, storeMissing.css; owner, 20 Dec
+    2026): the merchant's words (the designer's "Page not found" page) or the store's, and the key back to the store */
 function NotFoundView({ lang, compact, config, onBack }: { lang: "en" | "ar"; compact: boolean; config: StorefrontConfig; onBack: () => void }) {
   const own = (k: "notFound" | "notFoundText" | "back") => config.texts[k]?.[lang]?.trim() ?? "";
   return (
-    <section data-not-found className={`grid place-items-center text-center ${compact ? "min-h-[420px] px-4 py-14" : "min-h-[560px] px-8 py-20"}`}>
-      <div className="max-w-lg">
-        <h1 className={`font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+    <section data-not-found className={`nf-store grid place-items-center text-center ${compact ? "min-h-[420px] px-4 py-12" : "min-h-[560px] px-8 py-16"}`}>
+      <div className="nf max-w-xl">
+        <StoreMissingArt />
+        <h1 className={`mt-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${compact ? "text-3xl" : "text-4xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
           {own("notFound") || pageWords[lang].notFound}
         </h1>
         <p className="mt-4 text-base leading-relaxed text-sf-text/75 [overflow-wrap:anywhere]">
           {own("notFoundText") || pageWords[lang].notFoundText}
         </p>
-        <button type="button" onClick={onBack} className="mt-7 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 text-sm font-bold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5">
-          {own("back") || pageWords[lang].back}
+        <button type="button" onClick={onBack} className="nf-key">
+          <span className="nf-key-face">
+            <span className="nf-key-label">{own("back") || pageWords[lang].back}</span>
+            <span className="nf-key-arrow"><KeyArrow /></span>
+          </span>
         </button>
       </div>
     </section>
