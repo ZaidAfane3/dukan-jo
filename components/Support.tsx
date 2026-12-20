@@ -39,7 +39,7 @@ import { BastahLogo } from "./BastahLogo";
 
 const KEY = "seen-tickets";
 /** The bell asks Support to open a ticket when the page is already open (detail: the ticket number) */
-export const OPEN_TICKET_EVENT = "dukkan-open-ticket";
+export const OPEN_TICKET_EVENT = "bastah-open-ticket";
 const field =
   "w-full rounded-xl border border-control bg-white px-[14px] text-sm text-dk-ink outline-none transition placeholder:text-dk-muted focus:border-primary focus:ring-[3px] focus:ring-[rgb(var(--primary)/0.18)]";
 /* a field's name over it (mock-up .mpf .l: 13px, semibold, in the titles' face) */

@@ -1,3 +1,4 @@
+import { readCookie, setCookie } from "@/components/legacyNames";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { PoolClient } from "pg";
@@ -47,7 +48,7 @@ export async function checkPassword(password: string, saved: string): Promise<bo
    other device is signed out at its next request, its saves are refused (401) so it can't write an older copy over
    newer work, and it is told why (sessionReplaced, /api/auth/me "elsewhere"). The tabs of one browser share the
    session; among them only one works at a time (components/oneTab.ts). */
-const COOKIE = "dukkan-session";
+const COOKIE = "bastah-session";
 const DAYS = 60;
 const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -69,7 +70,7 @@ export async function startSession(
   const minutes = opts.minutes ?? DAYS * 1440;
   /* the session this browser held before (whatever account it was): its cookie is replaced now, so it ends too, and a
      token the browser brought never lives on beside the new one */
-  const brought = req.cookies.get(COOKIE)?.value;
+  const brought = readCookie(req.cookies, COOKIE);
   await underAccountLock(accountId, async (c) => {
     if (brought && brought.length <= 100) await c.query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash(brought)]);
     await c.query(
@@ -81,7 +82,7 @@ export async function startSession(
   });
   /* now and then, clear out the sessions that have run out, and those replaced more than a day ago */
   if (Math.random() < 0.05) (await db()).query(`DELETE FROM sessions WHERE expires_at < now() OR replaced_at < now() - interval '1 day'`).catch(() => {});
-  res.cookies.set(COOKIE, token, cookieOptions(req, minutes * 60));
+  setCookie(req, res, COOKIE, token, cookieOptions(req, minutes * 60));
   /* what a code for this session is kept under (server/emailVerify.ts "l:" refs) */
   return `l:${tokenHash(token)}`;
 }
@@ -114,16 +115,16 @@ async function onlyThisSession(c: PoolClient, accountId: string, keepHash: strin
 
 /** True when this browser's session ended because the account was signed in on another device since */
 export async function sessionReplaced(req: NextRequest): Promise<boolean> {
-  const token = req.cookies.get(COOKIE)?.value;
+  const token = readCookie(req.cookies, COOKIE);
   if (!token || token.length > 100) return false;
   const { rows } = await (await db()).query(`SELECT 1 FROM sessions WHERE token_hash = $1 AND replaced_at IS NOT NULL`, [tokenHash(token)]);
   return rows.length > 0;
 }
 
 export async function endSession(res: NextResponse, req: NextRequest): Promise<void> {
-  const token = req.cookies.get(COOKIE)?.value;
+  const token = readCookie(req.cookies, COOKIE);
   if (token) await (await db()).query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash(token)]);
-  res.cookies.set(COOKIE, "", cookieOptions(req, 0));
+  setCookie(req, res, COOKIE, "", cookieOptions(req, 0));
 }
 
 /* suspended: never true any more, since a merchant's own session of a suspended shop counts as none (it was only true in
@@ -134,7 +135,7 @@ export type SessionAccount = PublicAccount & { id: string; totpOn: boolean; susp
    a session left from a staff member's "log in as merchant" (removed on 2026-11-16), so one of those can never act as
    the merchant's own. */
 async function sessionRow(req: NextRequest) {
-  const token = req.cookies.get(COOKIE)?.value;
+  const token = readCookie(req.cookies, COOKIE);
   if (!token || token.length > 100) return null;
   const pool = await db();
   const { rows } = await pool.query(
@@ -188,7 +189,7 @@ export const suspendedReply = (reason: string | null, at: Date | string | null) 
     still be told why; reactivating deletes them, so the merchant signs in again. Never a session still waiting for its
     2-step code. */
 export async function sessionSuspension(req: NextRequest): Promise<ReturnType<typeof suspendedReply> | null> {
-  const token = req.cookies.get(COOKIE)?.value;
+  const token = readCookie(req.cookies, COOKIE);
   if (!token || token.length > 100) return null;
   const { rows } = await (await db()).query(
     `SELECT sh.suspend_reason, sh.suspended_at
@@ -213,7 +214,7 @@ export async function pendingAccount(req: NextRequest): Promise<{ id: string; em
     `spend`: what the sign-in uses up (a recovery code), done in the same transaction once the waiting session is found:
     false from it, or no waiting session, and nothing changes (the code stays unused). */
 export async function finishPendingSession(res: NextResponse, req: NextRequest, spend?: (c: PoolClient) => Promise<boolean>): Promise<boolean> {
-  const old = req.cookies.get(COOKIE)?.value;
+  const old = readCookie(req.cookies, COOKIE);
   if (!old) return false;
   /* whose session it is, to take that account's sign-in lock (see underAccountLock) */
   const { rows: owner } = await (await db()).query(`SELECT account_id FROM sessions WHERE token_hash = $1`, [tokenHash(old)]);
@@ -243,7 +244,7 @@ export async function finishPendingSession(res: NextResponse, req: NextRequest, 
     if (e !== refused) throw e;
     return false;
   }
-  if (made) res.cookies.set(COOKIE, token, cookieOptions(req, DAYS * 86400));
+  if (made) setCookie(req, res, COOKIE, token, cookieOptions(req, DAYS * 86400));
   return made;
 }
 
@@ -257,8 +258,8 @@ export async function noteLogin(accountId: string, req: NextRequest): Promise<vo
 
 /** Gives the session cookie another 60 days, to match the database */
 export function renewCookie(res: NextResponse, req: NextRequest) {
-  const token = req.cookies.get(COOKIE)?.value;
-  if (token) res.cookies.set(COOKIE, token, cookieOptions(req, DAYS * 86400));
+  const token = readCookie(req.cookies, COOKIE);
+  if (token) setCookie(req, res, COOKIE, token, cookieOptions(req, DAYS * 86400));
 }
 
 /* ---------------- request checks ---------------- */

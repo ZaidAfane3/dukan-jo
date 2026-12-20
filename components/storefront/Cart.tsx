@@ -479,7 +479,7 @@ function checkoutKey(): string {
 
 /* A customer's details kept for one store in this browser (localStorage), so a reload or another visit finds them
    filled in. Only what a person types for any order: name, mobile, email, city and address. */
-const detailsStore = (slug: string) => `dukkan-details:${slug.trim().toLowerCase()}`;
+const detailsStore = (slug: string) => `bastah-details:${slug.trim().toLowerCase()}`;
 const DETAIL_KEYS = ["name", "phone", "email", "city", "address"] as const;
 function keptDetails(slug: string): Partial<Record<(typeof DETAIL_KEYS)[number], string>> | null {
   try {
@@ -531,7 +531,7 @@ function basketKeepsCode(checkout: Checkout, orderCode: string | null | undefine
   const mine = basketCode.trim().toUpperCase();
   return checkout === "quick" && !(orderCode && mine && orderCode.trim().toUpperCase() === mine);
 }
-const attemptStore = (slug: string, which: Checkout) => `dukkan-checkout${which === "quick" ? "-quick" : ""}:${slug.trim().toLowerCase()}`;
+const attemptStore = (slug: string, which: Checkout) => `bastah-checkout${which === "quick" ? "-quick" : ""}:${slug.trim().toLowerCase()}`;
 const ATTEMPT_KEY = /^[A-Za-z0-9-]{16,64}$/;
 function keptAttempt(slug: string, which: Checkout): { key: string; fp: string; prev: string[] } | null {
   try {
@@ -557,7 +557,7 @@ function keepAttempt(slug: string, which: Checkout, v: { key: string; fp: string
 /* The code he applied, kept in this tab for the visit (one per store) like the rest of the cart, so a reload doesn't
    forget it. It is only a reminder: on the next page it is checked by the server again (applyRemoteCoupon), as if
    typed, and its minimum against the basket. */
-const couponStore = (slug: string) => `dukkan-coupon:${slug.trim().toLowerCase()}`;
+const couponStore = (slug: string) => `bastah-coupon:${slug.trim().toLowerCase()}`;
 function keptCoupon(slug: string): string {
   try {
     const v = sessionStorage.getItem(couponStore(slug)) ?? "";

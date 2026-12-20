@@ -17,7 +17,7 @@ import { visitorEmail } from "../safeOrder";
    was bought): that one is sent again only once the basket or the contact changes. */
 
 /* a basket's key in this browser, per store, and whether the server holds an open cart for it now */
-const keyStore = (slug: string) => `dukkan-cart-key:${slug.trim().toLowerCase()}`;
+const keyStore = (slug: string) => `bastah-cart-key:${slug.trim().toLowerCase()}`;
 const KEY = /^[A-Za-z0-9-]{16,64}$/;
 /* how long after the last change the basket is sent (typing an email sends once, not at every letter) */
 const WAIT_MS = 2500;

@@ -42,7 +42,7 @@ docker compose up -d
 | Table | What it holds |
 | --- | --- |
 | `accounts` | Email (unique), name, mobile (unique, `+9627XXXXXXXX`), the password hash (scrypt, salted), created date. |
-| `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`dukkan-session`); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
+| `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`bastah-session`; `dukkan-session` before the rename, still read, components/legacyNames.ts); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
 | `store_data` | Everything a store saves, one row per key (`seen-setup`, `seen-themes`, the store design, products, orders...). |
 
 ## How a store is saved

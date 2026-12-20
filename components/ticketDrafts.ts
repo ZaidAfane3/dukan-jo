@@ -4,10 +4,10 @@ import { ACCOUNT_LIMITS, TICKET_PICTURES } from "./safeAccount";
 /* Support ticket drafts: a new ticket the merchant has started and not sent yet, kept so he can finish it later.
 
    Each account has its own drafts, never seen by another one: they are kept under the account's name
-   ("dukkan-ticket-drafts:<email>", like serverSync.ts keeps "dukkan-outbox:<email>") and only this account's key is
+   ("bastah-ticket-drafts:<email>", like serverSync.ts keeps "bastah-outbox:<email>") and only this account's key is
    ever read. Signed in, they stay in this browser (localStorage) until he sends or deletes them; signed out or in the
    tour, only for this tab (sessionStorage; in the tour that is the tour's own copy, see demoSandbox.ts). They are not
-   sent to Bastah: the "dukkan-" keys are never part of the store's saved data.
+   sent to Bastah: the "bastah-" keys are never part of the store's saved data.
 
    Two kinds: one he saved ("Save as draft"), and one kept by itself while he types (auto), so a closed tab, a crash or
    a page left without asking never loses his words. An auto draft shows as "Unsaved draft" until he saves, sends or
@@ -36,7 +36,7 @@ export const DRAFTS_MAX = 10;
    store's own data, which must never be the one that runs out of room */
 const PICTURES_BUDGET = 1_500_000;
 
-const PREFIX = "dukkan-ticket-drafts:";
+const PREFIX = "bastah-ticket-drafts:";
 const owner = () => signedInAs() ?? "";
 const area = (who: string): Storage | null => {
   try {

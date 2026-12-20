@@ -216,8 +216,8 @@ export function MerchantPopup() {
   if (!popup) return null;
   return (
     <div data-dukkan-popup className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={close}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="dukkan-popup-title" className="dk-pop flex w-full justify-center" onClick={(e) => e.stopPropagation()}>
-        <PopupTemplate template={popup.template} slots={popup.slots} lang={lang} titleId="dukkan-popup-title" act={(a) => void act(a)} />
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="bastah-popup-title" className="dk-pop flex w-full justify-center" onClick={(e) => e.stopPropagation()}>
+        <PopupTemplate template={popup.template} slots={popup.slots} lang={lang} titleId="bastah-popup-title" act={(a) => void act(a)} />
       </div>
       {previewing && (
         <div data-theme-preview onClick={(e) => e.stopPropagation()}>

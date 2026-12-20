@@ -31,7 +31,7 @@ function rememberProfile(a: PublicAccount) {
 /* Whether this tab was signed in to an account: its profile is kept here from the sign-in until a log out (forgetProfile).
    A sign-out the merchant did not choose forgets the profile too (forgetAccount.ts: it is his name, email and number),
    and leaves only this mark, which names nobody */
-const HAD_ACCOUNT = "dukkan-had-account";
+const HAD_ACCOUNT = "bastah-had-account";
 function tabHadAccount(): boolean {
   try {
     return sessionStorage.getItem("seen-account-profile") !== null || sessionStorage.getItem(HAD_ACCOUNT) === "1";
@@ -85,7 +85,7 @@ async function call(path: string, method: "GET" | "POST", body?: unknown): Promi
 }
 
 /* This tab has the store as the server has it */
-const SYNCED = "dukkan-synced";
+const SYNCED = "bastah-synced";
 const markSynced = () => {
   try {
     sessionStorage.setItem(SYNCED, "1");
@@ -296,14 +296,14 @@ async function signedIn(a: PublicAccount): Promise<boolean> {
 
 /* Just signed in or up without 2-step codes: the first page asks to turn them on, before the setup steps, once per
    sign-in (TwoStepPrompt.tsx) */
-export const TWO_STEP_ASK = "dukkan-2fa-ask";
+export const TWO_STEP_ASK = "bastah-2fa-ask";
 /* the page the ask was answered "Turn on" from, to go back to once it is on (TwoStepSettings.tsx) */
-export const TWO_STEP_BACK = "dukkan-2fa-back";
+export const TWO_STEP_BACK = "bastah-2fa-back";
 function askTwoStep() {
   try {
     sessionStorage.setItem(TWO_STEP_ASK, "1");
     /* (a tab's mark from before 15 Dec 2026, when a new account was not asked in its first minutes) */
-    sessionStorage.removeItem("dukkan-2fa-new");
+    sessionStorage.removeItem("bastah-2fa-new");
   } catch {
     /* storage blocked */
   }
@@ -362,7 +362,7 @@ export async function logOut(): Promise<void> {
    which the page can't read or remove, would still open the store on the server for whoever uses this browser next.
    A mark that names nobody is kept until it is told: when the connection comes back, and on the next page load
    (syncOnOpen). A sign-in here drops it: its new session takes the cookie's place. */
-const LOGOUT_PENDING = "dukkan-logout-pending";
+const LOGOUT_PENDING = "bastah-logout-pending";
 async function endServerSession() {
   /* kept before asking: the page may close before the answer comes */
   try {
@@ -393,17 +393,17 @@ const dropPendingLogOut = () => {
 };
 
 /* ---------------- this tab and the browser's session ----------------
-   The session cookie and the signed-in account (demoSandbox.ts keeps it under "dukkan-account") are the browser's,
+   The session cookie and the signed-in account (demoSandbox.ts keeps it under "bastah-account") are the browser's,
    shared by all its tabs. When another tab signs out or in as someone else, or the server answers "signed out", this
    tab stops saving at once (the cookie may now be another account's) and leaves for the sign-in page: it never shows
    an empty store, nor saves the old account's data under the new session. What it still had waiting stays in that
    account's outbox (serverSync.ts) and goes when the same account signs in again here (signedIn). */
 
 /** Set in sessionStorage when a tab was sent to sign in because its session ended: the sign-in page says so (SaveNotice.tsx) */
-export const SIGNED_OUT_NOTE = "dukkan-signed-out";
+export const SIGNED_OUT_NOTE = "bastah-signed-out";
 /* the note's value when the tab was signed out because the account was signed in on another device */
 export const SIGNED_OUT_ELSEWHERE = "elsewhere";
-const ACCOUNT_MARK = "dukkan-account";
+const ACCOUNT_MARK = "bastah-account";
 
 /* A page of the dashboard: the ones a signed-out tab must not stay on (the public website is not: safe.ts isSitePage) */
 const onDashboard = (path: string) => !isSitePage(path) && path !== SUSPENDED_PATH && !path.startsWith("/signup") && !path.startsWith("/demo") && !path.startsWith("/diwan");

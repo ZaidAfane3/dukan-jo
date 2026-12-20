@@ -16,7 +16,7 @@ import type { InfoPage } from "../InfoPages";
      A store that has not saved a design of its own starts from the template, if there is one:
      the template is the default design of every new store. This browser keeps a copy of it (see refreshTemplate). */
 const KEY = "seen-storefront";
-const TEMPLATE_KEY = "dukkan-template";
+const TEMPLATE_KEY = "bastah-template";
 
 /* Sections saved by an older version miss settings that were added later. */
 function upgrade(sec: SectionConfig): SectionConfig {
@@ -115,7 +115,7 @@ export const loadTemplate = () => read(TEMPLATE_KEY);
    one would show, and then save, the wrong starting design. So when the server's template differs from the copy,
    TEMPLATE_EVENT is sent on window and pages showing a store with no design of its own read it again; and the designer
    waits for templateReady() before it opens such a store (see Designer.tsx). */
-export const TEMPLATE_EVENT = "dukkan-template-changed";
+export const TEMPLATE_EVENT = "bastah-template-changed";
 let templateAsked: Promise<void> | null = null;
 export function refreshTemplate(force = false): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();

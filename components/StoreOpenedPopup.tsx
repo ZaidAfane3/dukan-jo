@@ -67,8 +67,8 @@ const PIECES = Array.from({ length: 18 }, (_, i) => {
   };
 });
 
-/* this browser already knows the store was greeted: no need to ask the server again (a "dukkan-" key, never synced) */
-const seenKey = () => `dukkan-open-greeted:${signedInAs() ?? ""}`;
+/* this browser already knows the store was greeted: no need to ask the server again (a "bastah-" key, never synced) */
+const seenKey = () => `bastah-open-greeted:${signedInAs() ?? ""}`;
 const seenHere = () => {
   try {
     return localStorage.getItem(seenKey()) === "1";

@@ -207,7 +207,7 @@ const proofWords = {
 };
 /* the newest approval he has seen (opened the Delivery page or this mark after it): the green mark then goes away. Per
    browser, by the proof's id, which no other account has. */
-const PROOF_SEEN = "dukkan-proof-approved-seen";
+const PROOF_SEEN = "bastah-proof-approved-seen";
 
 /** A small mark beside the support tickets while he has courier proofs (proofStatus.ts, read every minute and when he
     comes back to the tab): a clock while one waits for Bastah's review, a cross when it was not accepted, a warning when
@@ -452,7 +452,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     setOpen(false);
     /* Support is already open: it opens the ticket without loading the page again */
     if (href.startsWith("/support?") && window.location.pathname === "/support") {
-      window.dispatchEvent(new CustomEvent("dukkan-open-ticket", { detail: Number(new URLSearchParams(href.slice(href.indexOf("?"))).get("ticket")) }));
+      window.dispatchEvent(new CustomEvent("bastah-open-ticket", { detail: Number(new URLSearchParams(href.slice(href.indexOf("?"))).get("ticket")) }));
       window.history.replaceState(null, "", href);
       return;
     }

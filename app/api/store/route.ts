@@ -78,7 +78,7 @@ const MAX_TOTAL = 20_000_000;
    character that can't be seen or stored (a null character), and never the mark of a sealed value (server/crypto.ts:
    db.ts would open it on the way out). */
 const okKey = (k: string) =>
-  k.length > 0 && k.length <= MAX_KEY && !/[\u0000-\u001f\u007f]/.test(k) && !k.startsWith("e1:") && !k.startsWith("dukkan-") && !k.startsWith("saad-") && !k.startsWith("acct:");
+  k.length > 0 && k.length <= MAX_KEY && !/[\u0000-\u001f\u007f]/.test(k) && !k.startsWith("e1:") && !k.startsWith("bastah-") && !k.startsWith("dukkan-") && !k.startsWith("saad-") && !k.startsWith("acct:");
 
 /* the keys that decide whether the store is live and ready to sell (see PUT "not-ready") */
 const LIVE_KEYS = ["seen-setup", "seen-storefront", "seen-maintenance"];

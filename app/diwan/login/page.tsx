@@ -1,3 +1,4 @@
+import { readCookie } from "@/components/legacyNames";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 /* Staff sign-in, outside the console's frame. Someone already signed in (with the 2-step code) goes straight in, to the
    page they were sent here from (?next=, a Diwan page only: components/diwan/safeNext.ts). */
 export default async function DiwanLoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const s = await staffFromToken((await cookies()).get(STAFF_COOKIE)?.value).catch(() => null);
+  const s = await staffFromToken(readCookie(await cookies(), STAFF_COOKIE)).catch(() => null);
   const next = (await searchParams).next;
   if (s?.verified) redirect(safeNext(typeof next === "string" ? next : null));
   return <LoginForm />;

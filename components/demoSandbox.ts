@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
+import { moveStorageKeys } from "./legacyNames";
 import { queueSave, storageFull } from "./serverSync";
 
 /* The platform tour. While it runs, the dashboard reads and writes a separate copy of the browser's
@@ -8,8 +9,8 @@ import { queueSave, storageFull } from "./serverSync";
    read or changed. The tour's copy lives in this tab only (sessionStorage), so it survives moving
    between pages and disappears when the tab closes or the tour ends. */
 
-const FLAG = "dukkan-demo";
-const DATA = "dukkan-demo-data";
+const FLAG = "bastah-demo";
+const DATA = "bastah-demo-data";
 /* Preferences are the visitor's own, so the language switch keeps working normally. seen-theme (the old dark mode's
    choice) passes too, so PrefsProvider clears it from the real storage during the tour as well */
 const PASS = new Set([FLAG, DATA, "seen-lang", "seen-theme", "seen-sidebar", "seen-signed-in"]);
@@ -18,6 +19,19 @@ type Maps = { local: Record<string, string>; session: Record<string, string>; v?
 
 const proto = typeof Storage !== "undefined" ? Storage.prototype : null;
 const orig = proto && { get: proto.getItem, set: proto.setItem, remove: proto.removeItem, clear: proto.clear, key: proto.key };
+
+/* The Bastah rename (legacyNames.ts): the page's first inline script already gave the browser's old "dukkan-" keys their
+   "bastah-" names. Done once more here, before this file changes how storage works and before the pages read it, in
+   case the site's own code ever runs ahead of that script. Twice is the same as once. */
+if (typeof window !== "undefined") {
+  for (const n of ["localStorage", "sessionStorage"] as const) {
+    try {
+      moveStorageKeys(window[n]);
+    } catch {
+      /* storage blocked */
+    }
+  }
+}
 
 let maps: Maps | null = null;
 
@@ -74,7 +88,7 @@ export function endDemo(to = "/") {
    under that code for a short while; the new tab takes it as it opens (installDemoIfActive) and runs the tour as well.
    A code this browser never left does nothing, so a link from anywhere else never starts the tour. */
 const CARRY = "tour";
-const CARRY_KEY = "dukkan-demo-carry:";
+const CARRY_KEY = "bastah-demo-carry:";
 const CARRY_TTL = 5 * 60_000;
 let carryCode: string | null = null;
 
@@ -209,10 +223,10 @@ export function installDemoIfActive() {
 /* Each account has its own store. While someone is signed in, everything saved in this browser is kept under that
    account's name ("acct:<email>:seen-products"), so two accounts never see each other's store. The language, the
    theme, the accounts themselves and Saad's private copies (saad-...) are shared. Nobody signed in: the plain keys. */
-const ACCOUNT = "dukkan-account";
+const ACCOUNT = "bastah-account";
 let account: string | null = null;
 let accountsOn = false;
-const shared = (k: string) => PASS.has(k) || k.startsWith("dukkan-") || k.startsWith("saad-");
+const shared = (k: string) => PASS.has(k) || k.startsWith("bastah-") || k.startsWith("dukkan-") || k.startsWith("saad-");
 
 /* The account was signed out in another tab of this browser, which forgot it here (forgetAccount.ts), while this tab
    still goes by it until it has left. Its pages keep nothing more of the account's own data meanwhile (a list saved

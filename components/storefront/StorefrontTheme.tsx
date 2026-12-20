@@ -1144,7 +1144,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      the designer it shows where it goes, and a click picks the header as anywhere else. */
   /* the footer's own language button (footer.showLanguage): a store with English only, like the header's */
   const footLang = !!config.footer.showLanguage && !onlyArabic;
-  const langStore = routed && visitor ? `dukkan-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
+  const langStore = routed && visitor ? `bastah-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
   const switchLang = (e: React.MouseEvent) => {
     if (design) return;
     e.stopPropagation();

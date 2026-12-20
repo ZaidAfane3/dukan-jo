@@ -1,3 +1,4 @@
+import { readCookie, setCookie } from "@/components/legacyNames";
 import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { noteLogin, noteSigninPlace, secureCookies, startSession } from "./auth";
@@ -12,7 +13,7 @@ import { giveStoreNumber } from "./storeNumber";
    only its hash is kept. It lasts PENDING_MINUTES. The account is made only once the code is right, so an address
    nobody confirmed never holds an account. */
 
-export const SIGNUP_COOKIE = "dukkan-signup";
+export const SIGNUP_COOKIE = "bastah-signup";
 const PENDING_MINUTES = 60;
 const hashOf = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -35,10 +36,10 @@ export async function startPending(res: NextResponse, req: NextRequest, f: Pendi
 }
 
 export function setPendingCookie(res: NextResponse, req: NextRequest, token: string) {
-  res.cookies.set(SIGNUP_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: PENDING_MINUTES * 60 });
+  setCookie(req, res, SIGNUP_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: PENDING_MINUTES * 60 });
 }
 export function clearPendingCookie(res: NextResponse, req: NextRequest) {
-  res.cookies.set(SIGNUP_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: 0 });
+  setCookie(req, res, SIGNUP_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: 0 });
 }
 
 export type Pending = {
@@ -57,7 +58,7 @@ export type Pending = {
 
 /** The sign-up this browser is waiting on (still within its hour), or null */
 export async function currentPending(req: NextRequest): Promise<Pending | null> {
-  const token = req.cookies.get(SIGNUP_COOKIE)?.value;
+  const token = readCookie(req.cookies, SIGNUP_COOKIE);
   if (!token || token.length > 100) return null;
   const { rows } = await (await db()).query(`SELECT * FROM signup_pending WHERE token_hash = $1 AND expires_at > now()`, [hashOf(token)]);
   const p = rows[0];

@@ -7,7 +7,7 @@ import { SUSPENDED_PATH } from "./suspended";
 /* One Bastah tab at a time per account, in each browser (like WhatsApp Web). Two tabs editing the same store would each
    save their own copy, and the later save would undo the other's changes without a word.
 
-   The active tab holds a lease in a cookie ("dukkan-tab-<a short hash of the email>": its id and when it last renewed
+   The active tab holds a lease in a cookie ("bastah-tab-<a short hash of the email>": its id and when it last renewed
    it; the email itself is never in a cookie, which goes with every request), renewed every 2 seconds. A cookie, not localStorage: writing localStorage would wake every other tab's storage listeners every 2
    seconds (some read the whole product list again), and a cookie can still be read at once by a tab opening. A lease not renewed for 5 seconds (the tab closed or crashed) is free, and so is one its tab let go of while
    leaving the page ("left"): a new tab then takes it without asking. Otherwise the new tab shows "Bastah is open in
@@ -41,12 +41,14 @@ const LEASE_MS = 5_000;
 const RENEW_MS = 2_000;
 const HANDOFF_WAIT = 3_000;
 const TAKE_WAIT = 5_000;
-const ID_KEY = "dukkan-tab-id";
+const ID_KEY = "bastah-tab-id";
 /* the id of the page using ID_KEY now, until it leaves (see the copy of a tab above) */
-const ALIVE_KEY = "dukkan-tab-alive";
-const LEASE_PREFIX = "dukkan-tab-";
+const ALIVE_KEY = "bastah-tab-alive";
+const LEASE_PREFIX = "bastah-tab-";
+/* the lease cookies' name before the Bastah rename (legacyNames.ts): a lease under it is still honoured until it ends */
+const OLD_LEASE_PREFIX = "dukkan-tab-";
 /* accounts.ts SYNCED: cleared so the tab taking over loads the store from the server again */
-const SYNCED = "dukkan-synced";
+const SYNCED = "bastah-synced";
 /* a short hash of the account's email, so the cookie's name says nothing about whose it is (FNV-1a) */
 function shortHash(text: string): string {
   let h = 0x811c9dc5;
@@ -57,7 +59,7 @@ function shortHash(text: string): string {
   return (h >>> 0).toString(36);
 }
 const leaseCookie = (a: string) => `${LEASE_PREFIX}${shortHash(a.trim().toLowerCase())}`;
-const messageKey = (a: string) => `dukkan-tab-message:${a}`;
+const messageKey = (a: string) => `bastah-tab-message:${a}`;
 
 let state: TabState = "off";
 let decided = false;
@@ -140,7 +142,9 @@ function readLease(): Lease | null {
   if (!account) return null;
   try {
     const name = `${leaseCookie(account)}=`;
-    const raw = document.cookie.split("; ").find((c) => c.startsWith(name))?.slice(name.length);
+    const oldName = OLD_LEASE_PREFIX + name.slice(LEASE_PREFIX.length);
+    const all = document.cookie.split("; ");
+    const raw = (all.find((c) => c.startsWith(name)) ?? all.find((c) => c.startsWith(oldName)))?.slice(name.length);
     const [id, at, left] = (raw ?? "").split(".");
     return id && Number.isFinite(Number(at)) ? { id, at: Number(at), left: left === "1" || left === "2", took: left === "2" } : null;
   } catch {
@@ -153,6 +157,8 @@ function writeLease(l: Lease | null) {
   try {
     const value = l ? `${l.id}.${l.at}.${l.took ? 2 : l.left ? 1 : 0}` : "";
     document.cookie = `${leaseCookie(account)}=${value}; path=/; max-age=${l ? 3600 : 0}; samesite=strict`;
+    const old = OLD_LEASE_PREFIX + leaseCookie(account).slice(LEASE_PREFIX.length);
+    if (document.cookie.split("; ").some((c) => c.startsWith(`${old}=`))) document.cookie = `${old}=; path=/; max-age=0; samesite=strict`;
   } catch {
     /* cookies blocked: nothing is held back (see storageWorks) */
   }
@@ -164,9 +170,9 @@ const expired = (l: Lease | null) => !l || Date.now() - l.at >= LEASE_MS;
 function storageWorks(): boolean {
   try {
     if (!navigator.cookieEnabled) return false;
-    document.cookie = "dukkan-tab-test=1; path=/; samesite=strict";
-    const ok = document.cookie.includes("dukkan-tab-test=1");
-    document.cookie = "dukkan-tab-test=; path=/; max-age=0";
+    document.cookie = "bastah-tab-test=1; path=/; samesite=strict";
+    const ok = document.cookie.includes("bastah-tab-test=1");
+    document.cookie = "bastah-tab-test=; path=/; max-age=0";
     return ok && (typeof BroadcastChannel !== "undefined" || !!window.localStorage);
   } catch {
     return false;
@@ -371,7 +377,7 @@ function listen() {
   if (listening) return;
   listening = true;
   try {
-    channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("dukkan-tabs") : null;
+    channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("bastah-tabs") : null;
     if (channel) channel.onmessage = (e) => heard(e.data);
   } catch {
     channel = null;
@@ -430,8 +436,10 @@ const expire = (name: string) => {
 /* the lease cookie as it was named before (with the email in its name): removed */
 function forgetOldLease(a: string) {
   try {
-    const old = `${LEASE_PREFIX}${encodeURIComponent(a)}`;
-    if (document.cookie.split("; ").some((c) => c.startsWith(`${old}=`))) expire(old);
+    for (const p of [LEASE_PREFIX, OLD_LEASE_PREFIX]) {
+      const old = `${p}${encodeURIComponent(a)}`;
+      if (document.cookie.split("; ").some((c) => c.startsWith(`${old}=`))) expire(old);
+    }
   } catch {
     /* cookies blocked */
   }
@@ -443,7 +451,7 @@ function forgetLeases() {
     document.cookie
       .split("; ")
       .map((c) => c.slice(0, c.indexOf("=")))
-      .filter((n) => n.startsWith(LEASE_PREFIX))
+      .filter((n) => n.startsWith(LEASE_PREFIX) || n.startsWith(OLD_LEASE_PREFIX))
       .forEach(expire);
   } catch {
     /* cookies blocked */

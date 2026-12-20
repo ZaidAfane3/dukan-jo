@@ -11,7 +11,7 @@ import { isMediaUrl } from "../safe";
    its address ("/media/<id>", see components/media.ts); a background kept here before that is sent there the next
    time the store is opened (serverSync.ts resendOldPictures). useMediaUrl shows both. */
 
-const DB = "dukkan-media";
+const DB = "dukkan-media";  /* kept through the Bastah rename (legacyNames.ts): a new name would be a new, empty database in every browser */
 const STORE = "media";
 
 function open(): Promise<IDBDatabase> {

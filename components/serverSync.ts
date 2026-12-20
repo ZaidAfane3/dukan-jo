@@ -16,6 +16,7 @@
    account sends them first (resumeSaves). Leaving the page while a change is still on its way asks first. */
 
 import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, signedInAs } from "./demoSandbox";
+import { oldName } from "./legacyNames";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
 import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
@@ -33,7 +34,7 @@ import { timeoutSignal } from "./timeoutSignal";
    browser has fetched the products after, so the Orders page knows when to fetch them again (pullOnlineKeys). */
 
 export const ONLINE_KEYS = ["seen-products", "seen-coupons"];
-const revsKey = () => `dukkan-revs:${signedInAs() ?? ""}`;
+const revsKey = () => `bastah-revs:${signedInAs() ?? ""}`;
 
 function readRevs(): Record<string, number> {
   try {
@@ -149,13 +150,13 @@ const CLIENT_HEADER = "X-Dukkan-Client";
    email belongs to the same account under its new one: `follow` gives the email it goes by now. */
 const renamed = new Map<string, string>();
 const follow = (owner: string | null): string | null => (owner ? renamed.get(owner) ?? owner : null);
-const revsKeyOf = (owner: string) => `dukkan-revs:${owner}`;
+const revsKeyOf = (owner: string) => `bastah-revs:${owner}`;
 
-/* the other "dukkan-<name>:<email>" keys kept beside the store (forgetAccount.ts has the whole list): the support ticket
+/* the other "bastah-<name>:<email>" keys kept beside the store (forgetAccount.ts has the whole list): the support ticket
    drafts (ticketDrafts.ts), when this browser first saw the account (TwoStepPrompt.tsx: the 2-step reminder's clock) and
    the "Use here" message between tabs (oneTab.ts). Left under the old email, nothing would read them again, and the next
    sign-in would remove them as another account's. */
-const NAMED_BESIDE = ["dukkan-ticket-drafts:", "dukkan-2fa-first-seen:", "dukkan-tab-message:"];
+const NAMED_BESIDE = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah-tab-message:"];
 /* this tab's sends held for Undo, "<key>:<email>", each naming its account inside too (heldSend.tsx keepDraft) */
 const HELD_SENDS = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
@@ -220,7 +221,7 @@ export function pauseSaves(): () => void {
    older value (this tab's, or another tab's) never crosses out a newer change of the same key. `marks` are this tab's
    own changes still unconfirmed (they decide the leave warning). */
 const marks = new Map<string, string>();
-const outboxKey = (owner: string) => `dukkan-outbox:${owner}`;
+const outboxKey = (owner: string) => `bastah-outbox:${owner}`;
 const newMark = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 function readOutbox(owner: string): Record<string, string> {
@@ -248,8 +249,8 @@ function editOutbox(owner: string, change: (o: Record<string, string>) => void) 
 export function forgetOutboxes(keep: string | null) {
   try {
     const ls = window.localStorage;
-    const all = Array.from({ length: ls.length }, (_, i) => ls.key(i)).filter((k): k is string => !!k?.startsWith("dukkan-outbox:"));
-    all.forEach((k) => k !== (keep && outboxKey(keep)) && ls.removeItem(k));
+    const all = Array.from({ length: ls.length }, (_, i) => ls.key(i)).filter((k): k is string => !!k && (k.startsWith("bastah-outbox:") || k.startsWith("dukkan-outbox:")));
+    all.forEach((k) => k !== (keep && outboxKey(keep)) && k !== (keep && oldName(outboxKey(keep))) && ls.removeItem(k));
   } catch {
     /* storage blocked */
   }
@@ -408,12 +409,12 @@ let saveNowPressed = 0;
 
 /** Fired on window when the server refused a save for good; detail is its answer ("slug-taken", "suspended", "not-ready", "too-big",
     "invalid", or "media-full" when the store's space for pictures is full) */
-export const SAVE_REFUSED = "dukkan-save-refused";
+export const SAVE_REFUSED = "bastah-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
 
 /** Fired on window when changes could not reach the server and wait to be sent again (detail true: no connection, or
     the server is busy), and when they have gone since (detail false). SaveNotice.tsx says so. */
-export const SAVE_WAITING = "dukkan-save-waiting";
+export const SAVE_WAITING = "bastah-save-waiting";
 let waitingNow = false;
 const waiting = (on: boolean) => {
   if (on === waitingNow || typeof window === "undefined") return;
@@ -430,7 +431,7 @@ export const lastNotReady = () => notReadyReason;
 /** Fired on window when the server did not keep a theme put on the store because it is a paid one this store has not
     bought (app/api/store PUT "theme-not-bought"); detail is the theme's id. The page also fires it when it stops such a
     change itself before saving anything (the designer, My themes). SaveNotice.tsx says so, with a way to buy it. */
-export const THEME_NOT_BOUGHT = "dukkan-theme-not-bought";
+export const THEME_NOT_BOUGHT = "bastah-theme-not-bought";
 
 /* his themes with none in use (Bastah's default), for a refused save of them when the server had none yet */
 function themesWithoutActive(v: string): string | null {
@@ -536,7 +537,7 @@ type Reply = { status: number; result: string; rewritten?: Record<string, string
    "stale" with its current copy, is merged item by item (and field by field) and sent again (at most 3 times, then the
    page says so). */
 type Base = { v: string } & ListMarks;
-const basesKey = (owner: string) => `dukkan-base:${owner}`;
+const basesKey = (owner: string) => `bastah-base:${owner}`;
 
 /* A key's base: its version, and for a list the marks of its items and of their fields as in `text` */
 function baseOf(k: string, v: string, text: string | null | undefined): Base {
@@ -652,7 +653,7 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
     staleTries.delete(k);
     settle(owner, k, marks.get(k));
     try {
-      sessionStorage.removeItem("dukkan-synced");
+      sessionStorage.removeItem("bastah-synced");
     } catch {
       /* storage blocked */
     }
@@ -839,7 +840,7 @@ const DESIGN_KEY = "seen-storefront";
     or device since this browser's copy was made (takeTheirs). This browser now has that newer design. The designer,
     when open, cancels it and says so itself (his work stays on its screen); otherwise the design sent is kept as the
     designer's draft and the page says it (SaveNotice.tsx "design-stale"). */
-export const DESIGN_CHANGED_ELSEWHERE = "dukkan-design-changed-elsewhere";
+export const DESIGN_CHANGED_ELSEWHERE = "bastah-design-changed-elsewhere";
 const DESIGN_DRAFT_KEY = "seen-design-draft";
 function keepRefusedDesign(design: string) {
   try {

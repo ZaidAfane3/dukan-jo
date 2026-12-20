@@ -6,7 +6,7 @@ export type Suspension = { reason: string; since: string | null };
 
 /** The suspended screen */
 export const SUSPENDED_PATH = "/suspended";
-const KEY = "dukkan-suspended";
+const KEY = "bastah-suspended";
 
 /** The reason and date from a server answer ({ result: "suspended", reason, since }), or null for any other answer */
 export function asSuspension(reply: unknown): Suspension | null {

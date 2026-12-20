@@ -38,7 +38,7 @@ const local = new FakeStorage();
 const win = Object.assign(new EventTarget(), { localStorage: local, sessionStorage: new FakeStorage() });
 Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, window: win });
 const ME = "a@x.com";
-local.setItem("dukkan-account", ME);
+local.setItem("bastah-account", ME);
 
 const { installAccounts, signInAs, storageEventKey } = await import("./demoSandbox");
 installAccounts();
@@ -128,7 +128,7 @@ describe("every page hears another tab's change by the key's own name (storageEv
     expect(storageEventKey(otherTab("seen-products"))).toBe(null);
     expect(storageEventKey(otherTab(null))).toBe(null);
     /* the keys every account shares are kept with no account in front */
-    expect(storageEventKey(otherTab("dukkan-account"))).toBe("dukkan-account");
+    expect(storageEventKey(otherTab("bastah-account"))).toBe("bastah-account");
   });
 
   it("an event this tab sends itself (serverSync showAgain: no storage named) already uses the pages' names", () => {
