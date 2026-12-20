@@ -58,8 +58,15 @@ function firstOrderAt(input: ReportInputs | null): number | null {
 export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind; setOpen: (v: PanelKind) => void; lang: "ar" | "en"; inputs: () => ReportInputs | null }) {
   const w = reportsCopy[lang].files;
   const [list, setList] = useState<SavedReport[]>([]);
-  /* the report whose file is being made (its download button waits) */
-  const [making, setMaking] = useState<number | null>(null);
+  /* the reports whose files are being made (their download buttons wait; one each, so another's press frees none) */
+  const [making, setMaking] = useState<ReadonlySet<number>>(() => new Set());
+  const startMaking = (id: number) => setMaking((m) => new Set(m).add(id));
+  const doneMaking = (id: number) =>
+    setMaking((m) => {
+      const n = new Set(m);
+      n.delete(id);
+      return n;
+    });
   /* the report «تعديل» opened in the create panel (its type, period, format and columns), null for a new one */
   const [editing, setEditing] = useState<SavedReport | null>(null);
 
@@ -105,25 +112,25 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     /* he lands in «إدارة التقارير» with the new report at the top of his list (owner, 20 Dec 2026) */
     setOpen("manage");
     /* its row in the list waits while the file is made, like «تنزيل» (no second file from a press meanwhile) */
-    setMaking(r.id);
+    startMaking(r.id);
     try {
       const ok = await makeFile(r);
       if (!ok) return toast(w.notMade, r.name, true);
       toast(w.saved, r.format ? w.printHint : reportFileName(r.name, "csv", lang));
     } finally {
-      setMaking(null);
+      doneMaking(r.id);
     }
   };
 
   const download = async (r: SavedReport) => {
-    setMaking(r.id);
+    startMaking(r.id);
     try {
       const ok = await makeFile(r);
       if (!ok) toast(w.notMade, r.name, true);
       /* the PDF's print window says the rest (as in the mock-up, no toast for it) */
       else if (!r.format) toast(w.downloaded, reportFileName(r.name, "csv", lang));
     } finally {
-      setMaking(null);
+      doneMaking(r.id);
     }
   };
 
@@ -236,7 +243,7 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
 export const savedReportDay = (t: number, lang: "ar" | "en") =>
   new Date(t).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short", year: "numeric", timeZone: JORDAN_TZ });
 
-function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: number | null; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
+function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
   const day = (t: number) => savedReportDay(t, lang);
   /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted), as the create
@@ -260,7 +267,7 @@ function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: 
                     {w.types[r.section]} · {r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[lang].periodName(reportPeriod(r))} · {columnsLine(r)} · {day(r.id)}
                   </small>
                 </span>
-                <button type="button" className="rp-ri" onClick={() => onDownload(r)} disabled={making === r.id} aria-label={`${w.download} ${r.name}`} title={w.download}>
+                <button type="button" className="rp-ri" onClick={() => onDownload(r)} disabled={making.has(r.id)} aria-label={`${w.download} ${r.name}`} title={w.download}>
                   <TwoTone d={DL_D} tint={DL_TINT} />
                 </button>
                 <button type="button" className="rp-ri" onClick={() => onEdit(r)} aria-label={`${w.edit} ${r.name}`} title={w.edit}>

@@ -202,13 +202,17 @@ export function Delivery() {
   /* a link to his own courier's
      proofs (#courier-proof, from that list or the top bar's proof mark): they show once the setup is read, so the page
      scrolls to them then */
-  /* the link opens the proofs' part even when he folded it shut (a shut part's insides can't be reached) */
+  /* the link opens the proofs' part even when he folded it shut (a shut part's insides can't be reached); once only:
+     the part then stays open (Fold's must) and he can fold it again */
   const [proofLinked, setProofLinked] = useState(false);
   useEffect(() => {
     const hash = ready ? window.location.hash : "";
     if (hash !== "#courier-proof") return;
     setProofLinked(true);
-    requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
+    requestAnimationFrame(() => {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+      setProofLinked(false);
+    });
   }, [ready]);
   /* only this page can put the options back in its form: its undo goes when it closes */
   useEffect(() => () => dropUndos("delivery"), []);

@@ -1356,7 +1356,7 @@ async function serverFigures(p: Period): Promise<PeriodResult | null> {
     worked out on the page. Read again when the period changes, and in the browser when the orders do. */
 function useClosedFigures(
   period: Period | null,
-  input: { orders: StoreOrders["orders"]; products: Product[]; visits: VisitStats | null; ready: boolean; now: number },
+  input: { orders: StoreOrders["orders"]; products: Product[]; visits: VisitStats | null; ready: boolean; now: number; readAt: number | null },
 ): { state: "loading" | "ready" | "failed"; result: PeriodResult | null; retry: () => void } {
   /* read again when a month ends and once it has settled (closedMonths.ts SETTLE_MS), so a picked month left open past
      its end turns into a closed one (or one not closed) instead of keeping its live answer */
@@ -1368,7 +1368,8 @@ function useClosedFigures(
   const now = useRef(input.now);
   now.current = input.now;
   /* a picked period that still has this month in it (December, Q4, 2026) moves with the orders like «هذا الشهر»: on the
-     server path it is asked again at each read of the orders (every minute), its last answer staying in view meanwhile */
+     server path it is asked again at each successful read of the orders (every minute; not while none has come, which
+     would ask again at every render), its last answer staying in view meanwhile and through a failed ask */
   const moving = !!period && monthsOfPeriod(period, input.now).some((m) => !monthEnded(m, input.now));
   useEffect(() => {
     if (!period || (!server && !input.ready)) return;
@@ -1376,12 +1377,13 @@ function useClosedFigures(
     const load = server
       ? serverFigures(period)
       : periodFigures(period, now.current, browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: now.current, tour: demoActive() })).catch(() => null);
-    void load.then((r) => live && setGot({ key, result: r }));
+    /* a failed ask again for the same period keeps the figures already shown (a failed first ask shows the failure) */
+    void load.then((r) => live && setGot((g) => (!r && g.key === key && g.result ? g : { key, result: r })));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tries, server, server || input.ready, server ? null : input.orders, server ? null : input.products, server ? null : input.visits, server && moving ? input.now : null]);
+  }, [key, tries, server, server || input.ready, server ? null : input.orders, server ? null : input.products, server ? null : input.visits, server && moving ? input.readAt : null]);
   const retry = useCallback(() => {
     setGot({ key: "", result: null });
     setTries((n) => n + 1);
@@ -1491,6 +1493,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
     visits: visits.stats,
     ready: data.state === "ready" && (!visits.on || visits.loaded),
     now: now.getTime(),
+    readAt: data.at?.getTime() ?? null,
   });
   /* the figures shown: null while they load (or when a month, quarter or year could not be read) */
   const shown = isLive ? (data.state === "ready" ? liveResult : null) : closed.result;
