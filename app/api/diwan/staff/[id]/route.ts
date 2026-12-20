@@ -99,15 +99,8 @@ export const PATCH = staffRoute("staff", async (req: NextRequest, me, { params }
       meta = { from: s.email, to: newEmail };
     } else throw new Bad("invalid");
     await c.query("COMMIT");
-    if (action === "email") {
-      /* their own email change waiting for a code (if one was started) is given up too */
-      await endCodes(emailApproveRef(id), true);
-      await endCodes(emailChangeRef(id), true);
-      target = { id, name: String(s.name ?? ""), email: newEmail };
-    } else {
-      /* a new password: the sign-in codes asked for with the old one (by whoever had it) no longer stop the member from
-         getting one, as a merchant's new password does (server/emailVerify.ts freshSignInCodes) */
-      if (action === "password" && s.email) freshCodeMail(String(s.email), "staff-login");
+    if (action === "email") target = { id, name: String(s.name ?? ""), email: newEmail };
+    else {
       meta.email = s.email;
       target = { id, name: String(s.name ?? ""), email: String(s.email ?? "") };
     }
@@ -118,6 +111,17 @@ export const PATCH = staffRoute("staff", async (req: NextRequest, me, { params }
     throw e;
   } finally {
     c.release();
+  }
+  /* kept: the codes, once the connection is given back (they read through the pool: never a second connection while
+     this one is held, r3 PR #47) */
+  if (action === "email") {
+    /* their own email change waiting for a code (if one was started) is given up too */
+    await endCodes(emailApproveRef(id), true);
+    await endCodes(emailChangeRef(id), true);
+  } else if (action === "password" && target.email) {
+    /* a new password: the sign-in codes asked for with the old one (by whoever had it) no longer stop the member from
+       getting one, as a merchant's new password does (server/emailVerify.ts freshSignInCodes) */
+    freshCodeMail(target.email, "staff-login");
   }
   const names: Record<string, string> = { active: body!.active ? "staff.reactivate" : "staff.deactivate", password: "staff.reset_password", email: "staff.email_fixed" };
   await audit(req, me.id, names[action], { type: "staff", id }, reason, meta);

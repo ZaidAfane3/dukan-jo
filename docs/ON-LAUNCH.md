@@ -7,10 +7,22 @@ Keep this list up to date: add an item whenever something is left "for launch".
 ## 1. Domain and server (whoever runs the server / Cloudflare)
 
 - [x] **Settle the name**: Bastah («بسطة») (owner, 16 Dec 2026), which also ends the clash with dukkanjo.com.
-- [ ] **Buy and set up bastah.store**: the site and its texts already say bastah.store and hello@bastah.store
-      (owner, 16 Dec 2026). The dukkan.store notes below are from before the rename.
-- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Bastah's emails (Resend) aren't marked
+- [x] **The domain**: Bastah's domain is **bastah.co**, already ours (owner, 20 Dec 2026; not bastah.store). The site
+      and its texts say bastah.co and hello@bastah.co.
+- [ ] **Set up bastah.co**: point it at the server (Cloudflare) so it opens the site. The dukkan.store notes below are
+      from before the rename.
+- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Bastah's emails (Amazon SES, see below) aren't marked
       as spam and the support address really receives mail.
+- [ ] **Send emails with Amazon SES instead of Resend** (owner, 18 Dec 2026). Today every email (codes, orders, receipts,
+      campaigns, reminders) goes out through Resend (`RESEND_API_KEY`, server/email.ts). Before launch: open Amazon SES
+      in a region near Jordan (for example eu-central-1), verify the sending domain there (its DKIM, SPF/MAIL FROM and
+      DMARC records), ask AWS to move the account out of the sandbox (until then it only sends to verified addresses),
+      and set up bounce and complaint notices so bad addresses stop being mailed. Then switch server/email.ts (and the
+      other senders that call Resend) to SES, with the new keys in the production `.env` in place of `RESEND_API_KEY`,
+      and send a test of each email before turning Resend off. Keep the campaign emails' own mail headers
+      (`List-Unsubscribe` and `List-Unsubscribe-Post`, server/campaigns.ts `unsubHeaders`, server/merchantCampaigns.ts
+      `marketingUnsubHeaders`) when switching: they give Gmail's and Yahoo's one-click "Unsubscribe", which they ask of
+      bulk senders, and DKIM must sign them. Needs Zaid (server and DNS).
 - [ ] **Move n8n off the main domain** (it answers on dukkan.store today, see below).
 
 - [ ] **Set the site address**: `NEXT_PUBLIC_SITE_HOST=<final domain>` at build time (components/siteAddress.ts). It feeds
@@ -55,7 +67,7 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       docker-compose.yml still says Dukkan, and the name is what every inbox shows as the sender (the code has no fallback).
 - [ ] **Connect with Instagram:** `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` (the read-only configuration
       that asks for `instagram_basic` only). Details in "Instagram import" below.
-- [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (for example `bastah.store`) once the domain opens the site.
+- [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (`bastah.co`) once the domain opens the site.
 - [ ] **Own domains:** `CUSTOM_DOMAIN_TARGET`, the address merchants point their www (or sub-name) CNAME at;
       `CUSTOM_DOMAIN_IP`, Bastah's public IPv4 address that a merchant's root domain's A record names (one, or several
       comma-separated); optional `CUSTOM_DOMAIN_IPV6` for an AAAA record. Details in "Custom domains".
@@ -68,12 +80,9 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 
 ## 2. Files with the demo address written in them
 
-- [ ] public/llms.txt: the key links name dukkan-demo.afaneh.dev. Replace with the final domain.
-- [ ] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) still names the demo address:
-      change it when Zaid moves the server to a Bastah domain (owner, 17 Dec 2026).
-- [ ] public/opengraph-image.png: the card shows "dukkan-demo.afaneh.dev" in its corner. Edit docs/share-card/dukkan-card.html
-      (the domain line near the end) and render it again at 1200 x 630 (open it in Chrome at that size and screenshot, or
-      use Playwright), then compress (sharp, palette PNG) to keep it under ~300 KB for WhatsApp.
+- [x] public/llms.txt: the key links name bastah.co (owner, 20 Dec 2026).
+- [x] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) is bastah.co (Zaid, #49).
+- [x] public/opengraph-image.png: the card shows bastah.co (Zaid, #50).
 
 ## 3. Search engines (the owner's accounts)
 
@@ -149,9 +158,9 @@ www.example.com open the store: **the root is served and www.example.com is sent
 (`storeForHost()` gives the host to serve). Nothing serves a store at its domain yet. For whoever runs the server
 (Zaid):
 
-- [ ] **Pick the target and set `CUSTOM_DOMAIN_TARGET`** in the production environment (e.g. `stores.bastah.store`, a
+- [ ] **Pick the target and set `CUSTOM_DOMAIN_TARGET`** in the production environment (e.g. `stores.bastah.co`, a
       hostname in Bastah's Cloudflare zone, proxied, pointing at the app). Without it the app shows the placeholder
-      `stores.bastah.store`, which does not exist yet. Changing it later means every connected merchant must change his
+      `stores.bastah.co`, which does not exist yet. Changing it later means every connected merchant must change his
       record, so pick it once.
 - [ ] **Set `CUSTOM_DOMAIN_IP`** (and `CUSTOM_DOMAIN_IPV6` if the server has a public IPv6 address): the fixed public
       address merchants' root domains point at with an A (AAAA) record; it must reach the same app/proxy as the target.
@@ -210,9 +219,51 @@ The privacy policy (components/legalContent.ts, "How long we keep it") now promi
 check the periods with a lawyer under Jordan's Personal Data Protection Law (2023) and the tax rules for keeping records.
 
 - [ ] **No order is deleted automatically.** The archive only hides delivered orders from the board.
-- [ ] **Merchants can delete only cancelled or test orders by hand**, with a warning that it can't be undone. Delivered or
-      paid orders can only be archived, so a store's sales records stay complete.
+- [ ] **Merchants can delete only cancelled or test orders that were never a sale by hand**, with a warning that it can't
+      be undone. Delivered or paid orders, and any order that was ever a sale (even one cancelled later), can only be
+      cancelled or archived, so a store's sales records and closed periods stay complete. Done on the Orders page: an
+      order he added himself that was ever a sale has Delete switched off with «هذا الطلب دخل في مبيعاتك؛ ألغِه بدلًا من
+      حذفه» (components/orderDeleteRule.ts everSale). Still to do: the server refusing a save of his orders that drops
+      such an order (today only the page checks).
 - [ ] **Erase customers' personal details 3 years after the order** (name, phone, address), and sooner when a customer
       asks. Keep the order's items, amounts and date so reports still add up.
 - [ ] **Closing a store:** the merchant can download all their orders in one file first. We keep the data 90 days in case
       they come back, then delete it, except what the law requires us to keep. Tell them this before they close.
+
+## Security test before launch (owner, 19 Dec 2026)
+- [ ] **Outside attack test with OpenHack** (github.com/openhackai/openhack): one pentest of a test copy of Bastah before
+      it goes live, to catch what code reviews can't see (server settings, live sign-in, checkout and payment pages).
+      Needs: WSL with Ubuntu (no Windows build yet), Docker Desktop, and an OpenAI, Morph or OpenRouter key (paid per
+      use; a Claude Code login only runs its code scan, not the pentest). Target: localhost or a staging copy with a
+      test merchant and test store. Never the live site or anything on Railway without Zaid's OK: those servers are his.
+
+## Bastah's own tax on commission (owner, 19 Dec 2026)
+- [ ] **Sales tax on Bastah's commission and a Bastah tax invoice for every commission payment.** The terms already
+      promise both; the app has neither today. Decide with the accountant: the tax rate on the commission, the invoice
+      numbering, and where the merchant downloads the invoice (Wallet). The merchant's commission statement then shows the
+      tax and the invoice number on each payment.
+- [ ] **Confirm the stores' sales tax (VAT) rates with the accountant.** Diwan > Settings > «نسب ضريبة المبيعات» holds the
+      rates a store registered for sales tax picks for its products and the standard one (sample: 16% standard, with
+      10, 8, 5, 4, 2, 1 and 0%; platform setting `sales_tax`). Prices are tax-included. Each order line keeps the rate it
+      was sold at, so set them right before stores start selling.
+
+## Closed months for reports (owner, 20 Dec 2026)
+- [x] **Each month is worked out once and saved, then never worked out again.** On the 1st of a month the server saves
+      the month that just ended: every Summary figure (sales, refunds, commission, costs, profit, sales tax) and every
+      report file's rows. Reports, the files and the commission statement read a closed month from what was saved, so a
+      month already sent to an accountant or paid on can never move, even if a calculation later turns out wrong.
+      Anything that happens afterwards (a refund, a cancel, Bastah's answer to an objection, a payment recorded late)
+      goes into the month it happens in. The current month stays live and says it isn't closed yet.
+- [x] **Report files by whole periods only:** a month, a quarter or a year (quarters and years are the saved months added
+      together). Drop "last 7 days", "last 30 days" and custom ranges from the files; the dashboard keeps its live recent
+      days. Chosen instead of a full money ledger: it removes the replaying of old months that every round of the money
+      checks kept finding problems in (19-20 Dec 2026).
+      Built 20 Dec 2026 (branch closed-months-2026-12-20): table `closed_months` (sealed), closed lazily the first time
+      a request needs the month (no timer), `components/closedMonths.ts` + `server/closedMonths.ts`; the tour closes its
+      months in the browser with the same function. Fix round 5 (20 Dec 2026): a month closes only 30 minutes after it
+      ends; a change the closing did not see (saved after it, whatever its time) goes into a later month, never lost and
+      never twice (each closed month saves what it saw: `closed_months.marks`).
+- [ ] **Closed months: still open.** The Wallet's own period picker still works its statement out from the ledger for
+      any days (whole months of the statement file read the saved months); the first request after a long time can be
+      slow (it closes every month back to the store's first); a quarter's or year's "same days last time" badges come
+      from saved whole months, the open month's from live figures.

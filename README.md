@@ -13,12 +13,63 @@ PostgreSQL.
   the default) and English (`/en/...`).
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
-  marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports,
-  settings, support tickets.
+  marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
+  (the overview, «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`, and report
+  files: nine types as CSV or PDF, each with the columns the merchant picks, from one column list in
+  `components/reportColumns.ts`, including the order lines and the Bastah commission statement: a new report starts on
+  the type's «نظرة سريعة» / Quick look columns, adjusted with switches in folding sections, each column with a «؟» that
+  says what it counts (`components/ReportColumnPicker.tsx`, rules in `components/reportPicker.ts`); never a customer's
+  phone, address or email), settings, support tickets. What the reports need is kept when it happens (`server/reportData.ts`, rules in
+  `components/reportFacts.ts`): every order status and payment change (`order_status_history`), refunds
+  (`order_refunds`), every stock change (`stock_history`), each order line's cost price, VAT rate and SKU from when it
+  was sold, the delivery fee a free delivery discount waived, and each order's commission rate, hours to pay and grace
+  days. Every report figure (the home page, Reports and the files) comes from one shared function per figure, in whole
+  fils and Jordan days: a sale counts on the day it became one (read from that history, `components/orderHistory.ts`)
+  and stays there; a later refund (or cancel or move back) is its own entry on its own day, so a period that ended never
+  changes; counts and amounts of a past period (still to collect, on the way, orders by status, test orders, every
+  Order lines cell) are as they stood at its end, and a file's day rows read their orders at the end of the file's
+  period, so they add up to its Total. Profit = net sales after refunds − sales with unknown cost − total costs (cost
+  of goods less goods returned, Bastah's commission as its own dated entries, free delivery he paid for, and the sales
+  tax due for a store with a tax number), where total costs and profit count only the orders whose every cost is known
+  (`components/sectionNumbers.ts` profitIn, summaryFigures). Reports read every store order page by page
+  (`GET /api/orders?all=1&before=…`, 10,000 a page, each page with only its own orders' status history), up to 300,000
+  orders (`components/orderCut.ts`); past that, the home page, Reports and every file built from the orders say, for
+  every period, that orders placed before the oldest one read, and their later sales, refunds and commission, are not
+  counted. The Bastah commission statement
+  is the Wallet's own ledger as it stood at the period's end (commission given back on its own line); a commission
+  payment counts on the day Bastah recorded it (its typed paid-on day is shown), and a corrected payment is kept in
+  `payment_edits` as a reversal and a new entry on the day of the correction. **Closed months:** a month that has
+  ended (Jordan time) is worked out once and saved (`closed_months`, sealed: every Summary figure, the month's
+  commission statement and every report file's rows with every column), then read as saved, never worked out again
+  (`components/closedMonths.ts` closeMonth, `server/closedMonths.ts`, `GET /api/closed-months`). There is no timer: a
+  month is closed the first time Reports, a file or the statement needs it after it ended (saved with `ON CONFLICT DO
+  NOTHING`, so two requests at once keep one row; the months before it are closed first, each statement opening on the
+  last one's closing), and only once it has settled, 30 minutes after it ended (`SETTLE_MS`), from one consistent
+  snapshot of the database. Each closed month also saves its watermark (`closed_months.marks`, `server/closedMarks.ts`:
+  the highest id it saw of status history, refunds, payments, payment corrections and objections): anything it did not
+  see (a refund, a cancel, Bastah's answer to an objection, a payment, one of his own orders saved late, or a change
+  stamped just before midnight but saved after the closing) counts once, in a later month (`markedAt`). A month that
+  ended but is not closed is worked out from its own days, statement, stock at its end and the closed-carts line; a
+  month before the store opened says so («قبل افتتاح متجرك»). The tour keeps its status changes in its own storage
+  (`components/tourMoves.ts`) so its months follow the same rule. Report files and the Reports page cover this
+  month (live, «الشهر الحالي · لم ينتهِ بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
+  الأرقام محفوظة كما أُقفلت في …») added up, with the open month live when it is inside. A closed month's abandoned
+  carts file says carts are kept 30 days only. What is read at a period's end (still on the way, still to collect,
+  orders by their status at the end, an order line's state, lost orders, the stock: `end` in
+  `components/reportColumns.ts`) is never the months added up: a quarter or a year shows its own end, worked out once
+  when its last month closes (the open one's now). A month is never closed from data that was not read whole (more
+  orders than can be read, or its visits not read): it is worked out now, with the note, and closed on a later
+  request. The home page keeps its live recent days. Products have an optional SKU (and one per size and colour); a store registered for sales tax picks each
+  product's VAT rate from Diwan's `sales_tax` setting (prices include the tax). Each order keeps its lines' rates and the
+  store's tax number as they were when it was placed, and its invoice (the A4 sheet and the emailed link) prints those,
+  whatever the tax settings say later. An order he added himself that was ever a sale can't be deleted, only cancelled. A customer's email always reaches the merchant masked (`sa***@gmail.com`,
+  `components/safeEmail.ts`); the emails to customers go from the server. The merchant writes to one customer through
+  Bastah too: «راسل العميل» / "Message customer" on an order, and a reply to a contact-form message from the bell
+  (`server/customerMail.ts`), sent under the store's name with no Reply-To, so neither side sees the other's address.
 - **Store designer** (`/design`) and the **theme store** (`/themes`, `/themes/mine`).
 - **Public stores** at `/<store-address>`, with cart, checkout, order lookup and reviews.
 - **Diwan** (`/diwan`), the staff console: stores, payments, tickets, complaints, announcements, campaigns to merchants,
-  pop-ups, pages, themes, Bastah Ship, staff and platform settings.
+  pop-ups, pages, themes, Bastah Ship, staff and platform settings. It has its own logo, tab icon and tab titles («… · ديوان» / "… · Diwan").
 - **Platform tour** (`/demo`): a made-up perfume store to try the dashboard with fake data.
 
 ## Typography
@@ -92,12 +143,29 @@ starts from it. `loadConfig()` in `components/storefront/storage.ts` picks a sto
 **Themes** are separate from the template. A theme is a function that builds a store design (the same JSON the designer
 edits). Using one replaces a store's own design and does not change the template.
 
-- Theme store `/themes` and My themes `/themes/mine`, in the Store group of the dashboard sidebar.
+- Theme store `/themes` and My themes `/themes/mine`, in the Store group of the dashboard sidebar. The theme store shows
+  short cards (picture, name, price, one button; the eye or the picture opens the preview window with the description and
+  what is inside), a price filter (Free / Paid) in a side column that folds away on a wide screen and opens as a drawer on
+  a phone, and a Sort (relevance, newest, price). The filter and sort are kept in the address
+  (`?price=free&sort=newest`, `components/themeFilters.ts`).
 - Catalog and ownership: `components/themes.ts`. Themes today: Bastah (default), Bastah Founders (free,
   `components/storefront/madaTheme.ts`), Misk (`atelierTheme.ts`) and Lamma (`lammaTheme.ts`). Diwan can add more.
 
+**Store language** («لغة المتجر»): Arabic, English, or Arabic and English, chosen in the setup's Store identity step and
+in the designer's Store identity (kept in the design as `header.storeLanguage`, `components/storeEnglish.ts`; a new store
+is in Arabic). A store in one language shows only that language to every visitor, with no language button, and its
+checkout, order page and emails follow it; the merchant's forms ask the store's texts in that language only. Diwan's
+`store_english` platform setting turns the choice on; with it off every store is in both languages.
+
 **The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
-`components/demoData.ts`). The store designer opens in it but is view-only.
+`components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data
+there: two years of orders (most in the last three months, so Reports can compare periods), new and returning
+customers, discounts, sizes and colours, brands, cost prices and SKUs, Bastah Ship / own courier / pickup, refunds, abandoned
+carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet and its objection statement.
+Its past months are closed in the browser with the same closing function (`components/tourClosedMonths.ts`, kept in
+the tab's storage).
+A new dashboard feature gets its sample data in `demoData.ts` too (`components/demoData.test.ts` checks the basics).
+Nothing a visitor does in the tour is saved on the server.
 
 ## Accounts and the database
 
@@ -133,6 +201,7 @@ These are the logos and icons the prototype uses today. Remember that most of th
 | Logo | What it is | File |
 | --- | --- | --- |
 | <img src="app/icon.svg" width="48" alt="Bastah"> | Bastah mark, also the browser tab icon | `app/icon.svg` |
+| <img src="public/diwan/svg/diwan-lockup-horizontal.svg" height="28" alt="Diwan"> | Diwan logo (the owner's files, used as they came): the one-line lockup in Diwan's side menu, the symbol alone when the menu is folded, the stacked lockup on the sign-in page, the icon as Diwan's browser tab icon and home-screen app (`public/diwan/manifest.webmanifest`), and the PNG lockup on the emails Diwan sends its team | `public/diwan/svg/` (SVG: lockups, symbol, icon, words, on-dark and one-colour versions), `public/diwan/png/` (icon 16 to 512, lockups for emails) |
 | <img src="public/logos/visa.png" height="28" alt="Visa"> | Visa, payment methods | `public/logos/visa.png` |
 | <img src="public/logos/applepay.png" height="28" alt="Apple Pay"> | Apple Pay, payment methods | `public/logos/applepay.png` |
 | <img src="public/logos/cliq.png" height="40" alt="CliQ"> | CliQ, payment methods | `public/logos/cliq.png` (`cliq-tight.png` is the same logo without the empty space, used in the footer) |

@@ -3,12 +3,14 @@ import { storeHome } from "@/components/campaignRules";
 import { dateLocale, type Lang } from "@/components/content";
 import { pagesForShow, starterLegalPages } from "@/components/diwan/platformSettings";
 import { BOARD_STAGES, INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
-import { cleanInvoice } from "@/components/records";
+import { cleanInvoice, taxNumber } from "@/components/records";
 import { safeStoredImage } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizePages } from "@/components/safeDesign";
 import { colourName, inLang, KNOWN_CITIES, lineColour } from "@/components/safeOrder";
 import { latin } from "@/components/digits";
+import { JORDAN_TZ } from "@/components/jordanTime";
+import { sheetVat, vatOrderOfRow } from "@/components/sheetVat";
 import { jordanNumber } from "@/components/phone";
 import { SITE_HOST, storeUrl } from "@/components/siteAddress";
 import type { SheetData } from "@/components/InvoiceSheet";
@@ -239,7 +241,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   /* older than Diwan's days (read now, so a change there applies to the links already sent too) */
   if (now - who.sent > sw.invoice_emails.days * 24 * 60 * 60) return { why: "expired", store: named() };
   const { rows: orders } = await pool.query(
-    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes, delivery_note
+    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes, delivery_note, tax_number
        FROM store_orders WHERE id = $1 AND account_id = $2`,
     [who.orderId, who.accountId],
   );
@@ -287,6 +289,12 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   const discount = Number(o.discount) || 0;
   const created = o.created_at instanceof Date ? o.created_at : new Date(text(o.created_at));
   const pay = text(o.payment_method);
+  /* the sales tax inside its prices by the rate each line kept, as the merchant's A4 invoice and the reports count it
+     (R25: components/sheetVat.ts, the order read as the reports read it) */
+  const vat = sheetVat(vatOrderOfRow(o));
+  /* and the store's tax number as it was when the order was placed (R33: NULL on older orders, then components/sheetVat.ts
+     invoiceTax decides), never the one in the settings today */
+  const taxNo = o.tax_number == null ? undefined : taxNumber(String(o.tax_number));
 
   return {
     settings,
@@ -295,7 +303,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
     data: {
       invoiceNo: text(o.number),
       orderNo: text(o.number),
-      date: created.toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Amman" }),
+      date: created.toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
       customer: text(o.customer_name).trim(),
       /* the city, then only the start of the street (the merchant's own invoice has the whole address) */
       customerAddress: pickup ? w.pickup : [city ? inLang(city, KNOWN_CITIES, L) : "", streetStart(text(o.address))].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
@@ -305,6 +313,8 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       subtotal: Number(o.subtotal) || 0,
       delivery: pickup ? 0 : Number(o.delivery_fee) || 0,
       ...(discount ? { discount } : {}),
+      ...(vat ? { vat } : {}),
+      ...(taxNo !== undefined ? { taxNumber: taxNo } : {}),
       total: Number(o.total) || 0,
       note: maskPhones(text(o.notes).trim()) || undefined,
       /* his note for the courier (a delivered order only) */

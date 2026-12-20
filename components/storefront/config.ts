@@ -1,6 +1,8 @@
 /* The contract between the starter storefront and the store designer.
    Plain JSON only: the designer edits this object, the storefront renders it. */
 
+import type { StoreLanguage } from "../storeEnglish";
+
 export type Bi = { en: string; ar: string };
 /** The store's other pages that have blocks of their own (see StorefrontConfig.pageBlocks) */
 export const blockPages = ["product", "category", "search"] as const;
@@ -604,10 +606,11 @@ export type StorefrontConfig = {
   texture: { pattern: PatternKey; watermark: Bi; /* where the pattern shows (default: under the cover), how strong it is, and whether it fades toward the bottom (default: yes) */ area?: "all" | "below" | "top"; strength?: "light" | "medium" | "strong"; fade?: boolean };
   /* showLanguage: a button in the header that lets visitors switch the store between Arabic and English. Off by default:
      when he turns it on he must write his titles and texts in the other language too. While Diwan's store_english switch
-     is on it is the store's «اللغة الإنجليزية» / "English" (components/storeEnglish.ts): off, the store is Arabic only. */
+     is on it follows the store's language, «لغة المتجر» / "Store language" (storeLanguage: "ar" | "en" | "both", none in a
+     design from before it: components/storeEnglish.ts designLanguage): on for both, off for a store in one language. */
   /* background, text: the header bar's own color and the color of its words and links («ألوان رأس الصفحة» / "Header colors").
      "" or none: the page's background and text, as before. Words that would not read on the bar get an automatic color. */
-  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean; background?: string; text?: string; /* «رأس شفاف فوق الغلاف» / "See-through over the cover": on the home page the header sits over an edge-to-edge cover with white words, and turns solid once the shopper scrolls (only where coverUnderHeader) */ overCover?: boolean };
+  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; storeLanguage?: StoreLanguage; sticky: boolean; background?: string; text?: string; /* «رأس شفاف فوق الغلاف» / "See-through over the cover": on the home page the header sits over an edge-to-edge cover with white words, and turns solid once the shopper scrolls (only where coverUnderHeader) */ overCover?: boolean };
   /* favicon: the small icon in the browser tab, a small data URL kept in this browser */
   /* nameFont, nameColor: the store name in a font and a color of its own (header and footer). tagline: a small line under the name,
      with its own font and color (none: thin and slanted, in the accent color) */
@@ -885,7 +888,8 @@ const CHIP_SAMPLES: { label: Bi; color: string }[] = [
   { label: { en: "Offers", ar: "عروض" }, color: "#ffe36e" },
   { label: { en: "Gifts", ar: "هدايا" }, color: "#b9f3d0" },
 ];
-/** A colored button added to the row: the next sample words and color in turn, leading to the store's products (`to`) */
+/** A colored button added to the row: the next sample words and color in turn, leading to `to` (a theme's own design).
+    The designer's new ones have none (owner, 19 Dec 2026): hidden from customers until he picks where each goes. */
 export const newChip = (n: number, key: string, to = "") => ({ key, label: { ...CHIP_SAMPLES[n % CHIP_SAMPLES.length].label }, color: CHIP_SAMPLES[n % CHIP_SAMPLES.length].color, link: to });
 
 /* A new promo-banners element starts with one banner he can fill in. */
@@ -961,7 +965,7 @@ export function fontChoices(lang: "en" | "ar", picked?: string, text = false): F
 }
 
 /* A new row of colored chips (quick categories). Each chip has its own color and sits a little tilted. */
-export function newChips(id: string, /* where every chip leads at first: the store's products (see shopTarget), never nowhere */ to = ""): SectionConfig {
+export function newChips(id: string, /* where every chip leads at first (a theme's own design); none: hidden until he picks */ to = ""): SectionConfig {
   return {
     id,
     type: "chips",
@@ -1072,8 +1076,11 @@ export function shopTarget(cfg: StorefrontConfig, compact?: boolean, empty?: (s:
   return (compact === undefined ? pick(shown.filter((x) => !x.showOn)) ?? pick(shown) : pick(shown)) ?? "";
 }
 
-/** The menu, the header's links, the bar above the header and every block of the page, with each link to a page the store does not
-    have (a theme's sample page, or a page he deleted) led to his own page of the same title or kind, or else to his products.
+/** The menu, the header's links, the bar above the header and every block of the page, with each link to a theme's sample page
+    (a page the store does not have) led to his own page of the same title or kind, or else to his products. A link to a
+    page of his own that customers can't open (he deleted or hid it) stays as it is: customers don't see it
+    (hideDeadPageLinks) and the designer marks it in red (PageLink.tsx), so it never quietly leads somewhere else
+    (pages test: a hidden page's header link opened the products).
     `pages`: the pages of the store (null when they are not known: then only sample pages count as missing). `wordsOf`: more words
     for a missing page (a sample page's title). The footer is left as it is (see mergeFooter: it drops such links). */
 export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, wordsOf?: (id: number) => string[]): StorefrontConfig {
@@ -1086,8 +1093,9 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
      then asks where it goes) */
   const fix = (link: string, words: string[], or: string = shop): string => {
     const id = pageIdOf(link);
-    /* a page the store has stays (a copy of a theme keeps its sample pages); unknown pages: only sample ones are missing */
-    if (id === null || (has ? has.has(id) : !samplePageId(id))) return link;
+    /* a page the store has stays (a copy of a theme keeps its sample pages); unknown pages: only sample ones are missing;
+       a page of his own that is gone stays too (see above) */
+    if (id === null || !samplePageId(id) || has?.has(id)) return link;
     changed = true;
     const to = matchPage([...(wordsOf?.(id) ?? []), ...words], live);
     return to ? `page:${to.page.id}` : or;
@@ -1115,6 +1123,67 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
   return changed ? next : cfg;
 }
 
+/* ---------------- Links to a page customers can't open ---------------- */
+
+/** The design (or any part of it: a page's own blocks) as customers get it, with nothing that leads to a page they can't
+    open (`shown`: whether they can: one he deleted or hid, or with nothing in their language, can't). The rule for a page
+    that is gone (pages test #1, #11, #24): never shown, never leading somewhere else instead.
+    - a link of a list (the header, the side menu, the footer, a dropdown) is left out; a header link keeps its place
+      with no destination, so it is left out too (StorefrontTheme), and the side menu's choices still count right
+    - a picture tile and a dropdown's picture card (or picture link) are left out too, never shown leading nowhere
+      (owner, 19 Dec 2026); a tiles block or a dropdown with none left shows as empty ones do
+    - a button (its words beside its link: `button` for `link`, `button2` for `link2`) loses its words and its link, so
+      it is not drawn (a cover's main button would lead to the products with no link)
+    - anything else (a slide, a chip, a line of the bar, a "view all") loses its link: a chip is not drawn without one,
+      a slide shows without leading anywhere
+    The same object back when nothing leads to such a page. */
+export function hideDeadPageLinks<T>(v: T, shown: (id: number) => boolean): T {
+  const dead = (x: unknown) => {
+    const id = typeof x === "string" ? pageIdOf(x) : null;
+    return id !== null && !shown(id);
+  };
+  let changed = false;
+  const walk = (x: unknown): unknown => {
+    if (Array.isArray(x)) {
+      const kept = x.filter((y) => {
+        if (!y || typeof y !== "object" || Array.isArray(y)) return true;
+        const o = y as Record<string, unknown>;
+        if (!(isListLink(o) || isPictureLink(o)) || !(dead(o.link) || dead(o.to))) return true;
+        changed = true;
+        return false;
+      });
+      return kept.map(walk);
+    }
+    if (!x || typeof x !== "object") return x;
+    const o = x as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, y] of Object.entries(o)) out[k] = walk(y);
+    if (dead(o.to)) {
+      delete out.to;
+      changed = true;
+    }
+    for (const [lk, wk] of [["link", "button"], ["link2", "button2"]] as const) {
+      if (!dead(o[lk])) continue;
+      out[lk] = "";
+      /* a sign-up's button is its own (it signs up): only its "go to" after signing up is gone */
+      if (isBi(o[wk]) && !("after" in o)) out[wk] = { en: "", ar: "" };
+      changed = true;
+    }
+    return out;
+  };
+  /* the header's own links keep their places (each is walked on its own: one to a page that is gone loses its
+     destination), as the side menu counts the ones he left out of it by place */
+  const isCfg = !!v && typeof v === "object" && !Array.isArray(v) && "nav" in v && "sections" in v;
+  let next: unknown;
+  if (isCfg) {
+    const cfg = v as unknown as StorefrontConfig;
+    const links = cfg.nav.links.map(walk) as StorefrontConfig["nav"]["links"];
+    const rest = walk({ ...cfg, nav: { ...cfg.nav, links: [] } }) as StorefrontConfig;
+    next = { ...rest, nav: { ...rest.nav, links } };
+  } else next = walk(v);
+  return changed ? (next as T) : v;
+}
+
 /* ---------------- Deleting a page: the links that lead to it ---------------- */
 
 const linkKeys = ["link", "link2", "to"];
@@ -1123,11 +1192,18 @@ const linkKeys = ["link", "link2", "to"];
    links under it (only its own link goes, its sub-links stay). */
 const isListLink = (o: Record<string, unknown>) =>
   !o.menu && !("image" in o) && !Array.isArray(o.links) && (isBi(o.label) ? !("color" in o) : typeof o.en === "string" && typeof o.ar === "string");
+/* a picture tile (Tile), a dropdown's picture card (NavMenuCard) or a dropdown link with its picture and no links under it:
+   a picture with its name that leads somewhere. Customers never get one whose page is gone (hideDeadPageLinks); deleting
+   the page in the designer keeps it, still leading to that page (dropPageLinks), so his picture is not lost and it stays
+   hidden until he picks another place. */
+const isPictureLink = (o: Record<string, unknown>) =>
+  !o.menu && typeof o.image === "string" && isBi(o.label) && !("color" in o) && !(Array.isArray(o.links) && o.links.length > 0);
 const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v as Bi).en === "string" && typeof (v as Bi).ar === "string";
 
 /** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the
-    footer or a dropdown that leads to it is taken out; a button, a picture or a header link with a dropdown keeps its
-    place with no destination; the basket's terms tick box stays with no page. `found` gets the words of each link that led
+    footer or a dropdown that leads to it is taken out; a button, a slide or a header link with a dropdown keeps its
+    place with no destination; a picture tile or a dropdown's picture card keeps its link (hidden from customers until
+    he picks another place: isPictureLink); the basket's terms tick box stays with no page. `found` gets the words of each link that led
     there (and of the tick box). */
 export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = []): StorefrontConfig {
   const target = `page:${id}`;
@@ -1152,6 +1228,13 @@ export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = [
     if (leads(o)) found.push(words(o));
     for (const [k, x] of Object.entries(o)) {
       if (linkKeys.includes(k) && typeof x === "string" && x.trim() === target) {
+        /* a picture tile or a dropdown's picture card keeps its link to the deleted page: customers don't get it
+           (hideDeadPageLinks), and the designer shows the picture marked until he picks another place (owner, 19 Dec
+           2026), never an ordinary picture with no link */
+        if (k === "link" && isPictureLink(o)) {
+          out[k] = x;
+          continue;
+        }
         changed = true;
         /* a header link's "to" is left out (no destination), a button's link is emptied */
         if (k !== "to") out[k] = "";

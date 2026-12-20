@@ -12,6 +12,9 @@ import { LogoMark, resolveLogo } from "./storefront/parts";
 import { loadConfig } from "./storefront/storage";
 import type { LogoConfig } from "./storefront/config";
 import { merchantMoney } from "./moneyText";
+import { rateText } from "./commission";
+import { invoiceTax, sheetVat } from "./sheetVat";
+import { JORDAN_TZ } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
 import { load as loadPages } from "./InfoPages";
@@ -55,6 +58,14 @@ export type SheetData = {
   discount?: number;
   /* the discounts that took it off (a code, or the name customers saw) */
   discountNames?: string[];
+  /* the sales tax inside its prices, by rate (sheetVat.ts sheetVat: storeNumbers.ts orderVatByRate, the one function the
+     reports read, shared with the customer's invoice link): each line's own kept rate; none kept: not given */
+  vat?: { bp: number; amount: number }[];
+  /* the store's tax number kept with the order when it was placed (R33: "" the store was not registered then); left out
+     on older orders (sheetVat.ts invoiceTax decides what is printed) */
+  taxNumber?: string;
+  /* the settings page's sample: it shows the tax settings as they are now, not an order's */
+  sample?: true;
   total: number;
   note?: string;
   /* the customer's note for the courier, typed at checkout (a delivered order only): on the slip for whoever delivers it */
@@ -121,6 +132,7 @@ export function sampleSheet(L: Lang): SheetData {
     policy: w.returnsText,
     phone: "+962 7X XXX XXXX",
     storeAddress: w.address,
+    sample: true,
   };
 }
 
@@ -141,11 +153,13 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   /* an order added by hand has no lines, only its total: the subtotal is what the total says */
   const subtotal = items.length ? items.reduce((n, it) => n + it.qty * it.price, 0) : Math.max(0, o.total - delivery + discount);
   const facts = storeFacts(L);
+  const vat = sheetVat(o);
   const carrier = pickup ? w.pickup : o.ship || setup?.shipping?.mode === "seen" ? w.carrier1 : setup?.shipping?.mode === "own" ? setup.shipping.name || w.ownCourier : undefined;
   return {
     invoiceNo: String(o.id),
     orderNo: String(o.id),
-    date: new Date(o.created).toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }),
+    /* Jordan time, whatever the browser's time zone (R25), as the customer's invoice link and the reports date it */
+    date: new Date(o.created).toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
     customer: o.customer,
     customerAddress: pickup ? w.pickup : [o.address, o.city ? inLang(o.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
     carrier,
@@ -154,6 +168,9 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     subtotal,
     delivery,
     ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
+    ...(vat ? { vat } : {}),
+    /* the tax number as it was when it was placed (R33), never today's */
+    ...(o.taxNumber !== undefined ? { taxNumber: o.taxNumber } : {}),
     total: o.total,
     note: o.note || undefined,
     deliveryNote: (!pickup && o.deliveryNote) || undefined,
@@ -180,6 +197,9 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const L: Lang = s.invoiceLang === "en" ? "en" : "ar";
   const w = invoiceWords[L];
   const rtl = L === "ar";
+  /* the sales tax lines, the 0% line and the tax number, decided from the order (R33: sheetVat.ts invoiceTax), never
+     from today's settings, so an old order's invoice never changes when he turns tax on or off */
+  const tax = invoiceTax(data, s);
   const title = s.customTitle.trim() || w.title;
   /* the store's name and logo, and its link for the QR code, read after the page loads (they are in this browser) */
   const [mine, setMine] = useState<SheetStore | null>(null);
@@ -246,7 +266,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
           <div>
             <p className={h} style={main}>{w.from}</p>
             <p style={sub}>{shop}</p>
-            {s.taxOn && s.taxNumber && <p style={sub}>{w.taxNo}: <span dir="ltr">{s.taxNumber}</span></p>}
+            {tax.number && <p style={sub}>{w.taxNo}: <span dir="ltr">{tax.number}</span></p>}
             {s.address && data.storeAddress && <p style={sub}>{w.storeAddress}: {data.storeAddress}</p>}
           </div>
         </div>
@@ -310,7 +330,12 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                 <span dir="ltr">− {money(data.discount)}</span>
               </p>
             )}
-            {s.zeroTax && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
+            {/* the tax inside the prices at each rate its lines kept, the same amount the reports count; the 0% line only
+                when its lines kept 0% and he asked for it (sheetVat.ts invoiceTax) */}
+            {tax.lines.map((v) => (
+              <p key={v.bp} className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.taxIn.replace("{rate}", rateText(v.bp))}</span><span dir="ltr">{money(v.amount)}</span></p>
+            ))}
+            {tax.zero && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
             <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
           </div>
         )}

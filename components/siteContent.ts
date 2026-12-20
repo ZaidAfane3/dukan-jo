@@ -195,7 +195,7 @@ export const SITE_DEFAULTS: SiteContent = {
     cta1: CREATE,
     cta2: DEMO,
     note: bi(`Registered Jordanian company · Registration ${REGISTRATION_NUMBER}`, `شركة أردنية مسجّلة · السجل التجاري ${REGISTRATION_NUMBER}`),
-    address: "bastah.store/dashboard",
+    address: "bastah.co/dashboard",
     dashboardAlt: bi("Bastah dashboard: sales, visits and orders summary", "لوحة تحكم بسطة: ملخص المبيعات والزيارات والطلبات"),
     phoneAlt: bi("A demo fashion store on Bastah, on a phone", "متجر أزياء تجريبي على بسطة كما يظهر على الجوال"),
     paid: { title: bi("Paid with CliQ", "تم الدفع عبر كليك"), sub: bi("Order #1025 · 23 JOD", "طلب #1025 · 23 د.أ") },

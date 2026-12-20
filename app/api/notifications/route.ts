@@ -2,6 +2,7 @@ import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { FOR_ACCOUNT } from "@/server/announce";
 import { merchantRoute } from "@/server/tickets";
+import { bellParams } from "@/server/storeContact";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,6 @@ export const GET = merchantRoute(async (_req, me) => {
   );
   return answer({
     result: "ok",
-    items: rows.map((r) => ({ id: String(r.id), kind: r.kind, params: r.params ?? {}, ts: new Date(r.ts).getTime(), read: r.read })),
+    items: rows.map((r) => ({ id: String(r.id), kind: r.kind, params: bellParams(r.kind, r.params ?? {}), ts: new Date(r.ts).getTime(), read: r.read })),
   });
 });

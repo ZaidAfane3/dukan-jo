@@ -14,7 +14,10 @@ import { type Email, htmlOf, textOf } from "./emailLayout";
    same code: node scripts/email-samples.mjs. A store's campaign while Diwan counts opens (server/campaigns.ts) also
    carries one invisible 1×1 picture (`pixel`).
 
-   What is sent never goes to the log: a failure is logged with Resend's status only, never the address or the text. */
+   No email carries a Reply-To: a reply goes to EMAIL_FROM's no-reply address, so neither a merchant's nor a customer's
+   address ever shows to the other (a merchant writes to his customers through Bastah: server/customerMail.ts).
+
+   What is sent never goes to the log:a failure is logged with Resend's status only, never the address or the text. */
 
 const RESEND_URL = "https://api.resend.com/emails";
 const TIMEOUT_MS = 10_000;

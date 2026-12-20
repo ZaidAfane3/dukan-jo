@@ -23,6 +23,8 @@ import { arCount, sameJson } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XIcon } from "./productFields";
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 import { announceCategoryRenames } from "./categoryChanges";
+import { oneNameField, type StoreLanguage } from "./storeEnglish";
+export { oneNameField };
 
 const words = {
   en: {
@@ -208,14 +210,14 @@ export function discountsLosing(r: CategoryRenames, lang: Lang): string {
 const DESIGN_KEYS = ["seen-storefront", "seen-design-draft", "seen-pages"];
 
 /** What his store design's product lists lose when the categories window deletes categories, said in one sentence (""
-    when none): each Product grid (or tab) showing a deleted category, by its title as his store shows it (`arabicOnly`:
-    a store in Arabic only names it in Arabic), and whether it will show all the products instead (categoryLinks.ts
+    when none): each Product grid (or tab) showing a deleted category, by its title as his store shows it (`onlyLang`:
+    a store in one language names it in that one), and whether it will show all the products instead (categoryLinks.ts
     designListsLosing: the store grid's own rule). `products`: his products once saved (productsWithCategories), `list`:
     his categories list once saved; the ones on show are named as the store names them (useStoreData.ts). */
-export function listsLosing(r: CategoryRenames, lang: Lang, arabicOnly: boolean, products: Product[], list: CategoryItem[]): string {
+export function listsLosing(r: CategoryRenames, lang: Lang, onlyLang: "ar" | "en" | null, products: Product[], list: CategoryItem[]): string {
   if (![...r.values()].includes(null)) return "";
   const shown = withCategoryNames(products.filter((x) => !x.deletedAt && !x.hidden).map((x) => { const c = productCategories(x); return { id: x.id, category: c[0] ?? "", categories: c }; }), list, lang);
-  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, shown, list, lang, arabicOnly);
+  const { names, count, emptied } = designListsLosing(DESIGN_KEYS.map(readKey), r, shown, list, lang, onlyLang);
   return count ? words[lang].listsLose(names.slice(0, 5), count, emptied) : "";
 }
 
@@ -303,10 +305,11 @@ export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[
   return after;
 }
 
-export function ProductCategories({ lang, both, products, onClose, onSave, state }: {
+export function ProductCategories({ lang, languages, products, onClose, onSave, state }: {
   lang: Lang;
-  /* the store shows both languages (its English on: storeEnglish.ts): an Arabic and an English name for each */
-  both: boolean;
+  /* the languages the store shows (its «لغة المتجر» / "Store language": storeEnglish.ts): both, an Arabic and an English
+     name for each; one, a name in it */
+  languages: StoreLanguage;
   products: Product[];
   onClose: () => void;
   /* the list and the products as they are once saved (Products.tsx keeps both and sends them); `applied`: called once
@@ -341,8 +344,12 @@ export function ProductCategories({ lang, both, products, onClose, onSave, state
   /* each name once in the whole list (any case); its own two names may be the same word */
   const twice = (r: Row) => live.some((o) => o.id !== r.id && namesOf(o).some((n) => namesOf(r).includes(n)));
   const problem = (r: Row) => (r.gone ? "" : !namesOf(r).length ? w.empty : twice(r) ? w.twice : "");
-  /* the one name of a store in Arabic only: the name he has (an older category may have only an English one) */
-  const oneField = (r: Row): "ar" | "en" => (r.ar || !r.en ? "ar" : "en");
+  const both = languages === "both";
+  /* the one name of a store in one language: the name he has in it (an older category may have only the other one),
+     chosen once per row (oneNameField), and again only if the store's language changes while the window is open */
+  const pins = useRef({ languages, map: new Map<string, "ar" | "en">() });
+  if (pins.current.languages !== languages) pins.current = { languages, map: new Map() };
+  const oneField = (r: Row): "ar" | "en" => oneNameField(pins.current.map, languages === "en" ? "en" : "ar", r);
   /* its main category while that one stays (deleted, or under another itself: none) */
   const mainOf = (r: Row) => {
     const m = r.main ? live.find((o) => o.id === r.main) : undefined;

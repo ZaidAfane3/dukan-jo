@@ -26,6 +26,8 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "shopper_accounts", key: ["id"], cols: ["phone", "name", "first_name", "last_name", "email", "birthday", "gender"] },
   /* a customer's rating of his order (server/storeRatings.ts): his first name and his words, sealed when written */
   { table: "store_ratings", key: ["id"], cols: ["name", "text"] },
+  /* a closed month's saved figures and files (server/closedMonths.ts): sealed when written, they hold customers' names */
+  { table: "closed_months", key: ["account_id", "month"], cols: ["data"] },
 ];
 
 /** What this file seals, as text: db() runs the start-up setup again whenever it changes (server/db.ts SETUP_KEY) */

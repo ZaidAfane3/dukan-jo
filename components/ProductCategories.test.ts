@@ -16,7 +16,7 @@ Object.assign(globalThis, {
   },
 });
 
-const { applyCategoryChanges, discountsLosing, productsWithCategories } = await import("./ProductCategories");
+const { applyCategoryChanges, discountsLosing, oneNameField, productsWithCategories } = await import("./ProductCategories");
 const { onCategoryRenames } = await import("./categoryChanges");
 
 const product = (id: number, categories: string[], x: Partial<Product> = {}): Product => ({
@@ -117,5 +117,31 @@ describe("discountsLosing (the warning before a delete)", () => {
     expect(discountsLosing(new Map([["women", "Ladies"]]), "en")).toBe("");
     store.clear();
     expect(discountsLosing(r, "en")).toBe("");
+  });
+});
+
+/* a store in one language shows one name box per category; which name it edits is chosen once per row, not from the text
+   as he types (r3 PR #47: emptying "Shoes" in an English store switched the box to «أحذية», and "Sneakers" was saved as
+   «أحذيةSneakers» with no English name) */
+describe("oneNameField", () => {
+  it("English store, a category saved in both languages: emptied and retyped, the English name is the one edited", () => {
+    const pins = new Map<string, "ar" | "en">();
+    const row = { id: "s", ar: "أحذية", en: "Shoes" };
+    expect(oneNameField(pins, "en", row)).toBe("en");
+    expect(oneNameField(pins, "en", { ...row, en: "" })).toBe("en");
+    expect(oneNameField(pins, "en", { ...row, en: "Sneakers" })).toBe("en");
+  });
+  it("Arabic store: the same the other way round", () => {
+    const pins = new Map<string, "ar" | "en">();
+    const row = { id: "s", ar: "أحذية", en: "Shoes" };
+    expect(oneNameField(pins, "ar", row)).toBe("ar");
+    expect(oneNameField(pins, "ar", { ...row, ar: "" })).toBe("ar");
+  });
+  it("a row with only the other language's name edits that name, also once emptied", () => {
+    const pins = new Map<string, "ar" | "en">();
+    const row = { id: "k", ar: "أطفال", en: "" };
+    expect(oneNameField(pins, "en", row)).toBe("ar");
+    expect(oneNameField(pins, "en", { ...row, ar: "" })).toBe("ar");
+    expect(oneNameField(pins, "en", { id: "n", ar: "", en: "" })).toBe("en");
   });
 });

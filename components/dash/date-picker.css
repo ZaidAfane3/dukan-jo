@@ -24,7 +24,7 @@
 .dk-dp-field.dk-dp-act { border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--primary)) 22%, transparent); }
 .dk-dp-field:disabled { opacity: .5; cursor: not-allowed; }
 .dk-dp-field > svg { flex: none; color: rgb(var(--dk-muted)); }
-.dk-dp-field > span { overflow: hidden; text-overflow: ellipsis; }
+.dk-dp-field > span { overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
 .dk-dp-field.dk-dp-ph > span { color: rgb(var(--dk-muted)); }
 .dk-dp-range { display: flex; gap: 10px; align-items: center; }
 .dk-dp-range > .dk-dp-field { flex: 1; min-width: 0; }

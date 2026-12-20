@@ -6,8 +6,10 @@
 
 import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
+import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
+import { cleanSku, cleanSkus, cleanVatBp, lineFactsOf } from "./reportFacts";
 import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 
 /* ============================== shared ============================== */
@@ -116,6 +118,13 @@ export type Product = {
   price: number | null;
   sale: number | null;
   cost: number | null;
+  /* Optional: his own code for the product (SKU), and one for each of its sizes and colours (`skus`, components/
+     reportFacts.ts sizeSkuKey / colourSkuKey). An order line keeps the one it sold (reportFacts.ts lineSku). */
+  sku?: string;
+  skus?: Record<string, string>;
+  /* Its sales tax (VAT) rate in hundredths of a percent, one of Diwan's (platform setting sales_tax), chosen only by a
+     store registered for sales tax; none: Diwan's standard rate (reportFacts.ts productVat) */
+  vatBp?: number;
   /* Optional, and a product can be in several: none means the store shows it under "Other" ("أخرى") */
   categories: string[];
   /* The first of them ("" when none): kept for whatever reads one category (old saved products had only this) */
@@ -226,6 +235,9 @@ export function cleanProduct(raw: Record<string, unknown>): Product | null {
     /* a sale price that is not below the price is no sale */
     sale: sale !== null && price !== null && sale < price ? sale : null,
     cost: money(x.cost),
+    ...(cleanSku(x.sku) ? { sku: cleanSku(x.sku) } : {}),
+    ...(cleanSkus(x.skus, x) ? { skus: cleanSkus(x.skus, x) } : {}),
+    ...(cleanVatBp(x.vatBp) !== undefined ? { vatBp: cleanVatBp(x.vatBp) } : {}),
     categories,
     category: categories[0] ?? "",
     brand: cleanLine(x.brand, PRODUCT_MAX.brand),
@@ -267,7 +279,7 @@ export function productCategories(x: { categories?: unknown; category?: unknown 
 
 /* ============================== orders ============================== */
 
-export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number; /* a line with no colour of a product in colours: what each colour gave (colour id -> pieces), so a cancel gives each its own */ tookColours?: Record<string, number> };
+export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number; /* a line with no colour of a product in colours: what each colour gave (colour id -> pieces), so a cancel gives each its own */ tookColours?: Record<string, number>; /* kept from its product when the line was made (components/reportFacts.ts lineFacts), never changed after: what one piece cost him (none when he set no cost price), its sales tax rate (hundredths of a percent; only for a store registered for sales tax) and its SKU */ cost?: number; vatBp?: number; sku?: string; /* what the order's product discounts took off this line at checkout (JOD; components/discounts.ts priceDiscounts lineOff), so its tax is worked out on what it was really sold for. Left out: nothing, or an older order */ off?: number };
 
 export type Order = {
   id: number;
@@ -276,6 +288,10 @@ export type Order = {
   /* The customer's email. A store order has his phone or his email, or both (owner, 15 Dec 2026: an order nobody delivers
      may have the email alone, then `phone` is ""; a delivered one always has the phone) */
   email?: string;
+  /* A store order's email comes masked (components/safeEmail.ts: "sa***@gmail.com", owner 18 Dec 2026), so two customers
+     may look the same: `emailKey` tells them apart (the server's fingerprint of the full address at this store, never
+     the address). Left out on orders he added himself (their email is his own typing) and with no email. */
+  emailKey?: string;
   total: number;
   status: StatusKey;
   channel: 0 | 1;
@@ -302,6 +318,9 @@ export type Order = {
      panel and the invoice. Left out when nothing was taken off. */
   discount?: number;
   discountNames?: string[];
+  /* The free delivery discounts it got (a code, or the name customers saw), apart from discountNames: free delivery is in
+     the delivery line, never the discount. The Reports' discount card lists them too (owner, 19 Dec 2026). */
+  shipNames?: string[];
   /* Orders from the store: the delivery fee the customer paid (already in the total; 0 when delivery was free). Older
      orders and orders added by hand have none, so Reports leaves their delivery out instead of guessing it */
   delivery?: number;
@@ -321,6 +340,9 @@ export type Order = {
   /* who takes it to the customer (the order panel's «الطريقة»): Bastah Ship, the store's own courier, or pickup. Store
      orders have it from the server; one added by hand keeps the way he chose. */
   shipBy?: "dukkan" | "own" | "pickup" | "none";
+  /* the store's sales tax number as it was when the order was placed (R33: components/reportFacts.ts taxNumberAtSale), ""
+     when the store was not registered for sales tax then; its invoice prints this one. Left out on older orders. */
+  taxNumber?: string;
   created: number;
 };
 
@@ -342,13 +364,15 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     const took = typeof i.took === "number" && Number.isSafeInteger(i.took) && i.took >= 0 ? Math.min(i.took, qty) : null;
     /* what each colour gave a line with no colour (safeOrder stockTaken), cleaned as the server cleans it */
     const from = colour ? null : tookColoursOf(i.tookColours);
-    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}), ...(from ? { tookColours: from } : {}) } : null;
+    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}), ...(from ? { tookColours: from } : {}), ...lineFactsOf(i) } : null;
   });
   return {
     id,
     customer: cleanLine(x.customer, ORDER_MAX.customer) || "—",
     phone: cleanLine(x.phone, 20).replace(/[^\d+ ]/g, ""),
-    ...(visitorEmail(x.email) ? { email: visitorEmail(x.email) } : {}),
+    /* an address typed (an order he added himself), or a store order's as the server masked it */
+    ...(visitorEmail(x.email) || maskedEmail(x.email) ? { email: visitorEmail(x.email) || maskedEmail(x.email) } : {}),
+    ...(typeof x.emailKey === "string" && /^[0-9a-f]{16,64}$/.test(x.emailKey) ? { emailKey: x.emailKey } : {}),
     total: money(x.total) ?? 0,
     status: oneOf(x.status, STATUS_KEYS, "pending"),
     channel: x.channel === 1 ? 1 : 0,
@@ -366,6 +390,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     /* saved as the discounts it got ({ id, ... }) or their ids: kept as ids */
     ...(Array.isArray(x.discounts) ? { discounts: x.discounts.flatMap((d) => (typeof d === "string" ? [d] : d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])).map((d) => cleanLine(d, 60)).filter(Boolean).slice(0, 20) } : {}),
     ...discountOf(x),
+    ...shipNamesOf(x),
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
     ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
     ...(typeof x.held === "boolean" ? { held: x.held } : {}),
@@ -373,6 +398,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(time(x.boardAt, 0) ? { boardAt: time(x.boardAt, 0) } : {}),
     ...(time(x.doneAt, 0) ? { doneAt: time(x.doneAt, 0) } : {}),
     ...(x.shipBy === "dukkan" || x.shipBy === "own" || x.shipBy === "pickup" || x.shipBy === "none" ? { shipBy: x.shipBy } : {}),
+    ...(typeof x.taxNumber === "string" ? { taxNumber: taxNumber(x.taxNumber) } : {}),
     created: time(x.created, 0),
   };
 }
@@ -381,12 +407,15 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
 export const phoneDigits = (v: string) => latin(v).replace(/\D/g, "").replace(/^(00962|962|0)/, "");
 
 /** The Orders page's search: an order whose number, customer name, phone or email has what was typed. A phone is found
-    however it is typed (079…, 79… or +962 79…). The server searches its store orders with this too (server/storeOrders.ts). */
+    however it is typed (079…, 79… or +962 79…); the email is matched as the merchant sees it, masked (a whole address
+    typed finds the orders with its masked form: components/safeEmail.ts emailMatches). The server searches its store
+    orders with this too (server/storeOrders.ts), over the masked address only, never the full one it keeps, so the
+    hidden part can't be found out or a guessed address confirmed by searching. */
 export function orderMatches(x: { id: number; customer: string; phone: string; email?: string }, query: string): boolean {
   const q = query.trim().toLowerCase().replace(/^#/, "");
   if (!q) return true;
   const qd = phoneDigits(q);
-  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || !!x.email?.includes(q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
+  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || emailMatches(x.email, q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
 }
 
 /** An order's coupon as saved: a valid code and a discount, or nothing */
@@ -413,6 +442,20 @@ function discountOf(x: Record<string, unknown>): Pick<Order, "discount" | "disco
   const named = took.length ? took.map((d) => (typeof d.code === "string" && d.code) || d.name) : Array.isArray(x.discountNames) ? x.discountNames : coupon ? [coupon.code] : [];
   const names = named.map((n) => cleanLine(n, 80)).filter(Boolean).slice(0, 10);
   return { discount: amount, ...(names.length ? { discountNames: names } : {}) };
+}
+
+/** The name kept for a free delivery offer with no code and no name (the store's older automatic "free delivery over X"
+    offer): the pages write it as the Discounts page names that kind, «توصيل مجاني» / "Free delivery"
+    (sectionNumbers.ts promotionName) */
+export const FREE_DELIVERY_OFFER = "*free-delivery*";
+
+/* An order's free delivery discounts by name: from the discounts it got (dtype "ship", a code or the name customers saw;
+   one with neither: FREE_DELIVERY_OFFER), else as kept */
+function shipNamesOf(x: Record<string, unknown>): Pick<Order, "shipNames"> {
+  const ship = (Array.isArray(x.discounts) ? x.discounts : []).filter((d): d is Record<string, unknown> => !!d && typeof d === "object" && (d as Record<string, unknown>).dtype === "ship");
+  const named = ship.length ? ship.map((d) => (typeof d.code === "string" && d.code) || (typeof d.name === "string" && d.name) || FREE_DELIVERY_OFFER) : Array.isArray(x.shipNames) ? x.shipNames : [];
+  const names = named.map((n) => cleanLine(n, 80)).filter(Boolean).slice(0, 5);
+  return names.length ? { shipNames: names } : {};
 }
 
 /* ============================== coupons ============================== */

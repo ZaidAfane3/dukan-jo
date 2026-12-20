@@ -19,7 +19,7 @@ import { cleanToken } from "./instagram";
    developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived.
 
    The server's settings (read here only, never sent to a page): META_APP_ID, META_APP_SECRET, META_LOGIN_CONFIG_ID, and
-   optionally META_REDIRECT_BASE (the site's address Meta sends him back to, e.g. https://bastah.jo; else this request's
+   optionally META_REDIRECT_BASE (the site's address Meta sends him back to, e.g. https://bastah.co; else this request's
    own: http://localhost:<port> on this computer, https://SITE_HOST on the server). Any of the first three missing: no
    Connect button, the pasted token only. */
 

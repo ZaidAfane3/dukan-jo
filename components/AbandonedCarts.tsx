@@ -2,9 +2,11 @@
 
 import "./carts.css";
 import "./cartsFrames.css";
+import "./cartsList.css";
 import Link from "next/link";
 import { demoActive } from "./demoSandbox";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { readTourCarts, type TourCart } from "./demoData";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -14,14 +16,18 @@ import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePublicSettings } from "./platformPublic";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
-import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { PIC_SIZES, pictureProps } from "./picture";
+import { maskEmail } from "./safeEmail";
+import { merchantMoney } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
 import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFramesArt";
+import { InfoNote, marketingNotes } from "./dash/InfoNote";
 
 /* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it (redesign/wip/carts-redesign.js), with the
    owner's top card of 16 Dec 2026 ("three frames", components/cartsFrames.css): the money waiting in carts on a Dark side,
-   and the road a cart takes (left → reminded → came back) as three framed pictures with their counts; then the carts as
-   cards, each with its products, its age and what its automatic reminders do next. Reminders are automatic only (owner,
+   and the road a cart takes (left → reminded → came back) as three framed pictures with their counts; then the owner's
+   list of carts of 18 Dec 2026 (components/cartsList.css): a filter by stage, and one row per cart with its customer,
+   products, amount, age and its three steps. Reminders are automatic only (owner,
    16 Dec 2026: no button that reminds one cart or all of them): the merchant sets them up on Automatic reminders
    (components/CartAutoReminders.tsx) and the server sends each when it is due (server/storeCarts.ts). The carts are the
    store's real ones (GET /api/abandoned-carts); the platform tour shows the mock-up's sample carts instead. */
@@ -52,8 +58,12 @@ type Cart = {
 
 type Stats = { count: number; open: number; openValue: number; recoveredCarts: number; reminded: number; notReminded: number };
 const NO_STATS: Stats = { count: 0, open: 0, openValue: 0, recoveredCarts: 0, reminded: 0, notReminded: 0 };
-type Filter = "all" | "hot" | "not" | "sent";
-type Heat = "hot" | "warm" | "cold";
+/* a cart's stage on its road, as the top card's three frames count them (the list's row class): left and never reminded,
+   reminded and still open, or ended by an order (whether or not a reminder reached it first) */
+type Stage = "is-left" | "is-reminded" | "is-returned";
+const STAGES: Stage[] = ["is-left", "is-reminded", "is-returned"];
+type Filter = "all" | Stage;
+const stageOf = (c: Cart): Stage => (c.recovered ? "is-returned" : c.reminders > 0 ? "is-reminded" : "is-left");
 /* which counted form a number takes, as Arabic counts (components/notifications.ts remindAllText): 1, 2, 3 to 10, and
    11 and up (by the last two digits: 103 is "few"). English uses "one" for 1 and the same words for the rest */
 type Form = "one" | "two" | "few" | "many";
@@ -113,20 +123,11 @@ const words = {
       ["Reminded", "An email in your store's name"],
       ["Came back", "The customer finished the order"],
     ],
-    heat: { hot: ["Hot", "Left today: the best time to remind"], warm: ["Cooling", "Left this week"], cold: ["Cold", "Left over a week ago"] },
-    search: "Search a customer or product",
-    filters: { all: "All", hot: "Hot", not: "Not reminded", sent: "Reminded" },
-    sort: "Sort",
-    newest: "Newest",
-    highest: "Highest value",
-    export: "Export",
-    cols: ["Customer", "City", "Products", "Total", "Left", "Reminders"],
-    file: "Abandoned carts",
-    reminded: "Reminded",
-    remindedN: { one: "Reminded ×{n}", two: "Reminded ×{n}", few: "Reminded ×{n}", many: "Reminded ×{n}" },
+    /* the list's filter: «الكل», then the three stages (steps' names above); its name for screen readers */
+    all: "All",
+    stages: "Carts by stage",
     empty: "No abandoned carts",
     emptyHint: "Carts customers leave before finishing an order show up here.",
-    noMatch: "No carts match.",
     /* the real carts' own states (not in the mock-up's sample) */
     loadFail: "The carts couldn't load. Check your connection and try again.",
     retry: "Try again",
@@ -134,25 +135,13 @@ const words = {
     moreLoading: "Loading…",
     moreFail: "More carts couldn't load. Check your connection and try again.",
     /* counted by {m}, the period's carts */
+    /* the filter's numbers count every cart of the period; its rows, the ones shown */
     showing: {
-      one: "Showing {n} of 1 cart. Search and filters look at the carts shown.",
-      two: "Showing {n} of {m} carts. Search and filters look at the carts shown.",
-      few: "Showing {n} of {m} carts. Search and filters look at the carts shown.",
-      many: "Showing {n} of {m} carts. Search and filters look at the carts shown.",
+      one: "Showing {n} of 1 cart. The filter shows the carts loaded so far.",
+      two: "Showing {n} of {m} carts. The filter shows the carts loaded so far.",
+      few: "Showing {n} of {m} carts. The filter shows the carts loaded so far.",
+      many: "Showing {n} of {m} carts. The filter shows the carts loaded so far.",
     },
-    recovered: "Recovered: order #{n}",
-    /* what a cart's automatic reminders do next (server/storeCarts.ts autoOf) */
-    nextMin: { one: "Reminder in 1 min", two: "Reminder in {n} min", few: "Reminder in {n} min", many: "Reminder in {n} min" },
-    nextHours: { one: "Reminder in 1 h", two: "Reminder in {n} h", few: "Reminder in {n} h", many: "Reminder in {n} h" },
-    nextDays: { one: "Reminder in 1 day", two: "Reminder in {n} days", few: "Reminder in {n} days", many: "Reminder in {n} days" },
-    soon: "Its reminder is due: it goes out within its limits",
-    full: "Its reminder is due: it goes once your store's daily limit allows",
-    closed: "Its reminder waits until your store opens again",
-    done: "All its reminders were sent",
-    phone: "Can't be reminded (mobile only, WhatsApp coming soon)",
-    off: "Reminders are off",
-    before: "Left before reminders were turned on",
-    missed: "Its reminder was held back over a day, so it won't be sent late",
   },
   ar: {
     eyebrow: "التسويق",
@@ -198,43 +187,21 @@ const words = {
       ["وصلها تذكير", "بريد إلكتروني باسم متجرك"],
       ["عادت واشترت", "أكمل العميل طلبه بعد التذكير"],
     ],
-    heat: { hot: ["ساخنة", "تُركت اليوم: أفضل وقت للتذكير"], warm: ["تبرد", "تُركت هذا الأسبوع"], cold: ["باردة", "تُركت منذ أكثر من أسبوع"] },
-    search: "ابحث بالعميل أو المنتج",
-    filters: { all: "الكل", hot: "ساخنة", not: "لم يصلها تذكير", sent: "وصلها تذكير" },
-    sort: "الترتيب",
-    newest: "الأحدث",
-    highest: "الأعلى قيمة",
-    export: "تصدير",
-    cols: ["العميل", "المدينة", "المنتجات", "الإجمالي", "تُركت", "التذكيرات"],
-    file: "السلات المتروكة",
-    reminded: "ذُكِّر",
-    remindedN: { one: "ذُكِّر مرة", two: "ذُكِّر مرتين", few: "ذُكِّر {n} مرات", many: "ذُكِّر {n} مرة" },
+    all: "الكل",
+    stages: "السلات حسب المرحلة",
     empty: "لا توجد سلات متروكة",
     emptyHint: "ستظهر هنا السلات التي يتركها العملاء قبل إكمال الطلب.",
-    noMatch: "لا توجد سلات مطابقة.",
     loadFail: "تعذّر تحميل السلات. تحقّق من اتصالك وحاول مجددًا.",
     retry: "حاول مجددًا",
     more: "عرض المزيد",
     moreLoading: "جارٍ التحميل…",
     moreFail: "تعذّر تحميل المزيد من السلات. تحقّق من اتصالك وحاول مجددًا.",
     showing: {
-      one: "يظهر {n} من سلة واحدة. البحث والتصفية يشملان السلات الظاهرة.",
-      two: "يظهر {n} من سلتين. البحث والتصفية يشملان السلات الظاهرة.",
-      few: "يظهر {n} من {m} سلات. البحث والتصفية يشملان السلات الظاهرة.",
-      many: "يظهر {n} من {m} سلة. البحث والتصفية يشملان السلات الظاهرة.",
+      one: "يظهر {n} من سلة واحدة. التصفية تشمل السلات المحمّلة حتى الآن.",
+      two: "يظهر {n} من سلتين. التصفية تشمل السلات المحمّلة حتى الآن.",
+      few: "يظهر {n} من {m} سلات. التصفية تشمل السلات المحمّلة حتى الآن.",
+      many: "يظهر {n} من {m} سلة. التصفية تشمل السلات المحمّلة حتى الآن.",
     },
-    recovered: "استُردت: الطلب رقم {n}",
-    nextMin: { one: "سيصله تذكير بعد دقيقة", two: "سيصله تذكير بعد دقيقتين", few: "سيصله تذكير بعد {n} دقائق", many: "سيصله تذكير بعد {n} دقيقة" },
-    nextHours: { one: "سيصله تذكير بعد ساعة", two: "سيصله تذكير بعد ساعتين", few: "سيصله تذكير بعد {n} ساعات", many: "سيصله تذكير بعد {n} ساعة" },
-    nextDays: { one: "سيصله تذكير بعد يوم", two: "سيصله تذكير بعد يومين", few: "سيصله تذكير بعد {n} أيام", many: "سيصله تذكير بعد {n} يومًا" },
-    soon: "حان موعد تذكيره، ويُرسل ضمن الحدود اليومية",
-    full: "حان موعد تذكيره، ويُرسل حين يسمح حد متجرك اليومي",
-    closed: "ينتظر تذكيره حتى يُفتح متجرك من جديد",
-    done: "وصلته كل التذكيرات",
-    phone: "لا يمكن تذكيره (رقم جوال فقط، واتساب قريبًا)",
-    off: "التذكيرات متوقفة",
-    before: "تُركت قبل تشغيل التذكيرات",
-    missed: "تأخّر تذكيره أكثر من يوم، فلن يُرسل متأخرًا",
   },
 };
 
@@ -247,15 +214,16 @@ const SAMPLE_PRODUCTS: [ar: string, en: string, price: number][] = [
   ["مبخرة نحاسية", "Brass burner", 27],
   ["مسك الطهارة", "White musk", 9.5],
 ];
-const SAMPLE_CARTS: { c: [string, string]; h: number; p: [number, number][]; sent: number }[] = [
+/* (`back`: the customer came back and ordered, so the list's three stages all have carts: a quarter of the last 30 days') */
+const SAMPLE_CARTS: { c: [string, string]; h: number; p: [number, number][]; sent: number; back?: true }[] = [
   { c: ["عمّان", "Amman"], h: 2, p: [[0, 1], [5, 1]], sent: 0 },
   { c: ["إربد", "Irbid"], h: 9, p: [[1, 2]], sent: 0 },
-  { c: ["الزرقاء", "Zarqa"], h: 30, p: [[2, 1], [3, 1], [5, 2]], sent: 1 },
+  { c: ["الزرقاء", "Zarqa"], h: 30, p: [[2, 1], [3, 1], [5, 2]], sent: 1, back: true },
   { c: ["السلط", "Salt"], h: 52, p: [[4, 1]], sent: 1 },
   { c: ["عمّان", "Amman"], h: 96, p: [[0, 1], [1, 1]], sent: 2 },
   { c: ["مادبا", "Madaba"], h: 150, p: [[3, 2], [5, 1]], sent: 0 },
   { c: ["العقبة", "Aqaba"], h: 260, p: [[5, 1]], sent: 0 },
-  { c: ["عمّان", "Amman"], h: 410, p: [[2, 1], [4, 1]], sent: 1 },
+  { c: ["عمّان", "Amman"], h: 410, p: [[2, 1], [4, 1]], sent: 1, back: true },
 ];
 /* the days each period reaches back, for the samples (the real carts are picked by the server) */
 const RANGE_DAYS = [7, 30, 31];
@@ -265,25 +233,39 @@ const P = {
   cart: "M2 3H3.2192C3.6781 3 4.0781 3.3123 4.1894 3.7575L5 7M5 7H20.9978C21.7204 7 22.2044 7.74289 21.9126 8.40393L19.2632 14.4039C19.1032 14.7662 18.7445 15 18.3484 15H7.78078C7.32191 15 6.92193 14.6877 6.81063 14.2425L5 7Z",
   cartBody: "M5 7H20.9978C21.7204 7 22.2044 7.74289 21.9126 8.40393L19.2632 14.4039C19.1032 14.7662 18.7445 15 18.3484 15H7.78078C7.32191 15 6.92193 14.6877 6.81063 14.2425L5 7Z",
   wheels: "M10.5 20.5C10.5 21.3284 9.8284 22 9 22C8.1716 22 7.5 21.3284 7.5 20.5C7.5 19.6716 8.1716 19 9 19C9.8284 19 10.5 19.6716 10.5 20.5ZM18.5 20.5C18.5 21.3284 17.8284 22 17 22C16.1716 22 15.5 21.3284 15.5 20.5C15.5 19.6716 16.1716 19 17 19C17.8284 19 18.5 19.6716 18.5 20.5Z",
-  bell: "M12 3C14.7614 3 17 5.23858 17 8C17 13 19 14 19 15C19 15.5523 18.5523 16 18 16H6C5.44772 16 5 15.5523 5 15C5 14 7 13 7 8C7 5.23858 9.23858 3 12 3ZM10.2679 20C10.6252 20.6188 11.2855 21 12 21C12.7145 21 13.3748 20.6188 13.7321 20M21 8C21 6.22 20.4722 4.48 19.4833 3M3 8C3 6.22 3.5278 4.48 4.5167 3",
-  bellBody: "M12 3C14.7614 3 17 5.23858 17 8C17 13 19 14 19 15C19 15.5523 18.5523 16 18 16H6C5.44772 16 5 15.5523 5 15C5 14 7 13 7 8C7 5.23858 9.23858 3 12 3Z",
-  search: "M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10ZM15 15L21 21",
-  searchBody: "M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10Z",
-  down: "M12 3V14M8 10L12 14L16 10M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18",
-  downTray: "M4 18H20V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19Z",
-  check: "M5 12L9.66667 17L19 7",
-  flame: "M16 2C16 4.1637 16.7018 6.269 18 8C19.2982 9.731 20 11.8363 20 14C20 18.4183 16.4183 22 12 22C7.5817 22 4 18.4183 4 14C4 12.8318 4.2558 11.6778 4.7495 10.6191C4.9138 10.2668 5.2672 10.0417 5.6558 10.0417C6.2081 10.0417 6.6558 10.4894 6.6558 11.0417C6.6558 11.2172 6.6096 11.3897 6.5219 11.5417C6.3463 11.8457 6.2539 12.1906 6.2539 12.5417C6.2539 13.6462 7.1494 14.5417 8.2539 14.5417C9.3585 14.5417 10.2539 13.6462 10.2539 12.5417C10.2539 8.2798 12.4181 4.3095 16 2Z",
 };
 
-/** One line icon (the mock-up's plain ones) */
-function Ico({ d, size = 18, fill }: { d: string; size?: number; fill?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
-      <path d={d} />
-      {fill && <path d={fill} fill="currentColor" stroke="none" />}
-    </svg>
-  );
-}
+/* the list's icons, the owner's (Bastah-carts-list-prompt.md): the three steps (a cart, an envelope, a tick), and the
+   person in the circle of a customer with no name */
+const StepCart = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="8" cy="21" r="1" />
+    <circle cx="19" cy="21" r="1" />
+    <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+  </svg>
+);
+const StepMail = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+  </svg>
+);
+const StepTick = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);
+const Person = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </svg>
+);
+
+/* how a cart's customer can be reached, as the list shows it: an email never whole (owner, 18 Dec 2026). The server
+   already sends it masked (server/storeCarts.ts); masked again here with the same rule (components/safeEmail.ts), which
+   leaves a masked one as it is. A mobile number stays as it is. */
+const contactOf = (c: Cart) => (c.contact.includes("@") ? maskEmail(c.contact) : c.contact);
 /** A two-tone icon (the icon rule: the line in the text's colour, one Lavender tint shape `tint` under it) */
 function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: number; fill?: string }) {
   return (
@@ -297,8 +279,9 @@ function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: numb
   );
 }
 
-/** An amount as the mock-up writes it: two decimals, thousands with commas, Latin digits */
-const money = (n: number) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** An amount as the merchant's pages write it (moneyText.ts merchantMoney): at least two decimals, all three when it has
+    fils ("14.475", never "14.48", as the Abandoned carts file writes it), thousands with commas, Latin digits */
+export const money = (n: number) => merchantMoney(Number(n) || 0);
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
 const formOf = (n: number): Form => {
   const rest = n % 100;
@@ -306,8 +289,6 @@ const formOf = (n: number): Form => {
 };
 /** A count in its counted form (the page's words), {n} filled with it, and any other {name} from `v` */
 const counted = (w: Record<Form, string>, n: number, v: Record<string, string | number> = {}) => fill(w[formOf(n)], { n, ...v });
-/* a cart's heat: left today, this week, or longer ago (by its last change) */
-const heatOf = (hours: number): Heat => (hours <= 24 ? "hot" : hours <= 24 * 7 ? "warm" : "cold");
 const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* «?» beside the title: opens the list of limits under it; Esc or a press outside closes it */
@@ -387,7 +368,7 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
     void ref.current?.getBoundingClientRect();
     setPhase("is-playing");
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 4900);
+    timer.current = window.setTimeout(() => setPhase(""), 2500);
   }, [phase, go]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   /* afWatch: hidden until the card is 40% on screen the first time, then played once */
@@ -468,6 +449,155 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
   );
 }
 
+/* The owner's list of carts (18 Dec 2026, components/cartsList.css): «الكل» and the three stages with their numbers (the
+   period's, from the same sums as the top card), then one row per cart shown: the circle with the customer's first
+   letter, the name and the contact (an email never whole), up to three product pictures and the number of products, the
+   amount, how long ago, and the three steps with the stage's name. The entrance (is-waiting, then is-playing for 1.6 s)
+   plays the first time the list is on screen and again each time the filter changes; with less motion asked for,
+   nothing moves. The owner's clPlay/clWatch did it with classList; here the same classes are React state. No reminder
+   button and no arrow: reminders are automatic only (owner, 16 Dec 2026), and a cart has no page of its own. */
+function CartsList({ lang, carts, counts, cur, ago, pieces, hoursOf, footer }: {
+  lang: "ar" | "en";
+  /* the carts loaded so far (the first page, and any "Show more" added) */
+  carts: Cart[];
+  /* the period's carts at each stage, and all of them */
+  counts: Record<Filter, number>;
+  cur: string;
+  ago: (hours: number) => string;
+  pieces: (n: number) => string;
+  hoursOf: (c: Cart) => number;
+  /* under the list: "Show more" */
+  footer?: ReactNode;
+}) {
+  const t = words[lang];
+  const ar = lang === "ar";
+  const [filter, setFilter] = useState<Filter>("all");
+  const ref = useRef<HTMLElement>(null);
+  const [phase, setPhase] = useState<"" | "is-waiting" | "is-playing">("");
+  const [go, setGo] = useState(0);
+  const pending = useRef(false);
+  const timer = useRef(0);
+  /* clPlay */
+  const play = useCallback(() => {
+    if (calm()) return;
+    pending.current = true;
+    setPhase("is-waiting");
+    setGo((n) => n + 1);
+  }, []);
+  /* from waiting to playing, with a layout read between, so the transitions start again */
+  useLayoutEffect(() => {
+    if (!pending.current || phase !== "is-waiting") return;
+    pending.current = false;
+    void ref.current?.getBoundingClientRect();
+    setPhase("is-playing");
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setPhase(""), 1600);
+  }, [phase, go]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  /* clWatch: hidden until the list is 10% on screen the first time, then played once */
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root || calm()) return;
+    if (!("IntersectionObserver" in window)) {
+      play();
+      return;
+    }
+    setPhase("is-waiting");
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0].isIntersecting) return;
+        io.disconnect();
+        play();
+      },
+      { threshold: 0.1 },
+    );
+    io.observe(root);
+    return () => io.disconnect();
+  }, [play]);
+
+  const shown = filter === "all" ? carts : carts.filter((c) => stageOf(c) === filter);
+  const name = (f: Filter) => (f === "all" ? t.all : t.steps[STAGES.indexOf(f)][0]);
+  return (
+    <section ref={ref} className={`cl${phase ? ` ${phase}` : ""}`} dir={ar ? "rtl" : "ltr"} lang={lang}>
+      <div className="cl-tabs" role="tablist" aria-label={t.stages}>
+        {(["all", ...STAGES] as Filter[]).map((f) => (
+          <button
+            key={f}
+            className={`cl-tab${filter === f ? " is-on" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={filter === f}
+            data-cl-filter={f}
+            onClick={() => {
+              setFilter(f);
+              play();
+            }}
+          >
+            {name(f)}
+            <span className="cl-tab-count">{counts[f]}</span>
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        /* a stage with no cart loaded: the page's own empty box */
+        <EmptyState icon={<TT d={P.cart} tint={P.cartBody} fill={P.wheels} size={48} />} title={t.empty} hint={t.emptyHint} />
+      ) : (
+        <ul className="cl-list">
+          {shown.map((c, i) => {
+            const stage = stageOf(c);
+            const contact = contactOf(c);
+            /* the products' own pictures, three at most (none: the number alone) */
+            const pics = c.lines.map((x) => x.image.trim()).filter(Boolean).slice(0, 3);
+            return (
+              <li key={c.id} className={`cl-row ${stage}`} style={{ "--i": Math.min(i, 10) } as CSSProperties}>
+                <span className="cl-avatar" aria-hidden="true">{c.name ? initialOf(c.name) : <Person />}</span>
+                <div className="cl-who">
+                  {/* the name (typed by the customer, maybe in the other language) and the contact are isolated, so they
+                      never swap places with the page's words; with no name, the contact is the main line */}
+                  {c.name ? (
+                    <>
+                      <span className="cl-name"><bdi>{c.name}</bdi></span>
+                      {contact && <span className="cl-contact" dir="ltr">{contact}</span>}
+                    </>
+                  ) : (
+                    <span className="cl-name"><bdi dir="ltr">{contact}</bdi></span>
+                  )}
+                </div>
+                <div className="cl-items">
+                  {pics.length > 0 && (
+                    <span className="cl-thumbs">
+                      {pics.map((src, k) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img key={k} className="cl-thumb" alt="" {...pictureProps(src, PIC_SIZES.small)} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                      ))}
+                    </span>
+                  )}
+                  <span className="cl-count">{pieces(c.items)}</span>
+                </div>
+                <span className="cl-amount" dir="ltr">
+                  <b>{money(c.total)}</b> {cur}
+                </span>
+                <span className="cl-time">{ago(hoursOf(c))}</span>
+                <div className="cl-journey">
+                  <span className="cl-steps">
+                    <i className="cl-step cl-step-1"><StepCart /></i>
+                    <i className="cl-link cl-link-1" />
+                    <i className="cl-step cl-step-2"><StepMail /></i>
+                    <i className="cl-link cl-link-2" />
+                    <i className="cl-step cl-step-3"><StepTick /></i>
+                  </span>
+                  <span className="cl-status">{t.steps[STAGES.indexOf(stage)][0]}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {footer}
+    </section>
+  );
+}
+
 export function AbandonedCarts() {
   const { lang } = usePrefs();
   const m = content[lang].marketing;
@@ -481,11 +611,10 @@ export function AbandonedCarts() {
   /* In the platform tour the carts are the mock-up's samples */
   const [tour, setTour] = useState(false);
   const [tourNames, setTourNames] = useState<string[]>([]);
+  /* the tour's carts, of its own products and customers (demoData.ts); none in an older tour copy: the samples below */
+  const [tourCarts, setTourCarts] = useState<TourCart[]>([]);
   /* the mock-up starts on the last 30 days */
   const [range, setRange] = useState(1);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [sort, setSort] = useState<"new" | "value">("new");
   /* a signed-in merchant's store (not the tour): its real carts, from Bastah's server (null: not read yet, or failed) */
   const [live, setLive] = useState(false);
   const [carts, setCarts] = useState<Cart[] | null>(null);
@@ -514,6 +643,7 @@ export function AbandonedCarts() {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     if (demoActive()) {
       setTour(true);
+      setTourCarts(readTourCarts());
       try {
         const orders = parseList(localStorage.getItem("seen-orders"), cleanOrder);
         setTourNames(orders.map((o) => o.customer).slice(0, 9));
@@ -556,8 +686,12 @@ export function AbandonedCarts() {
       setAutoHeld(res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
       shown(rg);
     } else {
+      /* nothing of the period shown before stays: its sums and reminder state would show under the new period's pill */
       setCarts(null);
       setNext(null);
+      setStats(NO_STATS);
+      setAutoOn(false);
+      setAutoHeld(null);
       setFailed(true);
     }
   }, []);
@@ -590,34 +724,58 @@ export function AbandonedCarts() {
   /* the tour's sample carts for the period picked, their reminders acted out as automatic ones */
   const samples: Cart[] = useMemo(() => {
     if (!tour || !now) return [];
+    if (tourCarts.length) {
+      const since = range === 2 ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime() : now - RANGE_DAYS[range] * 86_400_000;
+      return tourCarts
+        .filter((b) => b.at >= since)
+        .map((b) => {
+          const at = new Date(b.at).toISOString();
+          const h = (now - b.at) / 3_600_000;
+          const auto: Cart["auto"] = b.back ? { state: "recovered", at: null } : b.sent >= 2 ? { state: "done", at: null } : { state: "next", at: new Date(now + (b.sent ? Math.max(1, 24 - (h % 24)) : Math.max(1, 3 - h)) * 3_600_000).toISOString() };
+          return {
+            id: b.id, name: b.name, contact: "", channel: "email" as const,
+            items: b.lines.reduce((a, x) => a + x.qty, 0), products: b.lines.map((x) => x.name), lines: b.lines.map((x) => ({ name: x.name, qty: x.qty, image: x.image })), city: b.city,
+            total: b.total, createdAt: at, updatedAt: at, reminders: b.sent, remindedAt: null, auto, recovered: b.back, order: null,
+          };
+        });
+    }
     const names = tourNames.length ? m.names.map((n, i) => tourNames[i] ?? n) : m.names;
     return SAMPLE_CARTS.map((b, i) => {
       const lines = b.p.map(([k, q]) => ({ name: SAMPLE_PRODUCTS[k][ar ? 0 : 1], qty: q, image: "" }));
       const at = new Date(now - b.h * 3_600_000).toISOString();
-      const auto: Cart["auto"] = b.sent >= 2 ? { state: "done", at: null } : { state: "next", at: new Date(now + (b.sent ? 24 - (b.h % 24) : Math.max(1, 3 - b.h)) * 3_600_000).toISOString() };
+      const auto: Cart["auto"] = b.back ? { state: "recovered", at: null } : b.sent >= 2 ? { state: "done", at: null } : { state: "next", at: new Date(now + (b.sent ? 24 - (b.h % 24) : Math.max(1, 3 - b.h)) * 3_600_000).toISOString() };
       return {
         id: String(i), name: names[i] ?? "", contact: "", channel: "email" as const,
         items: lines.reduce((a, x) => a + x.qty, 0), products: lines.map((x) => x.name), lines, city: b.c[ar ? 0 : 1],
         total: b.p.reduce((a, [k, q]) => a + SAMPLE_PRODUCTS[k][2] * q, 0),
-        createdAt: at, updatedAt: at, reminders: b.sent, remindedAt: null, auto, recovered: false, order: null,
+        createdAt: at, updatedAt: at, reminders: b.sent, remindedAt: null, auto, recovered: !!b.back, order: null,
       };
     }).filter((_, i) => SAMPLE_CARTS[i].h <= RANGE_DAYS[range] * 24);
-  }, [tour, now, tourNames, m.names, ar, range]);
+  }, [tour, now, tourNames, tourCarts, m.names, ar, range]);
 
   const all = tour ? samples : (carts ?? []);
   const hoursOf = (c: Cart) => (now ? Math.max(0, (now - new Date(c.updatedAt).getTime()) / 3_600_000) : 0);
 
-  /* the top card: the server's sums for the whole period (the tour: its samples, a quarter came back) */
+  /* the top card: the server's sums for the whole period (server/storeCarts.ts listStoreCarts); the tour: its samples,
+     summed the same way (a quarter of the last 30 days' came back) */
   const top: Stats = tour
     ? {
         count: all.length,
-        open: all.length,
-        openValue: all.reduce((a, c) => a + c.total, 0),
-        recoveredCarts: Math.round(all.length * 0.25),
+        open: all.filter((c) => !c.recovered).length,
+        openValue: all.filter((c) => !c.recovered).reduce((a, c) => a + c.total, 0),
+        recoveredCarts: all.filter((c) => c.recovered).length,
         reminded: all.filter((c) => c.reminders > 0).length,
-        notReminded: all.filter((c) => !c.reminders).length,
+        notReminded: all.filter((c) => !c.recovered && !c.reminders).length,
       }
     : stats;
+  /* the list's filter, from the same sums, so it agrees with the card: every cart, the open ones never reminded, the open
+     ones reminded, and the ones that came back with an order */
+  const counts: Record<Filter, number> = {
+    all: top.count,
+    "is-left": top.notReminded,
+    "is-reminded": Math.max(0, top.open - top.notReminded),
+    "is-returned": top.recoveredCarts,
+  };
   const rate = top.count ? Math.round((top.recoveredCarts / top.count) * 100) : 0;
   const on = tour || (autoOn && rem.on);
 
@@ -631,70 +789,10 @@ export function AbandonedCarts() {
     return ar ? (d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d}${formOf(d) === "few" ? " أيام" : " يومًا"}`) : d === 1 ? "Yesterday" : `${d} days ago`;
   };
   const pieces = (n: number) => (ar ? (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} ${formOf(n) === "few" ? "منتجات" : "منتجًا"}`) : `${n} ${n === 1 ? "product" : "products"}`);
-  /* the first product's name, and how many more ("" when it is the only one). Apart, so the name (typed by the merchant,
-     in either language) is isolated from the words around it and never swaps places with them */
-  const firstOf = (c: Cart): [string, string] => {
-    const names = c.lines.length ? c.lines.map((x) => x.name) : c.products;
-    const o = names.length - 1;
-    if (o <= 0) return [names[0] ?? "", ""];
-    return [names[0], ar ? (o === 1 ? " ومنتج آخر" : o === 2 ? " ومنتجان آخران" : formOf(o) === "few" ? ` و${o} منتجات أخرى` : ` و${o} منتجًا آخر`) : ` + ${o} more`];
-  };
-  const nameOf = (c: Cart) => c.name || c.contact;
-
-  const count = (f: Filter) => all.filter((c) => (f === "hot" ? heatOf(hoursOf(c)) === "hot" : f === "not" ? !c.reminders : f === "sent" ? c.reminders > 0 : true)).length;
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const found = all.filter((c) => {
-      if (filter === "not" && c.reminders) return false;
-      if (filter === "sent" && !c.reminders) return false;
-      if (filter === "hot" && heatOf(hoursOf(c)) !== "hot") return false;
-      if (!q) return true;
-      /* a cart is found by its customer's name, email or mobile, or one of its products */
-      return [c.name, c.contact, ...c.products].some((x) => x.toLowerCase().includes(q));
-    });
-    /* newest: the latest change first (as the server sends them); highest value: the biggest total first */
-    return sort === "value" ? [...found].sort((a, b) => b.total - a.total) : [...found].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, query, filter, sort, now]);
-
-  /* what a cart's automatic reminders do next, as its card says it ("" for a recovered cart: its own line says so) */
-  const autoLine = (c: Cart): string => {
-    const s = c.auto?.state;
-    if (s === "next" && c.auto.at && now) {
-      const min = Math.max(1, Math.ceil((new Date(c.auto.at).getTime() - now) / 60_000));
-      if (min < 60) return counted(t.nextMin, min);
-      const h = Math.round(min / 60);
-      return h < 48 ? counted(t.nextHours, h) : counted(t.nextDays, Math.round(h / 24));
-    }
-    if (s === "next" || s === "soon") return t.soon;
-    if (s === "full" || s === "closed" || s === "done" || s === "phone" || s === "off" || s === "before" || s === "missed") return t[s];
-    return "";
-  };
-
   /* the «?» lines, with Diwan's numbers */
   /* (Arabic says «100 تذكير», «101 تذكير», not «تذكيرًا», after a whole hundred) */
   const reminders = (n: number) => (ar && n >= 100 && n % 100 <= 2 ? `${n} تذكير` : counted(t.nReminders, n));
   const limits = t.limits.map((l) => fill(l, { max: reminders(rem.max), gap: counted(t.nHours, rem.gapHours), store: reminders(rem.storeDay), address: reminders(rem.addressDay) }));
-
-  /* Download the carts shown, as the mock-up names its columns and the file */
-  const exportCsv = () => {
-    const rows = [t.cols.join(",")];
-    for (const c of list) {
-      const who = c.name ? (c.contact ? `${c.name} (${c.contact})` : c.name) : c.contact;
-      const row = [who, c.city, (c.lines.length ? c.lines : c.products.map((name) => ({ name, qty: 1 }))).map((x) => `${x.name} ×${x.qty}`).join(" / "), money(c.total), ago(hoursOf(c)), String(c.reminders)];
-      /* a cell that starts like a formula (= + - @, tab, return) gets a ' first, so Excel shows it instead of running it:
-         the names are typed by store visitors */
-      rows.push(row.map((v) => `"${v.replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`).join(","));
-    }
-    const url = URL.createObjectURL(new Blob(["﻿" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${t.file} ${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
 
   const firstLoad = !tour && (!live || (loading && carts === null));
   const leftLine = top.open ? (top.notReminded ? counted(t.leftSome, top.open, { k: counted(t.leftK, top.notReminded) }) : counted(t.leftAll, top.open)) : "";
@@ -705,7 +803,6 @@ export function AbandonedCarts() {
   const held = on && !tour ? autoHeld : null;
   const status = held === "closed" ? t.autoClosed : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
   const statusOn = held !== "closed" && (allDone || on);
-  const filters: Filter[] = ["all", "hot", "not", "sent"];
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -725,6 +822,7 @@ export function AbandonedCarts() {
               {t.title[0]}
               <em>{t.title[1]}</em>
               <LimitsHelp label={t.limitsOpen} lines={limits} />
+              <InfoNote title={marketingNotes.carts.title[lang]} text={marketingNotes.carts[lang]} />
             </h1>
             <p>{t.sub}</p>
           </div>
@@ -745,138 +843,43 @@ export function AbandonedCarts() {
           </div>
         ) : (
           <>
-            {/* the money waiting in carts, and the road a cart takes (the owner's three frames) */}
-            <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />
+            {/* the money waiting in carts, and the road a cart takes (the owner's three frames); not while the period's
+                carts could not be read (its sums are not known: the box under it says so and offers to try again) */}
+            {(tour || !failed) && <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />}
 
-            {/* the tools, then the carts; no cart at all (and the list did come): the app's one empty state on its own,
-                without the search, filters, sort and export above it (nothing to look through; owner, 16 Dec 2026) */}
-            {!(!tour && failed) && all.length === 0 ? (
-              <EmptyState icon={<TT d={P.cart} tint={P.cartBody} fill={P.wheels} size={48} />} title={t.empty} hint={t.emptyHint} />
-            ) : (
-            <section className="cz-box">
-              <div className="cz-tools">
-                <label className="cz-q">
-                  <TT d={P.search} tint={P.searchBody} size={20} />
-                  <input type="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} />
-                </label>
-                {/* PARITY: use <Pill> (the chips, the sort) */}
-                <div className="cz-chips" role="radiogroup" aria-label={t.filters.all}>
-                  {filters.map((f) => (
-                    <button key={f} type="button" role="radio" aria-checked={filter === f} className="cz-chip" onClick={() => setFilter(f)}>
-                      {t.filters[f]}
-                      <i>{count(f)}</i>
-                    </button>
-                  ))}
-                </div>
-                <div className="cz-seg cz-sort" role="radiogroup" aria-label={t.sort}>
-                  <button type="button" role="radio" aria-checked={sort === "new"} onClick={() => setSort("new")}>{t.newest}</button>
-                  <button type="button" role="radio" aria-checked={sort === "value"} onClick={() => setSort("value")}>{t.highest}</button>
-                </div>
-                <button type="button" className="cz-exp" onClick={exportCsv} disabled={list.length === 0}>
-                  <TT d={P.down} tint={P.downTray} size={20} />
-                  {t.export}
-                </button>
-              </div>
-
-              {!tour && failed ? (
+            {/* the carts: none at all (and the list did come), the app's one empty state on its own, exactly as before;
+                else the owner's list (CartsList), the filter and one row per cart, with "Show more" under it */}
+            {!tour && failed ? (
+              <section className="cz-box">
                 <div className="cz-empty">
                   <p>{t.loadFail}</p>
                   <button type="button" className="cz-exp mt-2" onClick={() => void read(range)}>{t.retry}</button>
                 </div>
-              ) : list.length === 0 ? (
-                <EmptyState compact live icon={<TT d={P.cart} tint={P.cartBody} fill={P.wheels} size={32} />} hint={t.noMatch} />
-              ) : (
-                <div className="cz-grid">
-                  {list.map((c, i) => {
-                    const h = hoursOf(c);
-                    const heat = heatOf(h);
-                    const [heatName, heatTip] = t.heat[heat];
-                    const pics = c.lines.length ? c.lines : c.products.map((name) => ({ name, qty: 1, image: "" }));
-                    const extra = pics.length > 3 ? pics.length - 3 : 0;
-                    const name = nameOf(c);
-                    const what = autoLine(c);
-                    /* (due but held by the store's daily limit still goes; a closed store's waits) */
-                    const going = c.auto?.state === "next" || c.auto?.state === "soon" || c.auto?.state === "full";
-                    return (
-                      <article key={c.id} className="cz-card" style={{ animationDelay: `${Math.min(i * 0.05, 0.4)}s` }}>
-                        <header>
-                          <span className="cz-av" aria-hidden>{initialOf(name)}</span>
-                          <div>
-                            {/* a cart with no name shows its email or mobile, written left to right */}
-                            <b dir={c.name ? undefined : "ltr"} className={c.name ? undefined : "rtl:text-right"} title={c.name && c.contact ? c.contact : undefined}>{name}</b>
-                            {/* the city is what the customer picked, maybe in the other language: isolated, as the name is */}
-                            <small>
-                              {c.city && (
-                                <>
-                                  <bdi>{c.city}</bdi> ·{" "}
-                                </>
-                              )}
-                              {ago(h)}
-                            </small>
-                          </div>
-                          <span className={`cz-heat ${heat}`} title={heatTip}>
-                            {heat === "hot" && <Ico d={P.flame} size={13} />}
-                            {heatName}
-                            <span className="sr-only">: {heatTip}</span>
-                          </span>
-                        </header>
-                        <div className="cz-prods">
-                          <div className="cz-stack">
-                            {pics.slice(0, 3).map((x, k) => (
-                              <ProductPhoto key={k} src={x.image} hue={noPhotoHue((Number(c.id) || 0) * 3 + k + 1)} className="cz-thumb" />
-                            ))}
-                            {extra > 0 && <span className="cz-more">+{extra}</span>}
-                          </div>
-                          <div className="cz-pn">
-                            <span>
-                              <bdi>{firstOf(c)[0]}</bdi>
-                              {firstOf(c)[1]}
-                            </span>
-                            <small>{pieces(c.items)}</small>
-                          </div>
-                        </div>
-                        <footer>
-                          <b className="cz-tot">
-                            <span dir="ltr">{money(c.total)}</span> <small>{cur}</small>
-                          </b>
-                          {c.reminders > 0 && (
-                            <span className="cz-sent">
-                              <Ico d={P.check} size={14} />
-                              {c.reminders > 1 ? counted(t.remindedN, c.reminders) : t.reminded}
-                            </span>
-                          )}
-                          {c.recovered ? (
-                            <span className="cz-back">
-                              <Ico d={P.check} size={14} />
-                              {fill(t.recovered, { n: c.order ?? "" })}
-                            </span>
-                          ) : (
-                            what && (
-                              /* what its automatic reminders do next: no button, they go by themselves */
-                              <span className={`cz-auto${going ? " going" : ""}`}>
-                                {going && <TT d={P.bell} tint={P.bellBody} size={16} />}
-                                {what}
-                              </span>
-                            )
-                          )}
-                        </footer>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* more carts than one page: how many are shown, and the next page */}
-              {!tour && carts && next && (
-                <div className="mt-4 flex flex-col items-center gap-2 text-center">
-                  <p className="text-xs text-muted" aria-live="polite">{counted(t.showing, Math.max(stats.count, carts.length), { n: carts.length, m: Math.max(stats.count, carts.length) })}</p>
-                  <button type="button" onClick={() => void loadMore()} disabled={moreLoading} className="cz-exp">
-                    {moreLoading ? t.moreLoading : t.more}
-                  </button>
-                  {moreFailed && <p role="alert" className="text-xs text-rose-600">{t.moreFail}</p>}
-                </div>
-              )}
-            </section>
+              </section>
+            ) : all.length === 0 ? (
+              <EmptyState icon={<TT d={P.cart} tint={P.cartBody} fill={P.wheels} size={48} />} title={t.empty} hint={t.emptyHint} />
+            ) : (
+              <CartsList
+                lang={lang}
+                carts={all}
+                counts={counts}
+                cur={cur}
+                ago={ago}
+                pieces={pieces}
+                hoursOf={hoursOf}
+                footer={
+                  /* more carts than one page: how many are shown, and the next page */
+                  !tour && carts && next ? (
+                    <div className="flex flex-col items-center gap-2 text-center">
+                      <p className="text-xs text-muted" aria-live="polite">{counted(t.showing, Math.max(stats.count, carts.length), { n: carts.length, m: Math.max(stats.count, carts.length) })}</p>
+                      <button type="button" onClick={() => void loadMore()} disabled={moreLoading} className="cz-exp">
+                        {moreLoading ? t.moreLoading : t.more}
+                      </button>
+                      {moreFailed && <p role="alert" className="text-xs text-rose-600">{t.moreFail}</p>}
+                    </div>
+                  ) : null
+                }
+              />
             )}
           </>
         )}

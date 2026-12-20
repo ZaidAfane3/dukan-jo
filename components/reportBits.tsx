@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { MERCHANT_MONEY, moneyDecimals } from "./moneyText";
+import { percentChange } from "./storeNumbers";
 
 /* Small pieces the home page (Dashboard.tsx), Abandoned carts and Reports share. They live here, not in Reports.tsx, so
    the pages that only need a counting number or a refresh button don't load the whole Reports page with them. */
@@ -78,4 +79,73 @@ export function RefreshButton({ busy, onClick, label, title }: { busy: boolean; 
       </svg>
     </button>
   );
+}
+
+/** What a figure's «?» says: its name in bold, one or two plain sentences, and where it applies how it is worked out
+    (the formula's parts, with "=", "+", "−", "×", "÷" between them) */
+export type HelpInfo = { title: string; desc: string; formula?: string[] };
+
+const OPS = new Set(["=", "+", "−", "×", "÷"]);
+
+/**
+ * The "?" next to a figure on the Reports pages. Hover it, focus it with the keyboard, or tap it to see what the number
+ * means and, where it applies, how it is worked out; Escape lets go. `align` "end": the card opens toward the start side
+ * from the "?" (a "?" near the end of a narrow panel: the report file's column picker), so it stays inside.
+ */
+export function InfoTip({ info: h, align = "start" }: { info: HelpInfo; align?: "start" | "end" }) {
+  const tipId = useId();
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-describedby={tipId}
+        aria-label={h.title}
+        onKeyDown={(e) => e.key === "Escape" && (e.currentTarget as HTMLButtonElement).blur()}
+        className="grid h-5 w-5 place-items-center rounded-full bg-primary/20 text-[11px] font-bold text-primary outline-none transition hover:bg-ink hover:text-onink focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        ?
+      </button>
+      <span
+        id={tipId}
+        role="tooltip"
+        className={`pointer-events-none invisible absolute ${align === "end" ? "end-0" : "start-0"} top-full z-30 mt-2 w-72 max-w-[80vw] translate-y-1 rounded-xl border border-fg/15 bg-card p-4 text-start font-normal opacity-0 shadow-2xl transition duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100`}
+      >
+        <span className="block text-sm font-bold">{h.title}</span>
+        <span className="mt-2 block text-sm leading-relaxed text-muted">{h.desc}</span>
+        {h.formula && (
+          <span className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-soft px-3 py-2 text-xs font-semibold">
+            {h.formula.map((part, i) =>
+              OPS.has(part) ? (
+                <span key={i} aria-hidden className={part === "−" ? "text-rose-500" : part === "+" ? "text-success" : part === "×" || part === "÷" ? "text-primary" : "text-muted"}>{part}</span>
+              ) : (
+                <span key={i}>{part}</span>
+              ),
+            )}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** Whether a change is good news, bad news or none: a rise is good, a fall bad, except on a figure where lower is better
+    (`lowerIsBetter`: discounts, costs, commission, refund or cancellation rate, orders with no courier), where a rise is
+    bad and a fall good. The one rule every change badge on the Reports pages is coloured by. */
+export const changeTone = (value: number, lowerIsBetter = false): "good" | "bad" | "flat" =>
+  value === 0 ? "flat" : value > 0 !== lowerIsBetter ? "good" : "bad";
+
+/** A figure's change from the period before, as the Reports page's change badges show it: a whole percent, rounded
+    once, half away from zero, from the exact pair of amounts (storeNumbers.ts percentChange(now, before, 0)); null when
+    there is nothing earlier (or no figure) to compare with. The one change every Change badge is fed. */
+export const changeOf = (now: number | null, before: number | null): number | null =>
+  now === null || before === null ? null : percentChange(now, before, 0);
+
+/** The Reports page's change badge (components/reports.css .rp-delta): "+18%" up, "−4%" down, green when that is good
+    news and red when it is bad (changeTone); `value` the whole percent from changeOf, printed as it is (never rounded a
+    second time); null: nothing earlier to compare with, so no badge (a made-up % would be wrong), only `none` for
+    screen readers */
+export function Change({ value, none, lowerIsBetter }: { value: number | null; none: string; lowerIsBetter?: boolean }) {
+  if (value === null) return <span className="rp-sr">{none}</span>;
+  const r = value === 0 ? 0 : value;
+  return <span className={`rp-delta ${changeTone(r, lowerIsBetter)}`}>{`${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`}</span>;
 }

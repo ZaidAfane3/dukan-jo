@@ -164,6 +164,25 @@ export type CommissionObjection = { on: boolean; reviewDays: number };
 export type CouponGuesses = { visitor: number; visitorStore: number; blockHours: number; store: number };
 export const COUPON_GUESS_DEFAULTS: CouponGuesses = { visitor: 10, visitorStore: 10, blockHours: 2, store: 300 };
 
+/* How often a store may send campaigns (server/campaigns.ts; owner, 19 Dec 2026: "we don't want him to spam his
+   customers"):
+   - perDay: the most campaigns one store can start in a day, Jordan time (was the fixed CAMPAIGNS_PER_DAY, 3);
+   - gapDays: a customer gets at most one of the same store's campaigns in this many days. When a campaign starts,
+     anyone who got (or is still getting) one of that store's campaigns that started within gapDays is left out of it
+     and counted as such; the merchant sees how many, before sending and in the campaign's details. 0: no gap.
+   3 and 3 are the owner's numbers. */
+export type CampaignLimits = { perDay: number; gapDays: number };
+export const CAMPAIGN_LIMIT_DEFAULTS: CampaignLimits = { perDay: 3, gapDays: 3 };
+
+/* Sales tax (VAT) on a store's products (owner, 19 Dec 2026: product prices are tax-included; components/reportFacts.ts):
+   - rates: the rates a merchant can choose for a product, in hundredths of a percent (1600 = 16%), each once;
+   - standard: the rate a product has while he has chosen none (one of `rates`).
+   Only a store registered for sales tax (its invoice settings: taxOn and a tax number) uses them: each order line keeps
+   its product's rate when it is sold, so a change here only reaches lines sold after it. Jordan's general rate is 16%,
+   with lower rates for some goods: SAMPLE values, to be confirmed with an accountant (owner). */
+export type SalesTax = { rates: number[]; standard: number };
+export const SALES_TAX_DEFAULTS: SalesTax = { rates: [1600, 1000, 800, 500, 400, 200, 100, 0], standard: 1600 };
+
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
   dukkan_ship: DukkanShip;
@@ -184,6 +203,8 @@ export type PlatformSettings = {
   discount_features: DiscountFeatures;
   commission_objection: CommissionObjection;
   coupon_guesses: CouponGuesses;
+  campaign_limits: CampaignLimits;
+  sales_tax: SalesTax;
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
@@ -256,12 +277,13 @@ export type PlatformSettings = {
      (off: the card is gone and app/api/shop/domain refuses every call with 403 "off"; domains already connected keep
      their rows). Starts on as a SAMPLE, not decided by the owner. */
   custom_domains: { on: boolean };
-  /* A store's «اللغة الإنجليزية» / "English" switch (owner, 16 Dec 2026; the designer's Store identity, kept in the store
-     design as header.showLanguage, components/storeEnglish.ts). On: a store with English off is Arabic only (no language
-     button, every visitor and his checkout, order page and emails in Arabic: app/[slug], server/storeEnglish.ts), and a
-     store that turns it on gets the language button and a 4-second notice that he writes the English himself. Off: the
-     switch is hidden and every store is in both languages as before (the visitor's language, the language button as the
-     header's own switch). Starts on. */
+  /* A store's «لغة المتجر» / "Store language" (owner, 16 and 18 Dec 2026; the setup's Store identity step and the
+     designer's, kept in the store design as header.storeLanguage beside header.showLanguage, components/storeEnglish.ts).
+     On: a store in one language, Arabic or English (a new store: Arabic), is in it only (no language button, every visitor
+     and his checkout, order page and emails in it: app/[slug], server/storeEnglish.ts), and its merchant's forms ask his
+     words in it only; a store in both gets the language button and a 4-second notice that he writes every text in both.
+     Off: the choice is hidden and every store is in both languages as before (the visitor's language, the language button
+     as the header's own switch). Starts on. */
   store_english: { on: boolean };
   /* Product colours (owner, 16 Dec 2026; the product form's «ألوان المنتج», components/ColoursEditor.tsx): colours inside
      the one product, each with its swatch, its own pictures if he wants and its own stock (per size for clothing and
@@ -293,7 +315,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -304,7 +326,7 @@ export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "st
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
    its orders, GET /api/orders). Nor is the custom domains switch: the Store link page hides its card with it, nor the
    stores' English switch (the designer shows it or the header's language button by it). */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "sales_tax"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -361,7 +383,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   store_legal_templates: LEGAL_DEFAULTS,
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
-  support_contact: { phone: "", whatsapp: "", email: "hello@bastah.store" },
+  support_contact: { phone: "", whatsapp: "", email: "hello@bastah.co" },
   support_reply_hours: 2,
   /* SAMPLE values, not decided (owner, 12 Dec 2026): 2.5%, 72 hours to pay, 7 days' grace; Silver at 5 delivered
      orders (it opens CliQ; owner 16 Dec 2026, was 20), Gold at 75, the top card at 100 */
@@ -404,6 +426,10 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   cart_reminders: CART_REMINDER_DEFAULTS,
   /* 10 wrong codes, then 2 hours (owner, 17 Dec 2026); the store ceiling is a SAMPLE */
   coupon_guesses: COUPON_GUESS_DEFAULTS,
+  /* 3 campaigns a day, and one campaign a customer every 3 days (owner, 19 Dec 2026) */
+  campaign_limits: CAMPAIGN_LIMIT_DEFAULTS,
+  /* SAMPLE rates (19 Dec 2026): Jordan's 16% general rate as the standard; the owner confirms the list with an accountant */
+  sales_tax: SALES_TAX_DEFAULTS,
   /* SAMPLE default: on, as the mock-up shows it (13 Dec 2026) */
   store_qr: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on */
@@ -507,6 +533,8 @@ export function pagesForShow<P extends ShownPage>(pages: P[], templates: StoreLe
 
 export const LIMITS = {
   city: 40, note: 200,
+  /* the most sales tax rates Diwan can offer merchants (SalesTax.rates) */
+  taxRates: 12,
   shipPrice: 100, shipCities: 30, shipTime: 60,
   /* the most own-courier delivery options Diwan can let one store offer (DeliveryRules.ownMax) */
   ownSpeedsMax: 8, shipPolicy: 200, shipFeatures: 8, shipFeature: 80, legalTitle: 80, legalBody: 6000,
@@ -534,6 +562,8 @@ export const LIMITS = {
   cartRemindMax: 3, cartGapHoursMin: 24, cartGapHoursMax: 168, cartStoreDayMax: 10_000, cartAddressDayMax: 20,
   /* coupon guessing: 1 to 1,000 wrong codes a visitor, 1 to 72 hours blocked, 1 to 100,000 a store in 15 minutes */
   couponWrongMax: 1_000, couponBlockHoursMax: 72, couponStoreMax: 100_000,
+  /* store campaigns: 1 to 20 a day, and 0 (no gap) to 60 days between two to the same customer */
+  campaignsPerDayMax: 20, campaignGapDaysMax: 60,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -934,6 +964,26 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const store = num("store", LIMITS.couponStoreMax);
       if (visitor === null || visitorStore === null || blockHours === null || store === null) return null;
       return { visitor, visitorStore, blockHours, store };
+    }
+    case "sales_tax": {
+      /* 1 to LIMITS.taxRates rates, each a whole number of hundredths of a percent from 0 to 10000 (100%), none twice, and
+         the standard one among them; anything else is refused, never rounded */
+      if (!isObj(v) || !Array.isArray(v.rates) || v.rates.length < 1 || v.rates.length > LIMITS.taxRates) return null;
+      const rates: number[] = [];
+      for (const r of v.rates) {
+        const bp = wholeIn(r, 0, 10_000);
+        if (bp === null || rates.includes(bp)) return null;
+        rates.push(bp);
+      }
+      const standard = wholeIn(v.standard, 0, 10_000);
+      return standard === null || !rates.includes(standard) ? null : { rates, standard };
+    }
+    case "campaign_limits": {
+      /* two whole numbers; one left out takes its starting value, one sent and wrong is refused, never rounded */
+      if (!isObj(v)) return null;
+      const perDay = v.perDay === undefined ? CAMPAIGN_LIMIT_DEFAULTS.perDay : wholeIn(v.perDay, 1, LIMITS.campaignsPerDayMax);
+      const gapDays = v.gapDays === undefined ? CAMPAIGN_LIMIT_DEFAULTS.gapDays : wholeIn(v.gapDays, 0, LIMITS.campaignGapDaysMax);
+      return perDay === null || gapDays === null ? null : { perDay, gapDays };
     }
     case "cart_reminders": {
       if (!isObj(v) || typeof v.on !== "boolean") return null;

@@ -301,8 +301,8 @@ function ValuesForm({ id, d, close, saved }: { id: string; d: Data; close: () =>
     <div className="space-y-3">
       <p className="text-sm text-muted">
         {t(
-          "Leave a box empty to use Diwan's default (shown in grey). A new commission or hours to pay applies to orders placed from now on.",
-          "اترك الخانة فارغة لاستخدام القيمة الافتراضية في الديوان (الظاهرة بالرمادي). تسري العمولة أو ساعات الدفع الجديدة على الطلبات من الآن فصاعدًا.",
+          "Leave a box empty to use Diwan's default (shown in grey). A new commission, hours to pay or grace days applies to orders placed from now on; orders placed before keep theirs.",
+          "اترك الخانة فارغة لاستخدام القيمة الافتراضية في الديوان (الظاهرة بالرمادي). تسري العمولة أو ساعات الدفع أو أيام السماح الجديدة على الطلبات من الآن فصاعدًا، وتبقى للطلبات السابقة قيمها.",
         )}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -500,6 +500,18 @@ function Objections({ id, list, reload }: { id: string; list: Objection[]; reloa
   );
 }
 
+/** An objection card's "Bastah's count": the order's base × the rate = the commission charged, each amount to the fils
+    with Diwan's money writer (f.jod, as the card's "Paid" line and the Wallet and statement write them), never rounded
+    to 2 decimals */
+export function BastahCount({ base, bp, fee }: { base: string; bp: number; fee: string }) {
+  const f = useFmt();
+  return (
+    <span className="font-mono text-[12.5px]" dir="ltr">
+      {f.jod(base)} × {rateText(bp)}% = <b>{f.jod(fee)}</b>
+    </span>
+  );
+}
+
 /* the outcome of one order once answered */
 function Outcome({ r }: { r: ObjectionRow }) {
   const t = useT();
@@ -587,9 +599,7 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
             <div className="grid gap-2 sm:grid-cols-2">
               <div className={`grid content-start gap-1 rounded-xl border ${LINE} bg-card px-3 py-2.5 text-[13px]`}>
                 <small className="text-[11.5px] text-muted">{t("Bastah's count", "حساب بسطة")}</small>
-                <span className="font-mono text-[12.5px]" dir="ltr">
-                  {Number(r.base).toFixed(2)} × {rateText(r.bp)}% = <b>{Number(r.fee).toFixed(2)}</b>
-                </span>
+                <BastahCount base={r.base} bp={r.bp} fee={r.fee} />
                 {Number(r.covered) > 0 && (
                   <span className="text-xs text-muted">
                     {t("Paid ", "مدفوع ")}

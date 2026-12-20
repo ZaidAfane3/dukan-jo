@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
      version the form showed (two staff correcting it at once: the second is told it changed meanwhile, "changed" with
      the payment as it is now, and saves nothing). Needs the staff member's own password with it (server/staffConfirm.ts
      passwordAgain) and a reason (5 characters or more). The values before are kept in the activity-log line
-     ("shop.payment_edit"), written in the same step as the change. The store's totals are counted from the payments
-     themselves, so they follow at once. The merchant is not told (a correction of Bastah's own record).
+     ("shop.payment_edit"), written in the same step as the change, and in payment_edits (the commission statement
+     replays them: the old amount reversed and the new one entered on the day of the correction, never by rewriting a
+     period already closed). The store's totals now are counted from the payments themselves, so they follow at once. The merchant is not told (a correction of Bastah's own record).
      purpose: "commission" when it pays Bastah's commission (only those lower what the store owes on its Wallet,
      server/commission.ts), "" for anything else, so a payment marked with the box left unticked can be put right here.
    Answers: "ok" { payment }, "invalid", "reason-needed", "same" (nothing changed), "changed" (409), "not-found",
@@ -104,10 +105,18 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
         WHERE id = $1 RETURNING ${COLUMNS}`,
       [id, amount, method, plainText(reference), paidOn, seal(note), staff.id, purpose || null],
     );
+    /* the values before and after, kept for the commission statement (server/commission.ts paymentEntriesOf): the old
+       amount reversed and the new one entered on this moment, so a statement of a period already closed never changes
+       (owner, 19 Dec 2026, R15). now() is the transaction's time, the same as edited_at. */
+    await c.query(
+      `INSERT INTO payment_edits (payment_id, account_id, at, staff_id, old_amount, old_method, old_reference, old_paid_on, old_purpose, new_amount, new_method, new_reference, new_paid_on, new_purpose)
+       VALUES ($1, $2, now(), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [id, was.account_id, staff.id, was.amount, was.method, plainText(was.reference ?? ""), was.paid_on, was.purpose, amount, method, plainText(reference), paidOn, purpose || null],
+    );
     const { version: _v, id: _id, ...old } = before;
     /* the payment is named by its number (kept as a number, so it stays readable for its history); the old and new values
        are the line's details (sealed like every text in them) */
-    await audit(req, staff.id, "shop.payment_edit", { type: "shop", id: String(was.account_id) }, reason, { payment: Number(id), before: old, after, store: await shopNameOf(String(was.account_id)) }, c);
+    await audit(req, staff.id, "shop.payment_edit", { type: "shop", id: String(was.account_id) }, reason, { payment: Number(id), before: old, after, store: await shopNameOf(String(was.account_id), c) }, c);
     await c.query("COMMIT");
     return answer({ result: "ok", payment: shown(now[0] as Row) });
   } catch (e) {

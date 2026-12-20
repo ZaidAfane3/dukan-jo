@@ -829,7 +829,7 @@ export function DitherUpload({
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length) take(files);
         }}
-        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "bg-primary/5" : "bg-soft/50"} ${empty ? (compact ? "min-h-[72px]" : zoneClassName ?? "aspect-[16/10]") : fullClassName}`}
+        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "bg-primary/5" : "bg-soft/50"} ${empty ? (compact ? "min-h-[72px]" : `${zoneClassName ?? "aspect-[16/10]"} min-h-[176px]`) : fullClassName}`}
       >
         <canvas ref={cvRef} aria-hidden className="absolute inset-0 h-full w-full" />
         {empty ? (
@@ -872,6 +872,8 @@ export function DitherUpload({
             aria-hidden={busy || undefined}
             className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center transition-[opacity,filter,transform] duration-300 ${EASE} ${busy ? "scale-[0.96] opacity-0 blur-[4px] duration-200" : ""}`}
           >
+            {/* an empty box is never shorter than its icon and words with room around them (min-h-[176px] on the box: the
+                onboarding logo's 128 px box had the icon touching the dashed line, owner 18 Dec 2026) */}
             <span className="mb-3.5 grid h-12 w-12 place-items-center rounded-xl bg-ink text-onink shadow-sm">{upArrow(22)}</span>
             <span className="rounded-md bg-soft/80 px-1.5 text-[15px] font-semibold tracking-tight text-fg">{over ? w.dropNow : label ?? w.drop}</span>
             <span className={`mt-1.5 rounded-md bg-soft/80 px-1.5 text-[13px] ${refused ? "text-rose-600" : "text-muted"}`}>{refused || hintText}</span>

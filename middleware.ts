@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_PAGES, isStoreAddress, pageAccess, signInAddress } from "@/components/safe";
 import { GUEST_COOKIE } from "@/components/guest";
+import { LANG_COOKIE } from "@/server/lang";
 
 /* A store's address is the site's address followed by its link name (app/[slug]). A link name no store has must answer
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
@@ -235,9 +236,18 @@ export async function middleware(req: NextRequest) {
     return (await notFoundPage(req, selfBase(req))) ?? NextResponse.next();
   }
   const slug = req.nextUrl.pathname.slice(1).toLowerCase();
+  /* a page of the store in the address (?page=): asked with the same check, for a visitor's page load only (pages test
+     #6, #10). Its old address (he changed it) is sent on to its address now with a 301, so a shared link keeps working;
+     one that opens no page customers can see (deleted, hidden, never made) gets the store's own "not found" with a 404,
+     kept out of search engines. */
+  const pageAsked = pageLoad(req) ? (req.nextUrl.searchParams.get("page") ?? "").slice(0, 200) : "";
+  /* the language the store is drawn in for this visitor, read as app/[slug] reads it (visitorLang): the address's ?lang=,
+     else this browser's cookie, else Arabic. A page with no title in it is not in it (storefront/pageLanguage.ts): a 404. */
+  const askedLang = req.nextUrl.searchParams.get("lang");
+  const visitorLang = askedLang === "en" || askedLang === "ar" ? askedLang : req.cookies.get(LANG_COOKIE)?.value === "en" ? "en" : "ar";
   try {
     const base = selfBase(req);
-    const r = await fetch(new URL(`/api/store-exists/${slug}`, base), {
+    const r = await fetch(new URL(`/api/store-exists/${slug}${pageAsked ? `?page=${encodeURIComponent(pageAsked)}&lang=${visitorLang}` : ""}`, base), {
       method: "GET",
       headers: { accept: "application/json" },
       cache: "no-store",
@@ -251,6 +261,23 @@ export async function middleware(req: NextRequest) {
       const headers = new Headers(req.headers);
       headers.set(PASSED, "1");
       return NextResponse.rewrite(to, { status: 404, request: { headers } });
+    }
+    if (pageAsked && r.ok) {
+      const j = (await r.json().catch(() => null)) as { page?: string; to?: unknown } | null;
+      if (j?.page === "moved" && typeof j.to === "string" && j.to) {
+        const to = req.nextUrl.clone();
+        to.searchParams.set("page", j.to);
+        const res = NextResponse.redirect(to, 301);
+        res.headers.set("Cache-Control", "no-store");
+        return res;
+      }
+      if (j?.page === "none") {
+        const page = await notFoundPage(req, base);
+        if (page) {
+          page.headers.set("X-Robots-Tag", "noindex");
+          return page;
+        }
+      }
     }
   } catch {
     /* the server is restarting, unreachable or slow: let the page decide */

@@ -101,7 +101,7 @@ export function ShotBrowser({ name, alt }: { name: string; alt: string }) {
             <i />
             <i />
             <i />
-            <span className="browser__url">bastah.store</span>
+            <span className="browser__url">bastah.co</span>
           </div>
           <Shot name={name} widths={[480, 800, 1200, 1600, 2000]} fallback={1200} sizes="(max-width: 1240px) 100vw, 1200px" alt={alt} width={2880} height={1800} eager />
         </div>

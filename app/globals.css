@@ -255,8 +255,16 @@ html[data-boot] body { visibility: hidden; }
    code had come. */
 html[data-boot] [role="status"][aria-label="Loading"] { visibility: visible; }
 
+/* While any pop-up is open (every dialog, drawer and sheet marks itself aria-modal="true", here and in the stores), the
+   page behind it does not scroll: one rule for the whole app, so a new pop-up is covered without its own code (owner,
+   19 Dec 2026: "in any pop up the user shouldn't be able to scroll the background"). A pop-up's own content still scrolls. */
+/* a closed pop-up that stays on the page (hidden, or inert like the store's menu sheet) does not count */
+html:has([aria-modal="true"]:not([hidden], [inert], [inert] *, [aria-hidden="true"], [aria-hidden="true"] *)) { overflow: hidden; }
+
 /* Arabic letters like ي and ج have dots below the baseline. Text that is cut with an ellipsis
-   (truncate, line-clamp) would clip them, so its clip box gets a little extra room underneath. */
+   (truncate, line-clamp) would clip them, so its clip box gets a little extra room underneath.
+   The app's own CSS rules that cut text with an ellipsis carry the same "padding-block: 0.2em; margin-block: -0.2em"
+   (owner, 19 Dec 2026: «متجر عطور» and «بالخوخ» were cut); a new ellipsis rule should too. */
 html[lang="ar"] .truncate,
 html[lang="ar"] .line-clamp-1,
 html[lang="ar"] .line-clamp-2 {
@@ -1104,7 +1112,7 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 /* ---- the top bar (mock-up renderTop, html:75-90) ---- */
 .dk-top { border-bottom: 1px solid rgb(var(--dk-line)); background: color-mix(in srgb, #fff 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .dk-crumbs { font-size: 13px; color: rgb(var(--dk-muted)); display: flex; gap: 6px; align-items: center; white-space: nowrap; min-width: 0; }
-.dk-crumbs b { color: rgb(var(--dk-ink)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.dk-crumbs b { color: rgb(var(--dk-ink)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
 /* the round buttons: a 38px white circle with a line that lifts 1px on hover */
 .dk-ibtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgb(var(--dk-line)); background: #fff; position: relative; transition: transform .2s var(--dk-ease), border-color .2s; flex: none; color: rgb(var(--dk-ink)); }
 .dk-ibtn:hover { transform: translateY(-1px); }
@@ -1155,12 +1163,20 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-acct:hover { transform: translateY(-1px); }
 .dk-acct:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 .dk-acct.is-face { width: 100%; height: 100%; pointer-events: none; transform: none; box-sizing: border-box; }
-.dk-an { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the face drawn again over the open menu sits in a box measured to the pixel: a fraction short made a name that fits
+   end in «…». Its name box keeps its width (no shrinking to that fraction) and gets 2px more room, still cut with «…»
+   when the name is longer: shown in full it ran over the chevron and out of the pill (r3 PR #47) */
+.dk-acct.is-face .dk-an { flex-shrink: 0; max-width: calc(9rem + 2px); }
+.dk-an { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.6; } /* the chip's font is 13px/1: with overflow hidden a one-line box cut off the bottom of Arabic letters («متجر عطور», owner 19 Dec 2026) */
 .dk-ach { display: grid; color: inherit; }
 .dk-ach svg { width: 14px; height: 14px; stroke: currentColor; transition: transform .3s var(--dk-ease); }
 .dk-acct[aria-expanded=true] .dk-ach svg { transform: rotate(180deg); }
 .dk-av { width: 30px; height: 30px; border-radius: 50%; background: rgb(var(--dk-ink)); color: rgb(var(--neutral)); display: grid; place-items: center; font: 700 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; }
 .dk-av.big { width: 52px; height: 52px; font-size: 20px; border-radius: 16px; }
+/* the store's own logo instead of its first letter: on a white circle so a see-through logo reads */
+.dk-av.is-img { background: rgb(255 255 255); overflow: hidden; box-shadow: inset 0 0 0 1px rgb(var(--silver)); }
+.dk-av.is-img img { width: 100%; height: 100%; object-fit: contain; transform: scale(1.3); } /* drawn a little larger: most logos have empty room around them, and in a 30 px circle the picture looked far away (owner, 19 Dec 2026) */
+.dk-av.big.is-img img { transform: scale(1.15); }
 @media (max-width: 1100px) { .dk-an { display: none; } }
 @media (max-width: 640px) { .dk-acct { padding-inline-end: 3px; } .dk-ach { display: none; } }
 .dk-acm { font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif; color: rgb(var(--dk-ink)); --soft: var(--dk-soft); --fg: var(--dk-ink); --muted: var(--dk-muted); }
@@ -1168,8 +1184,8 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-acm > :last-child { border-radius: 0 0 22px 22px; }
 .dk-ah { display: flex; gap: 14px; align-items: center; padding: 18px 20px; }
 .dk-ahm { min-width: 0; display: grid; gap: 3px; }
-.dk-ahm b { font: 700 16px/1.2 var(--font-sans), system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
-.dk-url { all: unset; font-size: 12px; color: rgb(var(--dk-muted)); text-align: start; cursor: pointer; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .2s, text-decoration-color .2s; }
+.dk-ahm b { font: 700 16px/1.6 var(--font-sans), system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; padding-block: 0.2em; margin-block: -0.2em; }
+.dk-url { all: unset; font-size: 12px; color: rgb(var(--dk-muted)); text-align: start; cursor: pointer; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .2s, text-decoration-color .2s; padding-block: 0.2em; margin-block: -0.2em; }
 .dk-url:hover:not(:disabled) { color: rgb(var(--dk-ink)); text-decoration-color: currentColor; }
 .dk-url:disabled { cursor: default; }
 .dk-url:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; border-radius: 4px; }
@@ -1288,3 +1304,10 @@ button[data-save-state="offline"] {
   color: #fff !important;
   transition: background-color .25s, border-color .25s, color .25s;
 }
+
+/* A box with dir="auto" takes its direction from the words typed in it; while it is still empty the browser reads it
+   left to right, so on an Arabic page the placeholder and the cursor started at the left (owner, 18 Dec 2026). While
+   empty (its placeholder showing) it takes the direction of the page around it; once he types, his words decide, so an
+   e-mail or a code typed on an Arabic page still reads left to right. */
+:dir(rtl) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
+:dir(ltr) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: ltr; }

@@ -4,32 +4,39 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { BOARD_STAGES, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey } from "./ordersContent";
+import { BOARD_STAGES, INVOICE_KEY, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { cleanInvoice, cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { handOrderTax, taxNumberAtSale, taxRegistered } from "./reportFacts";
 import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { cleanLine } from "./safe";
+import { maskEmail } from "./safeEmail";
 import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
-import { publicSettings, shipCityLists, usePublicSettings } from "./platformPublic";
+import { publicSettings, refreshPublicSettings, shipCityLists, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { loadSetup } from "./setup";
 import { RequiredMark } from "./Required";
-import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, logDeletion, unlogDeletion } from "./orderDeletions";
+import { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale, handFactsNow, logDeletion, unlogDeletion } from "./orderDeletions";
+import type { OrderFacts } from "./orderFacts";
 import { serverMode } from "./notifications";
-import { onlineRev, pullOnlineKeys } from "./serverSync";
+import { onlineRev, pullOnlineKeys, SAVES_CONFIRMED } from "./serverSync";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { JORDAN_TZ } from "./jordanTime";
 import { Skeleton } from "./Skeleton";
 import { SpeedBadge } from "./ShipSpeed";
 import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, EMAIL_LINK, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
-import { storageEventIs } from "./demoSandbox";
+import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
+import { dropTourMove, noteTourMove } from "./tourMoves";
+import { createPortal } from "react-dom";
+import { OrderMessageDialog } from "./CustomerMail";
 
 
 /* Kept in this browser so orders are still there when he comes back. */
@@ -267,18 +274,34 @@ export function Orders() {
   const all = useMemo<Row[]>(() => [...orders, ...serverOrders], [orders, serverOrders]);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /* the facts of the orders he keeps himself, from their status history on the server (GET /api/orders?hand=1): one that
+     was ever a sale can't be deleted (R31, orderDeleteRule.ts everSale). null while being read, "failed" when the read
+     did not come; outside a signed-in store (the tour) no history is kept: an empty map, each order goes by what it is */
+  const [handFacts, setHandFacts] = useState<Map<number, OrderFacts> | "failed" | null>(null);
   /* why the order is deleted: required, and sent to Bastah with the deletion */
   const [reason, setReason] = useState("");
+  /* the order's history could not be read again when he pressed «حذف»: the dialog stays open with his reason and says so */
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   /* one deletion per dialog, even on a double click */
   const deleting = useRef(false);
+  /* the delete dialog's opening: a new number each time it opens or closes, so a history read on its way when he
+     closed it (or opened it again) deletes nothing (orderDeleteRule.ts afterDeleteCheck) */
+  const deleteTurn = useRef(0);
+  /* «حذف» pressed and the order's history being read again: the dialog's buttons wait, and it says so */
+  const [deleteChecking, setDeleteChecking] = useState(false);
   /* "Payment received" is asked first (it takes the stock); `paying`: the order (its server id) on its way */
   const [askPaid, setAskPaid] = useState(false);
+  /* «راسل العميل»: the order (its keyOf) whose message form is open (components/CustomerMail.tsx) */
+  const [mailing, setMailing] = useState<string | null>(null);
+  const tour = useDemo();
   const [paying, setPaying] = useState<string | null>(null);
   /* the order's A4 invoice open in front of the page (components/InvoiceSheet.tsx OrderInvoice) */
   const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   const platform = usePublicSettings();
+  /* the server answered with Bastah's settings since this page opened (a hand order's tax rates wait for it: R33) */
+  const settingsHeard = useSettingsHeard();
   /* the archive's rule: Diwan's switch and the store's time (the server's answer; in the tour, Diwan's default) */
   const setting: ArchiveSetting = archive ?? platform.order_archive;
   /* an order is on the board until it is in the archive: a store order's place the server worked out, one kept in this
@@ -348,6 +371,43 @@ export function Orders() {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  /* his own orders' facts: read when the page opens and again each time a change of his orders reached the server (it
+     may have made one a sale) */
+  useEffect(() => {
+    if (!serverMode()) {
+      setHandFacts(new Map());
+      return;
+    }
+    let stop = false;
+    const read = () => void handFactsNow().then((f) => !stop && setHandFacts((was) => f ?? (was instanceof Map ? was : "failed")));
+    read();
+    const onSaved = (e: Event) => {
+      const keys = (e as CustomEvent<string[]>).detail;
+      if (Array.isArray(keys) && keys.includes(KEY)) read();
+    };
+    window.addEventListener(SAVES_CONFIRMED, onSaved);
+    return () => {
+      stop = true;
+      window.removeEventListener(SAVES_CONFIRMED, onSaved);
+    };
+  }, []);
+  /* the read did not come: tried again when he opens an order */
+  useEffect(() => {
+    if (selected === null || handFacts !== "failed" || !serverMode()) return;
+    let stop = false;
+    void handFactsNow().then((f) => !stop && f && setHandFacts(f));
+    return () => {
+      stop = true;
+    };
+  }, [selected, handFacts]);
+  /** Why one of his own orders can't be deleted now, or null when it can (R31): "sold" it was ever a sale (counted in
+      his sales for good: he cancels it instead); "checking" / "failed" its history is not read yet / could not be read. */
+  const deleteBlock = (row: Order, facts: Map<number, OrderFacts> | "failed" | null = handFacts): "sold" | "checking" | "failed" | null => {
+    const known = facts instanceof Map ? facts.get(row.id) : undefined;
+    if (everSale(known ? { ...row, facts: known } : row)) return "sold";
+    return facts instanceof Map ? null : facts === null ? "checking" : "failed";
+  };
 
   /* The orders from his public store: fetched when the page opens, every minute while it is in view and when he comes
      back to it. Signed in only, never in the tour (serverMode). */
@@ -503,7 +563,10 @@ export function Orders() {
 
   useEffect(() => {
     setReason("");
+    setDeleteFailed(false);
+    setDeleteChecking(false);
     deleting.current = false;
+    deleteTurn.current += 1;
     if (!confirmDelete) return;
     reasonRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setConfirmDelete(false);
@@ -613,10 +676,10 @@ export function Orders() {
       })()
     : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
   const dateOf =(t: number, time = false) => {
-    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(t));
+    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
     if (!time) return day;
     /* Date and time side by side, without the word "at" that some languages add between them */
-    return `${day} ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(t))}`;
+    return `${day} ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }).format(new Date(t))}`;
   };
 
   /* «إنشاء الطلب» in the manual order panel: a new order kept like the others he adds himself, numbered after every
@@ -658,10 +721,14 @@ export function Orders() {
       /* the archive's marks go with any status change; delivered, it keeps when (the archive's time counts from it) */
       const { archived: _a, boardAt: _b, doneAt: _d, ...rest } = row;
       const after: Order = { ...rest, status: s, ...(s === "delivered" ? { doneAt: Date.now() } : {}), ...(local ? { held: holdsNext } : {}), ...(m?.items ? { items: m.items } : {}) };
+      /* the tour has no server history: its change is kept in its own status log (tourMoves.ts), so its reports date it
+         as a real store's (a change after a month closed counts in the open month) */
+      const logged = demoActive() ? noteTourMove({ id: row.id, from: was, to: s, at: Date.now(), ...(row.doneAt ? { doneAt: row.doneAt } : {}) }) : null;
       return change(
         ordersNow.current.map((x) => (x.id === row.id ? after : x)),
         statusLabel(row.id, s),
         (undone) => {
+          if (undone && logged) dropTourMove(logged);
           if (!undone || !local) return;
           if (couponGo) moveLocalCoupon(row, off(s) ? 1 : -1);
           if (!stockGo) return;
@@ -818,9 +885,12 @@ export function Orders() {
     }
     setNotice({ key, text: o.payFailed });
   };
-  /* Deleting needs a reason; the reason is kept with the deletion (orderDeletions.ts) */
-  const remove = (id: number) => {
+  /* Deleting needs a reason; the reason is kept with the deletion (orderDeletions.ts). An order that was ever a sale is
+     never deleted (R31: deleteBlock, whatever button or path asked), nor one whose history could not be read. */
+  const remove = (id: number, facts: Map<number, OrderFacts> | "failed" | null = handFacts) => {
     if (deleting.current || !deleteReasonOk(reason)) return;
+    const was = ordersNow.current.find((x) => x.id === id);
+    if (!was || deleteBlock(was, facts)) return setConfirmDelete(false);
     deleting.current = true;
     logDeletion(id, cleanDeleteReason(reason));
     /* an order from his own store preview that still holds its stock (it took it and is not cancelled or refunded,
@@ -856,6 +926,25 @@ export function Orders() {
     setConfirmDelete(false);
   };
   const reasonOk = deleteReasonOk(reason);
+  /* «حذف» in the dialog: its history is read again first (a change he just made may have made it a sale), then the
+     order is deleted only if it was never a sale (remove) */
+  const removeChecked = async (id: number) => {
+    if (deleting.current || !deleteReasonOk(reason)) return;
+    deleting.current = true;
+    setDeleteFailed(false);
+    setDeleteChecking(true);
+    const got = await afterDeleteCheck(deleteTurn.current, () => deleteTurn.current, async () => (serverMode() ? await handFactsNow() : new Map<number, OrderFacts>()));
+    /* he closed the dialog (or opened it again) while the read was on its way: nothing deleted; closing reset the
+       dialog's state already (r3 PR #47) */
+    if (got.kind === "gone") return;
+    deleting.current = false;
+    setDeleteChecking(false);
+    /* not read (offline, a slow or busy server): nothing deleted, and the dialog stays open with his reason and says why,
+       so he can try again (r2 PR #47: it closed with no word, and every try failed the same way) */
+    if (got.kind === "failed") return setDeleteFailed(true);
+    setHandFacts(got.facts);
+    remove(id, got.facts);
+  };
 
   /* ---------------- the board (the owner's mock-up of 13 Dec 2026, V.orders) ---------------- */
 
@@ -1149,18 +1238,31 @@ export function Orders() {
     if (!creating) return null;
     const ship = loadSetup()?.shipping;
     let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
+    /* a store registered for sales tax (its invoice settings): each line keeps its product's VAT rate, from Diwan's list
+       only once this page heard it from the server (R33: never the starting values or an old copy kept in this browser),
+       and the order keeps the store's tax number as it is now */
+    let invoice: ReturnType<typeof cleanInvoice> | null = null;
     try {
       products = parseList(localStorage.getItem("seen-products"), cleanProduct);
+      invoice = cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"));
     } catch {
       /* storage blocked: no products to pick */
     }
+    const tax = handOrderTax(taxRegistered(invoice), settingsHeard, platform.sales_tax);
     return {
       products,
+      tax: tax.tax,
+      taxWaiting: tax.unheard,
+      taxNumber: taxNumberAtSale(invoice),
       cities: { dukkan: shipCityLists(platform), own: ownCities(ship?.cities) },
       fees: { dukkan: platform.dukkan_ship.price, own: typeof ship?.fee === "number" ? ship.fee : null },
       way: ship?.mode === "own" ? ("own" as const) : ("dukkan" as const),
     };
-  }, [creating, platform]);
+  }, [creating, platform, settingsHeard]);
+  /* the panel opens before Bastah's settings came (or the last ask failed): ask again now, so its lines can keep a rate */
+  useEffect(() => {
+    if (creating && !settingsHeard) void refreshPublicSettings(true);
+  }, [creating, settingsHeard]);
 
   const loading = serverState === "loading";
   /* no orders at all (none on the board, none in the archive on the server or in this browser): the app's one empty
@@ -1535,7 +1637,7 @@ export function Orders() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              remove(current.id);
+              void removeChecked(current.id);
             }}
             noValidate
             role="alertdialog"
@@ -1556,6 +1658,7 @@ export function Orders() {
               aria-describedby="d-hint"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
+              readOnly={deleteChecking}
               placeholder={o.deleteReasonPh}
               maxLength={DELETE_REASON.max}
               className={`${field} block resize-y py-3 leading-relaxed`}
@@ -1564,15 +1667,17 @@ export function Orders() {
               <span>{o.deleteReasonHint.replace("{min}", String(DELETE_REASON.min))}</span>
               <span dir="ltr">{reason.length}/{DELETE_REASON.max}</span>
             </p>
+            {deleteFailed && <p role="alert" className="mt-4 text-sm text-rose-600">{o.deleteCheckFailed}</p>}
+            {deleteChecking && <p role="status" className="mt-4 text-sm text-muted">{o.deleteChecking}</p>}
             <div className="mt-6 flex gap-3">
-              <button type="submit" disabled={!reasonOk} className="h-12 flex-1 rounded-xl bg-rose-600 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-rose-600">{o.deleteYes}</button>
-              <button type="button" onClick={() => setConfirmDelete(false)} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{o.cancel}</button>
+              <button type="submit" disabled={!reasonOk || deleteChecking} aria-busy={deleteChecking || undefined} className="h-12 flex-1 rounded-xl bg-rose-600 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-rose-600">{o.deleteYes}</button>
+              <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleteChecking} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{o.cancel}</button>
             </div>
           </form>
         </div>
       )}
 
-      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} cities={manual.cities} fees={manual.fees} way={manual.way} onClose={() => setCreating(false)} onCreate={createManual} />}
+      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} tax={manual.tax} taxWaiting={manual.taxWaiting} taxNumber={manual.taxNumber} cities={manual.cities} fees={manual.fees} way={manual.way} onClose={() => setCreating(false)} onCreate={createManual} />}
 
       <Toasts list={toasts} />
     </div>
@@ -1615,13 +1720,29 @@ export function Orders() {
     const choices = STATUS_KEYS.filter((k) => k === row.status || k === "cancelled" || k === "refunded" || offNow);
     return (
       <div className="mt-5 grid gap-3">
-        {(dial || (row.email && EMAIL_LINK.test(row.email))) && (
+        {(dial?.wa || maskEmail(row.email)) && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            {dial && <a href={`tel:${dial.tel}`} className={contactBtn}>{o.call}</a>}
+            {/* no «اتصال» call button here (owner, 19 Dec 2026): WhatsApp and «راسل العميل» reach the customer */}
             {dial?.wa && <a href={`https://wa.me/${dial.wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className={contactBtn}>{o.whatsapp}</a>}
-            {row.email && EMAIL_LINK.test(row.email) && <a href={`mailto:${row.email}`} className={contactBtn}><bdi dir="ltr">{row.email}</bdi></a>}
+            {/* «راسل العميل» (owner, 19 Dec 2026): a subject and a message Bastah's server sends to the customer's full
+                email, which never reaches this page; a store order only (the tour shows it with sending off) */}
+            {maskEmail(row.email) && (row.serverId || tour) && (
+              <button type="button" onClick={() => setMailing(keyOf(row))} className={contactBtn}>{o.messageCustomer}</button>
+            )}
+            {/* the customer's email masked, as text (owner, 18 Dec 2026: the merchant never sees a customer's full email,
+                components/safeEmail.ts); no mailto: the order emails reach the customer from Bastah's server */}
+            {maskEmail(row.email) && <bdi dir="ltr" className="text-[var(--o-muted)]">{maskEmail(row.email)}</bdi>}
           </div>
         )}
+        {mailing === keyOf(row) &&
+          createPortal(
+            /* above the order's drawer and its scrim (orders.css .ob-drawer 71), like the board's own dialogs (.ob-dlg);
+               .ob-over: Escape closes only this form, not the drawer under it (OrderBoard.tsx OrderPanel) */
+            <div className="ob-over relative z-[90]">
+              <OrderMessageDialog lang={lang} orderId={row.serverId ?? ""} number={row.id} email={maskEmail(row.email)} tour={tour || !row.serverId} onClose={() => setMailing(null)} />
+            </div>,
+            document.body,
+          )}
         {row.channel === 0 && row.source !== undefined && (
           <p className="text-xs text-[var(--o-muted)]">{o.channel}: {o.channels[0]} · {o.sources[row.source]}</p>
         )}
@@ -1655,12 +1776,18 @@ export function Orders() {
           </select>
         </div>
         {notice?.key === keyOf(row) && <p role={notice.warn ? "status" : "alert"} className={`text-sm ${notice.warn ? "text-amber-700" : "text-rose-600"}`}>{notice.text}</p>}
-        {/* an order from his public store stays on the server: it is cancelled, not deleted */}
-        {!row.serverId && (
-          <div>
-            <button type="button" onClick={() => setConfirmDelete(true)} className="rounded-lg border border-rose-500/50 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{o.delete}</button>
-          </div>
-        )}
+        {/* an order from his public store stays on the server: it is cancelled, not deleted. One of his own that was ever
+            a sale stays too (R31): Delete is off, with why */}
+        {!row.serverId && (() => {
+          const why = deleteBlock(row);
+          const whyText = why === "sold" ? o.deleteSold : why === "checking" ? o.deleteChecking : why === "failed" ? o.deleteCheckFailed : "";
+          return (
+            <div>
+              <button type="button" onClick={() => setConfirmDelete(true)} disabled={!!why} aria-describedby={why ? "o-delete-why" : undefined} className="rounded-lg border border-rose-500/50 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{o.delete}</button>
+              {whyText && <p id="o-delete-why" className="mt-1.5 text-xs text-muted">{whyText}</p>}
+            </div>
+          );
+        })()}
       </div>
     );
   }

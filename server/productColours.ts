@@ -38,7 +38,8 @@ const heldByColours = (p: Obj): boolean => productColours(p).length > 0 && !(isU
 export async function keepProductColours(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<string> {
   const incoming = parse(value);
   if (!Array.isArray(incoming)) return value;
-  const on = (await readSetting("product_colours")).on;
+  /* through the caller's connection (r3 PR #47: a read through the pool while it holds one, server/settings.ts Reader) */
+  const on = (await readSetting("product_colours", c)).on;
   if (on && !value.includes('"colour')) return value;
   let stored = new Map<unknown, Obj>();
   if (!on) {

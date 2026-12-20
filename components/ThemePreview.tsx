@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { loadSetup } from "./setup";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, type ThemeInfo } from "./themes";
+import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, themeAddress, type ThemeInfo } from "./themes";
 import { loadConfig } from "./storefront/storage";
 import { storeAddress } from "./siteAddress";
 import { pictureProps } from "./picture";
@@ -32,6 +32,7 @@ export function ThemePreview({
   still = false,
   onOpen,
   label,
+  noHint = false,
   className = "",
 }: {
   theme: ThemeInfo;
@@ -42,6 +43,8 @@ export function ThemePreview({
   onOpen?: () => void;
   /* the words of the hover label and of the picture's button for screen readers */
   label?: string;
+  /** no corner «معاينة» label on hover: the page shows its own (the theme store's big centred one) */
+  noHint?: boolean;
   className?: string;
 }) {
   const { lang } = usePrefs();
@@ -50,7 +53,7 @@ export function ThemePreview({
   /* The address of the merchant's own store: his store link (every store lives at Bastah's address) */
   const [address, setAddress] = useState("");
   useEffect(() => {
-    setAddress(storeAddress(sample ? theme.id : loadSetup()?.slug || "your-store"));
+    setAddress(storeAddress(sample ? themeAddress(theme.id) : loadSetup()?.slug || "your-store"));
   }, [sample, theme.id]);
 
   /* React 18 does not know the inert attribute yet, so it is set by hand */
@@ -261,7 +264,7 @@ export function ThemePreview({
         </div>
         {/* a hair-thin line inside the corners, so a white page still has an edge */}
         <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(var(--dark)/.07)]" />
-        {onOpen && label && (
+        {onOpen && label && !noHint && (
           <span aria-hidden className="pointer-events-none absolute bottom-3 start-3 z-[2] inline-flex translate-y-1.5 items-center gap-1.5 rounded-full bg-dk-ink/[.78] px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur-[6px] transition duration-300 group-hover/pic:translate-y-0 group-hover/pic:opacity-100 group-focus-visible/pic:translate-y-0 group-focus-visible/pic:opacity-100">
             <Glyph name="eye" size={16} />
             {label}

@@ -3,57 +3,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { serverMode } from "./notifications";
+import { SAVES_CONFIRMED } from "./serverSync";
 import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
 import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
-import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
+import type { OrderFacts } from "./orderFacts";
+import { STORE_ORDERS_PAGES } from "./orderCut";
 
-/* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
-   orders kept in his browser ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
-   the orders customers placed on his public store, kept on Bastah's server (GET /api/orders, the same list the Orders
-   page shows). Without the server's ones the home page and Reports showed 0 orders while the Orders page had them. */
+export { handFactsOf, localRows, serverRows, tourFacts, withHandFacts, type Ship, type StoreOrderRow } from "./storeOrderRows";
+import { handFactsOf, localRows, serverRows, type StoreOrderRow } from "./storeOrderRows";
+import { readTourMoves } from "./tourMoves";
 
-/** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
-    was placed while payment is not open (nothing was charged). */
-/* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } };
+/* The most pages of store orders the pages read (components/orderCut.ts: 30 of the server's 10,000, 300,000 orders):
+   past it the oldest are not read, and every page and file built from them says so (`cutBefore`, cutNote), never a
+   silent cut (R26, R32) */
+export { STORE_ORDERS_PAGES } from "./orderCut";
 
-/** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
-    at (an older order, or an answer without it: standard) */
-export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
-function shipOf(v: unknown): { ship?: Ship } {
-  if (!v || typeof v !== "object") return {};
-  const s = v as Record<string, unknown>;
-  if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
-  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}), level: SHIP_LEVELS.includes(s.level as ShipLevel) ? (s.level as ShipLevel) : "standard" } };
-}
-
-function speedNameOf(v: unknown): { speedName?: { en: string; ar: string } } {
-  const n = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
-  return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
-}
-
-/** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */
-export function serverRows(list: unknown): StoreOrderRow[] {
-  if (!Array.isArray(list)) return [];
-  const out: StoreOrderRow[] = [];
-  for (const x of list) {
-    if (!x || typeof x !== "object") continue;
-    const r = x as Record<string, unknown>;
-    const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName) });
+/** Every store order of the signed-in merchant, newest first, page by page (GET /api/orders?all=1, then &before=<next>
+    until "next" is null). `cutBefore`: when STORE_ORDERS_PAGES pages were read and there are more, the time the oldest
+    order read was placed (an older order was not read: neither it nor its later sale, refund or commission is in any
+    figure, components/orderCut.ts cutNote), else null. Throws when the server can't be reached,
+    says no, or a page takes longer than 30 s. */
+export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = fetch): Promise<{ rows: StoreOrderRow[]; hand: Map<number, OrderFacts>; cutBefore: number | null }> {
+  const rows: StoreOrderRow[] = [];
+  let hand = new Map<number, OrderFacts>();
+  let before: string | null = null;
+  for (let page = 0; page < STORE_ORDERS_PAGES; page++) {
+    const r = await get(`/api/orders?all=1${before ? `&before=${before}` : ""}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) });
+    if (!r.ok) throw new Error(`orders ${r.status}`);
+    const j = (await r.json()) as { orders?: unknown; handFacts?: unknown; next?: unknown };
+    /* one by one: a 10,000-order page spread into push() would pass every row as an argument */
+    for (const o of serverRows(j.orders)) rows.push(o);
+    if (page === 0) hand = handFactsOf(j.handFacts);
+    before = typeof j.next === "string" && /^\d+$/.test(j.next) ? j.next : null;
+    if (!before) return { rows, hand, cutBefore: null };
   }
-  return out;
-}
-
-/** Every store order of the signed-in merchant, newest first (up to 10,000: the oldest past that are left out rather than
-    holding the page up), in one request (GET /api/orders?all=1). Throws when the server can't be reached, says no, or
-    takes longer than 30 s. */
-async function fetchStoreOrders(signal: AbortSignal): Promise<StoreOrderRow[]> {
-  const r = await fetch("/api/orders?all=1", { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) });
-  if (!r.ok) throw new Error(`orders ${r.status}`);
-  const j = (await r.json()) as { orders?: unknown };
-  return serverRows(j.orders);
+  /* more than the pages read: the orders placed before the oldest one read are missing, with whatever happened to them later */
+  let oldest = Infinity;
+  for (const o of rows) if (o.created > 0 && o.created < oldest) oldest = o.created;
+  return { rows, hand, cutBefore: Number.isFinite(oldest) ? oldest : null };
 }
 
 function readLocal(): { orders: CountedOrder[]; products: Product[] } {
@@ -74,6 +62,11 @@ export type StoreOrders = {
   state: "loading" | "ready" | "failed";
   /** When the numbers were last read */
   at: Date | null;
+  /** Not every store order could be read (more than STORE_ORDERS_PAGES pages): the time the oldest one read was placed;
+      the orders placed before it, and their later sales, refunds and commission, are in no figure, so every page and
+      file built from these orders says so whatever its period (components/orderCut.ts cutNote); null when every order
+      was read */
+  cutBefore: number | null;
   /** Reads both again (a refresh button, "Try again"); resolves once the answer is in */
   reload: () => Promise<void>;
 };
@@ -84,16 +77,18 @@ export type StoreOrders = {
 export function useStoreOrders(): StoreOrders {
   const [local, setLocal] = useState<{ orders: CountedOrder[]; products: Product[] }>({ orders: [], products: [] });
   const [server, setServer] = useState<StoreOrderRow[]>([]);
+  const [handFacts, setHandFacts] = useState<Map<number, OrderFacts>>(() => new Map());
   const [state, setState] = useState<StoreOrders["state"]>("loading");
   const [at, setAt] = useState<Date | null>(null);
+  const [cutBefore, setCutBefore] = useState<number | null>(null);
   /* the check on its way: one at a time, aborted when the page closes or a reload starts a new one */
   const live = useRef<AbortController | null>(null);
   const loaded = useRef(false);
 
   const load = useCallback(async (fresh: boolean) => {
-    if (demoActive()) return;
     setLocal(readLocal());
-    if (!serverMode()) {
+    /* the platform tour counts its made-up store's orders (kept in this browser), never the server's */
+    if (demoActive() || !serverMode()) {
       loaded.current = true;
       setState("ready");
       setAt(new Date());
@@ -104,9 +99,11 @@ export function useStoreOrders(): StoreOrders {
     const req = new AbortController();
     live.current = req;
     try {
-      const rows = await fetchStoreOrders(req.signal);
+      const got = await fetchStoreOrders(req.signal);
       if (live.current !== req) return;
-      setServer(rows);
+      setServer(got.rows);
+      setHandFacts(got.hand);
+      setCutBefore(got.cutBefore);
       loaded.current = true;
       setState("ready");
       setAt(new Date());
@@ -119,18 +116,38 @@ export function useStoreOrders(): StoreOrders {
   }, []);
 
   useEffect(() => {
-    if (demoActive()) return;
     void load(false);
+    /* the tour's orders never change behind its back: one read is enough */
+    if (demoActive()) return;
     const inView = () => document.visibilityState === "visible" && void load(false);
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);
     /* an order or product changed in another tab (a new order from his store preview, a cost price added) */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, "seen-orders", "seen-products") && setLocal(readLocal());
+    let later = 0;
+    const onStorage = (e: StorageEvent) => {
+      if (!storageEventIs(e, "seen-orders", "seen-products")) return;
+      setLocal(readLocal());
+      /* an order he keeps himself changed elsewhere: its facts (the server's, from its status history) are read again
+         once that tab has had time to save it; until then the numbers count what it is now (storeNumbers.ts saleEntries) */
+      if (storageEventIs(e, "seen-orders")) {
+        window.clearTimeout(later);
+        later = window.setTimeout(() => void load(true), 3_000);
+      }
+    };
+    /* this tab's change of his orders reached the server: read their facts again at once (finding: a hand order moved
+       past "New" was in no figure while its facts were behind) */
+    const onSaved = (e: Event) => {
+      const keys = (e as CustomEvent<string[]>).detail;
+      if (Array.isArray(keys) && keys.includes("seen-orders")) void load(true);
+    };
     window.addEventListener("storage", onStorage);
+    window.addEventListener(SAVES_CONFIRMED, onSaved);
     return () => {
       window.clearInterval(timer);
+      window.clearTimeout(later);
       document.removeEventListener("visibilitychange", inView);
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener(SAVES_CONFIRMED, onSaved);
       live.current?.abort();
       live.current = null;
     };
@@ -141,6 +158,7 @@ export function useStoreOrders(): StoreOrders {
     await load(true);
   }, [load]);
 
-  const orders = useMemo<StoreOrderRow[]>(() => [...local.orders, ...server], [local.orders, server]);
-  return { orders, products: local.products, state, at, reload };
+  /* the tour's orders dated by the status changes made in it (its status log, read with the orders it changed) */
+  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local.orders, handFacts, demoActive(), demoActive() ? readTourMoves() : []), ...server], [local.orders, handFacts, server]);
+  return { orders, products: local.products, state, at, reload, cutBefore };
 }

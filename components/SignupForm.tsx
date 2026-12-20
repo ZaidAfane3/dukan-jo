@@ -6,7 +6,7 @@ import { useLogOut } from "./LogOut";
 import { startGuest } from "./guest";
 import { demoActive, endDemo } from "./demoSandbox";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
@@ -170,6 +170,18 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
   useEffect(() => setReady(true), []);
 
   const [tab, setTab] = useState<Tab>(initialTab);
+  /* the fields' height, followed so the form eases to the other tab's height instead of jumping. A callback ref, so
+     every box that is drawn is followed: the other tab's, and the fields drawn again after the code page or the
+     password reset gave the form its place back (an effect on [tab] missed those and left the box cut short). */
+  const [fieldsH, setFieldsH] = useState<number | undefined>(undefined);
+  const fieldsBox = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    setFieldsH(el.offsetHeight + 8);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setFieldsH(el.offsetHeight + 8));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
   /* the guest button signs out an account still signed in here, the same way the account menu does */
@@ -523,14 +535,21 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
           <>
           {/* the page's own heading for readers and search engines; the tabs below already say it on screen */}
           <h1 className="sr-only">{c.tabs[tab]}</h1>
-          <div role="tablist" className="grid grid-cols-2 overflow-hidden rounded-xl border border-primary/30">
+          {/* switching between Sign in and Create account glides (owner, 18 Dec 2026: "should have nice switching"): the
+              chosen tab's fill slides across, the form's height eases to the new fields, and they fade in */}
+          <div role="tablist" className="relative grid grid-cols-2 overflow-hidden rounded-xl border border-primary/30">
+            <span
+              aria-hidden
+              style={{ insetInlineStart: tab === "login" ? "0%" : "50%" }}
+              className="absolute inset-y-0 w-1/2 bg-soft transition-[inset-inline-start] duration-300 ease-out motion-reduce:transition-none"
+            />
             {(["login", "create"] as const).map((id) => (
               <button
                 key={id}
                 role="tab"
                 aria-selected={tab === id}
                 onClick={() => setTab(id)}
-                className={`h-12 text-sm font-semibold transition-colors ${tab === id ? "bg-soft text-fg" : "text-muted hover:text-fg"}`}
+                className={`relative h-12 text-sm font-semibold transition-colors ${tab === id ? "text-fg" : "text-muted hover:text-fg"}`}
               >
                 {c.tabs[id]}
               </button>
@@ -546,6 +565,8 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                 {notice(lang)}
               </p>
             )}
+            <div style={{ height: fieldsH }} className="-m-1 overflow-hidden p-1 transition-[height] duration-300 ease-out motion-reduce:transition-none">
+            <div ref={fieldsBox} key={tab} className="space-y-5 animate-[fadeIn_0.3s_ease-out] motion-reduce:animate-none">
             {tab === "create" ? (
               <>
                 <Field label={c.fullName} icon={icons.user} error={er("name")} below={<LengthCounter value={form.name} max={ACCOUNT_LIMITS.name} lang={lang} hideMessage={!!errors.name} />}>
@@ -597,6 +618,8 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                 </div>
               </>
             )}
+            </div>
+            </div>
 
             {/* New here? A small line under the sign-in form that goes to registration */}
             {tab === "login" && (

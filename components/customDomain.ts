@@ -16,7 +16,7 @@ import { SITE_HOST } from "./siteAddress";
 /** The address every CNAME record names (a root domain's www, or a sub-name), until the server says otherwise: the server reads
     CUSTOM_DOMAIN_TARGET (server/customDomains.ts domainTarget) and sends it to the page. A placeholder until whoever runs
     the server sets it up (docs/ON-LAUNCH.md "Custom domains"). */
-export const DEFAULT_DOMAIN_TARGET = "stores.bastah.store";
+export const DEFAULT_DOMAIN_TARGET = "stores.bastah.co";
 
 /** Bastah's server address (IPv4) that a root domain's A record names, until the server says otherwise: the server reads
     CUSTOM_DOMAIN_IP (server/customDomains.ts domainAddresses). 192.0.2.1 is an address kept for documentation (RFC

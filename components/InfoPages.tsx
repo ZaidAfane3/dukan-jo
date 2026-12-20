@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, motion, Reorder, useDragControls } from "framer-motion";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
 import type { SectionConfig } from "./storefront/config";
@@ -11,21 +12,24 @@ import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { publicSettings, refreshPublicSettings, usePublicSettings } from "./platformPublic";
 import { LEGAL_PAGES, legalOf, legalStarter, type LegalPage } from "./diwan/platformSettings";
-import { sendNow, takeServerCopy } from "./serverSync";
+import { leaveUnasked, sendNow, takeServerCopy } from "./serverSync";
+import { toast } from "./dash/Toast";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
-import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
-import { loadConfig, storeIsLive } from "./storefront/storage";
-import { storeArabicOnly } from "./storeEnglish";
+import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
+import { loadConfig, loadDesignDraft, storeIsLive } from "./storefront/storage";
+import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
+import { pageMissingIn, shownLangs } from "./storefront/pageLanguage";
 import { designLinksTo } from "./storefront/categoryLinks";
-import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
+import { plainToRich, richEmpty, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
 import { storageEventIs } from "./demoSandbox";
+import { arCount } from "./undo";
 
 type Bi = { en: string; ar: string };
 export type InfoPage = {
@@ -50,6 +54,8 @@ export type InfoPage = {
   pol?: boolean;
   /* its readable address in the store, /<store>?page=<address> (pageAddress.ts); none: its number */
   address?: string;
+  /* the readable addresses it had before, newest first: a link shared with one still opens the page (pageAddress.ts) */
+  was?: string[];
 };
 
 const KEY = "seen-pages";
@@ -58,6 +64,32 @@ const scope = KEY;
 export const pagesScope = () => scope;
 /* The pages a ready theme brings (9101 and up) were once saved in the store's own list; they belong to their theme only */
 const themePage = (id: number) => id >= 9100 && id < 9300;
+
+/** The most characters a page's title keeps (the dashboard's editor and the designer's page panel) */
+export const PAGE_TITLE_MAX = 80;
+/** A title within the limit: a longer one (pasted, or typed on) ends at its last whole word, never in the middle of one
+    (pages test, 18 Dec 2026: «...الأردنية اله» in the store footer). A single word longer than the limit is cut at it. */
+export function fitPageTitle(v: string, max = PAGE_TITLE_MAX): string {
+  if (v.length <= max) return v;
+  const cut = v.slice(0, max + 1);
+  const at = cut.search(/\s\S*$/);
+  return (at > 0 ? cut.slice(0, at) : v.slice(0, max)).trimEnd();
+}
+/** What a page's title box keeps of a change (`was`: the title before it), the one guard of every title box (the Info
+    pages editor, the designer's page panel): null when it stays as it was, one more letter typed at the limit (the
+    count says why: cutting back to the last whole word would take ~10 letters away on one key), else the title within
+    the limit (a longer paste ends at its last whole word: fitPageTitle) */
+export function typedPageTitle(v: string, was: string, max = PAGE_TITLE_MAX): string | null {
+  if (v.length > max && v.length - was.length === 1) return null;
+  return fitPageTitle(v, max);
+}
+/** The signs a title can't keep: < and > are taken out of every text of the store when it is saved (safe.ts cleanText),
+    so he is told while he types, not after */
+export const titleHasDroppedSigns = (v: string) => /[<>]/.test(v);
+export const TITLE_SIGNS_WORDS = {
+  en: "A title can't have the signs < and >, so they are left out when you save.",
+  ar: "لا يمكن أن يحتوي العنوان على العلامتين < و >، لذلك تُحذفان عند الحفظ.",
+};
 
 /* The info pages, as the mock-up draws them (work-in-progress-dashboard-diwan.html + wip/marketing-pages-support.js
    «22 · info pages»): two screens, «السياسات» (Bastah's return, terms and privacy policies, then his own) and «الصفحات»
@@ -75,13 +107,48 @@ const field =
 const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-white transition hover:-translate-y-px hover:bg-btn-ink-hover active:scale-[.97]`;
 const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-dk-line bg-white px-4 text-[13px] font-semibold text-fg transition hover:-translate-y-px active:scale-[.97]";
 
+/* the links named in a note about the links to a page: their words, else how many */
+const linkList = (names: string[], count: number, l: Lang) =>
+  l === "ar"
+    ? names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ` (${arCount(count, { one: "رابط واحد", two: "رابطان", few: "روابط", many: "رابطًا" })})`
+    : names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`;
+
+/** The links of his store that lead to page `id` (pages test #12): in his store design (the one on the store and the
+    designer's draft, which he may publish) and in the blocks of his other pages, named by their words (a page's block
+    with the page's title before it) */
+function linksToPage(id: number, pages: readonly InfoPage[], lang: Lang): { names: string[]; count: number } {
+  const other = lang === "ar" ? "en" : "ar";
+  const only = myOnlyLang(publicSettings().store_english.on);
+  const leads = (l: string) => l.trim() === `page:${id}`;
+  const names: string[] = [];
+  let count = 0;
+  try {
+    const live = designLinksTo(loadConfig(), leads, lang, only);
+    const draft = loadDesignDraft();
+    const next = draft ? designLinksTo(draft, leads, lang, only) : null;
+    count += Math.max(live.count, next?.count ?? 0);
+    names.push(...live.names, ...(next?.names ?? []));
+  } catch {
+    /* no design kept in this browser */
+  }
+  for (const p of pages) {
+    if (p.id === id || !p.sections?.length) continue;
+    const u = designLinksTo({ sections: p.sections }, leads, lang, only);
+    if (!u.count) continue;
+    count += u.count;
+    const title = p.title[lang]?.trim() || p.title[other]?.trim();
+    names.push(...(u.names.length ? u.names.map((n) => (title ? `${title} › ${n}` : n)) : title ? [title] : []));
+  }
+  return { names: names.filter((n, i) => names.indexOf(n) === i), count };
+}
+
 const copy = {
   en: {
     group: "Info pages",
     policies: "Policies",
     pagesTab: "Pages",
     polH1: ["Policies that ", "build trust"],
-    polLead: "They start empty. Turn on «Use automated policy» inside a policy to have Bastah fill it from its templates, or write it yourself.",
+    polLead: "They start empty. Turn on “Use automated policy” inside a policy to have Bastah fill it from its templates, or write it yourself.",
     polNote: "These templates are not legal advice. You are responsible for making sure they are accurate and comply with the laws that apply.",
     newPol: "New policy",
     yours: "Your pages",
@@ -89,7 +156,14 @@ const copy = {
     newPage: "New page",
     searchPh: "Search for a page",
     sort: "Sort",
-    sorts: ["Newest first", "Title"],
+    sorts: ["Newest first", "Title", "Footer order"],
+    /* «ترتيب التذييل» / "Footer order": his pages in the order the store footer and the phone menu show them */
+    orderHint: "Your store footer and phone menu show the page links in this order. Drag a page by its handle, or use the arrows.",
+    up: "Move up",
+    down: "Move down",
+    drag: "Drag to change the order",
+    orderSaved: "Page order saved",
+    sameTag: "Same name",
     visible: "Visible",
     hidden: "Hidden",
     empty: "Empty",
@@ -111,10 +185,18 @@ const copy = {
     unpublished: "Make this page visible and save it to view it",
     titleL: "Title",
     titlePh: "For example: About us, size guide, FAQ",
+    titleFull: `This is the longest a title can be (${PAGE_TITLE_MAX} characters).`,
+    titleCut: "That was longer than a title can be, so it ends at the last whole word.",
+    /* the leave question, in the store designer's words (designer/copy.ts modal) */
+    leaveTitle: "You have unsaved changes",
+    leaveBody: "If you leave now, your changes will be lost.",
+    leaveSave: "Save and leave",
+    leaveGo: "Leave without saving",
+    leaveStay: "Keep editing",
     polTitlePh: "For example: Shipping policy, Warranty policy",
     contentL: "Content",
     contentPh: "Write the page content here",
-    polPh: "Empty. Turn on «Use automated policy» above to have Bastah fill it, or write here.",
+    polPh: "Empty. Turn on “Use automated policy” above to have Bastah fill it, or write here.",
     ownPh: "Write your policy here: for example shipping, warranty or contact.",
     tools: "Formatting",
     blockType: "Text style",
@@ -142,9 +224,19 @@ const copy = {
     delete: "Delete page",
     deleteAsk: "Delete this page? This cannot be undone.",
     /* the links of his store design that lead to the page (menu test #5) */
-    linksHere: (names: string[], count: number) => `Your store design links to this page${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`}. After deleting it, change ${count === 1 ? "that link" : "those links"} in the store designer.`,
+    linksHere: (names: string[], count: number) => `Your store links to this page${linkList(names, count, "en")}. Once it's deleted, customers won't see ${count === 1 ? "that link" : "those links"}: change ${count === 1 ? "it" : "them"} in the store designer.`,
+    /* the same links while the page is hidden (pages test #12) */
+    linksHidden: (names: string[], count: number) => `Your store links to this page${linkList(names, count, "en")}. While it is hidden, customers don't see ${count === 1 ? "that link" : "those links"}.`,
+    /* its address changed: old links still open it (pageAddress.ts keptOldAddresses) */
+    addressMoved: (old: string) => `Links with the old address (\u2066?page=${old}\u2069) keep working: they open this page at its new address.`,
     deleteYes: "Yes, delete",
     errTitle: "Enter the page title",
+    /* a store in both languages, a page missing its title or text in one of them (missingIn) */
+    missing: { en: "English missing", ar: "Arabic missing" } as Record<Lang, string>,
+    missingHint: (l: Lang): string =>
+      l === "en"
+        ? "Your store has two languages, and this page is missing its English title or text. Without an English title, visitors who read your store in English don't see the page at all; without English text, they see only its title. To write it in English, save the page, then switch the dashboard to English and open it again."
+        : "Your store has two languages, and this page is missing its Arabic title or text. Without an Arabic title, visitors who read your store in Arabic don't see the page at all; without Arabic text, they see only its title. To write it in Arabic, save the page, then switch the dashboard to العربية and open it again.",
     /* the page's readable address (pageAddress.ts) */
     addressL: "Page address (Optional)",
     addressHint: "A short name in English letters for the page's link, like about. Empty: the link uses the page's number. Links with the number keep working.",
@@ -155,7 +247,7 @@ const copy = {
     autoOn: "The text stays the same as Bastah's template and updates with it. Turn it off to write your own.",
     autoOff: "You're writing the text yourself. Turn it on to put Bastah's template back in place of your edits.",
     autoEmpty: "This policy is empty. Turn it on to have Bastah fill it with ready text from its templates, or write your own.",
-    lockNote: "The text is locked because it's automated. Turn off «Use automated policy» to edit it.",
+    lockNote: "The text is locked because it's automated. Turn off “Use automated policy” to edit it.",
     autoBack: "Bastah's template is back",
     autoLeft: "You can edit the text now",
     disc1: "This template is not legal advice, and you are responsible for making sure it is accurate and complies with the laws that apply. By using it you agree to the",
@@ -176,7 +268,13 @@ const copy = {
     newPage: "صفحة جديدة",
     searchPh: "ابحث عن صفحة",
     sort: "ترتيب",
-    sorts: ["الأحدث أولًا", "العنوان"],
+    sorts: ["الأحدث أولًا", "العنوان", "ترتيب التذييل"],
+    orderHint: "بهذا الترتيب تظهر روابط الصفحات في تذييل متجرك وقائمة الجوال. اسحب الصفحة من مقبضها، أو استخدم الأسهم.",
+    up: "نقل للأعلى",
+    down: "نقل للأسفل",
+    drag: "اسحب لتغيير الترتيب",
+    orderSaved: "تم حفظ ترتيب الصفحات",
+    sameTag: "اسم مكرر",
     visible: "ظاهرة",
     hidden: "مخفية",
     empty: "فارغة",
@@ -198,6 +296,13 @@ const copy = {
     unpublished: "اجعل هذه الصفحة ظاهرة واحفظها لتتمكن من زيارتها",
     titleL: "العنوان",
     titlePh: "مثال: من نحن، دليل المقاسات، الأسئلة الشائعة",
+    titleFull: `هذا أطول عنوان ممكن (${PAGE_TITLE_MAX} حرفًا).`,
+    titleCut: "كان النص أطول من المسموح للعنوان، فانتهى عند آخر كلمة كاملة.",
+    leaveTitle: "لديك تغييرات غير محفوظة",
+    leaveBody: "إذا غادرت الآن ستضيع تغييراتك.",
+    leaveSave: "احفظ ثم غادر",
+    leaveGo: "غادر دون حفظ",
+    leaveStay: "تابع التعديل",
     polTitlePh: "مثال: سياسة الشحن، سياسة الضمان",
     contentL: "المحتوى",
     contentPh: "اكتب محتوى الصفحة هنا",
@@ -228,9 +333,16 @@ const copy = {
     cancel: "إلغاء",
     delete: "حذف الصفحة",
     deleteAsk: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.",
-    linksHere: (names: string[], count: number) => `تصميم متجرك فيه روابط إلى هذه الصفحة${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`}. بعد حذفها غيّر ${count === 1 ? "هذا الرابط" : "هذه الروابط"} من مصمم المتجر.`,
+    linksHere: (names: string[], count: number) => `في متجرك روابط إلى هذه الصفحة${linkList(names, count, "ar")}. بعد حذفها لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"}، فغيّر${count === 1 ? "ه" : "ها"} من مصمم المتجر.`,
+    linksHidden: (names: string[], count: number) => `في متجرك روابط إلى هذه الصفحة${linkList(names, count, "ar")}. ما دامت مخفية لا يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"}.`,
+    addressMoved: (old: string) => `تبقى الروابط التي فيها الرابط القديم (\u2066?page=${old}\u2069) تعمل، وتفتح هذه الصفحة على رابطها الجديد.`,
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
+    missing: { en: "ينقصها الإنجليزية", ar: "ينقصها العربية" } as Record<Lang, string>,
+    missingHint: (l: Lang): string =>
+      l === "en"
+        ? "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالإنجليزية. بلا عنوان بالإنجليزية لا يرى زوار متجرك بالإنجليزية الصفحة أبدًا، وبلا نص بالإنجليزية يرون عنوانها فقط. لتكتبها بالإنجليزية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى English وافتحها من جديد."
+        : "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالعربية. بلا عنوان بالعربية لا يرى زوار متجرك بالعربية الصفحة أبدًا، وبلا نص بالعربية يرون عنوانها فقط. لتكتبها بالعربية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى العربية وافتحها من جديد.",
     addressL: "رابط الصفحة (اختياري)",
     addressHint: "اسم قصير بأحرف إنجليزية لرابط الصفحة، مثل about. إن تركته فارغًا يستخدم الرابط رقم الصفحة، وتبقى الروابط التي فيها الرقم تعمل.",
     addressErr: { short: "استخدم حرفين أو رقمين على الأقل.", digits: "أضف حرفًا واحدًا على الأقل، فالأرقام وحدها أرقام صفحات.", reserved: "يستخدم متجرك هذه الكلمة نفسها. اختر غيرها.", taken: "صفحة أخرى من صفحاتك تستخدم هذا الرابط." } as Record<PageAddressProblem, string>,
@@ -455,6 +567,19 @@ function Badge({ on, children }: { on: boolean; children: React.ReactNode }) {
   return <span className={`inline-flex justify-self-end whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[13px] font-semibold leading-5 ${on ? "bg-success-fill text-fg" : "bg-silver text-dk-ink-2"}`}>{children}</span>;
 }
 
+/** Whether a page of his is missing its words in a language of a store in both (pages test, 18 Dec 2026): no title in
+    it, or text in the other language but none in it. His customers in that language don't see all of it (a page with
+    no title in it is not in it at all, no footer link and no page: storefront/pageLanguage.ts). An automated policy is never: Bastah writes both. */
+export function missingIn(p: Pick<InfoPage, "title" | "content" | "rich" | "auto">, l: Lang, autoOn: boolean): boolean {
+  if (autoOn && p.auto === true) return false;
+  const text = (x: Lang) => !!p.content?.[x]?.trim() || !richEmpty(p.rich?.[x]);
+  return !p.title?.[l]?.trim() || (text(l === "ar" ? "en" : "ar") && !text(l));
+}
+/* the «ينقصها الإنجليزية» / "English missing" chip beside a page's badge */
+function MissingChip({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex whitespace-nowrap rounded-lg bg-dk-warn-tint px-2.5 py-0.5 text-[13px] font-semibold leading-5 text-dk-warn">{children}</span>;
+}
+
 /* a section that fades up when it scrolls into view (the mock-up's «reveal») */
 function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
   return (
@@ -493,6 +618,20 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const router = useRouter();
+  /* The editor has an address of its own, ?open=<page> (a new page: ?open=new; one of Bastah's policies not made yet:
+     ?open=returns), so a reload opens it again and the browser's Back closes it (pages test, 18 Dec 2026: Back and reload
+     lost what he typed with no word). With changes not saved, leaving asks first, like the store designer's leave
+     question: Back, a link of the dashboard, the editor's own back arrow and Cancel; reloading or closing the tab gets the
+     browser's own question. `pushed`: the editor's address was put in the history here (Back then only closes it). */
+  const draftNow = useRef<Draft | null>(null);
+  const dirty = useRef(false);
+  const pushed = useRef(false);
+  const skipPop = useRef(false);
+  const [leaveThen, setLeaveThen] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    draftNow.current = draft;
+  }, [draft]);
   const pagesNow = useRef<InfoPage[]>([]);
   /* the list as read from storage (see the save below) */
   const loadedList = useRef<InfoPage[] | null>(null);
@@ -502,7 +641,20 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     pagesNow.current = pages;
   }, [pages]);
 
-  const t = (b: Bi) => b[lang] || b[other];
+  /* the pages' words he writes: in the dashboard's language, but in a store in one language always in that one (its «لغة
+     المتجر» / "Store language", storeEnglish.ts), so his customers read what he writes here */
+  const storeLang = useStoreLanguage();
+  const tl: Lang = storeLang === "both" ? lang : storeLang;
+  const t = (b: Bi) => b[tl] || b[tl === "ar" ? "en" : "ar"];
+  /* the chip of the language a page is missing its words in: a store in both languages, either (the dashboard's other one
+     first); a store in one language, that one (its customers read the page in it only) */
+  const missingChip = (p: InfoPage) => {
+    const l = (storeLang === "both" ? ([other, lang] as Lang[]) : [storeLang]).find((x) => missingIn(p, x, sw.auto));
+    return l ? <MissingChip>{c.missing[l]}</MissingChip> : null;
+  };
+  /* «ظاهرة» / "Visible" only for a page customers can open: turned on, and with a title in a language the store is shown
+     in (storefront/pageLanguage.ts, the store's own rule): a store in one language does not have a page with no title in it */
+  const isShown = (p: InfoPage) => p.published && shownLangs(storeLang).some((l) => pageMissingIn(p, [l]) === null);
   usePageTitle(`${brandName(lang)} | ${screen === "policies" ? c.policies : c.pagesTab}`);
   useEffect(() => setLiveSlug(onServer() && storeIsLive() ? loadSetup()?.slug ?? "" : ""), []);
 
@@ -526,7 +678,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       setPages(list);
       pagesNow.current = list;
       setReady(true);
-      openFromAddress();
+      openLatest.current();
     });
     /* His save was merged with another device's pages (serverSync.ts mergeStale), or another tab changed them: take that
        list, so this page never writes its older one back over it */
@@ -537,32 +689,140 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       setPages(list);
     };
     window.addEventListener("storage", onStorage);
-    window.addEventListener(SEARCH_OPEN, openFromAddress);
+    const fromSearch = () => openLatest.current();
+    window.addEventListener(SEARCH_OPEN, fromSearch);
     return () => {
       gone = true;
       window.removeEventListener("storage", onStorage);
-      window.removeEventListener(SEARCH_OPEN, openFromAddress);
+      window.removeEventListener(SEARCH_OPEN, fromSearch);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* The dashboard search links here with ?open=ID: that page opens in the editor (one of the other screen opens there;
-     an unknown id: just the list). The address loses ?open so a reload doesn't open it again. */
-  function openFromAddress() {
+  /* The editor's address in this tab's address bar: `key` null for the list. `push`: a new step of the history (opening
+     it from the list), else this step changes (a reload, closing it when it was opened by its address). */
+  const toAddress = (key: string | null, push: boolean) => {
     const url = new URL(window.location.href);
-    const want = url.searchParams.get("open");
+    if (key === null) url.searchParams.delete("open");
+    else url.searchParams.set("open", key);
+    const next = url.pathname + url.search + url.hash;
+    if (push) window.history.pushState(window.history.state, "", next);
+    else window.history.replaceState(window.history.state, "", next);
+  };
+  const keyOf = (d: Draft) => (d.id === "new" ? d.legal ?? "new" : String(d.id));
+
+  /* ?open=<page> (the editor's own address, and the dashboard search's link): that page opens in the editor (one of the
+     other screen opens there; an unknown one: just the list, and the address loses it) */
+  function openFromAddress() {
+    const want = new URL(window.location.href).searchParams.get("open");
     if (want === null) return;
-    url.searchParams.delete("open");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const d = draftNow.current;
+    if (d && keyOf(d) === want) return;
+    const forget = () => toAddress(null, false);
+    const ownPol = publicSettings().info_pages.ownPolicies;
+    if (want === "new") {
+      if (screen === "policies" && !ownPol) return forget();
+      return openNew(screen === "policies", false);
+    }
+    const legal = LEGAL_PAGES.find((k) => k === want);
+    if (legal) {
+      if (screen !== "policies") return window.location.replace(`/pages?open=${legal}`);
+      const made = pagesNow.current.find((x) => legalOf(x) === legal);
+      if (made) {
+        toAddress(String(made.id), false);
+        return openPage(made, false);
+      }
+      return openEmptyPolicy(legal, false);
+    }
     const hit = pagesNow.current.find((x) => x.id === Number(want));
-    if (!hit) return;
-    const pol = !!legalOf(hit) || (publicSettings().info_pages.ownPolicies && hit.pol === true);
+    if (!hit) return forget();
+    const pol = !!legalOf(hit) || (ownPol && hit.pol === true);
     if (pol !== (screen === "policies")) {
       window.location.replace(`${pol ? "/pages" : "/pages/mine"}?open=${hit.id}`);
       return;
     }
-    openPage(hit);
+    openPage(hit, false);
   }
+
+  /* the newest openFromAddress for the listeners set once (it reads this render's settings and language) */
+  const openLatest = useRef(openFromAddress);
+  openLatest.current = openFromAddress;
+
+  /* closes the editor for good (saved, deleted, or he chose to leave): back to the list, at the list's address */
+  const closeEditor = () => {
+    dirty.current = false;
+    setLeaveThen(null);
+    setDraft(null);
+    window.scrollTo({ top: 0 });
+    if (pushed.current) {
+      pushed.current = false;
+      skipPop.current = true;
+      window.history.back();
+    } else toAddress(null, false);
+  };
+  /* leaving the editor another way than Save: with changes not saved he is asked first */
+  const askThenClose = () => (dirty.current ? setLeaveThen(() => closeEditor) : closeEditor());
+
+  /* the browser's Back and Forward: the editor closes (or asks first, its address put back meanwhile) or opens */
+  useEffect(() => {
+    const onPop = () => {
+      if (skipPop.current) {
+        skipPop.current = false;
+        return;
+      }
+      const want = new URL(window.location.href).searchParams.get("open");
+      const d = draftNow.current;
+      if (d && keyOf(d) === want) return;
+      if (d && dirty.current) {
+        toAddress(keyOf(d), true);
+        pushed.current = true;
+        setLeaveThen(() => closeEditor);
+        return;
+      }
+      pushed.current = false;
+      if (d) {
+        setDraft(null);
+        draftNow.current = null;
+      }
+      if (want !== null) openLatest.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* while the editor is open with changes not saved: reloading or closing the tab asks (the browser's own question), and a
+     link of the dashboard (the sidebar, the top bar) asks the leave question first */
+  const open = !!draft;
+  useEffect(() => {
+    if (!open) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (!dirty.current || leaveUnasked()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!dirty.current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || url.href === window.location.href) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeaveThen(() => () => {
+        if (url.pathname === window.location.pathname) return closeEditor();
+        dirty.current = false;
+        setLeaveThen(null);
+        router.push(url.pathname + url.search + url.hash);
+      });
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   /* the list as read from storage is not saved back (only a change he makes is), so opening the page on a device with
      an older copy never sends that copy over a newer one */
@@ -571,8 +831,14 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     savePages(pages);
   }, [pages, ready]);
 
-  const openPage = (p: InfoPage) => {
+  /* `push`: opened from the list (its address becomes a step of the history); false: opened by its address */
+  const openPage = (p: InfoPage, push = true) => {
     const legal = legalOf(p);
+    if (push) {
+      toAddress(String(p.id), true);
+      pushed.current = true;
+    }
+    dirty.current = false;
     setDraft({
       id: p.id,
       legal,
@@ -580,7 +846,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       type: p.type,
       /* only this language's text: the other language's shows faded in the box (below); an automated policy's title is
          the template's as it is now */
-      title: legal && sw.auto && p.auto === true ? publicSettings().store_legal_templates[legal].title[lang] || p.title[lang] : p.title[lang],
+      title: legal && sw.auto && p.auto === true ? publicSettings().store_legal_templates[legal].title[tl] || p.title[tl] : p.title[tl],
       published: p.published,
       footer: p.footer,
       auto: !!legal && sw.auto && p.auto === true,
@@ -589,13 +855,23 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     window.scrollTo({ top: 0 });
   };
   /* an empty policy row: the editor opens with the template's title and no text (it is made when he saves) */
-  const openEmptyPolicy = (k: LegalPage) => {
+  const openEmptyPolicy = (k: LegalPage, push = true) => {
     const tpl = publicSettings().store_legal_templates[k];
-    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[lang] || tpl.title[other], published: true, footer: true, auto: false, address: "" });
+    if (push) {
+      toAddress(k, true);
+      pushed.current = true;
+    }
+    dirty.current = false;
+    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[tl] || tpl.title[tl === "ar" ? "en" : "ar"], published: true, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
   /* a new page starts hidden: customers see it once he chooses «ظاهرة» / "Visible" (owner, 17 Dec 2026, decision #16) */
-  const openNew = (pol: boolean) => {
+  const openNew = (pol: boolean, push = true) => {
+    if (push) {
+      toAddress("new", true);
+      pushed.current = true;
+    }
+    dirty.current = false;
     setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: false, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
@@ -609,18 +885,23 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     return (
       <Shell screen={screen}>
         <Editor
-          key={String(draft.id) + (draft.legal ?? "") + lang}
+          key={String(draft.id) + (draft.legal ?? "") + lang + tl}
           draft={draft}
           setDraft={setDraft}
           lang={lang}
+          textLang={tl}
+          both={storeLang === "both"}
           page={typeof draft.id === "number" ? pages.find((p) => p.id === draft.id) : undefined}
           pagesNow={pagesNow}
           commit={commit}
           liveSlug={liveSlug}
-          close={() => {
-            setDraft(null);
-            window.scrollTo({ top: 0 });
+          close={closeEditor}
+          tryClose={askThenClose}
+          onDirty={(d) => {
+            dirty.current = d;
           }}
+          leaveThen={leaveThen}
+          setLeaveThen={setLeaveThen}
         />
       </Shell>
     );
@@ -660,8 +941,8 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                         <span className={`${cells} ${i ? "border-t border-dk-line" : ""}`}>
                           {/* an automated policy is called what Bastah's template calls it now (its saved title can be older) */}
                           <span className="truncate text-base font-medium leading-6 text-fg">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
-                          <span className="hidden text-[15px] leading-6 text-muted md:block">{p && sw.auto && p.auto ? c.auto : ""}</span>
-                          <Badge on={!!p?.published}>{p ? (p.published ? c.visible : c.hidden) : c.empty}</Badge>
+                          <span className="hidden text-[15px] leading-6 text-muted md:block">{p && sw.auto && p.auto ? c.auto : p ? missingChip(p) : ""}</span>
+                          <Badge on={!!p && isShown(p)}>{p ? (isShown(p) ? c.visible : c.hidden) : c.empty}</Badge>
                           {CHEVRON}
                         </span>
                       </button>
@@ -674,8 +955,8 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                       {PIC.own}
                       <span className={`${cells} border-t border-dk-line`}>
                         <span className="truncate text-base font-medium leading-6 text-fg">{t(p.title) || c.untitled}</span>
-                        <span className="hidden md:block" />
-                        <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
+                        <span className="hidden md:block">{missingChip(p)}</span>
+                        <Badge on={isShown(p)}>{isShown(p) ? c.visible : c.hidden}</Badge>
                         {CHEVRON}
                       </span>
                     </button>
@@ -695,7 +976,34 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   /* «الصفحات»: his pages, policies left out */
   const mine = pages.filter((p) => !isPol(p));
   const q = query.trim().toLowerCase();
-  const shown = [...mine.filter((p) => !q || t(p.title).toLowerCase().includes(q))].sort(sort === 0 ? (a, b) => b.created - a.created : (a, b) => t(a.title).localeCompare(t(b.title), lang));
+  /* «ترتيب التذييل» / "Footer order": his pages as the store lists them (the order of the saved list: the footer's links
+     and the phone menu's), which he changes here (pages test, 18 Dec 2026: the footer always showed the newest first) */
+  const ordering = sort === 2;
+  const found = mine.filter((p) => !q || t(p.title).toLowerCase().includes(q));
+  const shown = ordering ? found : [...found].sort(sort === 0 ? (a, b) => b.created - a.created : (a, b) => t(a.title).localeCompare(t(b.title), lang));
+  /* his pages in their new order, put back in the places his pages have in the whole list (the policies keep theirs) */
+  const reorderMine = (next: InfoPage[]) => {
+    const slots = pages.flatMap((p, i) => (isPol(p) ? [] : [i]));
+    if (next.length !== slots.length) return;
+    const out = [...pages];
+    slots.forEach((at, k) => (out[at] = next[k]));
+    commit(out);
+  };
+  /* the new order goes to the server now, and he is told it is kept (the shared toast stack) */
+  const orderKept = () => {
+    void sendNow();
+    toast({ key: "pg-order", title: c.orderSaved });
+  };
+  const moveMine = (i: number, by: -1 | 1) => {
+    const j = i + by;
+    if (j < 0 || j >= mine.length) return;
+    const next = [...mine];
+    [next[i], next[j]] = [next[j], next[i]];
+    reorderMine(next);
+    orderKept();
+  };
+  /* two of his pages with the same name: each is marked in the list (the editor says so while he types) */
+  const sameName = (p: InfoPage) => sameNamePage(mine, p.id, tl, p.title[tl] ?? "");
   return (
     <Shell screen={screen}>
       {/* PARITY: the mock-up's ghost «تخصيص» (gear) button opens «تخصيص الصفحات» (shared.md §18), a screen the app does not
@@ -723,17 +1031,32 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
               {c.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
             </select>
           </div>
+          {ordering && <p className="border-b border-dk-line bg-dk-soft px-4 py-2.5 text-[12.5px] leading-relaxed text-muted">{c.orderHint}</p>}
           {shown.length === 0 ? (
             <div className="p-3">
               <EmptyState compact live icon="mypages" hint={c.noMatch} />
             </div>
+          ) : ordering && !q ? (
+            <Reorder.Group axis="y" values={mine} onReorder={reorderMine} className="grid gap-0.5 p-1.5">
+              {mine.map((p, i) => (
+                <OrderRow key={p.id} page={p} first={i === 0} last={i === mine.length - 1} onUp={() => moveMine(i, -1)} onDown={() => moveMine(i, 1)} onDrop={orderKept} words={c}>
+                  <button type="button" onClick={() => openPage(p)} className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-xl px-2 py-[13px] text-start transition-colors duration-200 hover:bg-dk-soft">
+                    <PageName title={t(p.title) || c.untitled} same={sameName(p) ? c.sameTag : ""} />
+                    <Badge on={isShown(p)}>{isShown(p) ? c.visible : c.hidden}</Badge>
+                  </button>
+                </OrderRow>
+              ))}
+            </Reorder.Group>
           ) : (
             <ul className="grid gap-0.5 p-1.5">
               {shown.map((p) => (
                 <li key={p.id}>
                   <button type="button" onClick={() => openPage(p)} className="flex w-full items-center justify-between gap-2.5 rounded-xl px-4 py-[13px] text-start transition-colors duration-200 hover:bg-dk-soft">
-                    <b className="min-w-0 truncate text-sm font-semibold">{t(p.title) || c.untitled}</b>
-                    <Badge on={p.published}>{p.published ? c.visible : c.hidden}</Badge>
+                    <PageName title={t(p.title) || c.untitled} same={sameName(p) ? c.sameTag : ""} />
+                    <span className="flex shrink-0 items-center gap-2">
+                      {missingChip(p)}
+                      <Badge on={isShown(p)}>{isShown(p) ? c.visible : c.hidden}</Badge>
+                    </span>
                   </button>
                 </li>
               ))}
@@ -742,6 +1065,45 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
         </Reveal>
       )}
     </Shell>
+  );
+}
+
+/* a page's name in the list, marked when another of his pages has the same one */
+function PageName({ title, same }: { title: string; same: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <b className="min-w-0 truncate text-sm font-semibold">{title}</b>
+      {same && <span className="shrink-0 whitespace-nowrap rounded-lg bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800">{same}</span>}
+    </span>
+  );
+}
+
+/* a row of the «ترتيب التذييل» list: pulled by its handle (the rest of the row opens the page), or moved by its arrows */
+function OrderRow({ page, first, last, onUp, onDown, onDrop, words, children }: { page: InfoPage; first: boolean; last: boolean; onUp: () => void; onDown: () => void; onDrop: () => void; words: (typeof copy)["en"]; children: React.ReactNode }) {
+  const drag = useDragControls();
+  const arrow = "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-dk-soft hover:text-fg disabled:pointer-events-none disabled:opacity-30";
+  return (
+    <Reorder.Item value={page} dragListener={false} dragControls={drag} onDragEnd={onDrop} className="relative flex items-center gap-1 rounded-xl bg-white ps-1" whileDrag={{ scale: 1.01, boxShadow: "0 10px 24px -12px rgb(var(--dark) / .35)", zIndex: 2 }}>
+      <span
+        role="img"
+        aria-label={words.drag}
+        title={words.drag}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          drag.start(e);
+        }}
+        className="grid h-9 w-7 shrink-0 cursor-grab touch-none place-items-center text-muted active:cursor-grabbing"
+      >
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden><circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" /></svg>
+      </span>
+      {children}
+      <button type="button" onClick={onUp} disabled={first} aria-label={words.up} title={words.up} className={arrow}>
+        <svg {...s18} width={16} height={16}><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+      </button>
+      <button type="button" onClick={onDown} disabled={last} aria-label={words.down} title={words.down} className={arrow}>
+        <svg {...s18} width={16} height={16}><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+      </button>
+    </Reorder.Item>
   );
 }
 
@@ -770,18 +1132,38 @@ function Editor({
   commit,
   liveSlug,
   close,
+  tryClose,
+  onDirty,
+  leaveThen,
+  setLeaveThen,
+  textLang,
+  both,
 }: {
   draft: Draft;
   setDraft: (d: Draft | null) => void;
   lang: Lang;
+  /* the language of the page's words he writes (the dashboard's, or his store's one language: storeEnglish.ts) */
+  textLang: Lang;
+  /* his store is in Arabic and English (storeEnglish.ts): the editor says when the page is missing the other one */
+  both: boolean;
   page: InfoPage | undefined;
   pagesNow: React.MutableRefObject<InfoPage[]>;
   commit: (next: InfoPage[]) => void;
   liveSlug: string;
+  /* closes it at once (saved or deleted) */
   close: () => void;
+  /* the back arrow and Cancel: asks first when there are changes not saved */
+  tryClose: () => void;
+  /* whether he changed something since it opened or was last saved */
+  onDirty: (dirty: boolean) => void;
+  /* the leave question is showing: what happens if he leaves */
+  leaveThen: (() => void) | null;
+  setLeaveThen: (then: (() => void) | null) => void;
 }) {
   const c = copy[lang];
-  const other = lang === "ar" ? "en" : "ar";
+  /* the language of the words he writes here: the dashboard's, or his store's one language (storeEnglish.ts) */
+  const tl = textLang;
+  const other = tl === "ar" ? "en" : "ar";
   const ps = usePublicSettings();
   const sw = ps.info_pages;
   const isNew = draft.id === "new";
@@ -801,17 +1183,35 @@ function Editor({
   const [url, setUrl] = useState("");
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, block: "p" });
   const [asking, setAsking] = useState(false);
+  /* the links of his store that lead to this page, worked out when they are shown: while hiding it or before deleting it */
+  const linksHere = useMemo(
+    () => (typeof draft.id === "number" && (asking || !draft.published) ? linksToPage(draft.id, pagesNow.current, lang) : { names: [] as string[], count: 0 }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft.id, draft.published, asking, lang],
+  );
   /* PARITY: use <Toast> («تم حفظ الصفحة» + title on save, «عاد نص قالب بسطة» / «يمكنك تعديل النص الآن» on the switch;
      built on build-shared-2026-12-13). Until then the switch says it in its own hint line below. */
   const saving = useSaveState();
+  /* what he had when it opened (or last saved): the side panel's choices and the text as the box reads it back */
+  const startDraft = useRef(JSON.stringify(draft));
+  const [textChanged, setTextChanged] = useState(false);
+  const dirty = !lock && (textChanged || JSON.stringify(draft) !== startDraft.current);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  /* «احفظ ثم غادر» in the leave question: where to go once the page is saved */
+  const thenLeave = useRef<(() => void) | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  /* a title cut to its last whole word as he pasted or typed past the limit */
+  const [titleCut, setTitleCut] = useState(false);
   /* the selection inside the box when he went to the link box or a button, put back before a command runs */
   const range = useRef<Range | null>(null);
 
   /* the template's text, as Bastah's staff wrote it in Diwan, for this language */
   const tplDoc = (k: LegalPage): { title: string; doc: RichDoc } => {
     const tp = publicSettings().store_legal_templates[k];
-    const title = tp.title[lang] || tp.title[other];
-    return { title, doc: plainToRich(tp.body[lang] || tp.body[other], title) };
+    const title = tp.title[tl] || tp.title[other];
+    return { title, doc: plainToRich(tp.body[tl] || tp.body[other], title) };
   };
 
   /* fills the box once, when the editor opens: the template (automated), his formatted text, or his plain text */
@@ -820,7 +1220,7 @@ function Editor({
     if (!el) return;
     let start: RichDoc = [];
     if (lock && draft.legal) start = tplDoc(draft.legal).doc;
-    else if (page) start = page.content[lang] || page.rich?.[lang]?.length ? richOf(page.rich, page.content[lang], lang, page.title[lang]) : [];
+    else if (page) start = page.content[tl] || page.rich?.[tl]?.length ? richOf(page.rich, page.content[tl], tl, page.title[tl]) : [];
     fillEditor(el, start);
     setDoc(start);
     /* as the box reads it back, to tell later whether he changed the text */
@@ -832,7 +1232,9 @@ function Editor({
   const len = richLength(doc);
   const sync = () => {
     if (!box.current) return;
-    setDoc(readEditor(box.current));
+    const now = readEditor(box.current);
+    setDoc(now);
+    setTextChanged(JSON.stringify(now) !== startDoc.current);
     if (errors.content) setErrors((e) => ({ ...e, content: undefined }));
   };
 
@@ -925,6 +1327,7 @@ function Editor({
       const tp = tplDoc(draft.legal);
       if (box.current) fillEditor(box.current, tp.doc);
       setDoc(tp.doc);
+      if (box.current) setTextChanged(JSON.stringify(readEditor(box.current)) !== startDoc.current);
       setDraft({ ...draft, auto: true, title: tp.title });
       setErrors({});
     } else setDraft({ ...draft, auto: false });
@@ -950,6 +1353,8 @@ function Editor({
     if (addrProblem) next.address = c.addressErr[addrProblem];
     setErrors(next);
     if (next.title || next.content || next.address) {
+      /* «احفظ ثم غادر» with something to fix: he stays, at the field to fix */
+      thenLeave.current = null;
       /* the first wrong field takes the focus, in the middle of the screen */
       const el = next.title ? titleRef.current : next.content ? box.current : addressRef.current;
       el?.focus({ preventScroll: true });
@@ -961,17 +1366,24 @@ function Editor({
     const tp = lock && draft.legal ? ps.store_legal_templates[draft.legal] : null;
     const plain = cleanLines(richPlain(now), RICH_MAX + 2000);
     /* this language's words; the other language's stay as they are */
-    const words = (p: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
+    const words = (saved: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
       if (tp) return { title: { ...tp.title }, content: { ...tp.body } };
+      /* An automated policy he turns off here keeps, in the other language, the template's words as customers read them
+         until now (pages test 18 Dec 2026, POL-01): the copy saved with it can be older than Diwan's template */
+      const was = saved && draft.legal && sw.auto && saved.auto === true ? ps.store_legal_templates[draft.legal] : null;
+      const p: InfoPage | null =
+        saved && was && (was.title[other] || was.body[other])
+          ? { ...saved, title: { ...saved.title, [other]: was.title[other] || saved.title[other] }, content: { ...saved.content, [other]: was.body[other] || saved.content[other] }, ...(saved.rich ? { rich: Object.fromEntries(Object.entries(saved.rich).filter(([k]) => k !== other)) as RichBi } : {}) }
+          : saved;
       if (byOther && p) return { title: p.title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
-      const title = { ...(p?.title ?? { en: "", ar: "" }), [lang]: cleanLine(draft.title, 80) };
+      const title = { ...(p?.title ?? { en: "", ar: "" }), [tl]: cleanLine(fitPageTitle(draft.title), PAGE_TITLE_MAX) };
       /* with the formatting switched off in Diwan, text he did not touch stays exactly as saved, formatted copy and all
          (it shows again once the formatting is back on) */
       if (!rich && p && JSON.stringify(now) === startDoc.current) return { title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
-      const content = { ...(p?.content ?? { en: "", ar: "" }), [lang]: plain };
+      const content = { ...(p?.content ?? { en: "", ar: "" }), [tl]: plain };
       const r: RichBi = { ...(p?.rich ?? {}) };
-      if (rich && now.length) r[lang] = now;
-      else delete r[lang];
+      if (rich && now.length) r[tl] = now;
+      else delete r[tl];
       return { title, content, ...(r.en || r.ar ? { rich: r } : {}) };
     };
     const meta = {
@@ -995,14 +1407,23 @@ function Editor({
     } else {
       list = l.map((p) => {
         if (p.id !== draft.id) return p;
-        const { rich: _r, auto: _a, pol: _p, address: _ad, ...rest } = p;
-        return { ...rest, ...words(p), ...meta };
+        const { rich: _r, auto: _a, pol: _p, address: _ad, was: _w, ...rest } = p;
+        /* the address it leaves keeps working: old links are sent on to the new one (pageAddress.ts keptOldAddresses) */
+        const was = keptOldAddresses(p.address, address, p.was);
+        return { ...rest, ...words(p), ...meta, ...(was.length ? { was } : {}) };
       });
     }
     commit(list);
-    /* saving takes him back to the list (owner, 9 Dec), once the button says Saved */
+    /* kept: nothing is left to lose by leaving */
+    startDraft.current = JSON.stringify(draft);
+    startDoc.current = JSON.stringify(now);
+    setTextChanged(false);
+    onDirty(false);
+    const after = thenLeave.current;
+    thenLeave.current = null;
+    /* saving takes him back to the list (owner, 9 Dec), once the button says Saved (or where he was going: «احفظ ثم غادر») */
     void saving.run(async () => (await sendNow()) === "ok").then((ok) => {
-      if (ok) saving.afterSaved(close);
+      if (ok) saving.afterSaved(after ?? close);
     });
   };
 
@@ -1014,7 +1435,7 @@ function Editor({
   };
 
   const heading = (policy ? (isNew ? c.addPol : c.editPol) : isNew ? c.addPage : c.editPage) as [string, string];
-  const placeholder = page && !page.content[lang] && page.content[other] ? page.content[other].slice(0, 400) : draft.legal ? c.polPh : draft.pol ? c.ownPh : c.contentPh;
+  const placeholder = page && !page.content[tl] && page.content[other] ? page.content[other].slice(0, 400) : draft.legal ? c.polPh : draft.pol ? c.ownPh : c.contentPh;
   const hasText = len > 0;
   const rtl = lang === "ar";
   /* the alignment buttons: the reading side first («محاذاة لليمين» in Arabic, "Align left" in English) */
@@ -1045,7 +1466,7 @@ function Editor({
   return (
     <>
       <div className="mb-3 flex items-center gap-2.5">
-        <button type="button" onClick={close} aria-label={policy ? c.back : c.backPages} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-dk-line bg-white transition hover:-translate-y-px">
+        <button type="button" onClick={tryClose} aria-label={policy ? c.back : c.backPages} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-dk-line bg-white transition hover:-translate-y-px">
           {rtl ? "→" : "←"}
         </button>
         <span className="text-muted">{policy ? c.pathPol : c.pathPages}</span>
@@ -1053,7 +1474,7 @@ function Editor({
       {/* PARITY: use the shared top bar's crumb (build-shared-2026-12-13): the mock-up puts the policy's title there while
           its editor is open (mps.js pgEditor); the app's top bar has no crumb yet */}
       <Head
-        eyebrow={c.policies}
+        eyebrow={policy ? c.policies : c.pagesTab}
         title={heading}
         right={
           isNew ? undefined : liveSlug && page?.published ? (
@@ -1071,8 +1492,15 @@ function Editor({
         }
       />
 
-      <form onSubmit={save} noValidate className="grid items-start gap-[22px] min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
+      <form ref={formRef} onSubmit={save} noValidate className="grid items-start gap-[22px] min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3.5">
+          {/* a store in both languages: the page (as saved; a new one has none yet) is missing its words in the other one */}
+          {both && !lock && (!page || missingIn(page, other, sw.auto)) && (
+            <p role="note" className="flex items-start gap-2.5 rounded-xl bg-dk-warn-tint px-4 py-3 text-[13px] leading-relaxed text-fg">
+              <svg {...s18} className="mt-0.5 shrink-0 text-dk-warn"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16v.01" /></svg>
+              {c.missingHint(other)}
+            </p>
+          )}
           {/* «استخدم السياسة التلقائية»: only on Bastah's three policies, while Diwan has it on */}
           {draft.legal && sw.auto && (
             <Reveal className="flex items-center justify-between gap-4 rounded-[28px] bg-dk-soft px-[22px] py-[18px]">
@@ -1095,25 +1523,36 @@ function Editor({
               <label htmlFor="pg-title" className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold">
                 {c.titleL}
                 <span aria-hidden className="text-[#c0362c]">*</span>
+                {/* how much room is left, like the content's count beside it (pages test: a long title stopped with no sign) */}
+                {!lock && <span dir="ltr" className={`ms-auto text-xs tabular-nums ${draft.title.length >= PAGE_TITLE_MAX ? "font-semibold text-amber-800" : "font-medium text-muted"}`}>{`${draft.title.length} / ${PAGE_TITLE_MAX}`}</span>}
               </label>
               <input
                 id="pg-title"
                 ref={titleRef}
+                dir={tl === "ar" ? "rtl" : "ltr"}
+                lang={tl}
                 value={draft.title}
                 readOnly={lock}
                 onChange={(e) => {
-                  setDraft({ ...draft, title: e.target.value });
+                  /* at the limit one more letter is not taken (the count and the line under the box say why); a longer
+                     paste ends at its last whole word, and he is told */
+                  const v = e.target.value;
+                  const kept = typedPageTitle(v, draft.title);
+                  if (kept === null) return;
+                  setTitleCut(kept !== v);
+                  setDraft({ ...draft, title: kept });
                   if (errors.title) setErrors((x) => ({ ...x, title: undefined }));
                 }}
                 placeholder={page?.title[other] || (policy ? c.polTitlePh : c.titlePh)}
-                maxLength={80}
                 autoComplete="off"
                 aria-required
                 aria-invalid={!!errors.title}
                 className={`${field} h-[46px] text-sm ${lock ? "!bg-dk-cream text-dk-ink-2" : ""} ${errors.title ? "!border-[#c0362c] shadow-[0_0_0_3px_rgba(192,54,44,.18)]" : ""}`}
               />
               <AnimatePresence>{errors.title && <motion.p key="t" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.title}</motion.p>}</AnimatePresence>
-              {!errors.title && !lock && sameNamePage(pagesNow.current, draft.id, lang, draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
+              {!errors.title && !lock && sameNamePage(pagesNow.current, draft.id, tl, draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{SAME_NAME_WORDS[lang]}</p>}
+              {!lock && titleHasDroppedSigns(draft.title) && <p role="status" className="mt-1.5 text-xs font-semibold text-amber-800">{TITLE_SIGNS_WORDS[lang]}</p>}
+              {!lock && (titleCut || draft.title.length >= PAGE_TITLE_MAX) && <p aria-live="polite" className="mt-1.5 text-xs font-semibold text-amber-800">{titleCut ? c.titleCut : c.titleFull}</p>}
             </div>
 
             <div>
@@ -1207,6 +1646,8 @@ function Editor({
                   aria-required
                   aria-invalid={!!errors.content}
                   contentEditable={!lock}
+                  dir={tl === "ar" ? "rtl" : "ltr"}
+                  lang={tl}
                   suppressContentEditableWarning
                   data-ph={hasText ? "" : placeholder}
                   onFocus={() => {
@@ -1257,6 +1698,8 @@ function Editor({
                   </label>
                 ))}
               </div>
+              {/* hidden: the links that lead here are not shown to customers meanwhile (pages test #12) */}
+              {!draft.published && linksHere.count > 0 && <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold leading-relaxed text-amber-800">{c.linksHidden(linksHere.names, linksHere.count)}</p>}
             </section>
             {/* its readable address (pageAddress.ts): /<store>?page=<address> */}
             <section className="border-b border-dk-line py-4">
@@ -1282,6 +1725,8 @@ function Editor({
                 <p dir="ltr" className="mt-1.5 truncate text-start text-xs text-muted">{`${storeUrl(liveSlug)}?page=${keptPageAddress(draft.address) || (typeof draft.id === "number" ? draft.id : "…")}`}</p>
               )}
               <small id="pg-address-h" className="mt-1 block text-xs leading-relaxed text-muted">{c.addressHint}</small>
+              {/* a new address: the old one keeps opening the page (pages test #6) */}
+              {page?.address && keptPageAddress(draft.address) !== page.address && <p role="status" className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-800">{c.addressMoved(page.address)}</p>}
               {errors.address && <p role="alert" className="mt-1.5 text-xs text-[#c0362c]">{errors.address}</p>}
             </section>
             {/* the footer link only means something for a visible page (owner, 9 Dec) */}
@@ -1302,23 +1747,14 @@ function Editor({
             )}
             <div className="flex flex-wrap gap-2 pt-4">
               <StatefulButton type="submit" state={saving.state} successText={c.saved} className={`${btnInk} h-11 basis-full`}>{c.save}</StatefulButton>
-              <button type="button" onClick={close} className={`${btnGhost} h-11 basis-full`}>{c.cancel}</button>
+              <button type="button" onClick={tryClose} className={`${btnGhost} h-11 basis-full`}>{c.cancel}</button>
               <AnimatePresence mode="wait" initial={false}>
                 {!isNew &&
                   (asking ? (
                     <motion.div key="ask" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="mt-1.5 flex basis-full flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
                       <span>{c.deleteAsk}</span>
-                      {(() => {
-                        /* the links of his store design that lead here: he is told before it goes */
-                        let uses = { names: [] as string[], count: 0 };
-                        try {
-                          const cfg = loadConfig();
-                          uses = designLinksTo(cfg, (l) => l.trim() === `page:${draft.id}`, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
-                        } catch {
-                          /* no design kept in this browser */
-                        }
-                        return uses.count ? <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(uses.names, uses.count)}</span> : null;
-                      })()}
+                      {/* the links of his store that lead here: he is told before it goes */}
+                      {linksHere.count > 0 && <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(linksHere.names, linksHere.count)}</span>}
                       <button type="button" onClick={remove} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                       <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-dk-line px-3 text-xs font-semibold text-fg">{c.cancel}</button>
                     </motion.div>
@@ -1332,6 +1768,51 @@ function Editor({
           </div>
         </aside>
       </form>
+
+      {/* the leave question, drawn like the store designer's (Designer.tsx): save and leave, keep editing, or leave */}
+      <AnimatePresence>
+        {leaveThen && (
+          <motion.div key="leave" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setLeaveThen(null)}>
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="pg-leave-t"
+              initial={{ opacity: 0, y: 10, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setLeaveThen(null);
+                }
+              }}
+              className="w-full max-w-sm rounded-3xl bg-white p-6 text-center text-fg shadow-2xl ring-1 ring-fg/10 sm:p-7"
+            >
+              <span aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-500/15 text-amber-600 ring-8 ring-amber-500/5">
+                <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></svg>
+              </span>
+              <h2 id="pg-leave-t" className="mt-4 text-lg font-bold">{c.leaveTitle}</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">{c.leaveBody}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  thenLeave.current = leaveThen;
+                  setLeaveThen(null);
+                  formRef.current?.requestSubmit();
+                }}
+                className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-onink shadow-sm transition hover:bg-deep"
+              >
+                {c.leaveSave}
+              </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button type="button" autoFocus onClick={() => setLeaveThen(null)} className="h-11 whitespace-nowrap rounded-xl border border-fg/15 px-3 text-sm font-semibold transition hover:bg-dk-soft">{c.leaveStay}</button>
+                <button type="button" onClick={() => leaveThen()} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-[#c0362c] transition hover:bg-[#fbe6e4]">{c.leaveGo}</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

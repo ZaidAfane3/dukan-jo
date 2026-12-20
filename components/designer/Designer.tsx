@@ -7,23 +7,26 @@ import { brandName } from "../content";
 import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy, storageEventIs } from "../demoSandbox";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
-import { storeArabicOnly } from "../storeEnglish";
+import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
 import { PhoneView } from "./PhoneView";
-import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
+import { keepLanguageOnly } from "../storefront/storeLanguageNow";
+import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
+import { DraftLeaveDialog } from "./DraftLeaveDialog";
+import { ownDialogOpen } from "./ownDialog";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
@@ -41,10 +44,11 @@ import type { Design } from "../storefront/sections";
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
 type Problem = "name" | "color" | "background" | "text" | "email" | "social" | "whatsapp" | "phone" | "contact";
 const footerProblem = { email: "email", whatsapp: "whatsapp", phone: "phone", contact: "phone" } as const;
-import { readProducts, saveProductFocus, type StoreProduct } from "../storefront/useStoreData";
+import { readProducts, saveProductFocus, StoreShownIn, type StoreProduct } from "../storefront/useStoreData";
 import type { SectionConfig, StorefrontConfig } from "../storefront/config";
 import type { Lang } from "../content";
 import { shownMobile } from "../phone";
+import { withSetupFill } from "./setupFill";
 import { savedPhone } from "../safeAccount";
 import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
@@ -193,9 +197,14 @@ function loadDraft():(Omit<Draft, "identity"> & { identity?: Draft["identity"] }
     return null;
   }
 }
+/* Beside the design, every keep of the draft writes the setup's WhatsApp it was kept against (setupFill.ts
+   withSetupFill): a WhatsApp he removed stays removed when the draft opens again, and one changed in the setup since still
+   reaches it. The setup's own copy changes only with a real Save (the footer's then) or the setup's Service step. */
+const WA_BASE = "setupWhatsapp";
+const waBase = (setup: SavedSetup | null = loadSetup()) => ({ [WA_BASE]: setup?.whatsapp ?? "" });
 function keepDraft(d: Draft | null) {
   try {
-    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(storedDraft(d)));
+    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...storedDraft(d), ...waBase() }));
     else localStorage.removeItem(DRAFT_KEY);
     return true;
   } catch {
@@ -211,13 +220,12 @@ function setupIdentity(s: SavedSetup | null): Draft["identity"] {
 
 function initial(): Draft {
   const s = loadSetup();
-  const config = loadConfig();
-  /* the WhatsApp number given in setup fills the footer's, until the design has one of its own */
-  const wa = s?.whatsapp ? `+962 ${shownMobile(s.whatsapp)}` : "";
-  return {
-    config: wa && !config.footer.whatsapp?.trim() ? { ...config, footer: { ...config.footer, whatsapp: wa } } : config,
-    identity: setupIdentity(s),
-  };
+  /* the store language picked in setup before any design was made goes on the one made here (storage.ts pendingDraftLanguage) */
+  const made = loadConfig();
+  const lang = pendingDraftLanguage();
+  const config = lang ? { ...made, header: headerWithLanguage(made.header, lang) } : made;
+  /* what the setup gave fills the design, until the design has its own (setupFill.ts: the WhatsApp number) */
+  return { config: withSetupFill(config, s), identity: setupIdentity(s) };
 }
 
 /* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
@@ -262,7 +270,7 @@ function keepWork(d: Draft): boolean {
   if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
   try {
     const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}), ...waBase(next) }));
     return true;
   } catch {
     return false;
@@ -329,13 +337,23 @@ function keptPages(left: { pages?: unknown; pageChanges?: unknown }): InfoPage[]
    pages stay as that draft keeps them (his changes, with the pages he deleted): `d` is a copy read back from text, whose
    pages no longer know the saved pages they were made from, so a deleted page would come back. */
 function keepSavedDraft(d: Draft | null) {
-  const stored = d ? (loadDraft() as (ReturnType<typeof loadDraft> & { pageChanges?: unknown; pages?: unknown }) | null) : null;
+  const stored = d ? (loadDraft() as (ReturnType<typeof loadDraft> & { pageChanges?: unknown; pages?: unknown; [WA_BASE]?: unknown }) | null) : null;
   const left = d && !storeIsLive() && loadSetup() ? stored : null;
   const next = d && left?.identity ? { ...d, identity: left.identity } : d;
-  if (!next?.pages || !stored || (stored.pageChanges === undefined && stored.pages === undefined)) return keepDraft(next);
+  /* the WhatsApp of the setup that draft was kept against stays its own (setupFill.ts) */
+  const base = typeof stored?.[WA_BASE] === "string" ? { [WA_BASE]: stored[WA_BASE] } : waBase();
+  if (!next?.pages || !stored || (stored.pageChanges === undefined && stored.pages === undefined)) {
+    if (!next) return keepDraft(null);
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...storedDraft(next), ...base }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const { pages: _pages, ...rest } = next;
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, ...(stored.pageChanges !== undefined ? { pageChanges: stored.pageChanges } : { pages: stored.pages }) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, ...(stored.pageChanges !== undefined ? { pageChanges: stored.pageChanges } : { pages: stored.pages }), ...base }));
     return true;
   } catch {
     return false;
@@ -749,7 +767,9 @@ export function Designer() {
            draft; only a field the setup could not take comes back, while the setup still has what it was kept against */
         const own = storeIsLive() || !loadSetup();
         const pagesLeft = keptPages(left as { pages?: unknown; pageChanges?: unknown });
-        const back: Draft = { config: lightPage(withoutUnboughtLooks(left.config)), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
+        /* the setup's values fill the draft as they fill a new design (setupFill.ts): a draft made outside the designer
+           from the store's design (the setup's language step, a theme put on in My themes) never had them */
+        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup(), (left as { [WA_BASE]?: unknown })[WA_BASE]), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
@@ -860,25 +880,28 @@ export function Designer() {
   );
   /* the language reminder he dismissed: it stays hidden until a new text is changed in one language only */
   const [ignored, setIgnored] = useState({ en: 0, ar: 0 });
-  /* the "store is in Arabic only" note closed with Ignore: it takes the panel's room, so he can put it away until he comes back */
-  const [arabicOnlySeen, setArabicOnlySeen] = useState(false);
+  /* the "store is in Arabic only" / "in English only" note closed with Ignore: it takes the panel's room, so he can put it away until he comes back */
+  const [oneLangSeen, setOneLangSeen] = useState(false);
   const changedIn = useMemo(() => (draft && startTexts.current ? oneSided(startTexts.current, samples, draft.config) : { en: 0, ar: 0 }), [draft, samples]);
   /* texts written in both languages again lower what was dismissed, so the next one-sided change shows the reminder */
   useEffect(() => {
     setIgnored((g) => (changedIn.en < g.en || changedIn.ar < g.ar ? { en: Math.min(g.en, changedIn.en), ar: Math.min(g.ar, changedIn.ar) } : g));
   }, [changedIn]);
-  /* his store in Arabic only (its English off while Diwan's store_english is on: components/storeEnglish.ts): no reminder to
-     write both languages, and in English a note that his customers read the Arabic texts */
+  /* his store in one language, Arabic or English (its «لغة المتجر» / "Store language" while Diwan's store_english is on:
+     components/storeEnglish.ts): no reminder to write both languages, and in the designer's other language a note that his
+     customers read the texts in the store's language. A theme of the theme store or Bastah's template is written in both
+     languages, as before. */
   const englishFeature = usePublicSettings().store_english.on;
-  const arabicOnly = !!draft && storeArabicOnly(draft.config, englishFeature);
-  /* and the designer in English: the preview shows the store in Arabic as his customers see it, and the boxes write its Arabic
-     texts under their English names (owner, 17 Dec 2026, decision #10; translations.ts arabicView). A theme of the theme store
-     or Bastah's template is written in both languages, as before. */
-  const arabicText = arabicOnly && lang === "en" && !catalogTheme && !templateMode;
-  /* what the side panel is given: the design, or its Arabic-boxes view */
+  const onlyLang = draft && !catalogTheme && !templateMode ? storeOnlyLang(draft.config, englishFeature) : null;
+  /* and the designer in the other language: the preview shows the store in its own language as his customers see it, and
+     the boxes write its texts in that language under their names in the designer's (owner, 17 Dec 2026, decision #10, for
+     an Arabic-only store in the English designer; the same mirrored for an English-only store in the Arabic designer:
+     translations.ts arabicView swaps the two languages either way) */
+  const arabicText = !!onlyLang && lang !== onlyLang;
+  /* what the side panel is given: the design, or its swapped-boxes view */
   const forPanels = (d: Draft, u: Update): [Draft, Update] => (arabicText ? [arabicView(d), arabicUpdate(u)] : [d, u]);
   /* the language the boxes write: every box and window that writes his words reads it (translations.ts TextLang) */
-  const textLang: Lang = arabicText ? "ar" : lang;
+  const textLang: Lang = onlyLang ?? lang;
   /* the store's own words the designer shows (his pages' titles, the words of links): in the language the boxes write */
   const textOther: Lang = textLang === "ar" ? "en" : "ar";
   /* his pages, the ones he turned off too (marked hidden): the one he is editing stays open when he turns it off */
@@ -886,9 +909,9 @@ export function Designer() {
     const other = textLang === "ar" ? "en" : "ar";
     return loadPages().map((p) => ({ id: p.id, title: p.title[textLang] || p.title[other], hidden: !p.published }));
   }, [textLang, pagesVersion]);
-  /* the texts whose boxes carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none while the boxes write
-     the Arabic of an Arabic-only store) */
-  const needsHere = useMemo(() => (draft && !arabicText ? needsTexts(draft.config, lang) : new Set<object>()), [draft, lang, arabicText]);
+  /* the texts whose boxes carry the "Needs English" / «يحتاج ترجمة» tag (decisions #11 and #66; none in a store in one
+     language, which has no other language to write) */
+  const needsHere = useMemo(() => (draft && !onlyLang ? needsTexts(draft.config, lang) : new Set<object>()), [draft, lang, onlyLang]);
   /* the tagged texts he started writing in the typing going on now (markNeeds): emptied when that typing ends */
   const answered = useRef(new Set<string>());
 
@@ -908,14 +931,21 @@ export function Designer() {
     if (triedIn.current.has(target)) setTrying(triedIn.current.get(target) ?? null);
   };
 
+  const saveKey = useRef<() => void>(() => {});
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
+      /* Ctrl/Cmd+S saves his design (as the Save button), not the browser's "save page" */
+      if (k === "s") {
+        e.preventDefault();
+        if (!ownDialogOpen(document)) saveKey.current();
+        return;
+      }
       const redo = (k === "z" && e.shiftKey) || k === "y";
       if (k !== "z" && k !== "y") return;
-      /* A picture or dialog is open on top: leave the keys to it */
-      if (document.querySelector('[role="dialog"]')) return;
+      /* A picture or dialog is open on top: leave the keys to it (never the store's own inside the preview: ownDialog.ts) */
+      if (ownDialogOpen(document)) return;
       e.preventDefault();
       travel(redo);
     };
@@ -1650,6 +1680,19 @@ export function Designer() {
   const problemNow = firstProblem(draft);
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
+  /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
+  const exitSave = () => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); };
+  const exitLeave = () => {
+    /* his saved draft (a store not live yet) stays as he saved it; only the changes since go. The store language he
+       picked in setup (kept alone in the draft, storage.ts pendingDraftLanguage) is not one of those changes: it stays */
+    if (!templateMode) {
+      const lang = pendingDraftLanguage();
+      keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null);
+      if (lang && !pendingDraftLanguage()) keepLanguageOnly(lang);
+    }
+    setSaved(JSON.stringify(draft));
+    leave();
+  };
   const attnNow = attn && problemNow?.id === attn.id ? attn : null;
   /* The save button turns green and says "Saved" for a moment once the server has the save */
   const justSaved = !dirty && saving.state === "success";
@@ -1658,6 +1701,10 @@ export function Designer() {
   /* a store that was never saved can be saved as it is: that first save opens it to customers. Until it can open, Save
      keeps the changes as the draft (saveAsDraft), so it works whenever there are changes. */
   const canSave = notReadyToOpen ? dirty : dirty || (live && !isOpen);
+  /* Ctrl/Cmd+S (the keys effect above): the Save button's own press, when it can be pressed */
+  saveKey.current = () => {
+    if (canSave || saving.state === "error" || saving.state === "offline") save();
+  };
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
   /* what the Preview tab shows: the design as it is here now, saved or not (see showNowInPreview) */
@@ -1694,6 +1741,8 @@ export function Designer() {
   const pill = "rounded-xl border border-fg/15 px-2 py-2 sm:px-3 text-sm font-semibold transition hover:bg-soft";
 
   return (
+    /* the store's one language, for what the panels check of his store (its pages: useStoreData StoreShownIn) */
+    <StoreShownIn.Provider value={onlyLang}>
     <div ref={root} className="dash relative flex h-screen flex-col overflow-hidden bg-page">
       {/* Top bar */}
       {/* On a phone the bar takes two rows: the buttons above, the theme's name, its badge and the page being edited below */}
@@ -1974,12 +2023,13 @@ export function Designer() {
           aria-describedby={notReadyToOpen ? "dz-draft-line" : undefined}
           className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-success-fill text-fg" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
         >
-          {/* the only save button, so even on a phone it says what it does (a short word); until the store can open it
-              keeps a draft, and says so */}
+          {/* the only save button, so even on a phone it says what it does (a short word). It always says Save: until the
+              store can open it keeps a draft (the line beside it says why), and "Save as draft" is offered only when he
+              leaves with changes not saved (owner, 18 Dec 2026) */}
           <span className="inline-flex items-center justify-center gap-1.5">
             {railIcons.save}
-            <span className="sm:hidden">{notReadyToOpen ? t.saveDraftShort : t.saveShort}</span>
-            <span className="hidden sm:inline">{notReadyToOpen ? t.saveDraft : t.save}</span>
+            <span className="sm:hidden">{t.saveShort}</span>
+            <span className="hidden sm:inline">{t.save}</span>
           </span>
         </StatefulButton>
 
@@ -2002,7 +2052,7 @@ export function Designer() {
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
                 {TRANSLATE_WORDS[lang].menu}
               </button>
-              <a href={templateMode ? "/store?original=1" : `/store?theme=${originalTheme.id}`} target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
+              <a href={templateMode ? "/store?original=1" : `/store?theme=${themeAddress(originalTheme.id)}`} target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
               {!templateMode && (
                 /* the design the store is built on, as it first came, back in the draft: one step Undo can take back, saved only with Save */
                 <button
@@ -2196,17 +2246,17 @@ export function Designer() {
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
             <div className="shrink-0 border-t border-fg/10 p-3 max-lg:pe-14">
-              {arabicOnly && lang === "en" && !arabicOnlySeen && !catalogTheme && !templateMode && (
-                /* English off: what he writes in English is not on his store; the Arabic is */
+              {onlyLang && arabicText && !oneLangSeen && (
+                /* a store in one language and the designer in the other: the boxes write the store's language */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
-                  <p>{TRANSLATE_WORDS.en.arabicOnly}</p>
+                  <p>{TRANSLATE_WORDS[lang].oneLang}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <button type="button" onClick={() => switchFromNote("ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS.en.go}</button>
-                    <button type="button" onClick={() => setArabicOnlySeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS.en.ignore}</button>
+                    <button type="button" onClick={() => switchFromNote(onlyLang)} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS[lang].go}</button>
+                    <button type="button" onClick={() => setOneLangSeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS[lang].ignore}</button>
                   </div>
                 </div>
               )}
-              {!arabicOnly && (changedIn.en > ignored.en || changedIn.ar > ignored.ar) && (
+              {!onlyLang && (changedIn.en > ignored.en || changedIn.ar > ignored.ar) && (
                 /* texts changed in one language only: the other one is still to be written */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   {/* one note at a time (two stacked covered the end of the panel): the texts changed here first, with
@@ -2235,7 +2285,7 @@ export function Designer() {
 
         {/* Preview: the store can be made smaller to see it all, and moved around. On a phone or a tablet it gives the screen to the open
             panel; it zooms in on the footer only once it is shown (frameOn), so the footer is in view when he switches to it. */}
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${phone && panelOpen && !phoneStore ? "hidden" : ""}`}>
+        <div data-designer-preview="" className={`flex min-h-0 min-w-0 flex-1 flex-col ${phone && panelOpen && !phoneStore ? "hidden" : ""}`}>
         {phoneView ? (
           <PhoneView lang={lang} version={draft} sample={sample} onComputer={() => setPhoneView(false)} />
         ) : (
@@ -2247,8 +2297,8 @@ export function Designer() {
           config={draft.config}
           typing={typing}
           name={draft.identity.name}
-          description={(lang === "en" && !arabicText ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
-          onlyArabic={arabicText}
+          description={(textLang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
+          onlyLang={onlyLang ?? undefined}
           color={colorOk}
           phone={draft.identity.phone}
           selected={selected}
@@ -2284,22 +2334,41 @@ export function Designer() {
 
       {exiting && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+          {asDraft ? (
+            /* kept as a draft (the store can't open yet, or its name or a contact number is missing): the stall in dashes
+               with the «مسودة» stamp (owner's spec, 18 Dec 2026); the same buttons, Escape and keyboard as below */
+            <DraftLeaveDialog
+              boxRef={exitDialog}
+              lang={lang}
+              title={t.modal.title}
+              lead={notReadyToOpen && !trying ? t.modal.notReadyLead : t.modal.draftLead}
+              text={notReadyToOpen && !trying ? t.modal.notReadyText : t.modal.draftText}
+              stamp={t.modal.stamp}
+              saveLabel={t.modal.draftExit}
+              stayLabel={t.modal.stay}
+              leaveLabel={t.modal.leave}
+              onSave={exitSave}
+              onStay={() => setExiting(false)}
+              onLeave={exitLeave}
+            />
+          ) : (
           <div ref={exitDialog} role="dialog" aria-modal="true" aria-label={t.modal.title} className="dash w-full max-w-sm rounded-3xl bg-card p-6 text-center text-fg shadow-2xl ring-1 ring-fg/10 sm:p-7">
             {/* a soft warning mark, then what happens, then one clear way forward and the two quieter ones under it */}
             <span aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-500/15 text-amber-600 ring-8 ring-amber-500/5">
               <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></svg>
             </span>
             <h2 className="mt-4 text-lg font-bold">{t.modal.title}</h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">{notReadyToOpen && !trying ? (lang === "ar" ? "متجرك غير جاهز للبيع بعد، لذلك ستُحفظ تغييراتك كمسودة. أكمل خطوات الإعداد الست، وفعّل طريقة دفع، واختر كيف يستلم العملاء طلباتهم، ثم عُد واحفظ لتنشر متجرك." : "Your store isn't ready to sell yet, so your changes will be kept as a draft. Finish all 6 setup steps, turn on a way to pay and choose how customers get their orders, then come back and save to make your store live.") : asDraft ? t.modal.draftBody : t.modal.body}</p>
-            <button type="button" onClick={() => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); }} className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">{t.modal.body}</p>
+            <button type="button" onClick={exitSave} className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>
-              {asDraft ? t.modal.draftExit : t.modal.saveExit}
+              {t.modal.saveExit}
             </button>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button type="button" autoFocus onClick={() => setExiting(false)} className="h-11 whitespace-nowrap rounded-xl border border-fg/15 px-3 text-sm font-semibold transition hover:bg-soft">{t.modal.stay}</button>
-              <button type="button" onClick={() => { /* his saved draft (a store not live yet) stays as he saved it; only the changes since go */ if (!templateMode) keepSavedDraft(draftBase.current && saved ? (JSON.parse(saved) as Draft) : null); setSaved(JSON.stringify(draft)); leave(); }} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{t.modal.leave}</button>
+              <button type="button" onClick={exitLeave} className="h-11 whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{t.modal.leave}</button>
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -2325,6 +2394,7 @@ export function Designer() {
         </div>
       )}
     </div>
+    </StoreShownIn.Provider>
   );
 }
 
@@ -2360,10 +2430,10 @@ const UNDO_PAUSE_MS = 2500;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts, onlyArabic = false }: {
+const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts, onlyLang }: {
   lang: Lang;
-  /* the store drawn in Arabic whatever the designer's language (an Arabic-only store in the English designer: decision #10) */
-  onlyArabic?: boolean;
+  /* the store drawn in its one language whatever the designer's language (a store in one language: decision #10) */
+  onlyLang?: "ar" | "en";
   reveal: { id: string; n: number } | null;
   /* shows the store as a phone shows it (the canvas's computer / phone switch) */
   device: (phone: boolean) => void;
@@ -2411,8 +2481,8 @@ const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, t
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
   const store = useMemo(
-    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} onlyArabic={onlyArabic} />,
-    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design, onlyArabic],
+    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} onlyLang={onlyLang} />,
+    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design, onlyLang],
   );
   return (
     <Canvas lang={lang} reveal={reveal} frameOn={frameOn} device={deviceSwitch}>

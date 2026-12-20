@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { demoSeed, TOUR_CARTS_KEY, type TourCart } from "./demoData";
+
+/* The platform tour shows every dashboard feature with sample data (owner, 18 Dec 2026): these check that the made-up
+   store has what the pages need, in both languages. */
+const DAY = 86_400_000;
+
+describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
+  const seed = demoSeed(lang);
+  const orders = JSON.parse(seed.local["seen-orders"]) as { id: number; phone: string; created: number; status: string; channel: number; shipBy?: string; fulfil: string; discount?: number }[];
+  const now = Date.now();
+  const within = (from: number, to: number) => orders.filter((o) => o.created >= now - to * DAY && o.created < now - from * DAY);
+
+  it("has orders in each of the last three months (Reports compares with the period before)", () => {
+    for (const [a, b] of [[0, 30], [30, 60], [60, 90]]) expect(within(a, b).length).toBeGreaterThan(10);
+  });
+
+  it("has new customers in the last 30 days and the 30 before", () => {
+    const first = new Map<string, number>();
+    for (const o of orders) first.set(o.phone, Math.min(first.get(o.phone) ?? Infinity, o.created));
+    const fresh = (a: number, b: number) => [...first.values()].filter((t) => t >= now - b * DAY && t < now - a * DAY).length;
+    expect(fresh(0, 30)).toBeGreaterThan(0);
+    expect(fresh(30, 60)).toBeGreaterThan(0);
+  });
+
+  it("has returning customers, refunds, discounts and every way of delivery", () => {
+    const counts = new Map<string, number>();
+    for (const o of orders) counts.set(o.phone, (counts.get(o.phone) ?? 0) + 1);
+    expect([...counts.values()].some((n) => n > 3)).toBe(true);
+    expect(within(0, 30).some((o) => o.status === "refunded")).toBe(true);
+    expect(within(30, 60).some((o) => o.status === "refunded")).toBe(true);
+    expect(orders.some((o) => (o.discount ?? 0) > 0)).toBe(true);
+    for (const way of ["dukkan", "own", "pickup"]) expect(orders.some((o) => o.shipBy === way)).toBe(true);
+  });
+
+  it("numbers its orders once each", () => {
+    expect(new Set(orders.map((o) => o.id)).size).toBe(orders.length);
+  });
+
+  it("has abandoned carts at every stage", () => {
+    const carts = JSON.parse(seed.local[TOUR_CARTS_KEY]) as TourCart[];
+    expect(carts.some((c) => c.sent === 0 && !c.back)).toBe(true);
+    expect(carts.some((c) => c.sent > 0 && !c.back)).toBe(true);
+    expect(carts.some((c) => c.back)).toBe(true);
+  });
+
+  it("gives every customer one name", () => {
+    const names = new Map<string, string>();
+    for (const o of orders as unknown as { phone: string; customer: string }[]) {
+      expect(names.get(o.phone) ?? o.customer).toBe(o.customer);
+      names.set(o.phone, o.customer);
+    }
+    expect(new Set(names.values()).size).toBe(names.size);
+  });
+});

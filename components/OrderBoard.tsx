@@ -13,10 +13,14 @@ import { jordanMobile, jordanNumber } from "./phone";
 import { latin } from "./digits";
 import { KNOWN_CITIES, colourName, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
 import type { Order, OrderItem, Product } from "./records";
+import { lineFacts } from "./reportFacts";
+import type { SalesTax } from "./diwan/platformSettings";
 import type { StoreOrderRow } from "./useStoreOrders";
-import { merchantMoney } from "./moneyText";
+import { merchantMoney, roundFils } from "./moneyText";
+import { fromFils, toFils } from "./storeNumbers";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
+import { maskEmail } from "./safeEmail";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 
 export type Row = StoreOrderRow;
@@ -64,7 +68,6 @@ export function dialOf(phone: string): { tel: string; wa: string } | null {
   if (/^[1-9]\d{7,14}$/.test(intl)) return { tel: `+${intl}`, wa: intl };
   return /^\d{6,15}$/.test(d) ? { tel: d, wa: "" } : null;
 }
-export const EMAIL_LINK = /^[^\s@?&#<>"]+@[^\s@?&#<>"]+\.[^\s@?&#<>"]+$/;
 
 /** The phone as the panel shows it: "079 123 4567" for a Jordan mobile, otherwise as it was typed */
 export const phoneShown = (phone: string) => {
@@ -328,8 +331,8 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus() ?? ref.current?.querySelector<HTMLElement>("button")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      /* a box opened over the panel (the confirm box, the invoice) closes first */
-      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print")) onClose();
+      /* a box opened over the panel (the confirm box, the invoice, «راسل العميل»'s form: .ob-over) closes first */
+      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print, .ob-over")) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -434,12 +437,13 @@ export function OrderPanel({
                   <CopyButton value={row.phone} label={o.phone} size="icon" />
                 </>
               )}
-              {/* an order placed with his email alone (pickup, or nothing delivered): the email in the phone's place */}
-              {!shown && row.email && (
+              {/* an order placed with his email alone (pickup, or nothing delivered): the email in the phone's place, masked
+                  and with nothing to copy (owner, 18 Dec 2026: the merchant never sees a customer's full email,
+                  components/safeEmail.ts) */}
+              {!shown && maskEmail(row.email) && (
                 <>
                   <span aria-hidden>·</span>
-                  <bdi dir="ltr" className="min-w-0 truncate">{row.email}</bdi>
-                  <CopyButton value={row.email} label={o.email} size="icon" />
+                  <bdi dir="ltr" className="min-w-0 truncate">{maskEmail(row.email)}</bdi>
                 </>
               )}
             </div>
@@ -581,7 +585,15 @@ export function OrderPanel({
 /* ---------------- the manual order (wip/manual-order.js) ---------------- */
 
 type Way = "dukkan" | "own" | "pickup";
-export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy">;
+export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy" | "taxNumber">;
+
+/* The manual order's delivery fee and total, to the fils (money has 3 decimals): the fee it starts from written to the
+   fils (2.125 stays 2.125, never cut to 2 decimals), a typed fee of up to 999 with up to 3 decimals (as cleanMoney /
+   typedMoney(…, 3)), and the total added up in whole fils. */
+export const manualFeeText = (fee: number | null): string => (fee === null || !Number.isFinite(fee) ? "" : String(roundFils(fee)));
+export const manualFeeOk = (text: string): boolean => /^\d{1,3}(\.\d{1,3})?$/.test(latin(text).trim());
+export const manualTotal = (lines: readonly { price: number; qty: number }[], fee: number): number =>
+  fromFils(lines.reduce((n, x) => n + toFils(x.price) * x.qty, 0) + toFils(fee));
 
 /** «طلب يدوي»: an order that came by phone or a message. The customer (name, mobile), the products from his own list
     (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Bastah Ship / his own courier /
@@ -590,6 +602,9 @@ export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" |
 export function ManualOrderPanel({
   lang,
   products,
+  tax,
+  taxWaiting = false,
+  taxNumber = "",
   cities,
   fees,
   way: startWay,
@@ -598,6 +613,13 @@ export function ManualOrderPanel({
 }: {
   lang: Lang;
   products: Product[];
+  /* Diwan's sales tax rates when the store is registered for sales tax and the page heard them from the server (each
+     line keeps its product's rate: components/reportFacts.ts handOrderTax), else null */
+  tax: SalesTax | null;
+  /* registered, but Bastah's rates have not been heard yet: the lines keep no rate, and the panel says so */
+  taxWaiting?: boolean;
+  /* the store's tax number now ("" not registered: reportFacts.ts taxNumberAtSale), kept with the order (R33) */
+  taxNumber?: string;
   /* the cities each way delivers to (his checkout's own lists) */
   cities: Record<"dukkan" | "own", { en: readonly string[]; ar: readonly string[] }>;
   /* each way's fee to start from (Bastah Ship's price from Diwan, his courier's fee when he set one) */
@@ -621,7 +643,7 @@ export function ManualOrderPanel({
   const [way, setWay] = useState<Way>(startWay);
   const listFor = (w: Way) => (w === "pickup" ? cities.dukkan : cities[w].en.length ? cities[w] : KNOWN_CITIES);
   const [city, setCity] = useState(() => listFor(startWay)[lang][0] ?? "");
-  const feeFor = (w: Way) => (w === "pickup" ? "" : fees[w] !== null ? (fees[w] as number).toFixed(2) : "");
+  const feeFor = (w: Way) => (w === "pickup" ? "" : manualFeeText(fees[w]));
   const [fee, setFee] = useState(() => feeFor(startWay));
   const [address, setAddress] = useState("");
   const [pay, setPay] = useState<"cliq" | "cash">("cliq");
@@ -632,8 +654,9 @@ export function ManualOrderPanel({
     const p = sellable.find((x) => x.id === l.id);
     return p ? [{ p, l, price: unitPrice(p) as number }] : [];
   });
-  const subtotal = priced.reduce((n, x) => n + x.price * x.l.qty, 0);
-  const feeNow = way === "pickup" ? 0 : Number(fee) || 0;
+  const subtotal = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), 0);
+  const feeNow = way === "pickup" ? 0 : roundFils(Number(latin(fee).trim()) || 0);
+  const total = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), feeNow);
   const cityList = listFor(way)[lang];
 
   const submit = (e: React.FormEvent) => {
@@ -644,19 +667,20 @@ export function ManualOrderPanel({
     if (!mobile) next.phone = b.errPhone;
     if (way !== "pickup") {
       if (address.trim().length < 4) next.address = o.errAddress;
-      if (!/^\d{1,3}(\.\d{1,2})?$/.test(latin(fee).trim())) next.fee = b.errFee;
+      if (!manualFeeOk(fee)) next.fee = b.errFee;
     }
     if (!priced.length) next.products = b.errProducts;
     setErr(next);
     const first = (["name", "phone", "fee", "address"] as const).find((k) => next[k]);
     if (first) return document.getElementById(`mo-${first}`)?.focus();
     if (next.products) return;
-    const items: OrderItem[] = priced.map(({ p, l, price }) => ({ id: p.id, name: p.name, qty: l.qty, price, ...(p.images?.[0] ? { image: p.images[0] } : {}), ...(l.size ? { size: l.size } : {}) }));
+    /* each line keeps its product's cost price, VAT rate and SKU as they are now (components/reportFacts.ts lineFacts) */
+    const items: OrderItem[] = priced.map(({ p, l, price }) => ({ id: p.id, name: p.name, qty: l.qty, price, ...(p.images?.[0] ? { image: p.images[0] } : {}), ...(l.size ? { size: l.size } : {}), ...lineFacts(p as unknown as Record<string, unknown>, l, tax) }));
     const fulfil: Fulfil = way === "pickup" ? "pickup" : "delivery";
     onCreate({
       customer: name.trim(),
       phone: `0${mobile}`,
-      total: Math.round((subtotal + feeNow) * 1000) / 1000,
+      total,
       items,
       fulfil,
       shipBy: way,
@@ -664,6 +688,8 @@ export function ManualOrderPanel({
       ...(fulfil === "delivery" ? { address: address.trim(), delivery: feeNow } : { delivery: 0 }),
       pay,
       ...(note.trim() ? { note: note.trim() } : {}),
+      /* the tax number as it is now, which its invoice prints for good (R33) */
+      taxNumber,
     });
   };
   const inv = (k: keyof typeof err) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `mo-${k}-e` } : {});
@@ -757,6 +783,8 @@ export function ManualOrderPanel({
             </button>
           )}
           {errLine("products")}
+          {/* Bastah's tax rates not heard yet: the lines are saved with no rate (never one from an old copy), and he is told */}
+          {taxWaiting && priced.length > 0 && <p className="ob-mo-note" role="status">{b.taxWaiting}</p>}
         </div>
 
         <div className="ob-mo-g" role="group" aria-labelledby="mo-g2">
@@ -796,7 +824,7 @@ export function ManualOrderPanel({
                 </div>
                 <div>
                   <label className="f" htmlFor="mo-fee">{b.feeLabel}</label>
-                  <input id="mo-fee" className="ob-field" dir="ltr" inputMode="decimal" maxLength={6} value={fee} onChange={(e) => setFee(latin(e.target.value).replace(/[^\d.]/g, ""))} {...inv("fee")} />
+                  <input id="mo-fee" className="ob-field" dir="ltr" inputMode="decimal" maxLength={7} value={fee} onChange={(e) => setFee(latin(e.target.value).replace(/[^\d.]/g, ""))} {...inv("fee")} />
                   {errLine("fee")}
                 </div>
               </div>
@@ -830,7 +858,7 @@ export function ManualOrderPanel({
         <div className="ob-mo-sum" aria-live="polite">
           <div className="ob-row"><span>{b.subtotal}</span><Money n={subtotal} lang={lang} /></div>
           <div className="ob-row"><span>{b.delivery}</span>{way === "pickup" ? <span>{b.noCharge}</span> : <Money n={feeNow} lang={lang} />}</div>
-          <div className="ob-row ob-tot"><b>{b.total}</b><b><Money n={subtotal + feeNow} lang={lang} /></b></div>
+          <div className="ob-row ob-tot"><b>{b.total}</b><b><Money n={total} lang={lang} /></b></div>
         </div>
       </form>
       <footer>

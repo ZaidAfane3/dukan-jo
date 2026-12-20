@@ -10,6 +10,7 @@
 
 import "./gooey.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { placeIn, refit, type Rect } from "./gooeyPlace";
 import { createPortal } from "react-dom";
 
 /* ---------- the original's springs, turned into CSS linear() curves (gooey.js:24-31) ---------- */
@@ -42,7 +43,6 @@ const ROW = spring(420, 26, 1);
 const CHEV = spring(300, 20, 1);
 const ROW_H = 44;
 const PAD = 10;
-const GAP = 12;
 const MAXH = 340;
 
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -56,18 +56,9 @@ export function GooeyChevron() {
   );
 }
 
-type Rect = { left: number; top: number; width: number; height: number };
-
-/* where the panel goes: under the pill (or over it when there is no room below), lined up with the pill's start edge
-   (its right edge in Arabic), kept 8px inside the window (gooey.js:107-112) */
+/* where the panel goes (components/dash/gooeyPlace.ts placeIn), in this window */
 function place(r: DOMRect, w: number, h: number, align: "start" | "end"): Rect {
-  const rtl = document.documentElement.dir === "rtl";
-  const atRight = (rtl && align === "start") || (!rtl && align === "end");
-  let left = atRight ? r.right - w : r.left;
-  left = Math.max(8, Math.min(left, window.innerWidth - 8 - w));
-  const below = window.innerHeight - r.bottom;
-  const up = below < h + GAP + 8 && r.top > below;
-  return { left, top: up ? r.top - GAP - h : r.bottom + GAP, width: w, height: h };
+  return placeIn(r, w, h, align, { rtl: document.documentElement.dir === "rtl", width: window.innerWidth, height: window.innerHeight });
 }
 
 export type GooeyCloseReason = "escape" | "outside" | "tab" | "face" | "resize" | "select";
@@ -147,13 +138,16 @@ export function GooeyMenu({
   const fid = `dk-gx-goo-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   /* open → in the page, folded onto the pill; one frame later it unfolds. close → folds back, then leaves. */
   useEffect(() => {
     if (open) {
       setMounted(true);
       setGeo(null);
-      setAct(-1);
+      /* a menu of rows opens on its first one, so Enter or Space picks it at once (the menu-button pattern) */
+      setAct(itemsRef.current ? itemsRef.current.findIndex((i) => !i.disabled) : -1);
       return;
     }
     setShown(false);
@@ -191,8 +185,9 @@ export function GooeyMenu({
     const fit = () => {
       const h = Math.min(el.scrollHeight, maxHeight);
       setGeo((g) => {
-        if (!g || Math.abs(g.pr.height - h) < 2 || !anchor.current) return g;
-        return { ...g, pr: place(anchor.current.getBoundingClientRect(), g.pr.width, h, align) };
+        if (!g || !anchor.current) return g;
+        const pr = refit(g.pr, place(anchor.current.getBoundingClientRect(), g.pr.width, h, align));
+        return pr ? { ...g, pr } : g;
       });
     };
     const ro = new ResizeObserver(fit);
@@ -543,6 +538,162 @@ export function Select({
             >
               <span>{o.label}</span>
               {o.value === value && <i aria-hidden="true" />}
+            </li>
+          ))}
+        </ul>
+      </GooeyMenu>
+    </>
+  );
+}
+
+/**
+ * Several choices in the same gooey drop-down (owner, 18 Dec 2026: the delivery cities as a drop-down menu). The pill sums
+ * up what is picked (`allLabel` when every option is, else `summary`, else the placeholder, muted); the list stays open
+ * while rows are switched on and off, each picked row with the Lavender dot, and its first row («كل المدن») picks or
+ * clears them all. Keyboard as Select: the arrows, Home and End move, Enter or Space switch a row, Escape closes.
+ */
+export function MultiSelect({
+  values,
+  onChange,
+  options,
+  allLabel,
+  summary,
+  id,
+  placeholder,
+  className = "",
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedby,
+}: {
+  values: string[];
+  onChange: (values: string[]) => void;
+  options: SelectOption[];
+  allLabel: string;
+  summary: (values: string[]) => React.ReactNode;
+  id?: string;
+  placeholder?: React.ReactNode;
+  className?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-invalid"?: boolean | "true" | "false";
+  "aria-describedby"?: string;
+}) {
+  const trig = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [act, setAct] = useState(0);
+  const rawId = useId();
+  const listId = `dk-gx-m${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const list = useRef<HTMLUListElement>(null);
+  const bad = ariaInvalid === true || ariaInvalid === "true";
+  const all = options.map((o) => o.value);
+  const allOn = all.length > 0 && all.every((v) => values.includes(v));
+  const rows: SelectOption[] = [{ value: "", label: allLabel }, ...options];
+  const isOn = (i: number) => (i === 0 ? allOn : values.includes(rows[i].value));
+  /* picked in the options' own order, whatever order they were pressed in */
+  const toggle = (i: number) => {
+    if (i === 0) return onChange(allOn ? [] : all);
+    const v = rows[i].value;
+    onChange(values.includes(v) ? values.filter((x) => x !== v) : all.filter((x) => x === v || values.includes(x)));
+  };
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), reduced() ? 0 : 90);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const ul = list.current;
+    const li = ul?.children[act] as HTMLElement | undefined;
+    const sc = ul?.parentElement;
+    if (!li || !sc) return;
+    const top = li.offsetTop;
+    const bot = top + li.offsetHeight;
+    if (top < sc.scrollTop + PAD) sc.scrollTop = top - PAD;
+    else if (bot > sc.scrollTop + sc.clientHeight - PAD) sc.scrollTop = bot - sc.clientHeight + PAD;
+  }, [act, open]);
+
+  const onListKey = (e: React.KeyboardEvent) => {
+    const n = rows.length;
+    if (e.key === "ArrowDown") (e.preventDefault(), setAct((a) => (a + 1) % n));
+    else if (e.key === "ArrowUp") (e.preventDefault(), setAct((a) => (a - 1 + n) % n));
+    else if (e.key === "Home") (e.preventDefault(), setAct(0));
+    else if (e.key === "End") (e.preventDefault(), setAct(n - 1));
+    else if (e.key === "Enter" || e.key === " ") (e.preventDefault(), toggle(act));
+  };
+
+  const none = values.length === 0;
+  const label = <span>{none ? placeholder ?? "" : allOn ? allLabel : summary(values)}</span>;
+  const h = Math.min(rows.length * ROW_H + PAD * 2, MAXH);
+
+  return (
+    <>
+      <button
+        ref={trig}
+        id={id}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledby}
+        aria-describedby={ariaDescribedby}
+        aria-invalid={bad || undefined}
+        className={`dk-gx-trig dk-gx-hide${none ? " is-ph" : ""}${bad ? " is-bad" : ""} ${className}`}
+        onClick={() => (open ? close(true) : (setAct(0), setOpen(true)))}
+        onKeyDown={(e) => {
+          if (open) return;
+          if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setAct(0);
+            setOpen(true);
+          }
+        }}
+      >
+        {label}
+        <GooeyChevron />
+      </button>
+      <GooeyMenu
+        open={open}
+        anchor={trig}
+        height={h}
+        role="presentation"
+        stagger={false}
+        face={
+          <>
+            {label}
+            <GooeyChevron />
+          </>
+        }
+        onClose={(why) => close(why === "escape" || why === "face")}
+      >
+        <ul
+          ref={list}
+          id={listId}
+          role="listbox"
+          aria-multiselectable="true"
+          tabIndex={-1}
+          data-gx-focus
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabel ? undefined : ariaLabelledby}
+          aria-activedescendant={`${listId}-${act}`}
+          className="dk-gx-list"
+          style={{ ["--n" as string]: rows.length }}
+          onKeyDown={onListKey}
+        >
+          {rows.map((o, i) => (
+            <li
+              key={o.value || "all"}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={isOn(i)}
+              className={`dk-gx-row${i === act ? " is-act" : ""}${i === 0 ? " font-semibold" : ""}`}
+              style={{ ["--i" as string]: i }}
+              onMouseMove={() => i !== act && setAct(i)}
+              onClick={() => toggle(i)}
+            >
+              <span>{o.label}</span>
+              {isOn(i) && <i aria-hidden="true" />}
             </li>
           ))}
         </ul>

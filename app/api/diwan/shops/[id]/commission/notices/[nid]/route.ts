@@ -58,7 +58,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       await c.query("ROLLBACK");
       return answer({ result: "answered", status: n.status }, 409);
     }
-    const store = await shopNameOf(id);
+    const store = await shopNameOf(id, c);
     if (confirm) {
       const amount = confirm.amount ?? String(n.amount);
       const pay = await c.query(

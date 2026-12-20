@@ -13,7 +13,10 @@ import { DashboardBar } from "./DashboardBar";
 import { FILTER_KEYS, kindWords, productsCopy, type FilterKey } from "./productsContent";
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } from "./ColoursEditor";
+import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
+import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
+import { INVOICE_KEY } from "./ordersContent";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
@@ -22,7 +25,7 @@ import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
 import { onServer } from "./merchantApi";
-import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
+import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanInvoice, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
@@ -42,13 +45,14 @@ import { Skeleton } from "./Skeleton";
 import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
-import { publicSettings, usePublicSettings } from "./platformPublic";
+import { publicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
-import { storeArabicOnly } from "./storeEnglish";
+import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
+import type { SalesTax } from "./diwan/platformSettings";
 
 type Draft = {
   kind: ProductKind;
@@ -64,6 +68,11 @@ type Draft = {
   price: string;
   sale: string;
   cost: string;
+  /* the product's own code (SKU), and each size's ("s:<size>") and colour's ("c:<id>") own (components/reportFacts.ts) */
+  sku: string;
+  skus: Record<string, string>;
+  /* its VAT rate in hundredths of a percent, typed as a choice ("" Diwan's standard rate) */
+  vat: string;
   categories: string[];
   brand: string;
   description: string;
@@ -99,6 +108,9 @@ const blank: Draft = {
   price: "",
   sale: "",
   cost: "",
+  sku: "",
+  skus: {},
+  vat: "",
   categories: [],
   brand: "",
   description: "",
@@ -275,18 +287,36 @@ function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listB
   let uses: { names: string[]; count: number };
   try {
     const cfg = loadConfig();
-    /* each link named as his store shows it (a store in Arabic only: in Arabic) */
+    /* each link named as his store shows it (a store in one language: in it) */
     uses = designLinksTo(cfg, (l) => {
       const c = categoryOfLink(l);
       if (c !== null) return lostCat(c);
       const id = productOfLink(l);
       return id !== null && lostIds.includes(id);
-    }, lang, storeArabicOnly(cfg, publicSettings().store_english.on));
+    }, lang, myOnlyLang(publicSettings().store_english.on));
   } catch {
     return "";
   }
   if (!uses.count) return "";
   return productsCopy[lang].linksLost(uses.names, uses.count);
+}
+
+/** A product's VAT rate as the form opens it (`vat`: the draft's, "" for Diwan's standard): a rate Bastah has since taken
+    off Diwan's list moves to the standard one, which its new orders save (components/reportFacts.ts productVat), and
+    `removed` keeps it for the note that says so; any other rate stays as it is. */
+export function vatOnOpen(vat: string, tax: SalesTax): { vat: string; removed: number | null } {
+  if (vat === "") return { vat, removed: null };
+  const n = Number(vat);
+  return tax.rates.includes(n) ? { vat, removed: null } : { vat: "", removed: Number.isFinite(n) ? n : null };
+}
+
+/** The VAT rate a save writes for a product (registered store). The merchant picked one in the field: that one. He
+    didn't: the form's rate came from vatOnOpen on the settings known when it opened (or when they last changed), which
+    can be the defaults or an old cached copy until the server answers (platformPublic.ts useSettingsHeard), so until it
+    has, the product keeps the rate it was saved with rather than a "removed" one moved to the standard by a stale list. */
+export function vatToSave(draftVat: string, x: { touched: boolean; heard: boolean; stored: number | undefined }): number | undefined {
+  if (!x.touched && !x.heard) return cleanVatBp(x.stored);
+  return cleanVatBp(draftVat === "" ? undefined : Number(draftVat));
 }
 
 export function Products() {
@@ -297,6 +327,19 @@ export function Products() {
   /* Diwan's switch for product colours (platform setting product_colours): off, the form hides them and a save keeps
      the colours the product already has (the server does the same: server/productColours.ts) */
   const coloursFeature = usePublicSettings().product_colours?.on !== false;
+  /* Diwan's sales tax rates, and whether this store is registered for sales tax (its invoice settings): only then the
+     form asks a product's VAT rate */
+  const salesTax = usePublicSettings().sales_tax;
+  /* the server has answered with the settings (until then salesTax can be the defaults or an old cached copy) */
+  const settingsHeard = useSettingsHeard();
+  const [taxed, setTaxed] = useState(false);
+  useEffect(() => {
+    try {
+      setTaxed(taxRegistered(cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"))));
+    } catch {
+      /* storage blocked: not asked */
+    }
+  }, []);
   const cw = colourWords[lang];
 
   const [items, setItems] = useState<Product[]>([]);
@@ -311,6 +354,10 @@ export function Products() {
   const editingNow = useRef<number | "new" | null>(null);
   editingNow.current = editing;
   const [draft, setDraft] = useState<Draft>(blank);
+  /* the VAT rate the open product had that Bastah took off the list (vatOnOpen), for its note; null: none */
+  const [vatGone, setVatGone] = useState<number | null>(null);
+  /* the merchant changed the VAT field since the form opened (until then the form follows Diwan's list as it arrives) */
+  const vatTouched = useRef(false);
   const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
   /* the product just saved: its row flashes and comes into view */
@@ -325,7 +372,8 @@ export function Products() {
   const catSaving = useSaveState();
   /* his store in both languages (its English on): each category gets an Arabic and an English name */
   const englishFeature = usePublicSettings().store_english.on;
-  const catsBoth = useMemo(() => catsOpen && !storeArabicOnly(loadConfig(), englishFeature), [catsOpen, englishFeature]);
+  /* the languages his store is in (storeEnglish.ts): the categories window and the colours ask names in those only */
+  const catsLangs = useStoreLanguage();
   /* his list, so a product's categories are named in the page's language (read again whenever it changes, here or in
      another tab) */
   const catNames = useCategoryItems();
@@ -510,7 +558,7 @@ export function Products() {
 
   /* Each product's words folded once (the store's own search folding: hamza forms, ة/ه, ى/ي, tashkeel and tatweel never
      stop a match): its name, categories, brand, and its colours and sizes in both languages */
-  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, ...x.categories, x.brand, ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
+  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, ...x.categories, x.brand, x.sku ?? "", ...Object.values(x.skus ?? {}), ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
 
   const shown = useMemo(() => {
     /* every word typed must be found, as in the store's search */
@@ -554,6 +602,9 @@ export function Products() {
       price: amountText(x.price),
       sale: amountText(x.sale),
       cost: amountText(x.cost),
+      sku: x.sku ?? "",
+      skus: x.skus ?? {},
+      vat: vatOnOpen(x.vatBp !== undefined ? String(x.vatBp) : "", salesTax).vat,
       categories: x.categories,
       brand: x.brand,
       description: x.description,
@@ -572,6 +623,8 @@ export function Products() {
       restockPct: String(x.restockPct),
     };
     setEditing(x.id);
+    vatTouched.current = false;
+    setVatGone(vatOnOpen(x.vatBp !== undefined ? String(x.vatBp) : "", salesTax).removed);
     opened.current = x;
     /* photos still on their way belong to the product they were picked for, never to this one */
     photoRound.current++;
@@ -592,6 +645,8 @@ export function Products() {
 
   const openNew = () => {
     setEditing("new");
+    vatTouched.current = false;
+    setVatGone(null);
     opened.current = null;
     photoRound.current++;
     setPending([]);
@@ -675,6 +730,27 @@ export function Products() {
   }, [flash]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  /* Diwan's VAT rates arrived or changed while a product is open (the form opened on the defaults or an old cached copy):
+     until the merchant touches the VAT field, its rate and the "no longer offered" note are worked out again from the
+     product's own saved rate (vatOnOpen), and the form as opened takes it too, so it is no unsaved change */
+  const taxKey = `${salesTax.rates.join(",")}/${salesTax.standard}`;
+  useEffect(() => {
+    const x = opened.current;
+    if (typeof editing !== "number" || !x || x.id !== editing || vatTouched.current) return;
+    const again = vatOnOpen(x.vatBp !== undefined ? String(x.vatBp) : "", salesTax);
+    setVatGone(again.removed);
+    setDraft((d) => (d.vat === again.vat ? d : { ...d, vat: again.vat }));
+    setClean((c) => {
+      try {
+        const s = JSON.parse(c) as [Draft, string[], { x: number; y: number }];
+        return s[0].vat === again.vat ? c : JSON.stringify([{ ...s[0], vat: again.vat }, s[1], s[2]]);
+      } catch {
+        return c;
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- salesTax is read through taxKey (a new object each answer)
+  }, [taxKey, editing]);
 
   /* A signed-in store sends each photo to Bastah's server (shrunk in the browser first, components/media.ts) and keeps its
      address. Signed out or in the tour, or when it can't be sent right now, it is shrunk to a small picture kept in this
@@ -806,6 +882,11 @@ export function Products() {
       sale,
       /* a cost that is not an amount is left out rather than saved wrong */
       cost: money(num(draft.cost)),
+      /* his codes, each cleaned (one left empty or with nothing usable is none); only the sizes and colours it keeps */
+      sku: cleanSku(draft.sku) || undefined,
+      skus: cleanSkus(draft.skus, { kind: draft.kind, sizes: sized ? sizes : [], colours: coloursFeature ? colours : opened.current?.colours }),
+      /* its VAT rate: chosen only by a store registered for sales tax; any other keeps the one it had */
+      vatBp: taxed ? vatToSave(draft.vat, { touched: vatTouched.current, heard: settingsHeard, stored: opened.current?.vatBp }) : opened.current?.vatBp,
       /* a new category typed but not added with its button still counts; only spaces is no category */
       ...(() => {
         const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat.current, NEW_CATEGORY_MAX)] });
@@ -918,7 +999,7 @@ export function Products() {
     };
     /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
        Product grid or its tab, by its title) and the discounts it leaves without it */
-    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, storeArabicOnly(loadConfig(), englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
+    const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, myOnlyLang(englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
     if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
     else go();
   };
@@ -1380,6 +1461,23 @@ export function Products() {
                         {/* a soft warning, it still saves: the cost is more than he sells it for */}
                         {cost !== null && !Number.isNaN(cost) && sellAt !== null && !Number.isNaN(sellAt) && cost > sellAt && <p role="status" className="pp-note">{p.costAbove}</p>}
                       </div>
+                      {/* its VAT rate: only for a store registered for sales tax (a tax number in its invoice settings) */}
+                      {taxed && (
+                        <div className="pp-f">
+                          <Lbl id="p-vat">{p.vat}</Lbl>
+                          <select id="p-vat" value={draft.vat} onChange={(e) => { vatTouched.current = true; set("vat", e.target.value); }} className="pp-field">
+                            <option value="">{p.vatStandard(String(salesTax.standard / 100))}</option>
+                            {salesTax.rates.filter((r) => r !== salesTax.standard).map((r) => (
+                              <option key={r} value={String(r)}>{`${r / 100}%`}</option>
+                            ))}
+                            {/* the standard rate chosen by its number (a rate Bastah took off the list never gets here: vatOnOpen) */}
+                            {draft.vat !== "" && !salesTax.rates.filter((r) => r !== salesTax.standard).includes(Number(draft.vat)) && <option value={draft.vat}>{`${Number(draft.vat) / 100}%`}</option>}
+                          </select>
+                          {/* the rate it had is no longer offered: it moved to the standard one, which its orders use */}
+                          {vatGone !== null && draft.vat === "" && <p role="status" className="pp-note">{p.vatGone(String(vatGone / 100), String(salesTax.standard / 100))}</p>}
+                          <p className="pp-hint">{p.vatHint}</p>
+                        </div>
+                      )}
                     </div>
                   </section>
 
@@ -1392,6 +1490,30 @@ export function Products() {
                       <Lbl id="p-brand">{p.brand}</Lbl>
                       <input id="p-brand" value={draft.brand} onChange={(e) => set("brand", e.target.value)} placeholder={p.brandPh} maxLength={PRODUCT_MAX.brand} dir="auto" className="pp-field" />
                       <RudeNote lang={lang} text={draft.brand} />
+                    </div>
+                    {/* his own code (SKU), and one for each size and colour it has */}
+                    <div className="pp-f">
+                      <Lbl id="p-sku">{p.sku}</Lbl>
+                      <input id="p-sku" dir="ltr" value={draft.sku} onChange={(e) => set("sku", typedSku(e.target.value))} onBlur={() => setDraft((d) => (cleanSku(d.sku) === d.sku ? d : { ...d, sku: cleanSku(d.sku) }))} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
+                      <p className="pp-hint">{p.skuHint}</p>
+                      {(() => {
+                        const variants = [
+                          ...(kindHasSizes(draft.kind) ? draft.sizes.map((z) => sizeName(z.name)).filter(Boolean).map((z) => ({ key: sizeSkuKey(z), label: p.skuSize(z) })) : []),
+                          ...(coloursFeature && draft.colourOn ? draft.colours.filter((c) => c.ar || c.en).map((c) => ({ key: colourSkuKey(c.id), label: p.skuColour(lang === "ar" ? c.ar || c.en : c.en || c.ar) })) : []),
+                        ];
+                        return variants.length > 0 && (
+                          <details className="mt-2">
+                            <summary className="cursor-pointer text-sm font-semibold">{p.skus}</summary>
+                            <p className="pp-hint">{p.skusHint}</p>
+                            {variants.map((x) => (
+                              <label key={x.key} className="mt-2 block text-sm">
+                                <span className="mb-1 block">{x.label}</span>
+                                <input dir="ltr" value={draft.skus[x.key] ?? ""} onChange={(e) => set("skus", { ...draft.skus, [x.key]: typedSku(e.target.value) })} onBlur={() => setDraft((d) => { const v = d.skus[x.key]; return v === undefined || cleanSku(v) === v ? d : { ...d, skus: { ...d.skus, [x.key]: cleanSku(v) } }; })} maxLength={SKU_MAX} autoComplete="off" spellCheck={false} className="pp-field" />
+                              </label>
+                            ))}
+                          </details>
+                        );
+                      })()}
                     </div>
                   </section>
 
@@ -1428,7 +1550,7 @@ export function Products() {
                   <section id="p-sizes-card" className="pp-card pp-sec scroll-mt-24">
                     <h3>{kw.sizes}</h3>
                     {sizedNow ? (
-                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
+                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes), skus: moveSizeSkus(d.skus, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
                     ) : (
                       <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
                     )}
@@ -1447,6 +1569,7 @@ export function Products() {
                           <ColoursEditor
                             key={opening}
                             lang={lang}
+                            languages={catsLangs}
                             colours={draft.colours}
                             onChange={(v) => { set("colours", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }}
                             sizes={draft.sizes}
@@ -1571,7 +1694,7 @@ export function Products() {
           </section>
         </div>
         )}
-        {catsOpen && <ProductCategories lang={lang} both={catsBoth} products={items} state={catSaving.state} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
+        {catsOpen && <ProductCategories lang={lang} languages={catsLangs} products={items} state={catSaving.state} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}
