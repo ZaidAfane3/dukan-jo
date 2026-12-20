@@ -150,8 +150,8 @@ describe("C5 a month before the store opened", () => {
     const before = (month: MonthKey) => ({ month, closedAt: null, before: true as const });
     const open = { month: "2026-12", closedAt: null };
     /* made on 3 Dec, Q4 2026: October and November before it, December open, nothing closed */
-    expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, EN, day)).toBe("Before your store opened; this month not closed yet");
-    expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, AR, day)).toBe("قبل افتتاح متجرك، والشهر الحالي لم يُقفل بعد");
+    expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, EN, day)).toBe("Before your store opened; this month not over yet");
+    expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, AR, day)).toBe("قبل افتتاح متجرك، والشهر الحالي لم ينتهِ بعد");
     expect(monthsStatus([before("2026-10"), before("2026-11"), open], NOW, EN, day)).not.toBe(EN.someOpen);
     /* Q4 seen on 5 Oct: October open, November and December still to come, none closed */
     const OCT = t("2026-10-05");

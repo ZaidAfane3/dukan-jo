@@ -52,7 +52,7 @@ PostgreSQL.
   ended but is not closed is worked out from its own days, statement, stock at its end and the closed-carts line; a
   month before the store opened says so («قبل افتتاح متجرك»). The tour keeps its status changes in its own storage
   (`components/tourMoves.ts`) so its months follow the same rule. Report files and the Reports page cover this
-  month (live, «الشهر الحالي · لم يُقفل بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
+  month (live, «الشهر الحالي · لم ينتهِ بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
   الأرقام محفوظة كما أُقفلت في …») added up, with the open month live when it is inside. A closed month's abandoned
   carts file says carts are kept 30 days only. What is read at a period's end (still on the way, still to collect,
   orders by their status at the end, an order line's state, lost orders, the stock: `end` in

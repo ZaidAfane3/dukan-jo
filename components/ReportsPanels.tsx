@@ -4,7 +4,8 @@
    wip/home-products-reports.js section 14: two side panels over the page, and the toasts they leave.
 
    Creating a report keeps it in his list (reportFiles.ts, "seen-reports", on his other devices too) and makes its file
-   at once: a real CSV download, or the print window on a clean report page where "Save as PDF" makes the PDF. «تنزيل» in
+   at once: a real CSV download, or the print window on a clean report page where "Save as PDF" makes the PDF; then
+   «إدارة التقارير» opens with it at the top of the list. «تنزيل» in
    the list makes the file again from the numbers as they are now; «حذف» takes it out of the list. Both panels are there
    only while Diwan has report files on (platform setting reports_features.files); the server keeps no list when off. */
 
@@ -101,7 +102,8 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     const next = [r, ...readReports()];
     writeReports(next);
     setList(readReports());
-    setOpen(null);
+    /* he lands in «إدارة التقارير» with the new report at the top of his list (owner, 20 Dec 2026) */
+    setOpen("manage");
     const ok = await makeFile(r);
     if (!ok) return toast(w.notMade, r.name, true);
     toast(w.saved, r.format ? w.printHint : reportFileName(r.name, "csv", lang));
