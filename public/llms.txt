@@ -13,7 +13,7 @@
 
 - Guided setup: store name and logo, customer service number, store link, first product, delivery and payment, store design.
 - Store designer: ready themes; click any part of the store to change its words, pictures, colours and order of sections.
-- Store address: each store lives at bastah.store/<store-link>, with a link name the merchant chooses.
+- Store address: each store lives at bastah.co/<store-link>, with a link name the merchant chooses.
 - Products: pictures, prices, sale prices, sizes for clothing and shoes, stock, categories.
 - Orders: every order in the dashboard; customers order without signing up.
 - Customer accounts: one account across every Bastah store, made automatically by a customer's first order with his mobile number. He signs in with his mobile and a 6-digit code to see his orders in every Bastah store, the ones awaiting payment, his details, and whether stores may send him promotional messages.
@@ -33,7 +33,7 @@
 
 - إعداد موجَّه: اسم المتجر وشعاره، ورقم خدمة العملاء، ورابط المتجر، وأول منتج، والتوصيل والدفع، وتصميم المتجر.
 - مصمم المتجر: ثيمات جاهزة، واضغط على أي جزء من المتجر لتغيير نصوصه وصوره وألوانه وترتيب أقسامه.
-- عنوان المتجر: كل متجر على العنوان bastah.store/<رابط-المتجر> باسم رابط يختاره التاجر.
+- عنوان المتجر: كل متجر على العنوان bastah.co/<رابط-المتجر> باسم رابط يختاره التاجر.
 - المنتجات: صور وأسعار وأسعار تخفيض ومقاسات للملابس والأحذية ومخزون وتصنيفات.
 - الطلبات: كل طلب في لوحة التحكم، ويطلب العملاء دون تسجيل.
 - حسابات العملاء: حساب واحد عبر كل متاجر بسطة، يُنشأ تلقائيًا مع أول طلب للعميل برقم جواله. يدخل برقم جواله ورمز من 6 أرقام ليرى طلباته في كل متاجر بسطة، والطلبات بانتظار الدفع، وبياناته، وهل تُرسل له المتاجر رسائل ترويجية.
@@ -46,15 +46,15 @@
 
 ## Key links / روابط مهمة
 
-- [Home / الرئيسية](https://bastah.store/): what Bastah offers.
-- [Create a store / أنشئ متجرك](https://bastah.store/signup): sign up or log in.
-- [Questions and answers / الأسئلة الشائعة](https://bastah.store/faq): common questions from merchants.
-- [Payments / المدفوعات](https://bastah.store/solutions/payments): the ways customers pay a Bastah store.
-- [Shipping / الشحن](https://bastah.store/solutions/shipping): Bastah Ship, the merchant's own courier, or pickup.
-- [Store design / تصميم المتجر](https://bastah.store/solutions/store-design): the store designer.
-- [Marketing / التسويق](https://bastah.store/solutions/marketing): coupons, free delivery offers, abandoned carts, email campaigns.
-- [Themes / الثيمات](https://bastah.store/solutions/themes): the ready-made store themes.
-- [Industries / القطاعات](https://bastah.store/industries): Bastah for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
-- [About / من نحن](https://bastah.store/about) and [Contact / تواصل معنا](https://bastah.store/contact).
-- Every page above has an English version under /en (for example https://bastah.store/en/solutions/payments).
-- [Sitemap](https://bastah.store/sitemap.xml): the website's pages and every live store.
+- [Home / الرئيسية](https://bastah.co/): what Bastah offers.
+- [Create a store / أنشئ متجرك](https://bastah.co/signup): sign up or log in.
+- [Questions and answers / الأسئلة الشائعة](https://bastah.co/faq): common questions from merchants.
+- [Payments / المدفوعات](https://bastah.co/solutions/payments): the ways customers pay a Bastah store.
+- [Shipping / الشحن](https://bastah.co/solutions/shipping): Bastah Ship, the merchant's own courier, or pickup.
+- [Store design / تصميم المتجر](https://bastah.co/solutions/store-design): the store designer.
+- [Marketing / التسويق](https://bastah.co/solutions/marketing): coupons, free delivery offers, abandoned carts, email campaigns.
+- [Themes / الثيمات](https://bastah.co/solutions/themes): the ready-made store themes.
+- [Industries / القطاعات](https://bastah.co/industries): Bastah for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
+- [About / من نحن](https://bastah.co/about) and [Contact / تواصل معنا](https://bastah.co/contact).
+- Every page above has an English version under /en (for example https://bastah.co/en/solutions/payments).
+- [Sitemap](https://bastah.co/sitemap.xml): the website's pages and every live store.

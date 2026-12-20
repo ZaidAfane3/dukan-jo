@@ -383,7 +383,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   store_legal_templates: LEGAL_DEFAULTS,
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
-  support_contact: { phone: "", whatsapp: "", email: "hello@bastah.store" },
+  support_contact: { phone: "", whatsapp: "", email: "hello@bastah.co" },
   support_reply_hours: 2,
   /* SAMPLE values, not decided (owner, 12 Dec 2026): 2.5%, 72 hours to pay, 7 days' grace; Silver at 5 delivered
      orders (it opens CliQ; owner 16 Dec 2026, was 20), Gold at 75, the top card at 100 */

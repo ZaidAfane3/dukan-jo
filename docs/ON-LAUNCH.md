@@ -7,8 +7,10 @@ Keep this list up to date: add an item whenever something is left "for launch".
 ## 1. Domain and server (whoever runs the server / Cloudflare)
 
 - [x] **Settle the name**: Bastah («بسطة») (owner, 16 Dec 2026), which also ends the clash with dukkanjo.com.
-- [ ] **Buy and set up bastah.store**: the site and its texts already say bastah.store and hello@bastah.store
-      (owner, 16 Dec 2026). The dukkan.store notes below are from before the rename.
+- [x] **The domain**: Bastah's domain is **bastah.co**, already ours (owner, 20 Dec 2026; not bastah.store). The site
+      and its texts say bastah.co and hello@bastah.co.
+- [ ] **Set up bastah.co**: point it at the server (Cloudflare) so it opens the site. The dukkan.store notes below are
+      from before the rename.
 - [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Bastah's emails (Amazon SES, see below) aren't marked
       as spam and the support address really receives mail.
 - [ ] **Send emails with Amazon SES instead of Resend** (owner, 18 Dec 2026). Today every email (codes, orders, receipts,
@@ -65,7 +67,7 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       docker-compose.yml still says Dukkan, and the name is what every inbox shows as the sender (the code has no fallback).
 - [ ] **Connect with Instagram:** `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` (the read-only configuration
       that asks for `instagram_basic` only). Details in "Instagram import" below.
-- [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (for example `bastah.store`) once the domain opens the site.
+- [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (`bastah.co`) once the domain opens the site.
 - [ ] **Own domains:** `CUSTOM_DOMAIN_TARGET`, the address merchants point their www (or sub-name) CNAME at;
       `CUSTOM_DOMAIN_IP`, Bastah's public IPv4 address that a merchant's root domain's A record names (one, or several
       comma-separated); optional `CUSTOM_DOMAIN_IPV6` for an AAAA record. Details in "Custom domains".
@@ -78,7 +80,7 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 
 ## 2. Files with the demo address written in them
 
-- [ ] public/llms.txt: the key links name dukkan-demo.afaneh.dev. Replace with the final domain.
+- [x] public/llms.txt: the key links name bastah.co (owner, 20 Dec 2026).
 - [ ] The site-address fallback in the code (used when `NEXT_PUBLIC_SITE_HOST` is not set) still names the demo address:
       change it when Zaid moves the server to a Bastah domain (owner, 17 Dec 2026).
 - [ ] public/opengraph-image.png: the card shows "dukkan-demo.afaneh.dev" in its corner. Edit docs/share-card/dukkan-card.html
@@ -159,9 +161,9 @@ www.example.com open the store: **the root is served and www.example.com is sent
 (`storeForHost()` gives the host to serve). Nothing serves a store at its domain yet. For whoever runs the server
 (Zaid):
 
-- [ ] **Pick the target and set `CUSTOM_DOMAIN_TARGET`** in the production environment (e.g. `stores.bastah.store`, a
+- [ ] **Pick the target and set `CUSTOM_DOMAIN_TARGET`** in the production environment (e.g. `stores.bastah.co`, a
       hostname in Bastah's Cloudflare zone, proxied, pointing at the app). Without it the app shows the placeholder
-      `stores.bastah.store`, which does not exist yet. Changing it later means every connected merchant must change his
+      `stores.bastah.co`, which does not exist yet. Changing it later means every connected merchant must change his
       record, so pick it once.
 - [ ] **Set `CUSTOM_DOMAIN_IP`** (and `CUSTOM_DOMAIN_IPV6` if the server has a public IPv6 address): the fixed public
       address merchants' root domains point at with an A (AAAA) record; it must reach the same app/proxy as the target.

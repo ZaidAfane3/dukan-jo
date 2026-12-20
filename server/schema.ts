@@ -706,9 +706,16 @@ export const DIWAN_SCHEMA = `
     /* the support email merchants see, when it was saved from Diwan while the old name's address was still the default:
        moved once to the new default (only that exact old address; any other address staff wrote stays) */
     IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'bastah-rename-2') THEN
-      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.store"')
+      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.co"')
         WHERE key = 'support_contact' AND value->>'email' = 'hello@dukkan.store';
       INSERT INTO start_seeds (key) VALUES ('bastah-rename-2');
+    END IF;
+    /* Bastah's domain is bastah.co (owner, 20 Dec 2026), not bastah.store: the default support address saved before that
+       moves once to hello@bastah.co (only that exact address; any other address staff wrote stays) */
+    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'bastah-co-domain') THEN
+      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.co"')
+        WHERE key = 'support_contact' AND value->>'email' = 'hello@bastah.store';
+      INSERT INTO start_seeds (key) VALUES ('bastah-co-domain');
     END IF;
   END $$;
   INSERT INTO catalog_themes (id, source, status, price, sort, released_at) VALUES
