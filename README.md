@@ -15,8 +15,10 @@ PostgreSQL.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
   (the overview, «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`, and report
-  files: nine types as CSV or PDF, each with the columns the merchant ticks, from one column list in
-  `components/reportColumns.ts`, including the order lines and the Bastah commission statement; never a customer's
+  files: nine types as CSV or PDF, each with the columns the merchant picks, from one column list in
+  `components/reportColumns.ts`, including the order lines and the Bastah commission statement: a new report starts on
+  the type's «نظرة سريعة» / Quick look columns, adjusted with switches in folding sections, each column with a «؟» that
+  says what it counts (`components/ReportColumnPicker.tsx`, rules in `components/reportPicker.ts`); never a customer's
   phone, address or email), settings, support tickets. What the reports need is kept when it happens (`server/reportData.ts`, rules in
   `components/reportFacts.ts`): every order status and payment change (`order_status_history`), refunds
   (`order_refunds`), every stock change (`stock_history`), each order line's cost price, VAT rate and SKU from when it

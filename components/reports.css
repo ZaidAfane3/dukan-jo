@@ -198,7 +198,7 @@
 /* ---------- side panels (manage, create) ---------- */
 .rp-scrim { position: fixed; inset: 0; z-index: 70; background: rgb(var(--dark) / 0.4); backdrop-filter: blur(2px); animation: rpFade 0.3s ease both; }
 @keyframes rpFade { from { opacity: 0; } }
-.rp-drawer { position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(456px, 94vw); /* 7/8 of 520 with the create panel's sizes (owner, 19 Dec 2026) */ background: var(--r-white); z-index: 71; box-shadow: 0 30px 80px -20px rgb(var(--dark) / 0.45); display: flex; flex-direction: column; animation: rpSlide 0.5s var(--r-ease) both; }
+.rp-drawer { position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(720px, 100vw); /* owner, 20 Dec 2026: clearly big on a computer, so the form and the column picker spread out; a phone: the full width */ background: var(--r-white); z-index: 71; box-shadow: 0 30px 80px -20px rgb(var(--dark) / 0.45); display: flex; flex-direction: column; animation: rpSlide 0.5s var(--r-ease) both; }
 @keyframes rpSlide { from { transform: translateX(105%); } }
 [dir="rtl"] .rp-drawer { animation-name: rpSlideRtl; }
 @keyframes rpSlideRtl { from { transform: translateX(-105%); } }

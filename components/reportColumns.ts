@@ -4,10 +4,10 @@
    disagree, and the merchant ticks the columns he wants for each saved report.
 
    Each column has: an id (kept with the saved report, so never renamed), its Arabic and English name, its kind (how its
-   cell is written), which file it belongs to, `on` (ticked when he starts a new report), `legacy` (one of the columns
-   the file had before the picker: a report saved before then, with no columns of its own, keeps exactly these), `step1`
-   (it needs data step 1 of the rebuild keeps: hidden until components/orderFacts.ts STEP1_DATA is on) and `sum` (added
-   up on the file's "Total" line).
+   cell is written), which file it belongs to, `on` (in «نظرة سريعة» / Quick look, the short ready-made set a new report
+   starts on: components/reportPicker.ts), `legacy` (one of the columns the file had before the picker: a report saved
+   before then, with no columns of its own, keeps exactly these), `step1` (it needs data step 1 of the rebuild keeps:
+   hidden until components/orderFacts.ts STEP1_DATA is on) and `sum` (added up on the file's "Total" line).
 
    Rules every file keeps (owner):
    - Never a customer's phone, address or email, even masked. A customer is his name; abandoned carts have no city.
@@ -384,10 +384,10 @@ const SALES: FileDef<SalesRow> = {
   columns: [
     col<SalesRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
     col<SalesRow>({ id: "sold", ar: "الطلبات المباعة", en: "Sold orders", kind: "count", on: true, sum: true, value: (r) => r.m.sold }),
-    col<SalesRow>({ id: "gross", ar: "إجمالي المبيعات (المنتجات)", en: "Gross sales (products)", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.m.gross }),
-    col<SalesRow>({ id: "discounts", ar: "خصومات المنتجات", en: "Product discounts", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.m.discounts }),
+    col<SalesRow>({ id: "gross", ar: "إجمالي المبيعات (المنتجات)", en: "Gross sales (products)", kind: "money", legacy: true, sum: true, value: (r) => r.m.gross }),
+    col<SalesRow>({ id: "discounts", ar: "خصومات المنتجات", en: "Product discounts", kind: "money", legacy: true, sum: true, value: (r) => r.m.discounts }),
     col<SalesRow>({ id: "net", ar: "صافي المبيعات (المنتجات)", en: "Net sales (products)", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.m.net }),
-    col<SalesRow>({ id: "delivery", ar: "رسوم التوصيل", en: "Delivery fees", kind: "money", on: true, sum: true, value: (r) => r.m.delivery }),
+    col<SalesRow>({ id: "delivery", ar: "رسوم التوصيل", en: "Delivery fees", kind: "money", sum: true, value: (r) => r.m.delivery }),
     col<SalesRow>({ id: "charged", ar: "إجمالي ما دفعه العملاء", en: "Total charged to customers", kind: "money", on: true, sum: true, value: (r) => r.m.charged }),
     col<SalesRow>({ id: "cash", ar: "الدفع عند الاستلام", en: "Cash", kind: "money", sum: true, value: (r) => r.m.pay.cash }),
     col<SalesRow>({ id: "cliq", ar: "كليك", en: "CliQ", kind: "money", sum: true, value: (r) => r.m.pay.cliq }),
@@ -395,7 +395,7 @@ const SALES: FileDef<SalesRow> = {
     col<SalesRow>({ id: "payNone", ar: "طريقة دفع غير مسجّلة", en: "Way to pay not recorded", kind: "money", sum: true, value: (r) => r.m.pay.none }),
     col<SalesRow>({ id: "onWayCount", end: true, ar: "طلبات في الطريق في نهاية الفترة", en: "Still on the way at the end of the period (orders)", kind: "count", sum: true, value: (r) => r.m.onWay.orders }),
     col<SalesRow>({ id: "onWayAmount", end: true, ar: "قيمة الطلبات في الطريق في نهاية الفترة (صافي المبيعات)", en: "Still on the way at the end of the period (net sales)", kind: "money", sum: true, value: (r) => r.m.onWay.amount }),
-    col<SalesRow>({ id: "commission", ar: "عمولة بسطة (كل الطلبات)", en: "Bastah commission (all orders)", kind: "money", on: true, sum: true, value: (r) => r.commission }),
+    col<SalesRow>({ id: "commission", ar: "عمولة بسطة (كل الطلبات)", en: "Bastah commission (all orders)", kind: "money", sum: true, value: (r) => r.commission }),
     /* already inside the commission column: an answer is on the day Bastah gave it, never on the order's own day */
     col<SalesRow>({ id: "commissionAnswers", ar: "منها ردود بسطة على اعتراضات", en: "Of which Bastah's answers to objections", kind: "money", sum: true, value: (r) => r.answers }),
     /* the orders whose every cost is known (the others are in «مبيعات بتكلفة غير معروفة»), less the cost of goods coming
@@ -412,7 +412,7 @@ const SALES: FileDef<SalesRow> = {
        with unknown cost − this = profit */
     col<SalesRow>({ id: "costs", ar: "إجمالي التكاليف (طلبات معروفة التكلفة)", en: "Total costs (orders with every cost known)", kind: "money", sum: true, value: (r) => r.costs, more: (rows, x) => (rows.some((r) => r.costsEstimated) ? pair(x, ESTIMATED) : "") }),
     /* from the orders whose every cost is known; the others' net sales after refunds in the next column */
-    col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", sum: true, value: (r) => r.profit, more: (rows, x) => (rows.some((r) => r.costsEstimated) ? pair(x, ESTIMATED) : "") }),
+    col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", on: true, sum: true, value: (r) => r.profit, more: (rows, x) => (rows.some((r) => r.costsEstimated) ? pair(x, ESTIMATED) : "") }),
     col<SalesRow>({ id: "unknownCost", ar: "مبيعات بتكلفة غير معروفة (خارج الربح)", en: "Sales with unknown cost (left out of profit)", kind: "money", sum: true, value: (r) => r.unknownCost }),
     col<SalesRow>({ id: "handTotalOnly", ar: "طلبات يدوية بالمجموع فقط", en: "Hand orders counted by total only", kind: "count", sum: true, value: (r) => r.m.handTotalOnly }),
     /* on the day of the refund, whichever day the order was sold on (a sale stays on its own day: storeNumbers.ts
@@ -452,9 +452,9 @@ const ORDERS: FileDef<OrdersRow> = {
     col<OrdersRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
     col<OrdersRow>({ id: "placed", end: true, ar: "الطلبات", en: "Orders placed", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.r.all }),
     col<OrdersRow>({ id: "sold", ar: "المباعة", en: "Sold", kind: "count", on: true, sum: true, value: (r) => r.m.sold }),
-    col<OrdersRow>({ id: "delivered", end: true, ar: "تم التوصيل في نهاية الفترة", en: "Delivered at the end of the period", kind: "count", on: true, sum: true, value: (r) => r.r.byStatus.delivered }),
+    col<OrdersRow>({ id: "delivered", end: true, ar: "تم التوصيل في نهاية الفترة", en: "Delivered at the end of the period", kind: "count", sum: true, value: (r) => r.r.byStatus.delivered }),
     col<OrdersRow>({ id: "cancelled", end: true, ar: "ملغاة في نهاية الفترة", en: "Cancelled at the end of the period", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.r.byStatus.cancelled }),
-    col<OrdersRow>({ id: "refunded", end: true, ar: "مسترجعة في نهاية الفترة", en: "Refunded at the end of the period", kind: "count", on: true, sum: true, value: (r) => r.r.byStatus.refunded }),
+    col<OrdersRow>({ id: "refunded", end: true, ar: "مسترجعة في نهاية الفترة", en: "Refunded at the end of the period", kind: "count", sum: true, value: (r) => r.r.byStatus.refunded }),
     col<OrdersRow>({ id: "open", end: true, ar: "ما زالت مفتوحة في نهاية الفترة", en: "Still open at the end of the period", kind: "count", sum: true, value: (r) => r.r.byStatus.pending + r.r.byStatus.review + r.r.byStatus.processing + r.r.byStatus.shipping }),
     col<OrdersRow>({ id: "store", end: true, ar: "طلبات المتجر", en: "Store orders", kind: "count", sum: true, value: (r) => r.r.online }),
     col<OrdersRow>({ id: "hand", end: true, ar: "طلبات مضافة يدويًا", en: "Hand-added orders", kind: "count", sum: true, value: (r) => r.r.manual }),
@@ -602,18 +602,18 @@ const LINES: FileDef<LineRow> = {
     }),
     col<LineRow>({ id: "deliveredAt", end: true, ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", value: (r) => r.at.delivered }),
     col<LineRow>({ id: "status", end: true, ar: "الحالة في نهاية الفترة", en: "Status at the end of the period", kind: "text", on: true, value: (r, x) => statusName(r.a.status, x.lang) }),
-    col<LineRow>({ id: "channel", ar: "القناة", en: "Channel", kind: "text", on: true, value: (r, x) => channelText(r.o, x) }),
+    col<LineRow>({ id: "channel", ar: "القناة", en: "Channel", kind: "text", value: (r, x) => channelText(r.o, x) }),
     col<LineRow>({ id: "customer", ar: "اسم العميل", en: "Customer name", kind: "text", on: true, value: (r) => r.o.customer }),
     col<LineRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", value: (r) => r.o.city ?? "" }),
-    col<LineRow>({ id: "products", ar: "المنتجات والكميات", en: "Products and quantities", kind: "text", on: true, value: (r, x) => productsText(r.o, x) }),
-    col<LineRow>({ id: "gross", ar: "إجمالي المبيعات", en: "Gross sales", kind: "money", on: true, sum: true, value: (r) => r.m.gross }),
-    col<LineRow>({ id: "discount", ar: "خصم المنتجات", en: "Product discount", kind: "money", on: true, sum: true, value: (r) => r.m.discount }),
+    col<LineRow>({ id: "products", ar: "المنتجات والكميات", en: "Products and quantities", kind: "text", value: (r, x) => productsText(r.o, x) }),
+    col<LineRow>({ id: "gross", ar: "إجمالي المبيعات", en: "Gross sales", kind: "money", sum: true, value: (r) => r.m.gross }),
+    col<LineRow>({ id: "discount", ar: "خصم المنتجات", en: "Product discount", kind: "money", sum: true, value: (r) => r.m.discount }),
     col<LineRow>({ id: "discountCode", ar: "كود الخصم", en: "Discount code", kind: "text", value: (r, x) => promotionNames(r.o).map((n) => promotionName(n, x.lang)).join(x.lang === "ar" ? "، " : ", ") }),
-    col<LineRow>({ id: "delivery", ar: "رسوم التوصيل", en: "Delivery fee", kind: "money", on: true, sum: true, value: (r) => r.m.delivery }),
+    col<LineRow>({ id: "delivery", ar: "رسوم التوصيل", en: "Delivery fee", kind: "money", sum: true, value: (r) => r.m.delivery }),
     col<LineRow>({ id: "way", ar: "طريقة التوصيل والسرعة", en: "Delivery way and speed", kind: "text", value: (r, x) => wayText(r.o, x) }),
     col<LineRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, sum: true, value: (r) => r.m.charged }),
-    col<LineRow>({ id: "pay", ar: "طريقة الدفع", en: "Way to pay", kind: "text", on: true, value: (r, x) => payName(r.o.pay ?? "none", x) }),
-    col<LineRow>({ id: "paid", end: true, ar: "مدفوع أم لا في نهاية الفترة", en: "Paid or not at the end of the period", kind: "text", on: true, value: (r, x) => paidState(r, x) }),
+    col<LineRow>({ id: "pay", ar: "طريقة الدفع", en: "Way to pay", kind: "text", value: (r, x) => payName(r.o.pay ?? "none", x) }),
+    col<LineRow>({ id: "paid", end: true, ar: "مدفوع أم لا في نهاية الفترة", en: "Paid or not at the end of the period", kind: "text", value: (r, x) => paidState(r, x) }),
     col<LineRow>({
       id: "rate",
       end: true,
@@ -626,7 +626,7 @@ const LINES: FileDef<LineRow> = {
         return `${rateText(r.o.commissionBp ?? x.rateBp)}%`;
       },
     }),
-    col<LineRow>({ id: "commission", end: true, ar: "العمولة", en: "Commission", kind: "money", on: true, sum: true, value: (r) => r.at.commission }),
+    col<LineRow>({ id: "commission", end: true, ar: "العمولة", en: "Commission", kind: "money", sum: true, value: (r) => r.at.commission }),
     col<LineRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", value: (r, x) => orderCostOfGoods(r.o) ?? x.t("التكلفة غير معروفة", "Cost unknown") }),
     /* from its status history (empty when not kept: an older order, the tour) */
     col<LineRow>({ id: "paidAt", end: true, ar: "تاريخ الدفع", en: "Payment date", kind: "date", step1: true, value: (r) => r.at.paid }),
@@ -714,11 +714,11 @@ const CUSTOMERS: FileDef<CustomerRow> = {
   rows: customerRows,
   columns: [
     col<CustomerRow>({ id: "customer", ar: "العميل", en: "Customer", kind: "text", on: true, legacy: true, value: (r) => r.name }),
-    col<CustomerRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", on: true, legacy: true, value: (r) => r.city }),
+    col<CustomerRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", legacy: true, value: (r) => r.city }),
     col<CustomerRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, value: (r) => r.orders }),
     col<CustomerRow>({ id: "spent", ar: "المشتريات", en: "Spent", kind: "money", on: true, legacy: true, value: (r) => r.spent }),
     /* «متوسط الطلب»: net sales ÷ sold orders, as everywhere (owner) */
-    col<CustomerRow>({ id: "average", ar: "متوسط الطلب", en: "Average sold order", kind: "money", on: true, value: (r) => averageSoldOrder(r.net, r.orders) }),
+    col<CustomerRow>({ id: "average", ar: "متوسط الطلب", en: "Average sold order", kind: "money", value: (r) => averageSoldOrder(r.net, r.orders) }),
     col<CustomerRow>({ id: "first", ar: "تاريخ أول طلب", en: "First order date", kind: "date", value: (r) => r.first }),
     col<CustomerRow>({ id: "last", ar: "تاريخ آخر طلب", en: "Last order date", kind: "date", on: true, value: (r) => r.last }),
     col<CustomerRow>({ id: "lost", end: true, ar: "ملغاة / مسترجعة في نهاية الفترة", en: "Cancelled / refunded at the end of the period", kind: "count", value: (r) => r.lost }),
@@ -757,7 +757,7 @@ const PAYMENTS: FileDef<PayRow> = {
     col<PayRow>({ id: "orders", end: true, ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.orders }),
     col<PayRow>({ id: "received", ar: "المستلم (طلبات مدفوعة)", en: "Received (paid orders)", kind: "money", on: true, sum: true, value: (r) => r.received }),
     col<PayRow>({ id: "toCollect", end: true, ar: "ما زال للتحصيل في نهاية الفترة", en: "Still to collect at the end of the period", kind: "money", on: true, sum: true, value: (r) => r.toCollect }),
-    col<PayRow>({ id: "total", end: true, ar: "المجموع", en: "Total", kind: "money", on: true, legacy: true, sum: true, value: (r) => r.total }),
+    col<PayRow>({ id: "total", end: true, ar: "المجموع", en: "Total", kind: "money", legacy: true, sum: true, value: (r) => r.total }),
     col<PayRow>({ id: "test", end: true, ar: "طلبات تجريبية غير محسوبة في نهاية الفترة", en: "Test orders not counted at the end of the period", kind: "count", sum: true, value: (r) => r.test }),
     /* the money given back in the period (storeNumbers.ts refundsIn: an undone one put back on its day) */
     col<PayRow>({ id: "refunded", ar: "المسترجع", en: "Refunded", kind: "money", step1: true, sum: true, value: (r) => r.refunded }),
@@ -828,8 +828,8 @@ const INVENTORY: FileDef<StockRow> = {
     col<StockRow>({ id: "product", ar: "المنتج", en: "Product", kind: "text", on: true, legacy: true, value: (r) => r.name }),
     col<StockRow>({ id: "category", ar: "التصنيف", en: "Category", kind: "text", value: (r) => (r.p ? r.p.categories?.join("، ") || r.p.category || "" : "") }),
     col<StockRow>({ id: "brand", ar: "العلامة التجارية", en: "Brand", kind: "text", value: (r) => r.p?.brand ?? "" }),
-    col<StockRow>({ id: "price", ar: "السعر الأصلي", en: "Regular price", kind: "money", on: true, legacy: true, value: (r) => r.p?.price ?? null }),
-    col<StockRow>({ id: "sale", ar: "سعر التخفيض", en: "Sale price", kind: "money", on: true, legacy: true, value: (r) => r.p?.sale ?? null }),
+    col<StockRow>({ id: "price", ar: "السعر الأصلي", en: "Regular price", kind: "money", legacy: true, value: (r) => r.p?.price ?? null }),
+    col<StockRow>({ id: "sale", ar: "سعر التخفيض", en: "Sale price", kind: "money", legacy: true, value: (r) => r.p?.sale ?? null }),
     col<StockRow>({ id: "cost", ar: "سعر التكلفة", en: "Cost price", kind: "money", value: (r) => r.p?.cost ?? null }),
     col<StockRow>({
       id: "inStock",
@@ -895,7 +895,6 @@ const CARTS: FileDef<ReportCart> = {
       ar: "المنتجات",
       en: "Products",
       kind: "text",
-      on: true,
       legacy: true,
       value: (r) => r.lines.map((l) => `${l.name}${l.size ? ` (${l.size})` : ""} × ${l.qty}`).join(" · "),
     }),
@@ -991,9 +990,9 @@ const VISITORS: FileDef<VisitRow> = {
   }),
   columns: [
     col<VisitRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
-    col<VisitRow>({ id: "visitors", ar: "الزوار", en: "Visitors", kind: "count", on: true, sum: true, value: (r, x) => r.visitors ?? pair(x, NOT_KEPT), total: (rows, x) => keptTotal(rows, x, (r) => r.visitors) }),
+    col<VisitRow>({ id: "visitors", ar: "الزوار", en: "Visitors", kind: "count", sum: true, value: (r, x) => r.visitors ?? pair(x, NOT_KEPT), total: (rows, x) => keptTotal(rows, x, (r) => r.visitors) }),
     col<VisitRow>({ id: "visits", ar: "الزيارات", en: "Visits", kind: "count", on: true, legacy: true, sum: true, value: (r, x) => r.visits ?? pair(x, NOT_KEPT), total: (rows, x) => keptTotal(rows, x, (r) => r.visits) }),
-    col<VisitRow>({ id: "views", ar: "مشاهدات الصفحات", en: "Page views", kind: "count", on: true, legacy: true, sum: true, value: (r, x) => r.views ?? pair(x, NOT_KEPT), total: (rows, x) => keptTotal(rows, x, (r) => r.views) }),
+    col<VisitRow>({ id: "views", ar: "مشاهدات الصفحات", en: "Page views", kind: "count", legacy: true, sum: true, value: (r, x) => r.views ?? pair(x, NOT_KEPT), total: (rows, x) => keptTotal(rows, x, (r) => r.views) }),
     col<VisitRow>({ id: "orders", end: true, ar: "الطلبات", en: "Orders", kind: "count", on: true, sum: true, value: (r) => r.orders }),
     col<VisitRow>({
       id: "conversion",
@@ -1027,14 +1026,14 @@ const STATEMENT: FileDef<StatementOrder> = {
   rows: (x) => x.statement?.orders ?? "untracked",
   columns: [
     col<StatementOrder>({ id: "number", ar: "رقم الطلب", en: "Order no.", kind: "text", on: true, value: (r) => `#${r.n}` }),
-    col<StatementOrder>({ id: "placedAt", ar: "تاريخ الطلب", en: "Date placed", kind: "date", on: true, value: (r) => r.placed }),
+    col<StatementOrder>({ id: "placedAt", ar: "تاريخ الطلب", en: "Date placed", kind: "date", value: (r) => r.placed }),
     col<StatementOrder>({ id: "deliveredAt", ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", on: true, value: (r) => r.delivered }),
-    col<StatementOrder>({ id: "base", ar: "أساس العمولة", en: "Base", kind: "money", on: true, value: (r) => r.base }),
-    col<StatementOrder>({ id: "rate", ar: "النسبة", en: "Rate", kind: "text", on: true, value: (r, x) => (r.bp === null ? x.t("حدّدها رد بسطة", "Set by Bastah's answer") : `${rateText(r.bp)}%`) }),
+    col<StatementOrder>({ id: "base", ar: "أساس العمولة", en: "Base", kind: "money", value: (r) => r.base }),
+    col<StatementOrder>({ id: "rate", ar: "النسبة", en: "Rate", kind: "text", value: (r, x) => (r.bp === null ? x.t("حدّدها رد بسطة", "Set by Bastah's answer") : `${rateText(r.bp)}%`) }),
     col<StatementOrder>({ id: "commission", ar: "العمولة", en: "Commission", kind: "money", on: true, value: (r) => r.fee }),
-    col<StatementOrder>({ id: "dueAt", ar: "تاريخ الاستحقاق", en: "Due date", kind: "datetime", on: true, value: (r) => r.dueAt }),
+    col<StatementOrder>({ id: "dueAt", ar: "تاريخ الاستحقاق", en: "Due date", kind: "datetime", value: (r) => r.dueAt }),
     col<StatementOrder>({ id: "state", ar: "الحالة", en: "State", kind: "text", on: true, value: (r, x) => pair(x, STATE_NAMES[r.state]) }),
-    col<StatementOrder>({ id: "covered", ar: "المدفوع منها", en: "Paid on it", kind: "money", on: true, value: (r) => r.covered }),
+    col<StatementOrder>({ id: "covered", ar: "المدفوع منها", en: "Paid on it", kind: "money", value: (r) => r.covered }),
     col<StatementOrder>({ id: "left", ar: "المتبقي", en: "Left to pay", kind: "money", on: true, value: (r) => r.left }),
     col<StatementOrder>({ id: "objection", ar: "رقم الاعتراض", en: "Objection no.", kind: "text", value: (r) => (r.objection ? `#${r.objection.n}` : "") }),
     col<StatementOrder>({ id: "reason", ar: "سبب الاعتراض", en: "Objection reason", kind: "text", value: (r, x) => (r.objection ? pair(x, REASON_NAMES[r.objection.reason]) : "") }),
@@ -1118,7 +1117,7 @@ export function columnsOf(section: number): ColumnInfo[] {
 /** The columns of a file type read at the end of its period (Column.end) */
 export const endColumns = (section: number): string[] => (FILES[section]?.columns ?? []).filter((c) => c.end).map((c) => c.id);
 
-/** The columns ticked when he starts a new report of this type */
+/** «نظرة سريعة» / Quick look: the type's short ready-made set, the columns a new report of this type starts on */
 export const defaultColumns = (section: number): string[] => columnsOf(section).filter((c) => c.on).map((c) => c.id);
 
 /** The columns a report saved before the picker had (it keeps them) */

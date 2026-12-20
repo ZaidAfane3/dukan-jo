@@ -8,12 +8,14 @@
    the list makes the file again from the numbers as they are now; «حذف» takes it out of the list. Both panels are there
    only while Diwan has report files on (platform setting reports_features.files); the server keeps no list when off. */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cleanLine } from "./safe";
 import { dateLocale } from "./content";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
-import { columnsOf, defaultColumns, pickedColumns, TYPE_ORDER } from "./reportColumns";
+import { columnsOf, pickedColumns, reportPeriod as filePeriod, TYPE_ORDER } from "./reportColumns";
+import { ColumnPicker } from "./ReportColumnPicker";
+import { inTypeOrder, quickColumns } from "./reportPicker";
 import { JORDAN_TZ, jordanParts } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
@@ -343,10 +345,9 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
           ? { kind: "year", year }
           : null;
   const [format, setFormat] = useState(initial?.format ?? 0);
-  /* the columns ticked: a new report starts on the type's sensible ones, an edited one on its own (an older report
-     with none saved: the columns its file had) */
-  const [columns, setColumns] = useState<string[]>(() => (initial ? pickedColumns(initial.section, initial.columns) : defaultColumns(0)));
-  const [colsBad, setColsBad] = useState(false);
+  /* the columns in the file: a new report starts on the type's «نظرة سريعة» / Quick look columns, an edited one on its
+     own (an older report with none saved: the columns its file had), a day file's day always in (reportPicker.ts) */
+  const [columns, setColumns] = useState<string[]>(() => (initial ? inTypeOrder(initial.section, pickedColumns(initial.section, initial.columns)) : quickColumns(0)));
   const [bad, setBad] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -376,19 +377,11 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
       input.current?.focus();
       return;
     }
-    const offered = columnsOf(section).map((c) => c.id);
-    const ticked = offered.filter((id) => columns.includes(id));
-    if (!ticked.length) {
-      setColsBad(true);
-      return;
-    }
+    /* the picker never leaves the file with none (reportPicker.ts); its columns as the type offers them now */
+    const ticked = inTypeOrder(section, columns);
+    if (!ticked.length) return showToast({ title: w.picker.needOne, tone: "bad", duration: 2400 });
     /* a fixed period keeps no `period` (an edit from a picked one to a fixed one drops it) */
     onCreate({ name: clean, section, range, format, period: range >= PICKED_RANGE && picked ? picked : undefined, columns: ticked });
-  };
-  const offered = columnsOf(section);
-  const tick = (id: string, on: boolean) => {
-    setColsBad(false);
-    setColumns((c) => (on ? [...c.filter((x) => x !== id), id] : c.filter((x) => x !== id)));
   };
   const typed = name.trim();
   const meta = `${w.types[section]} · ${range >= PICKED_RANGE && picked ? reportsCopy[lang].periodName(picked) : w.ranges[range]}`;
@@ -403,6 +396,12 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
     </label>
   );
   const pdf = format === PDF;
+  /* the bar's rows line: a day file's days (or months, in a long period) as the file will have them */
+  const rowsLine = useMemo(() => {
+    const p = filePeriod(range >= PICKED_RANGE && picked ? picked : reportPeriod({ range, period: undefined }), new Date(now));
+    return w.picker.rows(section, p.days.length, p.monthly);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, range, year, month, quarter, lang]);
   return (
     <section ref={root} className={`rp rp-cr${pdf ? " is-pdf" : ""}`} dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} aria-labelledby="rp-title">
       <form onSubmit={submit} noValidate className="contents">
@@ -450,9 +449,8 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
                   onChange={(e) => {
                     const next = Number(e.target.value);
                     setSection(next);
-                    /* another type has other columns: its sensible ones, ticked afresh */
-                    setColumns(defaultColumns(next));
-                    setColsBad(false);
+                    /* another type has other columns: its Quick look afresh */
+                    setColumns(quickColumns(next));
                   }}
                 >
                   {TYPE_ORDER.map((i) => (
@@ -511,37 +509,8 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
                 ))}
               </div>
             </fieldset>
-            <div className="rp-field rp-cols" role="group" aria-labelledby="rp-cols-label" aria-describedby={colsBad ? "rp-cols-err" : undefined}>
-              <div className="rp-cols-head">
-                <span className="rp-label" id="rp-cols-label">
-                  {w.columns} <span className="rp-cols-n">{w.columnsCount(offered.filter((c) => columns.includes(c.id)).length, offered.length)}</span>
-                </span>
-                <span className="rp-cols-tools">
-                  <button type="button" className="rp-link" onClick={() => {
-                      setColumns(offered.map((c) => c.id));
-                      setColsBad(false);
-                    }}>{w.selectAll}</button>
-                  <button type="button" className="rp-link" onClick={() => setColumns([])}>{w.selectNone}</button>
-                </span>
-              </div>
-              <div className="rp-cols-list">
-                {offered.map((c) => {
-                  const on = columns.includes(c.id);
-                  return (
-                    <label key={c.id} className={`rp-col${on ? " is-on" : ""}`}>
-                      {/* PARITY: use GlassCheck */}
-                      <input type="checkbox" checked={on} onChange={(e) => tick(c.id, e.target.checked)} />
-                      <span>{lang === "ar" ? c.ar : c.en}</span>
-                    </label>
-                  );
-                })}
-              </div>
-              {colsBad && (
-                <p id="rp-cols-err" className="rp-err" role="alert">
-                  {w.columnsError}
-                </p>
-              )}
-            </div>
+            {/* the file's columns: sections with switches, a new report on its Quick look columns (owner, 20 Dec 2026: IDEA 2, no ready-made sets) */}
+            <ColumnPicker key={section} lang={lang} section={section} columns={columns} onChange={setColumns} meta={`${pdf ? "PDF" : "CSV"} · ${rowsLine}`} />
           </div>
           <div className="rp-preview" aria-hidden="true">
             <div className="rp-sheet">

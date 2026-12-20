@@ -89,9 +89,10 @@ const OPS = new Set(["=", "+", "−", "×", "÷"]);
 
 /**
  * The "?" next to a figure on the Reports pages. Hover it, focus it with the keyboard, or tap it to see what the number
- * means and, where it applies, how it is worked out; Escape lets go.
+ * means and, where it applies, how it is worked out; Escape lets go. `align` "end": the card opens toward the start side
+ * from the "?" (a "?" near the end of a narrow panel: the report file's column picker), so it stays inside.
  */
-export function InfoTip({ info: h }: { info: HelpInfo }) {
+export function InfoTip({ info: h, align = "start" }: { info: HelpInfo; align?: "start" | "end" }) {
   const tipId = useId();
   return (
     <span className="group relative inline-flex">
@@ -107,7 +108,7 @@ export function InfoTip({ info: h }: { info: HelpInfo }) {
       <span
         id={tipId}
         role="tooltip"
-        className="pointer-events-none invisible absolute start-0 top-full z-30 mt-2 w-72 max-w-[80vw] translate-y-1 rounded-xl border border-fg/15 bg-card p-4 text-start font-normal opacity-0 shadow-2xl transition duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100"
+        className={`pointer-events-none invisible absolute ${align === "end" ? "end-0" : "start-0"} top-full z-30 mt-2 w-72 max-w-[80vw] translate-y-1 rounded-xl border border-fg/15 bg-card p-4 text-start font-normal opacity-0 shadow-2xl transition duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100`}
       >
         <span className="block text-sm font-bold">{h.title}</span>
         <span className="mt-2 block text-sm leading-relaxed text-muted">{h.desc}</span>

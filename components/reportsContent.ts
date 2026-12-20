@@ -523,14 +523,39 @@ function words(ar: boolean) {
       formats: ["Excel (CSV)", "PDF"],
       /* by the saved section number (components/reportColumns.ts FILES); the form offers them in TYPE_ORDER */
       types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory"), t("الطلبات بالتفصيل", "Order lines"), t("كشف عمولة بسطة", "Bastah commission statement")],
-      /* the columns he ticks for the file (the same for the CSV and the PDF) */
-      columns: t("أعمدة الملف", "Columns in the file"),
-      columnsCount: (n: number, all: number) => (ar ? `${n} من ${all}` : `${n} of ${all}`),
       /* the saved report's line in «إدارة التقارير» */
       columnsLine: (n: number, all: number) => (ar ? `الأعمدة: ${n} من ${all}` : `Columns: ${n} of ${all}`),
-      selectAll: t("تحديد الكل", "Select all"),
-      selectNone: t("إلغاء الكل", "Select none"),
-      columnsError: t("اختر عمودًا واحدًا على الأقل.", "Pick at least one column."),
+      /* the column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» of Downloads/Dukkan-QA/column-picker-ideas.html,
+         components/reportPicker.ts); the sections' names and each column's «؟» are in reportColumnsContent.ts */
+      picker: {
+        /* the heading over the sections */
+        title: t("أعمدة الملف", "File columns"),
+        /* under a section's name */
+        inGroup: (n: number, all: number) => (ar ? `${n} من ${all} في الملف` : `${n} of ${all} in the file`),
+        /* a section's own switch */
+        groupAll: (name: string) => (ar ? `كل أعمدة ${name}` : `All columns in ${name}`),
+        /* the bar at the bottom: the count big, then these words */
+        inFile: (n: number) => (ar ? (n === 1 ? "عمود في الملف" : n === 2 ? "عمودان في الملف" : n % 100 >= 3 && n % 100 <= 10 ? "أعمدة في الملف" : "عمودًا في الملف") : n === 1 ? "column in the file" : "columns in the file"),
+        /* the file's rows (a day file: its days, or its months in a long period; others: one per what it lists) */
+        rows: (section: number, n: number, monthly: boolean): string => {
+          const per = [
+            t("صف لكل يوم", "one per day"),
+            t("صف لكل يوم", "one per day"),
+            t("صف لكل عميل", "one row per customer"),
+            t("صف لكل يوم", "one per day"),
+            t("صف لكل سلة", "one row per cart"),
+            t("صف لكل طريقة دفع", "one row per way to pay"),
+            t("صف لكل منتج", "one row per product"),
+            t("صف لكل طلب", "one row per order"),
+            t("صف لكل طلب موصَّل", "one row per delivered order"),
+          ][section] ?? "";
+          if (section !== 0 && section !== 1 && section !== 3) return per;
+          const each = monthly ? t("صف لكل شهر", "one per month") : per;
+          const count = ar ? arCount(n, { one: "صف واحد", two: "صفان", few: "صفوف", many: "صفًا" }) : `${n} ${n === 1 ? "row" : "rows"}`;
+          return ar ? `${count}، ${each}` : `${count}, ${each}`;
+        },
+        needOne: t("الملف يحتاج عمودًا واحدًا على الأقل", "The file needs at least one column"),
+      },
       edit: t("تعديل", "Edit"),
       editTitle: t("تعديل التقرير", "Edit report"),
       saveEdit: t("حفظ التعديل", "Save changes"),
