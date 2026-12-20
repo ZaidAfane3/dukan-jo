@@ -13,7 +13,8 @@ export function SeenShipMark({ className = "h-12 w-12" }: { className?: string }
     <svg viewBox="0 0 64 64" className={className} role="img" aria-label="Bastah Ship">
       <defs>
         <linearGradient id="ssBg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style={{ stopColor: "rgb(var(--brand-ink))" }} />
+          {/* Purple to Lavender (owner, 20 Dec 2026: the mark is purple; it began on Dark, which looked black) */}
+          <stop offset="0" style={{ stopColor: "rgb(var(--purple-text))" }} />
           <stop offset="1" style={{ stopColor: "rgb(var(--brand))" }} />
         </linearGradient>
       </defs>
