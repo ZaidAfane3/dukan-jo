@@ -59,8 +59,8 @@ describe("what Diwan saves", () => {
 
 describe("a store's plan now", () => {
   it("none given: Diwan's plan; given: his own", () => {
-    expect(planNow(PLANS_DEFAULT, row(), "2026-12-22")).toEqual({ plan: "pro", active: "pro", overdue: false });
-    expect(planNow({ ...PLANS_DEFAULT, fallback: "basic" }, row(), "2026-12-22").active).toBe("basic");
+    expect(planNow(PLANS_DEFAULT, row(), "2026-12-22")).toEqual({ plan: "basic", active: "basic", overdue: false });
+    expect(planNow({ ...PLANS_DEFAULT, fallback: "pro" }, row(), "2026-12-22").active).toBe("pro");
     expect(planNow(PLANS_DEFAULT, row({ plan: "growth" }), "2026-12-22").active).toBe("growth");
   });
   it("past its paid date nothing is locked, unless Diwan chose Basic; the last paid day still counts", () => {

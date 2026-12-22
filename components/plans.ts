@@ -57,8 +57,8 @@ export const PLANS_DEFAULT: PlansSetting = {
     growth: { price: 19.99, products: 1_000, pictureMb: 1_000, campaignEmails: 5_000, cartReminders: 1, reportMonths: 0 },
     pro: { price: 39.99, products: 2_000, pictureMb: 3_000, campaignEmails: 40_000, cartReminders: 3, reportMonths: 0 },
   },
-  /* not decided by the owner yet: nothing that works today locks by itself */
-  fallback: "pro",
+  /* the free start has Basic's features and limits (owner, 22 Dec 2026) */
+  fallback: "basic",
   features: {
     ownDomain: "growth",
     instagram: "growth",
