@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cleanProduct, PRODUCT_MAX } from "@/components/records";
 import { lineName, mainWordsOnly, missingWords, otherLang, productInLang } from "@/components/productWords";
 import { productJsonLd } from "@/components/jsonLd";
+import { demoSeed } from "@/components/demoData";
 import { priceCart } from "@/components/safeOrder";
 import { searchIndex, searchProducts } from "@/components/storefront/search";
 import type { PublicStoreOpen } from "@/components/publicStore";
@@ -116,5 +117,15 @@ describe("an order", () => {
     expect(await name(null, "customer")).toBe("حقيبة");
     expect(await name("en")).toBe("حقيبة");
     expect(lineName({ name: "قديم" }, "en")).toBe("قديم");
+  });
+});
+
+describe("the tour's sample store", () => {
+  it("has every product in both languages", () => {
+    for (const l of ["ar", "en"] as const) {
+      const list = JSON.parse(demoSeed(l).local["seen-products"]) as Record<string, unknown>[];
+      expect(list.length).toBeGreaterThan(5);
+      expect(list.flatMap((p) => missingWords(p))).toEqual([]);
+    }
   });
 });

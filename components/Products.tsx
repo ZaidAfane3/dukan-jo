@@ -1462,7 +1462,7 @@ export function Products() {
                         <RudeNote lang={lang} text={draft[wordKey("name", otherOf("name"))]} />
                       </div>
                     )}
-                    {missingNow.length > 0 && <MissingNote>{missingNow.map((m) => mw.product(m.lang, m.fields)).join(" ")}</MissingNote>}
+                    {missingNow.length > 0 && <MissingNote className="mt-2">{missingNow.map((m) => mw.product(m.lang, m.fields)).join(" ")}</MissingNote>}
 
                     <div className="pp-f">
                       <Lbl required>{p.images}</Lbl>
