@@ -261,10 +261,25 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-ov.on .pp-askb,
 .pp-ov.on .pp-cropb { transform: none; }
 .pp-askb p { margin: 0; font: 600 15px/1.6 var(--display); }
-/* the how-to's phone as a big page (InstagramHowTo.tsx): the whole screen, the phone as tall as it allows */
+/* the how-to's window (InstagramHowTo.tsx): the phone as tall as the screen leaves room for */
+.pp-askb.ig-how-win { width: min(500px, 100%); }
+.ig-how-pic img { max-height: max(300px, calc(100dvh - 290px)); }
+/* the phone as a big page: the whole screen; from 760px wide the words and buttons stand beside it */
 .pp-ov:has(.ig-how-big) { padding: 0; }
-.pp-ov .pp-askb.ig-how-big { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; overflow: auto; }
-.ig-how-big .pp-acts { margin-top: 12px; }
+.pp-ov .pp-askb.ig-how-big { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 16px; border: 0; border-radius: 0; overflow: auto; }
+.ig-how-big .ig-how-pic img { max-height: max(300px, calc(100dvh - 200px)); }
+.ig-how-big > #ig-how-t { padding-inline: 52px; text-align: center; }
+@media (max-width: 759px) { .ig-how-big .pp-acts { display: none; } }
+@media (min-width: 760px) {
+  .pp-ov .pp-askb.ig-how-big { display: grid; grid-template: 1fr auto auto auto auto 1fr / auto 300px; justify-content: center; align-items: center; column-gap: 40px; }
+  .ig-how-big .ig-how { display: contents; }
+  .ig-how-big .ig-how-pic { grid-area: 1 / 1 / 7 / 2; }
+  .ig-how-big .ig-how-pic img { max-height: calc(100dvh - 32px); }
+  .ig-how-big > #ig-how-t { grid-area: 2 / 2; padding: 0; font-size: 20px; }
+  .ig-how-big .ig-how-nav { grid-area: 3 / 2; margin-top: 20px; }
+  .ig-how-big .ig-how-at { grid-area: 4 / 2; }
+  .ig-how-big .pp-acts { grid-area: 5 / 2; justify-content: center; margin-top: 20px; }
+}
 /* room for the phone's language button in the window's top right corner, in both directions */
 .pp-askb:not(.ig-how-big) > #ig-how-t { padding-right: 52px; }
 .pp-dbtn { background: var(--bad); color: #fff; }

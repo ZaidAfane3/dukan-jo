@@ -795,7 +795,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       />
       {howShown && (
         <div className={`pp-ov ${howOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setHowShown(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className={`pp-askb relative ${howBig ? "ig-how-big" : "!max-w-[440px]"}`}>
+          <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className={`pp-askb relative ${howBig ? "ig-how-big" : "ig-how-win"}`}>
             <p id="ig-how-t">{t.howTitle}</p>
             {/* the owner's recorded how-to in this language, step by step with pause, play, previous and next */}
             <InstagramHowTo lang={lang} big={howBig} setBig={setHowBig} />
