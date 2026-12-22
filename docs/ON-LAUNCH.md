@@ -197,7 +197,7 @@ www.example.com open the store: **the root is served and www.example.com is sent
       it. A per-store TXT record (`_bastah.<domain>` = a token) or Cloudflare's own hostname validation would close that.
 - [ ] Later: buy a domain inside Bastah through Name.com (reseller account; owner, 15 Dec 2026).
 
-- [ ] **Decide: the real plans.** /pricing shows sample plans and prices (9, 19 and 39 JOD a month, `components/site/pricingContent.ts`),
+- [ ] **Decide: the real plans.** /pricing shows sample plans and prices (9.99, 19.99 and 39.99 JOD a month, `components/site/pricingContent.ts`),
       made up on 22 Dec 2026. Set the real ones, build what limits a store by its plan, and make the FAQ page's cost answer match.
 
 ## 5. Later improvements (not needed for launch)

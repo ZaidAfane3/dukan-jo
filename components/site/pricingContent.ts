@@ -28,7 +28,7 @@ export const PLANS: Plan[] = [
   {
     id: "basic",
     name: bi("Basic", "الأساسية"),
-    price: 9,
+    price: 9.99,
     blurb: bi("For a new store that wants to start selling online.", "لمتجر جديد يريد أن يبدأ البيع عبر الإنترنت."),
     go: bi("Get started", "ابدأ الآن"),
     listTitle: bi("Basic includes:", "تشمل الأساسية:"),
@@ -43,7 +43,7 @@ export const PLANS: Plan[] = [
   {
     id: "growth",
     name: bi("Growth", "النمو"),
-    price: 19,
+    price: 19.99,
     main: true,
     blurb: bi("For a store that sells every day and wants more customers.", "لمتجر يبيع كل يوم ويريد عملاء أكثر."),
     go: bi("Choose Growth", "اختر النمو"),
@@ -59,7 +59,7 @@ export const PLANS: Plan[] = [
   {
     id: "pro",
     name: bi("Pro", "الاحترافية"),
-    price: 39,
+    price: 39.99,
     blurb: bi("For a busy store that wants Bastah's team close by.", "لمتجر نشيط يريد فريق بسطة إلى جانبه."),
     go: bi("Choose Pro", "اختر الاحترافية"),
     listTitle: bi("Everything in Growth, plus:", "كل ما في النمو، بالإضافة إلى:"),
