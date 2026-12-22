@@ -38,7 +38,8 @@ type Entry = { p: StoreProduct; name: string; cats: string; catList: string[]; r
 export function searchIndex(products: StoreProduct[]): Entry[] {
   return products.map((p) => ({
     p,
-    name: foldText(p.name),
+    /* and its name in the store's other language: found by either, whichever is shown */
+    name: foldText(Array.from(new Set([p.name, p.mainName, p.nameAr, p.nameEn].filter(Boolean))).join(" ")),
     cats: foldText(categoriesOf(p).join(" ")),
     catList: categoriesOf(p).map(foldText),
     rest: foldText([p.description, p.notes, p.brand].filter(Boolean).join(" ")),

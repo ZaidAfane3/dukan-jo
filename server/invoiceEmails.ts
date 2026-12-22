@@ -113,7 +113,7 @@ async function sendInvoiceEmail(accountId: string, orderId: string, status: stri
   const pool = await db();
   const shop = await shopOf(pool, accountId);
   if (!shop || shop.status === "suspended") return;
-  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store);
+  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store, "customer");
   const to = o?.email ?? "";
   if (!o || !to) return;
 

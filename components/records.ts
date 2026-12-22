@@ -9,6 +9,8 @@ import { latin } from "./digits";
 import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
+import { wordKey, type ProductWords, type WordField } from "./productWords";
+import { textLang } from "./storeEnglish";
 import { cleanSku, cleanSkus, cleanVatBp, lineFactsOf } from "./reportFacts";
 import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 
@@ -97,7 +99,8 @@ export function storeTime(now = new Date(), timeZone = "Asia/Amman"): string {
 export type SendBy = "whatsapp" | "email" | "both";
 const SEND_BY: readonly SendBy[] = ["whatsapp", "email", "both"];
 
-export type Product = {
+/* (ProductWords: its name and description in the store's other language, components/productWords.ts) */
+export type Product = ProductWords & {
   id: number;
   /* Photos of the product (small pictures kept with it), the first one is the main one */
   images?: string[];
@@ -185,6 +188,21 @@ export const PRODUCT_MAX = { name: 120, category: 40, categories: 10, brand: 60,
 /** The most a new category can be typed in (the product form's box) */
 export const NEW_CATEGORY_MAX = 30;
 
+/** A product's words in the store's other language as they are saved (components/productWords.ts), cleaned and cut like its
+    main words. One other language a field: with both (a damaged save), the one its main words are not in stays. */
+export function cleanProductWords(x: Record<string, unknown>): ProductWords {
+  const out: ProductWords = {};
+  for (const f of ["name", "description"] as WordField[]) {
+    const clean = (v: unknown) => (f === "name" ? cleanLine(v, PRODUCT_MAX.name) : cleanLines(v, PRODUCT_MAX.description));
+    const ar = clean(x[wordKey(f, "ar")]);
+    const en = clean(x[wordKey(f, "en")]);
+    const l = ar && en ? (textLang(clean(x[f]) || clean(x.name)) === "ar" ? "en" : "ar") : ar ? "ar" : "en";
+    const v = l === "ar" ? ar : en;
+    if (v) out[wordKey(f, l)] = v;
+  }
+  return out;
+}
+
 export type ProductProblem = "name" | "price" | "sale" | "images" | "quantity" | "sizes";
 
 /** What is wrong with a product before it is saved, field by field (empty when nothing is).
@@ -221,6 +239,7 @@ export function cleanProduct(raw: Record<string, unknown>): Product | null {
     images,
     focus: f ? { x: percent(f.x), y: percent(f.y), ...(typeof f.zoom === "number" && Number.isFinite(f.zoom) ? { zoom: Math.max(1, Math.min(4, f.zoom)) } : {}) } : undefined,
     name: cleanLine(x.name, PRODUCT_MAX.name) || "—",
+    ...cleanProductWords(x),
     ...(() => {
       const kind = productKind(x.kind);
       const sizes = productSizes(x);

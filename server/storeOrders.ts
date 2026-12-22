@@ -1,7 +1,7 @@
 import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
-import { checkCoupon, cleanCoupon, cleanInvoice, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
+import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { latin } from "@/components/digits";
@@ -24,7 +24,8 @@ import { cartsRecovered } from "./storeCarts";
 import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollowOrder, usableNextCode, useNextCode, type NextCode } from "./nextOrderCodes";
 import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
-import { customerLang } from "./storeEnglish";
+import { lineNames } from "@/components/productWords";
+import { langIn, storeLangOf } from "./storeEnglish";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 import { INVOICE_KEY } from "@/components/ordersContent";
@@ -93,8 +94,9 @@ export const isOpen = (s: Pick<Shop, "status" | "published" | "paused">) => s.st
     delivered to an address (safeOrder productShips: a digital product, a service, or "Needs shipping" off). Also prices
     the carts customers leave (server/storeCarts.ts). Each product's colours too (safeOrder productColours): one must be
     chosen. `colours`: Diwan's product_colours switch; off, every product sells as having no colours (its colours are not
-    even read). `images` also has a colour's own first picture, under "<id>|<colour id>", for the order line of that colour. */
-export function catalogOf(products: unknown, o: { colours?: boolean } = {}): { catalog: Sellable[]; images: Map<number | string, string>; noShip: Set<number>; cats: Map<number, string[]> } {
+    even read). `images` also has a colour's own first picture, under "<id>|<colour id>", for the order line of that colour. `bothLangs`: the store is in both
+    languages, so each line also keeps its name in the other one (components/productWords.ts). */
+export function catalogOf(products: unknown, o: { colours?: boolean; bothLangs?: boolean } = {}): { catalog: Sellable[]; images: Map<number | string, string>; noShip: Set<number>; cats: Map<number, string[]> } {
   const list = Array.isArray(products) ? products.filter(isObj) : [];
   const catalog: Sellable[] = [];
   const images = new Map<number | string, string>();
@@ -110,7 +112,7 @@ export function catalogOf(products: unknown, o: { colours?: boolean } = {}): { c
     const price = money(p.price);
     const sizes = productSizes(p);
     const colours = o.colours !== false ? productColours(p) : [];
-    catalog.push({ id, name: cleanLine(p.name, PRODUCT_MAX.name) || "—", price, sale: salePrice(price, p.sale), quantity: sellableStock(p), ...(sizes.length ? { sizes } : {}), ...(colours.length ? { colours } : {}) });
+    catalog.push({ id, name: cleanLine(p.name, PRODUCT_MAX.name) || "—", ...(o.bothLangs ? lineNames(cleanProductWords(p)) : {}), price, sale: salePrice(price, p.sale), quantity: sellableStock(p), ...(sizes.length ? { sizes } : {}), ...(colours.length ? { colours } : {}) });
     /* a colour's own first picture, for its order lines (only while the product has a picture for each colour) */
     if (colours.length && p.colourPics === true && Array.isArray(p.colours)) {
       for (const c of p.colours) {
@@ -264,7 +266,7 @@ async function orderByAttempt(c: PoolClient, account: string, key: string): Prom
   );
   const o = done.rows[0];
   if (!o) return null;
-  const items = (Array.isArray(o.items) ? o.items : []).map((it: Record<string, unknown>) => ({ id: Number(it.id), name: String(it.name ?? ""), qty: Number(it.qty), price: Number(it.price), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(lineColour(it.colour) ? { colour: lineColour(it.colour) as LineColour } : {}) }));
+  const items = (Array.isArray(o.items) ? o.items : []).map((it: Record<string, unknown>) => ({ id: Number(it.id), name: String(it.name ?? ""), ...lineNames(it), qty: Number(it.qty), price: Number(it.price), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(lineColour(it.colour) ? { colour: lineColour(it.colour) as LineColour } : {}) }));
   /* its code still comes on delivery: its next-order coupon is still on (server/nextOrderCodes.ts nextCodeComes) */
   const later = await nextCodeComes(c, account, typeof o.next_coupon === "string" ? o.next_coupon : null);
   return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, ...(o.status === "review" ? { review: true } : {}), ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(later ? { nextLater: true } : {}) };
@@ -363,7 +365,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        delivers to (storeDelivery), pickup only when the store offers it, and a way to pay that Bastah has on and he
        chose (orderPays) */
     const setup = cleanSetup(parse(data.get("seen-setup")));
-    const orderLang = await customerLang(c, id, body.lang);
+    const languages = await storeLangOf(c, id);
+    const orderLang = langIn(languages, body.lang);
     const ship = settings.dukkan_ship;
     /* no delivery choice saved: no home delivery at all (checkoutShipMode null, storeDelivery null), never Bastah Ship
        chosen for him (owner, 16 Dec 2026); pickup still works when he allows it */
@@ -380,7 +383,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* every price and the stock from the shop's saved products, never from the customer's browser */
     const products = parse(data.get("seen-products"));
     /* Diwan's product colours off: every product is sold as having no colours (a colour sent is ignored) */
-    const { catalog, images, noShip, cats } = catalogOf(products, { colours: settings.product_colours.on });
+    const { catalog, images, noShip, cats } = catalogOf(products, { colours: settings.product_colours.on, bothLangs: languages === "both" });
     /* a cart of only products that are not delivered (codes, gift cards, services: safeOrder productShips) has no
        delivery: no fee, no city or address, and no delivery choice needed. One product that ships: as usual. */
     const ships = (lines as { id?: unknown }[]).some((l) => {

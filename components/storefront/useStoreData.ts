@@ -15,7 +15,9 @@ import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue, WARM_HUE } from "./NoPhoto";
-import { PRODUCT_MAX, productCategories } from "../records";
+import { cleanProductWords, PRODUCT_MAX, productCategories } from "../records";
+import { lineNames, mainWordsOnly, productInLang } from "../productWords";
+import { myOnlyLang } from "./storeLanguageNow";
 import { shownMobile } from "../phone";
 import { cleanCategoryList, storeCategories, withCategoryNames, withOtherCategory, type CategoryItem } from "./categories";
 import { cleanRatings, type ShownRating } from "./ratingRules";
@@ -30,7 +32,13 @@ export type StoreColour = ColourStock & { images?: string[] };
 
 export type StoreProduct = {
   id: number;
+  /* in the language shown (components/productWords.ts productInLang) */
   name: string;
+  /* its main name, when the other language's is shown in its place: what an order keeps; and the other language's name
+     (a search finds the product by either) */
+  mainName?: string;
+  nameAr?: string;
+  nameEn?: string;
   /* the first of its categories (the label on its card) */
   category: string;
   /* every category it is in, when it is in more than one (the menu lists it under each, its page names them all) */
@@ -188,6 +196,8 @@ export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
     /* the words are cleaned like the dashboard and the server clean them (cleanProduct, publicStore.ts): a save sent
        straight to the server could hold a huge name or hidden direction marks */
     name: cleanLine(p.name, PRODUCT_MAX.name),
+    ...(typeof p.mainName === "string" ? { mainName: cleanLine(p.mainName, PRODUCT_MAX.name) } : {}),
+    ...lineNames(cleanProductWords(typeof p.mainName === "string" ? { ...p, name: p.mainName } : p)),
     ...(() => {
       const all = productCategories(p);
       return { category: all[0] ?? "", ...(all.length > 1 ? { categories: all } : {}) };
@@ -253,7 +263,10 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
   /* his own preview: the places in his online sales worked out from his own products, as the server sends visitors them
      (Diwan's «الأكثر مبيعًا» off: none); a visitor's come from the server */
   const ranks = visitor || publicSettings().best_selling?.on === false ? null : salesRanks(list.filter((p) => !p.deletedAt && !p.hidden));
-  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct({ ...(coloursOn ? p : { ...p, colours: undefined }), ...(visitor ? {} : { rank: ranks?.get(p.id as number) }) })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
+  /* each product's name and description in the language shown; a store in one language: its main words, as saved */
+  const oneLang = visitor ? !!visitor.onlyLang : myOnlyLang(publicSettings().store_english?.on !== false) !== null;
+  const said = (p: Record<string, unknown>) => (oneLang ? mainWordsOnly(p) : productInLang(p, lang));
+  const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct({ ...said(coloursOn ? p : { ...p, colours: undefined }), ...(visitor ? {} : { rank: ranks?.get(p.id as number) }) })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
 
   const isDemo = sample;
   /* his categories list (the Products page): its categories show even before a product is in them (none with samples),

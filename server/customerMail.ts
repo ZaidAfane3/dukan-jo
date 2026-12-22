@@ -138,7 +138,7 @@ export async function emailOrderCustomer(accountId: string, orderId: string, wor
   const shop = await shopOf(pool, accountId);
   if (!shop) return { status: 404, body: { result: "none" } };
   /* only an order of his own store: the query is by the order's id AND his account */
-  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store);
+  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store, "customer");
   if (!o) return { status: 404, body: { result: "none" } };
   if (shop.status === "suspended") return { status: 423, body: { result: "suspended" } };
   if (!o.email.includes("@")) return { status: 409, body: { result: "no-email" } };

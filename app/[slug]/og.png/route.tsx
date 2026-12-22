@@ -5,6 +5,7 @@ import type { NextRequest } from "next/server";
 import { tooMany } from "@/server/auth";
 import { publicStore } from "@/server/publicStore";
 import { money, salePrice } from "@/components/safeOrder";
+import { productInLang } from "@/components/productWords";
 import { moneyText } from "@/components/moneyText";
 import { SITE_HOST } from "@/components/siteAddress";
 import { BASTAH_B, BASTAH_B_IN_ICON } from "@/components/bastahLogoArt";
@@ -102,7 +103,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const name = store.setup.name || store.setup.slug;
   const address = `${SITE_HOST}/${store.setup.slug}`;
   const p = req.nextUrl.searchParams.get("p");
-  const product = p ? store.products.find((x) => String(x.id) === p) : undefined;
+  const saved = p ? store.products.find((x) => String(x.id) === p) : undefined;
+  /* the shared page's language (app/[slug]/page.tsx names it only when the product has another name in it) */
+  const l = req.nextUrl.searchParams.get("lang");
+  const product = saved && (l === "ar" || l === "en") ? productInLang(saved, l) : saved;
   const firstPic = (x: Record<string, unknown>) => (Array.isArray(x.images) ? x.images[0] : undefined);
 
   const [logo, ...pics] = await Promise.all([
