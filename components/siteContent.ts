@@ -79,7 +79,7 @@ export type SiteContent = {
     otherLangLabel: Bi;
     login: SiteLink;
     start: SiteLink;
-    /** what "Start free" says, and where it goes, for a merchant who is signed in */
+    /** what "Start now" says, and where it goes, for a merchant who is signed in */
     dashboard: Bi;
   };
   hero: {
@@ -156,9 +156,9 @@ const RESOURCES = [
   menu("About", "من نحن", "/about", bi("A registered Jordanian company in Amman.", "شركة أردنية مسجّلة في عمّان."), "building"),
   menu("Contact", "تواصل معنا", "/contact", bi("Write to us at any time.", "راسلنا في أي وقت."), "mail"),
 ];
-const START = link("Start free", "ابدأ مجانًا", "/signup");
+const START = link("Start now", "ابدأ الآن", "/signup");
 const LOGIN = link("Log in", "تسجيل الدخول", "/signup?tab=login");
-const CREATE = link("Create your store for free", "أنشئ متجرك مجانًا", "/signup");
+const CREATE = link("Create your store", "أنشئ متجرك", "/signup");
 const DEMO = link("Try the demo", "تجربة المنصة", "/demo");
 const THEMES = link("Themes", "الثيمات", "/solutions/themes");
 const PRICING = link("Pricing", "الأسعار", "/pricing");
@@ -384,8 +384,8 @@ export const SITE_DEFAULTS: SiteContent = {
       {
         q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
         a: bi(
-          "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid.",
-          "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة.",
+          "Plans start at 9.99 JOD a month. Some ready made themes in the theme store are paid.",
+          "تبدأ الباقات من 9.99 د.أ شهريًا. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة.",
         ),
       },
       {

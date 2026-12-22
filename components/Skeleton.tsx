@@ -39,7 +39,7 @@ function NavItem({ width, menu = false, tag = "" }: { width: string; menu?: bool
 }
 
 /** The website's header (components/Nav.tsx, home.css .hdr): the logo, the five menu items (Solutions, Industries,
-    Themes, Pricing with its "Coming soon" pill, Resources), then the language, "Log in" and "Start free", which are
+    Themes, Pricing with its "Coming soon" pill, Resources), then the language, "Log in" and "Start now", which are
     words, not buttons; on the header's own colour (Neutral at 86%). Under 1081 px only the logo, the language and the menu
     button, like the real one. */
 function SiteBar() {
