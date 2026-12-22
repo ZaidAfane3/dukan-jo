@@ -21,6 +21,7 @@ import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
 import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
+import { PillGroup } from "./dash/PillGroup";
 import { loadConfig, loadDesignDraft, storeIsLive } from "./storefront/storage";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { pageMissingIn, shownLangs } from "./storefront/pageLanguage";
@@ -234,10 +235,12 @@ const copy = {
     errTitle: "Enter the page title",
     /* a store in both languages, a page missing its title or text in one of them (missingIn) */
     missing: { en: "English missing", ar: "Arabic missing" } as Record<Lang, string>,
-    missingHint: (l: Lang): string =>
-      l === "en"
-        ? "Your store has two languages, and this page is missing its English title or text. Without an English title, visitors who read your store in English don't see the page at all; without English text, they see only its title. To write it in English, save the page, then switch the dashboard to English and open it again."
-        : "Your store has two languages, and this page is missing its Arabic title or text. Without an Arabic title, visitors who read your store in Arabic don't see the page at all; without Arabic text, they see only its title. To write it in Arabic, save the page, then switch the dashboard to العربية and open it again.",
+    missingHint: (l: Lang, what: "title" | "text"): string => {
+      const L = l === "en" ? "English" : "Arabic";
+      return what === "title" ? `Visitors who read your store in ${L} don't see this page: its ${L} title is missing.` : `Visitors who read your store in ${L} see only the title: the ${L} text is missing.`;
+    },
+    writeIn: { en: "Write it in English", ar: "Write it in Arabic" } as Record<Lang, string>,
+    pageLang: "The language you are writing in",
     /* the page's readable address (pageAddress.ts) */
     addressL: "Page address (Optional)",
     addressHint: "A short name in English letters for the page's link, like about. Empty: the link uses the page's number. Links with the number keep working.",
@@ -340,10 +343,12 @@ const copy = {
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
     missing: { en: "ينقصها الإنجليزية", ar: "ينقصها العربية" } as Record<Lang, string>,
-    missingHint: (l: Lang): string =>
-      l === "en"
-        ? "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالإنجليزية. بلا عنوان بالإنجليزية لا يرى زوار متجرك بالإنجليزية الصفحة أبدًا، وبلا نص بالإنجليزية يرون عنوانها فقط. لتكتبها بالإنجليزية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى English وافتحها من جديد."
-        : "متجرك بلغتين، وهذه الصفحة ينقصها العنوان أو النص بالعربية. بلا عنوان بالعربية لا يرى زوار متجرك بالعربية الصفحة أبدًا، وبلا نص بالعربية يرون عنوانها فقط. لتكتبها بالعربية احفظ الصفحة، ثم بدّل لغة لوحة التحكم إلى العربية وافتحها من جديد.",
+    missingHint: (l: Lang, what: "title" | "text"): string => {
+      const L = l === "en" ? "بالإنجليزية" : "بالعربية";
+      return what === "title" ? `زوار متجرك ${L} لا يرون هذه الصفحة: عنوانها ${L} ناقص.` : `زوار متجرك ${L} يرون العنوان فقط: النص ${L} ناقص.`;
+    },
+    writeIn: { en: "اكتبها بالإنجليزية", ar: "اكتبها بالعربية" } as Record<Lang, string>,
+    pageLang: "اللغة التي تكتب بها",
     addressL: "رابط الصفحة (اختياري)",
     addressHint: "اسم قصير بأحرف إنجليزية لرابط الصفحة، مثل about. إن تركته فارغًا يستخدم الرابط رقم الصفحة، وتبقى الروابط التي فيها الرقم تعمل.",
     addressErr: { short: "استخدم حرفين أو رقمين على الأقل.", digits: "أضف حرفًا واحدًا على الأقل، فالأرقام وحدها أرقام صفحات.", reserved: "يستخدم متجرك هذه الكلمة نفسها. اختر غيرها.", taken: "صفحة أخرى من صفحاتك تستخدم هذا الرابط." } as Record<PageAddressProblem, string>,
@@ -1159,8 +1164,11 @@ function Editor({
   setLeaveThen: (then: (() => void) | null) => void;
 }) {
   const c = copy[lang];
-  /* the language of the words he writes here: the dashboard's, or his store's one language (storeEnglish.ts) */
-  const tl = textLang;
+  /* the language of the words he writes here: it starts as the dashboard's (or his store's one language, storeEnglish.ts);
+     a store in both languages switches it here, without leaving the page (owner, 22 Dec 2026) */
+  const [tl, setTl] = useState<Lang>(textLang);
+  /* what he wrote in the language not showing now, and what it was when it opened: one Save keeps both */
+  const [stash, setStash] = useState<Partial<Record<Lang, { title: string; doc: RichDoc; from: { title: string; doc: string } }>>>({});
   const other = tl === "ar" ? "en" : "ar";
   const ps = usePublicSettings();
   const sw = ps.info_pages;
@@ -1193,7 +1201,10 @@ function Editor({
   /* what he had when it opened (or last saved): the side panel's choices and the text as the box reads it back */
   const startDraft = useRef(JSON.stringify(draft));
   const [textChanged, setTextChanged] = useState(false);
-  const dirty = !lock && (textChanged || JSON.stringify(draft) !== startDraft.current);
+  const kept = stash[other];
+  const keptTitle = !!kept && kept.title !== kept.from.title;
+  const keptText = !!kept && JSON.stringify(kept.doc) !== kept.from.doc;
+  const dirty = !lock && (textChanged || keptTitle || keptText || JSON.stringify(draft) !== startDraft.current);
   useEffect(() => {
     onDirty(dirty);
   }, [dirty, onDirty]);
@@ -1206,10 +1217,41 @@ function Editor({
   const range = useRef<Range | null>(null);
 
   /* the template's text, as Bastah's staff wrote it in Diwan, for this language */
-  const tplDoc = (k: LegalPage): { title: string; doc: RichDoc } => {
+  const tplDoc = (k: LegalPage, l: Lang = tl): { title: string; doc: RichDoc } => {
     const tp = publicSettings().store_legal_templates[k];
-    const title = tp.title[tl] || tp.title[other];
-    return { title, doc: plainToRich(tp.body[tl] || tp.body[other], title) };
+    const o: Lang = l === "ar" ? "en" : "ar";
+    const title = tp.title[l] || tp.title[o];
+    return { title, doc: plainToRich(tp.body[l] || tp.body[o], title) };
+  };
+
+  /* the page's words in a language he has not opened yet */
+  const wordsIn = (l: Lang): { title: string; doc: RichDoc } => {
+    if (lock && draft.legal) return tplDoc(draft.legal, l);
+    if (!page) return { title: draft.legal ? publicSettings().store_legal_templates[draft.legal].title[l] ?? "" : "", doc: [] };
+    return { title: page.title[l] ?? "", doc: page.content[l] || page.rich?.[l]?.length ? richOf(page.rich, page.content[l], l, page.title[l]) : [] };
+  };
+  /* «العربية | English»: the words showing are put aside as they are, and the other language's come in */
+  const writeIn = (l: Lang) => {
+    const el = box.current;
+    if (l === tl || !el) return;
+    const opened = JSON.parse(startDraft.current) as typeof draft;
+    const here = { title: draft.title, doc: readEditor(el), from: { title: opened.title, doc: startDoc.current } };
+    const there = stash[l];
+    const next = there ?? wordsIn(l);
+    fillEditor(el, next.doc);
+    const read = JSON.stringify(readEditor(el));
+    startDoc.current = there ? there.from.doc : read;
+    startDraft.current = JSON.stringify({ ...opened, title: there ? there.from.title : next.title });
+    range.current = null;
+    setStash({ [tl]: here });
+    setTl(l);
+    setDoc(next.doc);
+    setTextChanged(read !== startDoc.current);
+    setDraft({ ...draft, title: next.title });
+    setErrors({});
+    setTitleCut(false);
+    setLinkOpen(false);
+    if (!next.title && !lock) setTimeout(() => titleRef.current?.focus({ preventScroll: true }), 0);
   };
 
   /* fills the box once, when the editor opens: the template (automated), his formatted text, or his plain text */
@@ -1333,8 +1375,14 @@ function Editor({
       setDoc(tp.doc);
       if (box.current) setTextChanged(JSON.stringify(readEditor(box.current)) !== startDoc.current);
       setDraft({ ...draft, auto: true, title: tp.title });
+      setStash({});
       setErrors({});
-    } else setDraft({ ...draft, auto: false });
+    } else {
+      setDraft({ ...draft, auto: false });
+      /* the other language starts from the template's text too, his to change from now on */
+      const was = publicSettings().store_legal_templates[draft.legal];
+      setStash(both && was.title[other] && was.body[other] ? { [other]: { ...tplDoc(draft.legal, other), from: { title: "", doc: "" } } } : {});
+    }
   };
 
   const save = (e: React.FormEvent) => {
@@ -1344,10 +1392,12 @@ function Editor({
     /* A page written only in the other language can still be saved from this one (to hide it, say): with both of this
        language's boxes empty they stay empty (the other language's text shows faded) and the page is checked by the
        other language's text. */
-    const byOther = !!page && visibleLength(draft.title) === 0 && richLength(now) === 0 && visibleLength(page.title[other] + page.content[other]) > 0;
+    const oth = kept ?? wordsIn(other);
+    const othLen = richLength(oth.doc);
+    const byOther = visibleLength(draft.title) === 0 && richLength(now) === 0 && visibleLength(oth.title) + othLen > 0;
     if (!lock) {
-      if (visibleLength(byOther && page ? page.title[other] : draft.title) < 2) next.title = c.errTitle;
-      const n = byOther && page ? visibleLength(page.content[other]) : richLength(now);
+      if (visibleLength(byOther ? oth.title : draft.title) < 2) next.title = c.errTitle;
+      const n = byOther ? othLen : richLength(now);
       if (n < 5) next.content = c.errContent;
       else if (!byOther && n > RICH_MAX) next.content = c.errLong;
     }
@@ -1355,6 +1405,10 @@ function Editor({
     const address = keptPageAddress(draft.address);
     const addrProblem = pageAddressProblem(address, pagesNow.current, draft.id);
     if (addrProblem) next.address = c.addressErr[addrProblem];
+    /* what to fix is in the other language: it opens, so the message stands by the right box */
+    const tooLong = !lock && keptText && othLen > RICH_MAX && !next.title && !next.content;
+    if (tooLong) next.content = c.errLong;
+    if (both && (tooLong || (byOther && (next.title || next.content)))) writeIn(other);
     setErrors(next);
     if (next.title || next.content || next.address) {
       /* «احفظ ثم غادر» with something to fix: he stays, at the field to fix */
@@ -1370,7 +1424,7 @@ function Editor({
     const tp = lock && draft.legal ? ps.store_legal_templates[draft.legal] : null;
     const plain = cleanLines(richPlain(now), RICH_MAX + 2000);
     /* this language's words; the other language's stay as they are */
-    const words = (saved: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
+    const wordsHere = (saved: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
       if (tp) return { title: { ...tp.title }, content: { ...tp.body } };
       /* An automated policy he turns off here keeps, in the other language, the template's words as customers read them
          until now (pages test 18 Dec 2026, POL-01): the copy saved with it can be older than Diwan's template */
@@ -1389,6 +1443,17 @@ function Editor({
       if (rich && now.length) r[tl] = now;
       else delete r[tl];
       return { title, content, ...(r.en || r.ar ? { rich: r } : {}) };
+    };
+    /* and what he wrote in the other language before switching */
+    const words = (saved: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
+      const w = wordsHere(saved);
+      if (tp || !kept || (!keptTitle && !keptText)) return w;
+      const title = keptTitle ? { ...w.title, [other]: cleanLine(fitPageTitle(kept.title), PAGE_TITLE_MAX) } : w.title;
+      if (!keptText) return { ...w, title };
+      const r: RichBi = { ...(w.rich ?? {}) };
+      if (rich && kept.doc.length) r[other] = kept.doc;
+      else r[other] = undefined;
+      return { title, content: { ...w.content, [other]: cleanLines(richPlain(kept.doc), RICH_MAX + 2000) }, ...(r.en || r.ar ? { rich: r } : {}) };
     };
     const meta = {
       published: draft.published,
@@ -1421,6 +1486,7 @@ function Editor({
     /* kept: nothing is left to lose by leaving */
     startDraft.current = JSON.stringify(draft);
     startDoc.current = JSON.stringify(now);
+    if (kept) setStash({ [other]: { ...kept, from: { title: kept.title, doc: JSON.stringify(kept.doc) } } });
     setTextChanged(false);
     onDirty(false);
     const after = thenLeave.current;
@@ -1441,6 +1507,18 @@ function Editor({
   const heading = (policy ? (isNew ? c.addPol : c.editPol) : isNew ? c.addPage : c.editPage) as [string, string];
   const placeholder = page && !page.content[tl] && page.content[other] ? page.content[other].slice(0, 400) : draft.legal ? c.polPh : draft.pol ? c.ownPh : c.contentPh;
   const hasText = len > 0;
+  /* a store in both languages: what the page is missing in one of them, as it stands in the boxes now (missingIn's rule) */
+  const has: Record<Lang, { title: boolean; text: boolean }> = {
+    [tl]: { title: !!draft.title.trim(), text: hasText },
+    [other]: kept
+      ? { title: !!kept.title.trim(), text: richLength(kept.doc) > 0 }
+      : { title: !!page?.title[other]?.trim(), text: !!page?.content[other]?.trim() || !richEmpty(page?.rich?.[other]) },
+  } as Record<Lang, { title: boolean; text: boolean }>;
+  const lacks = (l: Lang): "title" | "text" | null => {
+    const o = has[l === "ar" ? "en" : "ar"];
+    return !(o.title || o.text) ? null : !has[l].title ? "title" : o.text && !has[l].text ? "text" : null;
+  };
+  const lackL = both && !lock ? ([other, tl] as Lang[]).find((l) => lacks(l)) ?? null : null;
   const rtl = lang === "ar";
   /* the alignment buttons: the reading side first («محاذاة لليمين» in Arabic, "Align left" in English) */
   const AL = {
@@ -1484,13 +1562,6 @@ function Editor({
 
       <form ref={formRef} onSubmit={save} noValidate className="grid items-start gap-[22px] min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3.5">
-          {/* a store in both languages: the page (as saved; a new one has none yet) is missing its words in the other one */}
-          {both && !lock && (!page || missingIn(page, other, sw.auto)) && (
-            <p role="note" className="flex items-start gap-2.5 rounded-xl bg-dk-warn-tint px-4 py-3 text-[13px] leading-relaxed text-fg">
-              <svg {...s18} className="mt-0.5 shrink-0 text-dk-warn"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16v.01" /></svg>
-              {c.missingHint(other)}
-            </p>
-          )}
           {/* «استخدم السياسة التلقائية»: only on Bastah's three policies, while Diwan has it on */}
           {draft.legal && sw.auto && (
             <Reveal className="flex items-center justify-between gap-4 rounded-[28px] bg-dk-soft px-[22px] py-[18px]">
@@ -1509,6 +1580,23 @@ function Editor({
           )}
 
           <Reveal className={`flex flex-col gap-4 rounded-[28px] bg-dk-soft px-[22px] py-5 ${lock ? "[--box:#ffffff]" : ""}`}>
+            {both && (
+              <div className="flex flex-wrap items-center gap-3">
+                <PillGroup
+                  variant="segment"
+                  size="sm"
+                  aria-label={c.pageLang}
+                  className="!bg-silver"
+                  value={tl}
+                  onChange={(v) => writeIn(v as Lang)}
+                  options={[
+                    { value: "ar", label: "العربية" },
+                    { value: "en", label: "English" },
+                  ]}
+                />
+                {lackL && <MissingChip>{c.missing[lackL]}</MissingChip>}
+              </div>
+            )}
             <div>
               <label htmlFor="pg-title" className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold">
                 {c.titleL}
@@ -1533,7 +1621,7 @@ function Editor({
                   setDraft({ ...draft, title: kept });
                   if (errors.title) setErrors((x) => ({ ...x, title: undefined }));
                 }}
-                placeholder={page?.title[other] || (policy ? c.polTitlePh : c.titlePh)}
+                placeholder={kept?.title || page?.title[other] || (policy ? c.polTitlePh : c.titlePh)}
                 autoComplete="off"
                 aria-required
                 aria-invalid={!!errors.title}
@@ -1656,6 +1744,14 @@ function Editor({
               </div>
               <AnimatePresence>{errors.content && <motion.p key="c" initial={{ x: -3 }} animate={{ x: [3, -3, 0] }} className="mt-1.5 text-xs text-[#c0362c]" role="alert">{errors.content}</motion.p>}</AnimatePresence>
             </div>
+
+            {/* under the boxes, so nothing moves while he types */}
+            {lackL && (
+              <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-dk-warn-tint px-4 py-3 text-[13px] leading-relaxed text-fg">
+                <span className="min-w-0 flex-1 basis-52">{c.missingHint(lackL, lacks(lackL) ?? "title")}</span>
+                {lackL !== tl && <button type="button" onClick={() => writeIn(lackL)} className={`${btnGhost} h-8 px-3 text-xs`}>{c.writeIn[lackL]}</button>}
+              </div>
+            )}
 
             {draft.legal && (
               <details className="group text-[12.5px] leading-[1.7] text-muted">
