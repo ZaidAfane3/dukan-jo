@@ -21,6 +21,7 @@ import type { Bi } from "@/components/storefront/config";
 import { domainForPeople, type DomainError, type DomainState } from "@/components/customDomain";
 import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
+import { extendPaidUntil, isPlanId, PLAN_IDS, PLAN_NAMES, type MerchantPlan, type PlanId } from "@/components/plans";
 import { dateLocale } from "@/components/content";
 
 type Shop = {
@@ -84,6 +85,9 @@ type Shop = {
   custom_domain?: string | null;
   custom_domain_status?: DomainState | null;
   custom_domain_problem?: DomainError | null;
+  /* the plan given to it (null: none, the free start) and its last paid day */
+  plan: PlanId | null;
+  plan_paid_until: string | null;
   status: string;
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
@@ -102,6 +106,8 @@ type DeletionRow = { order_no: string; reason: string; deleted_by: string; delet
 type ThemeInUse = { id: string; name: Bi | null; kind: "free" | "listed" | "code" | "removed"; how: "free" | "bought" | "not_bought"; shownFree?: boolean };
 type Detail = {
   shop: Shop;
+  /* its plan as the merchant sees it (server/plans.ts planForMerchant) */
+  plan: MerchantPlan | null;
   theme: ThemeInUse | null;
   payments: (Part<PayRow> & { total: string | null }) | null;
   themes: Part<ThemeRow>;
@@ -114,7 +120,7 @@ type Detail = {
   can: { status: boolean; billing: boolean; themes?: boolean };
 };
 
-type Panel = null | "suspend" | "reactivate" | "paid" | "totp";
+type Panel = null | "suspend" | "reactivate" | "paid" | "plan" | "totp";
 
 const docTone: Record<DocRow["status"], Tone> = { waiting: "amber", approved: "green", rejected: "red" };
 const reportTone: Record<ReportRow["status"], Tone> = { new: "red", checking: "amber", closed: "grey" };
@@ -278,6 +284,9 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   onClick={() => setPanel("paid")}
                 />
               )}
+              {d.can.billing && (
+                <ActionCard icon="plan" title={t("Change the plan", "تغيير الباقة")} line={t("The store's plan and how long it is paid.", "باقة المتجر والمدة المدفوعة.")} onClick={() => setPanel("plan")} />
+              )}
               {d.can.status && sh.totp_on && (
                 <ActionCard
                   icon="key"
@@ -321,6 +330,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
             )}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {d.plan && <PlanInfo p={d.plan} />}
               <Info title={t("Owner", "المالك")}>
                 <Line k={t("Name", "الاسم")} v={sh.owner} />
                 <Line k={t("Signed up", "التسجيل")} v={f.dateTime(sh.signed_up)} />
@@ -685,6 +695,12 @@ function History({ merchant, staff }: { merchant: MerchantLine[]; staff: Activit
 }
 
 const actionIcons: Record<string, React.ReactNode> = {
+  plan: (
+    <>
+      <path d="M12 3 4 7.5l8 4.5 8-4.5L12 3Z" />
+      <path d="m4 12 8 4.5 8-4.5M4 16.5 12 21l8-4.5" />
+    </>
+  ),
   mail: (
     <>
       <path d="M4 6h16v12H4z" />
@@ -739,6 +755,47 @@ function ActionCard({ icon, title, line, onClick, danger = false }: { icon: stri
         <span className="mt-0.5 block text-sm leading-snug text-dk-muted">{line}</span>
       </span>
     </button>
+  );
+}
+
+/** The store's plan: its name, price, paid until, and what it used of its limits; or its free start */
+function PlanInfo({ p }: { p: MerchantPlan }) {
+  const t = useT();
+  const f = useFmt();
+  const mb = (n: number) => (n >= 1_000_000_000 ? `${Math.round(n / 100_000_000) / 10} GB` : `${Math.round(n / 1_000_000)} MB`);
+  const of = (used: string, limit: string) => (
+    <span dir="ltr" className="tabular-nums">
+      {used} / {limit}
+    </span>
+  );
+  return (
+    <Info title={t("Plan", "الباقة")}>
+      {p.free ? (
+        <>
+          <Line k={t("Plan", "الباقة")} v={t("None yet (free start)", "لا باقة بعد (بداية مجانية)")} />
+          <Line k={t("Free orders used", "الطلبات المجانية المستخدمة")} v={of(f.num(p.free.used), f.num(p.free.total))} />
+          {p.free.done && <Line k={t("Next step", "الخطوة التالية")} v={<Badge tone="amber">{t("Has to choose a plan", "عليه اختيار باقة")}</Badge>} />}
+        </>
+      ) : (
+        <>
+          <Line k={t("Plan", "الباقة")} v={`${t(PLAN_NAMES[p.plan].en, PLAN_NAMES[p.plan].ar)} · ${f.jod(p.price)}`} />
+          <Line k={t("Since", "منذ")} v={f.date(p.since)} />
+          <Line
+            k={t("Paid until", "مدفوعة حتى")}
+            v={
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {p.paidUntil ? f.date(p.paidUntil) : t("Not set", "غير محدد")}
+                {p.overdue && <Badge tone="red">{t("Overdue", "متأخرة")}</Badge>}
+              </span>
+            }
+          />
+          {p.active !== p.plan && <Line k={t("Limits now", "الحدود الآن")} v={t(PLAN_NAMES[p.active].en, PLAN_NAMES[p.active].ar)} />}
+        </>
+      )}
+      <Line k={t("Products", "المنتجات")} v={of(f.num(p.used.products), f.num(p.limits.products))} />
+      <Line k={t("Pictures", "الصور")} v={of(mb(p.used.pictureBytes), mb(p.pictureBytes))} />
+      <Line k={t("Campaign emails this month", "رسائل الحملات هذا الشهر")} v={of(f.num(p.used.campaignEmails), f.num(p.limits.campaignEmails))} />
+    </Info>
   );
 }
 
@@ -865,11 +922,18 @@ function Item({ lead, sub, children }: { lead: React.ReactNode; sub?: React.Reac
 
 function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d: Detail; close: () => void; done: (shop?: Partial<Shop>) => void }) {
   const t = useT();
+  const f = useFmt();
   const sh = d.shop;
   const base = `/api/diwan/shops/${sh.id}`;
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
+  /* how many months a payment adds to "paid until" (0: none) and the plan it is for ("" while none is picked) */
+  const [months, setMonths] = useState("1");
+  const [payPlan, setPayPlan] = useState<string>(sh.plan ?? "");
+  /* the plan panel: the plan given ("" none) and its last paid day */
+  const [planTo, setPlanTo] = useState<string>(sh.plan ?? "");
+  const [until, setUntil] = useState(sh.plan_paid_until ?? "");
   const [busy, setBusy] = useState(false);
   /* every action here needs the staff member's own password with it (server/staffConfirm.ts passwordAgain) */
   const [myPassword, setMyPassword] = useState("");
@@ -887,6 +951,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     /* Mark a payment pressed again with other details after an answer that never came: the first one is saved */
     "key-used": t("A payment from this form was already saved, with other details. Reload the page to see it, and edit it there if it is wrong.", "حُفظت دفعة من هذا النموذج من قبل بتفاصيل أخرى. أعد تحميل الصفحة لتراها، وعدّلها من هناك إن كانت خاطئة."),
     "not-allowed": t("Your role can't do this.", "صلاحياتك لا تسمح بذلك."),
+    changed: t("Someone changed this store's plan meanwhile. Reload the page and try again.", "غيّر أحد باقة هذا المتجر في هذه الأثناء. أعد تحميل الصفحة وحاول مجددًا."),
+    "no-plan": t("Choose the plan this payment is for.", "اختر الباقة التي تخصها هذه الدفعة."),
   };
 
   /* shop: what the store's state is once the server said yes, for the page to show before it has loaded again */
@@ -966,9 +1032,43 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
       </>
     );
     submit = () => go(`${base}/totp`, { reason });
+  } else if (panel === "plan") {
+    title = t("Change the store's plan", "تغيير باقة المتجر");
+    ok = (planTo || null) !== sh.plan || (until || null) !== sh.plan_paid_until;
+    body = (
+      <>
+        <p className="text-sm text-muted">
+          {t(
+            "Counts at once. A lower plan never deletes anything and never stops the store selling: it only stops adding more, and pauses what the plan doesn't have.",
+            "يسري فورًا. الباقة الأقل لا تحذف شيئًا ولا توقف البيع أبدًا: تمنع إضافة المزيد فقط، وتوقف مؤقتًا ما ليس ضمنها.",
+          )}
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium">{t("Plan", "الباقة")}</span>
+            <Select
+              label={t("Plan", "الباقة")}
+              value={planTo}
+              onChange={(v) => {
+                setPlanTo(v);
+                if (!v) setUntil("");
+              }}
+              className="w-full"
+              options={[{ value: "", label: t("None (free start)", "بلا باقة (بداية مجانية)") }, ...PLAN_IDS.map((x) => ({ value: x, label: t(PLAN_NAMES[x].en, PLAN_NAMES[x].ar) }))]}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium">{t("Paid until (the last day)", "مدفوعة حتى (آخر يوم)")}</span>
+            <input type="date" value={until} min="2020-01-01" max="2100-12-31" disabled={!planTo} onChange={(e) => setUntil(e.target.value)} className={`${field} disabled:opacity-50`} />
+          </label>
+        </div>
+        <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+      </>
+    );
+    submit = () => go(`${base}/plan`, { plan: planTo || null, paidUntil: until || null, note, was: { plan: sh.plan, paidUntil: sh.plan_paid_until } });
   } else if (panel === "paid") {
     title = t("Mark a payment as received", "تسجيل دفعة مستلمة");
-    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= todayJo();
+    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= todayJo() && (months === "0" || isPlanId(payPlan));
     const P = (k: keyof typeof pay) => (v: string) => setPay((x) => ({ ...x, [k]: v }));
     body = (
       <>
@@ -999,11 +1099,43 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
             <input maxLength={100} dir="ltr" value={pay.reference} onChange={(e) => P("reference")(e.target.value)} className={field} />
           </label>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium">{t("Pays for", "تدفع عن")}</span>
+            <Select
+              label={t("Pays for", "تدفع عن")}
+              value={months}
+              onChange={setMonths}
+              className="w-full"
+              options={[
+                { value: "0", label: t("Nothing on the plan", "لا شيء من الباقة") },
+                ...[1, 2, 3, 6, 12].map((n) => ({ value: String(n), label: t(n === 1 ? "1 month" : `${n} months`, n === 1 ? "شهر" : n === 2 ? "شهرين" : n <= 10 ? `${n} أشهر` : `${n} شهرًا`) })),
+              ]}
+            />
+          </label>
+          {months !== "0" && (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">{t("Plan *", "الباقة *")}</span>
+              <Select
+                label={t("Plan", "الباقة")}
+                value={payPlan}
+                onChange={setPayPlan}
+                className="w-full"
+                options={[...(payPlan ? [] : [{ value: "", label: t("Choose the plan", "اختر الباقة") }]), ...PLAN_IDS.map((x) => ({ value: x, label: t(PLAN_NAMES[x].en, PLAN_NAMES[x].ar) }))]}
+              />
+            </label>
+          )}
+        </div>
+        {months !== "0" && isPlanId(payPlan) && (
+          <p className="text-sm text-muted">
+            {t("Paid until after this payment:", "مدفوعة حتى، بعد هذه الدفعة:")} <b className="text-fg">{f.date(extendPaidUntil(sh.plan_paid_until, Number(months), todayJo()))}</b>
+          </p>
+        )}
         <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
       </>
     );
-    /* a payment on its own: Bastah has no plans or free trial, so nothing is extended with it */
-    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey });
+    /* with months, it also moves "paid until" on (components/plans.ts extendPaidUntil, worked out again on the server) */
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, months: Number(months), ...(months !== "0" ? { plan: payPlan } : {}) });
   }
 
   return (

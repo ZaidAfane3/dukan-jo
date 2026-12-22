@@ -9,6 +9,7 @@ import { holdOldSlug } from "./slugHolds";
 import { giveStoreNumber, readStoreNumber } from "./storeNumber";
 import { SETUP_STEPS } from "@/components/safeOrder";
 import { ownValue } from "@/components/ownValue";
+import { isPlanId, PLANS_DEFAULT } from "@/components/plans";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
    store_data. Diwan reads only this row (names, counts and totals), never the products, orders or customers
@@ -325,7 +326,7 @@ export function touchShop(accountId: string | number): void {
 
 /* ---------------- what Diwan shows ---------------- */
 
-/** A shop's status for Diwan. Bastah has no plans and no free trial, so it says nothing about paying: suspended (by
+/** A shop's status for Diwan. It says nothing about paying (its plan is its own column): suspended (by
     Bastah) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
     merchant closed the store for a while), else open */
 export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
@@ -371,9 +372,9 @@ const SORTS: Record<string, string> = {
 };
 export const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
 
-/** The WHERE and ORDER BY of the shop list from the page's search and filters. Only values from fixed lists are put in
+/** The WHERE and ORDER BY of the shop list from the page's search and filters. `freeOrders`: Diwan's number of free orders. Only values from fixed lists are put in
     the SQL; everything typed goes in as a parameter. */
-export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[]; order: string } {
+export function shopListSql(p: URLSearchParams, freeOrders = PLANS_DEFAULT.freeOrders): { sql: string; params: unknown[]; order: string } {
   const where: string[] = [];
   const params: unknown[] = [];
   const add = (v: unknown) => `$${params.push(v)}`;
@@ -405,6 +406,15 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
   const ship = p.get("ship");
   if (ship === "yes") where.push(SHIP_SQL("s"));
   else if (ship === "no") where.push(`NOT ${SHIP_SQL("s")}`);
+  /* its plan: one of the three, or none given (the free start) */
+  const plan = p.get("plan");
+  if (plan === "none") where.push(`s.plan IS NULL`);
+  else if (isPlanId(plan)) where.push(`s.plan = ${add(plan)}`);
+  /* what waits for a payment or a choice: "paid until" passed (components/plans.ts planOverdue), or every free order used
+     and no plan chosen (`so`: the orders customers placed, server/plans.ts customerOrders) */
+  const due = p.get("due");
+  if (due === "overdue") where.push(`s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date`);
+  else if (due === "free-used") where.push(`s.plan IS NULL AND so.n >= ${add(freeOrders)}`);
   const sql = `FROM shops s JOIN accounts a ON a.id = s.account_id LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;
   return { sql, params, order: ownValue(SORTS, p.get("sort")) ?? SORTS.newest };
 }
@@ -415,7 +425,7 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
     search still finds an owner by the full email or mobile typed (their fingerprints, shopListSql). */
 export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_number, a.name AS owner,
   (${STATUS_SQL}) AS status, s.setup_done, s.published, (s.opened_at IS NOT NULL) AS opened, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
-  s.last_seen_at, s.created_at,
+  s.last_seen_at, s.created_at, s.plan, s.plan_paid_until::text AS plan_paid_until, COALESCE(s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date, false) AS overdue,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
      store's name when it is a theme made in Diwan (Bastah's built-in ones are named by the page) */
   s.theme_id, (SELECT ct.name FROM catalog_themes ct WHERE ct.id = s.theme_id) AS theme_name`;
