@@ -38,7 +38,7 @@ describe.skipIf(!URL_)("report readers on a local Postgres (rolled back)", () =>
       /* temporary tables with the columns the readers use (server/schema.ts), hiding the real ones */
       await c.query(`
         CREATE TEMP TABLE order_status_history (id BIGSERIAL PRIMARY KEY, account_id BIGINT, order_no INTEGER, store_order_id BIGINT, source TEXT, field TEXT DEFAULT 'status', from_value TEXT, to_value TEXT, actor TEXT, changed_at TIMESTAMPTZ DEFAULT now()) ON COMMIT DROP;
-        CREATE TEMP TABLE order_refunds (id BIGSERIAL PRIMARY KEY, account_id BIGINT, order_no INTEGER, store_order_id BIGINT, source TEXT, amount NUMERIC(12, 3), actor TEXT, refunded_at TIMESTAMPTZ DEFAULT now(), undone_at TIMESTAMPTZ) ON COMMIT DROP;
+        CREATE TEMP TABLE order_refunds (id BIGSERIAL PRIMARY KEY, account_id BIGINT, order_no INTEGER, store_order_id BIGINT, source TEXT, amount NUMERIC(12, 3), lines JSONB, actor TEXT, refunded_at TIMESTAMPTZ DEFAULT now(), undone_at TIMESTAMPTZ) ON COMMIT DROP;
         CREATE TEMP TABLE store_data (account_id BIGINT, key TEXT, value TEXT) ON COMMIT DROP;
         CREATE TEMP TABLE stock_history (id BIGSERIAL PRIMARY KEY, account_id BIGINT, product_id BIGINT, size TEXT DEFAULT '', colour TEXT DEFAULT '', change INTEGER, stock_after INTEGER, reason TEXT, order_no INTEGER, store_order_id BIGINT, changed_at TIMESTAMPTZ DEFAULT now(), from_unlimited BOOLEAN NOT NULL DEFAULT false) ON COMMIT DROP;
         CREATE TEMP TABLE closed_months (account_id BIGINT, month TEXT, closed_at TIMESTAMPTZ, data TEXT, marks TEXT, UNIQUE (account_id, month)) ON COMMIT DROP;

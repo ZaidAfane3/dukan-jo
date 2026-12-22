@@ -11,6 +11,7 @@ import { emailOn, sendEmail } from "./email";
 import { nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { nextCodeComes } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
+import { returnLinkFor } from "./returns";
 import { readSetting } from "./settings";
 
 /* The emails a store's customer gets after each step of his order (the steps, their starting words and the rules of
@@ -175,6 +176,9 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   const subject = fill(words.subject);
   /* «وصلنا طلبك» of an order placed while a next-order coupon ran: a line saying its code comes once it is delivered */
   const later = step === "received" ? await nextCodeLater(pool, accountId, orderId) : false;
+  /* the "delivered" email: the private link to this order's return page, while the store takes requests (a failure only
+     leaves the link out: the store's page opens it with a code too) */
+  const ret = step === "delivered" && emailOn() ? await returnLinkFor(accountId, orderId, shop.slug).catch(() => null) : null;
   const email = {
     to,
     lang,
@@ -185,7 +189,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
     sender: shop.store,
     contact: storeHome(shop.slug),
     button: { label: frame.button, url: storeHome(shop.slug) },
-    foot: { lang, text: frame.foot },
+    foot: { lang, text: frame.foot, ...(ret ? { link: { label: lang === "ar" ? "تريد إرجاع منتج؟ اطلب الإرجاع من هنا" : "Want to return a product? Ask from here", url: ret.url } } : {}) },
   } as const;
   if (!emailOn()) {
     /* development without email: the claim stays (as if it went), so the once-per-step rule can be tried */

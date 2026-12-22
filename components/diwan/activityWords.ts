@@ -143,6 +143,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   campaign_tracking: ["Campaign opens and clicks", "فتح الحملات والنقر عليها"],
   reports_features: ["Merchant reports", "تقارير التاجر"],
   order_archive: ["Order archive", "أرشيف الطلبات"],
+  order_returns: ["Return requests", "طلبات الإرجاع"],
   discount_features: ["Discounts", "الخصومات"],
   bastah_card: ["Bastah Cards", "بطاقات بسطة"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],

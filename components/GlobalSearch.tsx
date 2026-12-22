@@ -26,6 +26,7 @@ type Result = { id: string; group: Group; label: string; sub?: string; href: str
 const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconName; menu?: false }[] = [
   { href: "/dashboard", en: "Home", ar: "الرئيسية", kw: "dashboard summary overview ملخص لوحة التحكم", icon: "home" },
   { href: "/orders", en: "Manage orders", ar: "إدارة الطلبات", kw: "order orders sales customers manage الطلبات مبيعات عملاء", icon: "orders" },
+  { href: "/orders/returns", en: "Return requests", ar: "طلبات الإرجاع", kw: "return refund money back إرجاع ارجاع مرتجع استرجاع", icon: "orders" },
   { href: "/orders/invoices", en: "Invoice customization", ar: "تخصيص الفواتير", kw: "invoice receipt bill pdf فاتورة فواتير", icon: "invoices" },
   { href: "/products", en: "Products", ar: "المنتجات", kw: "product items inventory stock price quantity مخزون سعر كمية أصناف", icon: "products" },
   { href: "/wallet", en: "Wallet", ar: "المحفظة", kw: "wallet money card payments balance محفظة بطاقة مدفوعات رصيد", icon: "card" },

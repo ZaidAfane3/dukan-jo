@@ -1012,6 +1012,61 @@ export function nextCodeEmail(lang: EmailLang): { subject: string; body: string 
     : { subject: "A discount code for your next order at {store}", body: "Hi {name},\nYour order {order} was delivered. Thank you for shopping at {store}." };
 }
 
+/** The emails a store's customer gets about his return request (server/returns.ts returnMail): it arrived, it was accepted
+    (or the store opened it for him), it was refused and why, and his money was given back, how much and how. The
+    products he returns are under the words. */
+export type ReturnMail = { kind: "requested" | "accepted" | "refused" | "refunded"; order: ReceiptOrder; lines: readonly { i: number; q: number }[]; reason: string; amount: number | null; pay: "cash" | "cliq" | null };
+export function returnEmail(lang: EmailLang, m: ReturnMail): { subject: string; heading: string; text: string; receipt: EmailReceipt; button: string; foot: string } {
+  const ar = lang === "ar";
+  const s = line(m.order.store, 80);
+  const store = ar ? arStore(s) : s;
+  const no = orderNo(m.order.number);
+  const first = line(String(m.order.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const hi = ar ? `مرحبًا ${first || "عميلنا"}،` : `Hi ${first || "there"},`;
+  const items = m.lines.flatMap(({ i, q }) => (m.order.items[i] ? [{ ...m.order.items[i], qty: q }] : []));
+  const by = m.pay === "cliq" ? (ar ? "عبر كليك" : "by CliQ") : ar ? "نقدًا" : "in cash";
+  const receipt: EmailReceipt = {
+    ...orderReceipt(lang, { ...m.order, items }, "short"),
+    title: ar ? "المنتجات المرتجعة" : "Returned products",
+    total: m.kind === "refunded" && m.amount !== null ? { label: ar ? "المبلغ المُعاد" : "Money returned", value: jod(m.amount, lang) } : { label: ar ? "عدد القطع" : "Pieces", value: String(items.reduce((n, x) => n + Number(x.qty), 0)) },
+  };
+  const foot = orderNoticeFrame(lang, "shipping", m.order).foot;
+  const why = m.reason ? line(m.reason, 500) : "";
+  const w: [string, string, string] = ar
+    ? {
+        requested: [`وصل طلب الإرجاع للطلب ${no}`, "وصلنا طلب الإرجاع", `${hi}\nوصل طلب إرجاعك إلى ${store}. سيراجعه المتجر، وتصلك رسالة عند الرد.`],
+        accepted: [`قُبل إرجاع الطلب ${no}`, "قُبل طلب الإرجاع", `${hi}\nقبِل ${store} إرجاع المنتجات أدناه. جهّزها كما وصلتك، وسيتواصل معك المتجر لاستلامها.`],
+        refused: [`لم يُقبل إرجاع الطلب ${no}`, "لم يُقبل طلب الإرجاع", `${hi}\nراجع ${store} طلبك ولم يقبل الإرجاع.${why ? `\nالسبب: ${why}` : ""}\nللاستفسار، تواصل مع المتجر من صفحته.`],
+        refunded: [`أُعيد مبلغ إرجاع الطلب ${no}`, "أُعيد المبلغ إليك", `${hi}\nاستلم ${store} المنتجات وأعاد إليك ${m.amount === null ? "المبلغ" : jod(m.amount, lang)} ${by}.`],
+      }[m.kind] as [string, string, string]
+    : {
+        requested: [`We got your return request for order ${no}`, "We got your return request", `${hi}\nYour return request reached ${store}. The store will look at it, and you'll get an email with its answer.`],
+        accepted: [`Your return for order ${no} was accepted`, "Your return was accepted", `${hi}\n${store} accepted the return of the products below. Keep them as they arrived, and the store will contact you to collect them.`],
+        refused: [`Your return for order ${no} wasn't accepted`, "Your return wasn't accepted", `${hi}\n${store} looked at your request and didn't accept the return.${why ? `\nReason: ${why}` : ""}\nFor questions, contact the store from its page.`],
+        refunded: [`Your money for order ${no} was returned`, "Your money was returned", `${hi}\n${store} received the products and gave you back ${m.amount === null ? "your money" : jod(m.amount, lang)} ${by}.`],
+      }[m.kind] as [string, string, string];
+  return { subject: w[0], heading: w[1], text: w[2], receipt, button: ar ? "زيارة المتجر" : "Visit the store", foot };
+}
+
+/** The code that opens an order's return page (app/api/public/store/<link>/return/code), sent to the email saved on it */
+export function returnCodeEmail(lang: EmailLang, o: { store: string; number: number; minutes: number }): { subject: string; heading: string; text: string } {
+  const s = line(o.store, 80);
+  const no = orderNo(o.number);
+  return lang === "ar"
+    ? { subject: `رمز طلب الإرجاع للطلب ${no}`, heading: "رمز طلب الإرجاع", text: `هذا رمز فتح صفحة الإرجاع لطلبك ${no} من ${arStore(s)}.\nاكتبه في صفحة المتجر، وينتهي خلال ${o.minutes} دقائق.\nإذا لم تطلبه، فتجاهل هذه الرسالة، ولا تعطِ الرمز لأحد.` }
+    : { subject: `Your return code for order ${no}`, heading: "Your return code", text: `Here is the code to open the return page of your order ${no} from ${s}.\nType it on the store's page. It expires in ${o.minutes} minutes.\nIf you didn't ask for it, ignore this email and give the code to nobody.` };
+}
+
+/** A customer asked to return products of an order: to the merchant */
+export const returnRequestedEmail = (lang: EmailLang, p: { number: number | string; name: string; count: number }): EmailWords => {
+  const no = orderNo(p.number);
+  const who = line(p.name, 40);
+  const button = { label: lang === "ar" ? "اعرض طلب الإرجاع" : "View the return request", url: link("/orders/returns") };
+  return lang === "ar"
+    ? { subject: `طلب إرجاع جديد للطلب ${no}`, heading: "طلب إرجاع جديد", text: `طلب ${who || "عميل"} إرجاع منتجات من الطلب ${no}. عدد القطع: ${p.count}.\nافتح الطلب لترى السبب والصور، ثم اقبله أو ارفضه.`, button }
+    : { subject: `New return request for order ${no}`, heading: "New return request", text: `${who || "A customer"} asked to return products from order ${no}. Pieces: ${p.count}.\nOpen the request to see the reason and photos, then accept or refuse it.`, button };
+};
+
 /** A store's invoice email to its customer (server/invoiceEmails.ts): his order in short (orderReceipt "short") and a
     button to his invoice's page, where he views it, prints it or saves it as a PDF. Sent from the store, with the same
     line under it as the store's order emails. */

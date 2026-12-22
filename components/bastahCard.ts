@@ -30,6 +30,8 @@ export type WalletRow = {
   amount: number;
   /* returned (refunded) */
   back?: true;
+  /* some of it returned, or a refund lower than the order: what was really given back (JOD) */
+  part?: number;
   /* when it was placed (ms) */
   at: number;
 };

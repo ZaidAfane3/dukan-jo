@@ -13,6 +13,8 @@ import { cleanLine } from "./safe";
 import { maskEmail } from "./safeEmail";
 import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
+import { OrderReturnOpen } from "./OrderReturnOpen";
+import { returnsCopy } from "./returnsContent";
 import { publicSettings, refreshPublicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { loadSetup } from "./setup";
 import { RequiredMark } from "./Required";
@@ -793,7 +795,7 @@ export function Orders() {
           /* offline: the next list brings it */
         });
     /* `moved`: the order took its stock or gave it back (confirming, cancelling...): the products are fetched again */
-    type Sent = { ok: true; notBack: StockLine[]; moved: boolean } | { ok: false; why: "offline" | "changed" | "no-stock" | "failed"; short?: StockLine[] };
+    type Sent = { ok: true; notBack: StockLine[]; moved: boolean } | { ok: false; why: "offline" | "changed" | "no-stock" | "returned" | "return-open" | "failed"; short?: StockLine[] };
     /* `from`: always the status the page showed, so the server changes it only while the order still has it (a change
        or an undo never overwrites a newer change made elsewhere) */
     const send = async (st: StatusKey, from: StatusKey): Promise<Sent> => {
@@ -806,11 +808,11 @@ export function Orders() {
       const j = (await r.json().catch(() => null)) as { result?: unknown; notBack?: unknown; short?: unknown; moved?: unknown } | null;
       if (r.ok) return { ok: true, notBack: stockLines(j?.notBack), moved: j?.moved === true };
       if (r.status === 409 && j?.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(j.short) };
-      if (r.status === 409 && j?.result === "changed") return { ok: false, why: "changed" };
+      if (r.status === 409 && (j?.result === "changed" || j?.result === "returned" || j?.result === "return-open")) return { ok: false, why: j.result };
       return { ok: false, why: "failed" };
     };
     const refusal = (x: Extract<Sent, { ok: false }>) =>
-      x.why === "no-stock" ? o.noStock.replace("{items}", itemsText(x.short ?? [])) : x.why === "changed" ? o.statusChanged : o.statusFailed;
+      x.why === "no-stock" ? o.noStock.replace("{items}", itemsText(x.short ?? [])) : x.why === "changed" ? o.statusChanged : x.why === "returned" ? o.statusReturned : x.why === "return-open" ? o.statusReturnOpen : o.statusFailed;
     const seq = (changeSeq.current.get(serverId) ?? 0) + 1;
     changeSeq.current.set(serverId, seq);
     const latest = () => changeSeq.current.get(serverId) === seq;
@@ -1691,6 +1693,10 @@ export function Orders() {
             <p className="text-xs text-muted">{o.deliveryNote}</p>
             <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{row.deliveryNote}</p>
           </div>
+        )}
+        {/* a return the merchant opens for the customer (OrderReturnOpen.tsx): any delivered order with products */}
+        {!tour && row.status === "delivered" && !!row.items?.length && (row.serverId || row.channel === 0) && platform.order_returns.on && (
+          <OrderReturnOpen lang={lang} source={row.serverId ? "store" : "hand"} number={row.id} onOpened={() => toast(returnsCopy[lang].opened, returnsCopy[lang].openedHint)} />
         )}
         <div className="max-w-xs">
           <label htmlFor="o-status" className="mb-1.5 block text-xs font-semibold text-[var(--o-muted)]">{o.changeStatus}</label>

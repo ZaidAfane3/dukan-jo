@@ -10,7 +10,9 @@ import { boardCopy, ordersCopy, type StatusKey } from "./ordersContent";
 import { IC, PayMark, TwoTone, piecesOf, placeOf, type Row } from "./OrderBoard";
 
 type Group = "status" | "time" | "city" | "prod" | "pay" | "pcs";
-type Choices = Record<Group, Set<string>>;
+type Choices = Record<Group, Set<string>> & Record<string, Set<string>>;
+/** A page's own group of choices, shown first (the return requests' state and reason): its choices and each row's own */
+export type FilterSet = { key: string; title: string; choices: [string, string][]; of: (x: Row) => string };
 const none = (): Choices => ({ status: new Set(), time: new Set(), city: new Set(), prod: new Set(), pay: new Set(), pcs: new Set() });
 /* the statuses an archived order can have (components/orderArchive.ts) */
 const ENDED = ["delivered", "cancelled", "refunded"] as const satisfies readonly StatusKey[];
@@ -18,7 +20,7 @@ const ENDED = ["delivered", "cancelled", "refunded"] as const satisfies readonly
 const DAYS = [7, 30, 90] as const;
 const pcsKey = (x: Row) => (piecesOf(x) >= 3 ? "3" : String(piecesOf(x)));
 
-export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false, note }: { archive?: boolean; note?: string } = {}) {
+export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false, note, sets = [] }: { archive?: boolean; note?: string; sets?: FilterSet[] } = {}) {
   const b = boardCopy[lang];
   const o = ordersCopy[lang];
   const [of, setOf] = useState<Choices>(none);
@@ -28,13 +30,14 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
 
   const n = Object.values(of).reduce((k, g) => k + g.size, 0);
   const match = (x: Row) =>
+    sets.every((s) => !of[s.key]?.size || of[s.key].has(s.of(x))) &&
     (!of.status.size || of.status.has(x.status)) &&
     (!of.time.size || [...of.time].some((d) => x.created >= Date.now() - Number(d) * 86_400_000)) &&
     (!of.city.size || of.city.has(placeOf(x, lang))) &&
     (!of.pay.size || (!!x.pay && of.pay.has(x.pay))) &&
     (!of.pcs.size || of.pcs.has(pcsKey(x))) &&
     (!of.prod.size || (x.items ?? []).some((it) => of.prod.has(it.name)));
-  const toggle = (g: Group, v: string) =>
+  const toggle = (g: string, v: string) =>
     setOf((f) => {
       const next = new Set(f[g]);
       if (next.has(v)) next.delete(v);
@@ -88,6 +91,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
         {n > 0 && <button type="button" className="clear" onClick={() => setOf(none())}>{b.clearAll}</button>}
       </div>
       {([
+        ...sets.map((s) => [s.key, s.title, s.choices]),
         ...(archive
           ? [
               ["status", b.filterStatus, ENDED.map((k) => [k, o.statuses[k]])],
@@ -98,12 +102,12 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
         ["prod", b.product, names(rows.flatMap((x) => (x.items ?? []).map((it) => it.name)))],
         ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, o.payNames[k]])],
         ["pcs", b.pieces, b.pieceChoices.map((l, i) => [String(i + 1), l])],
-      ] as [Group, string, string[][]][]).map(([g, h, list]) => (
+      ] as [string, string, string[][]][]).map(([g, h, list]) => (
         <section key={g}>
           <h4>{h}</h4>
           <div className="chips">
             {list.map(([v, l]) => (
-              <button key={v} type="button" className="chip" aria-pressed={of[g].has(v)} onClick={() => toggle(g, v)}>
+              <button key={v} type="button" className="chip" aria-pressed={!!of[g]?.has(v)} onClick={() => toggle(g, v)}>
                 {g === "pay" ? <PayMark pay={v as "cliq" | "cash" | "card"} lang={lang} /> : <span dir="auto">{l}</span>}
               </button>
             ))}

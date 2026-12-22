@@ -2,6 +2,7 @@ import { latin } from "../digits";
 import { cleanEmail, cleanLine, cleanLines, cleanMoney, visibleLength } from "../safe";
 import { cleanPlans, PLANS_DEFAULT, type PlansSetting } from "../plans";
 import { ARCHIVE_DEFAULT, archiveHoursOf, type ArchiveSetting } from "../orderArchive";
+import { RETURN_DAYS_MAX, RETURNS_DEFAULT, type ReturnsSetting } from "../returnRules";
 
 /* The platform settings Diwan can change (platform_settings rows), their starting values and the rules each value must pass.
    Plain TypeScript with no browser APIs: the settings route runs the same clean functions on every value it is sent, and the
@@ -184,6 +185,9 @@ export type PlatformSettings = {
   /* the merchant's order archive (components/orderArchive.ts): whether there is one, and the time a delivered order
      leaves the board by itself until the merchant chooses his own (hours; 0: only when he moves it) */
   order_archive: ArchiveSetting;
+  /* return requests (components/returnRules.ts): whether the feature exists at all, and what a store starts with until
+     its merchant chooses (customers may ask, days after delivery) */
+  order_returns: ReturnsSetting;
   discount_features: DiscountFeatures;
   coupon_guesses: CouponGuesses;
   campaign_limits: CampaignLimits;
@@ -301,7 +305,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "bastah_card", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax", "plans"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "bastah_card", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "order_returns", "discount_features", "merchant_campaign_opens", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax", "plans"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -311,7 +315,7 @@ export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "st
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
    its orders, GET /api/orders). Nor is the custom domains switch: the Store link page hides its card with it, nor the
    stores' English switch (the designer shows it or the header's language button by it). */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "sales_tax"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "order_returns", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "sales_tax"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -380,6 +384,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   reports_features: { activity: true, files: true },
   /* SAMPLE values, not decided (owner, 13 Dec 2026): the archive on, delivered orders leave the board after 2 days */
   order_archive: ARCHIVE_DEFAULT,
+  /* SAMPLE values, not decided: returns on, customers may ask for 7 days after delivery */
+  order_returns: RETURNS_DEFAULT,
   /* SAMPLE starting value (not decided): every kind and option of the Discounts page on */
   discount_features: { prod: true, bxgy: true, order: true, ship: true, auto: true, who: true, oneEach: true, combine: true, cities: true, cap: true, minQty: true },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
@@ -812,6 +818,11 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       if (!isObj(v) || typeof v.on !== "boolean") return null;
       const hours = archiveHoursOf(v.hours);
       return hours === null ? null : { on: v.on, hours };
+    }
+    case "order_returns": {
+      if (!isObj(v) || typeof v.on !== "boolean" || typeof v.ask !== "boolean") return null;
+      const days = wholeIn(v.days, 1, RETURN_DAYS_MAX);
+      return days === null ? null : { on: v.on, ask: v.ask, days };
     }
     case "reports_features": {
       if (!isObj(v) || typeof v.activity !== "boolean" || typeof v.files !== "boolean") return null;

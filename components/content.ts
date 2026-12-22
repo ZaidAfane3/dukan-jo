@@ -393,6 +393,8 @@ export type Content = {
       /* his free orders are used ({days} to choose a plan), and new orders paused after those days (server/freeStart.ts) */
       freeUsed: string;
       freePaused: string;
+      /* a customer asked to return products of an order */
+      returnRequested: string;
       /* his plan ends soon or today, ended ({date}: its last paid day), and the day new orders pause, added after either
          (server/planRenewals.ts); then that they are paused */
       planEnding: string;
@@ -979,6 +981,7 @@ export const content: Record<Lang, Content> = {
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
         campaignStopped: "Bastah stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
         freeUsed: "Your {orders} free orders are used. You have {days} to choose a plan, and your store keeps selling meanwhile.",
+        returnRequested: "New return request for order #{number}",
         freePaused: "New orders in your store are paused. Choose a plan and they start again.",
         planEnding: "Your plan ends on {date}. Renew it so your store keeps taking orders.",
         planEndsToday: "Your plan ends today. Renew it so your store keeps taking orders.",
@@ -1551,6 +1554,7 @@ export const content: Record<Lang, Content> = {
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
         campaignStopped: "أوقفت بسطة حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         freeUsed: "استخدمت طلباتك المجانية ({orders}). المدة لاختيار باقة: {days}، ومتجرك يبيع كالمعتاد خلالها.",
+        returnRequested: "طلب إرجاع جديد للطلب رقم {number}",
         freePaused: "الطلبات الجديدة في متجرك متوقفة مؤقتًا. اختر باقة لتعود.",
         planEnding: "تنتهي باقتك يوم {date}. جدّدها ليبقى متجرك يستقبل الطلبات.",
         planEndsToday: "تنتهي باقتك اليوم. جدّدها ليبقى متجرك يستقبل الطلبات.",

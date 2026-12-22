@@ -11,8 +11,15 @@ PostgreSQL.
 
 - **Website:** the landing page, solutions, industries, pricing, FAQ, about, contact, privacy and terms, in Arabic (right to left,
   the default) and English (`/en/...`).
+- **Return requests** («طلبات الإرجاع», `/orders/returns`, every plan): a customer asks to return products of a delivered
+  order from the store's own return page (`/<store>?account=returns`): signed in, by the private link in the order's
+  "delivered" email, or with a code sent to the email saved on the order. The merchant accepts or refuses, marks the
+  product received (back in stock or not, per product) and records the money he returned by CliQ or cash; Bastah never
+  holds it. Part refunds go in `order_refunds`, so reports and the wallet subtract only what came back; the order becomes
+  Refunded once everything did. Rules in `components/returnRules.ts`, server in `server/returns.ts`; Diwan > Settings can
+  switch it off and sets what a store starts with.
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
-- **Merchant dashboard:** orders (board, archive, invoices), products, wallet (what customers paid by way to pay, and the Bastah Card),
+- **Merchant dashboard:** orders (board, archive, invoices, return requests), products, wallet (what customers paid by way to pay, and the Bastah Card),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
   (the overview, «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`, and report
   files: eight types as CSV or PDF, each with the columns the merchant picks, from one column list in

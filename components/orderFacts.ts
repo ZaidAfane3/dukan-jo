@@ -24,6 +24,13 @@ export const STEP1_DATA = true;
     delivered, or a test order, gave no money back: it is not counted as a refund) */
 export type RefundFact = { amount: number; at: number; undoneAt: number | null; sold: boolean };
 
+/** Products of an order that came back and whose money was given back (a return request, components/returnRules.ts;
+    order_refunds with its `lines`): when, what was given back in all (JOD), and per line of the order (`i`, its place in
+    `items`): how many pieces came back (`q`), how many of them went back to the stock (`b`), and what of the line's net
+    sales was given back (`n`, whole fils) */
+export type PartLine = { i: number; q: number; b: number; n: number };
+export type PartBack = { at: number; amount: number; lines: PartLine[] };
+
 /** One change of a yes/no state of an order (a sale): `on` true when it became so, false when it stopped */
 export type StateMove = { at: number; on: boolean };
 
@@ -41,6 +48,8 @@ export type OrderFacts = {
   cancelledAt?: number;
   refundedAt?: number;
   refunds?: RefundFact[];
+  /** the returns whose money was given back, oldest first: each counts on its own day (storeNumbers.ts backEntries) */
+  parts?: PartBack[];
   waived?: { fee: number; exact: boolean };
   /** the first time it went out to the customer (out for delivery or delivered), from its history; absent while the
       history is known and it never went out. A free delivery is a cost only once the order went out (the courier was
@@ -116,8 +125,18 @@ export const refundDate = (order: Order & WithFacts): number | null => order.fac
 /** Its refunds, as kept (none: not refunded, or not known here) */
 export const refundsOf = (order: Order & WithFacts): readonly RefundFact[] => order.facts?.refunds ?? [];
 
+/** The products of it that came back with their money, oldest first (none: no return) */
+export const partsOf = (order: Order & WithFacts): readonly PartBack[] => order.facts?.parts ?? [];
+
 /** An order he added himself on the Orders page (channel 0), not one placed on his online store */
 export const isHandOrder = (order: Pick<Order, "channel">): boolean => order.channel === 0;
+
+/** The lines of a part refund as kept (order_refunds.lines), checked; null: not one (a refund of the whole order) */
+export function cleanPartLines(v: unknown): PartLine[] | null {
+  if (!Array.isArray(v)) return null;
+  const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  return v.slice(0, 500).flatMap((x: Record<string, unknown> | null) => (x && whole(x.i) && whole(x.q) && x.q > 0 && whole(x.b) && whole(x.n) ? [{ i: x.i, q: x.q, b: Math.min(x.b, x.q), n: x.n }] : []));
+}
 
 /** The facts as the server sent them, each part checked; undefined when there are none */
 export function cleanFacts(v: unknown): OrderFacts | undefined {
@@ -137,6 +156,15 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
       refunds.push({ amount: r.amount, at, undoneAt: time(r.undoneAt) ?? null, sold: r.sold === true });
     }
     if (refunds.length) out.refunds = refunds;
+  }
+  if (Array.isArray(x.parts)) {
+    const parts: PartBack[] = [];
+    for (const r of x.parts.slice(0, 200) as Record<string, unknown>[]) {
+      const at = time(r?.at);
+      const lines = r ? cleanPartLines(r.lines) : null;
+      if (r && at !== undefined && good(r.amount) && lines?.length) parts.push({ at, amount: r.amount, lines });
+    }
+    if (parts.length) out.parts = parts.sort((a, b) => a.at - b.at);
   }
   const movesOf = (v: unknown): StateMove[] | undefined => {
     if (!Array.isArray(v)) return undefined;

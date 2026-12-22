@@ -5,6 +5,7 @@ import { DISCOUNT_FEATURES, LEGAL_PAGES, LIMITS, okLevels, okSupportEmail, whole
 import { replyWithin, supportLinks } from "@/components/platformPublic";
 import { ARCHIVE_HOURS } from "@/components/orderArchive";
 import { boardCopy } from "@/components/ordersContent";
+import { RETURN_DAYS_MAX } from "@/components/returnRules";
 import { latin } from "@/components/digits";
 import Link from "next/link";
 import { cleanPlans, FEATURE_NAMES, FIXED_FEATURES, PLAN_IDS, PLAN_NAMES, type FixedFeature, type PlanId, type PlanNumber, type PlansSetting } from "@/components/plans";
@@ -50,6 +51,7 @@ export default function SettingsPage() {
               <ReplyTime e={d.settings.support_reply_hours} />
               {/* the merchants' order archive: on or off, and the time delivered orders leave the board by default */}
               <OrderArchive e={d.settings.order_archive} />
+              <OrderReturnsCard e={d.settings.order_returns} />
               <InvoicePrinting e={d.settings.invoice_printing} />
               <InvoiceMarks e={d.settings.invoice_marks} />
               <InvoiceEmails e={d.settings.invoice_emails} />
@@ -904,6 +906,64 @@ function OrderArchive({ e }: { e: Entry<"order_archive"> }) {
           {ARCHIVE_HOURS.map((h) => <option key={h} value={h}>{when(h)}</option>)}
         </select>
         <p className="mt-1 text-xs text-muted">{t("A merchant can choose his own time on his Archive page; this is used until he does.", "يستطيع التاجر اختيار مدته من صفحة الأرشيف؛ وتُستخدم هذه حتى يختار.")}</p>
+      </div>
+    </Section>
+  );
+}
+
+/* Return requests («طلبات الإرجاع», server/returns.ts): the whole feature on or off, and what a store starts with until its
+   merchant chooses on his own page: whether customers may ask, and for how many days after delivery (7: the owner's
+   number, 22 Dec 2026). Off: the server refuses every request and step; nothing is deleted. */
+function OrderReturnsCard({ e }: { e: Entry<"order_returns"> }) {
+  const t = useT();
+  const s = useSaver("order_returns", e);
+  const { on, ask, days } = s.value;
+  return (
+    <Section
+      title={t("Return requests", "طلبات الإرجاع")}
+      sub={t("Customers ask to return products of a delivered order, and the merchant answers. Off: no store takes or handles return requests, and the ones already sent stay as they are.", "يطلب العملاء إرجاع منتجات من طلب وصلهم، ويرد التاجر. عند الإيقاف: لا يستقبل أي متجر طلبات إرجاع ولا يعالجها، وتبقى الطلبات المرسلة كما هي.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => s.save()}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold">{t("Return requests", "طلبات الإرجاع")}</p>
+          <p className={`text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={t("Return requests", "طلبات الإرجاع")}
+          onClick={() => s.setValue({ ...s.value, on: !on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 ${on ? "bg-ink" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold">{t("A new store starts with customers able to ask", "يبدأ المتجر الجديد بالسماح للعملاء بالطلب")}</p>
+          <p className={`text-xs font-semibold ${ask ? "text-success" : "text-muted"}`}>{ask ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={ask}
+          aria-label={t("A new store starts with customers able to ask", "يبدأ المتجر الجديد بالسماح للعملاء بالطلب")}
+          disabled={!on}
+          onClick={() => s.setValue({ ...s.value, ask: !ask })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 ${ask ? "bg-ink" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${ask ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div>
+        <label htmlFor="order-returns-days" className="mb-1 block text-xs font-semibold text-muted">{t("Days after delivery a store starts with", "عدد الأيام بعد التوصيل الذي يبدأ به المتجر")}</label>
+        <input id="order-returns-days" type="number" inputMode="numeric" min={1} max={RETURN_DAYS_MAX} disabled={!on} className={`${field} w-28`} value={days || ""} onChange={(x) => s.setValue({ ...s.value, days: Math.min(RETURN_DAYS_MAX, Math.max(0, Math.floor(Number(x.target.value) || 0))) })} />
+        <p className="mt-1 text-xs text-muted">{t("A merchant can choose his own on his return requests page; this is used until he does.", "يستطيع التاجر اختيار مدته من صفحة طلبات الإرجاع، وتُستخدم هذه حتى يختار.")}</p>
       </div>
     </Section>
   );

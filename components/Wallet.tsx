@@ -824,8 +824,9 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
                       <PaymentMark method={r.pay} name={w.method(r.pay).name} />
                     </td>
                     <td className="end">
-                      <span className={r.back ? "back" : undefined}>{cell(r.amount)}</span>
+                      <span className={r.back && r.part === undefined ? "back" : undefined}>{cell(r.amount)}</span>
                       {r.back && <div className="small">{t("مسترجع", "Refunded")}</div>}
+                      {r.part !== undefined && <div className="small">{t("أُعيد منها", "Given back")} {cell(r.part)}</div>}
                     </td>
                   </tr>
               ))

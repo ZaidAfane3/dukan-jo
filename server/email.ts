@@ -104,7 +104,7 @@ export async function sendEmailBatch(list: Email[], key: string): Promise<number
      domain).
    Only codes really sent count (noteCodeMail), so asking again while refused never uses the allowance up. Password reset
    codes are not counted here: they keep their own limits (passwordReset.ts). */
-export type CodeKind = "signup" | "login" | "change" | "twostep" | "change-old" | "close" | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login";
+export type CodeKind = "signup" | "login" | "change" | "twostep" | "change-old" | "close" | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login" | "order-return";
 export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; hour: number; day: number }> = {
   /* every sign-in with 2-step on sends one */
   login: { visitorHour: 8, hour: 20, day: 60 },
@@ -123,6 +123,8 @@ export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; hour: number; 
      AND connection, all three (server/emailVerify.ts shopperCaps): codes asked for from other connections never use up
      the shopper's own. What one mobile gets from everyone is held by each connection's own caps and the shoppers' share of the WhatsApp day (server/whatsapp.ts). */
   "shopper-login": { visitorHour: 8, hour: 8, day: 20 },
+  /* a customer opening the return page of an order without an account (the code route also caps each order's day) */
+  "order-return": { visitorHour: 6, hour: 6, day: 12 },
 };
 
 const mailKeys = (to: string, kind: CodeKind, visitor: string) => {

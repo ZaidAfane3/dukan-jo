@@ -84,7 +84,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     return { rows, count: Number(counted?.n ?? 0), ...(counted?.total !== undefined ? { total: counted.total as string } : {}) };
   };
   const billing = can(staff, "billing");
-  const [shop, payments, themes, tickets, documents, reports, deletions, activityRaw] = await Promise.all([
+  const [shop, payments, themes, tickets, documents, reports, deletions, activityRaw, returns] = await Promise.all([
     q(`SELECT s.account_id AS id, s.name, s.slug, s.store_number, s.color, s.phone AS store_phone, s.setup_done, s.published, s.paused, s.ship_mode, s.ship_name, s.pickup, s.store_pays,
               s.pickup_city, s.pickup_address, s.status AS shop_status, s.suspend_reason, s.suspended_at, s.product_count,
               /* its orders and sales as the merchant's Home shows them: its own and its store page's, without the card
@@ -161,6 +161,12 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
          FROM audit_log l LEFT JOIN staff st ON st.id = l.staff_id
         WHERE ${aboutShopSql("l", "$1")} AND ${SHOWN_SQL("l")} ORDER BY l.at DESC, l.id DESC`,
       `SELECT count(*)::int AS n FROM audit_log l WHERE ${aboutShopSql("l", "$1")} AND ${SHOWN_SQL("l")}`,
+    ),
+    /* its return requests: the order's number and where each stands, never the customer, the products or the note */
+    part(
+      true,
+      `SELECT id::text AS id, order_no, status, created_at FROM order_returns WHERE account_id = $1 ORDER BY order_returns.id DESC`,
+      `SELECT count(*)::int AS n FROM order_returns WHERE account_id = $1`,
     ),
   ]);
   /* a store whose row counts products or orders without the date of the first one (counted before those dates were
@@ -250,6 +256,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     },
     reports,
     deletions,
+    returns,
     activity,
     merchantLog,
     can: {

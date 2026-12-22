@@ -394,9 +394,9 @@ export async function promoOffAmong(q: Pool | PoolClient, channel: "email" | "mo
 
 /** «حذف الحساب». His account and everything it kept about him go (names, mobile, email, birthday, gender, sessions,
     sign-in codes). His orders stay with the stores he bought from: they are the merchants' records (delivery, payment,
-    returns), so they are not deleted or changed; they only stop being his account's
-    (shopper_hash ''), so an account made later with the same mobile never shows them. His "no promotional messages" stays
-    on the list (fingerprints only), so deleting the account never starts them again. */
+    returns), so they are not deleted or changed, and neither are the return requests on them (his note and photos:
+    server/returns.ts), which go only with the order. The orders only stop being his account's (shopper_hash ''), so an
+    account made later with the same mobile never shows them. His "no promotional messages" stays on the list (fingerprints only), so deleting the account never starts them again. */
 export async function deleteShopper(me: { id: string; hash: string }): Promise<void> {
   const c = await (await db()).connect();
   try {

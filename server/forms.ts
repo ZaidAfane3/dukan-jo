@@ -85,6 +85,18 @@ export const FORMS = {
     cartLink: z.string().max(200).optional(),
     lang,
   }),
+  /* the return page of an order (app/api/public/store/<link>/return/...) */
+  returnCode: z.looseObject({ number: z.union([z.number(), z.string().max(20)]), lang }),
+  returnVerify: z.looseObject({ number: z.union([z.number(), z.string().max(20)]), code }),
+  returnOpen: z.looseObject({ token: z.string().max(100).optional(), number: z.number().optional() }),
+  returnAsk: z.looseObject({
+    token: z.string().max(100).optional(),
+    number: z.number().optional(),
+    lines: z.array(z.looseObject({ i: z.number(), q: z.number() })).min(1).max(500),
+    reason: z.string().max(20),
+    note: typed(4_000).optional(),
+    photos: z.array(z.string().max(3_600_000)).max(3).optional(),
+  }),
   /* "Report this store" (app/api/store-reports) */
   storeReport: z.looseObject({ slug: z.string().max(100), reason: z.enum(REPORT_REASONS), body: z.string().max(20_000), contact: z.string().max(2_000).nullish() }),
 } as const;

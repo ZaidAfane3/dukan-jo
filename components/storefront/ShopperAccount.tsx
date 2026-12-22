@@ -10,6 +10,8 @@ import { lineName } from "../productWords";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import { currency, moneyIn } from "./parts";
 import { RATING_TEXT_MAX } from "./ratingRules";
+import { ReturnRequest, type ReturnPolicy } from "./ReturnRequest";
+import { useStoreTone } from "./storeTone";
 
 /* A shopper's account on Bastah stores (owner, 16 Dec 2026; the server side: server/shoppers.ts, app/api/shopper/*).
    One account across every Bastah store, by his mobile: made by his first order, signed in with his mobile and a 6-digit
@@ -24,8 +26,9 @@ import { RATING_TEXT_MAX } from "./ratingRules";
      «الإعدادات». Everything comes from the server for the signed-in session only; nothing of it is kept in the browser. */
 
 type Lang = "ar" | "en";
-export type AccountTab = "signin" | "orders" | "pending" | "profile" | "settings";
-export const ACCOUNT_TABS: AccountTab[] = ["signin", "orders", "pending", "profile", "settings"];
+/* "returns": the return page (ReturnRequest.tsx), open without signing in too */
+export type AccountTab = "signin" | "orders" | "pending" | "profile" | "settings" | "returns";
+export const ACCOUNT_TABS: AccountTab[] = ["signin", "orders", "pending", "profile", "settings", "returns"];
 /** The tab an address names (?account=<tab>), or null */
 export const accountTabOf = (v: string | null | undefined): AccountTab | null => (ACCOUNT_TABS.includes(v as AccountTab) ? (v as AccountTab) : null);
 
@@ -318,13 +321,13 @@ const I = {
   shield: <svg {...svg} className="h-5 w-5"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>,
 };
 
-const MENU: { tab: Exclude<AccountTab, "signin">; icon: ReactNode }[] = [
+const MENU: { tab: Exclude<AccountTab, "signin" | "returns">; icon: ReactNode }[] = [
   { tab: "orders", icon: I.orders },
   { tab: "pending", icon: I.pending },
   { tab: "profile", icon: I.account },
   { tab: "settings", icon: I.settings },
 ];
-const tabWord = (t: Exclude<AccountTab, "signin">, w: (typeof W)["ar"]) => (t === "orders" ? w.orders : t === "pending" ? w.pending : t === "profile" ? w.account : w.settings);
+const tabWord = (t: Exclude<AccountTab, "signin" | "returns">, w: (typeof W)["ar"]) => (t === "orders" ? w.orders : t === "pending" ? w.pending : t === "profile" ? w.account : w.settings);
 /* the soft tint of a hovered or chosen row: the store's own colour, faint on white */
 const TINT = "color-mix(in srgb, var(--sf-primary) 10%, white)";
 const RED = "#c0262d"; /* sign-out and delete: the error red (not a store colour), readable on white */
@@ -506,7 +509,7 @@ const primaryStyle: CSSProperties = { background: "var(--sf-primary)", color: "v
 
 /** The account's pages, in place of the store's content. `tab`: the page of the address; `onTab` opens another (a new
     address); `onClose` goes back to the store. `prices`: the language the store writes its amounts in. */
-export function AccountView({ tab, lang, prices, compact, onTab, onClose }: { tab: AccountTab; lang: Lang; prices: Lang; compact: boolean; onTab: (t: AccountTab) => void; onClose: () => void }) {
+export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, onClose }: { tab: AccountTab; lang: Lang; prices: Lang; compact: boolean; /** this store, and its return policy: the return page */ slug: string; policy: ReturnPolicy; onTab: (t: AccountTab) => void; onClose: () => void }) {
   const w = W[lang];
   const who = useShopper(true);
   /* signed out (or the session ended): every page but the sign-in shows the sign-in, and goes on to that page after */
@@ -517,6 +520,12 @@ export function AccountView({ tab, lang, prices, compact, onTab, onClose }: { ta
     top.current?.scrollIntoView({ block: "start" });
   }, [shown]);
 
+  if (tab === "returns")
+    return (
+      <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-[calc(var(--sf-head,0px)+1rem)]`}>
+        <ReturnRequest slug={slug} lang={lang} prices={prices} compact={compact} policy={policy} onClose={onClose} />
+      </div>
+    );
   if (who.status === "unknown") return <div ref={top} className={`${compact ? "px-4 py-16" : "px-8 py-24"} text-center text-sm opacity-60`} role="status">{w.loading}</div>;
   return (
     <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-[calc(var(--sf-head,0px)+1rem)]`}>
@@ -859,6 +868,7 @@ function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
 
 function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: Rated }) {
   const w = W[lang];
+  const returns = usePublicSettings().order_returns;
   /* the rating form was here and the server said the order is no longer delivered, with no rating of his kept (never
      rated, or just deleted): the form goes and a note says why in its place, never nothing */
   const [rateClosed, setRateClosed] = useState(false);
@@ -909,6 +919,11 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
           {o.paid ? <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">{w.paid}</span> : null}
         </span>
         <span className="opacity-80">{o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", inLang(o.city, KNOWN_CITIES, lang)) : w.deliverHome}</span>
+        {returns.on && o.status === "delivered" && o.store.slug && (
+          <a href={`/${encodeURIComponent(o.store.slug)}?account=returns#o=${o.number}`} className="inline-flex min-h-10 items-center border border-black/35 px-4 font-bold hover:bg-black/[0.03]" style={{ borderRadius: "var(--sf-pill)" }}>
+            {lang === "ar" ? "طلب إرجاع" : "Request a return"}
+          </a>
+        )}
         {o.store.slug && (
           <a href={`/${encodeURIComponent(o.store.slug)}`} className="ms-auto inline-flex items-center gap-1 font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline">
             {w.visit} «<bdi>{o.store.name}</bdi>»
@@ -1081,36 +1096,6 @@ function useProfile() {
     void load();
   }, [load]);
   return { p, setP, failed, load };
-}
-
-/* the colours the date picker's popover takes from the store (it is drawn outside the store's elements, so it can't read
-   their variables): the store's colour for the picked day, its text colour for the words */
-const triple = (c: string) => {
-  const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
-  if (!m) return "";
-  const n = parseInt(m[1], 16);
-  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
-};
-function useStoreTone(el: React.RefObject<HTMLElement | null>, ready: boolean): CSSProperties | undefined {
-  const [tone, setTone] = useState<CSSProperties>();
-  useEffect(() => {
-    if (!el.current) return;
-    const s = getComputedStyle(el.current);
-    const v = (k: string) => s.getPropertyValue(k).trim();
-    const primary = v("--sf-primary");
-    const text = v("--sf-text");
-    if (!primary) return;
-    setTone({
-      "--dp-sel": primary,
-      "--dp-on-sel": v("--sf-on") || "#fff",
-      "--dp-band": `color-mix(in srgb, ${primary} 14%, white)`,
-      "--dp-band-h": `color-mix(in srgb, ${primary} 24%, white)`,
-      ...(triple(text) ? { "--dk-ink": triple(text) } : {}),
-      ...(triple(v("--sf-primarytext") || primary) ? { "--primary": triple(v("--sf-primarytext") || primary) } : {}),
-      fontFamily: s.fontFamily,
-    } as CSSProperties);
-  }, [el, ready]);
-  return tone;
 }
 
 function ProfilePage({ lang }: { lang: Lang }) {

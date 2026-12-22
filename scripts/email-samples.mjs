@@ -117,6 +117,7 @@ const EMAILS = [
   [MERCHANTS, "A product ran out", "An order took the last piece (if Out of stock by email is on).", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [] }))],
   [MERCHANTS, "A product is running low", "An order brought a product down to its warning number.", notice((l) => W.stockAlertEmail(l, { out: [], low: [{ id: 8, name: S.products[l][1], left: 3 }] }))],
   [MERCHANTS, "Several products low or out", "One order changed several products at once.", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [{ id: 8, name: S.products[l][1], left: 3 }, { id: 9, name: S.products[l][2], left: 1 }] }))],
+  [MERCHANTS, "New return request", "A customer asked to return products of an order.", notice((l) => W.returnRequestedEmail(l, { number: S.order, name: S.customer[l], count: 2 }))],
   [MERCHANTS, "Delivery failed", "Bastah Ship could not deliver an order.", notice((l) => W.shipFailedEmail(l, { number: S.order, note: tr("لم يرد الزبون على الهاتف بعد ثلاث محاولات", "The customer didn't answer the phone after three tries")(l) }))],
   [MERCHANTS, "Support replied", "Bastah's support answered a ticket.", notice((l) => W.ticketRepliedEmail(l, { number: 318, subject: tr("مشكلة في رفع صور المنتجات", "Trouble uploading product photos")(l) }))],
   [MERCHANTS, "Document approved", "Bastah approved a document the merchant sent.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: true }))],
@@ -151,6 +152,22 @@ const EMAILS = [
   [CUSTOMERS, "Order on its way", "The order goes out for delivery.", orderNotice("shipping")],
   [CUSTOMERS, "Order delivered", "The order was delivered.", orderNotice("delivered")],
   [CUSTOMERS, "Order refunded", "The merchant refunded the order (off unless the merchant turns it on).", orderNotice("refund")],
+  /* server/returns.ts returnMail and app/api/public/store/<link>/return/code */
+  ...[
+    ["Return request received", "The customer asked to return products.", "requested"],
+    ["Return accepted", "The merchant accepted the request, or opened it himself.", "accepted"],
+    ["Return refused", "The merchant refused the request, with a reason.", "refused"],
+    ["Return money given back", "The merchant marked the money as returned.", "refunded"],
+  ].map(([name, when, kind]) => [
+    CUSTOMERS,
+    name,
+    when,
+    (l) => {
+      const w = W.returnEmail(l, { kind, order: sampleOrder(l), lines: [{ i: 0, q: 1 }, { i: 1, q: 1 }], reason: tr("المنتج مفتوح ومستعمل", "The product was opened and used")(l), amount: kind === "refunded" ? 31.054 : null, pay: "cliq" });
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, sender: S.store[l], contact: site(`/${S.slug}`), button: { label: w.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: w.foot } };
+    },
+  ]),
+  [CUSTOMERS, "Return page code", "A customer without an account opens an order's return page.", coded((l) => W.returnCodeEmail(l, { store: S.store[l], number: S.order, minutes: S.minutes }))],
   /* server/invoiceEmails.ts sendInvoiceEmail: the button opens the invoice's page (a private link, app/invoice) */
   [
     CUSTOMERS,

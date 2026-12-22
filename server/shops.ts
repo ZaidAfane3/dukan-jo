@@ -61,7 +61,8 @@ function themeOf(v: unknown): string {
   return /^[a-z0-9-]{1,40}$/.test(id) && !id.startsWith("mine-") ? id : "dukkan";
 }
 
-export function countShop(data: Map<string, string>): Counts {
+/* `back`: what was given back of the orders in it through returns, by order number (JOD) */
+export function countShop(data: Map<string, string>, back: ReadonlyMap<number, number> = new Map()): Counts {
   const products = parse(data.get("seen-products"));
   const orders = parse(data.get("seen-orders"));
   const maint = parse(data.get("seen-maintenance"));
@@ -84,7 +85,7 @@ export function countShop(data: Map<string, string>): Counts {
     const pay: "card" | "cliq" | "cash" | undefined = o.pay === undefined ? undefined : o.pay === "card" || o.pay === "cliq" ? o.pay : "cash";
     const read = { status, channel: o.channel === 1 ? (1 as const) : (0 as const), pay };
     if (!isTestOrder(read)) counted += 1;
-    if (saleState(read) === "sale" && /^[0-9]{1,7}(\.[0-9]{1,3})?$/.test(total)) sales += Math.min(Number(total), 1_000_000);
+    if (saleState(read) === "sale" && /^[0-9]{1,7}(\.[0-9]{1,3})?$/.test(total)) sales += Math.max(0, Math.min(Number(total), 1_000_000) - (back.get(o.id as number) ?? 0));
     const c = o.created;
     if (when(c)) first = first == null ? c : Math.min(first, c);
   }
@@ -132,7 +133,8 @@ export async function syncShop(
   } catch {
     setup = null;
   }
-  const k = countShop(data);
+  const returned = await c.query(`SELECT order_no, sum(amount) AS n FROM order_refunds WHERE account_id = $1 AND source = 'hand' AND lines IS NOT NULL AND undone_at IS NULL GROUP BY 1`, [accountId]);
+  const k = countShop(data, new Map(returned.rows.map((r: { order_no: number; n: string }) => [Number(r.order_no), Number(r.n)])));
   const ship = setup?.shipping;
   const values = [
     accountId,
@@ -340,12 +342,15 @@ export const likeText = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "
     way the merchant's Home counts them (components/storeNumbers.ts). Every one is a store order, so one paid by card or
     CliQ is a test order (no payment is taken online yet: isTestOrder) and is not counted, until the merchant marks its
     payment received (payment_status 'paid'): then it is an order, and a sale while not cancelled or refunded; a cash one
-    is an order whatever its status, and a sale once delivered (saleState). n: its orders; test: the test orders left
+    is an order whatever its status, and a sale once delivered (saleState), less what was given back of it through its
+    returns (PART_BACK_SQL). n: its orders; test: the test orders left
     out; sales: what the sales brought in. Only counts and a total leave the database, never the orders. */
 export const REAL_STORE_ORDER = (o = "o") => `(${o}.payment_method NOT IN ('card', 'cliq') OR ${o}.payment_status = 'paid')`;
+/** What was given back of a store order that is still a sale: its returns (order_refunds rows that name their lines) */
+export const PART_BACK_SQL = (o = "o") => `COALESCE((SELECT sum(r.amount) FROM order_refunds r WHERE r.store_order_id = ${o}.id AND r.lines IS NOT NULL AND r.undone_at IS NULL), 0)`;
 export const STORE_ORDERS_SQL = (s = "s") => `(SELECT count(*) FILTER (WHERE ${REAL_STORE_ORDER()})::int AS n,
          count(*) FILTER (WHERE NOT ${REAL_STORE_ORDER()})::int AS test,
-         COALESCE(sum(o.total) FILTER (WHERE (o.payment_method NOT IN ('card', 'cliq') AND o.status = 'delivered')
+         COALESCE(sum(o.total - ${PART_BACK_SQL()}) FILTER (WHERE (o.payment_method NOT IN ('card', 'cliq') AND o.status = 'delivered')
            OR (o.payment_method IN ('card', 'cliq') AND o.payment_status = 'paid' AND o.status NOT IN ('cancelled', 'refunded'))), 0) AS sales
     FROM store_orders o WHERE o.account_id = ${s}.account_id)`;
 /** A shop's orders and sales as the merchant's Home shows them: the shops row's (the orders kept in store_data) and its

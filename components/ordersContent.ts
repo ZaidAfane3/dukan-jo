@@ -111,6 +111,9 @@ type OrdersCopy = {
   statusFailed: string;
   /* the order changed meanwhile (another tab or device): it was loaded again */
   statusChanged: string;
+  /* its products came back through return requests: it stays refunded, or the open return is finished first */
+  statusReturned: string;
+  statusReturnOpen: string;
   /* confirming an order (it takes its stock then), or bringing it back out of cancelled or refunded: a product no longer
      has enough stock for it ({items}) */
   noStock: string;
@@ -238,6 +241,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     shipStates: { waiting: "Waiting for Bastah Ship to deliver it", delivered: "Delivered by Bastah Ship", failed: "Bastah Ship couldn't deliver it" },
     shipWhy: "Why",
     statusFailed: "The status couldn't be saved. Check your connection and try again.",
+    statusReturned: "Every product of this order was returned, so it stays Refunded.",
+    statusReturnOpen: "Products of this order came back. Record the money you returned in Return requests first.",
     statusChanged: "This order was changed elsewhere in the meantime. It now shows its latest status: change it again if you need to.",
     noStock: "Not enough stock left for this order: {items}. Add stock on the Products page, then try again.",
     notBack: "The order is cancelled, but some pieces could not go back to stock because their size no longer exists: {items}. Update the stock on the Products page.",
@@ -356,6 +361,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     shipStates: { waiting: "بانتظار أن يوصله شحن بسطة", delivered: "سلّمه شحن بسطة", failed: "تعذّر على شحن بسطة تسليمه" },
     shipWhy: "السبب",
     statusFailed: "تعذّر حفظ الحالة. تأكد من اتصالك وحاول مرة أخرى.",
+    statusReturned: "عادت كل منتجات هذا الطلب، فيبقى «مسترجع».",
+    statusReturnOpen: "عادت منتجات من هذا الطلب. سجّل المبلغ الذي أعدته في طلبات الإرجاع أولًا.",
     statusChanged: "تغيّر هذا الطلب من مكان آخر في هذه الأثناء. تظهر الآن آخر حالة له: غيّرها مرة أخرى إن احتجت.",
     noStock: "لا يكفي المخزون المتبقي لهذا الطلب: {items}. أضف مخزونًا من صفحة المنتجات ثم حاول مرة أخرى.",
     notBack: "أُلغي الطلب، لكن بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",

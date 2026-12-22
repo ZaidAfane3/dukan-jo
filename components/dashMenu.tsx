@@ -41,7 +41,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       section: "orders",
       sub: [
         { label: ordersCopy[lang].menu[0], href: "/orders" },
-        { label: ar ? "طلبات الإرجاع" : "Return requests", href: null },
+        { label: ar ? "طلبات الإرجاع" : "Return requests", href: "/orders/returns" },
         { label: ordersCopy[lang].menu[1], href: "/orders/invoices" },
       ],
     },

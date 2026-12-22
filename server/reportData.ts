@@ -4,7 +4,7 @@ import { cleanInvoice } from "@/components/records";
 import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
 import { cleanOrder } from "@/components/records";
 import { factsOf, type HistoryRow, type RefundRow } from "@/components/orderHistory";
-import type { OrderFacts } from "@/components/orderFacts";
+import { cleanPartLines, type OrderFacts, type PartLine } from "@/components/orderFacts";
 import type { CountedOrder } from "@/components/storeNumbers";
 import type { StatusKey as StoreStatus } from "@/components/ordersContent";
 import type { SalesTax } from "@/components/diwan/platformSettings";
@@ -41,20 +41,45 @@ export async function noteOrderChange(c: Q, o: OrderRef & { field?: "status" | "
   );
 }
 
-/** An order's status change with its refund: becoming refunded writes one refund of its whole `total` (refunds are
-    whole orders today); leaving refunded marks its refund that still stands undone. Plus the status change itself. */
+/** The money of an order's products that came back (server/returns.ts), in the transaction that gives it back: one refund
+    row naming its lines. Gives the row's id. */
+export async function notePartRefund(c: Q, o: OrderRef & { actor: Actor; amount: number; lines: PartLine[] }): Promise<string> {
+  const { rows } = await c.query(
+    `INSERT INTO order_refunds (account_id, order_no, store_order_id, source, amount, lines, actor) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", Math.round(o.amount * 1000) / 1000, JSON.stringify(o.lines), o.actor],
+  );
+  return String(rows[0].id);
+}
+
+/** An order's status change with its refund: becoming refunded writes one refund of what is left of its `total` after its
+    returns (none when every piece came back through them); leaving refunded marks that refund undone, never a return's:
+    those products really came back. Its open return request closes when it leaves delivered (one whose products already
+    came back only when it is cancelled or refunded). Plus the status change itself. */
 export async function noteStatusMove(c: Q, o: OrderRef & { from: string | null; to: string; actor: Actor; total: number }): Promise<void> {
   if (o.from === o.to) return;
   await noteOrderChange(c, { ...o, field: "status" });
+  const src = o.storeOrderId ? "store" : "hand";
+  if (o.to !== "delivered") {
+    await c.query(
+      `UPDATE order_returns SET status = 'closed', updated_at = now() WHERE account_id = $1 AND order_no = $2 AND source = $3 AND status = ANY($4::text[])`,
+      [o.accountId, o.orderNo, src, o.to === "cancelled" || o.to === "refunded" ? ["requested", "accepted", "received"] : ["requested", "accepted"]],
+    );
+  }
   if (o.to === "refunded") {
+    const back = await c.query(
+      `SELECT COALESCE((SELECT sum(amount) FROM order_refunds WHERE account_id = $1 AND order_no = $2 AND source = $3 AND lines IS NOT NULL AND undone_at IS NULL), 0) AS n,
+              EXISTS (SELECT 1 FROM order_returns WHERE account_id = $1 AND order_no = $2 AND source = $3 AND status = 'refunded' AND full_return) AS all_back`,
+      [o.accountId, o.orderNo, src],
+    );
+    if (back.rows[0]?.all_back === true) return;
     await c.query(
       `INSERT INTO order_refunds (account_id, order_no, store_order_id, source, amount, actor) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", Math.round(Math.max(0, o.total) * 1000) / 1000, o.actor],
+      [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", Math.round(Math.max(0, o.total - Number(back.rows[0]?.n ?? 0)) * 1000) / 1000, o.actor],
     );
   } else if (o.from === "refunded") {
     await c.query(
-      `UPDATE order_refunds SET undone_at = now() WHERE account_id = $1 AND order_no = $2 AND source = $3 AND undone_at IS NULL`,
-      [o.accountId, o.orderNo, o.storeOrderId ? "store" : "hand"],
+      `UPDATE order_refunds SET undone_at = now() WHERE account_id = $1 AND order_no = $2 AND source = $3 AND lines IS NULL AND undone_at IS NULL`,
+      [o.accountId, o.orderNo, src],
     );
   }
 }
@@ -143,7 +168,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   const which = `account_id = $1 AND (${hand ? "source = 'hand' OR " : ""}(source = 'store' AND store_order_id = ANY($2::bigint[])))`;
   const [hist, refunds, saved, marks] = await Promise.all([
     c.query(`SELECT id, order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
-    c.query(`SELECT id, order_no, store_order_id, source, amount, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
+    c.query(`SELECT id, order_no, store_order_id, source, amount, lines, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
     hand ? c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]) : Promise.resolve({ rows: [] as { value: string }[] }),
     bookOf(accountId, c as never, book),
   ]);
@@ -162,7 +187,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   for (const r of refunds.rows) {
     const k = keyOf(r);
     const list = refundsBy.get(k) ?? [];
-    list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: at("r", r.id, r.refunded_at), undoneAt: r.undone_at ? at("u", r.id, r.undone_at) : null });
+    list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: at("r", r.id, r.refunded_at), undoneAt: r.undone_at ? at("u", r.id, r.undone_at) : null, ...(r.lines ? { lines: cleanPartLines(r.lines) ?? [] } : {}) });
     refundsBy.set(k, list);
   }
   for (const o of store) {
