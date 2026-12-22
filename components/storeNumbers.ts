@@ -13,7 +13,7 @@ import type { Order, Product } from "./records";
 import type { StatusKey } from "./ordersContent";
 import { roundFils } from "./moneyText";
 import { dayNumberOfKey, dayNumberStart, jordanDayNumber, jordanDayStart, jordanDays, jordanParts } from "./jordanTime";
-import { deliveryWaived, isHandOrder, lineCostAtSale, lineDiscount, lineVatBp, partsOf, refundsOf, saleDate, saleMovesOf, sentDate, stepsOf } from "./orderFacts";
+import { deliveryWaived, isHandOrder, lineCostAtSale, lineDiscount, lineVatBp, partsOf, refundsOf, saleDate, saleMovesOf, sentDate, stepsOf, type PartBack } from "./orderFacts";
 
 
 /* A cancelled or refunded order was not bought: it is not a sale, a customer's purchase or a unit sold */
@@ -86,6 +86,24 @@ export function divFils(a: number, b: number): number {
 export const ratePercent = (part: number, whole: number): number => {
   const v = divFils(Math.round(part) * 1000, Math.round(whole));
   return v === 0 ? 0 : v / 10;
+};
+/** `part` of `whole` as a whole percent (5 of 11 is 45), rounded ONCE from the exact pair: never a ratePercent rounded
+    again (45.5 would read 46). 0 when `whole` is 0. */
+export const wholePercent = (part: number, whole: number): number => divFils(Math.round(part) * 100, Math.round(whole)) || 0;
+/** How far `part` is on the way to `whole`, a whole percent from 0 to 100: 100 only once it is all there (995 of 1,000
+    is 99, never a goal "100%" reached 5 JOD early) */
+export const reachedPercent = (part: number, whole: number): number =>
+  whole > 0 && part > 0 ? (part >= whole ? 100 : Math.min(99, wholePercent(part, whole))) : 0;
+/** What a sale takes off a price, the badge's whole percent (40 to 17 is 57.5: 58), from whole fils. 100 only when it is
+    free; 0 (no badge) with no sale, or when it takes off under half a percent. */
+export const salePercent = (price: number | null, sale: number | null): number =>
+  price === null || sale === null ? 0 : reachedPercent(toFils(price) - toFils(sale), toFils(price));
+/** Each part's share of all of them in percent, for a list that is one whole (ways to pay, channels), to `decimals`
+    decimals (none by default): the shares add up to exactly 100 (1 and 7 are 13 and 87, never 13 and 88), the left over
+    given as splitFils does. `parts`: counts, or amounts in whole fils. All 0 when there is nothing. */
+export const sharesOf = (parts: readonly number[], decimals: 0 | 1 = 0): number[] => {
+  const scale = decimals === 1 ? 10 : 1;
+  return parts.some((x) => Math.round(x) > 0) ? splitFils(100 * scale, parts).map((x) => x / scale) : parts.map(() => 0);
 };
 
 /* ============================== periods (Jordan time) ============================== */
@@ -226,6 +244,10 @@ export function cleanPeriod(x: unknown): Period | null {
   }
 }
 
+/** The start of a range of the abandoned carts (0: the last 7 days, 1: the last 30 days, 2: this month), the same whole
+    Jordan days as the server's (server/storeCarts.ts cartsSince) */
+export const cartRangeStart = (range: number, now: number): number => periodSpans({ kind: range === 0 ? "last7" : range === 1 ? "last30" : "thisMonth" }, now).span.from;
+
 /** A period's span, and the one just before it to compare with:
     - the last N days: the N days before them
     - a month, quarter or year: the one before it; while it is the current one (it ends today), only as many of its first
@@ -293,6 +315,12 @@ export function percentChange(current: number, previous: number, decimals: 0 | 1
   const v = divFils((a - b) * scale, Math.abs(b));
   return v === 0 ? 0 : decimals === 1 ? v / 10 : v;
 }
+
+/** The change of a rate (`part` of `whole`) from the one before, a whole percent (or one decimal) rounded once from the
+    four numbers: the shown rates are rounded already (1 of 700 then 2 of 700 is +100%, never 0.1 to 0.3 = +200%). An
+    average is one too: its net sales and its orders, never the two averages cut to the fils. null: nothing before. */
+export const rateChange = (part: number, whole: number, partBefore: number, wholeBefore: number, decimals: 0 | 1 = 0): number | null =>
+  percentChange(part * (wholeBefore || 1), partBefore * (whole || 1), decimals);
 
 /* ============================== one order's money ============================== */
 
@@ -465,13 +493,37 @@ export function freeDeliveryEntries(o: Order): { at: number; fils: number; exact
   return out;
 }
 
+/** What is left of an order as its returns come off it: the pieces still the customer's and the net sales of each line
+    (whole fils), and what was charged less what was given back */
+export type OrderLeft = { q: number[]; net: number[]; total: number };
+export const orderLeft = (o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): OrderLeft => ({ q: (o.items ?? []).map((l) => l.qty), net: lineShares(o) ?? [], total: orderSplit(o).total });
+/** Takes one return off `left` and gives the net sales it took: what its pieces gave back, and whatever was given back
+    above them and the delivery fee, off the lines that still have pieces (then any other), by what is left of each
+    (splitFils): never below 0, and the net sales left are never more than the money left. */
+export function takeReturn(left: OrderLeft, p: PartBack): number {
+  const sum = () => left.net.reduce((a, b) => a + b, 0);
+  const was = sum();
+  for (const x of p.lines) {
+    if (left.q[x.i] === undefined) continue;
+    left.q[x.i] -= Math.min(x.q, left.q[x.i]);
+    left.net[x.i] -= Math.min(x.n, left.net[x.i]);
+  }
+  left.total -= Math.min(toFils(p.amount), left.total);
+  for (const some of [left.net.map((n, i) => (left.q[i] > 0 ? n : 0)), left.net]) {
+    const off = Math.min(sum() - left.total, some.reduce((a, b) => a + b, 0));
+    if (off > 0) splitFils(off, some).forEach((n, i) => (left.net[i] -= n));
+  }
+  return was - sum();
+}
+
 /** What came back of an order after it was sold, each on its own day, in whole fils (refundsIn, sectionNumbers.ts
     profitIn): `k` 1 taken off, -1 put back (an undone refund); `count` how many refunds it is (0 or 1); `total` what was
     given back to the customer, `net` its part of the net sales, `cogs` the cost of the goods back in the stock (lines whose cost
     is known), `vat` the sales tax inside it.
     - A return (orderFacts.ts partsOf: some of its products came back and their money was given back) takes off only
       those products: their net sales given back, the tax inside them, and the cost of the pieces that went back to the
-      stock (a piece he did not put back stays a cost).
+      stock (a piece he did not put back stays a cost). Money given back above them and the delivery fee comes off the
+      net sales of the lines left (takeReturn), with its tax; no other piece or cost comes back.
     - A move of the whole order out of a sale (a refund, a cancel, a move back) takes off what is left of it after its
       returns, never the same piece twice; back into a sale puts the same back. An order whose every piece came back
       through returns has nothing left: its own move to refunded takes off nothing more, so what he kept (the delivery
@@ -492,10 +544,8 @@ export function backEntries(o: Order): BackEntry[] {
     return moves.map((m) => ({ at: m.at, k: m.d === -1 ? 1 : -1, count: 1, total: split.total, net: split.net, cogs, vat }));
   }
   const lines = o.items ?? [];
-  const left = lines.map((l) => l.qty);
-  const net = [...shares];
-  const taxOf = () => (orderVatByRate(o, net) ?? []).reduce((n, x) => n + x.vat, 0);
-  let total = split.total;
+  const rest = orderLeft(o);
+  const taxOf = () => (orderVatByRate(o, rest.net) ?? []).reduce((n, x) => n + x.vat, 0);
   let vat = taxOf();
   let sold = true;
   const out: BackEntry[] = [];
@@ -503,28 +553,17 @@ export function backEntries(o: Order): BackEntry[] {
   const all = [...parts.map((p) => ({ at: Math.max(p.at, es[0].at), p, m: null })), ...moves.map((m) => ({ at: m.at, p: null, m }))].sort((a, b) => a.at - b.at || (a.p ? 0 : 1) - (b.p ? 0 : 1));
   for (const { at, p, m } of all) {
     if (p) {
-      let cogs = 0;
-      let taken = 0;
-      for (const x of p.lines) {
-        const line = lines[x.i];
-        if (!line) continue;
-        const q = Math.min(x.q, left[x.i]);
-        const n = Math.min(x.n, net[x.i]);
-        left[x.i] -= q;
-        net[x.i] -= n;
-        taken += n;
-        cogs += toFils(lineCostAtSale(line) ?? 0) * Math.min(x.b, q);
-      }
-      const amount = Math.min(toFils(p.amount), total);
-      total -= amount;
+      const cogs = p.lines.reduce((n, x) => n + (lines[x.i] ? toFils(lineCostAtSale(lines[x.i]) ?? 0) * Math.min(x.b, rest.q[x.i]) : 0), 0);
+      const had = rest.total;
+      const taken = takeReturn(rest, p);
       const after = taxOf();
-      if (sold) out.push({ at, k: 1, count: 1, total: amount, net: taken, cogs, vat: vat - after });
+      if (sold) out.push({ at, k: 1, count: 1, total: had - rest.total, net: taken, cogs, vat: vat - after });
       vat = after;
     } else if (m) {
       sold = m.d === 1;
-      if (!left.some((q) => q > 0)) continue;
-      const cogs = lines.reduce((n, l, i) => n + toFils(lineCostAtSale(l) ?? 0) * left[i], 0);
-      out.push({ at, k: m.d === -1 ? 1 : -1, count: 1, total, net: net.reduce((a, b) => a + b, 0), cogs, vat });
+      if (!rest.q.some((q) => q > 0)) continue;
+      const cogs = lines.reduce((n, l, i) => n + toFils(lineCostAtSale(l) ?? 0) * rest.q[i], 0);
+      out.push({ at, k: m.d === -1 ? 1 : -1, count: 1, total: rest.total, net: rest.net.reduce((a, b) => a + b, 0), cogs, vat });
     }
   }
   return out;
@@ -621,6 +660,12 @@ function productOf(line: { id?: number; name: string }, byId: Map<number, Produc
   return line.id !== undefined ? byId.get(line.id) : byName.get(line.name);
 }
 
+/** The one rule for which product a line was (productOf), for every report made from a product list */
+export function productFinder(products: Product[]): (line: { id?: number; name: string }) => Product | undefined {
+  const { byId, byName } = productView(products);
+  return (line) => productOf(line, byId, byName);
+}
+
 /* What a product list gives every report, worked out once per list (R12 + finding 19 of 20 Dec 2026: a file asks for it
    on every day row, so a year file with many products would build it hundreds of times): its live products by id and
    by name, and the stock figures of the Inventory report. A list is never changed in place (React state, the files'
@@ -657,7 +702,7 @@ function productView(products: Product[]) {
     a file's day row reads its orders as they stood at the end of the file's whole period, so the rows add up to the
     Total); the end of `span` when left out. */
 export function salesFigures(orders: CountedOrder[], products: Product[], span: Span, asOf: number = span.to): SalesFigures {
-  const { byId, byName } = productView(products);
+  const find = productFinder(products);
   const list = orders.filter((o) => soldIn(o, span));
   let gross = 0;
   let discounts = 0;
@@ -698,7 +743,7 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
     /* an order with any line whose cost is not known is left out of the profit whole (its net sales said apart) */
     let unknown = false;
     for (const line of o.items ?? []) {
-      const p = productOf(line, byId, byName);
+      const p = find(line);
       const key = p ? `p:${p.id}` : `n:${line.name}`;
       sold.add(key);
       const cost = lineCostAtSale(line);
@@ -1024,14 +1069,15 @@ export type InventoryReport = {
 };
 
 export function inventoryReport(products: Product[], orders: CountedOrder[], span: Span): InventoryReport {
-  const { byId, byName, live, counted, low, out, lowList, stock } = productView(products);
+  const { live, counted, low, out, lowList, stock } = productView(products);
+  const find = productFinder(products);
   const sold = new Map<string, { id: number | null; name: string; qty: number }>();
   let units = 0;
   for (const o of orders) {
     if (!soldIn(o, span)) continue;
     for (const line of o.items ?? []) {
       /* a product still in the list goes by its name today (it may have been renamed since) */
-      const p = productOf(line, byId, byName);
+      const p = find(line);
       const key = p ? `p:${p.id}` : `n:${line.name}`;
       const r = sold.get(key) ?? { id: p ? p.id : null, name: p?.name ?? line.name, qty: 0 };
       r.qty += line.qty;

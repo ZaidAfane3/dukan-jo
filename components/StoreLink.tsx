@@ -10,6 +10,7 @@ import { reservedSlugError } from "./safeAccount";
 import { loadSetup, saveSetup, SETUP_KEY, type SavedSetup } from "./setup";
 import { SETUP_STEPS } from "./safeOrder";
 import { pushNotification } from "./notifications";
+import { useLeaveGuard } from "./leaveGuard";
 import { SAVE_REFUSED, saveNow, sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantCall, onServer } from "./merchantApi";
@@ -213,6 +214,7 @@ export function StoreLink() {
   const busy = useRef(false);
   /* Save (and "change it" after the warning) show the link reaching the server (StatefulButton.tsx) */
   const saving = useSaveState();
+  useLeaveGuard(ready && !tour && changed);
   const saveSlug = async (confirmed = false) => {
     if (busy.current || saving.state === "success" || !canSave) return;
     busy.current = true;

@@ -12,8 +12,8 @@ PostgreSQL.
 - **Website:** the landing page, solutions, industries, pricing, FAQ, about, contact, privacy and terms, in Arabic (right to left,
   the default) and English (`/en/...`).
 - **Return requests** («طلبات الإرجاع», `/orders/returns`, every plan): a customer asks to return products of a delivered
-  order from the store's own return page (`/<store>?account=returns`): signed in, by the private link in the order's
-  "delivered" email, or with a code sent to the email saved on the order. An order has one return. The merchant accepts or refuses, marks the
+  order from the store's own return page (`/<store>?account=returns`, open while the store is paused too): signed in, by the private link in the order's
+  "delivered" email (`/return#r=...`, which finds the store by itself, so it survives a changed store link), or with a code sent to the email saved on the order. An order has one return (one closed because the order left Delivered doesn't count). The merchant accepts or refuses, marks the
   product received (back in stock, unless he switches a damaged one off) and records the money he returned by CliQ or cash; Bastah never
   holds it. Part refunds go in `order_refunds`, so reports and the wallet subtract only what came back; the order becomes
   Refunded once everything did. Rules in `components/returnRules.ts`, server in `server/returns.ts`; Diwan > Settings can
@@ -114,7 +114,7 @@ Then open http://localhost:3000.
 | `npm run build` | Create a production build (includes the type check) |
 | `npm start` | Serve the production build |
 | `npm run typecheck` | TypeScript check only |
-| `npm test` | Run the tests (Vitest). `server/plans.pg.test.ts` needs `LOCAL_PG=1` and a `DATABASE_URL` in the environment of a local database whose name ends in `_test`; it is skipped otherwise |
+| `npm test` | Run the tests (Vitest). `server/*.pg.test.ts` need `LOCAL_PG=1` and a `DATABASE_URL` in the environment of a local database whose name ends in `_test`; they are skipped otherwise |
 | `npm run lint` | ESLint |
 | `npm run knip` | Find unused files and code |
 

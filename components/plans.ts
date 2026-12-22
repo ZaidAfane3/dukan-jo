@@ -228,13 +228,23 @@ export type PlanState = (typeof PLAN_STATES)[number];
 export const planStateOf = (plan: PlanId | null, free: FreeStart | null, renewal: Renewal | null): Exclude<PlanState, "overdue" | "ending"> =>
   free?.paused || renewal?.state === "paused" ? "paused" : (plan ?? (free?.done ? "choosing" : "free"));
 
-/** `months` more on a "paid until" date: from that date, or from `today` when there is none or it has passed. The day of
-    the month stays, or becomes the month's last day (31 January + 1 = 28 February). */
-export function extendPaidUntil(paidUntil: string | null, months: number, today: string): string {
+/** The day of the month a plan is paid to (shops.plan_day), kept through shorter months, so paying month by month ends on
+    the same day as paying all at once. It counts only while the saved date still agrees with it; else (none saved, an
+    older row) it is the date's own day, or today's when the months start from today. */
+export function planDayOf(paidUntil: string | null, today: string, planDay: number | null): number {
   const from = paidUntil !== null && paidUntil >= today ? paidUntil : today;
   const [y, m, d] = from.split("-").map(Number);
+  const agrees = from === paidUntil && planDay !== null && planDay > d && planDay <= 31 && d === new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return agrees ? planDay : d;
+}
+
+/** `months` more on a "paid until" date: from that date, or from `today` when there is none or it has passed. The day of
+    the month is `planDay` (planDayOf), or the month's last day when it has no such day: 31 January, 28 February, 31 March. */
+export function extendPaidUntil(paidUntil: string | null, months: number, today: string, planDay: number | null = null): string {
+  const from = paidUntil !== null && paidUntil >= today ? paidUntil : today;
+  const [y, m] = from.split("-").map(Number);
   const last = new Date(Date.UTC(y, m - 1 + months + 1, 0));
-  const day = Math.min(d, last.getUTCDate());
+  const day = Math.min(planDayOf(paidUntil, today, planDay), last.getUTCDate());
   return `${last.getUTCFullYear()}-${String(last.getUTCMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
@@ -380,6 +390,11 @@ export function planTicket(plan: string | null, about: string | null, lang: Lang
   const ar = lang === "ar";
   const to = isPlanId(plan) ? planPhrase(plan, lang) : null;
   if (a === "renew") return ar ? { subject: "تجديد باقتي", message: "أريد تجديد باقتي. كيف أدفع؟" } : { subject: "Renew my plan", message: "I want to renew my plan. How do I pay?" };
+  /* the plan he chose on the pricing page is named, so staff know which one */
+  if (a === "start" && isPlanId(plan)) {
+    const name = planPhrase(plan, lang);
+    return ar ? { subject: `اختيار ${name}`, message: `أريد ${name} لمتجري. كيف أشترك؟` } : { subject: `Choose ${name}`, message: `I want ${name} for my store. How do I subscribe?` };
+  }
   if (a === "start") return ar ? { subject: "اختيار باقة لمتجري", message: "أريد اختيار باقة لمتجري. كيف أشترك؟" } : { subject: "Choose a plan for my store", message: "I want to choose a plan for my store. How do I subscribe?" };
   const what = isPlanFeature(a) ? FEATURE_NAMES[a][lang] : { products: { en: "More products", ar: "منتجات أكثر" }, pictures: { en: "More room for pictures", ar: "مساحة أكبر للصور" }, campaignEmails: { en: "More campaign emails", ar: "رسائل حملات أكثر" } }[a][lang];
   return ar

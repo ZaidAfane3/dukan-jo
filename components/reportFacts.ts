@@ -14,7 +14,7 @@
 
 import type { SalesTax } from "./diwan/platformSettings";
 import { latin } from "./digits";
-import { colourIdOf, isUnlimited, productColours, productSizes, sizeName } from "./safeOrder";
+import { colourIdOf, inBin, isUnlimited, productColours, productSizes, sizeName } from "./safeOrder";
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
@@ -41,6 +41,9 @@ export const typedSku = (v: string): string => skuChars(v).slice(0, SKU_MAX);
 export const sizeSkuKey = (size: string) => `s:${size}`;
 export const colourSkuKey = (colourId: string) => `c:${colourId}`;
 
+/* a code's key as it is kept: a size's under its cleaned name (safeOrder sizeName), one saved before names were cleaned too */
+const skuKey = (k: string) => (k.startsWith("s:") ? sizeSkuKey(sizeName(k.slice(2))) : k);
+
 /** A product's SKUs for its sizes and colours as they are kept: only keys of a size or a colour it has, each cleaned;
     none: undefined */
 export function cleanSkus(v: unknown, p: { kind?: unknown; sizes?: unknown; colours?: unknown }): Record<string, string> | undefined {
@@ -49,7 +52,8 @@ export function cleanSkus(v: unknown, p: { kind?: unknown; sizes?: unknown; colo
   const out: Record<string, string> = {};
   for (const [k, raw] of Object.entries(v)) {
     const sku = cleanSku(raw);
-    if (sku && keys.has(k)) out[k] = sku;
+    /* the key exactly as kept wins over one that became it */
+    if (sku && keys.has(skuKey(k)) && (k === skuKey(k) || !out[skuKey(k)])) out[skuKey(k)] = sku;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -59,7 +63,8 @@ export function lineSku(p: Record<string, unknown>, line: { size?: unknown; colo
   const skus = isObj(p.skus) ? p.skus : {};
   const colour = colourIdOf(line.colour);
   const size = sizeName(line.size);
-  return cleanSku(colour ? skus[colourSkuKey(colour)] : "") || cleanSku(size ? skus[sizeSkuKey(size)] : "") || cleanSku(p.sku);
+  const ofSize = size ? skus[sizeSkuKey(size)] ?? skus[Object.keys(skus).find((k) => skuKey(k) === sizeSkuKey(size)) ?? ""] : "";
+  return cleanSku(colour ? skus[colourSkuKey(colour)] : "") || cleanSku(ofSize) || cleanSku(p.sku);
 }
 
 /* ---------------- sales tax (VAT) ---------------- */
@@ -146,7 +151,7 @@ const productIdOf = (v: unknown): number | null => (typeof v === "number" && Num
 export function stockLeaves(products: unknown, only?: ReadonlySet<number>): Map<string, StockLeaf> {
   const out = new Map<string, StockLeaf>();
   for (const p of Array.isArray(products) ? products : []) {
-    if (!isObj(p) || p.deletedAt) continue;
+    if (!isObj(p) || inBin(p)) continue;
     const productId = productIdOf(p.id);
     if (productId === null || (only && !only.has(productId))) continue;
     const add = (size: string, colour: string, stock: number | null) => {

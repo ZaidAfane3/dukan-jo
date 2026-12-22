@@ -4,7 +4,7 @@ import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, radiusValue, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
@@ -16,8 +16,9 @@ import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMe
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
+import { storeVars } from "./storeVars";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
-import { fontFamily, headingFamily, pageWords } from "./config";
+import { pageWords } from "./config";
 import { storeLinkLang } from "./pageLanguage";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
@@ -1150,8 +1151,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
 
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
-  const pageText = legibleOn(config.theme.text, config.theme.background);
-  const pageTitle = legibleOn(config.theme.titleColor || pageText, config.theme.background, pageText);
+  const own = storeVars(config.theme, primary);
+  const pageText = own.text;
   /* the header's own colors («ألوان رأس الصفحة»): its bar, and its words and links, which stay readable on it (an automatic
      color takes the place of one that does not read). Set on the header as its --sf-* colors, so everything inside it (the
      links, the name, a dropdown under a link) follows; none set: the page's, as before */
@@ -1161,27 +1162,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const headOwn = !!headBg || !!hex(config.header.text);
   const headVars = (headOwn ? { "--sf-bg": headGround, "--sf-text": headInk, "--sf-title": headInk, "--sf-primarytext": readableOn(primary, headGround, headInk), "--sf-accenttext": readableOn(config.theme.accent || primary, headGround, headInk), color: headInk } : {}) as React.CSSProperties;
   const vars = {
-    "--sf-primary": primary,
-    "--sf-on": onColor(primary),
-    "--sf-bg": config.theme.background,
-    "--sf-text": pageText,
-    "--sf-title": pageTitle,
-    "--sf-r": radiusValue[config.theme.radius],
-    /* The same choice of corners, for the other shapes: big cards and blocks, the pictures inside them, and buttons and pills */
-    "--sf-r2": { none: "0px", md: "16px", xl: "28px" }[config.theme.radius],
-    "--sf-ri": { none: "0px", md: "8px", xl: "20px" }[config.theme.radius],
-    "--sf-pill": { none: "0px", md: "12px", xl: "999px" }[config.theme.radius],
-    /* the buttons on the big picture and the banners: his own shape, or the corners' choice */
-    "--sf-btn": config.theme.buttonShape ? { round: "999px", soft: "10px", square: "0px" }[config.theme.buttonShape] : { none: "0px", md: "12px", xl: "999px" }[config.theme.radius],
-    "--sf-accent": config.theme.accent || primary,
-    /* The sale badges, sale prices and the basket count: his sale color, or the store color */
-    "--sf-sale": config.theme.saleColor || primary,
-    "--sf-onsale": onColor(config.theme.saleColor || primary),
-    /* the sale and accent colors when they color words: kept readable on the page's background */
-    "--sf-saletext": readableOn(config.theme.saleColor || primary, config.theme.background, pageText),
-    "--sf-primarytext": readableOn(primary, config.theme.background, pageText),
-    "--sf-accenttext": readableOn(config.theme.accent || primary, config.theme.background, pageText),
-    "--sf-heading": headingFamily(config.theme),
+    ...own.vars,
     "--sf-sy": config.theme.spacing === "airy" ? "96px" : "40px",
     "--sf-syc": config.theme.spacing === "airy" ? "56px" : "28px",
     "--sf-sb": config.theme.spacing === "airy" ? "16px" : "40px",
@@ -1191,9 +1172,6 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        before its code runs, and the loading screen already reach the edges like the store will */
     containerType: "inline-size",
     "--sf-gut": `max(0px, calc((100cqw - ${STORE_COLUMN}px) / 2))`,
-    background: config.theme.background,
-    color: pageText,
-    fontFamily: fontFamily[config.theme.font] || undefined,
   } as React.CSSProperties;
 
   /* the search bar and the basket are always there, and the header always stays in view while scrolling (no longer
@@ -1535,7 +1513,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
 
   const search = h.showSearch && (
-    <label className="relative block min-w-[11rem] flex-1" style={onWhite}>
+    <label className="relative block min-w-0 flex-1" style={onWhite}>
       <span className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-sf-text/45">{icons.search}</span>
       <input
         {...suggestProps("bar")}
@@ -1546,7 +1524,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         enterKeyHint="search"
         placeholder={config.texts.search[lang] || c.search}
         aria-label={config.texts.search[lang] || c.search}
-        className="h-11 w-full rounded-[var(--sf-pill)] bg-white ps-12 pe-10 text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]"
+        className={`h-11 w-full rounded-[var(--sf-pill)] bg-white ps-12 ${query ? "pe-10" : "pe-3"} text-sm leading-[2] outline-none ring-1 ring-black/[0.08] transition placeholder:text-sf-text/70 focus:ring-2 focus:ring-[var(--sf-primary)]`}
       />
       {clearX("absolute end-2 top-1/2 -translate-y-1/2")}
       {suggestList("bar")}
@@ -1575,7 +1553,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               )}
               {accountButton(iconBtn, onWhite)}
               {h.showCart && (
-                <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white text-sm font-bold ring-1 ring-black/[0.08] transition hover:ring-black/25 ${compact ? "h-9 px-2.5" : "h-10 px-3"}`} style={onWhite}>
+                <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white text-sm font-bold ring-1 ring-black/[0.08] transition hover:ring-black/25 ${compact ? "h-9 px-2.5" : "h-10 px-3"}`} style={onWhite}>
                   <span className="relative">
                     {icons.bag}
                     {cart.count > 0 && (
@@ -1924,7 +1902,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      picked none (it used to be Lamma's mint in every theme; Lamma keeps its mint because its theme sets cartColor itself) */
   const pillCartBg = config.nav.cartColor || "#ae72ff";
   const pillCart = h.showCart && (
-    <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
+    <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
       {icons.bag}
       {cart.count > 0 && <span className="absolute -start-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--sf-text)] px-1 text-[10px] font-extrabold text-[var(--sf-text)]" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : { background: "#ff8fb1", ...surfaceInk(ctx, "#ff8fb1") }}>{cart.count}</span>}
     </button>
@@ -1964,7 +1942,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           <span aria-hidden className="opacity-50">·</span>
         </>
       )}
-      {h.showCart && <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={wordBtn}>{c.cart} <span className={`ms-1 ${settled ? "" : "invisible"}`} style={config.theme.saleColor ? { color: "var(--sf-sale)" } : undefined}>({digits(cart.count)})</span></button>}
+      {h.showCart && <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={wordBtn}>{c.cart} <span className={`ms-1 ${settled ? "" : "invisible"}`} style={config.theme.saleColor ? { color: "var(--sf-sale)" } : undefined}>({digits(cart.count)})</span></button>}
     </div>
   ) : (
     <div className={`flex items-center ${plainRow}`}>
@@ -1978,7 +1956,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       {accountButton(plain)}
       {HAS_SAVED_LIST && config.nav.showSaved !== false && <button type="button" aria-label={c.like} className={plain}>{icons.heart}</button>}
       {h.showCart && (
-        <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={plain}>
+        <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={plain}>
           {icons.bag}
           {cart.count > 0 && (
             <span className="absolute end-1 top-1 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[#1c1a17] px-1 text-[10px] font-bold text-white" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : undefined}>{cart.count}</span>
@@ -2147,9 +2125,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             {menuBtn}
             <div className={`min-w-0 ${compact ? "flex-1" : "max-w-[60%] shrink"}`}>{brand}</div>
 
-            {!compact && !searchIcon && !searchByCart && <div className={`mx-auto w-full min-w-[10rem] shrink-[40] ${searchWidth}`}>{search}</div>}
+            {!compact && !searchIcon && !searchByCart && <div className={`mx-auto w-full min-w-[11rem] shrink-[40] ${searchWidth}`}>{search}</div>}
             {!compact && (searchIcon || searchByCart) && <div className="flex-1" />}
-            {!compact && !searchIcon && searchByCart && <div className={`w-full min-w-[10rem] shrink-[40] ${searchWidth}`}>{search}</div>}
+            {!compact && !searchIcon && searchByCart && <div className={`w-full min-w-[11rem] shrink-[40] ${searchWidth}`}>{search}</div>}
 
             {actions}
           </div>

@@ -7,6 +7,7 @@ import { db } from "./db";
 import { codeMailLimited, type EmailPart, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
 import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
+import { isLong, LONG_LEFT, LONG_MINUTES, newLongCode, shownLong } from "./longCodes";
 import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
 
 /* 6-digit codes sent by email, for three things (while Bastah can send email, server/email.ts emailOn):
@@ -102,9 +103,9 @@ export function verifyLang(req: NextRequest, asked?: unknown): CodeLang {
 }
 
 /** The words of each email (server/emailWords.ts codeEmail, with every other email's words) */
-export function codeWords(purpose: MerchantCodePurpose, lang: CodeLang, approves = "") {
+export function codeWords(purpose: MerchantCodePurpose, lang: CodeLang, approves = "", minutes = CODE_MINUTES) {
   /* an approval names the address it approves (partly hidden), so the owner sees at once a change to an address not his */
-  return codeEmail(purpose, lang, CODE_MINUTES, approves ? maskEmail(approves) : "");
+  return codeEmail(purpose, lang, minutes, approves ? maskEmail(approves) : "");
 }
 
 /* a "change-old" code also covers the new address it approves (`approves`: its emailKey), so it approves that one only */
@@ -318,7 +319,7 @@ export const RESEND_SECONDS = 60;
 
 /* on globalThis, like the wrong tries above: a sign-up and its "send a new code" come through different routes */
 const queues = ((globalThis as { __dukkanCodeQueues?: Map<string, Promise<unknown>> }).__dukkanCodeQueues ??= new Map());
-async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+export async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const before = queues.get(key) ?? Promise.resolve();
   const run = before.catch(() => {}).then(fn);
   const tail = run.catch(() => {});
@@ -578,6 +579,80 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
     return { result: (shopper ? shopper.mine.n : r.attempts) >= CODE_TRIES ? "too-many" : "wrong" };
   }
   return signIn(r);
+}
+
+/* Codes a stranger can ask for with only an address or an order's number: signing up (each try has its own "s:" ref, all
+   to one address) and an order's return page. The day's 6-digit ones can be used up by strangers from many connections;
+   a long code (server/longCodes.ts) goes then, under a ref of its own that names the address or the order itself:
+   - "sa:<address fingerprint>": right for any sign-up waiting for that address, in the browser it is typed in (it shows
+     who reads the mailbox; a stranger's sign-up with the same address never sees it);
+   - "rl:<order id>": right for that order.
+   So nobody is refused a code because of what others asked for, and one mailbox gets at most one an hour. */
+export const longSignupRef = (emailHash: string) => `sa:${emailHash}`;
+export const longReturnRef = (orderId: string | number) => `rl:${orderId}`;
+
+/** The code asked for (`short`), or, when the 6-digit ones are used up for now, a long one to the same address.
+    `words`: the long one's email (it says how long it works). */
+export async function sendCodeOrLong(
+  req: NextRequest, purpose: "signup" | "order-return", short: () => Promise<SendResult>, longRef: string, email: string, lang: CodeLang, words: CodeEmailWords,
+): Promise<{ sent: SendResult; long: boolean }> {
+  const sent = await short();
+  if (sent !== "slow-down") return { sent, long: false };
+  return { sent: await sendLongCode(req, purpose, longRef, email, lang, words), long: true };
+}
+
+async function sendLongCode(req: NextRequest, purpose: CodePurpose, ref: string, email: string, lang: CodeLang, w: CodeEmailWords): Promise<SendResult> {
+  if (!emailOn() && process.env.NODE_ENV !== "development") return "off";
+  return oneAtATime(`ref:${ref}`, async () => {
+    const pool = await db();
+    const key = emailKey(email);
+    const { rows: there } = await pool.query(`SELECT 1 FROM email_codes WHERE ${LIVE} AND email_hash = $2 AND expires_at > now() + make_interval(mins => $3) LIMIT 1`, [ref, key, LONG_LEFT]);
+    if (there.length) return "sent";
+    /* this connection's own sends of the hour, whatever they were for */
+    if (tooManyIpSends(req)) return "slow-down";
+    const code = newLongCode();
+    /* written first and ended until its email went out, as a 6-digit one: a failed one is never "already sent" */
+    const { rows } = await pool.query(
+      `INSERT INTO email_codes (ref, purpose, email_hash, code_hash, expires_at, used_at) VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5), now()) RETURNING id`,
+      [ref, purpose, key, codeHash(ref, key, code), LONG_MINUTES],
+    );
+    try {
+      if (!emailOn()) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${shownLong(code)}`);
+      else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code: shownLong(code) });
+    } catch (e) {
+      console.error(`[email] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
+      return "failed";
+    }
+    await pool.query(`UPDATE email_codes SET used_at = NULL, expires_at = now() + make_interval(mins => $2) WHERE id = $1`, [rows[0].id, LONG_MINUTES]);
+    countIpSend(req);
+    return "sent";
+  });
+}
+
+/** Checks a typed code: a long one against `longRef`'s, 6 digits against `ref`'s (checkCodeFor). A long one can't be
+    guessed, so its tries aren't counted; the right one is "ok" again for 5 minutes (a second tab, a lost answer). */
+export async function checkCodeOrLong(ref: string, longRef: string, code: string): Promise<CheckResult> {
+  if (!isLong(code)) return checkCodeFor(ref, code);
+  const pool = await db();
+  const { rows } = await pool.query(
+    `SELECT id, email_hash, code_hash, confirmed_at IS NOT NULL AS again FROM email_codes WHERE (${LIVE}) OR (ref = $1 AND confirmed_at > now() - interval '5 minutes')`,
+    [longRef],
+  );
+  if (!rows.length) return { result: "expired" };
+  const r = rows.find((x) => sameHex(codeHash(longRef, String(x.email_hash), code), String(x.code_hash)));
+  if (!r) return { result: "wrong" };
+  /* used: the others of its ref end with it */
+  if (!r.again) await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = CASE WHEN id = $2 THEN now() ELSE confirmed_at END WHERE ${LIVE}`, [longRef, r.id]);
+  return { result: "ok", emailHash: String(r.email_hash), newEmail: null, again: !!r.again };
+}
+
+/** Whether what waits to be typed for `ref` is `longRef`'s long code: none of its own is good, and a long one is */
+export async function waitsForLong(ref: string, longRef: string): Promise<boolean> {
+  const { rows } = await (await db()).query(
+    `SELECT ref FROM email_codes WHERE ref = ANY($1) AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > now()`,
+    [[ref, longRef]],
+  );
+  return rows.length > 0 && rows.every((r) => r.ref === longRef);
 }
 
 /** Ends every code still good for `ref`. `cancel`: given up (an email change cancelled), so nothing is waiting any more. */

@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from "pg";
 import { jordanMobile, savedMobile } from "@/components/phone";
 import { cleanLine, cleanLines, safeStoredImage } from "@/components/safe";
 import { lineNames } from "@/components/productWords";
-import { storeToday } from "@/components/records";
+import { latestBirthday, storeToday } from "@/components/records";
 import { RATING_TEXT_MAX } from "@/components/storefront/ratingRules";
 import { cleanSetup } from "@/components/safeAccount";
 import { visitorEmail } from "@/components/safeOrder";
@@ -273,9 +273,7 @@ export function cleanBirthday(v: unknown): string | null {
   if (!m) return null;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   if (d.getUTCMonth() !== +m[2] - 1 || +m[1] < 1900) return null;
-  const latest = new Date();
-  latest.setUTCFullYear(latest.getUTCFullYear() - 10);
-  return d.getTime() <= latest.getTime() ? v : null;
+  return v <= latestBirthday() ? v : null;
 }
 
 /** Saves «حسابي»: his first and last name, email, birthday and gender (his mobile is his sign-in: never changed here).
@@ -434,6 +432,10 @@ export type ShopperOrder = {
   delivery: number;
   total: number;
   fulfil: "delivery" | "pickup";
+  /** nothing in it is delivered (codes, services...): no delivery row, as in its emailed receipt */
+  noShip?: true;
+  /** the store's own courier with no fee set: the store confirms it (never shown as free, and not in `total`) */
+  feeOpen?: true;
   city: string;
   pay: "cliq" | "cash" | "card";
   /** paid: a card or CliQ order the store marked received, or a cash order delivered */
@@ -478,7 +480,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
   const pool = await db();
   const { rows } = await pool.query(
     `SELECT o.account_id, o.number, o.created_at, o.status, o.items, o.subtotal, o.discount, o.delivery_fee, o.total, o.fulfil, o.city,
-            o.payment_method, o.payment_status, s.slug, s.name AS shop_name, d.value AS setup,
+            o.ship_by, o.fee_open, o.payment_method, o.payment_status, s.slug, s.name AS shop_name, d.value AS setup,
             r.stars AS rating_stars, r.text AS rating_text, r.show_on_store AS rating_show,
             ${nextCodeCols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
        FROM store_orders o
@@ -518,6 +520,8 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
       delivery: num(r.delivery_fee),
       total: num(r.total),
       fulfil: r.fulfil === "pickup" ? "pickup" : "delivery",
+      ...(r.fulfil !== "pickup" && r.ship_by === "none" ? { noShip: true as const } : {}),
+      ...(r.fee_open === true && r.ship_by !== "none" && !num(r.delivery_fee) ? { feeOpen: true as const } : {}),
       city: cleanLine(r.city ?? "", 60),
       pay,
       paid,

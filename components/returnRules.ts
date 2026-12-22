@@ -8,10 +8,11 @@
    piece came back. */
 
 import { jordanDayNumber, dayNumberStart } from "./jordanTime";
-import type { PartBack } from "./orderFacts";
+import type { PartBack, PartLine } from "./orderFacts";
+import { PLAN_NUMBER_MAX } from "./plans";
 import type { Order } from "./records";
 import { productId, productKind } from "./safeOrder";
-import { fromFils, lineShares, orderSplit, splitFils, toFils } from "./storeNumbers";
+import { fromFils, lineShares, orderLeft, orderSplit, splitFils, takeReturn, toFils } from "./storeNumbers";
 
 export const RETURN_STATES = ["requested", "accepted", "refused", "received", "refunded", "closed"] as const;
 export type ReturnState = (typeof RETURN_STATES)[number];
@@ -29,10 +30,11 @@ export const returnPay = (v: unknown): ReturnPay | null => (v === "cash" || v ==
 export const RETURN_NOTE_MAX = 500;
 export const RETURN_PHOTOS = 3;
 /** An order has one return, whoever opened it, with as many of its products as he likes (owner, 23 Dec 2026: "one nothing
-    more"). After a refusal the customer can't ask again, but the merchant can still open the return himself. */
-export const returnUsed = (had: readonly { status: ReturnState }[], by: "customer" | "merchant"): boolean => had.some((r) => by === "customer" || r.status !== "refused");
+    more"). After a refusal the customer can't ask again, but the merchant can still open the return himself. A closed one
+    (the order left "delivered" before anything was given back) doesn't count: back at delivered, the order has its return again. */
+export const returnUsed = (had: readonly { status: ReturnState }[], by: "customer" | "merchant"): boolean => had.some((r) => r.status !== "closed" && (by === "customer" || r.status !== "refused"));
 /** The most products a merchant can name as not returnable */
-export const RETURN_EXCEPT_MAX = 2_000;
+export const RETURN_EXCEPT_MAX = PLAN_NUMBER_MAX.products;
 export const RETURN_DAYS_MAX = 60;
 
 /** Diwan's setting: whether there are return requests at all, and what a store starts with until its merchant chooses */
@@ -92,20 +94,20 @@ type Money = Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">
 
 /** What the pieces of a request were really sold for, per line, in whole fils: each line's net sales (after its own
     discount and its share of the order's), by piece, so returning a line piece by piece adds up to the line exactly.
-    `parts`: what already came back. Delivery is not in it. */
+    `parts`: what already came back; never more than is left of the line after them. Delivery is not in it. */
 export function returnNets(o: Money, parts: readonly PartBack[], lines: readonly { i: number; q: number }[]): number[] {
   const shares = lineShares(o) ?? [];
   const items = o.items ?? [];
+  const left = orderLeft(o);
+  for (const p of parts) takeReturn(left, p);
   return lines.map(({ i, q }) => {
     const line = items[i];
     if (!line) return 0;
-    let back = 0;
-    let given = 0;
-    for (const p of parts) for (const x of p.lines) if (x.i === i) [back, given] = [back + x.q, given + x.n];
+    const back = line.qty - left.q[i];
     /* the line's first n pieces' share, always rounded the same way: each piece's own share is fixed, so a return paid back
        lower (or not at all) never makes the next one's offer higher */
     const first = (n: number) => splitFils(shares[i], [Math.min(n, line.qty), Math.max(0, line.qty - n)])[0];
-    return Math.max(0, Math.min(shares[i] - given, first(back + q) - first(back)));
+    return Math.max(0, Math.min(left.net[i], first(back + q) - first(back)));
   });
 }
 
@@ -114,9 +116,17 @@ export const returnAmount = (o: Money, parts: readonly PartBack[], lines: readon
 /** The most that can still be given back on an order (JOD): what was charged less what was given back already */
 export const returnMost = (o: Money, parts: readonly PartBack[]): number => fromFils(Math.max(0, orderSplit(o).total - parts.reduce((n, p) => n + toFils(p.amount), 0)));
 /** What of each line's net sales an amount gives back: all of it, or its share when he gives back less (a delivery he
-    took off). More than the lines (the delivery fee given back too) is no part of the sales. */
+    took off). More than the lines is no part of them: it is the delivery fee, then the lines left (storeNumbers.ts
+    takeReturn, read from the return's amount). */
 export function returnSplit(amount: number, nets: readonly number[]): number[] {
   const a = toFils(amount);
   const sum = nets.reduce((x, y) => x + y, 0);
   return a >= sum ? [...nets] : splitFils(a, nets);
 }
+
+/** A return as it is kept once `amount` (JOD) was given back: its lines, the pieces back in the stock, and what of each
+    line's net sales it gave back. The server and the tour both keep this. */
+export const returnPart = (o: Money, parts: readonly PartBack[], lines: readonly ReturnLine[], amount: number): PartLine[] => {
+  const nets = returnSplit(amount, returnNets(o, parts, lines));
+  return lines.map((l, k) => ({ i: l.i, q: l.q, b: l.stock === false ? 0 : l.q, n: nets[k] }));
+};

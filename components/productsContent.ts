@@ -150,8 +150,6 @@ type Copy = {
   errName: string;
   errPrice: string;
   priceZero: string;
-  discardAsk: string;
-  discardYes: string;
   errSale: string;
   errImages: string;
   imagesUploading: string;
@@ -326,8 +324,6 @@ export const productsCopy: Record<Lang, Copy> = {
     errName: "Enter the product name",
     errPrice: "Enter a price from 0 to 1,000,000 JOD",
     priceZero: "The price is zero. Is this product free?",
-    discardAsk: "You have changes that are not saved. Leave without saving?",
-    discardYes: "Yes",
     errSale: "The discounted price must be lower than the price",
     errImages: "Add at least one product photo. Customers need to see what they are buying.",
     imagesUploading: "Wait for the photo to finish uploading, then save.",
@@ -492,8 +488,6 @@ export const productsCopy: Record<Lang, Copy> = {
     errName: "أدخل اسم المنتج",
     errPrice: "أدخل سعرًا من 0 إلى 1,000,000 دينار",
     priceZero: "السعر صفر، هل المنتج مجاني؟",
-    discardAsk: "لديك تعديلات لم تُحفظ. هل تريد الخروج دون حفظ؟",
-    discardYes: "نعم",
     errSale: "يجب أن يكون السعر بعد الخصم أقل من السعر",
     errImages: "أضف صورة واحدة للمنتج على الأقل، ليرى العملاء ما يشترونه.",
     imagesUploading: "انتظر حتى ينتهي رفع الصورة، ثم احفظ.",

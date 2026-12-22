@@ -4,7 +4,8 @@
 
 import type { Lang } from "./content";
 import { arCount } from "./undo";
-import type { DiscountType } from "./records";
+import { amountTooBig } from "./moneyText";
+import { CATEGORY_LIST_MAX, PICKS_MAX, type DiscountType } from "./records";
 
 const en = {
   /* the page's heading: the eyebrow, then the title with its last words in the accent colour */
@@ -156,8 +157,11 @@ const en = {
   errPct: "The percentage is 1 to 100.",
   errPicks: "Pick at least one product.",
   errCats: "Pick at least one category.",
+  errPicksMax: `Up to ${PICKS_MAX.toLocaleString("en-US")} products in one discount.`,
+  errCatsMax: `Up to ${CATEGORY_LIST_MAX} categories in one discount.`,
   errQty: "A quantity of 1 or more.",
   errAmount: "Enter an amount above zero.",
+  errTooBig: amountTooBig.en,
   errBuyPicks: "Pick what the customer buys.",
   errGetPicks: "Pick what the customer gets.",
   errCount: "A number of 1 or more.",
@@ -329,8 +333,11 @@ const ar: Words = {
   errPct: "النسبة بين 1 و100.",
   errPicks: "اختر منتجًا واحدًا على الأقل.",
   errCats: "اختر قسمًا واحدًا على الأقل.",
+  errPicksMax: `حتى ${PICKS_MAX.toLocaleString("en-US")} منتج في الخصم الواحد.`,
+  errCatsMax: `حتى ${CATEGORY_LIST_MAX} قسم في الخصم الواحد.`,
   errQty: "كمية من 1 فأكثر.",
   errAmount: "أدخل مبلغًا أكبر من صفر.",
+  errTooBig: amountTooBig.ar,
   errBuyPicks: "اختر ما يشتريه العميل.",
   errGetPicks: "اختر ما يحصل عليه العميل.",
   errCount: "عدد من 1 فأكثر.",

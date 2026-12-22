@@ -13,6 +13,7 @@ import { loadSetup } from "./setup";
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { useLeaveGuard } from "./leaveGuard";
 import { sendNow } from "./serverSync";
 import { keepPicture } from "./media";
 import { usePublicSettings } from "./platformPublic";
@@ -201,6 +202,7 @@ export function Invoices() {
   }, []);
 
   const dirty = ready && JSON.stringify(s) !== JSON.stringify(saved);
+  useLeaveGuard(dirty);
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
   const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang]);
 
@@ -313,7 +315,7 @@ export function Invoices() {
               <div className={group}>
                 <Check checked={s.taxOn} onChange={(v) => set("taxOn", v)} text={c.taxNumber} sub={c.taxNumberHint} />
                 {s.taxOn && (
-                  <input dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={15} placeholder="—" aria-label={c.taxNumber} className={`${field} mt-2 text-start`} />
+                  <input dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={15} placeholder="-" aria-label={c.taxNumber} className={`${field} mt-2 text-start`} />
                 )}
               </div>
               <div className={group}>

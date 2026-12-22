@@ -11,6 +11,8 @@ import {
 } from "@/components/merchantCampaignRules";
 import { SITE_HOST } from "@/components/siteAddress";
 import { BastahLogo } from "@/components/BastahLogo";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { wholePercent } from "@/components/storeNumbers";
 
 /* Bastah's own email campaigns to merchants (server/merchantCampaigns.ts): written in English and in Arabic, and each
    merchant gets one email in one language only (his; Arabic when he never chose), for merchants picked by filters whose
@@ -246,7 +248,7 @@ function CampaignTable({ rows, actions }: { rows: Campaign[]; actions: (c: Campa
           <td className="px-5 py-3.5 align-top">
             <Summary c={c} />
           </td>
-          <td className="whitespace-nowrap px-5 py-3.5 align-top tabular-nums">{c.status === "draft" ? "—" : f.num(c.recipients)}</td>
+          <td className="whitespace-nowrap px-5 py-3.5 align-top tabular-nums">{c.status === "draft" ? "-" : f.num(c.recipients)}</td>
           <td className="whitespace-nowrap px-5 py-3.5 align-top tabular-nums">
             <OpenRate c={c} />
           </td>
@@ -264,8 +266,8 @@ function CampaignTable({ rows, actions }: { rows: Campaign[]; actions: (c: Campa
 function OpenRate({ c }: { c: Campaign }) {
   const t = useT();
   const f = useFmt();
-  if (!c.opensCounted || c.sent === 0) return <span className="text-dk-muted">—</span>;
-  const pct = Math.min(100, Math.round((c.opened / c.sent) * 100));
+  if (!c.opensCounted || c.sent === 0) return <span className="text-dk-muted">-</span>;
+  const pct = Math.min(100, wholePercent(c.opened, c.sent));
   return <span title={t(`${f.num(c.opened)} of ${f.num(c.sent)} opened`, `فتحها ${f.num(c.opened)} من ${f.num(c.sent)}`)}>{f.num(pct)}%</span>;
 }
 
@@ -275,7 +277,7 @@ function Summary({ c }: { c: Campaign }) {
   const f = useFmt();
   const w = useAudienceWords();
   const done = c.sent + c.failed + c.skipped;
-  const pct = c.recipients ? Math.min(100, Math.round((done / c.recipients) * 100)) : 0;
+  const pct = c.recipients ? Math.min(100, wholePercent(done, c.recipients)) : 0;
   const label =
     c.status === "stopped" && c.stoppedBy ? t(`Stopped by ${c.stoppedBy}`, `أوقفها ${c.stoppedBy}`) : c.status === "failed" && c.note === "no-sender" ? t("Failed: email not set up", "فشلت: البريد غير مُعدّ") : t(STATUS[c.status].en, STATUS[c.status].ar);
   const a = c.audience;
@@ -557,13 +559,19 @@ function UnsubPage() {
   const f = useFmt();
   const s = useApi<UnsubData>("/api/diwan/merchant-campaigns/unsub-page");
   const [text, setText] = useState<UnsubText | null>(null);
+  /* the saved message the boxes were filled from, and a newer one another staff member saved meanwhile */
+  const [was, setWas] = useState<UnsubText | null>(null);
+  const [newer, setNewer] = useState<UnsubText | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; words: string } | null>(null);
   /* Save shows the message reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line above it
      says why when it was not kept */
   const saving = useSaveState();
   useEffect(() => {
-    if (s.data && !text) setText(s.data.text);
+    if (s.data && !text) {
+      setText(s.data.text);
+      setWas(s.data.text);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.data]);
 
@@ -572,13 +580,16 @@ function UnsubPage() {
     setBusy(true);
     saving.start();
     setMsg(null);
+    setNewer(null);
     try {
-      const r = await send("/api/diwan/merchant-campaigns/unsub-page", "PUT", text);
+      const r = await send("/api/diwan/merchant-campaigns/unsub-page", "PUT", { ...text, was });
       saving.finish(r.ok);
       if (r.ok) {
         setText(r.data.text);
+        setWas(r.data.text);
         s.reload();
-      } else
+      } else if (r.status === 409 && r.data?.result === "changed") setNewer(r.data.text);
+      else
         setMsg({
           ok: false,
           words: refusedWords(t, r) ?? (r.data?.result === "too-long" ? t(`Each language can be up to ${f.num(UNSUB_TEXT_MAX)} characters.`, `الحد ${f.num(UNSUB_TEXT_MAX)} حرف لكل لغة.`) : t("It was not saved. Try again.", "لم تُحفظ. حاول مرة أخرى.")),
@@ -645,6 +656,18 @@ function UnsubPage() {
               </div>
             )}
             {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-success" : "text-red-600"}`}>{msg.words}</p>}
+            {newer && (
+              <p className="mt-3">
+                <ChangedMeanwhile
+                  onLoad={() => {
+                    setText(newer);
+                    setWas(newer);
+                    setNewer(null);
+                    s.reload();
+                  }}
+                />
+              </p>
+            )}
             <div className="mt-4">
               <SaveBtn type="button" state={saving.state} disabled={!text} onClick={() => void save()}>{t("Save the message", "حفظ الرسالة")}</SaveBtn>
             </div>

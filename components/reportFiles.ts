@@ -17,7 +17,8 @@ import { reportsCopy } from "./reportsContent";
 import { cleanPeriod, periodSpans, RANGE_PERIODS, type Period } from "./storeNumbers";
 import { jordanDayKey, JORDAN_TZ } from "./jordanTime";
 import { cutNote } from "./orderCut";
-import { buildFile, formatFile, pickedColumns, REPORT_TYPES, STOCK_AT_END_COLUMNS, type FrozenFile, type ReportCart, type ReportOrder } from "./reportColumns";
+import { buildFile, formatFile, pickedColumns, PROFIT_COLUMNS, REPORT_TYPES, STOCK_AT_END_COLUMNS, withoutProfitColumns, type FrozenFile, type ReportCart, type ReportOrder } from "./reportColumns";
+import { shownColumns } from "./reportPicker";
 import { browserSource, tourCarts } from "./tourClosedMonths";
 import { cleanFrozen, monthsStatus, periodFile, type MonthState } from "./closedMonths";
 import type { VisitStats } from "./visitStats";
@@ -124,6 +125,9 @@ export type ReportInputs = {
   /* not every store order could be read (components/useStoreOrders.ts cutBefore): the orders placed before this moment
      are not read, and every file made from the orders says so, whatever its period (R26, R32: components/orderCut.ts) */
   cutBefore?: number | null;
+  /* his plan has no «التكاليف والربح» (components/plans.ts reportProfit): no file has those columns (reportColumns.ts
+     PROFIT_COLUMNS) */
+  noProfit?: boolean;
 };
 
 /** A report's file: the lines above it (its name, the store, the type, the period, when it was made), its rows (the
@@ -169,7 +173,10 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     /* not every store order could be read for the months worked out now: the note, once */
     const late = r.section !== 4 && !cut ? cutNote(got.cutBefore, input.lang) : null;
     if (late) meta.push([late.label, late.text]);
-    const built = formatFile(got.file, pickedColumns(r.section, r.columns));
+    /* the server leaves the costs and the profit out of a plan without them, also when this page doesn't know his plan yet */
+    const secret = PROFIT_COLUMNS[r.section] ?? [];
+    const noProfit = !!input.noProfit || (secret.length > 0 && !secret.some((id) => got.file.ids.includes(id)));
+    const built = formatFile(noProfit ? withoutProfitColumns(got.file) : got.file, shownColumns(r.section, pickedColumns(r.section, r.columns), noProfit));
     return { meta, rows: built.rows, ...(built.top.length ? { top: built.top } : {}) };
   }
   meta.push([words.monthsLabel, words.openMonth]);
@@ -188,7 +195,7 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   }
   /* the stock at the end of the period, when the Inventory file has a column that reads it (In stock, Status, Stock
      value, Stock at period end: reportColumns.ts STOCK_AT_END_COLUMNS, R35; the tour: as it is now) */
-  const columns = pickedColumns(r.section, r.columns);
+  const columns = shownColumns(r.section, pickedColumns(r.section, r.columns), input.noProfit);
   let stockAtEnd: Record<number, number | null> | undefined;
   if (r.section === 6 && columns.some((c) => STOCK_AT_END_COLUMNS.includes(c)) && input.signedIn && !input.tour) {
     const res = await merchantCall(`/api/stock-history?at=${span.to}`, "GET");

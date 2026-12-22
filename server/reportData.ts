@@ -3,6 +3,7 @@ import { STATUS_KEYS } from "@/components/ordersContent";
 import { cleanInvoice } from "@/components/records";
 import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
 import { cleanOrder } from "@/components/records";
+import { sizeName } from "@/components/safeOrder";
 import { factsOf, type HistoryRow, type RefundRow } from "@/components/orderHistory";
 import { cleanPartLines, type OrderFacts, type PartLine } from "@/components/orderFacts";
 import type { CountedOrder } from "@/components/storeNumbers";
@@ -218,18 +219,22 @@ export async function stockAt(c: Q, accountId: string | number, at: number): Pro
   const when = new Date(at);
   const [before, after, saved] = await Promise.all([
     c.query(
-      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after FROM stock_history
+      `SELECT DISTINCT ON (product_id, size, colour) id, product_id, size, colour, stock_after FROM stock_history
         WHERE account_id = $1 AND changed_at < $2 ORDER BY product_id, size, colour, id DESC`,
       [accountId, when],
     ),
     c.query(
-      `SELECT DISTINCT ON (product_id, size, colour) product_id, size, colour, stock_after, change, reason, from_unlimited FROM stock_history
+      `SELECT DISTINCT ON (product_id, size, colour) id, product_id, size, colour, stock_after, change, reason, from_unlimited FROM stock_history
         WHERE account_id = $1 AND changed_at >= $2 ORDER BY product_id, size, colour, id ASC`,
       [accountId, when],
     ),
     c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]),
   ]);
-  const key = (p: unknown, s: unknown, col: unknown) => `${Number(p)}|${String(s ?? "")}|${String(col ?? "")}`;
+  /* a size by its name as it is kept now (safeOrder sizeName): a row from before names were cleaned is the same size */
+  const key = (p: unknown, s: unknown, col: unknown) => `${Number(p)}|${sizeName(s)}|${String(col ?? "")}`;
+  /* one row a size, the one read last holding: the earliest change after the moment, the latest before it */
+  after.rows.sort((a, b) => Number(b.id) - Number(a.id));
+  before.rows.sort((a, b) => Number(a.id) - Number(b.id));
   const leaves = new Map<string, { productId: number; stock: number | null }>();
   /* now: every counted stock of his products */
   const products = parse(saved.rows[0]?.value);

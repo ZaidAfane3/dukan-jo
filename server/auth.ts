@@ -59,19 +59,33 @@ export const secureCookies = (req: NextRequest) => process.env.NODE_ENV === "pro
 const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
 
 /* opts.minutes: a shorter session (waiting for a 2-step code); opts.pendingTotp: the password was right, the code is
-   still to come */
+   still to come. opts.passwordHash: the hash the password was just checked against. The session is made only while the
+   account still has it: a password changed or reset during that check (which can wait seconds, signInTries slowDown)
+   never leaves a new session of the old password behind. Null then: nothing was made and no cookie set. */
 export async function startSession(
   res: NextResponse,
   req: NextRequest,
   accountId: string,
-  opts: { minutes?: number; pendingTotp?: boolean } = {},
-): Promise<string> {
+  opts: { minutes?: number; pendingTotp?: boolean; passwordHash: string },
+): Promise<string | null>;
+export async function startSession(res: NextResponse, req: NextRequest, accountId: string, opts?: { minutes?: number; pendingTotp?: boolean }): Promise<string>;
+export async function startSession(
+  res: NextResponse,
+  req: NextRequest,
+  accountId: string,
+  opts: { minutes?: number; pendingTotp?: boolean; passwordHash?: string } = {},
+): Promise<string | null> {
   const token = randomBytes(32).toString("base64url");
   const minutes = opts.minutes ?? DAYS * 1440;
   /* the session this browser held before (whatever account it was): its cookie is replaced now, so it ends too, and a
      token the browser brought never lives on beside the new one */
   const brought = readCookie(req.cookies, COOKIE);
+  let made = true;
   await underAccountLock(accountId, async (c) => {
+    if (opts.passwordHash !== undefined) {
+      const { rowCount } = await c.query(`SELECT 1 FROM accounts WHERE id = $1 AND password_hash = $2 FOR SHARE`, [accountId, opts.passwordHash]);
+      if (!rowCount) return void (made = false);
+    }
     if (brought && brought.length <= 100) await c.query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash(brought)]);
     await c.query(
       `INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + make_interval(mins => $3), $4)`,
@@ -80,6 +94,7 @@ export async function startSession(
     /* a full sign-in is the account's only session from now on (a session still waiting for its code replaces nothing) */
     if (!opts.pendingTotp) await onlyThisSession(c, accountId, tokenHash(token));
   });
+  if (!made) return null;
   /* now and then, clear out the sessions that have run out, and those replaced more than a day ago */
   if (Math.random() < 0.05) (await db()).query(`DELETE FROM sessions WHERE expires_at < now() OR replaced_at < now() - interval '1 day'`).catch(() => {});
   setCookie(req, res, COOKIE, token, cookieOptions(req, minutes * 60));
@@ -95,7 +110,7 @@ async function underAccountLock(accountId: string, work: (c: PoolClient) => Prom
   const c = await (await db()).connect();
   try {
     await c.query("BEGIN");
-    await c.query(`SELECT pg_advisory_xact_lock(71005, ($1::bigint % 2147483647)::int)`, [accountId]);
+    await lockSignIns(c, accountId);
     await work(c);
     await c.query("COMMIT");
   } catch (e) {
@@ -104,6 +119,11 @@ async function underAccountLock(accountId: string, work: (c: PoolClient) => Prom
   } finally {
     c.release();
   }
+}
+/** The same lock for a new password (a reset, or a change in Settings), taken first in its transaction: a sign-in then
+    either made its session before (and the new password ends it), or comes after and finds the new password. */
+export async function lockSignIns(c: PoolClient, accountId: string): Promise<void> {
+  await c.query(`SELECT pg_advisory_xact_lock(71005, ($1::bigint % 2147483647)::int)`, [accountId]);
 }
 
 /* Every other session of the account ends: it is kept for a day, marked, so its browser can be told that the account
@@ -444,6 +464,11 @@ export function tooManyFor(key: string, max: number, minutes: number): boolean {
   return used(w, now) > max;
 }
 
+/** The ceiling per account over the merchant's routes together, far above what the pages ask for: this call counts, and
+    true when it is over (answer 429 "slow-down"). Not for /api/auth/me: a page that can't learn who is signed in takes it
+    for signed out, and the session is read before the ceiling anyway. */
+export const accountBusy = (accountId: string): boolean => tooManyFor(`merchant:${accountId}`, 600, 10);
+
 /** Whether `max` tries for this key in `minutes` are already used, without counting one: for limits that count only
     what went through (countTry), such as orders a store really got, so failed tries by a stranger can't use them up */
 export function limitReached(key: string, max: number, minutes: number): boolean {
@@ -688,7 +713,9 @@ export function guarded(fn: (req: NextRequest) => Promise<NextResponse>) {
       /* text the database can't keep (a null character, broken Unicode) or an address that can't be read: the
          request is wrong, the server is fine */
       const code = (e as { code?: string })?.code;
-      if (code === "22021" || code === "22P05" || e instanceof URIError) return answer({ result: "invalid" }, 400);
+      /* (22P02 is also a wrong number, the server's own mistake: only a JSON value with half a character is the sender's) */
+      const badJson = code === "22P02" && /\bjsonb?\b/.test(String((e as { message?: unknown }).message));
+      if (code === "22021" || code === "22P05" || badJson || e instanceof URIError) return answer({ result: "invalid" }, 400);
       console.error("[api]", req.method, req.nextUrl.pathname, e);
       return answer({ result: "error" }, 503);
     } finally {

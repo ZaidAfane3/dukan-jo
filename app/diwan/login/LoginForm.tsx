@@ -7,7 +7,7 @@ import { PAPER } from "@/components/diwan/Shell";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
 import { nextPage } from "@/components/diwan/signInAgain";
 import { Btn, field, useT } from "@/components/diwan/ui";
-import { latin } from "@/components/digits";
+import { codeDigits } from "@/components/digits";
 
 /* The staff sign-in: email and password, then the 6-digit code Diwan emails to the member's address on file
    (server/staffSignin.ts), with "Send a new code" (a minute between codes). A temporary password given by an owner is
@@ -48,6 +48,8 @@ export function LoginForm() {
   const [mustChange, setMustChange] = useState(false);
   /* where the code went (partly hidden), and the seconds left before a new one can be asked for */
   const [to, setTo] = useState("");
+  /* whether a code really went out: until one does, the page never says so */
+  const [codeSent, setCodeSent] = useState(false);
   const [wait, setWait] = useState(0);
   const [setup, setSetup] = useState({ key: "", name: "", email: "", password: "" });
   const [busy, setBusy] = useState(false);
@@ -99,6 +101,7 @@ export function LoginForm() {
       setTo(String(r.data.to ?? ""));
       setNote("");
       setStep("code");
+      setCodeSent(r.data.sent !== false);
       if (r.data.sent === false) {
         setError(notSent(r.data.why));
         setWait(0);
@@ -157,6 +160,7 @@ export function LoginForm() {
     const why = r.data?.result;
     if (why === "ok") {
       setCode("");
+      setCodeSent(true);
       setWait(RESEND_SECONDS);
       setNote(t("We sent a new code. Use the code in the newest email; it works for 10 minutes.", "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة، وهو صالح لمدة 10 دقائق."));
       return;
@@ -203,16 +207,15 @@ export function LoginForm() {
       <label htmlFor="dw-code" className={label}>{t("6-digit code", "الرمز المكوّن من 6 أرقام")}</label>
       <input
         id="dw-code"
-        className={`${field} h-14 text-center text-2xl font-semibold tracking-[0.5em] tabular-nums`}
+        className={`${field} h-14 text-center !text-2xl font-semibold tracking-[0.5em] tabular-nums`}
         dir="ltr"
         inputMode="numeric"
         autoComplete="one-time-code"
         placeholder="______"
-        maxLength={7}
         required
         value={code}
         /* a code typed in Arabic digits (٠-٩) counts the same as one in Latin digits */
-        onChange={(e) => setCode(latin(e.target.value).replace(/[^\d ]/g, ""))}
+        onChange={(e) => setCode(codeDigits(e.target.value))}
         autoFocus
       />
     </div>
@@ -240,11 +243,17 @@ export function LoginForm() {
 
   const title =
     step === "setup" ? t("Create the first owner", "إنشاء المالك الأول")
-      : step === "code" ? t("Check your email", "تحقّق من بريدك")
+      : step === "code" ? (codeSent ? t("Check your email", "تحقّق من بريدك") : t("The code wasn't sent", "لم يُرسل الرمز"))
         : t("Sign in to Diwan", "تسجيل الدخول إلى الديوان");
   /* the setup step does not name the server setting that holds the key: this page's script is sent to every visitor */
   const sub: React.ReactNode =
     step === "setup" ? t("Diwan has no staff yet. The setup key is in the server's settings.", "لا يوجد فريق في الديوان بعد. مفتاح الإعداد موجود في إعدادات الخادم.")
+      : step === "code" && !codeSent ? (
+          <>
+            {t("We couldn't send the code to", "تعذّر إرسال الرمز إلى")}{" "}
+            <bdi dir="ltr" className="font-medium text-fg">{to}</bdi>.
+          </>
+        )
       : step === "code" ? (
           <>
             {t("We sent a 6-digit code to", "أرسلنا رمزًا من 6 أرقام إلى")}{" "}
@@ -311,7 +320,7 @@ export function LoginForm() {
               >
                 {wait > 0 ? t(`Send a new code in ${wait} s`, `إرسال رمز جديد بعد ${wait} ث`) : t("Send a new code", "إرسال رمز جديد")}
               </button>
-              <p className="text-center text-xs leading-relaxed text-muted">{t("Can't find it? Check your spam or junk folder.", "لم تجده؟ تحقّق من مجلد الرسائل غير المرغوب فيها.")}</p>
+              {codeSent && <p className="text-center text-xs leading-relaxed text-muted">{t("Can't find it? Check your spam or junk folder.", "لم تجده؟ تحقّق من مجلد الرسائل غير المرغوب فيها.")}</p>}
               <QuietLink onClick={back}>{t("Back", "رجوع")}</QuietLink>
             </form>
           )}

@@ -10,6 +10,7 @@ import { productsCopy } from "./productsContent";
 import { NEW_CATEGORY_MAX, PRODUCT_MAX, type Product } from "./records";
 import { cleanLine } from "./safe";
 import type { Lang } from "./content";
+import { merchantMoney } from "./moneyText";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, keptInList, type CategoryItem } from "./storefront/categories";
 import { offerUndo } from "./undo";
 import { listOnlyCategories } from "./ProductCategories";
@@ -17,7 +18,7 @@ import { onCategoryRenames } from "./categoryChanges";
 import { storageEventIs } from "./demoSandbox";
 
 /* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
-export const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
+export const amountText = (n: number | null) => (n === null ? "" : merchantMoney(n).replace(/,/g, ""));
 
 /* ---------- icons: the mock-up's Keyline icons, two-tone (the icon rule: Dark line, one Lavender-tint shape) ---------- */
 export function Ico({ d, tint, size = 20 }: { d: string; tint?: string; size?: number }) {

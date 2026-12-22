@@ -6,18 +6,19 @@
 
 import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
+import { yearsBefore } from "./jordanTime";
 import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
-import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
-import { wordKey, type ProductWords, type WordField } from "./productWords";
-import { textLang } from "./storeEnglish";
+import { PLAN_NUMBER_MAX } from "./plans";
+import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, MONEY_MAX, safeColor, safeImage, shownName, visibleLength } from "./safe";
+import { otherLang, wordKey, type ProductWords, type WordField } from "./productWords";
 import { cleanSku, cleanSkus, cleanVatBp, lineFactsOf } from "./reportFacts";
-import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
+import { COLOUR_MAX, inBin, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, sizeName, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 
 /* ============================== shared ============================== */
 
 /** The biggest amount of money anything in a store can cost or total, in JOD. */
-export const MAX_MONEY = 1_000_000;
+export const MAX_MONEY = MONEY_MAX;
 /** The biggest quantity, limit or count a merchant can type. */
 export const MAX_COUNT = 1_000_000;
 
@@ -84,6 +85,9 @@ export function storeToday(now = new Date(), timeZone = "Asia/Amman"): string {
     return now.toISOString().slice(0, 10);
   }
 }
+
+/** The latest birthday a shopper may give: 10 years before today in Jordan (his page's calendar and the server) */
+export const latestBirthday = (today = storeToday()): string => yearsBefore(today, 10);
 
 /** The time of day in the store's time zone (HH:MM). A discount's start and end hours are compared with this. */
 export function storeTime(now = new Date(), timeZone = "Asia/Amman"): string {
@@ -189,16 +193,16 @@ export const PRODUCT_MAX = { name: 120, category: 40, categories: 10, brand: 60,
 export const NEW_CATEGORY_MAX = 30;
 
 /** A product's words in the store's other language as they are saved (components/productWords.ts), cleaned and cut like its
-    main words. One other language a field: with both (a damaged save), the one its main words are not in stays. */
+    main words. One other language a field, never the main words' own: words left in it after a rename go
+    (productWords.ts otherLang; the form says so first, unusedWords). */
 export function cleanProductWords(x: Record<string, unknown>): ProductWords {
   const out: ProductWords = {};
+  const name = (v: unknown) => cleanLine(v, PRODUCT_MAX.name);
+  const description = (v: unknown) => cleanLines(v, PRODUCT_MAX.description);
+  const words = { name: name(x.name), nameAr: name(x.nameAr), nameEn: name(x.nameEn), description: description(x.description), descriptionAr: description(x.descriptionAr), descriptionEn: description(x.descriptionEn) };
   for (const f of ["name", "description"] as WordField[]) {
-    const clean = (v: unknown) => (f === "name" ? cleanLine(v, PRODUCT_MAX.name) : cleanLines(v, PRODUCT_MAX.description));
-    const ar = clean(x[wordKey(f, "ar")]);
-    const en = clean(x[wordKey(f, "en")]);
-    const l = ar && en ? (textLang(clean(x[f]) || clean(x.name)) === "ar" ? "en" : "ar") : ar ? "ar" : "en";
-    const v = l === "ar" ? ar : en;
-    if (v) out[wordKey(f, l)] = v;
+    const k = wordKey(f, otherLang(words, f));
+    if (words[k]) out[k] = words[k];
   }
   return out;
 }
@@ -217,7 +221,7 @@ export function productProblems(p: Pick<Product, "name" | "price" | "sale"> & { 
   if (!(Array.isArray(p.images) && p.images.some((x) => !!picture(x)))) out.push("images");
   /* clothing and shoes need at least one size with a name (their stock is the sizes'); the others need their quantity */
   if (kindHasSizes(productKind(p.kind))) {
-    if (!(p.sizes ?? []).some((s) => s.name.trim())) out.push("sizes");
+    if (!(p.sizes ?? []).some((s) => sizeName(s.name))) out.push("sizes");
   } else if (p.unlimited !== true && (p.quantity === null || count(p.quantity, -1) < 0)) out.push("quantity");
   return out;
 }
@@ -238,7 +242,7 @@ export function cleanProduct(raw: Record<string, unknown>): Product | null {
     id,
     images,
     focus: f ? { x: percent(f.x), y: percent(f.y), ...(typeof f.zoom === "number" && Number.isFinite(f.zoom) ? { zoom: Math.max(1, Math.min(4, f.zoom)) } : {}) } : undefined,
-    name: cleanLine(x.name, PRODUCT_MAX.name) || "—",
+    name: shownName(cleanLine(x.name, PRODUCT_MAX.name)),
     ...cleanProductWords(x),
     ...(() => {
       const kind = productKind(x.kind);
@@ -277,7 +281,7 @@ export function cleanProduct(raw: Record<string, unknown>): Product | null {
     restockBy: oneOf(x.restockBy, SEND_BY, "both"),
     ...(x.alertsOff === true ? { alertsOff: true } : {}),
     created: time(x.created, 0),
-    ...(x.deletedAt !== undefined && x.deletedAt !== null ? { deletedAt: time(x.deletedAt, Date.now()) } : {}),
+    ...(inBin(x) ? { deletedAt: time(x.deletedAt, Date.now()) } : {}),
     ...(Object.keys(soldOnline(x.soldOnline)).length ? { soldOnline: soldOnline(x.soldOnline) } : {}),
     ...(typeof x.instagram === "string" && INSTAGRAM_ID.test(x.instagram) ? { instagram: x.instagram } : {}),
   };
@@ -379,7 +383,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     const price = money(i.price);
     const image = picture(i.image);
     const id = recordId(i.id);
-    const size = cleanLine(i.size, 12);
+    const size = sizeName(i.size);
     const colour = lineColour(i.colour);
     /* up to the most a line can have (safeOrder ORDER_LIMITS.qty: a product's whole stock) */
     const qty = count(i.qty, 1, MAX_COUNT, 1);
@@ -388,9 +392,11 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     const from = colour ? null : tookColoursOf(i.tookColours);
     return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}), ...(from ? { tookColours: from } : {}), ...lineFactsOf(i) } : null;
   });
+  /* only a cancelled or refunded order can be a deleted one */
+  const ended = x.status === "cancelled" || x.status === "refunded";
   return {
     id,
-    customer: cleanLine(x.customer, ORDER_MAX.customer) || "—",
+    customer: shownName(cleanLine(x.customer, ORDER_MAX.customer)),
     phone: cleanLine(x.phone, 20).replace(/[^\d+ ]/g, ""),
     /* an address typed (an order he added himself), or a store order's as the server masked it */
     ...(visitorEmail(x.email) || maskedEmail(x.email) ? { email: visitorEmail(x.email) || maskedEmail(x.email) } : {}),
@@ -416,10 +422,11 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
     ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
     ...(typeof x.held === "boolean" ? { held: x.held } : {}),
-    ...(time(x.archived, 0) ? { archived: time(x.archived, 0) } : {}),
+    /* (a deleted order that is live again by an older mix of two devices' copies: neither the reason nor the archive's mark) */
+    ...(time(x.archived, 0) && !(x.deletedWhy && !ended) ? { archived: time(x.archived, 0) } : {}),
     ...(time(x.boardAt, 0) ? { boardAt: time(x.boardAt, 0) } : {}),
     ...(time(x.doneAt, 0) ? { doneAt: time(x.doneAt, 0) } : {}),
-    ...(typeof x.deletedWhy === "string" && cleanLines(x.deletedWhy, 500) ? { deletedWhy: cleanLines(x.deletedWhy, 500) } : {}),
+    ...(ended && typeof x.deletedWhy === "string" && cleanLines(x.deletedWhy, 500) ? { deletedWhy: cleanLines(x.deletedWhy, 500) } : {}),
     ...(x.shipBy === "dukkan" || x.shipBy === "own" || x.shipBy === "pickup" || x.shipBy === "none" ? { shipBy: x.shipBy } : {}),
     ...(typeof x.taxNumber === "string" ? { taxNumber: taxNumber(x.taxNumber) } : {}),
     created: time(x.created, 0),
@@ -696,8 +703,13 @@ export function mergeUsedOnline(incoming: unknown[], stored: unknown[]): unknown
 
 const KINDS: readonly CouponKind[] = ["percent", "fixed", "shipping"];
 
+/** The most categories a store's list keeps, and so the most one discount can be for */
+export const CATEGORY_LIST_MAX = 100;
+/** The most products one discount can be for: as many as any plan can have (the Discounts form says so past it) */
+export const PICKS_MAX = PLAN_NUMBER_MAX.products;
+
 /* a list of product ids or of short names, each once, at most `max` */
-const idList = (v: unknown, max = 500): number[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is number => recordId(x) !== null))].slice(0, max) : []);
+const idList = (v: unknown, max = PICKS_MAX): number[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is number => recordId(x) !== null))].slice(0, max) : []);
 const nameList = (v: unknown, max: number, len: number): string[] => (Array.isArray(v) ? [...new Set(v.map((x) => cleanLine(x, len)).filter(Boolean))].slice(0, max) : []);
 const cityList = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_CITIES.en.filter((c) => v.includes(c)) : []);
 const hhmm = (v: unknown): string => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "");
@@ -737,7 +749,7 @@ export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
     ...(auto ? { method: "auto" as const } : {}),
     ...(x.applies === "cats" ? { applies: "cats" as const } : {}),
     ...(idList(x.picks).length ? { picks: idList(x.picks) } : {}),
-    ...(nameList(x.cats, 50, PRODUCT_MAX.category).length ? { cats: nameList(x.cats, 50, PRODUCT_MAX.category) } : {}),
+    ...(nameList(x.cats, CATEGORY_LIST_MAX, PRODUCT_MAX.category).length ? { cats: nameList(x.cats, CATEGORY_LIST_MAX, PRODUCT_MAX.category) } : {}),
     ...(x.buyBy === "amt" ? { buyBy: "amt" as const } : {}),
     ...(pos(x.buyQty) ? { buyQty: pos(x.buyQty) } : {}),
     ...(amt(x.buyAmt) ? { buyAmt: amt(x.buyAmt) } : {}),

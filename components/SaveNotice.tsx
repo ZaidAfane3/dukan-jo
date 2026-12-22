@@ -21,7 +21,7 @@ import { StackToast, ToastHost } from "./dash/Toast";
    the shared stack (components/dash/Toast.tsx), which stay until closed; this also draws that stack on every merchant
    page (the store designer has no dashboard bar). */
 
-const words = {
+export const words = {
   en: {
     "too-big": "Some changes were not saved: your store has run out of space. Remove some products or pictures, then try again.",
     "media-full": "A picture was not saved: your store's space for pictures is full. Remove some pictures, then try again.",
@@ -62,17 +62,24 @@ const words = {
 /* the button to the theme store, on the theme he has not bought (ThemeStore.tsx ?theme=) */
 const buyWords = { en: "Buy it", ar: "اشترِه" };
 /* what his plan held back: the button to ask for the upgrade (components/plans.ts askPlanHref) */
-const PLAN_ASK: Partial<Record<string, PlanAsk>> = { "plan-products": "products", "plan-next": "nextOrder", "plan-video": "backgroundVideo" };
+export const PLAN_ASK: Record<PlanWhy, PlanAsk> = { "plan-products": "products", "plan-next": "nextOrder", "plan-video": "backgroundVideo" };
 /* the button to sign in, on "You were signed out" when it shows anywhere but the sign-in page */
 const signInWords = { en: "Sign in", ar: "تسجيل الدخول" };
 
-type Why = Exclude<keyof (typeof words)["en"], "close" | "waiting">;
-const said = (v: unknown): v is Why => typeof v === "string" && v !== "close" && v !== "waiting" && v in words.en;
+type PlanWhy = "plan-products" | "plan-next" | "plan-video";
+type Why = Exclude<keyof (typeof words)["en"], "close" | "waiting" | PlanWhy>;
+const planSaid = (v: unknown): v is PlanWhy => v === "plan-products" || v === "plan-next" || v === "plan-video";
+const said = (v: unknown): v is Why => typeof v === "string" && v !== "close" && v !== "waiting" && !planSaid(v) && v in words.en;
+/** What his plan held back, all of it: a new one joins the ones the note still shows (each once) */
+export const joinPlan = (now: readonly PlanWhy[], v: unknown): readonly PlanWhy[] => (planSaid(v) && !now.includes(v) ? [...now, v] : now);
 
 export function SaveNotice() {
   const { lang } = usePrefs();
   const plan = usePlan();
   const [why, setWhy] = useState<Why | null>(null);
+  /* what his plan held back, in a note of its own: one save can hold back several things, and another reason (a paid
+     theme) can come with them */
+  const [held, setHeld] = useState<readonly PlanWhy[]>([]);
   /* for "theme-not-bought": the theme, so "Buy it" opens the theme store on it */
   const [theme, setTheme] = useState("");
   /* for "not-ready": what the server said this store is missing (serverSync.ts lastNotReady), so the note names it */
@@ -118,6 +125,7 @@ export function SaveNotice() {
     }
     const on = (e: Event) => {
       const d = (e as CustomEvent<unknown>).detail;
+      setHeld((now) => joinPlan(now, d));
       if (said(d)) {
         setWhy(d);
         setTheme("");
@@ -142,8 +150,7 @@ export function SaveNotice() {
   }, []);
 
   const w = words[lang];
-  const about = why ? PLAN_ASK[why] : undefined;
-  const planFor = about === "products" ? (plan?.more.products ?? null) : about === "nextOrder" || about === "backgroundVideo" ? (plan?.from[about] ?? null) : null;
+  const planFor = (about: PlanAsk) => (about === "products" ? (plan?.more.products ?? null) : about === "nextOrder" || about === "backgroundVideo" ? (plan?.from[about] ?? null) : null);
   const buy = why === "theme-not-bought" ? `/themes${theme ? `?theme=${theme}` : ""}` : null;
   /* off the sign-in page, "You were signed out" carries the way to sign in, back to this page afterwards */
   const signInTo = signedOutNote && !pathname.startsWith("/signup") && typeof window !== "undefined" ? signInAddress(`${window.location.pathname}${window.location.search}`) : null;
@@ -165,6 +172,25 @@ export function SaveNotice() {
           onClose={() => setWaiting(false)}
         />
       )}
+      {held.length > 0 && (
+        <StackToast
+          key="plan"
+          role="alert"
+          tone="bad"
+          version={`${held.join()}:${lang}`}
+          title={held.map((h) => {
+            const about = PLAN_ASK[h];
+            return (
+              <span key={h} className="block [&+&]:mt-2">
+                {w[h]} <a href={askPlanHref(about, planFor(about))} onClick={() => setHeld([])}>{planLockWords[lang].ask}</a>
+              </span>
+            );
+          })}
+          closable
+          closeLabel={w.close}
+          onClose={() => setHeld([])}
+        />
+      )}
       {why && (
         <StackToast
           key="refused"
@@ -179,12 +205,6 @@ export function SaveNotice() {
                 <>
                   {" "}
                   <a href={buy} onClick={() => setWhy(null)}>{buyWords[lang]}</a>
-                </>
-              )}
-              {about && (
-                <>
-                  {" "}
-                  <a href={askPlanHref(about, planFor)} onClick={() => setWhy(null)}>{planLockWords[lang].ask}</a>
                 </>
               )}
               {signInTo && (

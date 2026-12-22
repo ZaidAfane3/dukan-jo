@@ -246,7 +246,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Pick up from", "الاستلام من")}</p>
             <Link href={`/diwan/shops/${o.store.id}`} className="font-semibold text-primary [overflow-wrap:anywhere] hover:underline">{storeName}</Link>
-            <p className="text-xs text-muted">{o.store.pickupCity || "—"}</p>
+            <p className="text-xs text-muted">{o.store.pickupCity || "-"}</p>
             {/* the merchant's note for the courier, on every pickup of his store (read-only) */}
             {o.store.courierNote && (
               <p dir="auto" className="mt-1 line-clamp-2 text-xs font-semibold text-amber-800 [overflow-wrap:anywhere]">
@@ -256,8 +256,8 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Deliver to", "التوصيل إلى")}</p>
-            <p className="text-start font-semibold [overflow-wrap:anywhere]"><bdi>{o.customer.name || "—"}</bdi></p>
-            <p className="text-xs text-muted">{o.customer.city || "—"}</p>
+            <p className="text-start font-semibold [overflow-wrap:anywhere]"><bdi>{o.customer.name || "-"}</bdi></p>
+            <p className="text-xs text-muted">{o.customer.city || "-"}</p>
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted">{t(`${f.num(pieces)} ${pieces === 1 ? "piece" : "pieces"}`, `${f.num(pieces)} ${pieces === 1 ? "قطعة" : "قطع"}`)}</p>
@@ -290,7 +290,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-const dash = <span className="text-muted">—</span>;
+const dash = <span className="text-muted">-</span>;
 
 /* everything a courier needs: where to pick up, where to drop off, what is in it, what to collect */
 function Details({ o }: { o: ShipOrder }) {

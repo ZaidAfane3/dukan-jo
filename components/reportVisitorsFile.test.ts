@@ -15,7 +15,7 @@ const Z = { visitors: 0, visits: 0, views: 0 };
 const visitsOf = (history: { day: string; visits: number }[], days: { day: string; visitors: number; visits: number; views: number }[] = []) =>
   ({ lastHour: Z, today: Z, yesterday: Z, week: Z, days30: Z, month: Z, minutes: [], hours: [], days, sources: [], products: [], history }) as FileInput["visits"];
 const input = (orders: ReportOrder[], extra: Partial<FileInput> = {}): FileInput => ({ lang: "en", orders, products: [], visits: null, carts: null, now: NOW, ...extra });
-const order = (id: number, iso: string) => ({ id, customer: "A", phone: "", total: 10, status: "delivered", channel: 0, pay: "cash", created: J(iso) }) as ReportOrder;
+const order = (id: number, iso: string) => ({ id, customer: "A", phone: "", total: 10, status: "delivered", channel: 1, pay: "cash", created: J(iso) }) as ReportOrder;
 
 function file(period: Period, i: FileInput, ids = columnsOf(3).map((c) => c.id)) {
   const b = buildFile(3, ids, period, i);

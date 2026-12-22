@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { brandName, dateLocale } from "./content";
+import { jordanText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { PageHead } from "./dash/PageHead";
 import { PageBody, type MerchantPage } from "./bastahPages";
@@ -79,7 +80,7 @@ export const pageText = (p: MerchantPage, lang: "en" | "ar") => ({
   body: lang === "ar" ? p.bodyAr || p.bodyEn || "" : p.bodyEn || p.bodyAr || "",
 });
 
-const dateOf = (v: string | null, lang: "en" | "ar") => (v ? new Date(v).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }) : "");
+const dateOf = (v: string | null, lang: "en" | "ar") => (v ? jordanText(v, dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }) : "");
 
 /** A page in the list of Bastah's pages. Also drawn by Diwan's preview (components/diwan/MerchantPreview.tsx), where it
     links nowhere (href null). */

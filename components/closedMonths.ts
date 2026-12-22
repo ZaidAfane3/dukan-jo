@@ -230,6 +230,27 @@ export function pageFigures(
   };
 }
 
+/** The figures of a plan without «التكاليف والربح» (components/plans.ts reportProfit): every cost of goods, unknown-cost and
+    profit figure is 0 (the page shows them locked, never these) */
+export function withoutProfit(f: PageFigures): PageFigures {
+  const s = f.sum.figures;
+  return {
+    ...f,
+    sum: {
+      ...f.sum,
+      cogs: 0,
+      cogsBack: 0,
+      costs: 0,
+      profit: 0,
+      unknownCost: 0,
+      costsEstimated: false,
+      costedEntries: 0,
+      refunds: { ...f.sum.refunds, cogs: 0 },
+      figures: { ...s, cogs: 0, cogsUnknown: 0, costUnknownSales: 0, costedOrders: 0, products: { ...s.products, withCost: 0 }, fils: { ...s.fils, cogs: 0, costUnknownSales: 0 } },
+    },
+  };
+}
+
 /** The best sellers the page shows */
 export const bestSellers = (f: Pick<PageFigures, "inv">): { name: string; qty: number }[] => f.inv.byName.slice(0, TOP);
 
@@ -462,7 +483,9 @@ export function fileAux(m: MonthInput, span: Span, hashKey: (k: string) => strin
      these rows in the same order, by name) */
   const goneId = new Map<string, number>();
   for (const p of m.products) if (p.deletedAt && !goneId.has(p.name)) goneId.set(p.name, p.id);
-  for (const o of m.orders) for (const l of o.items ?? []) if (typeof l.id === "number" && !goneId.has(l.name)) goneId.set(l.name, l.id);
+  /* (never the id of a product he has: a new one that took the gone one's name is not it) */
+  const has = new Set(m.products.filter((p) => !p.deletedAt).map((p) => p.id));
+  for (const o of m.orders) for (const l of o.items ?? []) if (typeof l.id === "number" && !has.has(l.id) && !goneId.has(l.name)) goneId.set(l.name, l.id);
   const gone = inv.units.filter((u) => u.id === null).map((u) => (goneId.has(u.name) ? `p:${goneId.get(u.name)}!` : `n:${u.name}`));
   return { orders: { net: s.fils.net, sold: s.orders }, people: people.map((p) => ({ ...p, k: hashKey(p.k) })), pay: allPayRows(m.orders, span), stock: [...live, ...gone] };
 }
@@ -581,7 +604,9 @@ export function mergeFileParts(section: number, parts: readonly FilePart[], peri
         const visits = col("visits");
         if (visits.some((v) => typeof v !== "number")) return null;
         const v = addN(visits as number[]);
-        return v ? ratePercent(addN(col("orders") as number[]), v) : null;
+        const online = col("online");
+        if (online.some((o) => typeof o !== "number")) return null;
+        return v ? ratePercent(addN(online as number[]), v) : null;
       }
       return sumCells(c.kind, totals.map((tl) => tl[i]));
     });
@@ -692,9 +717,9 @@ function withEnd(section: number, f: FrozenFile, end: EndFile): FrozenFile {
       if (i >= 0) (total as Raw[])[i] = (end.total as Raw[])[j];
     });
   }
-  /* the Visitors file's conversion: its orders read at the end over the months' visits */
+  /* the Visitors file's conversion: its store orders read at the end over the months' visits */
   if (section === 3) {
-    const o = f.ids.indexOf("orders");
+    const o = f.ids.indexOf("online");
     const v = f.ids.indexOf("visits");
     const c = f.ids.indexOf("conversion");
     const conv = (r: Raw[]) => (typeof r[v] === "number" && typeof r[o] === "number" && r[v] ? ratePercent(r[o] as number, r[v] as number) : r[c]);
@@ -818,7 +843,16 @@ export function closeMonth(month: MonthKey, m: MonthInput, opts: { hashKey: (k: 
 }
 
 /** A saved month's part of one file */
-export const savedPart = (d: ClosedMonthData, section: number, lang: Lang): FilePart => ({ file: d.files[lang][section], aux: d.aux });
+export const savedPart = (d: ClosedMonthData, section: number, lang: Lang): FilePart => ({ file: withOnline(d.files[lang][section]), aux: d.aux });
+
+/* a Visitors file saved before its store orders were kept (reportColumns.ts "online"): its rate counted the orders he
+   added by hand too, so it is left empty, never shown wrong */
+function withOnline(f: FrozenFile): FrozenFile {
+  if (f.section !== 3 || f.note !== null || f.ids.includes("online")) return f;
+  const c = f.ids.indexOf("conversion");
+  const fix = (r: readonly Raw[]): Raw[] => [...r.map((v, i) => (i === c ? null : v)), null];
+  return { ...f, ids: [...f.ids, "online"], head: [...f.head, ""], cells: f.cells.map(fix), total: f.total && fix(f.total) };
+}
 
 /** A month's part of one file worked out now (live): the open month, or one that ended but is not closed, each from its
     own input (MonthSource.live) */

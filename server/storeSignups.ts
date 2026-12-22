@@ -4,17 +4,18 @@ import { lineName } from "@/components/productWords";
 import { cleanProductWords, PRODUCT_MAX } from "@/components/records";
 import { cleanLine } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
-import { cleanVariant, colourIdOf, colourName, isUnlimited, productColours, productId, productSizes, sellableStock, sizeName, sizeOf, variantKey, variantOf, visitorEmail } from "@/components/safeOrder";
+import { cleanVariant, colourIdOf, colourName, inBin, isUnlimited, productColours, productId, productSizes, sellableStock, sizeName, sizeOf, variantKey, variantOf, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { optedOut } from "./campaigns";
 import { blind, emailKey, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailBatch, type Email } from "./email";
+import { resendTurn } from "./resendPace";
 import { backInStockEmail, type EmailLang } from "./emailWords";
 import { storeLangOf } from "./storeEnglish";
 import { findShop, isOpen } from "./storeOrders";
-import { planHas, planOf, planRefusal } from "./plans";
+import { ordersPaused, planHas, planOf, planRefusal } from "./plans";
 
 /* The emails visitors leave on a store (table store_signups, server/schema.ts), kept for the store's merchant only:
    - "newsletter": the store's newsletter block (POST /api/public/store/<link>/newsletter);
@@ -123,7 +124,7 @@ export async function backInStockSignup(slug: unknown, body: Record<string, unkn
   const colour = colourIdOf(body.colour);
   const shop = await openShop(slug);
   if (!("id" in shop)) return shop;
-  const p = (await savedProducts(shop.id)).find((x) => !x.deletedAt && !x.hidden && productId(x.id) === id);
+  const p = (await savedProducts(shop.id)).find((x) => !inBin(x) && !x.hidden && productId(x.id) === id);
   if (!p) return { status: 404, body: { result: "none" } };
   const sizes = productSizes(p);
   if (colour) {
@@ -218,7 +219,7 @@ const GROUPS_MAX = 500;
 
 /* whether this saved product (and size) can be bought on the store now */
 const readyNow = (p: Record<string, unknown> | undefined, key: string) => {
-  if (!p || p.deletedAt || p.hidden) return false;
+  if (!p || inBin(p) || p.hidden) return false;
   const { size, colour } = variantOf(p, key);
   if (colour) {
     const c = productColours(p).find((x) => x.id === colour);
@@ -267,7 +268,7 @@ export async function backInStockStats(accountId: string): Promise<BackInStockSt
     const waiting = Number(r.waiting) || 0;
     return {
       productId: pid,
-      product: (p && !p.deletedAt && cleanLine(p.name, PRODUCT_MAX.name)) || String(r.name ?? ""),
+      product: (p && !inBin(p) && cleanLine(p.name, PRODUCT_MAX.name)) || String(r.name ?? ""),
       size,
       ...(variantOf(p, size).colour ? { sizeShown: variantOf(p, size).size, ...(colourOfKey(p, size) ? { colour: colourOfKey(p, size) } : {}) } : {}),
       waiting,
@@ -275,7 +276,7 @@ export async function backInStockStats(accountId: string): Promise<BackInStockSt
       notified: Number(r.notified) || 0,
       lastAt: iso(r.last_at),
       notifiedAt: iso(r.notified_at),
-      gone: !p || !!p.deletedAt,
+      gone: !p || inBin(p),
       ready: readyNow(p, size),
     };
   });
@@ -331,6 +332,8 @@ export type NotifyResult =
   | { status: 404; body: { result: "none" } }
   /* the store can't sell (suspended, not published, paused), or the product (that size) can't be bought now */
   | { status: 409; body: { result: "closed" | "sold-out" } }
+  /* his plan paused new orders: nobody could buy it, so nobody is told and the waiting stay */
+  | { status: 409; body: { result: "orders-paused" } }
   | { status: 429; body: { result: "slow-down" } }
   /* email is not set up on this server (production without RESEND_API_KEY / EMAIL_FROM), or Resend refused it */
   | { status: 503; body: { result: "no-sender" | "failed" } };
@@ -359,7 +362,7 @@ async function sellable(accountId: string, product: number, size: string): Promi
   if (!s) return "none";
   /* the button would open a store that can't sell */
   if (!isOpen(s)) return "closed";
-  const p = (await savedProducts(accountId)).find((x) => !x.deletedAt && productId(x.id) === product);
+  const p = (await savedProducts(accountId)).find((x) => !inBin(x) && productId(x.id) === product);
   if (!p) return "none";
   if (!readyNow(p, size)) return "sold-out";
   return { s, p, both: (await storeLangOf(await db(), accountId)) === "both" };
@@ -434,6 +437,8 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
   /* only on a plan that has these emails (server/plans.ts). Shoppers can still ask, and the waiting are kept */
   const plan = await planOf(accountId);
   if (!planHas(plan, "backInStock")) return { status: 403, body: planRefusal(plan, "backInStock") };
+  /* here and not in `sellable`: the sweep asks that one too, and a batch already handed over must still finish */
+  if (ordersPaused(plan)) return { status: 409, body: { result: "orders-paused" } };
   if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
   const ok = await sellable(accountId, g.id, g.size);
   if (ok === "none") return { status: 404, body: { result: "none" } };
@@ -603,8 +608,13 @@ export async function sweepBackInStock(): Promise<boolean> {
     }
     const rows: Claimed[] = mine.rows.map((r) => ({ id: String(r.id), email: visitorEmail(r.email) ?? "", lang: r.lang === "en" ? "en" : "ar" }));
     const emails = emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), rows, ok.both);
+    /* each on its turn of the clock every bulk sender shares (server/resendPace.ts) */
+    await resendTurn();
     let status = await sendEmailBatch(emails, key);
-    if (unclear(status)) status = await sendEmailBatch(emails, key);
+    if (unclear(status)) {
+      await resendTurn();
+      status = await sendEmailBatch(emails, key);
+    }
     const v = verdictOf(status, true);
     if (v === "told") await markTold(accountId, key);
     else if (v === "back") await giveBack(accountId, key);

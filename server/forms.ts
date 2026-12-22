@@ -88,6 +88,8 @@ export const FORMS = {
   /* the return page of an order (app/api/public/store/<link>/return/...) */
   returnCode: z.looseObject({ number: z.union([z.number(), z.string().max(20)]), lang }),
   returnVerify: z.looseObject({ number: z.union([z.number(), z.string().max(20)]), code }),
+  /* the page a return's emailed link opens (app/api/public/return) */
+  returnLink: z.looseObject({ token: z.string().max(100) }),
   returnOpen: z.looseObject({ token: z.string().max(100).optional(), number: z.number().optional() }),
   returnAsk: z.looseObject({
     token: z.string().max(100).optional(),

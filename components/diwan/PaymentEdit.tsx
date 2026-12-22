@@ -170,7 +170,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
                       <>
                         <p>
                           {t("Corrected", "صُحّحت")}
-                          {h.reason && <span className="text-muted"> — <bdi>{h.reason}</bdi></span>}
+                          {h.reason && <span className="text-muted"> - <bdi>{h.reason}</bdi></span>}
                         </p>
                         <ul className="mt-1 text-xs">
                           {(Object.keys(names) as (keyof Values)[])

@@ -3,7 +3,7 @@ import { aboutShopSql, describeActivity } from "@/server/activityDetail";
 import { db } from "@/server/db";
 import { MERCHANT_LOG_SELECT, merchantLines } from "@/server/merchantLogRead";
 import { notFound, shopId } from "@/server/shopActions";
-import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_ORDERS_SQL, STORE_PAGE_SQL, syncShop } from "@/server/shops";
+import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_ORDERS_SQL, STORE_PAGE_SQL, syncShopLocked } from "@/server/shops";
 import { SHOWN_SQL } from "@/components/diwan/activityWords";
 import { can, staffRoute } from "@/server/staff";
 import { shopVisitors30 } from "@/server/storeVisits";
@@ -18,7 +18,8 @@ import { sellPlatform } from "@/server/storeOrders";
 import { cleanSetup } from "@/components/safeAccount";
 import { readyToSell, type SellNeed } from "@/components/safeOrder";
 import { readSetting } from "@/server/settings";
-import { planForMerchant } from "@/server/plans";
+import { freeStart } from "@/components/plans";
+import { planForMerchant, planOf } from "@/server/plans";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     if (rows[0]) {
       await pool.query(`INSERT INTO shops (account_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [rows[0].id, rows[0].created_at]);
       await giveStoreNumber(pool, rows[0].id);
-      await syncShop(rows[0].id, pool);
+      await syncShopLocked(rows[0].id);
       id = String(rows[0].id);
     }
   }
@@ -113,7 +114,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               sd.domain AS custom_domain, sd.status AS custom_domain_status, sd.problem AS custom_domain_problem,
               CASE WHEN ct.id IS NULL THEN (SELECT l.meta->'name' FROM audit_log l WHERE l.action = 'theme.delete' AND l.target_type = 'theme'
                                               AND l.target_id = s.theme_id ORDER BY l.at DESC LIMIT 1) END AS theme_deleted_name,
-              s.plan, s.plan_since::text AS plan_since, s.plan_paid_until::text AS plan_paid_until
+              s.plan, s.plan_since::text AS plan_since, s.plan_paid_until::text AS plan_paid_until, s.plan_day
          FROM shops s JOIN accounts a ON a.id = s.account_id
          LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true
          LEFT JOIN catalog_themes ct ON ct.id = s.theme_id
@@ -175,7 +176,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   const { changed, ...sh0 } = shop[0] ?? {};
   if (shop[0]) shop[0] = sh0;
   if (shop[0] && changed && ((sh0.product_count > 0 && !sh0.first_product_at) || (sh0.order_count > 0 && !sh0.first_order_at))) {
-    await syncShop(id, pool).catch((e) => console.error("[shops] sync", id, e));
+    await syncShopLocked(id).catch((e) => console.error("[shops] sync", id, e));
     const again = await q(
       `SELECT s.first_product_at, LEAST(s.first_order_at, (SELECT min(o.created_at) FROM store_orders o WHERE o.account_id = s.account_id)) AS first_order_at
          FROM shops s WHERE s.account_id = $1`,
@@ -238,9 +239,13 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   const heardLabel = heardChoice ? { en: heardChoice.en, ar: heardChoice.ar } : null;
   /* its plan as the merchant sees it (server/plans.ts): the one whose limits count, the free start's orders, what he used */
   const plan = shop[0] ? await planForMerchant(id) : null;
+  /* where its free start would stand with no plan, said before staff take its plan away */
+  const given = plan && !plan.free ? await planOf(id) : null;
+  const noPlan = given && freeStart(given.setting, { ...given.row, plan: null }, Number(shopRow.storefront_orders) || 0, Date.now());
   return answer({
     result: "ok",
     plan,
+    noPlan,
     planHistory,
     shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady, heard_label: heardLabel },
     theme,

@@ -28,6 +28,8 @@ import {
   fetchContactNotice,
 } from "./notifications";
 import { GlobalSearch } from "./GlobalSearch";
+import { LeaveAsk } from "./LeaveAsk";
+import { leaveFirst } from "./leaveGuard";
 import { SEARCH_OPEN } from "./searchSources";
 import { usePrefs } from "./Prefs";
 import { ProfileMenu } from "./ProfileMenu";
@@ -416,7 +418,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     if (to.pathname === window.location.pathname && to.searchParams.has("open") && to.pathname !== "/orders") {
       window.history.replaceState(window.history.state, "", to.pathname + to.search + to.hash);
       window.dispatchEvent(new Event(SEARCH_OPEN));
-    } else router.push(href);
+    } else leaveFirst(() => router.push(href));
   };
 
   const textOf = (item: AppNotification) => {
@@ -698,7 +700,9 @@ export function DashboardBar({
                                   ev.preventDefault();
                                   /* PARITY: use <Toast> — «فُتح مصمّم المتجر في تبويب جديد» / "The store designer opened in a new
                                      tab", with the designer's address and ↗ (mock-up themes-account.js:28) */
-                                  if (!openDesigner()) router.push(s.href!);
+                                  leaveFirst(() => {
+                                    if (!openDesigner()) router.push(s.href!);
+                                  });
                                   return;
                                 }
                                 setView(splitHref(s.href!).view);
@@ -816,6 +820,8 @@ export function DashboardBar({
       <StoreOpenedGreeting />
       {/* a document Bastah's team rejected: told once, with the reason (DocumentRejected.tsx) */}
       <DocumentRejected />
+      {/* a form with changes that are not saved: every way out of the page asks first (leaveGuard.ts) */}
+      <LeaveAsk />
       <UndoToast />
       {/* the bottom-corner toasts and the new-order pop-up (components/dash/Toast.tsx) */}
       <Toaster />

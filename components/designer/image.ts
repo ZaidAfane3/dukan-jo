@@ -54,8 +54,31 @@ const asDataUrl = (file: Blob) =>
     r.readAsDataURL(file);
   });
 
-/** Checks a picture and redraws it no bigger than max. An animated GIF or WebP that is small enough is kept as it is. */
-export async function pickPicture(file: File | undefined, rule: ImageRule, max: number, type: "image/png" | "image/jpeg", quality?: number): Promise<Picked> {
+/* files being read now, anywhere on the page */
+let reading = 0;
+/** True while a chosen picture is still being read: a Save now would go without it */
+export const picturesReading = () => reading > 0;
+/** Said when he saves meanwhile */
+export const pictureWaitWords = {
+  en: "A picture is still being added. Save again in a moment.",
+  ar: "ما زالت الصورة قيد الإضافة. احفظ مرة أخرى بعد لحظة.",
+};
+/** Counts a file's reading (picturesReading) until it ends, also when it fails */
+export async function whileReading<T>(work: () => Promise<T>): Promise<T> {
+  reading++;
+  try {
+    return await work();
+  } finally {
+    reading--;
+  }
+}
+
+/** Checks a picture and redraws it no bigger than max. An animated GIF or WebP that is small enough is kept as it is.
+    A picture the browser can't draw is "broken", never thrown: the box that waits for it always gets an answer. */
+export const pickPicture = (file: File | undefined, rule: ImageRule, max: number, type: "image/png" | "image/jpeg", quality?: number): Promise<Picked> =>
+  whileReading(() => pick(file, rule, max, type, quality).catch((): Picked => ({ problem: "broken" })));
+
+async function pick(file: File | undefined, rule: ImageRule, max: number, type: "image/png" | "image/jpeg", quality?: number): Promise<Picked> {
   const check = await checkImage(file, rule);
   if ("problem" in check) return check;
   /* checkImage says whether it keeps moving (a GIF, or a moving WebP within a GIF's limits) */

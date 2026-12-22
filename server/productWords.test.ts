@@ -2,7 +2,7 @@
    shown to customers reading that language, never in a store in one language, and never on the merchant's own side. */
 import { describe, expect, it, vi } from "vitest";
 import { cleanProduct, PRODUCT_MAX } from "@/components/records";
-import { lineName, mainWordsOnly, missingWords, otherLang, productInLang } from "@/components/productWords";
+import { lineName, mainWordsOnly, missingWords, otherLang, productInLang, unusedWords } from "@/components/productWords";
 import { productJsonLd } from "@/components/jsonLd";
 import { demoSeed } from "@/components/demoData";
 import { priceCart } from "@/components/safeOrder";
@@ -36,8 +36,35 @@ describe("the words themselves", () => {
     /* an empty description goes by the name; nothing written yet: by the dashboard's language */
     expect(otherLang({ name: "Bag", description: "" }, "description")).toBe("ar");
     expect(otherLang({ name: "" }, "name", "en")).toBe("ar");
-    /* the words he already wrote keep their box, whatever the main name becomes */
-    expect(otherLang({ name: "Chanel", nameEn: "Perfume" }, "name")).toBe("en");
+  });
+
+  it("a main name moved into the language of the other one: customers see the new name, the other box asks the opposite language, and the old words are said", () => {
+    const p = { name: "حذاء نايك إير", nameAr: "حذاء نايك" };
+    expect(otherLang(p, "name")).toBe("en");
+    expect(missingWords(p)).toEqual([{ field: "name", lang: "en" }]);
+    expect(unusedWords(p)).toEqual([{ field: "name", lang: "ar", text: "حذاء نايك" }]);
+    expect(productInLang(p, "ar").name).toBe("حذاء نايك إير");
+    expect(cleanProduct({ ...old, ...p })?.nameAr).toBeUndefined();
+    /* both boxes filled while he edits: the opposite language's stays */
+    expect(cleanProduct({ ...old, ...p, nameEn: "Nike Air" })).toMatchObject({ name: "حذاء نايك إير", nameEn: "Nike Air" });
+    expect(productInLang({ name: "Bag", nameEn: "Old bag" }, "en").name).toBe("Bag");
+    expect(unusedWords({ name: "Bag", description: "New", descriptionEn: "Old" })).toEqual([{ field: "description", lang: "en", text: "Old" }]);
+    /* the same words are no loss */
+    expect(unusedWords({ name: "Bag", nameEn: "Bag" })).toEqual([]);
+    expect(unusedWords(both)).toEqual([]);
+  });
+
+  it("a name in both scripts: Arabic when it starts in Arabic; mostly English with an Arabic word keeps the words he wrote", () => {
+    expect(otherLang({ name: "سماعة JBL" }, "name")).toBe("en");
+    expect(otherLang({ name: "سماعة JBL Flip Essential", nameAr: "سماعة" }, "name")).toBe("en");
+    expect(productInLang({ name: "سماعة JBL", nameEn: "JBL speaker" }, "en").name).toBe("JBL speaker");
+    expect(productInLang({ name: "JBL", nameAr: "سماعة جي بي إل" }, "ar").name).toBe("سماعة جي بي إل");
+    const oil = { name: "Oil", description: "Perfume oil with عود from Taif", descriptionAr: "زيت عطري بالعود" };
+    expect(cleanProduct({ ...old, ...oil })?.descriptionAr).toBe("زيت عطري بالعود");
+    expect(productInLang(oil, "ar").description).toBe("زيت عطري بالعود");
+    expect(unusedWords(oil)).toEqual([]);
+    /* no letters: any language's words stay */
+    for (const k of ["nameAr", "nameEn"]) expect(unusedWords({ name: "501", [k]: "X" })).toEqual([]);
   });
 
   it("says what is missing, and nothing for a field with no main words", () => {

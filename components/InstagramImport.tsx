@@ -149,6 +149,7 @@ const copy = {
       down: "تعذّر الوصول إلى إنستغرام. حاول مجددًا بعد قليل.",
       "slow-down": "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
       offline: "تعذّر الاتصال. تحقّق من الإنترنت وحاول مجددًا.",
+      plan: "الاستيراد من إنستغرام ليس ضمن باقتك الآن.",
       other: "حدث خطأ. حاول مجددًا.",
     } as Record<string, string>,
   },
@@ -222,6 +223,7 @@ const copy = {
       down: "Instagram couldn't be reached. Try again in a moment.",
       "slow-down": "Too many tries. Wait a few minutes and try again.",
       offline: "Couldn't connect. Check your internet and try again.",
+      plan: "Instagram import isn't in your plan now.",
       other: "Something went wrong. Try again.",
     } as Record<string, string>,
   },
@@ -291,7 +293,9 @@ export function InstagramImport({ lang, onImported, onShowHidden, onShowImported
     };
   }, []);
 
-  if (!status?.on) return null;
+  if (!status) return null;
+  /* Diwan has the import off: only the account connected before, to disconnect it */
+  if (!status.on) return status.connected ? <InstagramLinked lang={lang} /> : null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="pp-btn pp-btn--ghost">
@@ -300,6 +304,41 @@ export function InstagramImport({ lang, onImported, onShowHidden, onShowImported
       </button>
       {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onImported={onImported} onShowHidden={() => { setOpen(false); setBack(null); onShowHidden(); }} onShowImported={() => { setOpen(false); setBack(null); onShowImported(); }} />}
     </>
+  );
+}
+
+/** The Products page while his plan has no import, or Diwan has it off: the account still connected from before, and a way to disconnect it
+    (nothing when none is) */
+export function InstagramLinked({ lang }: { lang: Lang }) {
+  const t = copy[lang];
+  const [username, setUsername] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (!onServer()) return;
+    let live = true;
+    void call("/api/instagram", "GET").then((r) => {
+      if (live && r?.status === 200 && r.data.connected === true) setUsername(typeof r.data.username === "string" ? r.data.username : "");
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (username === null) return null;
+  const disconnect = async () => {
+    setBusy(true);
+    setProblem(null);
+    const r = await call("/api/instagram", "DELETE");
+    setBusy(false);
+    if (r?.status === 200) setUsername(null);
+    else setProblem(problemOf(r));
+  };
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 text-sm">
+      <span className="text-muted">{t.connectedAs} <bdi dir="ltr">@{username}</bdi></span>
+      <button type="button" onClick={() => void disconnect()} disabled={busy} className="font-semibold text-rose-700 hover:underline disabled:opacity-50">{t.disconnect}</button>
+      {problem && <span role="alert" className="w-full text-xs text-rose-700">{t.errors[problem] ?? t.errors.other}</span>}
+    </span>
   );
 }
 
@@ -520,6 +559,14 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         setCards((cur) => ({ ...cur, ...Object.fromEntries(gone.map((id) => [id, "done" as const])), ...Object.fromEntries(failed.map((f) => [f.id, "fail" as const])) }));
         /* the products made leave the draft once their card has flown */
         setTimeout(() => updateItems((cur) => cur.filter((x) => !gone.includes(x.id)), true), fly);
+        /* his plan has no room for more products: the rest can't go either, and stays in the draft */
+        if (failed.some((f) => f.why === "plan")) {
+          const rest = ids.slice(i + IMPORT_BATCH);
+          s.failed += rest.length;
+          setCards((cur) => ({ ...cur, ...Object.fromEntries(rest.map((id) => [id, "fail" as const])) }));
+          setProgress({ done: ids.length, total: ids.length });
+          break;
+        }
       } else {
         const why = problemOf(r);
         /* Instagram no longer takes the token, or Diwan switched the import off: the rest can't go either */

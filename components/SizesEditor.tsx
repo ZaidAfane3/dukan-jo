@@ -11,7 +11,7 @@ import { imageRules, mostBytes } from "./safe";
 import { keepPicture } from "./media";
 import { PictureDrop } from "./FileDrop";
 import { kindWords, productsCopy, sizePresets } from "./productsContent";
-import { SIZE_MAX, sizeTwice, type ProductKind } from "./safeOrder";
+import { SIZE_MAX, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
 
 import { sizeOrder, sortSizes } from "./sizeOrder";
 export { sizeOrder, sortSizes };
@@ -54,6 +54,13 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
     keys.current = order.map((j) => rowKeys[j]);
     onChange(order.map((j) => list[j]));
     return order;
+  };
+  /* he leaves a size's name: the box shows it as it is kept (safeOrder sizeName), and the sizes go in order */
+  const leaveName = (i: number) => {
+    if (lockedSizes) return;
+    const name = sizeName(sizes[i]?.name);
+    const list = !sizes[i] || sizes[i].name === name ? sizes : sizes.map((z, j) => (j === i ? { ...z, name } : z));
+    if (list !== sizes || sortSizes(sizes) !== sizes) change(list, keys.current);
   };
   /* a new row puts the keyboard in it: "Another size" in its name, a quick size in its quantity (it has its name), at
      whatever place the order gave it */
@@ -107,7 +114,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
       <div className="grid gap-2">
         {sizes.map((z, i) => (
           <div key={keys.current[i]} data-size-row className="grid animate-[ppin_.3s_cubic-bezier(.22,1,.36,1)] grid-cols-[minmax(0,1fr)_minmax(0,150px)_32px] items-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_minmax(0,110px)_32px]">
-            <input value={z.name} readOnly={lockedSizes} tabIndex={lockedSizes ? -1 : undefined} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => !lockedSizes && sortSizes(sizes) !== sizes && change(sizes, keys.current)} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10 ${lockedSizes ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
+            <input value={z.name} readOnly={lockedSizes} tabIndex={lockedSizes ? -1 : undefined} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => leaveName(i)} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10 ${lockedSizes ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
             <span className="relative block">
               <input value={lockedQty ? String(lockedQty[i] ?? 0) : z.quantity} readOnly={!!lockedQty} tabIndex={lockedQty ? -1 : undefined} onChange={(e) => edit(i, { quantity: latin(e.target.value).replace(/[^0-9]/g, "").slice(0, 6) })} inputMode="numeric" dir="ltr" aria-label={`${w.sizeQty} ${z.name}`} className={`${inputClass} h-10 pe-16 text-start ${lockedQty ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
               {/* a named size with none left: the customer sees it as sold out */}

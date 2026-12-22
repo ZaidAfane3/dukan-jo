@@ -1,15 +1,18 @@
 "use client";
 
-import { usePlan } from "./planClient";
-import { PlanLock } from "./PlanLock";
+import { refreshPlan, usePlan } from "./planClient";
+import { PlanLock, planLockWords } from "./PlanLock";
+import { isPlanId } from "./plans";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyButton } from "./CopyButton";
 import { cleanDomain, DEFAULT_DOMAIN_IP, DEFAULT_DOMAIN_TARGET, domainForPeople, isRootDomain, recordName, type DomainInfo, type DomainProblem, type DomainState, type WwwState } from "./customDomain";
 import { dateLocale, type Lang } from "./content";
+import { jordanText } from "./jordanTime";
 import { demoActive, demoOffText } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePublicSettings } from "./platformPublic";
 import { signInAddress } from "./safe";
+import { useLeaveGuard } from "./leaveGuard";
 import { accountHeader } from "./serverSync";
 import { Skeleton } from "./Skeleton";
 import { StatefulButton, useSaveState } from "./StatefulButton";
@@ -18,7 +21,7 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
    (StoreLink.tsx). A merchant who already owns a domain types it (example.com), adds the records shown here where he
    manages its DNS (an A record for "@" naming Bastah's server address and a CNAME for www naming Bastah's target; a
    sub-name like shop.example.com has one CNAME), and Bastah checks them (app/api/shop/domain, server/customDomains.ts): «بانتظار ربط
-   النطاق» until the record is seen, «تم العثور على السجل — نجهّز شهادة الأمان» once it points at Bastah, «يعمل» once the
+   النطاق» until the record is seen, «تم العثور على السجل. نجهّز شهادة الأمان» once it points at Bastah, «يعمل» once the
    server serves the store there (set by the server's own setup, never by a check), «خطأ» with what is wrong. While the
    page is open and the domain is not working yet it checks again every minute, for half an hour.
 
@@ -46,7 +49,7 @@ const copy = {
     off: "Connecting a domain is turned off for now.",
     state: {
       pending: "Waiting for your domain",
-      found: "Record found — preparing the security certificate",
+      found: "Record found. Preparing the security certificate",
       active: "Working",
       error: "Error",
     } satisfies Record<DomainState, string>,
@@ -120,7 +123,7 @@ const copy = {
     off: "ربط النطاقات متوقف حاليًا.",
     state: {
       pending: "بانتظار ربط النطاق",
-      found: "تم العثور على السجل — نجهّز شهادة الأمان",
+      found: "تم العثور على السجل. نجهّز شهادة الأمان",
       active: "يعمل",
       error: "خطأ",
     } satisfies Record<DomainState, string>,
@@ -226,6 +229,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
   const checking = useSaveState();
   const removing = useSaveState();
   const busy = useRef(false);
+  useLeaveGuard(mode === "server" && !info && draft.trim() !== "");
 
   useEffect(() => {
     setMode(demoActive() ? "tour" : onServer() ? "server" : "guest");
@@ -240,6 +244,11 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
       if (r.status === 429) return { error: c.slow };
       if (r.status === 409 && d.result === "taken") return { error: c.taken };
       if (r.status === 403 && d.result === "off") return { domain: null, target: DEFAULT_DOMAIN_TARGET, ipv4: [DEFAULT_DOMAIN_IP], ipv6: [], on: false };
+      /* not in his plan, which this page did not know yet or which changed since: read again, so the card says it too */
+      if (r.status === 403 && d.result === "plan") {
+        void refreshPlan();
+        return { error: `${planLockWords[lang].title("ownDomain", isPlanId(d.plan) ? d.plan : null)}.` };
+      }
       if (r.status === 400 && d.result === "invalid") return { error: c.why[d.why as DomainProblem] ?? c.why.shape };
       if (r.status !== 200 && !(r.status === 404 && d.result === "none")) return { error: c.failed };
       return {
@@ -251,7 +260,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
         checked: d.checked as boolean | undefined,
       };
     },
-    [c],
+    [c, lang],
   );
   const take = (s: Said): boolean => {
     if ("error" in s) {
@@ -383,7 +392,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
           { type: "CNAME", name: "www", value: target, ok: info.www === "found" },
         ]
       : [{ type: "CNAME", name: rec.name, value: target, ok: !!info.verifiedAt }];
-  const when = (iso: string) => new Date(iso).toLocaleString(dateLocale(lang), { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
+  const when = (iso: string) => jordanText(iso, dateLocale(lang), { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
   const detail = !info
     ? ""
     : info.status === "error"

@@ -11,7 +11,7 @@ import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
 import { checkCheckout, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
-import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
+import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, runningNextCoupon, sentDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
@@ -397,6 +397,8 @@ const colourOfLine = (l: { p: StoreProduct; colour?: string }) => (l.colour ? l.
     the basket has now). `name` "": a product the store no longer shows at all. */
 export type LostLine = { name: string; size?: string; /* the colour's names */ colour?: { ar: string; en: string }; qty: number };
 type Pay = "cliq" | "cash" | "card";
+/* the minus of an amount taken off, kept on the number's left in Arabic too (a left-to-right mark before it) */
+const MINUS = "\u200E−";
 
 function readList(key: string): Record<string, unknown>[] {
   try {
@@ -899,10 +901,29 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    /* in the designer the preview stays where it is (focus would scroll it) */
-    if (!contained) panel.current?.focus();
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose, contained]);
+  }, [open, onClose]);
+  /* Opening takes the keyboard into the panel, once (not again at each change of the basket); closing gives it back to
+     what opened it, or to the store's cart button when that is gone (the "added" box). In the designer the preview stays
+     where it is (focus would scroll it). */
+  useEffect(() => {
+    if (!open || contained) return;
+    const box = panel.current;
+    const from = document.activeElement;
+    box?.focus();
+    return () => {
+      const at = document.activeElement;
+      if (at && at !== document.body && !box?.contains(at)) return;
+      const back = [from, ...Array.from(document.querySelectorAll("[data-open-cart]"))].find((e): e is HTMLElement => e instanceof HTMLElement && e !== document.body && e.isConnected && !box?.contains(e) && e.getClientRects().length > 0);
+      back?.focus({ preventScroll: true });
+    };
+  }, [open, contained]);
+  /* Tab stays inside the open panel: one step past either end (the two guards around its content) goes to the other end */
+  const wrapFocus = (end: "first" | "last") => {
+    const list = Array.from(panel.current?.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)") ?? []).filter((e) => e.tabIndex >= 0 && e.getClientRects().length > 0);
+    (end === "first" ? list[0] : list[list.length - 1])?.focus();
+  };
+  const guard = (to: "first" | "last") => open && !contained && <span tabIndex={0} aria-hidden className="fixed h-px w-px opacity-0" onFocus={() => wrapFocus(to)} />;
   /* the thank-you goes once he has seen it: closed after it showed, the cart opens on the basket again. An order
      that came in while the cart was closed (he closed it while it was being sent) keeps its thank-you for when he
      opens it again. */
@@ -957,7 +978,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const subtotal = toFils(lines.reduce((s, l) => s + l.qty * priceAt(l.p), 0));
   /* the discounts: the merchant's own as saved in his browser, or on the public store the automatic ones it sent and the
      code the server accepted (components/discounts.ts works out which the cart gets, as the server does) */
-  const autos = (): Coupon[] => autosFix ?? (Array.isArray(autoDiscounts) ? autoDiscounts.flatMap((x) => (x && typeof x === "object" ? [cleanCoupon(x as Record<string, unknown>)].filter((c): c is Coupon => !!c) : [])) : []);
+  const autos = (): Coupon[] => autosFix ?? sentDiscounts(autoDiscounts);
   const couponList = (): Coupon[] => (orderTo ? [...(remoteCoupon ? [remoteCoupon] : []), ...autos()] : storeCoupons());
   const discountInput = (list: Coupon[], code: string, sub: { id: number; qty: number; price: number }[]): DiscountInput => ({
     list,
@@ -1236,9 +1257,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       const c = t?.coupon && typeof t.coupon === "object" ? cleanCoupon(t.coupon as Record<string, unknown>) : null;
       if (c) setRemoteCoupon(c);
       /* the automatic discounts as they are now, and the ones this customer can't have */
-      const autosNow = Array.isArray(t?.discounts) ? t.discounts.flatMap((x) => (x && typeof x === "object" ? [cleanCoupon(x as Record<string, unknown>)].filter((d): d is Coupon => !!d) : [])) : null;
+      const autosNow = Array.isArray(t?.discounts) ? sentDiscounts(t.discounts) : null;
       if (autosNow) setAutosFix(autosNow);
-      const notForNow = Array.isArray(t?.notFor) ? t.notFor.filter((x): x is string => typeof x === "string").slice(0, 100) : [];
+      const notForNow = Array.isArray(t?.notFor) ? t.notFor.filter((x): x is string => typeof x === "string") : [];
       setNotFor(notForNow);
       /* What changed, so he is told the right thing: a product (one gone, fewer in stock, or a new price) and/or the
          delivery price. The delivery is worked out for the new basket twice, with the terms the page had and with the
@@ -1398,8 +1419,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     /* a press never does nothing: whatever stops the order is said next to the button or under its field */
     setSendErr("");
     if (noDelivery) return setSendErr(w.noDelivery);
-    if (terms && !agreed) return setSendErr(lang === "ar" ? "حدّد مربع الموافقة على الشروط لإرسال طلبك." : "Tick the box to agree to the terms before placing your order.");
     if (!pays.length) return setSendErr(w.noPay);
+    /* the terms' message shows together with the missing fields, so one press says everything that is left */
+    const mustAgree = !!terms && !agreed;
+    if (mustAgree) setSendErr(lang === "ar" ? "حدّد مربع الموافقة على الشروط لإرسال طلبك." : "Tick the box to agree to the terms before placing your order.");
     const checked = checkCheckout({ ...sent, contact, pay, fulfil }, { pickup, delivery: canDeliver, pays, cities, ships, emailOnly: platform.email_checkout.on });
     const bad = new Set<CheckoutField>(checked.ok ? [] : checked.errors);
     const next: typeof errors = {};
@@ -1414,6 +1437,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       document.getElementById(`co-${first}`)?.focus();
       return;
     }
+    if (mustAgree) return;
     if (!checked.ok) return setSendErr(bad.has("pay") ? w.errPay : bad.has("fulfil") ? w.noDelivery : w.errCheck);
     /* the public store: the server prices it and keeps it for the merchant (its stock is taken once it is confirmed) */
     if (orderTo) return void placeRemote(total);
@@ -1608,7 +1632,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     <div className={s.sums}>
       <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(subtotal)}</span></p>
       {/* the discount, named: the code and the names of the automatic discounts that took something off */}
-      {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(namedOf(dz.applied))}</span><span dir="auto">−{amount(discount)}</span></p>}
+      {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(namedOf(dz.applied))}</span><span dir={priceLanguage === "ar" ? "rtl" : "ltr"}>{MINUS}{amount(discount)}</span></p>}
       {/* no way to get the order: no delivery line (never a false "Free"); picked up: it says so */}
       {noDelivery || !ships ? null : wayLater ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span className="text-end">{w.wayLater}</span></p>
@@ -1643,7 +1667,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       )}
       {(cantOrder || (sendErr && step === "details")) && <p role="alert" className="mb-2 text-center text-xs font-semibold text-rose-600">{cantOrder ? cantOrderText : sendErr}</p>}
       <button type="button" onClick={next} disabled={sending || blocked} aria-disabled={sending || blocked} aria-busy={sending} className={`${s.cta} ${blocked ? "disabled:cursor-not-allowed disabled:opacity-40 disabled:saturate-0" : "disabled:cursor-wait disabled:opacity-70"}`} style={s.ctaStyle}>
-        <span>{step === "cart" ? checkoutWord || w.checkout : sending ? w.placing : `${w.place} – ${amount(total)}`}</span>
+        <span>{step === "cart" ? checkoutWord || w.checkout : sending ? w.placing : `${w.place} · ${amount(total)}`}</span>
         {sending ? <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" /> : <span aria-hidden>{icons.arrow}</span>}
       </button>
       {sending && slowSend && <p role="status" className="mt-2 text-center text-xs opacity-70">{w.stillPlacing}</p>}
@@ -1783,6 +1807,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      shows as a ring in the store's colour */
   const focusRing = "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--sf-primary)]";
   const payName = (k: Pay) => (k === "cliq" ? w.payCliq : k === "cash" ? w.payCash : w.payCard);
+  /* what is being bought, a row for each size and colour: "Buy it now" and the luxe look's summary */
+  const boughtRows = lines.map(({ p, qty, size, colour }) => (
+    <li key={`${p.id}|${size ?? ""}|${colour ?? ""}`} className="flex items-center gap-2.5 text-sm">
+      <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" sizes={PIC_SIZES.small} />
+      <span dir="auto" className="min-w-0 flex-1 truncate ltr:text-left rtl:text-right"><bdi>{p.name}</bdi>{size ? <span className="opacity-60"> · <bdi>{size}</bdi></span> : null}{((c) => (c ? <span className="opacity-60"> · <bdi>{colourName(c, lang)}</bdi></span> : null))(colourOfLine({ p, colour }))} <span className="opacity-60">× {qty}</span></span>
+      <span dir="auto" className="shrink-0 font-semibold">{itemAmount(qty * priceAt(p))}</span>
+    </li>
+  ));
   const detailsView = (
     <div className={s.form} onKeyDown={enterMoves} style={iconColours}>
       <div className="flex items-baseline justify-between gap-2">
@@ -1794,13 +1826,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <div className="space-y-2 border-b border-sf-text/10 pb-3">
           {!luxe && (
             <ul className="space-y-2">
-              {lines.map(({ p, qty, size, colour }) => (
-                <li key={`${p.id}|${size ?? ""}|${colour ?? ""}`} className="flex items-center gap-2.5 text-sm">
-                  <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" sizes={PIC_SIZES.small} />
-                  <span dir="auto" className="min-w-0 flex-1 truncate ltr:text-left rtl:text-right"><bdi>{p.name}</bdi>{size ? <span className="opacity-60"> · <bdi>{size}</bdi></span> : null}{((c) => (c ? <span className="opacity-60"> · <bdi>{colourName(c, lang)}</bdi></span> : null))(colourOfLine({ p, colour }))} <span className="opacity-60">× {qty}</span></span>
-                  <span dir="auto" className="shrink-0 font-semibold">{itemAmount(qty * priceAt(p))}</span>
-                </li>
-              ))}
+              {boughtRows}
             </ul>
           )}
           <p className="text-xs opacity-60">{w.quickKept}</p>
@@ -1876,7 +1902,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <textarea id="co-delivery-note" value={form.deliveryNote} onChange={(e) => set("deliveryNote", e.target.value)} rows={2} maxLength={ORDER_LIMITS.deliveryNote} placeholder={w.deliveryNotePh} className={`${field()} h-auto resize-none py-2`} />
         </div>
       )}
-      {/* Bastah Ship's speeds for his city, once it has more than one: radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
+      {/* Bastah Ship's speeds for his city, once it has more than one: radio cards «عادي · 3.000 د.أ · خلال 2 إلى 3 أيام عمل»
           with a highlight that slides to the one picked (components/ShipSpeed.tsx), in the store's colours */}
       {speeds.length > 1 && (
         <div>
@@ -2008,9 +2034,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                 <span className="min-w-0">
                   <bdi>{lineName(it, lang)}</bdi>
                   {it.colour && (
-                    <span className="opacity-70"> – <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full align-middle ring-1 ring-inset ring-black/20" style={{ background: it.colour.hex }} /> <bdi>{colourName(it.colour, lang)}</bdi></span>
+                    <span className="opacity-70"> - <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full align-middle ring-1 ring-inset ring-black/20" style={{ background: it.colour.hex }} /> <bdi>{colourName(it.colour, lang)}</bdi></span>
                   )}
-                  {it.size && <span className="opacity-60"> – <bdi>{it.size}</bdi></span>} <span dir="ltr" className="opacity-60">×{it.qty}</span>
+                  {it.size && <span className="opacity-60"> - <bdi>{it.size}</bdi></span>} <span dir="ltr" className="opacity-60">×{it.qty}</span>
                 </span>
                 <span dir="auto" className="shrink-0">{itemAmount(it.qty * it.price)}</span>
               </li>
@@ -2019,7 +2045,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <div className="mt-3 space-y-1.5 border-t border-sf-text/10 pt-3 text-sm">
             <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(placedNow.subtotal)}</span></p>
             {placedNow.discount > 0 && (
-              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(placedNow.named)}</span><span dir="auto">−{amount(placedNow.discount)}</span></p>
+              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(placedNow.named)}</span><span dir={priceLanguage === "ar" ? "rtl" : "ltr"}>{MINUS}{amount(placedNow.discount)}</span></p>
             )}
             {placedNow.fulfil === "delivery" && placedNow.ships && (placedNow.feeOpen ? (
               <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
@@ -2088,9 +2114,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   );
 
   return (
-    <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[60] ${open ? "" : "pointer-events-none"}`} aria-hidden={!open} onClick={contained ? (e) => e.stopPropagation() : undefined}>
+    /* closed, it is not there at all (nothing to see or reach, no shadow at the page's edge) once it has slid away; opening
+       shows it at once, so it can take the keyboard */
+    <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[60] ${open ? "" : "pointer-events-none invisible transition-[visibility] duration-300 motion-reduce:transition-none"}`} aria-hidden={!open} onClick={contained ? (e) => e.stopPropagation() : undefined}>
       {/* the page dims behind the basket; a click on it closes it */}
-      <div onClick={onClose} className={`absolute inset-0 transition-opacity duration-300 ${s.dim} ${open ? "opacity-100" : "opacity-0"}`} />
+      <div onClick={onClose} className={`absolute inset-0 transition-opacity duration-300 motion-reduce:transition-none ${s.dim} ${open ? "opacity-100" : "opacity-0"}`} />
       <div
         ref={panel}
         role="dialog"
@@ -2099,9 +2127,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         tabIndex={-1}
         /* on a computer everything in it is drawn a little smaller, as at 90% (owner, 15 Dec 2026: "zoom out a bit"), only
            here, never the page; on a phone it stays as it is, so its taps and words keep their size */
-        className={`absolute flex flex-col bg-[var(--sf-bg)] text-[var(--sf-text)] outline-none transition duration-300 ease-out md:[zoom:0.9] ${s.shell} ${open ? s.shown : s.hidden}`}
+        className={`absolute flex flex-col bg-[var(--sf-bg)] text-[var(--sf-text)] outline-none transition duration-300 ease-out motion-reduce:transition-none md:[zoom:0.9] ${s.shell} ${open ? s.shown : s.hidden}`}
         style={s.shellStyle}
       >
+        {guard("last")}
         {luxe ? (
           <div className={s.head}>
             <div>{step === "details" && back}</div>
@@ -2138,13 +2167,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                 <h3 className="text-lg" style={heading}>{w.summary}</h3>
                 {step === "details" && (
                   <ul className="mt-3 space-y-2 border-b border-sf-text/10 pb-3">
-                    {lines.map(({ p, qty }) => (
-                      <li key={p.id} className="flex items-center gap-2.5 text-sm">
-                        <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" sizes={PIC_SIZES.small} />
-                        <span dir="auto" className="min-w-0 flex-1 truncate ltr:text-left rtl:text-right"><bdi>{p.name}</bdi> <span className="opacity-60">× {qty}</span></span>
-                        <span dir="auto" className="shrink-0 font-semibold">{itemAmount(qty * priceAt(p))}</span>
-                      </li>
-                    ))}
+                    {boughtRows}
                   </ul>
                 )}
                 {freeLine && <div className="mt-3">{freeLine}</div>}
@@ -2168,6 +2191,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             </div>
           )}
         </div>
+        {guard("first")}
       </div>
     </div>
   );

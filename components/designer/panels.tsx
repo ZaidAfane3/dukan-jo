@@ -14,7 +14,8 @@ import { isOwnCopy } from "../demoSandbox";
 import { loadSetup } from "../setup";
 import { patterns } from "../storefront/patterns";
 import { FocusPicker, type Focus as PicFocus } from "../FocusPicker";
-import { pickedNote, pickPicture, readPicture, type PicNote } from "./image";
+import { pickedNote, pickPicture, readPicture, whileReading, type PicNote } from "./image";
+import { useItemKeys } from "./itemKeys";
 import { ImageCropper, type CropShape } from "../ImageCropper";
 import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, PICTURE_ACCEPT, safeUrl, smallPictureNote, uploadProblemFor, visibleLength } from "../safe";
 import { RudeNote } from "../RudeNote";
@@ -1072,7 +1073,7 @@ function CoverSize({ lang, box, tall, full, onChange }: { lang: Lang; box?: Cove
         </span>
       </div>
       <input type="range" min={range[0]} max={range[1]} step={10} value={value} disabled={off} onChange={(e) => set(Number(e.target.value))} aria-label={label} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
-      <p dir="ltr" className="mt-1 text-end text-[11px] text-muted">{range[0]}–{range[1]} px</p>
+      <p dir="ltr" className="mt-1 text-end text-[11px] text-muted">{range[0]} - {range[1]} px</p>
     </div>
   );
   return (
@@ -1167,7 +1168,7 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-fg/80">{label} <span dir="ltr" className="whitespace-nowrap font-normal text-muted">({min}–{max} px)</span></span>
+        <span className="text-xs font-semibold text-fg/80">{label} <span dir="ltr" className="whitespace-nowrap font-normal text-muted">({min} - {max} px)</span></span>
         {!auto && <button type="button" onClick={onReset} className="shrink-0 whitespace-nowrap text-xs font-semibold text-primary hover:underline">{lx.sizeReset}</button>}
       </div>
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
@@ -1513,27 +1514,6 @@ function ItemList({ children }: { children: React.ReactNode }) {
   return <div className="space-y-3.5">{children}</div>;
 }
 
-/** Keys for the cards of a list whose items have no id of their own: each item keeps its key when it moves or another one is
-    removed, so a card that is open stays open on the same item, not on the same place. `carry(from, to)` gives an item's
-    changed copy its key (an edit makes a new object). */
-function useObjKeys<T extends object>() {
-  const keys = useRef(new WeakMap<T, number>());
-  const next = useRef(0);
-  const keyOf = (x: T) => {
-    let k = keys.current.get(x);
-    if (k === undefined) {
-      k = next.current++;
-      keys.current.set(x, k);
-    }
-    return k;
-  };
-  const carry = (from: T | undefined, to: T) => {
-    if (from) keys.current.set(to, keyOf(from));
-    return to;
-  };
-  return { keyOf, carry };
-}
-
 /** Under a field with a length limit: how much of it is used ("42/90"), amber near the end, so the text never stops without a word.
     It shows once the text gets past 60% of the limit (`always`: from the first letter). */
 /** A one-line text of a block. A line written on two lines (a theme's "Style / every day" title) gets a two-line box: a
@@ -1663,7 +1643,7 @@ const newKey = () => `k${Math.random().toString(36).slice(2, 10)}`;
 const newId = (type: string) => `${type}-${Date.now().toString(36)}${Math.floor(Math.random() * 100)}`;
 /* A picture just chosen for a list is cropped in its own card: `i` is its place, `before` what Cancel puts back (null: it
    was just added, so Cancel takes it away). A GIF (kept as it is, not redrawn as a JPEG) is not cropped, or it stops moving. */
-type Cropping = { i: number; src: string; before: Pick<HeroBg, "image" | "pos"> | null };
+type Cropping = { /* its card's key (itemKeys.ts); none until a picture just added has its card */ key?: number; i: number; src: string; before: Pick<HeroBg, "image" | "pos"> | null };
 const cuttable = (url: string) => url.startsWith("data:image/jpeg");
 
 /** A block's name in the designer's lists: its kind, numbered when the page has more than one of that kind ("Promo banners 2") */
@@ -1688,8 +1668,8 @@ const emptyReview = { en: "Customers don't see this review until you write it.",
 
 /* the row of a block with nothing in it yet: customers don't see it until it has something (emptyForCustomers) */
 const emptyRow = {
-  en: { hidden: "Hidden", tag: "Empty – not shown in your store", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
-  ar: { hidden: "مخفي", tag: "فارغ – لا يظهر في متجرك", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
+  en: { hidden: "Hidden", tag: "Empty: not shown in your store", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
+  ar: { hidden: "مخفي", tag: "فارغ: لا يظهر في متجرك", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
 };
 
 /* «يظهر على» / "Show on" in a block's ⋯ menu: both screen sizes (default), only a phone or only a computer (decision #64) */
@@ -1856,7 +1836,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   if (editing) {
     const s = cfg.sections.find((x) => x.id === editing);
-    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ElementForm lang={lang} section={s} home={home} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></LinkTargets.Provider>;
+    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ElementForm /* its own form per block: a picture being read or cut never lands in the next block opened */ key={s.id} lang={lang} section={s} home={home} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></LinkTargets.Provider>;
   }
 
   if (sub) {
@@ -2228,6 +2208,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange,
   const textLang = useTextLang(lang);
   const page = useContext(PageLookNow);
   const pageText = useContext(TextColorNow);
+  const perkKeys = useItemKeys(s.type === "perks" ? s.settings.items ?? [] : []);
   const subFont = <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />;
   let body: React.ReactNode;
   if (s.type === "hero") {
@@ -2735,7 +2716,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange,
         <ItemList>
           {items.map((p, i) => (
             <ItemCard
-              key={i}
+              key={perkKeys[i]}
               lang={lang}
               name={p.title[lang]?.trim() || p.title[lang === "ar" ? "en" : "ar"]}
               empty={popT[lang].perkNew}
@@ -2898,11 +2879,18 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     },
     [pending],
   );
+  /* leaving the panel lets go of a file still being read, so it never lands on another design tried meanwhile */
+  useEffect(() => () => void pickSeq.current++, []);
 
   /* the newest pick: a file picked while an earlier one is still being read wins, and the earlier one, finishing later,
      is let go (its copy in this browser too) instead of taking its place */
   const pickSeq = useRef(0);
-  const take = async (file: File | undefined) => {
+  const take = (file: File | undefined) =>
+    whileReading(() => read(file)).catch(() => {
+      setBusy(false);
+      setProblem(t.failed);
+    });
+  const read = async (file: File | undefined) => {
     if (!file || editLocked()) return;
     const seq = ++pickSeq.current;
     const stale = () => seq !== pickSeq.current;
@@ -3000,6 +2988,9 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
 
   const remove = () => {
     if (editLocked()) return;
+    /* a new file still being read does not bring a background back */
+    pickSeq.current++;
+    setBusy(false);
     if (bg.media) void deleteMedia(bg.media);
     setSmall("");
     set({ kind: "none", media: "", name: "", size: 0 });
@@ -3727,6 +3718,9 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
   const [pending, setPending] = useState("");
   /* the picture there was before he started cropping (the preview shows the cut one meanwhile) */
   const before = useRef<string | undefined>(undefined);
+  /* the box as it is once the file is read: what he changed or moved meanwhile stays */
+  const now = useRef({ current, onImage });
+  now.current = { current, onImage };
 
   /* reads the chosen file; what it gives back puts it in place */
   const take = async (f: File) => {
@@ -3736,9 +3730,9 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
     if (!("url" in picked)) return;
     const url = picked.url;
     /* a moving GIF or WebP is kept as it is: cropping would redraw it and stop it */
-    if (!url.startsWith("data:image/png")) return () => onImage(url);
+    if (!url.startsWith("data:image/png")) return () => now.current.onImage(url);
     return () => {
-      before.current = current;
+      before.current = now.current.current;
       setPending(url);
     };
   };
@@ -3756,7 +3750,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {spec}</span>
       </p>
       {current && (
-        <button type="button" onClick={() => { setPending(current); }} className="me-4 mt-2 text-xs font-semibold text-primary hover:underline">
+        <button type="button" onClick={() => { /* Cancel puts this picture back (it removed it) */ before.current = current; setPending(current); }} className="me-4 mt-2 text-xs font-semibold text-primary hover:underline">
           {lang === "ar" ? "قصّ الصورة" : "Crop the picture"}
         </button>
       )}
@@ -3918,7 +3912,7 @@ function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChan
                 <li key={p.id}>
                   <label className={`flex items-center gap-3 px-3 py-2.5 text-sm transition ${full ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-fg/[0.04]"}`}>
                     <input type="checkbox" checked={order >= 0 || over} disabled={full} onChange={() => toggle(p.id)} className="peer sr-only" />
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-control bg-card text-xs font-bold text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">{order >= 0 ? order + 1 : over ? "–" : ""}</span>
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-control bg-card text-xs font-bold text-transparent transition peer-checked:border-ink peer-checked:bg-ink peer-checked:text-onink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">{order >= 0 ? order + 1 : over ? "-" : ""}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{p.name}</span>
                       {p.category && <span className="block truncate text-xs text-muted">{p.category}</span>}
@@ -3984,6 +3978,16 @@ const coverPicsFull = { en: (n: number) => `Up to ${n} of the 6 backgrounds can 
 /* moving one up or down its list, inside its card */
 const orderBtn = "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fg/15 text-xs font-semibold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
 
+/** False once the form is closed: a picture read after that is let go. It would bring the block back as it was when he left it. */
+function useAlive() {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
+  return alive;
+}
+
 /* the one background a cover with none has (the store color): always the same object, so its card keeps its key */
 const NO_BG: HeroBg = { kind: "color", color: "", image: "" };
 
@@ -3993,10 +3997,10 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   const [bad, setBad] = useState<PicNote>(null);
   const set = (backgrounds: HeroBg[]) => onChange({ ...settings, backgrounds });
   /* each card keeps its own key, so the card that is open stays with its background when one is moved or removed */
-  const { keyOf, carry } = useObjKeys<HeroBg>();
+  const keys = useItemKeys(list);
   /* the slide he changes is the one the preview shows */
   const edit = (i: number, patch: Partial<HeroBg>) => {
-    set(list.map((b, j) => (j === i ? carry(b, { ...b, ...patch }) : b)));
+    set(list.map((b, j) => (j === i ? { ...b, ...patch } : b)));
     showSlide(id, i);
   };
   const move = (i: number, dir: -1 | 1) => {
@@ -4009,34 +4013,51 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   const photos = list.filter((b) => b.kind === "image").length;
   /* the picture just chosen is cropped in its own card; the cover shows each cut as he moves it */
   const [crop, setCrop] = useState<Cropping | null>(null);
+  /* where that card is now (it may have moved): -1 once it is gone */
+  const cropAt = !crop ? -1 : crop.key === undefined ? crop.i : keys.indexOf(crop.key);
+  useEffect(() => {
+    if (crop && crop.key === undefined && keys[crop.i] !== undefined) setCrop({ ...crop, key: keys[crop.i] });
+  }, [crop, keys]);
   /* a video just added opens at once, ready for its link */
   const [newVideo, setNewVideo] = useState<number | null>(null);
 
   /* the cover as it is now: a picture is read for a moment, and what he changed meanwhile must stay (see SlidesForm) */
   const latest = useRef(settings);
   latest.current = settings;
+  const keysNow = useRef(keys);
+  keysNow.current = keys;
+  const alive = useAlive();
+  /* the newest file picked for a card wins, whichever is read first */
+  const picks = useRef<Record<number, number>>({});
   /* a picture so small it would look blurry on the cover waits for him to say he wants it anyway (designer notes: a 20 × 20
      picture was used at once) */
-  const [held, setHeld] = useState<{ url: string; i: number } | null>(null);
-  const pickPhoto = async (file: File | undefined, i: number) => {
+  const [held, setHeld] = useState<{ url: string; key?: number } | null>(null);
+  /* `key`: the card it was picked in (none: a new background) */
+  const pickPhoto = async (file: File | undefined, key?: number) => {
     if (!file) return;
+    const pick = key === undefined ? 0 : (picks.current[key] = (picks.current[key] ?? 0) + 1);
     const { url, note } = await readPicture(file, lang);
+    if (!alive.current || (key !== undefined && picks.current[key] !== pick)) return;
     setBad(note);
     setHeld(null);
     if (!url) return;
-    if (note?.tone === "warn") return setHeld({ url, i });
-    takePhoto(url, i);
+    if (note?.tone === "warn") return setHeld({ url, key });
+    takePhoto(url, key);
   };
-  const takePhoto = (url: string, i: number) => {
+  const takePhoto = (url: string, key?: number) => {
     const now = latest.current;
     const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [NO_BG];
-    const old = cur[i];
-    const backgrounds: HeroBg[] = old ? cur.map((b, j) => (j === i ? carry(b, { ...b, image: url, pos: undefined }) : b)) : [...cur, { kind: "image", color: "", image: url }];
+    const i = key === undefined ? cur.length : keysNow.current.indexOf(key);
+    /* its background was removed meanwhile, or others filled the list */
+    if (i < 0) return;
+    if (key === undefined && (cur.length >= 6 || cur.filter((b) => b.kind === "image").length >= 4)) return setBad({ tone: "warn", text: cur.length >= 6 ? limitWords[lang].backgrounds.full(6) : coverPicsFull[lang](4) });
+    const old = key === undefined ? undefined : cur[i];
+    const backgrounds: HeroBg[] = old ? cur.map((b, j) => (j === i ? { ...b, image: url, pos: undefined } : b)) : [...cur, { kind: "image", color: "", image: url }];
     const next = { ...now, backgrounds };
     latest.current = next;
     onChange(next);
     showSlide(id, i);
-    if (cuttable(url)) setCrop({ i, src: url, before: old ? { image: old.image, pos: old.pos } : null });
+    if (cuttable(url)) setCrop({ key, i, src: url, before: old ? { image: old.image, pos: old.pos } : null });
   };
 
   return (
@@ -4047,7 +4068,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
       <ItemList>
         {list.map((b, i) => (
           /* touching a slide's card shows that slide in the preview */
-          <div key={keyOf(b)} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
+          <div key={keys[i]} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
             name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.kind === "video" ? heroVideoT[lang].name : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
@@ -4061,8 +4082,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                 {b.kind === "video" && <svg viewBox="0 0 44 28" className="h-full w-full" aria-hidden><path d="M18 9l9 5-9 5z" fill="#fff" /></svg>}
               </span>
             }
-            force={crop?.i === i || newVideo === i}
-            onRemove={list.length > 1 ? () => set(list.filter((_, j) => j !== i)) : undefined}
+            force={cropAt === i || newVideo === i}
+            onRemove={list.length > 1 ? () => { if (cropAt === i) setCrop(null); setNewVideo(null); set(list.filter((_, j) => j !== i)); } : undefined}
             removeLabel={t.removeBg}
           >
             {list.length > 1 && (
@@ -4090,7 +4111,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
               </Field>
             ) : (
               <Field label={t.bgPicture}>
-                {crop?.i === i ? (
+                {crop && cropAt === i ? (
                   <ImageCropper
                     lang={lang}
                     src={crop.src}
@@ -4112,7 +4133,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                 ) : (
                   <div className="space-y-3">
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2 text-sm font-semibold text-primary transition hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary/40">
-                      <input type="file" accept={PICTURE_ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPhoto(f, i); }} />
+                      <input type="file" accept={PICTURE_ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPhoto(f, keys[i]); }} />
                       {b.image ? ic.swap : ic.plus}
                       {t.ups.cover[b.image ? 1 : 0]}
                       {!b.image && <span className="text-xs font-normal text-muted">({t.sizes.banner.split(" (")[0]})</span>}
@@ -4163,7 +4184,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           </button>
           {list.length < 6 && photos < 4 ? (
             <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary/40">
-              <input type="file" accept={PICTURE_ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPhoto(f, list.length); }} />
+              <input type="file" accept={PICTURE_ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPhoto(f); }} />
               {ic.plus}
               {t.addPicture}
             </label>
@@ -4179,7 +4200,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
       <PicNoteLine note={bad} />
       {held && (
         <div className="-mt-2 flex flex-wrap gap-3 text-xs font-semibold">
-          <button type="button" onClick={() => { takePhoto(held.url, held.i); setHeld(null); setBad(null); }} className="text-primary underline underline-offset-2 hover:no-underline">{lang === "ar" ? "استخدمها رغم ذلك" : "Use it anyway"}</button>
+          <button type="button" onClick={() => { setHeld(null); setBad(null); takePhoto(held.url, held.key); }} className="text-primary underline underline-offset-2 hover:no-underline">{lang === "ar" ? "استخدمها رغم ذلك" : "Use it anyway"}</button>
           <button type="button" onClick={() => { setHeld(null); setBad(null); }} className="text-muted underline underline-offset-2 hover:no-underline">{lang === "ar" ? "لا، سأختار صورة أخرى" : "No, I'll pick another"}</button>
         </div>
       )}
@@ -5952,6 +5973,7 @@ type License = StorefrontConfig["footer"]["certificate"];
 function CertificateForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg; go: (b: FootBlock) => void }) {
   const t = dc[lang].sub.certificate;
   const more = cfg.footer.moreCertificates ?? [];
+  const keys = useItemKeys(more);
   const setFirst = (patch: Partial<License>) => setCfg((x) => ({ ...x, footer: { ...x.footer, certificate: { ...x.footer.certificate, ...patch } } }));
   const setMore = (list: (now: License[]) => License[]) => setCfg((x) => ({ ...x, footer: { ...x.footer, moreCertificates: list(x.footer.moreCertificates ?? []).slice(0, MAX_LICENSES - 1) } }));
   return (
@@ -5963,7 +5985,7 @@ function CertificateForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefron
       {more.length > 0 && (
         <ItemList>
           {more.map((m, i) => (
-            <ItemCard key={i} lang={lang} name={(m.kind === "other" ? m.label?.trim() : "") || m.number?.trim() || undefined} empty={`${t.nth} ${i + 2}`} onRemove={() => setMore((now) => now.filter((_, j) => j !== i))} removeLabel={t.remove}>
+            <ItemCard key={keys[i]} lang={lang} name={(m.kind === "other" ? m.label?.trim() : "") || m.number?.trim() || undefined} empty={`${t.nth} ${i + 2}`} onRemove={() => setMore((now) => now.filter((_, j) => j !== i))} removeLabel={t.remove}>
               <LicenseFields lang={lang} c={m} set={(patch) => setMore((now) => now.map((x, j) => (j === i ? { ...x, ...patch } : x)))} />
             </ItemCard>
           ))}
@@ -6068,11 +6090,13 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
      must not be undone by the list as it was when he picked them */
   const latest = useRef(s);
   latest.current = s;
+  const alive = useAlive();
   const add = async (files: FileList | null) => {
     if (!files?.length) return;
     const all = Array.from(files);
     const fits = all.slice(0, Math.max(0, 8 - slides.length));
     const read = await Promise.all(fits.map((f) => readPicture(f, lang)));
+    if (!alive.current) return;
     const ok = read.map((r) => r.url).filter((u): u is string => !!u);
     const now = latest.current;
     const list = now.settings.slides ?? [];
@@ -6327,6 +6351,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
   /* the section as it is now (see SlidesForm): what he changed while the pictures were read stays */
   const latest = useRef(s);
   latest.current = s;
+  const alive = useAlive();
   const add = async (files: FileList | null) => {
     if (!files) return;
     const all = Array.from(files);
@@ -6335,6 +6360,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
     /* kept at 1600 on the long side, like the other photo blocks: a big tile is two columns wide (about 740 px on a
        computer), and 900 came out soft on sharp screens */
     const read = await Promise.all(fits.map((f) => readPicture(f, lang, { max: 1600 })));
+    if (!alive.current) return;
     const ok = read.map((r) => r.url).filter((u): u is string => !!u);
     const now = latest.current;
     const cur = now.settings.items ?? [];
@@ -6496,6 +6522,16 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   const t = dc[lang].form;
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
+  const keys = useItemKeys(items);
+  /* a banner's extra pictures are plain addresses, so their rows keep keys of their own (by the banner's key) */
+  const picKeys = useRef(new Map<number, string[]>());
+  const picKeysOf = (banner: number, n: number) => {
+    const row = picKeys.current.get(banner) ?? [];
+    while (row.length < n) row.push(newKey());
+    row.length = n;
+    picKeys.current.set(banner, row);
+    return row;
+  };
   const set = (next: Banner[]) => onChange({ ...s, settings: { ...s.settings, items: next } });
   const shopNow = useContext(ShopNow);
   /* the banner's display fonts, named as in the store's one font list */
@@ -6519,7 +6555,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
       <ItemList>
       {items.map((x, i) => (
         <ItemCard
-          key={i}
+          key={keys[i]}
           lang={lang}
           /* a new banner's sample title («مجموعة جديدة») would name every new one the same: those are numbered ("Banner 2"), like the tiles */
           name={((b) => (b.trim() && !Object.values(newBanner().title).includes(b.trim()) ? b : ""))(x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"] || "") || undefined}
@@ -6542,11 +6578,11 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <div className="space-y-3">
                 <p className="flex items-center gap-1 text-sm font-semibold">{popT[lang].morePics}<ThemeMark lang={lang} theme="lamma" /></p>
                 <p className="text-xs leading-relaxed text-muted">{popT[lang].morePicsHint}</p>
-                {(x.images ?? []).map((img, k) => (
-                  <div key={k} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
+                {(x.images ?? []).map((img, k, all) => (
+                  <div key={picKeysOf(keys[i], all.length)[k]} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
                     <PhotoPicker lang={lang} value={img} onChange={(v) => edit(i, { images: (x.images ?? []).map((y, j) => (j === k ? v : y)), imagesPos: (x.imagesPos ?? []).map((y, j) => (j === k ? undefined : y)) })} max={1200} />
                     <PictureMover lang={lang} image={img} value={x.imagesPos?.[k]} onChange={(pos) => edit(i, { imagesPos: Array.from({ length: Math.max(k + 1, (x.imagesPos ?? []).length) }, (_, j) => (j === k ? pos : x.imagesPos?.[j])) })} fill ratio="3 / 4" radius="14px" />
-                    <button type="button" onClick={() => edit(i, { images: (x.images ?? []).filter((_, j) => j !== k), imagesPos: (x.imagesPos ?? []).filter((_, j) => j !== k) })} className="text-xs font-semibold text-rose-600 hover:underline">{popT[lang].removePic}</button>
+                    <button type="button" onClick={() => { picKeys.current.get(keys[i])?.splice(k, 1); edit(i, { images: (x.images ?? []).filter((_, j) => j !== k), imagesPos: (x.imagesPos ?? []).filter((_, j) => j !== k) }); }} className="text-xs font-semibold text-rose-600 hover:underline">{popT[lang].removePic}</button>
                   </div>
                 ))}
                 <AddLimited compact count={(x.images ?? []).length} max={3} label={popT[lang].addPic} words={limitWords[lang].pictures} onAdd={() => edit(i, { images: [...(x.images ?? []), ""] })} />

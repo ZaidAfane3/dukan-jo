@@ -18,6 +18,20 @@
 /** The times a merchant can choose, in hours, in the mock-up's order; 0: only when he moves them himself */
 export const ARCHIVE_HOURS = [48, 72, 168, 336, 720, 0] as const;
 
+/** The most orders one request moves to or from the archive (server/storeOrders.ts archiveStoreOrders) */
+export const ARCHIVE_BATCH = 500;
+
+/** Moves `ids` to the archive in requests of ARCHIVE_BATCH, one after another. `send` gives whether its part was moved;
+    a part that was not (refused, or offline) leaves the others as they are. Gives the ids that did not move. */
+export async function archiveInBatches(ids: string[], send: (part: string[]) => Promise<boolean>): Promise<string[]> {
+  const left: string[] = [];
+  for (let i = 0; i < ids.length; i += ARCHIVE_BATCH) {
+    const part = ids.slice(i, i + ARCHIVE_BATCH);
+    if (!(await send(part).catch(() => false))) left.push(...part);
+  }
+  return left;
+}
+
 /** Diwan's setting: whether merchants have an archive, and the time a store starts with until its merchant chooses */
 export type ArchiveSetting = { on: boolean; hours: number };
 /** Sample values (owner, 13 Dec 2026: not decided yet) */

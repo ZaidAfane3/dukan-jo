@@ -13,8 +13,12 @@ import { sendNow } from "./serverSync";
 import { cleanOrder, parseList, storeToday } from "./records";
 import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
-import { dayNumberOfKey, dayNumberStart } from "./jordanTime";
-import { collectInPeriod, fromFils, orderAt, toFils, type CountedOrder } from "./storeNumbers";
+import { dayNumberOfKey, dayNumberStart, yearEnd } from "./jordanTime";
+import { collectInPeriod, firstSale, fromFils, orderAt, sharesOf, toFils, type CountedOrder } from "./storeNumbers";
+import { partsOf } from "./orderFacts";
+import { piecesLeft } from "./returnRules";
+import { localRows } from "./storeOrderRows";
+import { readTourMoves } from "./tourMoves";
 import { BastahLogo } from "./BastahLogo";
 import { PaymentMark } from "./PaymentMethodIcon";
 import { BASTAH_B } from "./bastahLogoArt";
@@ -73,8 +77,6 @@ function periodOf(per: Per, range: Range, today: string) {
   if (range) return { from: range.from, to: range.to, kind: range.from === range.to ? (range.from === today ? ("day" as const) : ("date" as const)) : ("range" as const) };
   return per === "day" ? { from: today, to: today, kind: "day" as const } : { from: monthStart(today), to: today, kind: "month" as const };
 }
-/* the day a year after a Jordan day (a range's longest end): "2025-03-04" → "2026-03-03" */
-const yearAfter = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 364 * 86_400_000).toISOString().slice(0, 10);
 /* a Jordan day ("2026-12-12") written in the page's language; noon UTC keeps it on its own day */
 const dayDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
@@ -235,9 +237,10 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
     Reports' Payments rule). Every sum in whole fils. */
 export function tourWallet(from: string, to: string, today: string): WalletData {
   const w = emptyWallet(from, to, today);
-  let orders: NonNullable<ReturnType<typeof cleanOrder>>[];
+  /* dated by the changes and returns made in the tour, as its Reports are */
+  let orders: ReturnType<typeof localRows>;
   try {
-    orders = parseList(localStorage.getItem("seen-orders"), cleanOrder).filter((o) => o.channel === 1);
+    orders = localRows(parseList(localStorage.getItem("seen-orders"), cleanOrder).filter((o) => o.channel === 1), new Map(), true, readTourMoves());
   } catch {
     return w;
   }
@@ -252,13 +255,17 @@ export function tourWallet(from: string, to: string, today: string): WalletData 
   const f = { sales: 0, collect: 0, cash: 0, cliq: 0, card: 0 };
   for (const o of [...orders].sort((a, b) => b.created - a.created)) {
     const pay = o.pay ?? "cash";
-    const sold = o.status === "delivered" && inPeriod(o.doneAt ?? o.created);
+    const saleAt = firstSale(o);
+    const sold = saleAt !== null && inPeriod(saleAt);
     if (sold) {
       f.sales += toFils(o.total);
       f[pay] += toFils(o.total);
     }
-    if (o.status !== "cancelled" && inPeriod(o.created)) rows.push({ n: o.id, customer: o.customer, pay, amount: o.total, ...(o.status === "refunded" ? { back: true as const } : {}), at: o.created });
-    /* the tour's orders keep no history: as they are now, before the period's end (orderAt) */
+    /* what its returns gave back (server/wallet.ts backOf): a refund of the whole order gave back the rest too */
+    const back = o.status === "refunded";
+    const given = partsOf(o).reduce((n, p) => n + toFils(p.amount), 0);
+    const part = given > 0 && given < toFils(o.total) && (!back || !piecesLeft(o.items ?? [], partsOf(o).map((p) => p.lines)).some((n) => n > 0));
+    if (o.status !== "cancelled" && inPeriod(o.created)) rows.push({ n: o.id, customer: o.customer, pay, amount: o.total, ...(back ? { back: true as const } : {}), ...(part ? { part: fromFils(given) } : {}), at: o.created });
     if (pay === "cash" && collectInPeriod(inPeriod(o.created), sold, orderAt({ ...o, channel: 1 } as unknown as CountedOrder, end))) f.collect += toFils(o.total);
   }
   return {
@@ -337,9 +344,9 @@ export function Wallet() {
           ? longDay(p.from)
           : sameMonth
             ? lang === "ar"
-              ? `${dayN(p.from)} – ${dayN(p.to)} ${monthName(p.to)} ${yearN(p.to)}`
-              : `${monthName(p.from)} ${dayN(p.from)} – ${dayN(p.to)}, ${yearN(p.to)}`
-            : `${longDay(p.from)} – ${longDay(p.to)}`;
+              ? `${dayN(p.from)} - ${dayN(p.to)} ${monthName(p.to)} ${yearN(p.to)}`
+              : `${monthName(p.from)} ${dayN(p.from)} - ${dayN(p.to)}, ${yearN(p.to)}`
+            : `${longDay(p.from)} - ${longDay(p.to)}`;
   const title =
     lang === "ar"
       ? `المبيعات ${p.kind === "month" ? "لشهر " : p.kind === "range" ? "للفترة " : "ليوم "}${periodName}`
@@ -566,7 +573,7 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
     if (!a) return;
     let end = b && b >= a ? b : a;
     if (end > today) end = today;
-    const most = yearAfter(a);
+    const most = yearEnd(a);
     setCapped(end > most);
     if (end > most) {
       end = most;
@@ -675,7 +682,9 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
   const t = w.t;
   /* the way's logo, or the banknote with its words */
   const mark = (k: MethodKey) => <PaymentMark method={k === "applepay" ? "apple" : k} name={w.method(k).name} size={30} className="wl-logo" />;
-  const total = d.period.byPay.cash + d.period.byPay.cliq + d.period.byPay.card;
+  /* each way's share of what was received (they add up to 100) */
+  const [cash, cliq, card] = sharesOf([d.period.byPay.cash, d.period.byPay.cliq, d.period.byPay.card].map(toFils));
+  const shares = { cash, cliq, card };
   return (
     <section className="wl-panel wl-sec" aria-labelledby="wl-methods">
       <div className="wl-sec-head">
@@ -714,7 +723,7 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
             );
           const on = d.pays.includes(k);
           const amount = d.period.byPay[k];
-          const share = total ? Math.round((amount / total) * 100) : 0;
+          const share = shares[k];
           return (
             <div key={k} data-mk={k} className={`wl-m${on ? "" : " off"}`}>
               <div className="wl-mt">

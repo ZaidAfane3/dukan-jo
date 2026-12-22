@@ -9,7 +9,7 @@
    Plain TypeScript with no browser APIs, so the backend can run the very same rules on every design it receives. */
 
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINK_MAX, BAR_LINKS_MAX } from "./storefront/config";
-import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
+import { cutText, isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, withNavKeys } from "./storefront/config";
 import { MAX_LICENSES } from "./storefront/config";
 import { isPageAddress, PAGE_ADDRESSES_KEPT } from "./pageAddress";
@@ -30,7 +30,7 @@ export function cleanWords(v: unknown, max: number): string | undefined {
   if (typeof v === "number" && Number.isFinite(v)) v = String(v);
   if (typeof v !== "string") return undefined;
   // eslint-disable-next-line no-control-regex
-  return withoutTags(v.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2028\u2029\u202a-\u202e\ufeff]/g, "")).slice(0, max);
+  return cutText(withoutTags(v.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2028\u2029\u202a-\u202e\ufeff]/g, "")), max);
 }
 
 /* Text shaped like an HTML tag (<script>, <img onerror=...>, </b>, <!-- -->) is taken out of the store's words. Every

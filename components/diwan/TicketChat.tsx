@@ -8,8 +8,10 @@ import { pickPicture } from "@/components/designer/image";
 import { imageRules, uploadProblemFor } from "@/components/safe";
 import { usePrefs } from "@/components/Prefs";
 import { arCount } from "@/components/undo";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner } from "@/components/diwan/shopBits";
+import { jordanDayKey, jordanText } from "@/components/jordanTime";
 import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, SaveBtn, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { StatefulButton, useSaveState } from "@/components/StatefulButton";
 import { ChatPaneSkeleton, ChatSkeleton } from "@/components/diwan/skeletons";
@@ -106,7 +108,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { lang } = usePrefs();
   /* a message's time of day, in the page's language (its day is on the line above it) */
-  const time = (v: string) => new Date(v).toLocaleTimeString(dateLocale(lang), { hour: "2-digit", minute: "2-digit" });
+  const time = (v: string) => jordanText(v, dateLocale(lang), { hour: "2-digit", minute: "2-digit" });
 
   /* Status, priority and assignee show the new choice at once; the server's answer then confirms it (the ticket is
      loaded again) or puts it back with a message. */
@@ -238,7 +240,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
   const msgs = tk.messages;
   for (let i = 0; i < msgs.length; i++) {
     const m = msgs[i];
-    const day = new Date(m.at).toDateString();
+    const day = jordanDayKey(new Date(m.at).getTime());
     if (day !== lastDay)
       items.push(
         <div key={`day-${m.id}`} className="my-2 flex items-center gap-3 text-[11px] font-semibold text-muted">
@@ -250,7 +252,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
     lastDay = day;
     if (m.author === "system") {
       const run = [m];
-      while (i + 1 < msgs.length && msgs[i + 1].author === "system" && new Date(msgs[i + 1].at).toDateString() === day) run.push(msgs[++i]);
+      while (i + 1 < msgs.length && msgs[i + 1].author === "system" && jordanDayKey(new Date(msgs[i + 1].at).getTime()) === day) run.push(msgs[++i]);
       if (run.length === 1) {
         items.push(sysLine(m));
         continue;
@@ -282,7 +284,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
                 <bdi>{runFrom}</bdi>
               ) : (
                 <>
-                  <bdi>{runFrom}</bdi>–<bdi>{runTo}</bdi>
+                  <bdi>{runFrom}</bdi> - <bdi>{runTo}</bdi>
                 </>
               )}
             </span>
@@ -669,7 +671,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
         <button
           type="button"
           className={ibtn()}
-          disabled={pics.length + reading >= 5}
+          disabled={busy || pics.length + reading >= 5}
           onClick={() => fileRef.current?.click()}
           title={t(`Add a picture (${pics.length}/5)`, `إضافة صورة (${pics.length}/5)`)}
           aria-label={t(`Add a picture (${pics.length}/5)`, `إضافة صورة (${pics.length}/5)`)}
@@ -727,6 +729,9 @@ function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => 
   const t = useT();
   const [list, setList] = useState<Canned[]>(initial);
   const [msg, setMsg] = useState("");
+  /* the saved list these came from, and a newer one another staff member saved meanwhile */
+  const [was, setWas] = useState<Canned[]>(initial);
+  const [newer, setNewer] = useState<Canned[] | null>(null);
   /* Save shows the answers reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line beside it
      says why when they were not kept */
   const saving = useSaveState();
@@ -734,9 +739,12 @@ function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => 
   const save = async () => {
     saving.start();
     setMsg("");
-    const r = await send("/api/diwan/tickets/canned", "PUT", { replies: list });
+    setNewer(null);
+    const r = await send("/api/diwan/tickets/canned", "PUT", { replies: list, was });
     const ok = r.ok && r.data?.result === "ok";
     saving.finish(ok);
+    if (r.status === 409 && r.data?.result === "changed") return setNewer(r.data.replies);
+    if (ok) setWas(r.data.replies);
     setMsg(
       ok
         ? ""
@@ -762,6 +770,16 @@ function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => 
         <Btn kind="ghost" type="button" disabled={list.length >= 50} onClick={() => setList((l) => [...l, { title: "", body_en: "", body_ar: "" }])}>{t("Add a ready answer", "إضافة رد جاهز")}</Btn>
         <SaveBtn type="button" state={saving.state} onClick={() => void save()}>{t("Save ready answers", "حفظ الردود الجاهزة")}</SaveBtn>
         {msg && <span className="text-sm text-muted">{msg}</span>}
+        {newer && (
+          <ChangedMeanwhile
+            onLoad={() => {
+              setList(newer);
+              setWas(newer);
+              setNewer(null);
+              onSaved();
+            }}
+          />
+        )}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { readCookie } from "@/components/legacyNames";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { passwordProblem } from "@/components/safe";
-import { answer, checkPassword, currentAccount, guarded, hashPassword, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
+import { answer, checkPassword, currentAccount, guarded, hashPassword, lockSignIns, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
 import { db } from "@/server/db";
 import { logMerchant } from "@/server/merchantLog";
 import { freshSignInCodes } from "@/server/emailVerify";
@@ -34,7 +34,18 @@ export const POST = guarded(async (req: NextRequest) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query(`UPDATE accounts SET password_hash = $2 WHERE id = $1`, [a.id, hash]);
+    await lockSignIns(client, a.id);
+    /* only over the password just checked, and while this session still stands: a reset that finished meanwhile (which
+       signed this browser out) is never undone by someone who still had the old password */
+    const set = await client.query(
+      `UPDATE accounts SET password_hash = $2 WHERE id = $1 AND password_hash = $3
+          AND EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = $4 AND s.account_id = $1 AND s.replaced_at IS NULL AND NOT s.pending_totp)`,
+      [a.id, hash, rows[0].password_hash, keep],
+    );
+    if (set.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return (await currentAccount(req)) ? answer({ result: "wrong" }, 400) : answer({ result: "none" }, 401);
+    }
     await client.query(`DELETE FROM sessions WHERE account_id = $1 AND token_hash <> $2`, [a.id, keep]);
     /* a forgotten-password code or reset link asked for before (by him, or by someone who knows his email or mobile) is
        of no use any more: it can't set a password over the one he just chose */

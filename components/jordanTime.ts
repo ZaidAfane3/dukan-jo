@@ -100,6 +100,24 @@ export const dateOfDayNumber = (n: number): Date => new Date(n * DAY + 12 * HOUR
 /** Writes a dateOfDayNumber's date as it is: add to an Intl.DateTimeFormat's options */
 export const DAY_NUMBER_ZONE = { timeZone: "UTC" } as const;
 
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+/** A date as every reader sees it, wherever his browser is: a day on its own ("2027-01-31") is written as that very day,
+    a moment as its day and hour in Jordan. The one way a page writes a date. */
+export const jordanText = (v: string | number | Date, locale: string, style: Intl.DateTimeFormatOptions): string =>
+  new Date(v).toLocaleString(locale, { ...style, timeZone: typeof v === "string" && DAY_ONLY.test(v) ? "UTC" : JORDAN_TZ });
+
+/** The same day `n` years before a YYYY-MM-DD day (29 February: the 28th in a year without one) */
+export function yearsBefore(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return isoOf(y - n, m, Math.min(d, new Date(Date.UTC(y - n, m, 0)).getUTCDate()));
+}
+
+/** The last day of the year that starts on a YYYY-MM-DD day: 1 January to 31 December, 4 March to 3 March */
+export function yearEnd(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y + 1, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
 /** Each Jordan day from `from` (included) to `to` (not included), as [its first moment, the next day's first moment,
     its day number]. Spans of more than `max` days stop there. */
 export function jordanDays(span: { from: number; to: number }, max = 400): { from: number; to: number; day: number }[] {

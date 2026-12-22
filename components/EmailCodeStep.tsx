@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CodeAnswer } from "./accounts";
 import { usePrefs } from "./Prefs";
-import { CodeInput, RecoveryInput, recoveryReady } from "./TwoStepSettings";
+import { LongCodeInput, longReady } from "./LongCode";
+import { CodeInput, codeField, RecoveryInput, recoveryReady } from "./TwoStepSettings";
 
 /* The page that asks for the 6-digit code Bastah emailed: at sign-up (the account is made once it is right), at sign-in
    with 2-step on, and in Settings for a new email or for turning 2-step on or off (server/emailVerify.ts). It takes the
@@ -34,6 +35,10 @@ const words = {
     notSentHow: "Press “Send a new code” to try again.",
     recoveryHow: "Type one of the recovery codes you saved when you turned on 2-step sign-in. Each code works once.",
     label: "6-digit code",
+    sentToLong: "Many codes were asked for this email, so for your safety the code is now 10 letters and numbers, and we send one an hour at most. It works for at least 30 minutes from now. Look for the newest code of that length, not a 6-digit one, in the messages we sent to",
+    labelLong: "Code from the email",
+    shortLong: "Type the code as it is in the email.",
+    wrongLong: "That code isn't right. Use the newest code of 10 letters and numbers from Bastah.",
     verify: "Continue",
     checking: "Checking…",
     resend: "Send a new code",
@@ -68,6 +73,10 @@ const words = {
     notSentHow: "اضغط «إرسال رمز جديد» لتحاول مرة أخرى.",
     recoveryHow: "اكتب أحد رموز الاسترداد التي حفظتها عند تفعيل التحقّق بخطوتين. يصلح كل رمز مرة واحدة.",
     label: "رمز من 6 أرقام",
+    sentToLong: "طُلبت رموز كثيرة لهذا البريد، لذلك أصبح الرمز من 10 أحرف وأرقام حفاظًا على أمانك، ونرسل رمزًا واحدًا كل ساعة على الأكثر، وهو صالح لمدة 30 دقيقة على الأقل من الآن. ابحث عن أحدث رمز بهذا الطول، لا رمز من 6 أرقام، في الرسائل التي أرسلناها إلى",
+    labelLong: "الرمز الموجود في الرسالة",
+    shortLong: "اكتب الرمز كما هو في الرسالة.",
+    wrongLong: "الرمز غير صحيح. استخدم أحدث رمز من 10 أحرف وأرقام وصلك من بسطة.",
     verify: "متابعة",
     checking: "جارٍ التحقّق…",
     resend: "إرسال رمز جديد",
@@ -163,6 +172,7 @@ export function EmailCodeStep({
   by: byAtStart = "email",
   where,
   onEmailInstead,
+  long: longNow,
 }: {
   title: string;
   /** the address the code went to (partly hidden at sign-in) */
@@ -187,6 +197,9 @@ export function EmailCodeStep({
   /** "Didn't get it on WhatsApp? Email me the code": the same code's ref to the account's own email (`where` then
       names it) */
   onEmailInstead?: () => Promise<CodeAnswer>;
+  /** whether the newest code is a long one, of letters and digits (signing up: server/longCodes.ts), read again after
+      each new code */
+  long?: () => boolean;
 }) {
   const { lang } = usePrefs();
   const at = where?.();
@@ -194,6 +207,7 @@ export function EmailCodeStep({
   const to = at?.to || toAtStart;
   const instead = by === "email" && !!at?.instead;
   const w: W = by === "phone" ? { ...words[lang], ...phoneWords[lang] } : words[lang];
+  const long = !!longNow?.();
   const [code, setCode] = useState("");
   const [byRecovery, setByRecovery] = useState(false);
   const [busy, setBusy] = useState<"check" | "send" | null>(null);
@@ -215,7 +229,7 @@ export function EmailCodeStep({
   }, [left, locked]);
   useEffect(() => box.current?.querySelector("input")?.focus(), [byRecovery]);
 
-  const ready = byRecovery ? recoveryReady(code) : code.length === 6;
+  const ready = byRecovery ? recoveryReady(code) : long ? longReady(code) : code.length === 6;
   const wait = () => {
     setUntil(Date.now() + WAIT_SECONDS * 1000);
     setNow(Date.now());
@@ -295,7 +309,7 @@ export function EmailCodeStep({
             w.recoveryHow
           ) : (
             <>
-              {delivered ? (instead ? w.sentInstead : w.sentTo) : w.notSentTo} <bdi dir="ltr" className="break-all font-semibold text-fg">{to}</bdi>
+              {delivered ? (long ? w.sentToLong : instead ? w.sentInstead : w.sentTo) : w.notSentTo} <bdi dir="ltr" className="font-semibold text-fg [overflow-wrap:anywhere]">{to}</bdi>
               {!delivered && <>. {w.notSentHow}</>}
             </>
           )}
@@ -306,13 +320,19 @@ export function EmailCodeStep({
         <fieldset ref={box} disabled={stopped} className={`m-0 min-w-0 border-0 p-0 disabled:opacity-50 ${compact ? "max-w-xs" : ""}`}>
           {byRecovery ? (
             <RecoveryInput id="email-code" label={w.recovery} value={code} onChange={typed} />
+          ) : long ? (
+            <>
+              <label htmlFor="email-code" className="mb-2 block text-sm font-semibold">{w.labelLong}</label>
+              <LongCodeInput id="email-code" value={code} aria-invalid={(!!note && !note.ok) || undefined} aria-describedby={note ? "email-code-note" : undefined} onChange={typed} className={codeField} />
+            </>
           ) : (
             <CodeInput id="email-code" label={w.label} value={code} invalid={!!note && !note.ok} describedBy={note ? "email-code-note" : undefined} onChange={typed} />
           )}
         </fieldset>
-        {note && (
+        {/* a long code: the line above already says all there is to say about a new one */}
+        {note && !(long && note.ok) && (
           <p id="email-code-note" role={note.ok ? "status" : "alert"} className={`text-sm font-medium ${note.ok ? "text-success" : "text-rose-600"}`}>
-            {noteText(!note.ok && note.byEmail ? words[lang] : w, note)}
+            {long && !note.ok && note.what === "short" ? w.shortLong : long && !note.ok && note.what === "wrong" ? w.wrongLong : noteText(!note.ok && note.byEmail ? words[lang] : w, note)}
           </p>
         )}
         {/* a locked emailed code at 2-step sign-in: the way that still works is named under the message */}

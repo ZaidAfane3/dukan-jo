@@ -3,7 +3,7 @@
 /* The store's return page (?account=returns, drawn by ShopperAccount.tsx AccountView): a customer sends back products of one
    delivered order. It opens in one of three ways (server/returns.ts checks each):
    - from his orders while signed in: "#o=<order number>";
-   - from the private link in the order's "delivered" email: "#r=<token>" (after the "#", so no server or other site sees it);
+   - from the private link in the order's "delivered" email (app/return sends it on here): "#r=<token>" (after the "#", so no server or other site sees it);
    - with neither: he types the order's number and a code goes to the email saved on that order. What the page says is the
      same whether that order exists or not.
    He picks the products and how many, says why, adds a note and photos, reads the store's return policy and sends. The page
@@ -12,8 +12,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FileDrop } from "../FileDrop";
 import { pickPicture } from "../designer/image";
+import { codeDigits } from "../digits";
 import { dateLocale } from "../content";
 import { PaymentMark } from "../PaymentMethodIcon";
+import { longCode, LongCodeInput, longReady } from "../LongCode";
 import { imageRules } from "../safe";
 import { colourName } from "../safeOrder";
 import { lineName } from "../productWords";
@@ -39,6 +41,10 @@ const W = {
     sending: "جارٍ الإرسال",
     sent: "إذا كان الطلب {n} مسجَّلًا ببريد إلكتروني، فسيصل الرمز إليه خلال دقائق.",
     code: "الرمز المكوّن من 6 أرقام",
+    codeLong: "الرمز الموجود في الرسالة",
+    toLong: "رمزي فيه أحرف وأرقام",
+    toDigits: "رمزي من 6 أرقام",
+    longBad: "اكتب الرمز كما هو في الرسالة.",
     confirm: "تأكيد",
     checking: "جارٍ التحقق",
     wrong: "الرمز غير صحيح أو انتهت مدته.",
@@ -73,6 +79,7 @@ const W = {
     pickWhy: "اختر السبب.",
     done: "وصل طلبك إلى المتجر",
     doneText: "سيراجعه المتجر، ونرسل لك بريدًا عند الرد.",
+    doneNoMail: "سيراجعه المتجر، ويظهر الرد في هذه الصفحة.",
     follow: "طلب الإرجاع",
     steps: ["أُرسل", "قُبل", "وصل المتجر", "أُعيد المبلغ"],
     refuse: "سبب المتجر",
@@ -80,11 +87,14 @@ const W = {
     states: {
       off: "لا يستقبل هذا المتجر طلبات إرجاع هنا. تواصل معه مباشرة.",
       "not-delivered": "يمكنك طلب الإرجاع بعد توصيل الطلب.",
+      refunded: "أُعيد مبلغ هذا الطلب، فلا يوجد ما يُرجع.",
+      cancelled: "أُلغي هذا الطلب، فلا يوجد ما يُرجع.",
       late: "انتهت مدة الإرجاع لهذا الطلب ({d} بعد التوصيل).",
       none: "لا يوجد في هذا الطلب ما يمكن إرجاعه.",
       many: "لكل طلب إرجاع واحد فقط. تواصل مع المتجر إن احتجت شيئًا آخر.",
     },
     failed: "لم يُرسل الطلب. حاول مرة أخرى.",
+    changed: "تغيّر ما يمكن إرجاعه من هذا الطلب. راجع اختيارك ثم أرسله.",
     full: "تعذّر حفظ الصور الآن. أرسل الطلب بلا صور.",
   },
   en: {
@@ -98,6 +108,10 @@ const W = {
     sending: "Sending",
     sent: "If order {n} was placed with an email, the code reaches it within minutes.",
     code: "The 6-digit code",
+    codeLong: "The code from the email",
+    toLong: "My code has letters and numbers",
+    toDigits: "My code is 6 digits",
+    longBad: "Type the code as it is in the email.",
     confirm: "Confirm",
     checking: "Checking",
     wrong: "The code is wrong or has expired.",
@@ -132,6 +146,7 @@ const W = {
     pickWhy: "Choose why.",
     done: "Your request reached the store",
     doneText: "The store will look at it, and you'll get an email with its answer.",
+    doneNoMail: "The store will look at it, and its answer shows on this page.",
     follow: "Return request",
     steps: ["Sent", "Accepted", "At the store", "Money returned"],
     refuse: "The store's reason",
@@ -139,11 +154,14 @@ const W = {
     states: {
       off: "This store doesn't take return requests here. Contact it directly.",
       "not-delivered": "You can ask for a return once the order is delivered.",
+      refunded: "This order was refunded, so there is nothing to return.",
+      cancelled: "This order was cancelled, so there is nothing to return.",
       late: "The time to return this order has passed ({d} after delivery).",
       none: "Nothing in this order can be returned.",
       many: "Each order can have one return. Contact the store if you need anything else.",
     },
     failed: "The request wasn't sent. Try again.",
+    changed: "What can be returned in this order has changed. Check your choice, then send it.",
     full: "The photos can't be kept right now. Send the request without photos.",
   },
 } as const;
@@ -176,7 +194,7 @@ function keyInAddress(): Key | null {
   return Number.isSafeInteger(n) && n > 0 ? { number: n } : null;
 }
 
-export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: { slug: string; lang: Lang; prices: Lang; compact: boolean; policy: ReturnPolicy; onClose: () => void }) {
+export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: { slug: string; lang: Lang; prices: Lang; compact: boolean; policy: ReturnPolicy; /* left out: no way back (a paused store has nothing else to open) */ onClose?: () => void }) {
   const w = W[lang];
   const [key, setKey] = useState<Key | null>(null);
   const [order, setOrder] = useState<CustomerOrder | null>(null);
@@ -226,10 +244,12 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
 
   return (
     <div className="mx-auto max-w-2xl">
-      <button type="button" onClick={onClose} className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
-        <span aria-hidden>{lang === "ar" ? "→" : "←"}</span>
-        {w.back}
-      </button>
+      {onClose && (
+        <button type="button" onClick={onClose} className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
+          <span aria-hidden>{lang === "ar" ? "→" : "←"}</span>
+          {w.back}
+        </button>
+      )}
       <h1 className="mb-5 text-3xl font-extrabold text-[var(--sf-title,var(--sf-text))]" style={{ fontFamily: "var(--sf-heading)" }}>{w.title}</h1>
       {state === "loading" ? (
         <p role="status" className="py-12 text-center text-sm opacity-60">{w.loading}</p>
@@ -242,10 +262,12 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
         key && (
           <OrderView
             key={order.returns.length} slug={slug} lang={lang} prices={prices} compact={compact} order={order} who={key} policy={policy} just={just}
-            onSent={(o) => {
-              setJust(true);
+            onOrder={(o) => {
+              /* a request of his own waits for the store: sent now, or saved before when its answer got lost on the way */
+              setJust(o.returns[0]?.status === "requested");
               setOrder(o);
-              window.scrollTo({ top: 0, behavior: "auto" });
+              /* still asking: he stays by the button, where the page says what changed */
+              if (o.state !== "ok") window.scrollTo({ top: 0, behavior: "auto" });
             }}
           />
         )
@@ -260,6 +282,9 @@ function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: string;
   const w = W[lang];
   const [step, setStep] = useState<"number" | "code">("number");
   const [code, setCode] = useState("");
+  /* the code is one of letters and digits, sent when many were asked for (server/longCodes.ts). The answer never says
+     so (it would tell whether the order exists): he says it, or pastes it. */
+  const [long, setLong] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [wait, setWait] = useState(0);
@@ -271,7 +296,7 @@ function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: string;
   }, [wait]);
   useEffect(() => {
     if (step === "code") codeBox.current?.focus({ preventScroll: true });
-  }, [step]);
+  }, [step, long]);
   const run = async (fn: () => Promise<void>) => {
     setError("");
     setBusy(true);
@@ -294,8 +319,8 @@ function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: string;
           setWait(typeof r.json.again === "number" ? r.json.again : 60);
         });
   const check = () =>
-    !/^\d{6}$/.test(code)
-      ? setError(w.codeBad)
+    !(long ? longReady(code) : /^\d{6}$/.test(code))
+      ? setError(long ? w.longBad : w.codeBad)
       : void run(async () => {
           const r = await ask(slug, "/verify", { number, code });
           if (r.json?.order && typeof r.json.token === "string") return onFound(r.json.token, r.json.order);
@@ -321,11 +346,22 @@ function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: string;
       ) : (
         <>
           <p className="mb-5 text-sm leading-relaxed">{w.sent.replace("{n}", `\u2066#${number}\u2069`)}</p>
-          <label htmlFor="ret-code" className="mb-2 block text-sm font-bold">{w.code}</label>
+          <label htmlFor="ret-code" className="mb-2 block text-sm font-bold">{long ? w.codeLong : w.code}</label>
+          {long ? (
+            <LongCodeInput ref={codeBox} id="ret-code" value={code} onChange={(v) => { setCode(v); setError(""); }} aria-invalid={!!error || undefined} className={`${field} text-lg font-bold`} style={ri} />
+          ) : (
           <input
-            ref={codeBox} id="ret-code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••" value={code}
-            onChange={(e) => setCode(digits(e.target.value).slice(0, 6))} aria-invalid={!!error || undefined} className={`${field} text-center text-xl font-bold tracking-[0.5em]`} style={ri}
+            ref={codeBox} id="ret-code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" value={code}
+            onChange={(e) => {
+              setError("");
+              if (/[a-z]/i.test(e.target.value)) {
+                setLong(true);
+                setCode(longCode(e.target.value));
+              } else setCode(codeDigits(e.target.value));
+            }} aria-invalid={!!error || undefined} className={`${field} text-center text-xl font-bold tracking-[0.5em]`} style={ri}
           />
+          )}
+          <button type="button" onClick={() => { setLong(!long); setCode(""); setError(""); }} className={`${linkCls} mt-3 text-sm`}>{long ? w.toDigits : w.toLong}</button>
         </>
       )}
       {error && <p role="alert" className="mt-3 text-sm font-semibold" style={{ color: RED }}>{error}</p>}
@@ -354,7 +390,7 @@ function Picture({ src, className = "h-16 w-16" }: { src?: string; className?: s
   );
 }
 
-function OrderView({ slug, lang, prices, compact, order, who, policy, just, onSent }: { slug: string; lang: Lang; prices: Lang; compact: boolean; order: CustomerOrder; who: Key; policy: ReturnPolicy; just: boolean; onSent: (o: CustomerOrder) => void }) {
+function OrderView({ slug, lang, prices, compact, order, who, policy, just, onOrder }: { slug: string; lang: Lang; prices: Lang; compact: boolean; order: CustomerOrder; who: Key; policy: ReturnPolicy; just: boolean; onOrder: (o: CustomerOrder) => void }) {
   const w = W[lang];
   const money = (n: number): ReactNode => <bdi>{moneyIn(n, prices)} {currency(prices)}</bdi>;
   const day = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: JORDAN_TZ }).format(t);
@@ -386,7 +422,17 @@ function OrderView({ slug, lang, prices, compact, order, who, policy, just, onSe
     setBusy(true);
     try {
       const r = await ask(slug, "", { ...who, lines: chosen.map(([i, q]) => ({ i: Number(i), q })), reason, note, ...(photos.length ? { photos } : {}) });
-      if (r.json?.result === "ok" && r.json.order) return onSent(r.json.order);
+      if (r.json?.result === "ok" && r.json.order) return onOrder(r.json.order);
+      if (r.status === 409) {
+        /* it can't be asked as this page shows it (sent already, his days ended, the store changed its choices): the order as it is now */
+        const now = (await ask(slug, "/open", who)).json?.order;
+        if (!now) return setError(w.net);
+        if (now.state === "ok") {
+          setPicked((p) => Object.fromEntries(Object.entries(p).flatMap(([i, q]) => (now.lines[Number(i)]?.ok ? [[i, Math.min(q, now.lines[Number(i)].left)]] : []))));
+          setError(w.changed);
+        }
+        return onOrder(now);
+      }
       setError(r.status === 429 ? w.slow : r.json?.result === "full" ? w.full : r.json?.result === "photos" ? w.photoBad : r.status === 404 && "token" in who ? w.ended : w.failed);
     } catch {
       setError(w.net);
@@ -406,7 +452,7 @@ function OrderView({ slug, lang, prices, compact, order, who, policy, just, onSe
           <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-xl font-bold motion-safe:animate-[sfRetPop_0.5s_cubic-bezier(0.34,1.56,0.64,1)_both]" style={{ background: "var(--sf-primary)", color: "var(--sf-on)" }}>✓</span>
           <div>
             <p className="font-extrabold">{w.done}</p>
-            <p className="text-sm opacity-75">{w.doneText}</p>
+            <p className="text-sm opacity-75">{order.mail ? w.doneText : w.doneNoMail}</p>
           </div>
         </div>
       )}
@@ -446,7 +492,8 @@ function OrderView({ slug, lang, prices, compact, order, who, policy, just, onSe
         );
       })}
 
-      {order.state !== "ok" && order.state !== "open" && !(order.state === "none" && order.returns.some((r) => r.status === "refunded")) && (
+      {/* why he can't ask now; nothing to add once every piece came back and its money too */}
+      {order.state !== "ok" && order.state !== "open" && !(order.state === "refunded" && order.lines.every((l) => !l.left)) && (
         <p role="status" className={`${card} p-5 text-sm`} style={cardStyle}>
           {w.states[order.state].replace("{d}", daysWords(order.days, lang))}
         </p>

@@ -7,15 +7,15 @@ import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { AnimatedNumber, RefreshButton } from "./reportBits";
 import { demoActive, storageEventIs } from "./demoSandbox";
-import { ordersCopy, type StatusKey } from "./ordersContent";
+import { orderStatusName, ordersCopy, type StatusKey } from "./ordersContent";
 import { defaultStoreName, loadSetup } from "./setup";
 import { rowIcons } from "./setupIcons";
 import { LaunchRibbon, RIBBON_CUT_MS } from "./LaunchRibbon";
 import { shipServes, usePublicSettings } from "./platformPublic";
 import { liveMissing, SellNeeds, setupComesFirst, useSellReady } from "./ReadyToSell";
-import { cleanOrder, money, parseList, typedMoney } from "./records";
+import { cleanOrder, MAX_MONEY, money, parseList, typedMoney } from "./records";
 import { Skeleton } from "./Skeleton";
-import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, salesFigures, salesSeries } from "./storeNumbers";
+import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, rateChange, reachedPercent, salesFigures, salesSeries, toFils } from "./storeNumbers";
 import { jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
 import { cutNote } from "./orderCut";
@@ -29,12 +29,13 @@ import { storeIsLive } from "./storefront/storage";
 import { PaymentMark } from "./PaymentMethodIcon";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
+import { useLeaveGuard } from "./leaveGuard";
 import { lastNotReady, sendNow } from "./serverSync";
 import { cleanWhy, type SellWhy } from "./sellWhy";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
-import { MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
+import { amountTooBig, MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
 import { inLang, KNOWN_CITIES, type SellNeed } from "./safeOrder";
 import "./dashHome.css";
 import { EmptyState } from "./dash/EmptyState";
@@ -155,9 +156,9 @@ function ChangeBadge({ d, up, down }: { d: number | null; up: string; down: stri
 }
 
 /** The goal's bar fills from empty to where the month has reached, 0.45 s after it shows, over 1.7 s, with the money and
-    the percent counting up with it (the mock-up's goal). Drawn straight into the page, not through React, so the
+    the percent (`percent`, a whole one) counting up with it (the mock-up's goal). Drawn straight into the page, not through React, so the
     whole home page is not drawn again on every frame. */
-function useGoalGrow(progress: number, sales: number, run: unknown) {
+function useGoalGrow(progress: number, percent: number, sales: number, run: unknown) {
   const bar = useRef<HTMLSpanElement>(null);
   const num = useRef<HTMLSpanElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
@@ -171,12 +172,12 @@ function useGoalGrow(progress: number, sales: number, run: unknown) {
       const e = ease(k);
       if (bar.current) bar.current.style.width = `${progress * e}%`;
       if (num.current) num.current.textContent = merchantMoney(sales * e);
-      if (pct.current) pct.current.textContent = `${Math.round(progress * e)}%`;
+      if (pct.current) pct.current.textContent = `${Math.round(percent * e)}%`;
       if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [progress, sales, run]);
+  }, [progress, percent, sales, run]);
   return { bar, num, pct };
 }
 
@@ -419,6 +420,8 @@ export function Dashboard() {
     setGoalText("");
   };
   const goalTyped = money(goalText) ?? 0;
+  const goalOver = Number(goalText) > MAX_MONEY;
+  const leaveGoal = useLeaveGuard(goalOpen && goalSaving.state !== "success" && goalText !== (goal > 0 ? String(goal) : ""));
   const saveGoal = () => {
     /* already saved and about to close */
     if (goalSaving.state === "success") return;
@@ -472,7 +475,7 @@ export function Dashboard() {
     /* whole percents, rounded once from the exact change (never a rounded one rounded again: 2.45% is 2%) */
     sales: percentChange(thisMonth.net, lastMonth.net, 0),
     orders: percentChange(monthOrders.all, lastMonthOrders.all, 0),
-    avg: percentChange(thisMonth.average, lastMonth.average, 0),
+    avg: rateChange(thisMonth.net, thisMonth.orders, lastMonth.net, lastMonth.orders),
   };
   const peak = Math.max(...sales, 1);
   const tipLabel = (i: number) => (mode === "daily" ? `${i + 1} ${monthLong(month)}` : monthLong(i));
@@ -488,14 +491,16 @@ export function Dashboard() {
   };
 
   /* ---------- Smaller cards ---------- */
-  type Row = { n: number; id?: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; status: StatusKey; total: string };
+  type Row = { n: number; id?: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; status: StatusKey; deletedWhy?: string; total: string };
   const latest: Row[] =
     tour && tourOrders.length
       ? tourOrders.map((x) => ({ ...x, total: fmt(x.total) }))
-      : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, total: fmt(o.total) }));
+      : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, deletedWhy: o.deletedWhy, total: fmt(o.total) }));
 
   const goalProgress = goal > 0 ? Math.min((netSales / goal) * 100, 100) : 0;
-  const grow = useGoalGrow(goalProgress, netSales, `${goal}-${goalOpen}`);
+  /* the percent written: 100 only once the goal is reached */
+  const goalPercent = reachedPercent(toFils(netSales), toFils(goal));
+  const grow = useGoalGrow(goalProgress, goalPercent, netSales, `${goal}-${goalOpen}`);
 
   /* ---------- The setup card ---------- */
   const storeName = name || defaultStoreName(lang);
@@ -756,7 +761,7 @@ export function Dashboard() {
                         <Skeleton className="mt-1 h-7 w-24" />
                       ) : m.failed ? (
                         /* not a 0: the number is not known */
-                        <p className="dk-kpi text-[22px] text-muted">—</p>
+                        <p className="dk-kpi text-[22px] text-muted">-</p>
                       ) : m.text ? (
                         <p className="mt-1 text-sm font-semibold text-muted">{m.text}</p>
                       ) : (
@@ -784,7 +789,7 @@ export function Dashboard() {
                     <h2 className="text-sm font-bold">{h.goalLabel}</h2>
                     <span dir="ltr" className="text-xs text-muted"><span ref={grow.num}>{fmt(0)}</span> / {fmt(goal)} {cur}</span>
                   </div>
-                  <div className="dh-meter mt-2.5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(goalProgress)} aria-label={h.goalLabel}>
+                  <div className="dh-meter mt-2.5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={goalPercent} aria-label={h.goalLabel}>
                     <span ref={grow.bar} style={{ width: 0 }} />
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted">
@@ -802,25 +807,26 @@ export function Dashboard() {
                   onKeyDown={(e) => {
                     if (e.key === "Escape" && goal > 0) {
                       e.stopPropagation();
-                      closeGoal();
+                      leaveGoal(closeGoal);
                     }
                   }}
                 >
                   <label className="mb-2.5 block text-sm font-bold" htmlFor="goal">{h.goalLabel}</label>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-0 flex-[1_1_140px]" dir="ltr">
-                      <input id="goal" autoFocus value={goalText} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                      <input id="goal" aria-invalid={goalOver} aria-describedby={goalOver ? "goal-e" : undefined} autoFocus value={goalText} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">{cur}</span>
                     </div>
                     {/* the bar is always Bastah's colours: the colour option was removed (owner, 16 Dec 2026) */}
                     <StatefulButton type="submit" state={goalSaving.state} disabled={!(goalTyped > 0)} className="dh-ink rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45">{h.goalSave}</StatefulButton>
                     {/* changing a saved goal can be given up: the old one stays */}
                     {goal > 0 && (
-                      <button type="button" onClick={closeGoal} className="rounded-full border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft">
+                      <button type="button" onClick={() => leaveGoal(closeGoal)} className="rounded-full border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft">
                         {w.cancel}
                       </button>
                     )}
                   </div>
+                  {goalOver && <p id="goal-e" role="alert" className="mt-1.5 text-xs text-rose-600">{amountTooBig[lang]}</p>}
                 </form>
               ) : (
                 <div>
@@ -987,7 +993,7 @@ export function Dashboard() {
                               {o.pay ? <PaymentMark method={o.pay} name={pay[o.pay]} short={ordersCopy[lang].cashShort} /> : <span role="img" aria-label={w.noPay} title={w.noPay} className="text-muted">-</span>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
-                              <span className={`dh-st dh-st-${o.status}`}>{ordersCopy[lang].statuses[o.status]}</span>
+                              <span className={`dh-st dh-st-${o.status}`}>{orderStatusName(o, lang)}</span>
                             </td>
                             <td dir="ltr" className="whitespace-nowrap border-b border-fg/10 px-1.5 py-[11px] text-end rtl:text-start">{o.total} {cur}</td>
                           </tr>

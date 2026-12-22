@@ -38,7 +38,9 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       return answer({ result: "changed", ...before }, 409);
     }
     await c.query(
+      /* another date sets the plan's day of the month anew (shops.plan_day); no date has none */
       `UPDATE shops SET plan = $2, plan_paid_until = $3::date,
+              plan_day = CASE WHEN plan_paid_until IS NOT DISTINCT FROM $3::date THEN plan_day ELSE EXTRACT(DAY FROM $3::date)::smallint END,
               plan_since = CASE WHEN $2::text IS NULL THEN NULL WHEN plan IS DISTINCT FROM $2 THEN (now() AT TIME ZONE 'Asia/Amman')::date ELSE plan_since END
         WHERE account_id = $1`,
       [id, plan, paidUntil],

@@ -386,7 +386,7 @@ function blockOf(lang: EmailLang, heading: string | undefined, text: string, but
   const codeBox = code
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px"><tr>
 <td align="center" dir="ltr" bgcolor="${PALE_SOFT}" style="padding:18px 8px;border:1px solid ${PALE};border-radius:12px;background:${PALE_SOFT}">
-<span dir="ltr" style="font-family:${MONO};font-size:34px;font-weight:700;letter-spacing:10px;padding-left:10px;color:${INK}">${escapeHtml(code)}</span>
+<span dir="ltr" style="white-space:nowrap;-webkit-user-select:all;user-select:all;font-family:${MONO};${code.length > 6 ? "font-size:24px;font-weight:700;letter-spacing:3px;padding-left:3px" : "font-size:34px;font-weight:700;letter-spacing:10px;padding-left:10px"};color:${INK}">${escapeHtml(code)}</span>
 </td></tr></table>`
     : "";
   const lines = text
@@ -712,5 +712,5 @@ export function textOf(e: Omit<Email, "to">): string {
   const ownUrl = own?.link ? safeUrl(own.link.url) : null;
   const foot = own ? [own.text, own.link && ownUrl ? `${own.link.label}: ${ownUrl}` : null].filter(Boolean).join("\n") : parts.map((x) => footLine(x.lang, e.help)).join("\n");
   const langs = parts.map((x) => x.lang);
-  return [...blocks, help, foot, `${SITE_HOST}\n${poweredWords(langs)}: ${poweredUrl(langs)}`].join("\n\n—\n\n");
+  return [...blocks, help, foot, `${SITE_HOST}\n${poweredWords(langs)}: ${poweredUrl(langs)}`].join("\n\n---\n\n");
 }

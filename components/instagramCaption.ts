@@ -4,8 +4,9 @@
    React and no browser APIs. */
 
 import { latin } from "./digits";
+import { jordanParts } from "./jordanTime";
 import { money, PRODUCT_MAX } from "./records";
-import { cleanLine, cleanLines, visibleLength } from "./safe";
+import { cleanLine, cleanLines, cutText, visibleLength } from "./safe";
 
 /** The longest name a post gives its product: shorter than a product name may be, as a caption's first line is often a
     whole sentence (the rest goes to the description) */
@@ -103,7 +104,7 @@ function nameOf(line: string, price: boolean): string {
 /* at most `max` letters, cut at the last space before it when there is one past the middle */
 function shorten(s: string, max: number): string {
   if (s.length <= max) return s;
-  const cut = s.slice(0, max);
+  const cut = cutText(s, max);
   const space = cut.lastIndexOf(" ");
   return (space > max / 2 ? cut.slice(0, space) : cut).trim();
 }
@@ -129,7 +130,7 @@ export function productFromCaption(caption: string): { name: string; description
 
 /** The name for a post whose caption gives none: «منشور إنستغرام 15/12/2026» / "Instagram post 15/12/2026" */
 export function fallbackName(lang: "ar" | "en", at: number): string {
-  const d = new Date(Number.isFinite(at) && at > 0 ? at : Date.now());
-  const date = `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
+  const p = jordanParts(Number.isFinite(at) && at > 0 ? at : Date.now());
+  const date = `${p.d}/${p.m}/${p.y}`;
   return lang === "ar" ? `منشور إنستغرام ${date}` : `Instagram post ${date}`;
 }

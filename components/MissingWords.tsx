@@ -36,6 +36,8 @@ export const missingCopy = {
       return `Visitors who read your store in ${here} see this product's ${what} in ${main}.`;
     },
     description: (l: Lang): string => `Visitors who read your store in ${l === "en" ? "English" : "Arabic"} see no description.`,
+    /* productWords.ts unusedWords; the words themselves follow */
+    unused: (l: Lang, f: WordField): string => `The ${l === "en" ? "English" : "Arabic"} ${f} you wrote before is no longer shown, because the main ${f} is used instead. Saving removes it:`,
   },
   ar: {
     chip: { en: "ينقصه الإنجليزية", ar: "ينقصه العربية" } as Record<Lang, string>,
@@ -50,5 +52,9 @@ export const missingCopy = {
       return `زوار متجرك ${here} يرون ${what} ${main}.`;
     },
     description: (l: Lang): string => `زوار متجرك ${l === "en" ? "بالإنجليزية" : "بالعربية"} لا يرون أي وصف.`,
+    unused: (l: Lang, f: WordField): string => {
+      const what = f === "name" ? "الاسم" : "الوصف";
+      return `${what} ${l === "en" ? "الإنجليزي" : "العربي"} الذي كتبته سابقًا لم يعد يظهر، لأن ${what} الأساسي يظهر بدلًا منه. عند الحفظ يُحذف:`;
+    },
   },
 };

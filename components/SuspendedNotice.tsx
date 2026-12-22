@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { brandName, dateLocale } from "./content";
+import { jordanText } from "./jordanTime";
 import { usePageTitle } from "./pageTitle";
 import { Logo } from "./Nav";
 import { refreshPublicSettings, supportLinks, usePublicSettings } from "./platformPublic";
@@ -106,7 +107,7 @@ export function SuspendedNotice() {
     };
   }, []);
 
-  const since = s?.since ? new Date(s.since).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }) : "";
+  const since = s?.since ? jordanText(s.since, dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }) : "";
   const button =
     "inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 

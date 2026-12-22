@@ -148,7 +148,7 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
           <legend className="contents">{title}</legend>
           <div className="flex items-center gap-2">
             <input aria-label={`${t.titles.price} ${t.from}`} inputMode="decimal" value={minText} onChange={(e) => setMinText(e.target.value.slice(0, 9))} placeholder={`${t.from} ${money(Math.floor(ch.price!.lo))}`} className={box} />
-            <span aria-hidden className="opacity-50">–</span>
+            <span aria-hidden className="opacity-50">-</span>
             <input aria-label={`${t.titles.price} ${t.to}`} inputMode="decimal" value={maxText} onChange={(e) => setMaxText(e.target.value.slice(0, 9))} placeholder={`${t.to} ${money(Math.ceil(ch.price!.hi))}`} className={box} />
             <span className="shrink-0 text-xs font-bold opacity-60">{currency(priceLanguage ?? lang)}</span>
           </div>

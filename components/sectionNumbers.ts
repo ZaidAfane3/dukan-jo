@@ -10,7 +10,7 @@
 
 import { jordanDayNumber, jordanDays } from "./jordanTime";
 import { FREE_DELIVERY_OFFER, type Order, type Product } from "./records";
-import { backEntries, customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
+import { backEntries, customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, productFinder, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
 
 const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 const inDays = (t: number, s: Span) => t > 0 && t >= s.from && t < s.to;
@@ -58,14 +58,6 @@ export function wayOf(o: Pick<CountedOrder, "fulfil" | "shipBy"> & { ship?: unkn
   if (o.fulfil === "pickup" || o.shipBy === "pickup") return "pickup";
   if (o.shipBy === "dukkan" || o.shipBy === "own") return o.shipBy;
   return o.ship ? "dukkan" : "none";
-}
-
-/** The product a line was, by its id, else by its exact name (storeNumbers.ts productOf); products in the bin are gone */
-function productFinder(products: Product[]) {
-  const live = products.filter((p) => !p.deletedAt);
-  const byId = new Map(live.map((p) => [p.id, p]));
-  const byName = new Map(live.map((p) => [p.name, p]));
-  return (line: { id?: number; name: string }) => (line.id !== undefined ? byId.get(line.id) : undefined) ?? byName.get(line.name);
 }
 
 export type SectionNumbers = {

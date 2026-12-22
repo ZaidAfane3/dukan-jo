@@ -11,6 +11,7 @@ import { colourName, inLang, KNOWN_CITIES, lineColour } from "@/components/safeO
 import { latin } from "@/components/digits";
 import { JORDAN_TZ } from "@/components/jordanTime";
 import { sheetVat, vatOrderOfRow } from "@/components/sheetVat";
+import { invoiceCarrier } from "@/components/invoiceCarrier";
 import { jordanNumber } from "@/components/phone";
 import { SITE_HOST, storeUrl } from "@/components/siteAddress";
 import type { SheetData } from "@/components/InvoiceSheet";
@@ -285,7 +286,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
     .filter((it: { name: string; qty: number }) => it.name && it.qty > 0);
   const city = text(o.city);
   const ship = setup?.shipping;
-  const carrier = pickup ? w.pickup : o.ship_by === "dukkan" ? w.carrier1 : o.ship_by === "own" ? ship?.name || w.ownCourier : undefined;
+  const carrier = invoiceCarrier({ pickup, shipBy: o.ship_by }, ship, L);
   const discount = Number(o.discount) || 0;
   const created = o.created_at instanceof Date ? o.created_at : new Date(text(o.created_at));
   const pay = text(o.payment_method);

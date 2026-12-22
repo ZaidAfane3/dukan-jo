@@ -1,6 +1,6 @@
 import type { PlansSetting } from "@/components/plans";
 import { db } from "./db";
-import { emailNotice } from "./notify";
+import { emailNotice, queueNoticeEmail, sendQueuedNotices } from "./notify";
 import { sweepRenewals } from "./planRenewals";
 import { readSetting, type Reader } from "./settings";
 import { REAL_STORE_ORDER } from "./shops";
@@ -39,7 +39,8 @@ export const freeUsedSql = (s: PlansSetting, shop: string): string => `(${shop}.
 
 /** Saves when a store's last free order came and puts the notice in his bell, both or neither, only once however many
     ask at the same moment (one UPDATE; `q`: the order's own transaction). `accountId` null: every store. The stores told,
-    for freeUsedNotice after the commit; with no `q` their emails go from here. */
+    for freeUsedNotice after the commit; one store with no `q`: its email goes from here (every store: the sweep queues
+    them). */
 export async function noteFreeUsed(accountId: string | null, q?: Reader): Promise<FreeNotice[]> {
   const on = q ?? (await db());
   const s = await readSetting("plans", on);
@@ -54,7 +55,7 @@ export async function noteFreeUsed(accountId: string | null, q?: Reader): Promis
     [s.freeOrders, JSON.stringify(params), ...(accountId === null ? [] : [accountId])],
   );
   const told = (rows ?? []).map((r: Record<string, unknown>) => ({ accountId: String(r.account_id), noticeId: String(r.id), params }));
-  if (!q) freeUsedNotice(told);
+  if (!q && accountId !== null) freeUsedNotice(told);
   return told;
 }
 
@@ -64,10 +65,14 @@ export function freeUsedNotice(told: FreeNotice[]): void {
 }
 
 /** One sweep: the stores whose free orders ran out unseen, then the ones whose days ended since, told once each. Gives
-    how many were told orders paused. */
+    how many were told orders paused. Their emails are queued: the caller then awaits notify.ts sendQueuedNotices. */
 export async function sweepFreeStarts(): Promise<number> {
-  await noteFreeUsed(null);
   const pool = await db();
+  /* by the time an email goes: still no plan, and his days still run (or his orders are still paused) */
+  const running = "free_used_at IS NOT NULL AND NOT free_paused_told";
+  const still = (accountId: string, mark: typeof running | "free_paused_told") => async () =>
+    (await pool.query(`SELECT 1 FROM shops WHERE account_id = $1 AND plan IS NULL AND ${mark}`, [accountId])).rows.length > 0;
+  for (const n of await noteFreeUsed(null)) queueNoticeEmail({ ...n, kind: "freeUsed", still: still(n.accountId, running) });
   const s = await readSetting("plans", pool);
   const paused = freePausedSql(s, "s");
   /* no longer paused (a plan, or more days or orders from Diwan): he is told again if it ever pauses again */
@@ -76,7 +81,7 @@ export async function sweepFreeStarts(): Promise<number> {
     `WITH told AS (UPDATE shops s SET free_paused_told = true WHERE NOT s.free_paused_told AND ${paused} RETURNING s.account_id)
      INSERT INTO notifications (account_id, kind, params) SELECT account_id, 'freePaused', '{}'::jsonb FROM told RETURNING id, account_id`,
   );
-  for (const r of rows) emailNotice(String(r.account_id), "freePaused", {}, String(r.id));
+  for (const r of rows) queueNoticeEmail({ accountId: String(r.account_id), kind: "freePaused", params: {}, noticeId: String(r.id), still: still(String(r.account_id), "free_paused_told") });
   return rows.length;
 }
 
@@ -101,10 +106,10 @@ async function runSweep(): Promise<void> {
   if (loop.running) return;
   loop.running = true;
   try {
-    await sweepFreeStarts();
-    await sweepRenewals();
-  } catch (e) {
-    console.error("[free start] sweep stopped, trying again in a minute:", (e as Error)?.message ?? e);
+    /* the bell notices first, then their emails one at a time; a step that fails never stops the next, and the next
+       sweep starts only after this one's emails */
+    for (const step of [sweepFreeStarts, sweepRenewals, sendQueuedNotices])
+      await step().catch((e) => console.error("[free start] sweep stopped, trying again in a minute:", (e as Error)?.message ?? e));
   } finally {
     loop.running = false;
     later(SWEEP_MS);

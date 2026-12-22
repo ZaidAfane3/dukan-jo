@@ -11,7 +11,7 @@
    «اليوم» / Day column (Sales, Orders, Visitors: what its rows are) is always in, first, and in no section (owner, 20 Dec
    2026: no «التواريخ» / Dates section; the other dates sit with what they date). */
 
-import { columnsOf, defaultColumns } from "./reportColumns";
+import { columnsOf, defaultColumns, isProfitColumn } from "./reportColumns";
 
 /** The sections, in the order they are shown (a type shows only the ones it has columns in) */
 export const GROUP_ORDER = ["money", "orders", "pay", "costs", "tax", "stock", "visits", "details"] as const;
@@ -71,27 +71,37 @@ export const groupOf = (section: number, id: string): GroupKey => COLUMN_GROUPS[
 const offeredIds = (section: number): string[] => columnsOf(section).map((c) => c.id);
 
 /** `ids` cleaned: the ones the type offers, once each, in the type's own order (the order the file and the saved report
-    keep), with the type's fixed columns (a day file's day) always in */
+    keep), with the type's fixed columns (a day file's day) always in. A column his plan hides stays: it is his choice. */
 export function inTypeOrder(section: number, ids: readonly string[]): string[] {
   const want = new Set([...fixedOf(section), ...ids]);
   return offeredIds(section).filter((id) => want.has(id));
 }
 
 /** «نظرة سريعة» / Quick look: the type's short set, switched on when a new report opens */
-export const quickColumns = (section: number): string[] => defaultColumns(section);
+export const quickColumns = (section: number, noProfit = false): string[] => defaultColumns(section).filter((id) => !(noProfit && isProfitColumn(section, id)));
+
+/** The columns of `ids` his file really has: with `noProfit` (his plan has no costs and profit) without those columns; a
+    report that asked for nothing else gets the type's Quick look ones, never an empty file. What he saved is not changed. */
+export function shownColumns(section: number, ids: readonly string[], noProfit = false): string[] {
+  if (!noProfit) return [...ids];
+  const shown = ids.filter((id) => !isProfitColumn(section, id));
+  return pickedOnly(section, shown).length ? shown : quickColumns(section, true);
+}
+/** The ones of `ids` his plan hides: saved again with an edit, so they are back when his plan has them */
+export const hiddenColumns = (section: number, ids: readonly string[], noProfit = false): string[] => (noProfit ? ids.filter((id) => isProfitColumn(section, id)) : []);
 
 /** The type's sections that have columns, in GROUP_ORDER, each with its columns in the type's order (a fixed column is
-    in none) */
-export function groupsOf(section: number): { key: GroupKey; ids: string[] }[] {
+    in none); `noProfit`: without the costs and the profit */
+export function groupsOf(section: number, noProfit = false): { key: GroupKey; ids: string[] }[] {
   const fixed = fixedOf(section);
-  const ids = offeredIds(section).filter((id) => !fixed.includes(id));
+  const ids = columnsOf(section, noProfit).map((c) => c.id).filter((id) => !fixed.includes(id));
   return GROUP_ORDER.map((key) => ({ key, ids: ids.filter((id) => groupOf(section, id) === key) })).filter((g) => g.ids.length > 0);
 }
 
 /** A section's switch: on only when every one of its columns is in the file (some in: off, its count line says how
     many); switched on it puts them all in, switched off it takes them all out */
-export function groupOn(section: number, columns: readonly string[], key: GroupKey): boolean {
-  const ids = groupsOf(section).find((g) => g.key === key)?.ids ?? [];
+export function groupOn(section: number, columns: readonly string[], key: GroupKey, noProfit = false): boolean {
+  const ids = groupsOf(section, noProfit).find((g) => g.key === key)?.ids ?? [];
   const have = new Set(columns);
   return ids.length > 0 && ids.every((id) => have.has(id));
 }
@@ -108,8 +118,8 @@ export function withColumn(section: number, columns: readonly string[], id: stri
 }
 
 /** The columns with a whole section switched on or off, in the type's order; null when that would leave none he picked */
-export function withGroup(section: number, columns: readonly string[], key: GroupKey, on: boolean): string[] | null {
-  const ids = groupsOf(section).find((g) => g.key === key)?.ids ?? [];
+export function withGroup(section: number, columns: readonly string[], key: GroupKey, on: boolean, noProfit = false): string[] | null {
+  const ids = groupsOf(section, noProfit).find((g) => g.key === key)?.ids ?? [];
   const drop = new Set(ids);
   return keepsOne(section, inTypeOrder(section, on ? [...columns, ...ids] : columns.filter((x) => !drop.has(x))));
 }

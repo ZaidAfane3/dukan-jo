@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CategoryPicker, Lbl, XIcon } from "./productFields";
+import { leaveAsking, useLeaveGuard } from "./leaveGuard";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { StockChoice } from "./StockChoice";
 import { RudeNote } from "./RudeNote";
@@ -40,7 +41,6 @@ const words = {
     /* "2,500 دينار" may be 2.5 or 2500 dinars: no price is taken, he checks it (instagramCaption.ts unsurePrice) */
     checkPrice: "تحقق من السعر",
     unsureHint: (a: string, small: string, big: string) => `مكتوب في المنشور ${a}، وقد يعني ${small} دينار أو ${big} دينار. اكتب السعر الصحيح.`,
-    keep: "متابعة التعديل",
     failed: "لم يُستورد، بقي في المسودة",
   },
   en: {
@@ -58,7 +58,6 @@ const words = {
     noPriceHint: "Without a price the product is imported hidden and waits for your price.",
     checkPrice: "Check the price",
     unsureHint: (a: string, small: string, big: string) => `The post says ${a}, which may mean ${small} JD or ${big} JD. Type the right price.`,
-    keep: "Keep editing",
     failed: "Not imported, still in your draft",
   },
 };
@@ -187,7 +186,6 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   const sheet = useRef<HTMLDivElement>(null);
   const [f, setF] = useState<DraftItem | null>(item);
   const [errors, setErrors] = useState<Errors>({});
-  const [ask, setAsk] = useState(false);
   const saving = useSaveState();
   /* his products (for the categories they use), read once as the editor opens */
   const [products, setProducts] = useState<Product[]>([]);
@@ -199,7 +197,6 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     if (!item) return;
     setF(item);
     setErrors({});
-    setAsk(false);
     saving.reset();
     typedCat.current = "";
     try {
@@ -232,11 +229,8 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   /* the post's price may be dinars or fils ("2,500 دينار"): the price hint says both, so he types the right one */
   const unsure = unsurePrice((item ?? f)?.description ?? "");
   const dirty = !!item && !!f && JSON.stringify({ ...f, edited: false }) !== JSON.stringify({ ...item, edited: false });
-  const tryClose = () => {
-    if (saving.state === "loading") return;
-    if (dirty && saving.state !== "success") setAsk(true);
-    else onClose();
-  };
+  const leave = useLeaveGuard(dirty && saving.state !== "success", saving.state === "loading");
+  const tryClose = () => leave(onClose);
 
   const save = () => {
     if (!f || saving.state === "loading" || saving.state === "success") return;
@@ -272,10 +266,11 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   useEffect(() => {
     if (!item) return;
     const onKey = (e: KeyboardEvent) => {
+      /* the question is open: the key is its own (LeaveAsk.tsx) */
+      if (leaveAsking()) return;
       if (e.key === "Escape") {
         e.stopPropagation();
-        if (ask) setAsk(false);
-        else tryClose();
+        tryClose();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         e.stopPropagation();
@@ -410,20 +405,10 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
         </form>
 
         <div className="ig-sfoot">
-          {ask ? (
-            <div className="ig-ask" role="alertdialog" aria-label={p.discardAsk}>
-              <span>{p.discardAsk}</span>
-              <button type="button" onClick={() => setAsk(false)} className="pp-btn pp-btn--ghost">{w.keep}</button>
-              <button type="button" onClick={onClose} className="pp-btn pp-btn--ink">{p.discardYes}</button>
-            </div>
-          ) : (
-            <>
-              <span className="pp-reqn">{p.requiredNote}</span>
-              <span className="flex-1" />
-              <button type="button" onClick={tryClose} className="pp-btn pp-btn--ghost">{p.cancel}</button>
-              <StatefulButton type="button" onClick={save} state={saving.state} aria-busy={saving.state === "loading"} className="pp-btn pp-btn--ink pp-save">{p.save}</StatefulButton>
-            </>
-          )}
+          <span className="pp-reqn">{p.requiredNote}</span>
+          <span className="flex-1" />
+          <button type="button" onClick={tryClose} className="pp-btn pp-btn--ghost">{p.cancel}</button>
+          <StatefulButton type="button" onClick={save} state={saving.state} aria-busy={saving.state === "loading"} className="pp-btn pp-btn--ink pp-save">{p.save}</StatefulButton>
         </div>
       </div>
     </div>,

@@ -170,12 +170,21 @@ const moved = {
 };
 
 /** An old store link a store gave up less than two days ago (server/slugHolds.ts): says the store moved, with its new
-    address and a button to it, in the visitor's language */
+    address and a button to it, in the visitor's language. Both lead to the same page of the store at its new address:
+    what the old one asked (?p=, ?cart=, ?account=returns) and the part after its "#" (a return's private link) are kept. */
 export function MovedPage({ to, name }: { to: string; name: string }) {
   const { lang } = usePrefs();
   const w = moved[lang];
   usePageTitle(`${w.title} · ${brandName(lang)}`);
   const goNamed = w.goNamed.split("{name}");
+  const [rest, setRest] = useState("");
+  useEffect(() => {
+    const read = () => setRest(window.location.search + window.location.hash);
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const href = `/${to}${rest}`;
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
       <main className="grid flex-1 place-items-center px-5 py-16">
@@ -183,10 +192,10 @@ export function MovedPage({ to, name }: { to: string; name: string }) {
           <h1 className="text-3xl font-extrabold tracking-tight text-fg/80 sm:text-4xl">{w.title}</h1>
           <p className="mt-5 leading-relaxed text-muted">{w.line}</p>
           <p dir="ltr" className={`mt-3 break-all text-lg font-bold ${lang === "ar" ? "text-end" : ""}`}>
-            <a href={`/${to}`} className="hover:text-primary hover:underline">{`${STORE_PREFIX}${to}`}</a>
+            <a href={href} className="hover:text-primary hover:underline">{`${STORE_PREFIX}${to}`}</a>
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <a href={`/${to}`} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+            <a href={href} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
               {name ? <>{goNamed[0]}<bdi>{name}</bdi>{goNamed[1]}</> : w.go}
             </a>
             <a href="/" className="inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30">{w.home}</a>

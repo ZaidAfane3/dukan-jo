@@ -5,6 +5,9 @@ import { demoConfig, perfumeStore } from "./storefront/demoStores";
 import type { VisitSource, VisitStats } from "./visitStats";
 import { FREE_DELIVERY_OFFER } from "./records";
 import { merchantPlan, PLANS_DEFAULT, type MerchantPlan } from "./plans";
+import { inBin } from "./safeOrder";
+import { jordanDayKey } from "./jordanTime";
+import { cartRangeStart, ratePercent } from "./storeNumbers";
 import { returnAmount, type ReturnReason, type ReturnState, type StoreReturns } from "./returnRules";
 import type { MerchantReturn } from "@/server/returns";
 
@@ -12,7 +15,7 @@ import type { MerchantReturn } from "@/server/returns";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 24;
+export const DEMO_SEED_VERSION = 25;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -232,7 +235,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
 
   /* each line keeps its product's cost price and SKU when sold (components/reportFacts.ts lineFacts; the made-up store
      is not registered for sales tax, so no VAT rate) */
-  type Line = { id: number; name: string; qty: number; price: number; image?: string; size?: string; colour?: { id: string; ar: string; en: string; hex: string }; cost?: number; sku?: string };
+  type Line = { id: number; name: string; qty: number; price: number; image?: string; size?: string; colour?: { id: string; ar: string; en: string; hex: string }; cost?: number; sku?: string; took?: number };
   const lineOf = (id: number, qty: number): Line => {
     const pr = products.find((x) => x.id === id) ?? products[0];
     const line: Line = { id, name: pr.name, qty, price: pr.sale ?? pr.price, image: pr.images[0], cost: pr.cost, sku: pr.sku };
@@ -373,10 +376,13 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
   });
   /* numbered in the order they came in: the first is #1001 */
   orders.forEach((o, i) => (o.id = 1001 + i));
-  const orderList = orders.map(({ n: _n, ...o }) => o).sort((a, b) => b.created - a.created);
+  const newestFirst = orders.map(({ n: _n, ...o }) => o).sort((a, b) => b.created - a.created);
+  /* one he deleted: in the archive with his reason, as a deletion leaves it (Orders.tsx remove) */
+  const gone = newestFirst.find((o) => o.status === "cancelled" && o.channel === 0) ?? newestFirst.find((o) => o.status === "cancelled");
+  const orderList = newestFirst.map((o) => (o === gone ? { ...o, archived: Math.min(now, o.created + 3 * HOUR), deletedWhy: L("I added this order twice by mistake.", "أضفت هذا الطلب مرتين بالخطأ.") } : o));
   const lastNumber = 1000 + orders.length;
 
-  const day = (daysFromNow: number) => new Date(now + daysFromNow * DAY).toISOString().slice(0, 10);
+  const day = (daysFromNow: number) => jordanDayKey(now + daysFromNow * DAY);
   const coupons = [
     { id: "c1", type: 0, name: L("Welcome offer", "عرض الترحيب"), code: welcome, kind: "percent", value: 10, minOrder: 0, start: "", end: "", limit: 0, validDays: 0, used: used.c1, active: true, who: "new", oneEach: true, created: now - 740 * DAY },
     { id: "c2", type: 1, name: L("Free delivery", "توصيل مجاني"), code: "FREESHIP", kind: "shipping", value: 0, minOrder: 25, start: "", end: "", limit: 100, validDays: 0, used: 41, active: true, created: now - 300 * DAY },
@@ -442,8 +448,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       id: 105, type: 0, published: true, footer: false, address: "delivery", created: now - 200 * DAY,
       title: both("Delivery and pickup", "التوصيل والاستلام"),
       content: both(
-        "Bastah Ship delivers in 2–3 working days across Jordan, or the next day for 4 JOD. Orders over 25 JOD are delivered free. You can also pick your order up from our shop on University Street.",
-        "يوصل شحن بسطة خلال 2–3 أيام عمل في كل الأردن، أو في اليوم التالي مقابل 4 د.أ. التوصيل مجاني للطلبات فوق 25 د.أ. ويمكنك استلام طلبك من محلنا في شارع الجامعة.",
+        "Bastah Ship delivers in 2 to 3 working days across Jordan, or the next day for 4 JOD. Orders over 25 JOD are delivered free. You can also pick your order up from our shop on University Street.",
+        "يوصل شحن بسطة خلال 2 إلى 3 أيام عمل في كل الأردن، أو في اليوم التالي مقابل 4 د.أ. التوصيل مجاني للطلبات فوق 25 د.أ. ويمكنك استلام طلبك من محلنا في شارع الجامعة.",
       ),
     },
     /* written in one language only: the list shows the other language missing */
@@ -512,20 +518,26 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       if (!o) return [];
       const whole = r.status === "refunded";
       const lines = whole ? o.items.map((l, k) => ({ i: k, q: l.qty })) : [{ i: 0, q: 1 }];
-      const at = whole ? Math.min(now - DAY, o.created + 4 * DAY) : now - r.h * HOUR;
+      const at = whole ? Math.min(now - DAY, o.created + 4 * DAY) : Math.max(("doneAt" in o && o.doneAt ? o.doneAt : o.created) + HOUR, now - r.h * HOUR);
       const offer = returnAmount(o, [], lines);
       const on = (from: ReturnState[], add: number) => from.includes(r.status) ? Math.min(now, at + add * HOUR) : undefined;
       const [answered, received, refunded] = [on(["accepted", "received", "refunded", "refused"], 2), on(["received", "refunded"], 26), on(["refunded"], 28)];
+      /* the piece already back is no longer held by its order (tourReturns.ts) */
+      if (received && !whole) o.items[0].took = o.items[0].qty - 1;
       return [{
         id: String(i + 1), number: o.id, source: "store", customer: o.customer, phone: o.phone, ...("city" in o && o.city ? { city: o.city } : {}), paid: o.pay, by: "customer",
         status: r.status, reason: r.reason, ...(r.note ? { note: r.note } : {}), ...(r.refuse ? { refuse: r.refuse } : {}),
         photos: r.photo && o.items[0].image ? [o.items[0].image] : [],
         lines: lines.map((l) => ({ ...l, ...(received ? { stock: r.reason !== "damaged" } : {}), name: o.items[l.i].name, qty: o.items[l.i].qty, price: o.items[l.i].price, image: o.items[l.i].image, id: o.items[l.i].id })),
-        offer, most: o.total, stock: true, created: at,
+        offer, most: o.total, stock: true, mail: true, created: at,
         ...(answered ? { answered } : {}), ...(received ? { received } : {}), ...(refunded ? { refunded, amount: offer, pay: "cliq" as const } : {}),
       }];
     }),
   };
+
+  /* the newest request in the bell too */
+  const asked = returns.list[0];
+  if (asked) notifications.push(note("n10", "returnRequested", { number: String(asked.number) }, (now - asked.created) / 60_000));
 
   /* the Misk design with the tour store's pictures, in both languages (its pages then show a missing language) */
   const shown = demoConfig(perfumeStore, lang);
@@ -587,11 +599,11 @@ export function readTourCarts(): TourCart[] {
 /** The tour store's plan: Pro, so no screen of the tour is locked, paid for another 20 days, with what the store used of
     its limits (its own products; pictures and campaign emails made up). Nothing here is saved. */
 export function tourPlan(nowMs = Date.now()): MerchantPlan {
-  const day = (add: number) => new Date(nowMs + 3 * HOUR + add * DAY).toISOString().slice(0, 10);
+  const day = (add: number) => jordanDayKey(nowMs + add * DAY);
   let products = 0;
   try {
     const v: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
-    if (Array.isArray(v)) products = v.filter((p) => p && typeof p === "object" && (p as { deletedAt?: unknown }).deletedAt == null).length;
+    if (Array.isArray(v)) products = v.filter((p) => p && typeof p === "object" && !inBin(p)).length;
   } catch {
     /* none to count */
   }
@@ -601,14 +613,13 @@ export function tourPlan(nowMs = Date.now()): MerchantPlan {
 /** The sums of the tour's carts for a period (0: the last 7 days, 1: the last 30 days, 2: this month), as the server
     gives a real store's (components/storeCartsSummary.ts CartSums) */
 export function tourCartSums(range: number, now = Date.now()) {
-  const d = new Date(now);
-  const from = range === 0 ? now - 7 * DAY : range === 1 ? now - 30 * DAY : new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const from = cartRangeStart(range, now);
   const list = readTourCarts().filter((c) => c.at >= from && c.at <= now);
   const open = list.filter((c) => !c.back);
   const recoveredCarts = list.length - open.length;
   return {
     count: list.length,
-    recovered: list.length ? Math.round((recoveredCarts / list.length) * 1000) / 10 : 0,
+    recovered: ratePercent(recoveredCarts, list.length),
     open: open.length,
     openValue: fils(open.reduce((n, c) => n + c.total, 0)),
     recoveredCarts,
@@ -619,8 +630,7 @@ export function tourCartSums(range: number, now = Date.now()) {
 /** The tour store's visitors, made up the same way every time for a given day (the home page and Reports read them as a
     real store reads its own from the server: components/storeVisits.ts) */
 export function tourVisitStats(nowMs = Date.now()): VisitStats {
-  const jordan = (t: number) => new Date(t + 3 * HOUR).toISOString().slice(0, 10);
-  const today = new Date(`${jordan(nowMs)}T00:00:00Z`).getTime();
+  const today = new Date(`${jordanDayKey(nowMs)}T00:00:00Z`).getTime();
   /* each day's visits: about 45 a day lately, fewer a year ago, more on Thursday and Friday evenings */
   const dayVisits = (daysAgo: number) => {
     const r = series(Math.floor((today - daysAgo * DAY) / DAY))();

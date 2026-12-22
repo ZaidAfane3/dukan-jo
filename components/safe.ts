@@ -337,18 +337,25 @@ export function smallPictureNote(w: number | undefined, h: number | undefined, r
 
 /* ============================== text ============================== */
 
+/** Cut to a length, never leaving half a character: an emoji or a styled letter is two units, and one of them alone is
+    broken text the database refuses. A half already in the text goes too. */
+export function cutText(s: string, max: number): string {
+  const t = s.slice(0, max);
+  return /[\ud800-\udfff]/.test(t) ? t.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, (m) => (m.length === 2 ? m : "")) : t;
+}
+
 /** Removes control characters and angle brackets, and cuts to a length. Keeps spaces as typed. */
 export function cleanText(s: unknown, max = 200): string {
   if (typeof s !== "string") return "";
   // eslint-disable-next-line no-control-regex
-  return s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‎‏‪-‮⁦-⁩]/g, "").replace(/[<>]/g, "").slice(0, max);
+  return cutText(s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‎‏‪-‮⁦-⁩]/g, "").replace(/[<>]/g, ""), max);
 }
 
 /** Same as cleanText, but keeps line breaks (for longer texts). */
 export function cleanParagraph(s: unknown, max = 2000): string {
   if (typeof s !== "string") return "";
   /* each line is cleaned on its own: cleanText removes every control character, line breaks included */
-  return s.replace(/\r\n?/g, "\n").split("\n").map((line) => cleanText(line, max)).join("\n").slice(0, max);
+  return cutText(s.replace(/\r\n?/g, "\n").split("\n").map((line) => cleanText(line, max)).join("\n"), max);
 }
 
 export function cleanEmail(s: unknown): string {
@@ -403,7 +410,21 @@ const EDGE_BLANKS = /^[\s‌‍]+|[\s‌‍]+$/g;
 /** One line of text as it is saved: cleaned, without invisible characters, spaces collapsed, trimmed, cut to a length. */
 export function cleanLine(s: unknown, max = 200): string {
   if (typeof s !== "string") return "";
-  return cleanText(s.replace(NO_WIDTH, "").replace(/\s+/g, " "), max * 2).replace(EDGE_BLANKS, "").slice(0, max).replace(EDGE_BLANKS, "");
+  return cutText(cleanText(s.replace(NO_WIDTH, "").replace(/\s+/g, " "), max * 2).replace(EDGE_BLANKS, ""), max).replace(EDGE_BLANKS, "");
+}
+
+/** What stands for a name that is missing */
+export const NO_NAME = "-";
+/** A name as shown: older saved rows hold a long dash for a missing one, and no long dash is ever shown */
+export const shownName = (name: string) => (/^\u2014?$/.test(name) ? NO_NAME : name);
+
+/** Bastah's own words (Diwan's settings) without a long dash: a range reads "2 to 3", anything else takes a comma. Also
+    for a value saved before the rule. Anything that is not text is left for the caller's own check. */
+export function noLongDash(v: unknown, lang: "en" | "ar"): unknown {
+  if (typeof v !== "string") return v;
+  return v
+    .replace(/([0-9\u0660-\u0669])\s*[\u2013\u2014]\s*(?=[0-9\u0660-\u0669])/g, lang === "ar" ? "$1 إلى " : "$1 to ")
+    .replace(/\s*[\u2013\u2014]+\s*/g, lang === "ar" ? "، " : ", ");
 }
 
 /** Same as cleanLine, but keeps line breaks (at most two empty lines in a row). */
@@ -415,7 +436,7 @@ export function cleanLines(s: unknown, max = 2000): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return kept.slice(0, max).trim();
+  return cutText(kept, max).trim();
 }
 
 /** How many characters of a text can be seen: spaces and invisible characters do not count. */
@@ -519,9 +540,12 @@ export function passwordProblem(s: unknown): "short" | "long" | "blank" | "commo
   return isWeakPassword(s) ? "common" : null;
 }
 
+/** The most any amount in a store can be, in JOD: a product's price (its form, the store, the checkout) and an order's total */
+export const MONEY_MAX = 1_000_000;
+
 /** An amount of money in JOD: at most 3 decimals (fils), never negative, at most `max`. "1.50" becomes "1.5".
     Gives "" when the amount is not one ("1.2.3", "1e9", "-5", "0.0001"). Arabic digits must be made Latin first. */
-export function cleanMoney(s: unknown, max = 1_000_000): string {
+export function cleanMoney(s: unknown, max = MONEY_MAX): string {
   const t = typeof s === "number" ? String(s) : typeof s === "string" ? s.trim() : "";
   if (!/^\d{1,9}(\.\d{1,3})?$/.test(t) && !/^\d{0,9}\.\d{1,3}$/.test(t)) return "";
   const n = Number(t);
@@ -568,7 +592,7 @@ export function typedSlug(s: unknown): string {
 }
 
 /** What the link box says when typing dropped letters (slugDropped) */
-export const slugDroppedText = { en: "Links can only use English letters (a–z), numbers and dashes.", ar: "يمكن أن يحتوي الرابط على حروف إنجليزية (a–z) وأرقام وشرطات فقط." };
+export const slugDroppedText = { en: "Links can only use English letters (a-z), numbers and dashes.", ar: "يمكن أن يحتوي الرابط على حروف إنجليزية (a-z) وأرقام وشرطات فقط." };
 
 /** Whether typing this dropped something a link can't hold (Arabic letters, symbols), so the page can say why */
 export const slugDropped = (s: string): boolean => /[^a-zA-Z0-9\s-]/.test(s);
@@ -612,6 +636,8 @@ const PAGES_ADDED_LATER = [
   "from-bastah",
   /* the website's pricing page (components/site/pricing.tsx), added 2026-12-22 */
   "pricing",
+  /* the page a return's emailed link opens (app/return), added 2026-12-23 */
+  "return",
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
@@ -623,7 +649,7 @@ export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-bastah", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
   "unsubscribe", "your-store", "solutions", "industries", "faq", "about", "contact", "wallet",
-  "store-design", "invoice", "pricing",
+  "store-design", "invoice", "pricing", "return",
 ]);
 
 /** Bastah's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,

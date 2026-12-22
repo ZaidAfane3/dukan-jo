@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   AUDIENCE_DAYS, AUDIENCE_MIN_ORDERS, CAMPAIGN_MAX, campaignLang, campaignProblems, cleanAudience, cleanContent, EVERYONE,
@@ -15,7 +16,8 @@ import { onServer } from "./merchantApi";
 import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
 import { cleanLines } from "./safe";
-import { accountHeader, leaveUnasked } from "./serverSync";
+import { useLeaveGuard } from "./leaveGuard";
+import { accountHeader } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { CAMPAIGN_LIMIT_DEFAULTS } from "./diwan/platformSettings";
 import { noteNoConnection } from "./connection";
@@ -27,7 +29,6 @@ import { PlanLock } from "./PlanLock";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 import { cmFunnelPath, sharePct } from "./campaignFunnel";
 import "./campaignsList.css";
-import { arCount } from "./undo";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
@@ -177,9 +178,6 @@ const copy = {
       confirmSend: (n: number) => `Send to ${enCustomers(n)}`,
       starting: "Starting…",
       back: "Back",
-      discard: "Discard your changes?",
-      discardYes: "Discard",
-      keepEditing: "Keep editing",
       started: "This campaign has already started, so it can't be changed any more. Your changes here weren't saved; close this to see it in the list.",
     },
     problems: {
@@ -197,6 +195,7 @@ const copy = {
       "not-draft": "This campaign has already started.",
       suspended: "Your store is suspended, so nothing can be sent.",
       plan: "Campaigns aren't in your plan. Your draft is saved.",
+      "orders-paused": "New orders in your store are paused, so customers couldn't buy anything now. Nothing was sent and your draft is saved. Choose or renew your plan, then send it.",
       "too-many-drafts": "You have too many drafts. Delete some first.",
       "slow-down": "Too many tries for now. Wait a little and try again.",
       "other-account": "This page was opened for another account. Reload the page.",
@@ -205,6 +204,7 @@ const copy = {
       offline: "Couldn't reach the server. Check your connection and try again.",
       error: "Something went wrong. Try again.",
     } as Record<string, string>,
+    seePlan: "See your plan",
     tooSoon: (g: number, at: string) => `You can send one campaign every ${enDays(g)}. You can send this one from ${at}; it's saved as a draft.`,
     details: {
       title: "Campaign details",
@@ -326,9 +326,6 @@ const copy = {
       confirmSend: (n: number) => `أرسل إلى ${arCustomers(n)}`,
       starting: "جارٍ البدء…",
       back: "رجوع",
-      discard: "تجاهل تعديلاتك؟",
-      discardYes: "تجاهل",
-      keepEditing: "متابعة التعديل",
       started: "بدأ إرسال هذه الحملة، فلا يمكن تعديلها بعد الآن. لم تُحفظ تعديلاتك هنا؛ أغلق هذه النافذة لتراها في القائمة.",
     },
     problems: {
@@ -346,6 +343,7 @@ const copy = {
       "not-draft": "بدأ إرسال هذه الحملة بالفعل.",
       suspended: "متجرك موقوف، فلا يمكن إرسال شيء.",
       plan: "الحملات ليست ضمن باقتك. مسودتك محفوظة.",
+      "orders-paused": "الطلبات الجديدة في متجرك متوقفة مؤقتًا، فلن يستطيع عملاؤك الشراء الآن. لم يُرسل شيء ومسودتك محفوظة. اختر باقة أو جدّد باقتك، ثم أرسلها.",
       "too-many-drafts": "لديك مسودات كثيرة. احذف بعضها أولًا.",
       "slow-down": "محاولات كثيرة الآن. انتظر قليلًا وحاول مجددًا.",
       "other-account": "فُتحت هذه الصفحة لحساب آخر. أعد تحميل الصفحة.",
@@ -354,6 +352,7 @@ const copy = {
       offline: "تعذّر الوصول إلى الخادم. تحقّق من اتصالك وحاول مجددًا.",
       error: "حدث خطأ. حاول مجددًا.",
     } as Record<string, string>,
+    seePlan: "شاهد باقتك",
     tooSoon: (g: number, at: string) => `يمكنك إرسال حملة واحدة كل ${arDays(g)}. يمكنك إرسال هذه الحملة من ${at}، وهي محفوظة كمسودة.`,
     details: {
       title: "تفاصيل الحملة",
@@ -916,13 +915,13 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
   const counted = x.status !== "sending" && x.status !== "draft" && x.opened !== null && x.sent > 0;
   const opened = counted ? sharePct(x.opened ?? 0, x.sent) : null;
   const clicked = counted ? sharePct(x.clicked ?? 0, x.sent) : null;
-  const to = x.status === "draft" ? "—" : num(x.recipients, lang);
+  const to = x.status === "draft" ? "-" : num(x.recipients, lang);
   const steps: [string, string][] = [
     [to, c.nums.to],
     ...(tracking && x.status !== "sending"
       ? ([
-          [opened === null ? "—" : `${opened}%`, c.nums.opened],
-          [clicked === null ? "—" : `${clicked}%`, c.nums.clicked],
+          [opened === null ? "-" : `${opened}%`, c.nums.opened],
+          [clicked === null ? "-" : `${clicked}%`, c.nums.clicked],
         ] as [string, string][])
       : []),
   ];
@@ -1041,9 +1040,9 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   const draftSave = useSaveState();
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
-  const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string } | null>(null);
+  /* plan: what stopped it is his plan, so a link to it follows the words */
+  const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string; plan?: boolean } | null>(null);
   const [step, setStep] = useState<{ confirm: number } | null>(null);
-  const [leaving, setLeaving] = useState(false);
   const [count, setCount] = useState<{ n: number | null; state: "counting" | "ok" | "failed" }>({ n: null, state: "counting" });
   const home = storeHome(info.slug || "your-store");
   const content = useMemo(() => cleanContent({ ...s }), [s]);
@@ -1086,17 +1085,8 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   }, [audKey, tour]);
 
   /* leaving with unsaved changes asks first (the page too) */
-  const tryClose = () => (busy ? undefined : dirty && !tour ? setLeaving(true) : onClose());
-  useEffect(() => {
-    if (!dirty || tour) return;
-    const onUnload = (e: BeforeUnloadEvent) => {
-      if (leaveUnasked()) return;
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onUnload);
-    return () => window.removeEventListener("beforeunload", onUnload);
-  }, [dirty, tour]);
+  const leave = useLeaveGuard(dirty && !tour, !!busy);
+  const tryClose = () => leave(onClose);
 
   const fieldIds: Record<CampaignField, string> = { subject: "cp-subject", heading: "cp-heading", body: "cp-body", buttonLabel: "cp-blabel", buttonUrl: "cp-burl" };
   /* the server's or the page's problems, under their fields; the first one comes into view */
@@ -1178,7 +1168,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     /* it started already (a second tab, a lost answer): the list shows it */
     if (r?.data.result === "not-draft") return onDone(id);
     if (r?.status === 400 && Array.isArray(r.data.problems)) show(r.data.problems as CampaignProblem[]);
-    else setMessage({ tone: "bad", text: whyOf(c, lang, r) });
+    else setMessage({ tone: "bad", text: whyOf(c, lang, r), plan: r?.data.result === "orders-paused" });
   };
 
   const onTest = async () => {
@@ -1207,12 +1197,6 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
         {busy === "start" ? f.starting : f.confirmSend(step.confirm)}
       </button>
       <button type="button" onClick={() => setStep(null)} disabled={busy === "start"} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.back}</button>
-    </>
-  ) : leaving ? (
-    <>
-      <span className="me-auto text-sm font-semibold">{f.discard}</span>
-      <button type="button" data-autofocus onClick={() => setLeaving(false)} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.keepEditing}</button>
-      <button type="button" onClick={onClose} className={`${btn} bg-rose-600 text-white hover:bg-rose-700`}>{f.discardYes}</button>
     </>
   ) : (
     <>
@@ -1368,6 +1352,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
           {message && (
             <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
               {message.text}
+              {message.plan && <> <Link href="/settings#plan" className="font-semibold text-primary hover:underline">{c.seePlan}</Link></>}
             </p>
           )}
         </form>
@@ -1408,7 +1393,7 @@ function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; 
             [d.failed, x.failed],
             [d.skipped, x.skipped],
             /* opened and clicked, as on its card, while Diwan counts them and this campaign carries the counting */
-            ...(tracking && x.opened !== null ? [[c.nums.opened, x.sent && x.status !== "sending" ? pctOf(x.opened, x.sent) : "—"], [c.nums.clicked, x.sent && x.status !== "sending" ? pctOf(x.clicked ?? 0, x.sent) : "—"]] : []),
+            ...(tracking && x.opened !== null ? [[c.nums.opened, x.sent && x.status !== "sending" ? pctOf(x.opened, x.sent) : "-"], [c.nums.clicked, x.sent && x.status !== "sending" ? pctOf(x.clicked ?? 0, x.sent) : "-"]] : []),
           ].map(([k, v]) => (
             <div key={k as string} className="rounded-xl bg-soft/70 px-3 py-2.5">
               <dt className="text-xs text-muted">{k}</dt>

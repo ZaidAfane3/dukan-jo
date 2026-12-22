@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Icon, useAppLink } from "@/components/Nav";
+import { Icon, useSignedIn } from "@/components/Nav";
+import { usePlan } from "@/components/planClient";
+import { askPlanHref, isPlanId } from "@/components/plans";
 import { linkAttrs } from "@/components/siteContent";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq } from "./parts";
@@ -76,7 +78,17 @@ function ZeroBalloons() {
 /** The sky, the title and the plans: also the page's loading screen (SiteSkeleton.tsx) */
 export function PricingSky() {
   const lang = useSiteLang();
-  const appLink = useAppLink();
+  /* signed in, a button opens a ready support ticket naming the plan (staff change plans), and the plan he is on opens
+     his plan in Settings */
+  const signedIn = useSignedIn();
+  const mine = usePlan();
+  const current = signedIn && mine && !mine.free ? mine.plan : null;
+  const goOf = (p: (typeof PLANS)[number]) =>
+    !signedIn || !isPlanId(p.id)
+      ? { href: "/signup", label: p.go }
+      : p.id === current
+        ? { href: "/settings#plan", label: w.current }
+        : { href: askPlanHref("start", p.id), label: p.id === "basic" ? w.goBasic : p.go };
   const w = PRICING_WORDS;
   return (
     <section className="pr-sky">
@@ -128,8 +140,8 @@ export function PricingSky() {
                 </span>
               </p>
               <p className="pr-blurb">{p.blurb[lang]}</p>
-              <a className="pr-go dk-press" {...linkAttrs(appLink("/signup"))}>
-                {p.go[lang]}
+              <a className="pr-go dk-press" {...linkAttrs(goOf(p).href)}>
+                {goOf(p).label[lang]}
               </a>
               <h3>{p.listTitle[lang]}</h3>
               <ul>

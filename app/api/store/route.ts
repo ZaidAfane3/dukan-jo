@@ -10,7 +10,7 @@ import { db } from "@/server/db";
 import { readSetting } from "@/server/settings";
 import { backgroundVideoOff, nextCouponsOff, planHas, planOf, productsWithin } from "@/server/plans";
 import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
-import { SHOP_KEYS, slugTaken, syncShop, touchShop } from "@/server/shops";
+import { SHOP_KEYS, slugTaken, syncShopLocked, touchShop } from "@/server/shops";
 import { bigStockUnlimited, mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
 import { liveMissing, readyToSell, type SellNeed } from "@/components/safeOrder";
 import { cleanThemeState, themeInUse, themeOwner } from "@/server/themeOwnership";
@@ -46,6 +46,9 @@ export const dynamic = "force-dynamic";
    link belongs to another shop), 409 "not-ready" with `missing` and `why` (components/sellWhy.ts: which setup steps,
    and why delivery is missing, his own courier's proof included) (a save that would open a store not ready to sell, or
    leave a live one without a way to pay or to get orders: safeOrder readyToSell). A refused save changes nothing.
+   A link another store took in the same second, found only once this save is kept: the save is "ok" with
+   "refused": { "seen-setup": { result: "slug-taken" } }, and the setup as kept (with the link the store had before, or
+   none) comes back in "rewritten".
 
    Pictures: a key that can hold pictures (components/mediaRules.ts PICTURE_KEYS) and still carries picture data (a page
    from before, or a picture the browser could not send on its own) has each picture kept as a file first
@@ -116,6 +119,8 @@ export const GET = guarded(async (req: NextRequest) => {
   if (!a) return answer({ result: "none" }, 401);
   /* a tab still on the account signed in before must not take this one's data */
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
+  /* a count of its own: another page's many calls never keep a merchant from loading his store */
+  if (tooManyFor(`store-read:${a.id}`, 600, 10)) return answer({ result: "slow-down" }, 429);
   touchShop(a.id);
   const only = (req.nextUrl.searchParams.get("keys") ?? "").split(",").filter((k) => k && okKey(k)).slice(0, 20);
   const pool = await db();
@@ -209,7 +214,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   if (qrSave >= 0 && !(await readSetting("store_qr")).on) set.splice(qrSave, 1);
   /* each key the server changed from what the browser sent, sent back for it to keep */
   const rewritten: Record<string, string> = {};
-  const refused: Record<string, { result: "theme-not-bought"; theme: string; value: string | null } | { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }> = {};
+  const refused: Record<string, { result: "theme-not-bought"; theme: string; value: string | null } | { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null } | { result: "slug-taken" }> = {};
   /* the colour of his monthly goal's bar: merchants no longer choose one (owner, 16 Dec 2026), so an old saved colour
      is kept empty and comes back in "rewritten", and the bar shows in Bastah's colours */
   const goalColor = set.find(([k]) => k === GOAL_COLOR_KEY);
@@ -632,26 +637,21 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     /* saved already: a problem here only leaves Diwan's numbers behind until the next save */
     /* read again as saved now, under the account's save lock (the one the save above takes), never from this save's own
        values: a slower sync of an older save then can't write its older link, pause or published state over a newer
-       save's, as each one reads the newest saved values and they write one after the other */
-    /* the lock is held by the connection, not a transaction, so syncShop's own retry after a link another shop just
-       took (23505) still runs: in a transaction that error would undo it */
-    const sc = await (await db()).connect();
-    let locked = false;
+       save's, as each one reads the newest saved values and they write one after the other (syncShopLocked) */
     try {
-      await sc.query(`SELECT pg_advisory_lock(71004, ($1::bigint % 2147483647)::int)`, [a.id]);
-      locked = true;
       /* the link was taken by another store in the same second (server/shops.ts dropSetupSlug): the setup kept without
-         it goes back in "rewritten" (and its version), so his pages stop showing the lost link now, not after a reload */
-      const dropped = await syncShop(a.id, sc, undefined, { log: true });
+         it goes back in "rewritten" (and its version), so his pages stop showing the lost link now, not after a reload,
+         and "refused" says why, in the words of a link refused before the save */
+      const dropped = await syncShopLocked(a.id, { log: true });
       if (dropped !== null) {
         rewritten["seen-setup"] = dropped;
         lostLink = dropped;
+        refused["seen-setup"] = { result: "slug-taken" };
+        /* a setup not kept as "stale" came with the copy that still named the lost link: the one in "rewritten" counts */
+        delete stale["seen-setup"];
       }
     } catch (e) {
       console.error("[shops] sync", a.id, e);
-    } finally {
-      if (locked) await sc.query(`SELECT pg_advisory_unlock(71004, ($1::bigint % 2147483647)::int)`, [a.id]).catch(() => {});
-      sc.release();
     }
   }
   touchShop(a.id);
@@ -669,7 +669,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   sweepSoon(await db(), a.id);
   /* the new version of each list saved, for the browser's next save of it */
   const versions: Record<string, string> = {};
-  for (const [k, v] of set) if (VERSIONED(k)) versions[k] = valueVersion(k === "seen-setup" && lostLink !== null ? lostLink : (v as string));
+  for (const [k, v] of set) if (VERSIONED(k)) versions[k] = valueVersion(v as string);
+  if (lostLink !== null) versions["seen-setup"] = valueVersion(lostLink);
   return answer({
     result: "ok",
     ...(Object.keys(rewritten).length ? { rewritten } : {}),

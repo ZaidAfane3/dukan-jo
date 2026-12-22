@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { savedMobile } from "@/components/phone";
-import { answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
+import { accountBusy, answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
 import { phoneKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
@@ -37,6 +37,7 @@ export const dynamic = "force-dynamic";
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
+  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const available = emailOn() || process.env.NODE_ENV === "development";
   const phone = await phoneMethodOn();
   const method = a.totpOn ? (await twoStepDest(a.id, a.email)).by : null;

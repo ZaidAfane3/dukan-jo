@@ -89,6 +89,9 @@ export function ImageCropper({
   const grab = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const live = useRef(onLive);
   live.current = onLive;
+  /* the page's newest answer to "Done": what he changed while the last cut was drawn stays */
+  const done = useRef(onDone);
+  done.current = onDone;
   /* each cut shown while he works must not be sent to the server as a file: the save waits until he is done */
   useEffect(() => holdPictureSaves(), []);
 
@@ -156,10 +159,12 @@ export function ImageCropper({
   const use = async () => {
     setBusy(true);
     const url = await cropPicture(src, ratio, crop, out, type);
+    /* cancelled, or its card removed, while the last cut was drawn: nothing is put in place */
+    if (!open.current) return;
     setBusy(false);
     if (url) {
       remember(url, { src, shape, crop });
-      onDone(url);
+      done.current(url);
     }
   };
 

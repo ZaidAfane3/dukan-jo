@@ -7,7 +7,7 @@ import { db } from "./db";
 import { logMerchant, type MerchantAction, type MerchantMeta } from "./merchantLog";
 import { holdOldSlug } from "./slugHolds";
 import { giveStoreNumber, readStoreNumber } from "./storeNumber";
-import { SETUP_STEPS } from "@/components/safeOrder";
+import { inBin, SETUP_STEPS } from "@/components/safeOrder";
 import { ownValue } from "@/components/ownValue";
 import { freeStart, isPlanId, PLANS_DEFAULT, type FreeStart, type PlanId, type PlansSetting } from "@/components/plans";
 import { freePausedSql, freeUsedSql } from "./freeStart";
@@ -24,11 +24,12 @@ import { ordersPausedSql, planEndingSql } from "./planRenewals";
    - paused: seen-maintenance says {on: true}
    - opened_at: the first time it was open to customers (published and not paused); never cleared. Published, paused and
      never opened is a store its setup left closed until he opens it (owner, 15 Dec 2026): STATUS_SQL 'ready'
-   - product_count: products in seen-products that are not in the bin (no deletedAt)
+   - product_count: products in seen-products that are not in the bin (components/safeOrder.ts inBin)
    - order_count: every order in seen-orders with a real id, whatever its status, but a card or CliQ test order
      (components/storeNumbers.ts isTestOrder)
    - total_sales: the totals of those that are sales by the merchant's own rule (storeNumbers.ts saleState: not
-     cancelled or refunded, not a test order, and paid: one he added past "pending", one from his store delivered)
+     cancelled or refunded, not a test order, and paid: one he added past "pending", one from his store delivered), less
+     what returns gave back; of one whose every piece came back, what he kept (keptOf)
    These are the orders kept in store_data only. The orders customers placed on the store's page (store_orders) are
    added when Diwan reads the row (STORE_ORDERS_SQL below), so Diwan's numbers are the ones the merchant's Home shows.
    - first_product_at / first_order_at: the date of the oldest product (bin included: it was added) / order, from their
@@ -61,12 +62,19 @@ function themeOf(v: unknown): string {
   return /^[a-z0-9-]{1,40}$/.test(id) && !id.startsWith("mine-") ? id : "dukkan";
 }
 
-/* `back`: what was given back of the orders in it through returns, by order number (JOD) */
-export function countShop(data: Map<string, string>, back: ReadonlyMap<number, number> = new Map()): Counts {
+/** What the merchant keeps of an order, the one rule of every sales figure in Diwan (KEPT_SQL is the same for the store
+    page's orders), as his own figures count it (storeNumbers.ts backEntries): a sale keeps its total less what its returns
+    gave back; one whose every piece came back (order_returns.full_return) keeps the rest too (its delivery fee, say),
+    whatever its status became; any other refund or a cancel keeps nothing. */
+const keptOf = (sale: boolean, total: number, back?: Back): number => (sale || back?.all ? Math.max(0, total - (back?.amount ?? 0)) : 0);
+type Back = { amount: number; all: boolean };
+
+/* `back`: what was given back of the orders in it through returns, by order number (JOD), and whether every piece came back */
+export function countShop(data: Map<string, string>, back: ReadonlyMap<number, Back> = new Map()): Counts {
   const products = parse(data.get("seen-products"));
   const orders = parse(data.get("seen-orders"));
   const maint = parse(data.get("seen-maintenance"));
-  const productCount = Array.isArray(products) ? products.filter((x) => isObj(x) && x.deletedAt == null).length : 0;
+  const productCount = Array.isArray(products) ? products.filter((x) => isObj(x) && !inBin(x)).length : 0;
   /* a real time: milliseconds between 2000 and 2100 (an old product saved without one reads as 0) */
   const when = (c: unknown): c is number => typeof c === "number" && /^[0-9]{12,13}(\.[0-9]+)?$/.test(String(c)) && c >= 946684800000 && c <= 4102444800000;
   let firstProduct: number | null = null;
@@ -85,7 +93,7 @@ export function countShop(data: Map<string, string>, back: ReadonlyMap<number, n
     const pay: "card" | "cliq" | "cash" | undefined = o.pay === undefined ? undefined : o.pay === "card" || o.pay === "cliq" ? o.pay : "cash";
     const read = { status, channel: o.channel === 1 ? (1 as const) : (0 as const), pay };
     if (!isTestOrder(read)) counted += 1;
-    if (saleState(read) === "sale" && /^[0-9]{1,7}(\.[0-9]{1,3})?$/.test(total)) sales += Math.max(0, Math.min(Number(total), 1_000_000) - (back.get(o.id as number) ?? 0));
+    if (/^[0-9]{1,7}(\.[0-9]{1,3})?$/.test(total)) sales += keptOf(saleState(read) === "sale", Math.min(Number(total), 1_000_000), back.get(o.id as number));
     const c = o.created;
     if (when(c)) first = first == null ? c : Math.min(first, c);
   }
@@ -103,12 +111,12 @@ export function countShop(data: Map<string, string>, back: ReadonlyMap<number, n
 
 /** The rule order_count and total_sales are counted by (schema.ts shops.counts_v): a row counted by an older one is
     counted again by prepareShops. 1: the merchant's own rule (storeNumbers.ts isTestOrder / saleState); also fills
-    ship_name and pickup. */
-export const SHOP_COUNTS_VERSION = 1;
+    ship_name and pickup. 2: what he kept of an order whose every piece came back (keptOf). */
+export const SHOP_COUNTS_VERSION = 2;
 
 /** Works the shops row out again from the account's saved data, and saves it. `fresh`: what a save just wrote (the
     values, plain) and removed, so those keys are not read and opened again (the products and orders can be megabytes).
-    Gives the saved setup (plain) when it took the store link out of it (another shop took that link in the same second:
+    Gives the saved setup (plain) when it took the store link out of it, or put back the one it had (another shop took that link in the same second:
     dropSetupSlug), so the save's answer can hand the browser that setup at once; otherwise null. */
 export async function syncShop(
   accountId: string | number,
@@ -133,8 +141,12 @@ export async function syncShop(
   } catch {
     setup = null;
   }
-  const returned = await c.query(`SELECT order_no, sum(amount) AS n FROM order_refunds WHERE account_id = $1 AND source = 'hand' AND lines IS NOT NULL AND undone_at IS NULL GROUP BY 1`, [accountId]);
-  const k = countShop(data, new Map(returned.rows.map((r: { order_no: number; n: string }) => [Number(r.order_no), Number(r.n)])));
+  const returned = await c.query(
+    `SELECT r.order_no, sum(r.amount) AS n, EXISTS (SELECT 1 FROM order_returns q WHERE q.account_id = $1 AND q.source = 'hand' AND q.order_no = r.order_no AND q.full_return AND q.status = 'refunded') AS all_back
+       FROM order_refunds r WHERE r.account_id = $1 AND r.source = 'hand' AND r.lines IS NOT NULL AND r.undone_at IS NULL GROUP BY 1`,
+    [accountId],
+  );
+  const k = countShop(data, new Map(returned.rows.map((r: { order_no: number; n: string; all_back: boolean }) => [Number(r.order_no), { amount: Number(r.n), all: r.all_back }])));
   const ship = setup?.shipping;
   const values = [
     accountId,
@@ -190,11 +202,12 @@ export async function syncShop(
   try {
     saved = await c.query(sql, values);
   } catch (e) {
-    /* the link belongs to another shop (saved before links were checked, or two saves at once): kept without it */
+    /* the link belongs to another shop (saved before links were checked, or two saves at once): kept with the link this
+       shop had until now, still its own (as a refused save leaves it), or with none */
     if ((e as { code?: string }).code !== "23505") throw e;
-    saved = await c.query(sql, [...values.slice(0, 2), null, ...values.slice(3)]);
-    slugKept = null;
-    dropped = await dropSetupSlug(c, accountId, values[2] as string).catch((e) => {
+    slugKept = ((await c.query(`SELECT slug FROM shops WHERE account_id = $1`, [accountId])).rows[0]?.slug as string | null | undefined) || null;
+    saved = await c.query(sql, [...values.slice(0, 2), slugKept, ...values.slice(3)]);
+    dropped = await dropSetupSlug(c, accountId, values[2] as string, slugKept ?? "").catch((e) => {
       console.error("[shops] dropping a taken link", accountId, e);
       return null;
     });
@@ -220,24 +233,65 @@ export async function syncShop(
   return dropped;
 }
 
-/* The link went to another shop (two accounts chose it in the same second): it comes out of this account's saved setup
-   too. Left there, the setup would name a link that is not its own: every later save of the setup would be refused
-   "slug-taken", and his pages would show a link that opens another store. With none, his pages ask him for a new one
-   (StoreLink.tsx, Onboarding.tsx). Only while the setup still names that link and no save changed it since it was read
-   (its row's xmin): a newer setup is never written over. Gives the setup written (plain), or null when none was. */
-async function dropSetupSlug(c: Q, accountId: string | number, slug: string): Promise<string | null> {
-  const { rows } = await c.query(`SELECT value, xmin::text AS x FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
-  if (!rows[0] || typeof rows[0].value !== "string") return null;
-  let setup: unknown;
+/* the syncs of one account waiting in this process, one after the other (on globalThis: the start-up code and the routes
+   are bundled apart), so many at once hold one connection of the pool between them, not one each */
+const syncLine = ((globalThis as { __bastahShopSync?: Map<string, Promise<unknown>> }).__bastahShopSync ??= new Map());
+
+/** syncShop under the account's save lock (71004, the one PUT /api/store takes): the way to call it. It reads the saved
+    values and writes the row with no other sync of the account in between, so a slow one never writes an older link, pause or
+    published state over a newer save's. Call it after the COMMIT and with no connection held: it takes one of its own. */
+export async function syncShopLocked(accountId: string | number, opts?: { log?: boolean }): Promise<string | null> {
+  const key = String(accountId);
+  const run = (syncLine.get(key) ?? Promise.resolve()).then(() => syncUnderLock(accountId, opts));
+  const tail = run.then(() => {}, () => {});
+  syncLine.set(key, tail);
   try {
-    setup = JSON.parse(rows[0].value);
-  } catch {
-    return null;
+    return await run;
+  } finally {
+    if (syncLine.get(key) === tail) syncLine.delete(key);
   }
-  if (!isObj(setup) || typeof setup.slug !== "string" || setup.slug.toLowerCase() !== slug.toLowerCase()) return null;
-  const next = JSON.stringify({ ...setup, slug: "" });
-  const done = await c.query(`UPDATE store_data SET value = $3, plain_len = $4, updated_at = now() WHERE account_id = $1 AND key = 'seen-setup' AND xmin::text = $5`, [accountId, seal(next), next.length, rows[0].x]);
-  return done.rowCount ? next : null;
+}
+async function syncUnderLock(accountId: string | number, opts?: { log?: boolean }): Promise<string | null> {
+  const c = await (await db()).connect();
+  /* the lock is held by the connection, not a transaction, so syncShop's own retry after a link another shop just took
+     (23505) still runs: in a transaction that error would undo it */
+  let free = false;
+  try {
+    await c.query(`SELECT pg_advisory_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
+    try {
+      return await syncShop(accountId, c, undefined, opts);
+    } finally {
+      free = await c.query(`SELECT pg_advisory_unlock(71004, ($1::bigint % 2147483647)::int)`, [accountId]).then(() => true, () => false);
+    }
+  } finally {
+    /* not surely unlocked: the connection is closed, which frees the lock, never put back in the pool holding it */
+    c.release(!free);
+  }
+}
+
+/* The link went to another shop (two accounts chose it in the same second): it comes out of this account's saved setup
+   too, which goes back to `had`, the link its shop keeps ("": none). Left there, the setup would name a link that is not its own: every later save of the setup would be refused
+   "slug-taken", and his pages would show a link that opens another store. With no link, his pages ask him for a new one
+   (StoreLink.tsx, Onboarding.tsx). Only while the setup still names that link and no save changed it since it was read
+   (its row's xmin): a newer setup is never written over, it is read again. Gives the setup written (plain), or null when
+   none was. */
+async function dropSetupSlug(c: Q, accountId: string | number, slug: string, had: string): Promise<string | null> {
+  for (let i = 0; i < 3; i++) {
+    const { rows } = await c.query(`SELECT value, xmin::text AS x FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
+    if (!rows[0] || typeof rows[0].value !== "string") return null;
+    let setup: unknown;
+    try {
+      setup = JSON.parse(rows[0].value);
+    } catch {
+      return null;
+    }
+    /* compared as the shops row took it (cleanSetup) */
+    if (!isObj(setup) || (cleanSetup(setup)?.slug ?? "").toLowerCase() !== slug.toLowerCase()) return null;
+    const next = JSON.stringify({ ...setup, slug: had });
+    const done = await c.query(`UPDATE store_data SET value = $2, plain_len = $3, updated_at = now() WHERE account_id = $1 AND key = 'seen-setup' AND xmin::text = $4`, [accountId, seal(next), next.length, rows[0].x]);
+    if (done.rowCount) return next;
+  }
+  return null;
 }
 
 type ShopWas = { name: string; slug: string | null; setup_done: number; published: boolean; paused: boolean; opened?: boolean; ship_mode: string; theme_id: string | null; product_count: number; order_count: number };
@@ -304,7 +358,7 @@ async function prepareBatch(): Promise<boolean> {
   for (const r of rows) {
     await pool.query(`INSERT INTO shops (account_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [r.id, r.created_at]);
     await giveStoreNumber(pool, r.id);
-    await syncShop(r.id, pool);
+    await syncShopLocked(r.id);
   }
   /* accounts from before owners could be found by name: the fingerprints of their name's words, 500 at a time (the
      names come back opened by db()) */
@@ -313,7 +367,7 @@ async function prepareBatch(): Promise<boolean> {
     await pool.query(`UPDATE accounts SET name_keys = $2, name_keys_v = $3 WHERE id = $1 AND name_keys_v < $3`, [r.id, nameKeys(r.name ?? ""), NAME_KEYS_VERSION]);
   /* rows counted by an older rule (SHOP_COUNTS_VERSION): counted again, 200 at a time */
   const stale = await pool.query(`SELECT account_id FROM shops WHERE counts_v < $1 LIMIT 200`, [SHOP_COUNTS_VERSION]);
-  for (const r of stale.rows) await syncShop(r.account_id, pool).catch((e) => console.error("[shops] recount", r.account_id, e));
+  for (const r of stale.rows) await syncShopLocked(r.account_id).catch((e) => console.error("[shops] recount", r.account_id, e));
   return rows.length === 500 || named.rows.length === 500 || stale.rows.length === 200;
 }
 
@@ -343,16 +397,61 @@ export const likeText = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "
     CliQ is a test order (no payment is taken online yet: isTestOrder) and is not counted, until the merchant marks its
     payment received (payment_status 'paid'): then it is an order, and a sale while not cancelled or refunded; a cash one
     is an order whatever its status, and a sale once delivered (saleState), less what was given back of it through its
-    returns (PART_BACK_SQL). n: its orders; test: the test orders left
+    returns; one whose every piece came back keeps the rest (KEPT_SQL). n: its orders; test: the test orders left
     out; sales: what the sales brought in. Only counts and a total leave the database, never the orders. */
 export const REAL_STORE_ORDER = (o = "o") => `(${o}.payment_method NOT IN ('card', 'cliq') OR ${o}.payment_status = 'paid')`;
-/** What was given back of a store order that is still a sale: its returns (order_refunds rows that name their lines) */
+/** Whether a store order `o` with this status and payment is a sale (saleState): cash once delivered, card or CliQ once its
+    payment was marked received and while it is not cancelled or refunded ('': not made yet) */
+const SOLD_SQL = (status = "o.status", payment = "o.payment_status") =>
+  `COALESCE(CASE WHEN o.payment_method IN ('card', 'cliq') THEN ${payment} = 'paid' AND ${status} NOT IN ('', 'cancelled', 'refunded') ELSE ${status} = 'delivered' END, false)`;
+/** What was given back of a store order through its returns (order_refunds rows that name their lines) */
 export const PART_BACK_SQL = (o = "o") => `COALESCE((SELECT sum(r.amount) FROM order_refunds r WHERE r.store_order_id = ${o}.id AND r.lines IS NOT NULL AND r.undone_at IS NULL), 0)`;
+/** Every piece of a store order came back through returns */
+const ALL_BACK_SQL = (more = "") => `EXISTS (SELECT 1 FROM order_returns q WHERE q.account_id = o.account_id AND q.source = 'store' AND q.order_no = o.number AND q.full_return AND q.status = 'refunded' ${more})`;
+/** What the merchant keeps of a store order (keptOf, in SQL) */
+const KEPT_SQL = `(CASE WHEN ${SOLD_SQL()} OR ${ALL_BACK_SQL()} THEN GREATEST(o.total - ${PART_BACK_SQL()}, 0) ELSE 0 END)`;
 export const STORE_ORDERS_SQL = (s = "s") => `(SELECT count(*) FILTER (WHERE ${REAL_STORE_ORDER()})::int AS n,
          count(*) FILTER (WHERE NOT ${REAL_STORE_ORDER()})::int AS test,
-         COALESCE(sum(o.total - ${PART_BACK_SQL()}) FILTER (WHERE (o.payment_method NOT IN ('card', 'cliq') AND o.status = 'delivered')
-           OR (o.payment_method IN ('card', 'cliq') AND o.payment_status = 'paid' AND o.status NOT IN ('cancelled', 'refunded'))), 0) AS sales
+         COALESCE(sum(${KEPT_SQL}), 0) AS sales
     FROM store_orders o WHERE o.account_id = ${s}.account_id)`;
+
+/* a field's value: what its last change before the moment made it, else what its first change found, else what it is now */
+const WAS_SQL = (field: string, before: string, now: string) => `COALESCE(
+           (SELECT x.to_value FROM order_status_history x WHERE x.store_order_id = o.id AND x.field = ${field} AND ${before} ORDER BY x.id DESC LIMIT 1),
+           (SELECT COALESCE(x.from_value, '') FROM order_status_history x WHERE x.store_order_id = o.id AND x.field = ${field} ORDER BY x.id LIMIT 1), ${now})`;
+/** The store page's sales of every store as they happened since the moment `from` (an SQL expression): rows of `at` and
+    `amount`, on the days the merchant's own figures use (storeNumbers.ts saleEntries, backEntries; orderHistory.ts
+    factsOf). An order comes in on the day it became a sale and stays there; each later move out of a sale (a refund, a
+    cancel, a move back) takes off what is left of it on its own day, a move back in puts it back, and a return takes off
+    what it gave back on the day it was given. One whose every piece came back has nothing left to take off: the rest
+    stays. All of an order's rows together come to KEPT_SQL. Three parts, each read from an index on its own time:
+    1. the changes kept in order_status_history, with what the order's other field (its payment or its status) was then;
+    2. orders already a sale before their history began (or with none): on the day they were placed;
+    3. the returns, while the order was a sale.
+    OFFSET 0: each look back into the history runs once a row, not once for every place its answer is used. */
+export const SALE_MOVES_SQL = (from: string) => `(
+      SELECT h.changed_at AS at,
+             (CASE WHEN m.after THEN 1 ELSE -1 END) * GREATEST(o.total - COALESCE((SELECT sum(r.amount) FROM order_refunds r
+                WHERE r.store_order_id = o.id AND r.lines IS NOT NULL AND r.undone_at IS NULL AND r.refunded_at <= h.changed_at), 0), 0) AS amount
+        FROM order_status_history h JOIN store_orders o ON o.id = h.store_order_id
+        CROSS JOIN LATERAL (SELECT CASE WHEN o.payment_method NOT IN ('card', 'cliq') THEN ''
+               WHEN h.field = 'status' THEN ${WAS_SQL("'payment'", "x.id < h.id", "o.payment_status")}
+               ELSE ${WAS_SQL("'status'", "x.id < h.id", "o.status")} END AS v OFFSET 0) other
+        CROSS JOIN LATERAL (SELECT CASE WHEN h.field = 'status' THEN ${SOLD_SQL("h.from_value", "other.v")} ELSE ${SOLD_SQL("other.v", "h.from_value")} END AS before,
+                                   CASE WHEN h.field = 'status' THEN ${SOLD_SQL("h.to_value", "other.v")} ELSE ${SOLD_SQL("other.v", "h.to_value")} END AS after OFFSET 0) m
+       WHERE h.changed_at >= ${from} AND h.source = 'store' AND m.before <> m.after
+         /* only the changes that can make or end a sale are looked at closer (an order is made unpaid) */
+         AND CASE WHEN o.payment_method NOT IN ('card', 'cliq') THEN h.field = 'status' AND 'delivered' IN (h.to_value, h.from_value)
+                  ELSE h.field = 'payment' OR h.from_value IN ('cancelled', 'refunded') OR (h.from_value IS NOT NULL AND h.to_value IN ('cancelled', 'refunded')) END
+         AND NOT (h.field = 'status' AND h.to_value = 'refunded' AND ${ALL_BACK_SQL("AND q.refunded_at <= h.changed_at")})
+      UNION ALL
+      SELECT o.created_at, o.total FROM (SELECT o.id, o.created_at, o.total, o.status, o.payment_method, o.payment_status FROM store_orders o WHERE o.created_at >= ${from}
+           AND NOT EXISTS (SELECT 1 FROM order_status_history x WHERE x.store_order_id = o.id AND x.field = 'status' AND x.from_value IS NULL) OFFSET 0) o
+       WHERE ${SOLD_SQL(WAS_SQL("'status'", "false", "o.status"), WAS_SQL("'payment'", "false", "o.payment_status"))}
+      UNION ALL
+      SELECT r.refunded_at, -r.amount FROM order_refunds r JOIN store_orders o ON o.id = r.store_order_id
+       WHERE r.refunded_at >= ${from} AND r.lines IS NOT NULL AND r.undone_at IS NULL
+         AND ${SOLD_SQL(WAS_SQL("'status'", "x.changed_at < r.refunded_at", "o.status"), WAS_SQL("'payment'", "x.changed_at < r.refunded_at", "o.payment_status"))})`;
 /** A shop's orders and sales as the merchant's Home shows them: the shops row's (the orders kept in store_data) and its
     store page's (STORE_ORDERS_SQL, joined as `so`) together */
 export const ORDERS_SQL = `(s.order_count + so.n)`;

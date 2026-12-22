@@ -3,11 +3,12 @@ import { stockMoves } from "@/components/reportFacts";
 import { noteStockMoves } from "./reportData";
 import { fallbackName, productFromCaption } from "@/components/instagramCaption";
 import { MEDIA_LIMITS } from "@/components/mediaRules";
+import { cutText } from "@/components/safe";
 import { cleanProduct, INSTAGRAM_ID, type Product } from "@/components/records";
 import { editedFields, IMPORTED_QUANTITY, pickPictures, type ImportEdit } from "@/components/instagramEdits";
 import { seal } from "./crypto";
 import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
-import { syncShop } from "./shops";
+import { syncShopLocked } from "./shops";
 import { shopLock } from "./storeOrders";
 import { planOf, productsIn } from "./plans";
 
@@ -233,7 +234,7 @@ function postOf(x: unknown): IgPost | null {
   }
   const at = Date.parse(typeof o.timestamp === "string" ? o.timestamp : "");
   const link = typeof o.permalink === "string" && /^https:\/\/(www\.)?instagram\.com\//.test(o.permalink) ? o.permalink.slice(0, 300) : "";
-  return { id, caption: typeof o.caption === "string" ? o.caption.slice(0, 2200) : "", type, pictures: pictures.slice(0, MAX_PICTURES), thumb: pictures[0] ?? "", permalink: link, at: Number.isFinite(at) ? at : 0 };
+  return { id, caption: typeof o.caption === "string" ? cutText(o.caption, 2200) : "", type, pictures: pictures.slice(0, MAX_PICTURES), thumb: pictures[0] ?? "", permalink: link, at: Number.isFinite(at) ? at : 0 };
 }
 
 /** His newest posts, at most `max`, newest first, and whether he has more than that. Pages through Instagram's list
@@ -421,8 +422,8 @@ async function eachLimited<T>(items: T[], n: number, fn: (x: T) => Promise<void>
 /* ---------------- the import ---------------- */
 
 /** Why one post was not imported: none of its pictures could be fetched or kept ("pictures"), the store's room for
-    files is used up ("full"), the post is not there (deleted, or not his: "gone"), or his products are too big to add
-    more to ("too-big") */
+    files is used up ("full"), the post is not there (deleted, or not his: "gone"), his products are too big to add
+    more to ("too-big"), or his plan has no room for more products ("plan") */
 export type ImportFail = "pictures" | "full" | "gone" | "too-big" | "plan";
 export type ImportResult = { added: string[]; skipped: string[]; failed: { id: string; why: ImportFail }[] };
 
@@ -453,9 +454,17 @@ export async function importPosts(
   const left = (most: number) => Math.min(most, until - Date.now());
   const done = await importedOf(pool, accountId, ids);
   for (const id of ids) if (done.has(id)) result.skipped.push(id);
+  /* his plan's number of products, before any picture is fetched and kept in his store's space: the posts past it fail as
+     "plan" now (counted again under the store's lock below) */
+  const fresh = ids.filter((id) => !done.has(id));
+  if (!fresh.length) return result;
+  const stored = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
+  const space = Math.max(0, (await planOf(accountId, pool)).limits.products - productsIn((stored.rows[0]?.value as string | undefined) ?? null));
+  for (const id of fresh.slice(space)) result.failed.push({ id, why: "plan" });
+  if (!space) return result;
   /* each post with only the pictures he kept, in his order (read again from Instagram when the list he picked from is
      gone, so a picture's address is never an old one) */
-  const todo = (await postsToImport(accountId, token, ids.filter((id) => !done.has(id)), left, result.failed)).map((p) => ({ ...p, pictures: pickPictures(p.pictures, o.edits?.get(p.id)?.pictures) }));
+  const todo = (await postsToImport(accountId, token, fresh.slice(0, space), left, result.failed)).map((p) => ({ ...p, pictures: pickPictures(p.pictures, o.edits?.get(p.id)?.pictures) }));
 
   /* every picture of every post, fetched and kept a few at a time; a post keeps the ones that worked, in order */
   const kept = new Map<string, (string | null)[]>(todo.map((p) => [p.id, p.pictures.map(() => null)]));
@@ -488,12 +497,12 @@ export async function importPosts(
     await c.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
     /* another tab importing the same posts went first: those are skipped now */
     const already = await importedOf(c, accountId, ready.map((r) => r.post.id));
-    let fresh = ready.filter((r) => {
+    let adding = ready.filter((r) => {
       if (!already.has(r.post.id)) return true;
       result.skipped.push(r.post.id);
       return false;
     });
-    if (fresh.length) {
+    if (adding.length) {
       const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [accountId, ["seen-products", "seen-product-last-id"]]);
       const saved = new Map<string, string>(rows.map((r) => [r.key as string, r.value as string]));
       const ord = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]);
@@ -507,23 +516,23 @@ export async function importPosts(
       /* his plan's number of products (server/plans.ts), counted under the store's lock: the first posts that fit are
          added, the rest fail as "plan" */
       const room = Math.max(0, (await planOf(accountId, c)).limits.products - productsIn(JSON.stringify(list)));
-      for (const r of fresh.slice(room)) result.failed.push({ id: r.post.id, why: "plan" });
-      fresh = fresh.slice(0, room);
-      if (!fresh.length) {
+      for (const r of adding.slice(room)) result.failed.push({ id: r.post.id, why: "plan" });
+      adding = adding.slice(0, room);
+      if (!adding.length) {
         await c.query("ROLLBACK");
         return result;
       }
       /* a product's id is never given twice (components/productIds.ts): above every product, every id an order names
          and the highest id given before */
       let last = Math.max(0, Number(saved.get("seen-product-last-id")) || 0, highestId(list), highestOrderedId(ord.rows[0]?.value));
-      added = fresh.map((r) => {
+      added = adding.map((r) => {
         last += 1;
         return { post: r.post, product: productOf(last, r.post, r.images, o, o.edits?.get(r.post.id)) };
       });
       const value = JSON.stringify([...added.map((a) => a.product), ...list]);
       if (value.length > MAX_VALUE) {
         await c.query("ROLLBACK");
-        for (const r of fresh) result.failed.push({ id: r.post.id, why: "too-big" });
+        for (const r of adding) result.failed.push({ id: r.post.id, why: "too-big" });
         return result;
       }
       await writeKey(c, accountId, "seen-products", value);
@@ -533,7 +542,7 @@ export async function importPosts(
       const total = await c.query(`SELECT COALESCE(SUM(length(key) + COALESCE(plain_len, length(value))), 0)::bigint AS total FROM store_data WHERE account_id = $1`, [accountId]);
       if (Number(total.rows[0].total) > MAX_TOTAL) {
         await c.query("ROLLBACK");
-        for (const r of fresh) result.failed.push({ id: r.post.id, why: "too-big" });
+        for (const r of adding) result.failed.push({ id: r.post.id, why: "too-big" });
         return result;
       }
       await c.query(
@@ -551,7 +560,9 @@ export async function importPosts(
     c.release();
   }
   result.added.push(...added.map((a) => a.post.id));
-  if (added.length) await syncCounts(pool, accountId);
+  /* the shops row Diwan reads (the product count) worked out again. Already saved: a problem here only leaves Diwan's
+     numbers behind until the next save. */
+  if (added.length) await syncShopLocked(accountId).catch((e) => console.error("[instagram] shop sync", accountId, e));
   return result;
 }
 
@@ -589,23 +600,6 @@ async function postsToImport(listKey: string, token: string, ids: string[], left
     }
   }
   return todo;
-}
-
-/* the shops row Diwan reads (the product count) worked out again, under the save lock as app/api/store does. Already
-   saved: a problem here only leaves Diwan's numbers behind until the next save. */
-async function syncCounts(pool: Pool, accountId: string) {
-  const sc = await pool.connect();
-  let locked = false;
-  try {
-    await sc.query(`SELECT pg_advisory_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
-    locked = true;
-    await syncShop(accountId, sc);
-  } catch (e) {
-    console.error("[instagram] shop sync", accountId, e);
-  } finally {
-    if (locked) await sc.query(`SELECT pg_advisory_unlock(71004, ($1::bigint % 2147483647)::int)`, [accountId]).catch(() => {});
-    sc.release();
-  }
 }
 
 /* saves one key the way PUT /api/store does: sealed, with its plain length for the size limit */

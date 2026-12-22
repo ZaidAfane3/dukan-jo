@@ -37,8 +37,8 @@ export function madaPages(): InfoPage[] {
       "sizes",
       bi("Size guide", "دليل المقاسات"),
       bi(
-        "S: chest 88–92 cm · waist 70–74 cm\nM: chest 96–100 cm · waist 78–82 cm\nL: chest 104–108 cm · waist 86–90 cm\nXL: chest 112–116 cm · waist 94–98 cm\nBetween two sizes? Take the bigger one for a relaxed fit.",
-        "S: الصدر ٨٨–٩٢ سم · الخصر ٧٠–٧٤ سم\nM: الصدر ٩٦–١٠٠ سم · الخصر ٧٨–٨٢ سم\nL: الصدر ١٠٤–١٠٨ سم · الخصر ٨٦–٩٠ سم\nXL: الصدر ١١٢–١١٦ سم · الخصر ٩٤–٩٨ سم\nبين مقاسين؟ اختر الأكبر لقصّة مريحة.",
+        "S: chest 88 to 92 cm · waist 70 to 74 cm\nM: chest 96 to 100 cm · waist 78 to 82 cm\nL: chest 104 to 108 cm · waist 86 to 90 cm\nXL: chest 112 to 116 cm · waist 94 to 98 cm\nBetween two sizes? Take the bigger one for a relaxed fit.",
+        "S: الصدر ٨٨ إلى ٩٢ سم · الخصر ٧٠ إلى ٧٤ سم\nM: الصدر ٩٦ إلى ١٠٠ سم · الخصر ٧٨ إلى ٨٢ سم\nL: الصدر ١٠٤ إلى ١٠٨ سم · الخصر ٨٦ إلى ٩٠ سم\nXL: الصدر ١١٢ إلى ١١٦ سم · الخصر ٩٤ إلى ٩٨ سم\nبين مقاسين؟ اختر الأكبر لقصّة مريحة.",
       ),
     ),
     page(

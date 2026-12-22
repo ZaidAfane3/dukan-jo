@@ -10,3 +10,7 @@ export function latin(value: string): string {
     .replace(/٫/g, ".") /* Arabic decimal separator */
     .replace(/٬/g, ""); /* Arabic thousands separator */
 }
+
+/** A 6-digit code as typed or pasted: spaces, dashes and anything else around the digits go. Its box takes no maxLength:
+    the browser would cut a pasted " 123 456" before the spaces are gone. */
+export const codeDigits = (value: string) => latin(value).replace(/\D/g, "").slice(0, 6);

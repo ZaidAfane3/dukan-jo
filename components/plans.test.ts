@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allows, askPlanHref, cleanPlans, extendPaidUntil, FIXED_FEATURES, freeStart, limitOf, merchantPlan, planNow, planStateOf, planTicket, planWith, planWithMore, PLAN_IDS, PLANS_DEFAULT, renewalOf, renewalStep, reportsFrom, type PlansSetting, type StorePlanRow } from "./plans";
+import { allows, askPlanHref, cleanPlans, extendPaidUntil, planDayOf, FIXED_FEATURES, freeStart, limitOf, merchantPlan, planNow, planStateOf, planTicket, planWith, planWithMore, PLAN_IDS, PLANS_DEFAULT, renewalOf, renewalStep, reportsFrom, type PlansSetting, type StorePlanRow } from "./plans";
 
 /* The plans' own rules (components/plans.ts), as the owner approved them on 22 Dec 2026 */
 
@@ -76,6 +76,40 @@ describe("a store's plan now", () => {
     expect(extendPaidUntil("2026-11-01", 1, "2026-12-22")).toBe("2027-01-22");
     expect(extendPaidUntil(null, 12, "2026-12-22")).toBe("2027-12-22");
   });
+  /* `n` payments of `each` months one after another, as the payment route saves them */
+  const paid = (until: string | null, day: number | null, each: number, n: number, today: string) => {
+    for (let i = 0; i < n; i++) [until, day] = [extendPaidUntil(until, each, today, day), planDayOf(until, today, day)];
+    return until;
+  };
+  it("month by month keeps the day through shorter months", () => {
+    let u: string | null = "2027-01-31";
+    let day: number | null = 31;
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) [u, day] = [extendPaidUntil(u, 1, "2027-01-01", day), planDayOf(u, "2027-01-01", day)], seen.push(u);
+    expect(seen).toEqual(["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]);
+  });
+  it("12 payments of a month end with one of 12 (and 4 of 3, and 24 with 2 of 12), from every day of 2027 and 2028", () => {
+    let n = 0;
+    for (let t = Date.UTC(2027, 0, 1); t < Date.UTC(2029, 0, 1); t += DAY) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      /* saved with its day, saved before the day was kept, and no date yet (from today) */
+      for (const [until, day] of [[d, Number(d.slice(8))], [d, null], [null, null]] as const) {
+        const once = paid(until, day, 12, 1, d);
+        expect([d, paid(until, day, 1, 12, d), paid(until, day, 3, 4, d)]).toEqual([d, once, once]);
+        expect(paid(until, day, 1, 24, d)).toBe(paid(until, day, 12, 2, d));
+        n++;
+      }
+    }
+    expect(n).toBe(731 * 3);
+  });
+  it("the kept day counts only for the date it belongs to", () => {
+    /* a late payment starts from today, with today's day */
+    expect([extendPaidUntil("2027-02-28", 1, "2027-03-05", 31), planDayOf("2027-02-28", "2027-03-05", 31)]).toEqual(["2027-04-05", 5]);
+    /* paid on the last paid day itself: not late */
+    expect([extendPaidUntil("2027-02-28", 1, "2027-02-28", 31), planDayOf("2027-02-28", "2027-02-28", 31)]).toEqual(["2027-03-31", 31]);
+    /* a date that isn't its month's last day, or a day that can't be: the date's own day */
+    expect([planDayOf("2027-03-15", "2027-03-01", 31), planDayOf("2027-02-28", "2027-02-01", 5), planDayOf("2027-02-28", "2027-02-01", 99)]).toEqual([15, 28, 28]);
+  });
   it("3 months of reports: this one and the two before", () => {
     expect(reportsFrom(3, "2026-12-22")).toBe("2026-10");
     expect(reportsFrom(3, "2027-01-01")).toBe("2026-11");
@@ -129,6 +163,11 @@ describe("what the pages get", () => {
       expect(ticket?.subject).toBeTruthy();
       expect(`${ticket?.subject} ${ticket?.message}`).not.toMatch(/[\u2013\u2014]/);
     }
+    /* the pricing page's button names the plan he chose; with none chosen the ticket asks in general */
+    const chosen = new URL(askPlanHref("start", "growth"), "https://x.test").searchParams;
+    expect(planTicket(chosen.get("plan"), chosen.get("about"), "en")?.message).toContain("Growth");
+    expect(planTicket(chosen.get("plan"), chosen.get("about"), "ar")?.message).toContain("النمو");
+    expect(planTicket("any", "start", "en")?.subject).toBe("Choose a plan for my store");
     expect(planTicket("gold", "instagram", "en")).toBe(null);
     expect(planTicket("pro", "<b>", "en")).toBe(null);
   });

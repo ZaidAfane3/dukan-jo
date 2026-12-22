@@ -67,7 +67,7 @@ export function ShopNotes({ shopId }: { shopId: string }) {
               <span dir="auto" className="whitespace-pre-line break-words">
                 {n.body}
               </span>
-              {n.author && <span className="opacity-75"> — {n.author}</span>}
+              {n.author && <span className="opacity-75"> - {n.author}</span>}
               <span className="mt-1.5 block text-[11px] opacity-60">{f.dateTime(n.created_at)}</span>
             </StickyNote>
           ))}

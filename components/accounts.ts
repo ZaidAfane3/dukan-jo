@@ -16,7 +16,7 @@ import { endGuest, isGuest } from "./guest";
    The pages only call createAccount, logIn and logOut, and syncOnOpen runs on every page. */
 
 export type PublicAccount = { email: string; name: string; phone: string };
-type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; versions?: Record<string, string>; reason?: string; since?: string | null; email?: string; to?: string; method?: string; by?: string; instead?: boolean; sent?: boolean; why?: string; pending?: boolean };
+type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; versions?: Record<string, string>; reason?: string; since?: string | null; email?: string; to?: string; method?: string; by?: string; instead?: boolean; sent?: boolean; why?: string; pending?: boolean; long?: boolean };
 
 /* Kept for this tab, as the sign-up form does, so setup and settings can show the account's name, email and number */
 function rememberProfile(a: PublicAccount) {
@@ -121,6 +121,10 @@ async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
   return true;
 }
 
+/* the sign-up's code is a long one, of letters and digits: many were asked for that email (server/longCodes.ts) */
+let signupLong = false;
+export const signupCodeLong = () => signupLong;
+
 /** Signing up, step 1: sends the details. "code": a 6-digit code went to the email, and nothing is made until it is
     typed (signupCode); "ok": made and signed in at once (a server without email). "taken": that email already has an
     account; "taken-phone": that mobile does; "slow-down": too many sign-ups from here lately; "email-slow-down": too
@@ -130,6 +134,7 @@ async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
 export async function createAccount(a: { email: string; name: string; phone: string; password: string; lang?: "ar" | "en" }): Promise<"ok" | "code" | "taken" | "taken-phone" | "slow-down" | "email-slow-down" | "send-failed" | "locked" | "error"> {
   const r = await call("/api/auth/signup", "POST", a);
   const result = r?.reply.result;
+  signupLong = r?.reply.long === true;
   if (result === "code" || result === "taken" || result === "taken-phone" || result === "slow-down" || result === "email-slow-down" || result === "send-failed" || result === "locked") return result;
   if (result !== "ok" || !r?.reply.account) return "error";
   madeAccount(r.reply.account);
@@ -181,12 +186,14 @@ export async function signupCode(code: string): Promise<CodeAnswer> {
     loaded again during the code step, which comes back with no new code sent */
 export async function signupWaiting(): Promise<string | null> {
   const r = await call("/api/auth/signup/code", "GET");
+  signupLong = r?.reply.long === true;
   return r?.status === 200 && r.reply.pending === true && typeof r.reply.email === "string" && r.reply.email ? r.reply.email : null;
 }
 
 /** A new sign-up code (the one before stops working) */
 export async function signupResend(lang: "ar" | "en"): Promise<CodeAnswer> {
   const r = await call("/api/auth/signup/code", "POST", { resend: true, lang });
+  if (r?.reply.result === "ok") signupLong = r.reply.long === true;
   return r?.reply.result === "ok" ? "ok" : codeAnswer(r?.reply.result);
 }
 

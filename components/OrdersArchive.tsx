@@ -14,7 +14,7 @@ import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
-import { boardCopy, ordersCopy, piecesText } from "./ordersContent";
+import { boardCopy, ordersCopy, piecesText, orderStatusName } from "./ordersContent";
 import { useOrderFilter } from "./OrderFilter";
 import { unlogDeletion } from "./orderDeletions";
 import { inArchive, type ArchiveSetting } from "./orderArchive";
@@ -235,7 +235,7 @@ export function OrdersArchive() {
                     >
                       <div className="row1">
                         <span><bdi dir="ltr">#{x.id}</bdi></span>
-                        <StagePill status={x.status} label={x.deletedWhy ? o.deleted : o.statuses[x.status]} />
+                        <StagePill status={x.status} label={orderStatusName(x, lang)} />
                       </div>
                       <div className="who">
                         <div className="min-w-0 flex-1">

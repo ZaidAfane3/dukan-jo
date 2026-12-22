@@ -21,26 +21,49 @@ const opposite = (l: Lang): Lang => (l === "ar" ? "en" : "ar");
 /** The key a field's words in a language are kept under */
 export const wordKey = (f: WordField, l: Lang) => `${f}${l === "ar" ? "Ar" : "En"}` as const;
 
-/** The other language of a field: the one its extra words are already in, else the one its main words are not in (Arabic
-    letters: Arabic, storeEnglish.ts textLang). An empty description goes by the name, and with nothing written yet the
-    main words count as `fallback` (the dashboard's language). */
+/* The language main words are surely in, by their letters: «سماعة JBL» is Arabic, "JBL Flip 6" English. Null when it
+   can't be told: no letters ("501"), or mostly English words that start in English with an Arabic one among them. */
+function sureLang(s: string): Lang | null {
+  const letters = s.match(/\p{L}/gu) ?? [];
+  const ar = letters.filter((c) => textLang(c) === "ar").length;
+  if (ar) return textLang(letters[0] ?? "") === "ar" || ar * 2 >= letters.length ? "ar" : null;
+  return letters.length ? "en" : null;
+}
+
+/** The other language of a field: the one its main words are not in, also when words saved before are in the main words'
+    own language (he renamed the product into it: unusedWords). Where the main words' language can't be told, the one its
+    extra words are already in. An empty description goes by its extra words, then the name, and with nothing written yet
+    the main words count as `fallback` (the dashboard's language). */
 export function otherLang(p: Words, f: WordField, fallback: Lang = "ar"): Lang {
-  if (text(p[wordKey(f, "ar")])) return "ar";
-  if (text(p[wordKey(f, "en")])) return "en";
+  const sure = sureLang(text(p[f]));
+  if (sure) return opposite(sure);
+  const ar = !!text(p[wordKey(f, "ar")]);
+  const en = !!text(p[wordKey(f, "en")]);
+  if (ar !== en) return ar ? "ar" : "en";
   const main = text(p[f]) || text(p.name);
   return opposite(main ? textLang(main) : fallback);
 }
 
+/** The extra words no customer sees any more, as the main words are in their language now: the form says so before a save
+    takes them off (records.ts cleanProductWords). The same words as the main ones are no loss. */
+export function unusedWords(p: Words): { field: WordField; lang: Lang; text: string }[] {
+  return FIELDS.map((field) => {
+    const lang = opposite(otherLang(p, field));
+    return { field, lang, text: text(p[wordKey(field, lang)]) };
+  }).filter((x) => x.text && x.text !== text(p[x.field]));
+}
+
 /** What a product of a store in both languages is missing: each field with main words and none in the other language */
 export function missingWords(p: Words): { field: WordField; lang: Lang }[] {
-  return FIELDS.filter((f) => text(p[f]) && !text(p[wordKey(f, "ar")]) && !text(p[wordKey(f, "en")])).map((field) => ({ field, lang: otherLang(p, field) }));
+  return FIELDS.filter((f) => text(p[f]) && !text(p[wordKey(f, otherLang(p, f))])).map((field) => ({ field, lang: otherLang(p, field) }));
 }
 
 /** A product as customers reading `lang` see it: its name and description in that language, the main words where it has
-    none. `mainName`: its main name, only when another one is shown in its place (toStoreProduct keeps it). */
+    none, or where the main words are in that language themselves. `mainName`: its main name, only when another one is shown in its place (toStoreProduct keeps it). */
 export function productInLang<T extends Record<string, unknown>>(p: T, lang: Lang): T {
-  const name = text(p[wordKey("name", lang)]);
-  const description = text(p[wordKey("description", lang)]);
+  const said = (f: WordField) => (otherLang(p, f) === lang ? text(p[wordKey(f, lang)]) : "");
+  const name = said("name");
+  const description = said("description");
   if (!name && !description) return p;
   return { ...p, ...(name ? { name, mainName: p.name } : {}), ...(description ? { description } : {}) };
 }

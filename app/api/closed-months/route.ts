@@ -8,10 +8,10 @@ import { listStoreCarts } from "@/server/storeCarts";
 import { db } from "@/server/db";
 import { planHas, planOf, planRefusal, reportsStart } from "@/server/plans";
 import type { Q } from "@/server/wallet";
-import { addMonths, CLOSED_CARTS_NOTE, monthOf, monthsOfPeriod, monthSpan, periodFigures, periodFile, wholeMonths, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource, type PageFigures } from "@/components/closedMonths";
+import { addMonths, CLOSED_CARTS_NOTE, monthOf, monthsOfPeriod, monthSpan, periodFigures, periodFile, wholeMonths, withoutProfit, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "@/components/closedMonths";
 import type { VisitStats } from "@/components/visitStats";
 import { cleanPeriod } from "@/components/storeNumbers";
-import { REPORT_TYPES, type ReportCart } from "@/components/reportColumns";
+import { REPORT_TYPES, withoutProfitColumns, type ReportCart } from "@/components/reportColumns";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
      GET /api/closed-months?period=<json>&part=figures          the Reports page's figures and the period before's:
                                                                { figures, prev, months }
      GET /api/closed-months?period=<json>&part=file&section=<0-7>&lang=<ar|en>
-                                                               one report file with every column: { file, months }
+                                                               one report file with every column his plan has: { file, months }
    `period`: {"kind":"month","year":2026,"month":11}, {"kind":"quarter",…,"quarter":4} or {"kind":"year",…};
    `months`: each month and when it closed (null: not closed: the open month, or one whose data could not be read
    whole or that has not settled yet, served live from its own input; `before`: before the store was made). A period
@@ -88,13 +88,12 @@ export const GET = merchantRoute(async (req, me) => {
     const section = Number(sp.get("section"));
     const lang = sp.get("lang") === "en" ? "en" : "ar";
     if (!Number.isInteger(section) || section < 0 || section >= REPORT_TYPES) return answer({ result: "invalid" }, 400);
-    return answer({ result: "ok", ...(await periodFile(period, section, lang, now, src)) });
+    const got = await periodFile(period, section, lang, now, src);
+    /* without «التكاليف والربح» in his plan, the file has none of those columns (components/reportColumns.ts) */
+    return answer({ result: "ok", ...(planHas(plan, "reportProfit") ? got : { ...got, file: withoutProfitColumns(got.file) }) });
   }
   return answer({ result: "invalid" }, 400);
 });
-
-/* the figures of a plan without the profit: its costs and profit are 0 (the page shows them locked, never these) */
-const withoutProfit = (f: PageFigures): PageFigures => ({ ...f, sum: { ...f.sum, cogs: 0, costs: 0, profit: 0, unknownCost: 0, costsEstimated: false, costedEntries: 0 } });
 
 /* this month's abandoned carts (the server keeps this month's: server/storeCarts.ts range 2), as the files read them:
    never a contact or city */

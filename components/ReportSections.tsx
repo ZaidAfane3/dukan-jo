@@ -28,7 +28,7 @@ import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
-import { divFils, fromFils, ratePercent, toFils } from "./storeNumbers";
+import { divFils, fromFils, rateChange, ratePercent, sharesOf, toFils } from "./storeNumbers";
 import type { PageFigures } from "./closedMonths";
 import { JORDAN_TZ } from "./jordanTime";
 
@@ -145,7 +145,7 @@ function Spark({ values, days, show, label, lang }: { values: number[]; days: nu
         preserveAspectRatio="none"
         style={{ direction: "ltr" }}
         role="img"
-        aria-label={`${label}: ${dayName(days[0])} – ${dayName(days[n - 1])}`}
+        aria-label={`${label}: ${dayName(days[0])} - ${dayName(days[n - 1])}`}
         onPointerMove={pick}
         onPointerDown={pick}
         onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
@@ -226,6 +226,8 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
      rise is bad news (red) and a fall good (green) */
   const badge = (now: number | null, before: number | null, lowerIsBetter = false) => <Change value={changeOf(now, before)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
   const pct = (a: number, b: number) => ratePercent(a, b);
+  /* a rate's change, from its counts and not from the rounded rates (storeNumbers.ts rateChange) */
+  const rateBadge = (a: number, b: number, aBefore: number, bBefore: number, lowerIsBetter = false) => <Change value={rateChange(a, b, aBefore, bBefore)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
 
   const channelName = (key: string) => {
     if (key === "online") return s.online;
@@ -324,9 +326,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
   if (tab === "sales") {
     const days = x.days.map((v) => v.day);
     const repeat = pct(c.repeat, c.customers);
-    const repeatBefore = pct(cp.repeat, cp.customers);
     const refunds = pct(o.byStatus.refunded, o.all);
-    const refundsBefore = pct(op.byStatus.refunded, op.all);
     const optionName = (r: (typeof x.options)[number]) => [r.colour?.[lang], r.size].filter(Boolean).join(" / ");
     const valueRow = (r: Row, label: string, sub?: string) => ({ label, value: r.amount, shown: money(r.amount), sub });
     return (
@@ -343,17 +343,17 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
           </Big>
           <Spark values={x.days.map((v) => v.orders)} days={days} show={(v) => s.ordersN(v)} label={s.orders.title} lang={lang} />
         </Card>
-        <Card info={s.average} size={4} side={badge(f.average, fp.average)}>
+        <Card info={s.average} size={4} side={rateBadge(f.net, f.orders, fp.net, fp.orders)}>
           <Big>
             <Money value={f.average} currency={cur} />
           </Big>
           {/* each day's average sold order, by the one rule (storeNumbers.ts divFils: half a fils up) */}
           <Spark values={x.days.map((v) => (v.sold ? fromFils(divFils(toFils(v.sales), v.sold)) : 0))} days={days} show={money} label={s.average.title} lang={lang} />
         </Card>
-        <Card info={s.repeat} size={4} side={badge(repeat, repeatBefore)}>
+        <Card info={s.repeat} size={4} side={rateBadge(c.repeat, c.customers, cp.repeat, cp.customers)}>
           <RateBlock value={repeat} labels={s.repeatItems} a={c.repeat} b={c.customers} tone="good" />
         </Card>
-        <Card info={s.refund} size={4} side={badge(refunds, refundsBefore, true)}>
+        <Card info={s.refund} size={4} side={rateBadge(o.byStatus.refunded, o.all, op.byStatus.refunded, op.all, true)}>
           <RateBlock value={refunds} labels={s.refundItems} a={o.byStatus.refunded} b={o.all} tone="bad" />
         </Card>
         <Recovery lang={lang} period={period} />
@@ -382,15 +382,17 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
 
   /* the orders section */
   const perCustomer = x.customers ? Math.round((x.customerOrders / x.customers) * 10) / 10 : 0;
-  const perCustomerBefore = xp.customers ? Math.round((xp.customerOrders / xp.customers) * 10) / 10 : 0;
-  const cancelBefore = op.cancelRate;
   const st = ordersCopy[lang].statuses;
   const WAYS: Way[] = ["dukkan", "own", "pickup", "nothing", "none"];
   const WAITING: StatusKey[] = ["pending", "processing"];
-  const countRow = (label: string, v: number, all: number) => ({ label, value: v, shown: `${v.toLocaleString("en-US")} · ${Math.round(pct(v, all))}%` });
+  /* a list of counts with each one's share: together they are every order, so the shares add up to 100 */
+  const countRows = (rows: { label: string; v: number }[]) => {
+    const shares = sharesOf(rows.map((r) => r.v));
+    return rows.map(({ label, v }, i) => ({ label, value: v, shown: `${v.toLocaleString("en-US")} · ${shares[i]}%` }));
+  };
   return (
     <div key="orders" className="rp-sec rp-reveal">
-      <Card info={s.perCustomer} size={4} side={badge(perCustomer, perCustomerBefore)}>
+      <Card info={s.perCustomer} size={4} side={rateBadge(x.customerOrders, x.customers, xp.customerOrders, xp.customers)}>
         <Big note={<small className="rp-note">{s.perCustomerFrom(x.customerOrders, x.customers)}</small>}>
           <span dir="ltr">
             <AnimatedNumber value={perCustomer} decimals={Number.isInteger(perCustomer) ? 0 : 1} />
@@ -413,14 +415,14 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
           <small> {s.orderUnit(x.noCourier)}</small>
         </Big>
       </Card>
-      <Card info={s.cancel} size={4} side={badge(o.cancelRate, cancelBefore, true)}>
+      <Card info={s.cancel} size={4} side={rateBadge(o.byStatus.cancelled, o.all, op.byStatus.cancelled, op.all, true)}>
         <RateBlock value={o.cancelRate} labels={s.cancelItems} a={o.byStatus.cancelled} b={o.all} tone="bad" />
       </Card>
       <Card info={s.ordersByChannel} size={4}>
-        <List rows={x.ordersByChannel.map((r) => countRow(channelName(r.key), r.orders, o.all))} empty={s.noData} />
+        <List rows={countRows(x.ordersByChannel.map((r) => ({ label: channelName(r.key), v: r.orders })))} empty={s.noData} />
       </Card>
       <Card info={s.ways} size={4}>
-        <List rows={WAYS.map((k) => countRow(s.wayNames[k], x.ways[k], o.all))} empty={s.noData} />
+        <List rows={countRows(WAYS.map((k) => ({ label: s.wayNames[k], v: x.ways[k] })))} empty={s.noData} />
       </Card>
       <Card info={s.pending} size={4}>
         <List rows={WAITING.map((k) => ({ label: st[k], value: o.byStatus[k], shown: o.byStatus[k].toLocaleString("en-US") }))} empty={s.noData} />

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { answer, readJson } from "./auth";
 import { db } from "./db";
+import { cutText } from "@/components/safe";
 
 /* Shared by the shop action routes in app/api/diwan/shops/[id]/. */
 
@@ -28,13 +29,13 @@ export const body = (req: NextRequest) => readJson(req, 4_000);
 /** A reason staff typed: trimmed, one line, 5 to 500 characters, or null */
 export function reasonOf(v: unknown, min = 5): string | null {
   if (typeof v !== "string") return null;
-  const s = v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
+  const s = cutText(v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim(), 500);
   return s.length >= min ? s : null;
 }
 
 /** A short text staff typed (reference, note), cleaned, possibly empty */
 export const textOf = (v: unknown, max: number) =>
-  typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : "";
+  typeof v === "string" ? cutText(v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim(), max) : "";
 
 /** An amount in JOD: 0 to 1,000,000 with at most 3 decimals, as a string for NUMERIC, or null */
 export function jodOf(v: unknown): string | null {

@@ -1,5 +1,5 @@
 import type { Lang } from "../content";
-import { cleanCategory } from "../records";
+import { CATEGORY_LIST_MAX, cleanCategory } from "../records";
 import { cleanLine } from "../safe";
 
 /* A store's categories as its visitors see them: the names, the "Other" group and how an address or a link names one.
@@ -107,8 +107,8 @@ export function storeCategories(products: { category: string; categories?: strin
     category it sits under (`main`: that one's id; owner, 17 Dec 2026, decision #18). One level only: a main category
     is never under another. `made`: he made it on purpose in the Products page's categories window (madeCategory). */
 export type CategoryItem = { id: string; ar: string; en: string; main?: string; made?: true };
-/** The most categories his list keeps */
-export const CATEGORY_LIST_MAX = 100;
+/** The most categories his list keeps (records.ts: a discount can be for all of them) */
+export { CATEGORY_LIST_MAX };
 const ARABIC = /[\u0600-\u06FF]/;
 const fold = (s: string) => s.trim().toLowerCase();
 

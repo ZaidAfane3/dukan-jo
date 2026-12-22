@@ -1,5 +1,5 @@
 import { latin } from "../digits";
-import { cleanEmail, cleanLine, cleanLines, cleanMoney, visibleLength } from "../safe";
+import { cleanEmail, cleanLine, cleanLines, cleanMoney, noLongDash, visibleLength } from "../safe";
 import { cleanPlans, PLANS_DEFAULT, type PlansSetting } from "../plans";
 import { ARCHIVE_DEFAULT, archiveHoursOf, type ArchiveSetting } from "../orderArchive";
 import { RETURN_DAYS_MAX, RETURNS_DEFAULT, type ReturnsSetting } from "../returnRules";
@@ -74,7 +74,7 @@ export const LEVEL_NAMES: Record<ShipLevel, Bi> = {
    Bastah Ship serves; same day 6.000 JOD in Amman for orders before 1 pm, off until staff turn it on */
 const LEVEL_DEFAULTS: ShipLevels = {
   on: true,
-  standard: { time: { en: "in 2–3 working days", ar: "خلال 2–3 أيام عمل" } },
+  standard: { time: { en: "in 2 to 3 working days", ar: "خلال 2 إلى 3 أيام عمل" } },
   express: { on: true, price: 4, time: { en: "next day", ar: "في اليوم التالي" }, cities: null },
   sameDay: { on: false, price: 6, time: { en: "today, for orders before 1 pm", ar: "اليوم، للطلبات قبل 1 ظهرًا" }, cities: ["Amman"], cutoff: 13 },
 };
@@ -571,8 +571,8 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 /* English and Arabic of one line, both written (null when either is missing) */
 function biLine(v: unknown, max: number): Bi | null {
   if (!isObj(v)) return null;
-  const en = cleanLine(v.en, max);
-  const ar = cleanLine(v.ar, max);
+  const en = cleanLine(noLongDash(v.en, "en"), max);
+  const ar = cleanLine(noLongDash(v.ar, "ar"), max);
   return visibleLength(en) && visibleLength(ar) ? { en, ar } : null;
 }
 

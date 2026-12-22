@@ -1,6 +1,6 @@
 "use client";
 
-import { createAccount, logIn, logInByEmail, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
+import { createAccount, logIn, logInByEmail, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupCodeLong, signupResend, signupWaiting } from "./accounts";
 import { EmailCodeStep } from "./EmailCodeStep";
 import { useLogOut } from "./LogOut";
 import { startGuest } from "./guest";
@@ -467,6 +467,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                 title={w.confirmTitle}
                 to={codeStep.to}
                 sent={codeStep.sent}
+                long={signupCodeLong}
                 backLabel={w.changeDetails}
                 onSubmit={async (code) => {
                   const r = await signupCode(code);

@@ -257,7 +257,7 @@ export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = 
       aria-label={label}
       /* its range, told (a hover shows it, a screen reader reads it) and a number out of it shows red while typed: it
          becomes the nearest allowed one when he leaves the box */
-      title={`${min}–${max}`}
+      title={`${min} - ${max}`}
       role="spinbutton"
       aria-valuemin={min}
       aria-valuemax={max}
@@ -282,7 +282,7 @@ export function SecondsPicker({ value, onChange, unit, presets = [3, 5, 8, 12] }
       <label className="flex items-center gap-3 text-sm">
         <NumberBox value={value} min={1} max={60} onChange={onChange} label={unit} className={`${input} h-10 w-24 text-start`} />
         <span className="text-muted">
-          {unit} <span dir="ltr" className="text-xs">(1–60)</span>
+          {unit} <span dir="ltr" className="text-xs">(1-60)</span>
         </span>
       </label>
     </div>

@@ -13,6 +13,7 @@ import { TwoTone } from "./OrderBoard";
 import { RETURN_NOTE_MAX, RETURN_REASONS, returnUsed, type ReturnReason, type ReturnState } from "./returnRules";
 import { RETURN_REASON_WORDS, returnsCopy } from "./returnsContent";
 import { RET_ICON } from "./returnIcons";
+import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import type { LineColour } from "./safeOrder";
@@ -40,12 +41,17 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
   };
   const start = () => {
     setPick({});
+    setReason("damaged");
     setNote("");
     setError("");
     save.reset();
     setOpen(true);
     load();
   };
+  /* what he picked and wrote is not lost by a stray press; nothing closes it while it is being sent */
+  const sending = save.state === "loading";
+  const leave = useLeaveGuard(open && save.state !== "success" && (reason !== "damaged" || note.trim() !== "" || Object.values(pick).some((q) => q > 0)), sending);
+  const close = () => leave(() => setOpen(false));
   const lines = got && got !== "failed" ? got.lines.filter((l) => l.left > 0) : [];
   const chosen = Object.entries(pick).filter(([, q]) => q > 0);
   const busy = got && got !== "failed" && got.state === "open";
@@ -83,13 +89,14 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
               title={`${c.open} · \u2066#${number}\u2069`}
               labelId="ret-open-t"
               closeLabel={c.close}
-              onClose={() => setOpen(false)}
+              onClose={close}
+              locked={sending}
               footer={
                 <>
                   <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.receiving} successText={c.opened} disabled={!chosen.length || !!busy || used} onClick={() => void send()}>
                     {c.openYes}
                   </StatefulButton>
-                  <button type="button" className="ob-btn ob-btn--ghost" onClick={() => setOpen(false)}>{c.cancel}</button>
+                  <button type="button" className="ob-btn ob-btn--ghost" disabled={sending} onClick={close}>{c.cancel}</button>
                   {error && <p role="alert" className="w-full text-sm text-rose-600">{error}</p>}
                 </>
               }

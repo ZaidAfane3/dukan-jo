@@ -1,9 +1,11 @@
-import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore } from "@/components/publicStore";
+import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore, type PublicStoreOpen } from "@/components/publicStore";
 import { ordersPaused, planOf } from "./plans";
+import { inBin } from "@/components/safeOrder";
 import { storeReturns } from "./returns";
 import { cleanColours, cleanCoupon, cleanProductWords, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
 import { readSettings } from "./settings";
+import { PLAN_NUMBER_MAX } from "@/components/plans";
 import { publicDiscounts } from "./storeOrders";
 import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
@@ -13,7 +15,7 @@ import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
 import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
-import { pagesForShow } from "@/components/diwan/platformSettings";
+import { legalOf, pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeOnlyLang } from "@/components/storeEnglish";
 import { mainWordsOnly } from "@/components/productWords";
@@ -187,6 +189,30 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
   return shaped;
 }
 
+/** What the return page of a store its merchant paused needs (app/[slug] ?account=returns): the store's look, language and
+    return policy as it has them open, with nothing to buy and no contact numbers. The days to return go on while it is
+    paused, so its customers can still ask here. Null for any other store: open, suspended, or never opened yet. */
+export async function returnsWhilePaused(read: StoreRows): Promise<PublicStoreOpen | null> {
+  const { shop, data } = read;
+  if (!shop.paused || !shop.published || shop.status === "suspended") return null;
+  const maint = parse(data.get("seen-maintenance"));
+  if (isObj(maint) && maint.ready === true) return null;
+  const s = await storeLoadingLook({ shop: { ...shop, paused: false }, data });
+  if (s.status !== "open") return null;
+  const look = (d: unknown) => (isObj(d) ? { theme: d.theme, identity: d.identity } : null);
+  const { name, description, color, slug, logo } = s.setup;
+  return {
+    status: "open",
+    setup: { name, description, color, slug, logo, phone: "", whatsapp: "", pickup: false, shipping: null },
+    design: look(s.design),
+    template: look(s.template),
+    products: [],
+    pages: s.pages && s.pages.filter((p) => legalOf(p as Parameters<typeof legalOf>[0]) === "returns"),
+    freeDelivery: { on: false, min: 0 },
+    ...(s.onlyLang ? { onlyLang: s.onlyLang } : {}),
+  };
+}
+
 /** What a visitor may see of a shop, from its shops row and its saved data (only READ_KEYS are looked at). `starter`
     gives Bastah's starter design, asked only when the store has no design of its own. */
 export async function shapePublicStore(
@@ -277,7 +303,7 @@ export async function shapePublicStore(
   const rawProducts = parse(data.get("seen-products"));
   /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
   const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
-  const shown = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000) : [];
+  const shown = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !inBin(p) && !p.hidden).slice(0, PLAN_NUMBER_MAX.products) : [];
   /* Diwan's «الأكثر مبيعًا» on: each product sold online gets only its place in the store's sales (`rank`, 1 = the most),
      never how many sold (components/publicStore.ts salesRanks); the sales are read from the products, no order is read */
   const ranks = (await setting(["best_selling"] as const)).best_selling.on ? salesRanks(shown) : null;

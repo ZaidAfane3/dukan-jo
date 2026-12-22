@@ -34,6 +34,9 @@ vi.mock("./auth", () => ({
   },
 }));
 vi.mock("./campaigns", () => ({ shopOf: async () => ({ slug: "shop", store: "Shop", status: "active", logo: "" }) }));
+/* the store's plan paused its new orders */
+let paused = false;
+vi.mock("./plans", () => ({ planOf: async () => ({}), ordersPaused: () => paused }));
 vi.mock("./resendPace", () => ({ resendTurn: async () => void turns++ }));
 vi.mock("./email", () => ({
   emailOn: () => true,
@@ -143,6 +146,7 @@ beforeEach(() => {
   answers = [];
   turns = 0;
   slots = 0;
+  paused = false;
   /* a slot a code still holds from an earlier test (its try left with no outcome) is forgotten, as by a restart */
   (globalThis as { dukkanNextCodeSlots?: Map<string, unknown> }).dukkanNextCodeSlots?.clear();
 });
@@ -253,6 +257,27 @@ describe("the next-order code's own email", () => {
     expect(asked).toEqual([{ key: "next-code:101" }, { key: "next-code:101" }, { key: "next-code:101" }]);
     expect(sends).toHaveLength(1);
     expect(db.codes[0].email_state).toBe("done");
+  });
+
+  it("waits while the store's plan pauses new orders, taking no slot, and goes once they open again", async () => {
+    delivered();
+    paused = true;
+    at(60);
+    await sweepNextCodeEmails(q);
+    expect(asked).toHaveLength(0);
+    expect(slots).toBe(0);
+    expect(db.codes[0]).toMatchObject({ email_state: null, email_key_at: null });
+    paused = false;
+    at(60 + REST_MINUTES);
+    expect(await sweepNextCodeEmails(q)).toBe(1);
+  });
+
+  it("finishes one that may have gone already, under its key, while new orders are paused", async () => {
+    delivered({}, { email_state: "sending", email_at: minutes(40), email_key_at: minutes(40) });
+    paused = true;
+    at(40 + RETRY_MINUTES);
+    expect(await sweepNextCodeEmails(q)).toBe(1);
+    expect(sends).toEqual([expect.objectContaining({ key: "next-code:101" })]);
   });
 
   it("is taken as sent, never sent under a new key, once Resend no longer keeps the key of a try that may have gone", async () => {

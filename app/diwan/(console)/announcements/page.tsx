@@ -250,7 +250,7 @@ function Summary({ r, shops, past }: { r: Row; shops: ShopNames; past?: boolean 
         </p>
       </div>
       <div className="shrink-0 text-end">
-        <p className="whitespace-nowrap text-2xl font-bold tabular-nums">{f.num(r.reads)}<span className="text-sm font-medium text-muted"> / {r.reach == null ? "—" : f.num(r.reach)}</span></p>
+        <p className="whitespace-nowrap text-2xl font-bold tabular-nums">{f.num(r.reads)}<span className="text-sm font-medium text-muted"> / {r.reach == null ? "-" : f.num(r.reach)}</span></p>
         <p className="whitespace-nowrap text-xs text-muted">{t("stores read it", "متجر قرأه")}</p>
       </div>
     </div>

@@ -12,6 +12,7 @@ import { storeToday } from "./records";
 import { usePrefs } from "./Prefs";
 import { usePlan } from "./planClient";
 import { PlanLock } from "./PlanLock";
+import { useLeaveGuard } from "./leaveGuard";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
@@ -279,6 +280,7 @@ export function CartAutoReminders() {
   const long = cartTextTooLong(cleanCartText(v.text));
   const codeGone = !!v.coupon && ready && live && !coupons.some((c) => c.id === v.coupon);
   const dirty = !same(v, saved);
+  useLeaveGuard(live && dirty);
 
   const save = async () => {
     if (!live || long.length) return;
@@ -463,7 +465,7 @@ export function CartAutoReminders() {
                             {c.name ? `${c.code} · ${c.name}` : c.code}
                           </option>
                         ))}
-                        {codeGone && <option value={v.coupon}>—</option>}
+                        {codeGone && <option value={v.coupon}>-</option>}
                       </select>
                     ) : null}
                     {codeGone && <p className="mt-1.5 text-xs text-amber-700">{t.codeGone}</p>}

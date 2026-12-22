@@ -5,23 +5,21 @@ import { merchantRoute } from "@/server/tickets";
 export const dynamic = "force-dynamic";
 
 /* The merchant's «طلبات الإرجاع» (server/returns.ts):
-   GET: his requests, newest first, and his settings. `on` false: Bastah has the feature off (the page says so), and only
+   GET: his requests, the open ones first and then the newest, a page at a time (?before=, the last page's `next`), and
+   his settings. `on` false: Bastah has the feature off (the page says so), and only
    the ones whose products are back are listed, to be finished.
    PUT { ask, days, except, digital }: his settings.
    POST { source, number, lines, reason, note }: he opens a return himself, from an order's panel; accepted at once. */
 
-export const GET = merchantRoute(async (_req, me) => {
+export const GET = merchantRoute(async (req, me) => {
+  const before = req.nextUrl.searchParams.get("before") ?? undefined;
   const settings = await storeReturns(me.id);
-  if (!settings.on) {
-    const { list } = await returnsOf(me.id, undefined, undefined, "received");
-    return answer({ result: "ok", settings, list, total: list.length });
-  }
-  return answer({ result: "ok", settings, ...(await returnsOf(me.id)) });
+  return answer({ result: "ok", settings, ...(await returnsOf(me.id, undefined, undefined, settings.on ? undefined : "received", before)) });
 });
 
 export const PUT = merchantRoute(async (req, me) => {
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
-  const r = await saveStoreReturns(me.id, await readJson(req, 60_000));
+  const r = await saveStoreReturns(me.id, await readJson(req, 400_000));
   return r === "ok" ? answer({ result: "ok", settings: await storeReturns(me.id) }) : answer({ result: r }, r === "off" ? 403 : 400);
 });
 

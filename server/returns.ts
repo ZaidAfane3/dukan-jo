@@ -1,14 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
-import { cleanPartLines, type PartBack, type PartLine } from "@/components/orderFacts";
+import { cleanPartLines, type PartBack } from "@/components/orderFacts";
+import { lastOrderNumber } from "@/components/orderNumbers";
 import { dataUrlBytes } from "@/components/mediaRules";
 import { lineNames } from "@/components/productWords";
 import { cleanOrder, type Order } from "@/components/records";
 import {
-  cleanReturnLines, cleanStoreReturns, isOpenReturn, lineReturnable, piecesLeft, returnAmount, returnMost, returnNets, returnPay, returnReason, returnSplit, returnUntil,
+  cleanReturnLines, cleanStoreReturns, isOpenReturn, lineReturnable, piecesLeft, returnAmount, returnMost, returnNets, returnPart, returnPay, returnReason, returnUntil,
   RETURN_NOTE_MAX, RETURN_PHOTOS, type ReturnLine, type ReturnPay, type ReturnReason, type ReturnState, type StoreReturns, returnUsed,
 } from "@/components/returnRules";
-import { cleanLine, cleanLines, safeStoredImage, visibleLength } from "@/components/safe";
+import { cleanLine, cleanLines, NO_NAME, safeStoredImage, visibleLength } from "@/components/safe";
 import { lineColour, productId, stockNotBack, takeStock, tookColoursOf, type LineColour } from "@/components/safeOrder";
 import { saleState, type CountedOrder } from "@/components/storeNumbers";
 import { stockMoves } from "@/components/reportFacts";
@@ -26,7 +27,7 @@ import { emailNotice, notify } from "./notify";
 import { orderForEmail } from "./orderEmailData";
 import { notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
-import { syncShop } from "./shops";
+import { syncShopLocked } from "./shops";
 import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, writeKey, type StockLine } from "./storeOrders";
 
 /* Return requests («طلبات الإرجاع»; the rules both sides share: components/returnRules.ts; the tables: server/schema.ts
@@ -101,6 +102,8 @@ type Found = {
   raw: unknown[];
   stockTaken: boolean;
   delivered: number | null;
+  /** it has an email, so its customer is told of each step (returnMail) */
+  mail: boolean;
   /** what already came back with its money */
   parts: PartBack[];
 };
@@ -116,6 +119,8 @@ async function partsOfOrder(c: Q, accountId: string, source: Source, orderNo: nu
 /** An order of the store, by its number: a customer's (store_orders), or one the merchant added himself. `lock`: its row is
     locked (the caller holds shopLock). */
 async function findOrder(c: Q, accountId: string, source: Source, orderNo: number, lock = false): Promise<Found | null> {
+  /* a number no order can have (past the column's range, below 1): none, never a database error */
+  if (!lastOrderNumber(orderNo)) return null;
   const base = { accountId, source, orderNo };
   if (source === "store") {
     const { rows } = await c.query(`SELECT * FROM store_orders WHERE account_id = $1 AND number = $2${lock ? " FOR UPDATE" : ""}`, [accountId, orderNo]);
@@ -132,6 +137,7 @@ async function findOrder(c: Q, accountId: string, source: Source, orderNo: numbe
       raw: m.items as unknown[],
       stockTaken: r.stock_taken === true,
       delivered: r.status === "delivered" ? ms(r.delivered_at ?? r.first_delivered_at ?? r.updated_at) : null,
+      mail: !!String(r.customer_email ?? "").trim(),
       parts: await partsOfOrder(c, accountId, source, orderNo),
     };
   }
@@ -140,7 +146,7 @@ async function findOrder(c: Q, accountId: string, source: Source, orderNo: numbe
   const x = (Array.isArray(list) ? list : []).find((o) => isObj(o) && Number(o.id) === orderNo && o.channel !== 1) as Record<string, unknown> | undefined;
   const order = x ? cleanOrder(x) : null;
   if (!order) return null;
-  return { ...base, storeOrderId: null, order, raw: [], stockTaken: false, delivered: order.status === "delivered" ? order.doneAt ?? order.created : null, parts: await partsOfOrder(c, accountId, source, orderNo) };
+  return { ...base, storeOrderId: null, order, raw: [], stockTaken: false, delivered: order.status === "delivered" ? order.doneAt ?? order.created : null, mail: false, parts: await partsOfOrder(c, accountId, source, orderNo) };
 }
 
 /* what each product is now (its kind), for the ones that can't be returned */
@@ -156,9 +162,10 @@ const leftOf = (o: Found) => piecesLeft(o.order.items ?? [], o.parts.map((p) => 
 
 export type CustomerLine = { i: number; name: string; nameAr?: string; nameEn?: string; image?: string; size?: string; colour?: { ar: string; en: string }; qty: number; left: number; price: number; ok: boolean };
 export type CustomerReturn = { status: ReturnState; lines: { i: number; q: number }[]; reason: ReturnReason; created: number; refuse?: string; amount?: number; pay?: ReturnPay; refunded?: number };
-/** `state`: "ok" he may ask now; "off" the store takes no requests; "not-delivered"; "late" his days ended; "open" he has
-    one being worked on; "none" nothing in it can be returned; "many" the order had its one return */
-export type CustomerOrder = { number: number; until: number | null; days: number; state: "ok" | "off" | "not-delivered" | "late" | "open" | "none" | "many"; lines: CustomerLine[]; returns: CustomerReturn[] };
+/** `state`: "ok" he may ask now; "off" the store takes no requests; "not-delivered" yet; "refunded" or "cancelled" the
+    order itself; "late" his days ended; "open" he has one being worked on; "none" nothing in it can be returned; "many" the
+    order had its one return. `mail`: the order has an email, so its answer is emailed too */
+export type CustomerOrder = { number: number; until: number | null; days: number; mail: boolean; state: "ok" | "off" | "not-delivered" | "refunded" | "cancelled" | "late" | "open" | "none" | "many"; lines: CustomerLine[]; returns: CustomerReturn[] };
 
 async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
   /* one after the other: `c` can be a transaction's own connection, which runs one query at a time */
@@ -183,23 +190,29 @@ async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
     };
   });
   const until = o.delivered === null ? null : returnUntil(o.delivered, s.days);
-  const state: CustomerOrder["state"] = !s.on || !s.ask
+  const is = o.order.status;
+  const state: CustomerOrder["state"] = !s.on
     ? "off"
     : got.rows.some((r) => isOpenReturn(r.status as ReturnState))
       ? "open"
-      : o.delivered === null
-        ? "not-delivered"
-        : returnUsed(got.rows as { status: ReturnState }[], "customer")
-          ? "many"
-          : Date.now() >= (until as number)
-            ? "late"
-            : !lines.some((l) => l.ok)
-              ? "none"
-              : "ok";
+      : is === "refunded" || is === "cancelled"
+        ? is
+        : !s.ask
+          ? "off"
+          : o.delivered === null
+            ? "not-delivered"
+            : returnUsed(got.rows as { status: ReturnState }[], "customer")
+              ? "many"
+              : Date.now() >= (until as number)
+                ? "late"
+                : !lines.some((l) => l.ok)
+                  ? "none"
+                  : "ok";
   return {
     number: o.orderNo,
     until,
     days: s.days,
+    mail: o.mail,
     state,
     lines,
     returns: !s.on
@@ -225,10 +238,19 @@ export async function newReturnToken(c: Q, accountId: string, storeOrderId: stri
   if (Math.random() < 0.05) c.query(`DELETE FROM order_return_links WHERE expires_at < now() - interval '1 day'`).catch(() => {});
   return token;
 }
-/** The page of a private link: the token after the "#", so it never reaches a server's log or another site's Referer */
-export const returnAddress = (slug: string, token: string) => `https://${SITE_HOST}/${encodeURIComponent(slug)}?account=returns#r=${token}`;
+/** The page of a private link (app/return): the token after the "#", so it never reaches a server's log or another site's
+    Referer. It names no store, so it still works after the store changes its link; the page asks slugOfReturnToken. */
+export const returnAddress = (token: string) => `https://${SITE_HOST}/return#r=${token}`;
 
 export type OrderKey = { accountId: string; number: number; id: string };
+
+/** The link name now of the store a private link is for, or null (no such link, or its store is suspended). A link past its
+    days still names its store while it is kept: the return page there says it ended and offers a code. */
+export async function slugOfReturnToken(token: unknown): Promise<string | null> {
+  if (typeof token !== "string" || !RETURN_TOKEN.test(token)) return null;
+  const { rows } = await (await db()).query(`SELECT s.slug FROM order_return_links l JOIN shops s ON s.account_id = l.account_id AND s.status <> 'suspended' WHERE l.token_hash = $1`, [tokenHash(token)]);
+  return rows[0]?.slug ? String(rows[0].slug) : null;
+}
 
 /** The one order a private link opens, at this store only; null: a wrong or ended link, all the same */
 export async function orderOfToken(slug: unknown, token: unknown): Promise<OrderKey | null> {
@@ -278,7 +300,7 @@ export async function returnLinkFor(accountId: string, orderId: string, slug: st
   if (!o || !slug) return null;
   const v = await customerOrder(c, o);
   if (v.state !== "ok" || v.until === null) return null;
-  return { url: returnAddress(slug, await newReturnToken(c, accountId, orderId, v.until)), days: v.days };
+  return { url: returnAddress(await newReturnToken(c, accountId, orderId, v.until)), days: v.days };
 }
 
 /* ---------------- a new request ---------------- */
@@ -328,7 +350,7 @@ export async function askReturn(k: { accountId: string; source: Source; number: 
     const v = await customerOrder(c, o);
     if (!(await storeReturns(k.accountId, c)).on) return { result: "off" };
     if (v.state === "open") return { result: "open" };
-    if (o.delivered === null) return { result: "not-delivered" };
+    if (o.delivered === null || v.state === "refunded" || v.state === "cancelled") return { result: "not-delivered" };
     if (returnUsed(v.returns, by)) return { result: "many" };
     if (by === "customer" && v.state !== "ok") return { result: v.state === "none" ? "not-returnable" : v.state };
     for (const l of lines) {
@@ -343,7 +365,7 @@ export async function askReturn(k: { accountId: string; source: Source; number: 
     if (!rows[0]) return { result: "open" };
     const id = String(rows[0].id);
     for (const p of photos) await c.query(`INSERT INTO order_return_photos (id, return_id, mime, data) VALUES ($1, $2, $3, $4)`, [randomBytes(18).toString("base64url"), id, p.mime, sealBytes(p.bytes)]);
-    told = { number: o.orderNo, name: o.order.customer === "—" ? "" : o.order.customer.split(/\s+/)[0], count: lines.reduce((n, l) => n + l.q, 0) };
+    told = { number: o.orderNo, name: o.order.customer === NO_NAME ? "" : o.order.customer.split(/\s+/)[0], count: lines.reduce((n, l) => n + l.q, 0) };
     if (by === "customer") await notify(k.accountId, "returnRequested", told, c);
     return { result: "ok", id };
   });
@@ -381,6 +403,8 @@ export type MerchantReturn = {
   pay?: ReturnPay;
   /** its products went (or go) back in a store order's stock; an order he added himself never took any */
   stock: boolean;
+  /** the customer is emailed each step; false: the order has no email, so the merchant tells him himself */
+  mail: boolean;
   /** a card or CliQ order whose payment he has not marked received: that comes first */
   unpaid?: boolean;
   created: number;
@@ -420,6 +444,7 @@ function rowOf(r: Record<string, unknown>, o: Found, photos: string[]): Merchant
     ...(r.amount != null ? { amount: Number(r.amount) } : {}),
     ...(returnPay(r.pay) ? { pay: returnPay(r.pay) as ReturnPay } : {}),
     stock: o.source === "store",
+    mail: o.mail,
     ...(isOpenReturn(status) && saleState(o.order as CountedOrder) !== "sale" ? { unpaid: true } : {}),
     created: ms(r.created_at) ?? 0,
     ...at("answered", r.answered_at),
@@ -428,26 +453,38 @@ function rowOf(r: Record<string, unknown>, o: Found, photos: string[]): Merchant
   };
 }
 
-/** The most requests the page lists (the newest) */
+/** The most requests the page lists at a time */
 export const RETURNS_LISTED = 300;
 
-/** The store's requests, newest first, each with its order's products, customer and photos (Diwan reads them too) */
-export async function returnsOf(accountId: string, limit = RETURNS_LISTED, only?: string, status?: ReturnState): Promise<{ list: MerchantReturn[]; total: number }> {
+/* a request still being worked on comes before every finished one, however old it is */
+const OPEN_FIRST = `(r.status IN ('requested', 'accepted', 'received'))::int`;
+
+/** The store's requests, the open ones first and then the newest, each with its order's products, customer and photos
+    (Diwan reads them too). `status`: only the ones at it; `before`: the ones after the last of a page (its `next`, null
+    when there are no more). `total`: how many there are in all (at `status`, when given). */
+export async function returnsOf(accountId: string, limit = RETURNS_LISTED, only?: string, status?: ReturnState, before?: string): Promise<{ list: MerchantReturn[]; total: number; next: string | null }> {
   const c = (await db()) as unknown as Q;
+  const args: unknown[] = [accountId];
+  const one = only ? ` AND r.id = $${args.push(only)}` : status ? ` AND r.status = $${args.push(status)}` : "";
+  const counted = args.length;
+  const cut = /^([01])-(\d{1,18})$/.exec(before ?? "");
+  const after = cut ? ` AND (${OPEN_FIRST}, r.id) < ($${args.push(Number(cut[1]))}::int, $${args.push(cut[2])}::bigint)` : "";
   const [got, all] = await Promise.all([
-    c.query(`SELECT ${COLS}, ARRAY(SELECT p.id FROM order_return_photos p WHERE p.return_id = r.id ORDER BY p.created_at, p.id) AS photos FROM order_returns r WHERE r.account_id = $1${only ? " AND r.id = $3" : status ? " AND r.status = $3" : ""} ORDER BY r.id DESC LIMIT $2`, [accountId, limit, ...(only ? [only] : status ? [status] : [])]),
-    c.query(`SELECT count(*)::int AS n FROM order_returns WHERE account_id = $1`, [accountId]),
+    c.query(`SELECT ${COLS}, ARRAY(SELECT p.id FROM order_return_photos p WHERE p.return_id = r.id ORDER BY p.created_at, p.id) AS photos FROM order_returns r WHERE r.account_id = $1${one}${after} ORDER BY ${OPEN_FIRST} DESC, r.id DESC LIMIT $${args.length + 1}`, [...args, limit + 1]),
+    c.query(`SELECT count(*)::int AS n FROM order_returns r WHERE r.account_id = $1${one}`, args.slice(0, counted)),
   ]);
   const orders = new Map<string, Promise<Found | null>>();
   const list: MerchantReturn[] = [];
-  for (const r of got.rows) {
+  const page = got.rows.slice(0, limit);
+  for (const r of page) {
     const k = `${r.source}:${r.order_no}`;
     if (!orders.has(k)) orders.set(k, findOrder(c, accountId, r.source as Source, Number(r.order_no)));
     const o = await orders.get(k);
     /* an order he took out of his list since: nothing left to show of it */
     if (o) list.push(rowOf(r, o, (r.photos as string[]) ?? []));
   }
-  return { list, total: Number(all.rows[0].n) };
+  const last = got.rows.length > limit ? page[page.length - 1] : null;
+  return { list, total: Number(all.rows[0].n), next: last ? `${isOpenReturn(last.status as ReturnState) ? 1 : 0}-${last.id}` : null };
 }
 
 /** How many wait for his answer or his next step (the menu's and Diwan's number) */
@@ -579,8 +616,7 @@ export async function refundReturn(accountId: string, id: string, body: Record<s
     if (saleState(o.order as CountedOrder) !== "sale") return { result: "unpaid" };
     if (amount > returnMost(o.order, o.parts)) return { result: "amount" };
     const lines = cleanReturnLines(r.lines) ?? [];
-    const nets = returnSplit(amount, returnNets(o.order, o.parts, lines));
-    const parts: PartLine[] = lines.map((l, k) => ({ i: l.i, q: l.q, b: l.stock === false ? 0 : l.q, n: nets[k] }));
+    const parts = returnPart(o.order, o.parts, lines, amount);
     const left = piecesLeft(o.order.items ?? [], [...o.parts.map((p) => p.lines), lines]);
     const full = !left.some((n) => n > 0);
     const refund = await notePartRefund(c, { accountId, orderNo: o.orderNo, storeOrderId: o.storeOrderId, actor: "merchant", amount, lines: parts });
@@ -595,7 +631,7 @@ export async function refundReturn(accountId: string, id: string, body: Record<s
   if (done.result === "ok") {
     returnMailSoon(accountId, id, "refunded");
     /* an order he added himself is counted in the shop's row (server/shops.ts): less what he gave back now */
-    if (done.ret.source === "hand") await syncShop(accountId).catch((e) => console.error("[shops] sync", accountId, e));
+    if (done.ret.source === "hand") await syncShopLocked(accountId).catch((e) => console.error("[shops] sync", accountId, e));
   }
   return done;
 }

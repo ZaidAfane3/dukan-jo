@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { DashModal } from "./DashModal";
+import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
@@ -388,14 +389,18 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
     setRows((all) => all.filter((r) => now.has(r.id) || !was.has(r.id)));
     setStart(list);
   };
+  /* the names as a Save would keep them, against the list it opened with (or last saved) */
+  const key = (all: Row[]) => JSON.stringify(all.map((r) => [r.id, clean(r.ar), clean(r.en), r.main && all.some((o) => o.id === r.main) ? r.main : ""]));
+  const leave = useLeaveGuard(state !== "success" && (typed.trim() !== "" || key(live) !== key(start.map(rowOf))));
+  const close = () => leave(onClose);
   const footer = (
     <>
       <StatefulButton type="button" state={state} disabled={state === "success"} onClick={save} className="pp-btn pp-btn--ink">{w.save}</StatefulButton>
-      <button type="button" onClick={onClose} className="pp-btn pp-btn--ghost">{w.cancel}</button>
+      <button type="button" onClick={close} className="pp-btn pp-btn--ghost">{w.cancel}</button>
     </>
   );
   return (
-    <DashModal title={w.title} onClose={onClose} footer={footer} labelId="pp-cats-title" closeLabel={w.close}>
+    <DashModal title={w.title} onClose={close} footer={footer} labelId="pp-cats-title" closeLabel={w.close}>
       <p className="text-[13px] leading-relaxed text-dk-muted">{w.hint}</p>
       {both && <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">{w.oneEnough}</p>}
       {rows.length === 0 ? (

@@ -17,6 +17,7 @@ import "./date-picker.css";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion, type Transition } from "framer-motion";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { jordanDayKey } from "../jordanTime";
 import { usePrefs } from "../Prefs";
 
 type Lang = "ar" | "en";
@@ -66,10 +67,8 @@ function addMonths(d: Date, n: number) {
 const first = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 const same = (a: Date | null, b: Date | null) => !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 const sameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
-const todayD = () => {
-  const n = new Date();
-  return new Date(n.getFullYear(), n.getMonth(), n.getDate());
-};
+/* Jordan's day, wherever the browser is: the pages' limits and the server count by it */
+export const todayD = () => parse(jordanDayKey(Date.now())) as Date;
 
 /* ---------- motion (easyui's springs) ---------- */
 const POP: Transition = { type: "spring", stiffness: 520, damping: 38, mass: 0.7 };
@@ -571,13 +570,13 @@ function Calendar({ lang, range, birth, from, to, phase, min, max, clearable = t
                           range ? (
                             title(v, lang)
                           ) : (
-                            <button type="button" className="dk-dp-tbtn" aria-label={`${w.chooseYear} — ${title(v, lang)}`} onClick={toYears}>
+                            <button type="button" className="dk-dp-tbtn" aria-label={`${w.chooseYear}: ${title(v, lang)}`} onClick={toYears}>
                               {title(v, lang)}
                               <Caret />
                             </button>
                           )
                         ) : layer === "years" ? (
-                          `${yearBase} – ${yearBase + 11}`
+                          `${yearBase} - ${yearBase + 11}`
                         ) : (
                           <button type="button" className="dk-dp-tbtn" aria-label={w.chooseYear} onClick={toYears}>
                             {view.getFullYear()}

@@ -127,8 +127,25 @@ describe.skipIf(!ok)("plan renewals on a local Postgres", () => {
     await paidTo(s.id, "2032-03-10");
     mails.length = 0;
     await sweep(at("2032-03-08", 10));
-    await vi.waitFor(() => expect(mails.some((m) => /بعد يومين|in 2 days/.test(m.subject))).toBe(true), 5000);
-  });
+    const { sendQueuedNotices } = await import("./notify");
+    await sendQueuedNotices();
+    const mine = () => mails.filter((m) => /بعد يومين|in 2 days/.test(m.subject)).length;
+    expect(mine()).toBe(1);
+    await sweep(at("2032-03-08", 11));
+    await sendQueuedNotices();
+    expect(mine()).toBe(1);
+  }, 30_000);
+
+  it("a payment recorded before the email goes: the email is dropped", async () => {
+    const s = await store("pro");
+    await paidTo(s.id, "2032-04-10");
+    await sweep(at("2032-04-08", 10));
+    await paidTo(s.id, "2032-05-10");
+    mails.length = 0;
+    await (await import("./notify")).sendQueuedNotices();
+    expect(mails.filter((m) => /بعد يومين|in 2 days/.test(m.subject))).toEqual([]);
+    expect(await kinds(s.id)).toEqual(["planEnding 2"]);
+  }, 30_000);
 
   it("\"notice\" and \"basic\": told once that it ended, never paused", async () => {
     for (const overdue of ["notice", "basic"] as const) {

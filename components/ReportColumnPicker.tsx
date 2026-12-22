@@ -38,8 +38,9 @@ const Icon = ({ children, className = "" }: { children: React.ReactNode; classNa
 const FOLD_MS = 340;
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** section: the report type (saved section number); columns: the ones in the file now, in the type's order */
-export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" | "en"; section: number; columns: string[]; onChange: (next: string[]) => void }) {
+/** section: the report type (saved section number); columns: the ones in the file now, in the type's order; noProfit: his
+    plan has no costs and profit, so those columns are not offered */
+export function ColumnPicker({ lang, section, columns, noProfit, onChange }: { lang: "ar" | "en"; section: number; columns: string[]; noProfit?: boolean; onChange: (next: string[]) => void }) {
   const w = reportsCopy[lang].files.picker;
   const uid = useId();
   const offered = columnsOf(section);
@@ -47,7 +48,7 @@ export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" 
     const c = offered.find((x) => x.id === id);
     return c ? (lang === "ar" ? c.ar : c.en) : id;
   };
-  const groups = groupsOf(section);
+  const groups = groupsOf(section, noProfit);
   const have = new Set(columns);
 
   /* the open sections (all closed at first, owner 20 Dec 2026: a short list of names and counts) and the ones on the
@@ -104,7 +105,7 @@ export function ColumnPicker({ lang, section, columns, onChange }: { lang: "ar" 
                   </span>
                   <svg className="rp-grp-chev" viewBox="0 0 24 24" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
                 </button>
-                <Switch checked={groupOn(section, columns, g.key)} onCheckedChange={(v) => pick(withGroup(section, columns, g.key, v))} aria-label={w.groupAll(name)} />
+                <Switch checked={groupOn(section, columns, g.key, noProfit)} onCheckedChange={(v) => pick(withGroup(section, columns, g.key, v, noProfit))} aria-label={w.groupAll(name)} />
               </div>
               <div className="rp-grp-b" id={`${uid}-${g.key}`} inert={!isOpen}>
                 <div className="rp-grp-in">

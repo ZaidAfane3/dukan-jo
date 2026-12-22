@@ -32,7 +32,7 @@ import { DatePicker } from "./dash/DatePicker";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
-import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, parseList, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
+import { CATEGORY_LIST_MAX, cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
 import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
@@ -43,6 +43,7 @@ import { categoryKey, categoryLabel, sameCategory } from "./storefront/categorie
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
+import { leaveFirst, useLeaveGuard } from "./leaveGuard";
 import { pullOnlineKeys, sendNow } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { jod, usePublicSettings } from "./platformPublic";
@@ -171,7 +172,7 @@ type Errors = Partial<Record<string, string>>;
 
 /* a new discount of one kind, as the mock-up starts it (blank()): from today at the time it is now (the mock-up's
    10:00 is its sample day's hour), no end, every customer, no minimum, no limit, combined with nothing */
-function blank(type: DiscountType, next = false): Draft {
+export function blank(type: DiscountType, next = false): Draft {
   return {
     id: null, type, next, validDays: "30", method: "code", code: next ? "NEXT" : "", title: "", vKind: "pct", value: "", applies: "prods", picks: [], cats: [],
     buyBy: "qty", buyQty: "2", buyAmt: "", buyPicks: [], getQty: "1", getPicks: [], getKind: "free", getVal: "", perOrder: false, perOrderN: "1",
@@ -294,8 +295,13 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
 }
 
 /* The mock-up's checks (validate()), with its words */
-function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
+export function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
   const e: Errors = {};
+  /* an amount past what is kept (records.ts money) would be saved as none */
+  const amount = (v: string, low: string) => (!(num(v) > 0) ? low : num(v) > MAX_MONEY ? w.errTooBig : undefined);
+  const need = (k: string, why?: string) => {
+    if (why) e[k] = why;
+  };
   if (d.method === "code" || d.next) {
     const c = latin(d.code).trim().toUpperCase();
     if (!COUPON_CODE.test(c)) e.code = w.errCode;
@@ -305,29 +311,33 @@ function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
   } else if (d.title.trim().length < 2) e.title = w.errTitle;
   if (d.next && !(num(d.validDays) >= 1 && num(d.validDays) <= 365)) e.validDays = w.errDays;
   if (d.type === "prod" || d.type === "order") {
-    const v = num(d.value);
-    if (!(v > 0)) e.value = w.errValue;
-    else if (d.vKind === "pct" && v > 100) e.value = w.errPct;
+    if (d.vKind === "pct" && num(d.value) > 100) e.value = w.errPct;
+    else need("value", amount(d.value, w.errValue));
   }
   if (d.type === "prod") {
     if (d.applies === "prods" && !d.picks.length) e.picks = w.errPicks;
     if (d.applies === "cats" && !d.cats.length) e.cats = w.errCats;
+    /* more than is kept (records.ts cleanCoupon) is said, never cut */
+    if (d.applies === "prods" && d.picks.length > PICKS_MAX) e.picks = w.errPicksMax;
+    if (d.applies === "cats" && d.cats.length > CATEGORY_LIST_MAX) e.cats = w.errCatsMax;
   }
   if (d.type === "bxgy") {
     if (d.buyBy === "qty" && !(num(d.buyQty) >= 1)) e.buyQty = w.errQty;
-    if (d.buyBy === "amt" && !(num(d.buyAmt) > 0)) e.buyAmt = w.errAmount;
+    if (d.buyBy === "amt") need("buyAmt", amount(d.buyAmt, w.errAmount));
     if (!d.buyPicks.length) e.buyPicks = w.errBuyPicks;
+    else if (d.buyPicks.length > PICKS_MAX) e.buyPicks = w.errPicksMax;
     if (!(num(d.getQty) >= 1)) e.getQty = w.errQty;
     if (!d.getPicks.length) e.getPicks = w.errGetPicks;
+    else if (d.getPicks.length > PICKS_MAX) e.getPicks = w.errPicksMax;
     if (d.getKind === "pct" && !(num(d.getVal) > 0 && num(d.getVal) <= 100)) e.getVal = w.errPct;
-    if (d.getKind === "each" && !(num(d.getVal) > 0)) e.getVal = w.errAmount;
+    if (d.getKind === "each") need("getVal", amount(d.getVal, w.errAmount));
     if (d.perOrder && !(num(d.perOrderN) >= 1)) e.perOrderN = w.errCount;
   }
   if (d.type === "ship") {
     if (d.cities === "some" && !d.cityPicks.length) e.cityPicks = w.errCities;
-    if (d.capOn && !(num(d.cap) > 0)) e.cap = w.errAmount;
+    if (d.capOn) need("cap", amount(d.cap, w.errAmount));
   }
-  if (d.type !== "bxgy" && d.min === "amt" && !(num(d.minAmt) > 0)) e.minAmt = w.errAmount;
+  if (d.type !== "bxgy" && d.min === "amt") need("minAmt", amount(d.minAmt, w.errAmount));
   if (d.type !== "bxgy" && d.min === "qty" && !(num(d.minQty) >= 1)) e.minQty = w.errQty;
   if (d.limOn && !(num(d.lim) >= 1)) e.lim = w.errCount;
   if (d.endOn && !d.end) e.end = w.errEndPick;
@@ -467,7 +477,7 @@ export function Discounts() {
       const id = url.searchParams.get("open");
       if (id === null) return;
       const hit = [...listNow.current, ...(loadLegacy(lang) ? [loadLegacy(lang) as Coupon] : [])].find((x) => x.id === id);
-      if (hit) setDraft(toDraft(hit));
+      if (hit) leaveFirst(() => setDraft(toDraft(hit)));
       url.searchParams.delete("open");
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     };
@@ -1000,14 +1010,22 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   const w = discountWords[lang];
   const ship = usePublicSettings().dukkan_ship;
   const [d, setD] = useState<Draft>(initial);
+  /* the discount as opened or last saved: only a change since is asked about on the way out (leaveGuard.ts) */
+  const [from, setFrom] = useState<Draft>(initial);
+  const key = (x: Draft) => JSON.stringify({ ...x, id: null, base: null });
+  const leave = useLeaveGuard(key(d) !== key(from));
+  const close = () => leave(onClose);
   /* his categories window renamed or deleted categories (maybe in another tab): the discount open here takes the same
      names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts). The saved discount it
      was opened from (base) takes them too, as that window already gave them to the saved list. */
-  useEffect(() => onCategoryRenames((r) => setD((x) => {
-    const n = withRenamedCategories(x, "cats", r);
-    const base = x.base && withRenamedCategories(x.base, "cats", r);
-    return base === x.base ? n : { ...n, base };
-  })), []);
+  useEffect(() => onCategoryRenames((r) => {
+    setD((x) => {
+      const n = withRenamedCategories(x, "cats", r);
+      const base = x.base && withRenamedCategories(x.base, "cats", r);
+      return base === x.base ? n : { ...n, base };
+    });
+    setFrom((x) => withRenamedCategories(x, "cats", r));
+  }), []);
   const [err, setErr] = useState<Errors>({});
   const [browsing, setBrowsing] = useState<"picks" | "buyPicks" | "getPicks" | null>(null);
   const [toast, setToast] = useState<{ title: string; sub: string } | null>(null);
@@ -1067,6 +1085,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     onSave(c, d);
     /* from now on it edits this discount, so pressing Save again (after "Try again") never makes a second one */
     setD((x) => ({ ...x, id: c.id, base: c }));
+    setFrom(d);
     void saving.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => alive.current && onClose(), SAVED_CLOSE_MS));
   };
 
@@ -1078,7 +1097,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   return (
     <FormCtx.Provider value={{ d, set, err, w, products, browse: setBrowsing }}>
       <div className="mb-3 flex items-center gap-2.5">
-        <button type="button" onClick={onClose} aria-label={w.back} className={`grid h-[38px] w-[38px] place-items-center rounded-full border ${tone.line} bg-white`}>
+        <button type="button" onClick={close} aria-label={w.back} className={`grid h-[38px] w-[38px] place-items-center rounded-full border ${tone.line} bg-white`}>
           {lang === "ar" ? "→" : "←"}
         </button>
         <span className={tone.muted}>{w.eyebrow}</span>
@@ -1316,7 +1335,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             </section>
             <div className="flex flex-col gap-2 pt-4">
               <StatefulButton type="button" onClick={submit} state={saving.state} successText={w.saved} className={btnInk}>{w.save}</StatefulButton>
-              <button type="button" onClick={onClose} className={btnGhost}>{w.cancel}</button>
+              <button type="button" onClick={close} className={btnGhost}>{w.cancel}</button>
             </div>
           </div>
         </aside>

@@ -6,7 +6,7 @@
    it saves an order. No React and no browser APIs in this file, so the server can import it as it is. */
 
 import { isJordanMobile, jordanMobile } from "./phone";
-import { cleanLine, cleanMoney, cleanParagraph, cleanText, visibleLength } from "./safe";
+import { cleanLine, cleanMoney, cleanParagraph, cleanText, MONEY_MAX, visibleLength } from "./safe";
 import { lineNames, type LineNames } from "./productWords";
 import { roundFils } from "./moneyText";
 import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type ShipLevel } from "./diwan/platformSettings";
@@ -24,10 +24,10 @@ export const ORDER_LIMITS = {
   /* a product with no limit on its stock: at most this many of it in one order */
   unlimitedQty: 999,
   lines: 50,
-  /* no price in JOD can be higher than this */
-  price: 100_000,
-  /* no order's products can come to more than this, in JOD (the most any amount in a store can be: records.ts MAX_MONEY) */
-  total: 1_000_000,
+  /* no price in JOD can be higher than this: the product form's own limit, so a price it takes can always be bought */
+  price: MONEY_MAX,
+  /* no order's products can come to more than this, in JOD (the most any amount in a store can be) */
+  total: MONEY_MAX,
 };
 
 /** The cities orders are delivered to today. Anything else sent as a city for a new order is refused. */
@@ -360,8 +360,11 @@ export const productShips = (p: { kind?: unknown; shipping?: unknown }) => kindS
 /** One size of a product and how many of it the store has */
 export type SizeStock = { name: string; quantity: number };
 export const SIZE_MAX = { name: 12, count: 30 };
-/** A size's name as it is saved: one short line, or "" */
-export const sizeName = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, SIZE_MAX.name) : "");
+/** A size's name as it is saved: one short line cleaned like every other name (no hidden marks, no < or >), or "" */
+export const sizeName = (v: unknown): string => cleanLine(v, SIZE_MAX.name);
+/* the name as it was kept before sizes were cleaned (capitals aside): two saved sizes that only became the same by the
+   cleaning ("<40" and "40") differ here, and are counted together as one, so none of their stock is lost */
+const sizeAsKept = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, SIZE_MAX.name).toLowerCase() : "");
 /** Two sizes are the same size when their names differ only in capitals or spaces ("M", "m", " M ", "X L" and "XL"):
     a product can't have both, or one of them would lose its stock */
 export const sizeKey = (v: unknown) => sizeName(v).toLowerCase().replace(/\s/g, "");
@@ -397,16 +400,40 @@ export function newSizeTwice(incoming: unknown[], stored: unknown[]): boolean {
 /** The sizes of a product (only a kind sold in sizes has them): each named once, with a whole stock */
 export function productSizes(p: { kind?: unknown; sizes?: unknown }): SizeStock[] {
   if (!kindHasSizes(productKind(p.kind)) || !Array.isArray(p.sizes)) return [];
-  const seen = new Set<string>();
+  const seen = new Map<string, { at: SizeStock; kept: Set<string> }>();
   const out: SizeStock[] = [];
   for (const x of p.sizes) {
     if (!x || typeof x !== "object") continue;
-    const name = sizeName((x as { name?: unknown }).name);
-    if (!name || seen.has(name.toLowerCase()) || out.length >= SIZE_MAX.count) continue;
-    seen.add(name.toLowerCase());
-    out.push({ name, quantity: stock((x as { quantity?: unknown }).quantity) });
+    const { name: raw, quantity } = x as { name?: unknown; quantity?: unknown };
+    const name = sizeName(raw);
+    if (!name) continue;
+    const had = seen.get(name.toLowerCase());
+    if (had) {
+      /* the same size only since names are cleaned (sizeAsKept): its stock counts too */
+      if (!had.kept.has(sizeAsKept(raw))) had.at.quantity = stock(had.at.quantity + stock(quantity));
+      had.kept.add(sizeAsKept(raw));
+      continue;
+    }
+    if (out.length >= SIZE_MAX.count) continue;
+    const at = { name, quantity: stock(quantity) };
+    seen.set(name.toLowerCase(), { at, kept: new Set([sizeAsKept(raw)]) });
+    out.push(at);
   }
   return out;
+}
+/* the saved sizes with their new stock (`left`: productSizes with it), keeping anything else they carry. Sizes counted
+   together as one (productSizes) have all of it on the first, so read again it is the same. */
+function withSizeStock(saved: unknown, left: SizeStock[]): unknown[] {
+  const done = new Set<string>();
+  return (Array.isArray(saved) ? saved : []).map((z) => {
+    if (!z || typeof z !== "object") return z;
+    const k = sizeName((z as { name?: unknown }).name).toLowerCase();
+    const hit = left.find((l) => l.name.toLowerCase() === k);
+    if (!hit) return z;
+    const quantity = done.has(k) ? 0 : hit.quantity;
+    done.add(k);
+    return { ...(z as Record<string, unknown>), quantity };
+  });
 }
 
 /** How many can be sold: the stock, or UNLIMITED_STOCK when it has no limit. A product in sizes: all its sizes together. */
@@ -458,6 +485,27 @@ function cellOf(cells: Record<string, unknown>, size: string): unknown {
   const k = Object.keys(cells).find((n) => sizeKey(n) === sizeKey(size));
   return k === undefined ? undefined : cells[k];
 }
+/* a colour's size grid with its sizes' names as they are kept now (sizeName); sizes counted together as one
+   (productSizes) are together here too */
+function cleanCells(cells: Record<string, unknown>): Record<string, unknown> {
+  const names = Object.keys(cells);
+  if (names.every((n) => sizeName(n) === n)) return cells;
+  const out = new Map<string, unknown>();
+  const from = new Map<string, Set<string>>();
+  for (const n of names) {
+    const name = sizeName(n);
+    const same = [...out.keys()].find((k) => k.toLowerCase() === name.toLowerCase());
+    const kept = same === undefined ? undefined : from.get(same);
+    if (same !== undefined && kept && !kept.has(sizeAsKept(n))) {
+      out.set(same, stock(stock(out.get(same)) + stock(cells[n])));
+      kept.add(sizeAsKept(n));
+    } else if (name && !out.has(name)) {
+      out.set(name, cells[n]);
+      from.set(name, new Set([sizeAsKept(n)]));
+    }
+  }
+  return Object.fromEntries(out);
+}
 
 /** The colours of a product as the stock reads them (none: it has no colours): each with an id, a name, a swatch, and its
     stock: per size (in the product's sizes, a size missing from its grid has none) or one number. At most 12. */
@@ -476,7 +524,7 @@ export function productColours(p: { kind?: unknown; sizes?: unknown; colours?: u
     if (!id || seen.has(id) || (!ar && !en) || !hex) continue;
     seen.add(id);
     if (sizes.length) {
-      const cells = c.sizes && typeof c.sizes === "object" && !Array.isArray(c.sizes) ? (c.sizes as Record<string, unknown>) : {};
+      const cells = c.sizes && typeof c.sizes === "object" && !Array.isArray(c.sizes) ? cleanCells(c.sizes as Record<string, unknown>) : {};
       const grid: Record<string, number> = {};
       for (const z of sizes) grid[z.name] = stock(cellOf(cells, z.name));
       out.push({ id, ar, en, hex, quantity: Object.values(grid).reduce((n, q) => n + q, 0), sizes: grid });
@@ -512,12 +560,7 @@ export function withColourTotals<T extends Record<string, unknown>>(p: T): T {
   if (!colours.length || (isUnlimited(p) && !productSizes(p).length)) return p;
   const sizes = productSizes(p);
   if (!sizes.length) return { ...p, quantity: colours.reduce((n, c) => n + c.quantity, 0) };
-  const saved = Array.isArray(p.sizes) ? p.sizes : [];
-  const sizesOut = saved.map((z) => {
-    if (!z || typeof z !== "object") return z;
-    const name = sizeName((z as { name?: unknown }).name);
-    return sizes.some((s) => s.name === name) ? { ...(z as Record<string, unknown>), quantity: colours.reduce((n, c) => n + (c.sizes?.[name] ?? 0), 0) } : z;
-  });
+  const sizesOut = withSizeStock(p.sizes, sizes.map((z) => ({ name: z.name, quantity: colours.reduce((n, c) => n + (c.sizes?.[z.name] ?? 0), 0) })));
   return { ...p, sizes: sizesOut, quantity: colours.reduce((n, c) => n + c.quantity, 0) };
 }
 
@@ -553,6 +596,10 @@ export const cleanVariant = (v: unknown): string => {
   return variantKey(sizeName(parts.size), colourIdOf(parts.colour));
 };
 const soldKeyOf = variantKey;
+
+/** Whether a saved product is in the bin: the one rule for every place that counts, limits, shows or sells products. Any
+    empty `deletedAt` (none, null, 0, "") means it is in the store. */
+export const inBin = (p: { deletedAt?: unknown }): boolean => !!p.deletedAt;
 
 /** A product id: a whole number (sample products use negative ones). */
 export function productId(v: unknown): number | null {
@@ -820,13 +867,7 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
       /* each line takes from (or gives back to) the one size sizeOf finds for it, also when its capitals or spaces differ */
       const left = sizes.map((z) => ({ ...z, quantity: Math.max(0, z.quantity - mine.filter((x) => sizeOf(sizes, x.size) === z).reduce((n, x) => n + x.qty, 0)) }));
       /* the saved sizes keep anything else they carry; only their stock changes */
-      const saved = Array.isArray(p.sizes) ? p.sizes : [];
-      const sizesOut = saved.map((z) => {
-        if (!z || typeof z !== "object") return z;
-        const hit = left.find((l) => l.name === sizeName((z as { name?: unknown }).name));
-        return hit ? { ...(z as Record<string, unknown>), quantity: hit.quantity } : z;
-      });
-      return { ...p, sizes: sizesOut, quantity: left.reduce((n, z) => n + z.quantity, 0) };
+      return { ...p, sizes: withSizeStock(p.sizes, left), quantity: left.reduce((n, z) => n + z.quantity, 0) };
     }
     if (isUnlimited(p)) return p;
     return { ...p, quantity: Math.max(0, stock(p.quantity) - mine.reduce((n, x) => n + x.qty, 0)) };
@@ -973,7 +1014,7 @@ export function soldOnline(v: unknown): Record<string, number> {
     /* a size, a colour ("#id") or both ("M#id"): see soldKeyOf; a key already as it is kept stays as it is (a size named
        "Ring #2" is never made "Ring#2") */
     const key = k === "" ? "" : cleanVariant(k);
-    if ((key || k === "") && typeof n === "number" && Number.isSafeInteger(n) && n > 0) out[key] = Math.min(n, 1_000_000_000);
+    if ((key || k === "") && typeof n === "number" && Number.isSafeInteger(n) && n > 0) out[key] = Math.min((out[key] ?? 0) + n, 1_000_000_000);
   }
   return out;
 }

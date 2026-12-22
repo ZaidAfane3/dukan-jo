@@ -1,5 +1,5 @@
 import type { NextRequest, NextResponse } from "next/server";
-import { answer, currentAccount, guarded, otherAccount, readJsonOr, sameOrigin, tooManyFor, unreadable, type SessionAccount } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, otherAccount, readJsonOr, sameOrigin, tooManyFor, unreadable, type SessionAccount } from "@/server/auth";
 import { readSetting } from "@/server/settings";
 import { planHas, planOf, planRefusal } from "@/server/plans";
 import { cleanDomain, recordName } from "@/components/customDomain";
@@ -32,7 +32,7 @@ async function domainCall(req: NextRequest, limit: { name: string; max: number; 
   const a = await currentAccount(req);
   if (!a) return answer({ result: "signed-out" }, 401);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
-  if (tooManyFor(`merchant:${a.id}`, 600, 10)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   if (limit && tooManyFor(`${limit.name}:${a.id}`, limit.max, limit.minutes)) return answer({ result: "slow-down" }, 429);
   const { on } = await readSetting("custom_domains");
   if (!on && !offOk) return answer({ result: "off" }, 403);

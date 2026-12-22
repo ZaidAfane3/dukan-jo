@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { checkNotifyPrefs, defaultNotifyPrefs, fullNotifyPrefs, NOTIFY_EVENTS } from "@/components/notifyPrefs";
-import { answer, currentAccount, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
 import { db } from "@/server/db";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +23,7 @@ const ROW = `SELECT prefs FROM notification_prefs WHERE account_id = $1`;
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
+  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const { rows } = await (await db()).query(ROW, [a.id]);
   return answer({ result: "ok", prefs: fullNotifyPrefs(rows[0]?.prefs), saved: !!rows[0] });
 });

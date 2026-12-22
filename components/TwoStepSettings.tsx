@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { TWO_STEP_BACK } from "./accounts";
 import { CopyButton } from "./CopyButton";
 import { Select } from "./dash/Select";
+import { codeDigits } from "./digits";
 import { secondsText } from "./EmailCodeStep";
 import { FlagJO } from "./Flag";
 import { merchantCall, onServer } from "./merchantApi";
@@ -175,12 +176,8 @@ const words = {
   },
 };
 
-/* what is typed: digits only (Arabic digits too), at most 6 */
-const typedCode = (v: string) =>
-  v
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
-    .replace(/\D/g, "")
-    .slice(0, 6);
+/** The look of a code field */
+export { field as codeField };
 
 /** The 6-digit code field (also the forgotten-password code, ForgotPassword.tsx, and EmailCodeStep.tsx). invalid /
     describedBy: its mistake, for screen readers. */
@@ -197,8 +194,8 @@ export function CodeInput({ value, onChange, id, label, invalid, describedBy }: 
       /* six blanks, not a sample code: a sample looked like a code already filled in */
       placeholder="______"
       value={value}
-      onChange={(e) => onChange(typedCode(e.target.value))}
-      className={`${field} text-center text-lg tracking-[0.4em]`}
+      onChange={(e) => onChange(codeDigits(e.target.value))}
+      className={`${field} text-center !text-lg tracking-[0.4em]`}
     />
   );
 }
@@ -223,7 +220,7 @@ export function RecoveryInput({ value, onChange, id, label }: { value: string; o
       placeholder="ABCD-EFGH"
       value={value}
       onChange={(e) => onChange(typedRecovery(e.target.value))}
-      className={`${field} text-center text-lg tracking-[0.2em]`}
+      className={`${field} text-center !text-lg tracking-[0.2em]`}
     />
   );
 }

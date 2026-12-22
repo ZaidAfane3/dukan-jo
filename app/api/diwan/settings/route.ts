@@ -14,6 +14,7 @@ import type { Bi, BastahShip, PaymentMethods } from "@/components/diwan/platform
 import { orderPays } from "@/components/safeOrder";
 import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
+import { sameFields } from "@/server/sameSetting";
 import { publishedPayState } from "@/server/wallet";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export const GET = staffRoute("settings", async (_req, me) => {
     [SETTING_KEYS],
   );
   const tpl = await (await db()).query(
-    `SELECT p.updated_at, s.name AS by FROM platform_settings p LEFT JOIN staff s ON s.id = p.updated_by WHERE p.key = 'starter_template'`,
+    `SELECT p.updated_at, s.name AS by, md5(p.value::text) AS version FROM platform_settings p LEFT JOIN staff s ON s.id = p.updated_by WHERE p.key = 'starter_template'`,
   );
   const settings = Object.fromEntries(
     SETTING_KEYS.map((k) => {
@@ -37,10 +38,12 @@ export const GET = staffRoute("settings", async (_req, me) => {
     }),
   );
   const legal = { owner: me.role === "owner", hasPassword: await hasRealPassword(me.id) };
-  return answer({ settings, template: tpl.rows[0] ? { updatedAt: tpl.rows[0].updated_at, by: tpl.rows[0].by } : null, legal });
+  return answer({ settings, template: tpl.rows[0] ? { updatedAt: tpl.rows[0].updated_at, by: tpl.rows[0].by, version: tpl.rows[0].version } : null, legal });
 });
 
 /** Saves one setting: { key, value, reason? }, or only some fields of it: { key, part, reason? }. Checked against its rules; the log keeps what it was and what it became.
+    Each sends `was`, what the card loaded (the whole value, or the same fields as `part`): when the saved one is another
+    by now, it is refused (409 "changed", with the `value` saved now, `updatedAt` and `by`) and nothing is saved.
     The ways to pay: switching all three off is refused (400 "all-off"); a change that would leave published stores with
     no way to pay is answered 409 "confirm" with how many (`stores`) until it is sent again with `confirm: true`, and those
     stores' merchants are told in their bell once it is saved.
@@ -55,7 +58,7 @@ export const GET = staffRoute("settings", async (_req, me) => {
     The legal pages new stores start with are locked: only an owner who typed his password again in the last 10 minutes
     (POST ./unlock) can save them (403 "owner-only" / "locked"), and the save locks them again. */
 export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
-  const body = await readJson(req, 50_000);
+  const body = await readJson(req, 200_000);
   const key = body?.key as SettingKey;
   if (!SETTING_KEYS.includes(key)) return answer({ result: "invalid" }, 400);
   if (key === "store_legal_templates") {
@@ -85,7 +88,7 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   const BAD = new Error("invalid");
   /* the ways to pay: all three off, or published stores left with none and not confirmed (refusal says which) */
   const REFUSED = new Error("refused");
-  let refusal: { result: "all-off" } | { result: "confirm"; stores: number } | { result: "speed-cities"; speeds: FastLevel[] } | null = null;
+  let refusal: { result: "all-off" } | { result: "confirm"; stores: number } | { result: "speed-cities"; speeds: FastLevel[] } | { result: "changed"; value: unknown; updatedAt: unknown; by: unknown } | null = null;
   let payOff: string[] = [];
   /* Bastah Ship: what each city of the list saved before became (cityMoves) */
   let moves: { from: Bi; to: Bi | null }[] = [];
@@ -95,13 +98,21 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
       `INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES ($1, $2, NULL, now()) ON CONFLICT (key) DO NOTHING`,
       [key, JSON.stringify(SETTING_DEFAULTS[key])],
     );
-    const { rows } = await c.query(`SELECT value, updated_by FROM platform_settings WHERE key = $1 FOR UPDATE`, [key]);
+    const { rows } = await c.query(`SELECT value, updated_by, updated_at, (SELECT name FROM staff WHERE id = updated_by) AS by FROM platform_settings WHERE key = $1 FOR UPDATE`, [key]);
     const saved = rows[0]?.value ?? null;
     const now = cleanSetting(key, saved) ?? SETTING_DEFAULTS[key];
     const sent = part ? { ...(now as Record<string, unknown>), ...part } : body?.value;
     let value = cleanSetting(key, sent);
     /* thrown, so the transaction is rolled back and nothing (not even the starting row above) is kept */
     if (value === null) throw BAD;
+    /* changed since the card loaded it. The same save sent again (its first answer was lost) is already kept. */
+    const fields = part ? Object.keys(part) : null;
+    const ship = key === "dukkan_ship" ? (now as BastahShip) : null;
+    if (!sameFields(body?.was, now, fields, ship)) {
+      if (sameFields(value, now, fields, ship)) return { before: now, first: false, value: now, again: true };
+      refusal = { result: "changed", value: now, updatedAt: rows[0]?.updated_at ?? null, by: rows[0]?.by ?? null };
+      throw REFUSED;
+    }
     if (key === "dukkan_ship") {
       /* what each city became (kept, renamed in either language, or taken off), and the old names of the renamed ones:
          worked out here from what was saved, never taken from the browser */
@@ -138,14 +149,18 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     if (key === "dukkan_ship") await carryRenamedCities(c, moves);
     /* the log keeps the value that was in effect before the save (the starting one on a first save, flagged "first"), so
        every change can be told from what to what, e.g. Bastah Ship's price history */
-    return { before: now, first: rows[0]?.updated_by == null, value };
+    return { before: now, first: rows[0]?.updated_by == null, value, again: false };
   }).catch((e) => {
     if (e === BAD || e === REFUSED) return null;
     throw e;
   });
-  if (refusal) return answer(refusal, (refusal as { result: string }).result === "confirm" ? 409 : 400);
+  if (refusal) return answer(refusal, ["confirm", "changed"].includes((refusal as { result: string }).result) ? 409 : 400);
   if (!out) return answer({ result: "invalid" }, 400);
   const value = out.value;
+  if (out.again) {
+    if (key === "store_legal_templates") await forgetConfirmation(req);
+    return answer({ result: "ok", value });
+  }
   await audit(req, me.id, "settings.change", { type: "setting", id: key }, cleanLine(body?.reason ?? "", 300) || null, {
     before: out.before,
     after: value,

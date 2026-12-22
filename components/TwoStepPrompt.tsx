@@ -289,7 +289,7 @@ export function TwoStepPrompt() {
       /* still checked: turned on meanwhile (another tab), or signed out: closed and not asked again */
       void merchantCall("/api/auth/totp/setup", "GET").then((r) => {
         if (!gone && r?.status === 200) setPhoneOk(r.data.phone === true);
-        if (gone || !r || r.status >= 500 || (r.status === 200 && r.data.on === false)) return;
+        if (gone || !r || r.status >= 500 || r.status === 429 || (r.status === 200 && r.data.on === false)) return;
         forget();
         setShow(false);
         giveBack();
@@ -305,8 +305,8 @@ export function TwoStepPrompt() {
         if (r?.status === 200 && r.data.on === false) return offNow();
         setWaiting(false);
         unwatch();
-        /* on already (or signed out): nothing to ask in this tab; the server unreachable: asked again on the next page */
-        if (r && r.status < 500) forget();
+        /* on already (or signed out): nothing to ask in this tab; the server unreachable or busy: asked again on the next page */
+        if (r && r.status < 500 && r.status !== 429) forget();
         giveBack();
       });
     }

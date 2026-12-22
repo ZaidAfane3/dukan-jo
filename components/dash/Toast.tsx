@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "framer-motion";
 import { BastahLogo } from "../BastahLogo";
+import { leaveFirst } from "../leaveGuard";
 import { usePrefs } from "../Prefs";
 import { getNotifications, markRead, notificationLink, notificationsComplete, onNotificationsChange, refreshServerNotifications } from "../notifications";
 import { merchantMoney } from "../moneyText";
@@ -596,7 +597,7 @@ function useNewOrderPopup() {
           onClick: () => {
             markRead(n.id);
             const href = notificationLink(n);
-            if (href) router.push(href);
+            if (href) leaveFirst(() => router.push(href));
           },
         });
       }

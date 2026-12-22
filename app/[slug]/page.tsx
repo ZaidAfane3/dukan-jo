@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cache, Suspense } from "react";
 import { cookies, headers } from "next/headers";
-import { publicStore, storeLoadingLook, storeRows } from "@/server/publicStore";
+import { publicStore, returnsWhilePaused, storeLoadingLook, storeRows } from "@/server/publicStore";
 import type { PublicStore as Store } from "@/components/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
@@ -219,6 +219,9 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
      whatever the visitor's language or the address (?lang=) asks */
   const lang = store.status === "open" ? (store.onlyLang ?? (await visitorLang(q))) : "ar";
   const view = store.status === "open" ? firstView(store, q, lang) : undefined;
+  /* a paused store still opens its return page (?account=returns), alone */
+  const read = store.status === "paused" && q.account === "returns" ? await rows(slug) : null;
+  const returns = read && (await returnsWhilePaused(read));
   const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
   const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, productInLang(product, lang)) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
   /* the store is drawn on the server with its products (PublicStore), on the product, page or category of the address,
@@ -227,7 +230,7 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
     <>
       {ld && <JsonLd data={ld} />}
       {!early && store.status === "open" && showScript(lang, !!store.onlyLang) && <StoreBootScript code={showScript(lang, !!store.onlyLang)!} />}
-      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} />
+      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} returns={returns} />
     </>
   );
 }

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
              200 { result: "ok", sent, left, stub? }, 202 { result: "sending", left } (the email service gave no clear
              answer, or nobody waits but some are in such a batch: finished by the sweep in a few minutes), 400 "invalid",
              403 "plan" (his plan has no back-in-stock emails), 404 "none" (gone, or nobody waiting),
-             409 "closed" / "sold-out", 429 "slow-down", 503 "no-sender" / "failed".
+             409 "closed" / "sold-out" / "orders-paused" (his plan paused new orders; the waiting stay), 429 "slow-down", 503 "no-sender" / "failed".
      DELETE  clears those still waiting (nobody is emailed): 200 { result: "ok", cleared }, 400 "invalid". */
 
 const MAX_BODY = 300;

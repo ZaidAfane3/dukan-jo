@@ -90,6 +90,18 @@ describe("R25: the customer's invoice link and the A4 invoice print the same sal
   });
 });
 
+describe("the courier is the order's own on both invoices, whatever the store's setting is today", () => {
+  it("Bastah Ship, his own courier, nothing to deliver", async () => {
+    for (const shipBy of ["dukkan", "own", "none"] as const) {
+      fake.row = { ...ROW, ship_by: shipBy };
+      const link = (await linkView()).data.carrier;
+      fake.row = ROW;
+      expect(orderSheet({ ...order, shipBy }, "en").carrier).toBe(link);
+      expect(link === "Bastah Ship").toBe(shipBy === "dukkan");
+    }
+  });
+});
+
 describe("R25: invoice dates are Jordan time, whatever the browser's time zone", () => {
   it("an order placed at 22:30 UTC on 31 Dec 2026 is dated 1 January 2027 on the A4 invoice", () => {
     const d = orderSheet(order, "en").date;

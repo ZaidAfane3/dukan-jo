@@ -380,7 +380,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     deliveryNote: "ملاحظات التوصيل",
     payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
     cashShort: "نقدًا",
-    cancelledPay: "ملغي — لم يُدفع",
+    cancelledPay: "ملغي، لم يُدفع",
     refundedPay: "أُعيد المبلغ للعميل",
     changeStatus: "تغيير حالة الطلب",
     statusAsk: "هل تريد تغيير حالة هذا الطلب إلى «{status}»؟",
@@ -431,6 +431,8 @@ const boardEn = {
   archivedOneHint: "Find it in «Archive» at the top",
   archivedMany: "{x} orders moved to the archive",
   archivedManyHint: "Find them in «Archive» at the top",
+  archivedSome: "{x} of {n} orders moved to the archive",
+  archivedSomeHint: "The rest didn't move and are still selected. Try them again.",
   archiveFirst: "Move it to Delivered first",
   selectedOne: "1 order selected",
   selectedMany: "{x} orders selected",
@@ -538,6 +540,7 @@ const boardEn = {
   feeLabel: "Delivery fee",
   errFee: "A fee in JOD, like 2.50",
   errProducts: "Add a product to the order.",
+  errTooBig: "One order can come to at most 1,000,000 JOD. Make the quantity smaller.",
   soon: "Coming soon!",
   note: "Note (optional)",
   created: "Order created",
@@ -575,6 +578,8 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     archivedOneHint: "تجده في «الأرشيف» أعلى الصفحة",
     archivedMany: "نُقلت {x} طلبات إلى الأرشيف",
     archivedManyHint: "تجدها في «الأرشيف» أعلى الصفحة",
+    archivedSome: "نُقل {x} من {n} طلب إلى الأرشيف",
+    archivedSomeHint: "الباقي لم يُنقل وما زال محددًا. حاول نقله مرة أخرى.",
     archiveFirst: "انقل الطلب إلى «تم التوصيل» أولًا",
     selectedOne: "طلب واحد محدد",
     selectedMany: "{x} طلبات محددة",
@@ -678,6 +683,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     feeLabel: "رسوم التوصيل",
     errFee: "رسوم بالدينار، مثل 2.50",
     errProducts: "أضف منتجًا إلى الطلب.",
+    errTooBig: "أقصى قيمة للطلب الواحد 1,000,000 دينار. قلّل الكمية.",
     soon: "قريبًا!",
     note: "ملاحظة (اختياري)",
     created: "أُنشئ الطلب",
@@ -1172,3 +1178,7 @@ export const invoicePageCopy = {
   store: { ar: "المتجر", en: "Store" },
   contact: { ar: "تواصل مع المتجر", en: "Contact the store" },
 } as const;
+
+/** An order's status in words, wherever a list or a file shows it: one he deleted (a cancelled order with his reason:
+    records.ts deletedWhy) says «محذوف» */
+export const orderStatusName = (x: { status: StatusKey; deletedWhy?: string }, lang: Lang): string => (x.deletedWhy ? ordersCopy[lang].deleted : ordersCopy[lang].statuses[x.status]);

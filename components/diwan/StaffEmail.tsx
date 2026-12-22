@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { latin } from "@/components/digits";
+import { codeDigits } from "@/components/digits";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { Btn, field, send, useT } from "./ui";
@@ -151,14 +151,13 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
           <input
             key={step}
             id="st-email-code"
-            className={`${field} text-center text-xl font-semibold tracking-[0.4em] tabular-nums`}
+            className={`${field} text-center !text-xl font-semibold tracking-[0.4em] tabular-nums`}
             dir="ltr"
             inputMode="numeric"
             autoComplete="one-time-code"
-            maxLength={7}
             value={code}
             /* a code typed in Arabic digits (٠-٩) counts the same as one in Latin digits */
-            onChange={(e) => setCode(latin(e.target.value).replace(/[^\d ]/g, ""))}
+            onChange={(e) => setCode(codeDigits(e.target.value))}
             data-autofocus
           />
           <button

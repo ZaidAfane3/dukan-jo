@@ -177,7 +177,7 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
         </td>
         <td className={`${cell} whitespace-nowrap tabular-nums`}>
           {f.num(r.views)}
-          <span className="text-dk-muted"> / {r.reach == null ? "—" : f.num(r.reach)}</span>
+          <span className="text-dk-muted"> / {r.reach == null ? "-" : f.num(r.reach)}</span>
         </td>
         <td className={`${cell} text-end`}>
           {!asking && (

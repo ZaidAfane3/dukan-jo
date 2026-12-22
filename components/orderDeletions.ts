@@ -53,18 +53,21 @@ export function logDeletion(orderId: number, reason: string): boolean {
     /* storage unavailable: the order is still deleted */
   }
   if (onServer()) {
-    /* after any earlier send for the same order (deleted, put back and deleted again), so an undo that waits for this
-       one waits for those too */
-    const going = (sending.get(rec.orderId) ?? Promise.resolve()).then(() => sendDeletion(rec));
-    sending.set(rec.orderId, going);
-    void going.finally(() => {
-      if (sending.get(rec.orderId) === going) sending.delete(rec.orderId);
-    });
+    inTurn(rec.orderId, () => sendDeletion(rec));
   }
   return true;
 }
 
-/* the deletions being sent right now, by order: an undo waits for its deletion to arrive before it takes it back */
+/* What is sent for one order goes one at a time (deleted, put back, deleted again): the last one is what Bastah keeps */
+function inTurn(orderId: number, send: () => Promise<void>): void {
+  const going = (sending.get(orderId) ?? Promise.resolve()).then(send);
+  sending.set(orderId, going);
+  void going.finally(() => {
+    if (sending.get(orderId) === going) sending.delete(orderId);
+  });
+}
+
+/* what is being sent right now, by order: an undo waits for its deletion to arrive before it takes it back */
 const sending = new Map<number, Promise<void>>();
 /* the sends waiting to be tried again, by order: an undo ends the wait at once (the send then sees it was undone) */
 const waiting = new Map<number, Set<() => void>>();
@@ -101,8 +104,8 @@ function pause(orderId: number, ms: number): Promise<void> {
 
 const wakeSends = (orderId: number) => [...(waiting.get(orderId) ?? [])].forEach((wake) => wake());
 
-/** Takes back the record of a deletion that was undone (the order is back in the list): from this browser, and from
-    Bastah's side for a signed-in account (the server takes back only a record made in the last few minutes). Without
+/** Takes back the record of a deletion that was undone or put back from the archive, whenever it was made: from this
+    browser, and from Bastah's side for a signed-in account. Without
     this an order that was put back would still be listed as deleted, with its reason, in Diwan. */
 export function unlogDeletion(orderId: number): void {
   try {
@@ -114,7 +117,7 @@ export function unlogDeletion(orderId: number): void {
   wakeSends(orderId);
   /* after the deletion itself has arrived, with every try of it (else the server would take back nothing, then save
      the record) */
-  if (onServer()) void (sending.get(orderId) ?? Promise.resolve()).then(() => takeBack(orderId));
+  if (onServer()) inTurn(orderId, () => takeBack(orderId));
 }
 
 /* Asks the server to take a deletion's record back; tried again a little later (twice at most) when the server could

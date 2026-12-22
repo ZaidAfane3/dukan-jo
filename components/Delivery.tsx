@@ -25,6 +25,7 @@ import { demoActive } from "./demoSandbox";
 import { TOUR_COURIER_KEY, type TourCourier } from "./demoData";
 import { FileDrop } from "./FileDrop";
 import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
+import { useLeaveGuard } from "./leaveGuard";
 import { sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { moneyText } from "./moneyText";
@@ -148,8 +149,20 @@ export function Delivery() {
 
   usePageTitle(`${brandName(lang)} | ${w.title}`);
 
+  /* the form as last filled or saved, to know what he changed since (the city by its English name: it follows the page's
+     language by itself) */
+  const [filled, setFilled] = useState(0);
+  const [kept, setKept] = useState("");
+  const typed = JSON.stringify([mode, pickup, inLang(city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, "en"), address, courierNote, kind, name, phone, fee, cities, opts, ownFree]);
+  useEffect(() => {
+    if (filled) setKept(typed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form was filled or saved
+  }, [filled]);
+  useLeaveGuard(kept !== "" && typed !== kept);
+
   /* the form shows the saved delivery options (when the page opens, and after an undo) */
   const fill = (v: SavedSetup | null) => {
+    setFilled((n) => n + 1);
     setSetup(v);
     setPickup(v?.pickup ?? false);
     setErrors({});
@@ -270,6 +283,7 @@ export function Delivery() {
     /* the proofs still waiting for a check follow the partner's new name */
     if (shipping?.mode === "own") syncProofPartner(shipping.name, shipping.kind);
     setSetup({ ...base, pickup, shipping });
+    setFilled((n) => n + 1);
     /* an Undo puts the options back as they were before this save, unless they were saved again since (another tab, the setup) */
     const after = savedOf(loadSetup());
     const undo = valueUndo({

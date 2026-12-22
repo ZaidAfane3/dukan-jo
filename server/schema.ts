@@ -119,6 +119,9 @@ export const DIWAN_SCHEMA = `
      answer) saves one payment, never two (QA 31) */
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS request_key TEXT;
   CREATE UNIQUE INDEX IF NOT EXISTS payments_request ON payments (account_id, request_key) WHERE request_key IS NOT NULL;
+  /* what it paid for: the months it added to the store's "paid until" (0: none) and the plan. Empty before this was kept. */
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS months INT;
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan TEXT;
 
   /* ---------- tables gone on 2026-11-23 ----------
      Unused since 2026-11-16 and kept until now only for their old rows (a copy is taken before this goes live):
@@ -142,6 +145,8 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan TEXT CHECK (plan IN ('basic', 'growth', 'pro'));
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_since DATE;
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_paid_until DATE;
+  /* the day of the month it is paid to, kept through shorter months (components/plans.ts planDayOf); NULL: the date's own */
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_day SMALLINT;
   /* the last thing the merchant was told of his plan ending, with the date it was about (server/planRenewals.ts) */
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_told TEXT;
   /* the free start of a store with no plan (server/freeStart.ts): free_used_at: when its last free order came, saved once,
@@ -755,10 +760,11 @@ export const DIWAN_SCHEMA = `
      One row per code asked for. contact_hash: the fingerprint of the email or mobile it was asked for (crypto.ts
      emailKey / phoneKey), which the code is checked against. account_id is NULL when nobody has that email or mobile:
      the row is still made (with a code that can never match), so asking for and checking a code answer the same whether
-     there is an account or not. code_hash: an HMAC of the code with the server's key, never the code. Only the newest
-     code of an account (and of a contact) is good: asking again marks the older ones used. A right code gives a reset
+     there is an account or not. code_hash: an HMAC of the code with the server's key, never the code. Every
+     good code of a contact works until one is used (limits: server/passwordReset.ts). A right code gives a reset
      token (only its SHA-256 kept here) good for one password change within 15 minutes. ip_hash: a keyed fingerprint of
-     the address that asked, never the address. Rows are cleared a day after they ran out. */
+     the address that asked, never the address. attempts: wrong tries from the connection that asked; shared_tries: from
+     every other one. Rows are cleared a day after they ran out. */
   CREATE TABLE IF NOT EXISTS password_resets (
     id               BIGSERIAL PRIMARY KEY,
     account_id       BIGINT REFERENCES accounts (id) ON DELETE CASCADE,
@@ -774,6 +780,7 @@ export const DIWAN_SCHEMA = `
     used_at          TIMESTAMPTZ,
     ip_hash          TEXT NOT NULL DEFAULT ''
   );
+  ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS shared_tries SMALLINT NOT NULL DEFAULT 0;
   CREATE INDEX IF NOT EXISTS password_resets_contact ON password_resets (contact_hash, id DESC);
   CREATE INDEX IF NOT EXISTS password_resets_account ON password_resets (account_id) WHERE account_id IS NOT NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS password_resets_token ON password_resets (token_hash) WHERE token_hash IS NOT NULL;
@@ -791,7 +798,8 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS accounts_name_keys_old3 ON accounts (id) WHERE name_keys_v < 3;
 
   /* ---------- the rule a shops row's order_count and total_sales were counted by (server/shops.ts SHOP_COUNTS_VERSION) ----------
-     1: the merchant's own rule (no card/CliQ test orders; sales are the orders his Home calls sales). A row counted by
+     1: the merchant's own rule (no card/CliQ test orders; sales are the orders his Home calls sales). 2: the same, with
+     what he kept of an order whose every piece came back. A row counted by
      an older rule is counted again by prepareShops, in batches. */
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS counts_v SMALLINT NOT NULL DEFAULT 0;
   /* the store's delivery way, for Diwan's store page (filled with counts_v 1): its own courier's name (ship_mode 'own';
@@ -1112,8 +1120,8 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS documents_waiting_sent ON documents (sent_at) WHERE status = 'waiting' AND NOT draft AND removed_at IS NULL;
   CREATE INDEX IF NOT EXISTS ticket_messages_merchant ON ticket_messages (created_at) WHERE author = 'merchant';
   CREATE INDEX IF NOT EXISTS store_orders_ship_new ON store_orders (created_at) WHERE ship_by = 'dukkan';
-  /* ship_ready_at: when a store order became Bastah Ship's to deliver: when it was placed, or for one brought back from cancelled or refunded, when he moved it on (server/storeOrders.ts
-     setStoreOrderStatus). Diwan's red number beside Bastah Ship counts from it, so an order confirmed after staff last
+  /* ship_ready_at: when a store order became Bastah Ship's to deliver: when it was placed, or for one brought back from cancelled, refunded or delivered, when he moved it on (server/storeOrders.ts
+     shipFollows). Diwan's red number beside Bastah Ship counts from it, so an order confirmed after staff last
      opened the page is still new to them. Orders from before it was kept take the time they were placed. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_ready_at TIMESTAMPTZ;
   ALTER TABLE store_orders ALTER COLUMN ship_ready_at SET DEFAULT now();
@@ -1396,6 +1404,12 @@ export const DIWAN_SCHEMA = `
      (only rows that have one and none yet: safe to run again). */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS first_delivered_at TIMESTAMPTZ;
   UPDATE store_orders SET first_delivered_at = delivered_at WHERE first_delivered_at IS NULL AND delivered_at IS NOT NULL;
+  /* Bastah Ship's state follows the merchant's status (server/storeOrders.ts shipFollows, 23 Dec 2026): the orders whose
+     status he changed before it did are put right once */
+  UPDATE store_orders SET ship_state = 'delivered', ship_note = NULL, ship_staff = NULL, ship_at = COALESCE(delivered_at, updated_at)
+   WHERE ship_by = 'dukkan' AND status = 'delivered' AND ship_state <> 'delivered';
+  UPDATE store_orders SET ship_state = 'waiting', ship_note = NULL, ship_staff = NULL, ship_at = NULL, ship_ready_at = now()
+   WHERE ship_by = 'dukkan' AND status IN ('pending', 'processing', 'shipping') AND ship_state = 'delivered';
   /* a store's delivered orders, counted for its card */
   CREATE INDEX IF NOT EXISTS store_orders_delivered ON store_orders (account_id) WHERE status = 'delivered';
 
@@ -1727,6 +1741,8 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS order_status_history_at ON order_status_history (account_id, changed_at);
   /* a page of store orders reads only its own orders' rows (server/reportData.ts orderFactsFor) */
   CREATE INDEX IF NOT EXISTS order_status_history_store ON order_status_history (store_order_id) WHERE store_order_id IS NOT NULL;
+  /* Diwan's sales across every store go by the time of each change (server/shops.ts SALE_MOVES_SQL) */
+  CREATE INDEX IF NOT EXISTS order_status_history_time ON order_status_history (changed_at) WHERE source = 'store';
   /* the status "Awaiting review" is gone (see store_orders above): its rows say New */
   UPDATE order_status_history SET from_value = 'pending' WHERE field = 'status' AND from_value = 'review';
   UPDATE order_status_history SET to_value = 'pending' WHERE field = 'status' AND to_value = 'review';
@@ -1752,6 +1768,7 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS order_refunds_account ON order_refunds (account_id, refunded_at);
   CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (account_id, order_no) WHERE undone_at IS NULL;
   CREATE INDEX IF NOT EXISTS order_refunds_store ON order_refunds (store_order_id) WHERE store_order_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS order_refunds_time ON order_refunds (refunded_at) WHERE lines IS NOT NULL;
 
   /* Return requests («طلبات الإرجاع», server/returns.ts; the rules: components/returnRules.ts). One row per request.
      source / store_order_id / order_no: the order, as in order_refunds. opened_by: the customer, or the merchant from the
@@ -1783,6 +1800,7 @@ export const DIWAN_SCHEMA = `
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
   );
   CREATE INDEX IF NOT EXISTS order_returns_account ON order_returns (account_id, id DESC);
+  CREATE INDEX IF NOT EXISTS order_returns_full ON order_returns (account_id, order_no) WHERE full_return;
   CREATE UNIQUE INDEX IF NOT EXISTS order_returns_open ON order_returns (account_id, source, order_no) WHERE status IN ('requested', 'accepted', 'received');
   /* A request's photos (at most RETURN_PHOTOS): checked like a product photo, their hidden data taken out, and sealed:
      only the store's merchant is ever served them (app/api/returns/photos/[id]). */

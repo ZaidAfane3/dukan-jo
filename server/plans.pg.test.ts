@@ -135,6 +135,14 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     await sweepFreeStarts();
     await sweepFreeStarts();
     expect(await bell(s.id)).toEqual(["freeUsed", "freePaused"]);
+    /* and by email, once, on the sweep's queue */
+    const { sendQueuedNotices } = await import("./notify");
+    const { freePausedEmail } = await import("./emailWords");
+    const paused = () => mails.filter((m) => m.subject.includes(freePausedEmail("ar").subject)).length;
+    mails.length = 0;
+    await sendQueuedNotices();
+    await sendQueuedNotices();
+    expect(paused()).toBe(1);
     /* staff give him a plan */
     const { POST } = await import("@/app/api/diwan/shops/[id]/plan/route");
     const res = await POST(req(`/api/diwan/shops/${s.id}/plan`, "POST", { plan: "basic", paidUntil: null, was: { plan: null, paidUntil: null }, myPassword: PASSWORD }, staffCookie), { params: Promise.resolve({ id: s.id }) });
@@ -301,6 +309,48 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect(two.filter((r) => r.status === 200)).toHaveLength(1);
   });
 
+  it("while the plan pauses new orders: no back-in-stock email and no campaign, nothing claimed or counted; a batch already going finishes", async () => {
+    await pool.query(`INSERT INTO platform_settings (key, value) VALUES ('campaign_limits', '{"gapDays":0}') ON CONFLICT (key) DO NOTHING`);
+    const { startCampaign } = await import("./campaigns");
+    const { backInStockSignup, notifyBackInStock, sweepBackInStock } = await import("./storeSignups");
+    const { listStoreCarts } = await import("./storeCarts");
+    const s = await store("growth", [{ id: 1, name: "P1", price: 5, unlimited: false, quantity: 0, kind: "physical" }]);
+    await buyers(s.id, 2);
+    for (const who of ["w1", "w2"]) expect((await backInStockSignup(s.slug, { email: `${who}-${s.id}@example.com`, lang: "en", product: 1 })).status).toBe(200);
+    await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-products'`, [s.id, JSON.stringify(products(1))]);
+    await pool.query(`INSERT INTO store_cart_auto (account_id, enabled, first_hours, on_since) VALUES ($1, true, 1, now())`, [s.id]);
+    const auto = async () => (await listStoreCarts(s.id, 30)).auto;
+    expect(await auto()).toMatchObject({ on: true, closed: false, paused: false });
+    const until = (days: number) => pool.query(`UPDATE shops SET plan_paid_until = (now() AT TIME ZONE 'Asia/Amman')::date - $2::int WHERE account_id = $1`, [s.id, days]);
+    const signups = async () => (await pool.query(`SELECT email, claim_key, notified_at FROM store_signups WHERE account_id = $1 ORDER BY id`, [s.id])).rows;
+    const press = () => notifyBackInStock(s.id, { product: 1, size: "", colour: "" });
+    await until(60);
+    const before = await signups();
+    const draft = await campaign(s.id);
+    expect(await press()).toEqual({ status: 409, body: { result: "orders-paused" } });
+    expect(await signups()).toEqual(before);
+    expect(before.every((r) => r.email && !r.claim_key && !r.notified_at)).toBe(true);
+    expect(await startCampaign(s.id, draft)).toEqual({ status: 409, body: { result: "orders-paused" } });
+    expect((await pool.query(`SELECT status, recipients FROM store_campaigns WHERE id = $1`, [draft])).rows[0]).toMatchObject({ status: "draft", recipients: 0 });
+    expect((await pool.query(`SELECT count(*)::int AS n FROM store_campaign_recipients WHERE campaign_id = $1`, [draft])).rows[0].n).toBe(0);
+    expect(await auto()).toMatchObject({ closed: true, paused: true });
+    /* closed by himself as well: closed is what the page says */
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-maintenance', '{"on":true}')`, [s.id]);
+    await pool.query(`UPDATE shops SET paused = true WHERE account_id = $1`, [s.id]);
+    expect(await auto()).toMatchObject({ closed: true, paused: false });
+    await pool.query(`DELETE FROM store_data WHERE account_id = $1 AND key = 'seen-maintenance'`, [s.id]);
+    await pool.query(`UPDATE shops SET paused = false WHERE account_id = $1`, [s.id]);
+    /* one claimed before the pause is finished by the sweep */
+    await pool.query(`UPDATE store_signups SET claim_key = 'back-in-stock:old', claimed_at = now() - interval '1 hour', key_at = now() - interval '1 hour' WHERE id = (SELECT min(id) FROM store_signups WHERE account_id = $1)`, [s.id]);
+    await sweepBackInStock();
+    expect((await signups()).map((r) => r.notified_at !== null)).toEqual([true, false]);
+    /* paid again: both go */
+    await until(-20);
+    expect((await press()).status).toBe(200);
+    expect((await signups()).every((r) => r.notified_at !== null)).toBe(true);
+    expect((await startCampaign(s.id, draft)).status).toBe(200);
+  });
+
   it("automatic cart reminders: none on Basic, 1 on Growth, 3 on Pro, and none while orders are paused", async () => {
     const { planRemindersSql } = await import("./plans");
     const { freePausedSql } = await import("./freeStart");
@@ -356,6 +406,28 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect((await visits.GET(req("/api/visits", "GET", undefined, cookie))).status).toBe(200);
   });
 
+  it("Instagram switched off in Diwan: the account connected before still shows and can be disconnected, nothing else opens", async () => {
+    const s = await store("pro");
+    const cookie = await signIn(s.id);
+    await pool.query(`INSERT INTO instagram_links (account_id, token, ig_user_id, username) VALUES ($1, 'none', '1', 'myshop')`, [s.id]);
+    await pool.query(`INSERT INTO platform_settings (key, value) VALUES ('instagram_import', '{"on":false,"maxPosts":50}') ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+    try {
+      const ig = await import("@/app/api/instagram/route");
+      const status = async () => (await ig.GET(req("/api/instagram", "GET", undefined, cookie))).json();
+      expect(await status()).toMatchObject({ on: false, connected: true, username: "myshop", login: false });
+      const { igCall } = await import("@/app/api/instagram/guard");
+      for (const method of ["GET", "POST"]) {
+        const shut = (await igCall(req("/api/instagram/posts", method, method === "GET" ? undefined : {}, cookie), null)) as NextResponse;
+        expect({ status: shut.status, body: await shut.json() }).toMatchObject({ status: 403, body: { result: "off" } });
+      }
+      expect((await ig.DELETE(req("/api/instagram", "DELETE", undefined, cookie))).status).toBe(200);
+      expect(await status()).toMatchObject({ on: false, connected: false });
+      expect(await status()).not.toHaveProperty("username");
+    } finally {
+      await pool.query(`DELETE FROM platform_settings WHERE key = 'instagram_import'`);
+    }
+  });
+
   it("Instagram: only the posts that fit the plan are added", async () => {
     await setPlans({ plans: { ...PLANS_DEFAULT.plans, basic: { ...PLANS_DEFAULT.plans.basic, products: 2 }, growth: { ...PLANS_DEFAULT.plans.growth, products: 3 } } });
     const s = await store("growth", products(2));
@@ -369,6 +441,12 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
       expect(r.added).toHaveLength(1);
       expect(r.failed).toEqual([{ id: ids[1], why: "plan" }]);
       expect(live(await stored(s.id, "seen-products"))).toBe(3);
+      /* no picture is fetched or kept for a post past the plan */
+      expect(fetched).toHaveBeenCalledTimes(1);
+      const again = await importPosts(pool, s.id, "IG-test", ids, { lang: "en", created: () => ++next });
+      expect(again).toEqual({ added: [], skipped: [ids[0]], failed: [{ id: ids[1], why: "plan" }] });
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect((await pool.query(`SELECT count(*)::int AS n FROM media WHERE account_id = $1`, [s.id])).rows[0].n).toBe(1);
     } finally {
       fetched.mockRestore();
     }
@@ -407,7 +485,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     const { POST } = await import("@/app/api/diwan/shops/[id]/payments/route");
     const ctx = { params: Promise.resolve({ id: s.id }) };
     const today = (await pool.query(`SELECT (now() AT TIME ZONE 'Asia/Amman')::date::text AS d`)).rows[0].d;
-    const pay = { amount: "19.99", method: "cliq", paidOn: today, months: 1, plan: "growth", myPassword: PASSWORD };
+    const pay = { amount: "19.99", method: "cliq", paidOn: today, months: 1, plan: "growth", was: { plan: "basic", paidUntil: null }, myPassword: PASSWORD };
     expect((await POST(req(`/api/diwan/shops/${s.id}/payments`, "POST", pay), ctx)).status).toBe(401);
     const r = await POST(req(`/api/diwan/shops/${s.id}/payments`, "POST", pay, staffCookie), ctx);
     expect({ status: r.status, body: await r.json() }).toMatchObject({ status: 200 });
@@ -418,7 +496,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
 
   it("Diwan: the plans' settings are staff only and refused when they can't be right", async () => {
     const { PUT } = await import("@/app/api/diwan/settings/route");
-    const send = (value: unknown, cookie: string) => PUT(req("/api/diwan/settings", "PUT", { key: "plans", value }, cookie));
+    const send = (value: unknown, cookie: string) => PUT(req("/api/diwan/settings", "PUT", { key: "plans", value, was: PLANS_DEFAULT }, cookie));
     const next = { ...PLANS_DEFAULT, freeOrders: 7, features: { ...PLANS_DEFAULT.features, instagram: "basic" } };
     expect((await send(next, "")).status).toBe(401);
     expect((await send({ ...next, chooseDays: 0 }, staffCookie)).status).toBe(400);

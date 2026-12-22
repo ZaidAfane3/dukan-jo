@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { brandName, dateLocale } from "./content";
+import { jordanText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { PreviewEye, PreviewWindow } from "./ThemePopup";
@@ -16,6 +17,7 @@ import { themeWords } from "./themesContent";
 import { Glyph, TwoTone } from "./themeIcons";
 import { btnBad, btnGhost, btnInk, EASE, fadeUp, line, pillBrand, pillGood, pillSoft, roundBtn, ThemesHead } from "./themeLook";
 import { applyTheme, copyName, designGoesToDraft, copyTheme, customizeTheme, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, isOwnMade, loadThemeState, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, unboughtIn, type ThemeInfo, type ThemeState } from "./themes";
+import { useLeaveGuard } from "./leaveGuard";
 import { sendNow, THEME_NOT_BOUGHT } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { input } from "./designer/controls";
@@ -79,6 +81,7 @@ export function MyThemes() {
   /* the design is already kept as a theme from this box (its id and the name it was kept with): Save again (after "Try
      again") only sends it again, renaming it first when he changed the name since */
   const namingKept = useRef<{ id: string; title: string } | null>(null);
+  const leaveNaming = useLeaveGuard(naming !== null && naming !== w.defaultName && namingSave.state !== "success");
   /* the theme shown in the preview window (the eye, or a click on its picture) */
   const [previewing, setPreviewing] = useState<ThemeInfo | null>(null);
   /* the theme whose name he is changing, and the name typed so far */
@@ -269,7 +272,7 @@ export function MyThemes() {
                   if (e.key === "Escape") {
                     e.preventDefault();
                     e.stopPropagation();
-                    setNaming(null);
+                    leaveNaming(() => setNaming(null));
                   }
                 }}
                 maxLength={NAME_MAX}
@@ -278,7 +281,7 @@ export function MyThemes() {
             </label>
             <div className="mt-3.5 flex gap-2">
               <StatefulButton type="button" onClick={saveCurrent} state={namingSave.state} className={`${btnInk} px-4 py-[9px] text-[13px]`}>{w.save}</StatefulButton>
-              <button type="button" onClick={() => setNaming(null)} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.cancel}</button>
+              <button type="button" onClick={() => leaveNaming(() => setNaming(null))} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.cancel}</button>
             </div>
           </motion.section>
         )}
@@ -384,7 +387,7 @@ export function MyThemes() {
                       </div>
                       {sub && <p className="mt-1.5 text-[13px] leading-[1.55] text-muted">{sub}</p>}
                       <p className="mt-1 text-xs text-muted">
-                        {kind === "default" ? w.defaultNote : `${kind === "bought" ? w.boughtOn : w.savedOn}: ${new Date(at).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric" })}`}
+                        {kind === "default" ? w.defaultNote : `${kind === "bought" ? w.boughtOn : w.savedOn}: ${jordanText(at, dateLocale(lang), { day: "numeric", month: "long", year: "numeric" })}`}
                       </p>
 
                       {ask ? (
@@ -492,6 +495,8 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
   const ref = useRef<HTMLInputElement>(null);
   /* Save shows the new name reaching the server (StatefulButton.tsx); the box closes once it says "Saved" */
   const saving = useSaveState();
+  const leave = useLeaveGuard(value !== name && saving.state !== "success");
+  const cancel = () => leave(onCancel);
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
   useEffect(() => {
@@ -544,7 +549,7 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
           if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
-            onCancel();
+            cancel();
           }
         }}
         aria-invalid={!!err}
@@ -566,7 +571,7 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
       </div>
       <div className="mt-1 flex gap-2">
         <StatefulButton type="submit" state={saving.state} className={`${btnInk} px-4 py-[9px] text-[13px]`}>{w.save}</StatefulButton>
-        <button type="button" onClick={onCancel} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.cancel}</button>
+        <button type="button" onClick={cancel} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.cancel}</button>
       </div>
     </motion.form>
   );

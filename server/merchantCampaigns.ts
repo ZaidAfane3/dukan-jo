@@ -12,8 +12,10 @@ import { blind, plainParams } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { bastahCampaignFoot } from "./emailWords";
-import { readSetting } from "./settings";
+import { readSetting, type Reader } from "./settings";
+import { sameValue } from "./sameSetting";
 import { STORE_ORDERS_SQL } from "./shops";
+import { inTransaction } from "./tickets";
 
 /* Bastah's own campaigns to merchants (Diwan > Marketing > Campaigns to merchants; tables merchant_campaigns,
    merchant_campaign_recipients and accounts.marketing_off_at in server/schema.ts; the rules of the texts and the
@@ -120,25 +122,28 @@ export async function marketingUnsubInfo(t: unknown): Promise<MarketingState | n
 
 /** The message at the top of the unsubscribe page, as Bastah's team set it in Diwan (the default for a language left
     empty) */
-export async function readUnsubText(): Promise<UnsubText> {
-  const { rows } = await (await db()).query(`SELECT value FROM platform_settings WHERE key = 'dukkan_unsub_page'`);
+export async function readUnsubText(q?: Reader, lock = false): Promise<UnsubText> {
+  const { rows } = await (q ?? (await db())).query(`SELECT value FROM platform_settings WHERE key = 'dukkan_unsub_page'${lock ? " FOR UPDATE" : ""}`, []);
   const v = cleanUnsubText(rows[0]?.value) ?? { en: "", ar: "" };
   return { en: v.en || UNSUB_TEXT_DEFAULT.en, ar: v.ar || UNSUB_TEXT_DEFAULT.ar };
 }
 
 /** Diwan's edit of that message: what was set before and after (for the activity log), or null when one language is
-    too long. Saving a language empty (or as the default) puts the default back. */
-export async function saveUnsubText(staffId: string, v: unknown): Promise<{ before: UnsubText; after: UnsubText } | null> {
+    too long. Saving a language empty (or as the default) puts the default back. `was`: the message he opened; another
+    one saved since is not written over (`newer`: it). The same save sent again changes nothing (before = after). */
+export async function saveUnsubText(staffId: string, v: unknown, was: unknown): Promise<{ before: UnsubText; after: UnsubText } | { newer: UnsubText } | null> {
   const typed = cleanUnsubText(v);
   if (!typed) return null;
-  const before = await readUnsubText();
   const keep = { en: typed.en === UNSUB_TEXT_DEFAULT.en ? "" : typed.en, ar: typed.ar === UNSUB_TEXT_DEFAULT.ar ? "" : typed.ar };
-  await (await db()).query(
-    `INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES ('dukkan_unsub_page', $1, $2, now())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    plainParams([JSON.stringify(keep), staffId]),
-  );
-  return { before, after: await readUnsubText() };
+  const after = { en: keep.en || UNSUB_TEXT_DEFAULT.en, ar: keep.ar || UNSUB_TEXT_DEFAULT.ar };
+  return inTransaction(async (c) => {
+    /* the row exists before it is locked, so a first save is locked too */
+    await c.query(`INSERT INTO platform_settings (key, value) VALUES ('dukkan_unsub_page', '{"en":"","ar":""}') ON CONFLICT (key) DO NOTHING`, []);
+    const before = await readUnsubText(c as Reader, true);
+    if (!sameValue(was, before)) return sameValue(after, before) ? { before, after } : { newer: before };
+    await c.query(`UPDATE platform_settings SET value = $1, updated_by = $2, updated_at = now() WHERE key = 'dukkan_unsub_page'`, plainParams([JSON.stringify(keep), staffId]));
+    return { before, after };
+  });
 }
 
 /** For Diwan: how many merchants have these emails stopped and paused now, and why (counts per reason, "none" when they

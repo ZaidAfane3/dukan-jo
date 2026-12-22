@@ -14,6 +14,7 @@ import type { LogoConfig } from "./storefront/config";
 import { merchantMoney } from "./moneyText";
 import { rateText } from "./moneyText";
 import { invoiceTax, sheetVat } from "./sheetVat";
+import { invoiceCarrier } from "./invoiceCarrier";
 import { JORDAN_TZ } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
@@ -158,7 +159,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   const subtotal = items.length ? items.reduce((n, it) => n + it.qty * it.price, 0) : Math.max(0, o.total - delivery + discount);
   const facts = storeFacts(L);
   const vat = sheetVat(o);
-  const carrier = pickup ? w.pickup : o.ship || setup?.shipping?.mode === "seen" ? w.carrier1 : setup?.shipping?.mode === "own" ? setup.shipping.name || w.ownCourier : undefined;
+  const carrier = invoiceCarrier({ pickup, shipBy: o.ship ? "dukkan" : o.shipBy, hand: o.channel !== 1 }, setup?.shipping, L);
   return {
     invoiceNo: String(o.id),
     orderNo: String(o.id),
@@ -216,7 +217,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const store = given ?? mine;
   const watermark = marks && s.watermarkOn ? s.watermarkImage : "";
   const stamp = marks && s.stampOn ? s.stampImage : "";
-  const shop = s.storeName.trim() || store?.name || "—";
+  const shop = s.storeName.trim() || store?.name || "-";
   const jc: Record<Pos, string> = { right: rtl ? "justify-start" : "justify-end", center: "justify-center", left: rtl ? "justify-end" : "justify-start" };
   const logo = Math.round((22 + s.logoSize * 0.5) * 1.3);
   const main = { color: s.primaryColor, fontWeight: s.primaryBold ? 700 : 400 };

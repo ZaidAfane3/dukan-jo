@@ -7,6 +7,7 @@ import { usePrefs } from "./Prefs";
 import { emailOf, passwordProblem } from "./safe";
 import { passwordError } from "./safeAccount";
 import { supportLinks, usePublicSettings } from "./platformPublic";
+import { LongCodeInput, longReady } from "./LongCode";
 import { CodeInput } from "./TwoStepSettings";
 import { secondsText } from "./EmailCodeStep";
 
@@ -33,6 +34,10 @@ const words = {
     codeIntro: "If this email has an account, enter the 6-digit code we sent to",
     codeIntroPhone: "If this number has an account, enter the 6-digit code we sent to that account's email. You typed",
     codeLabel: "6-digit code",
+    codeIntroLong: "If this email has an account, enter the newest code of 10 letters and numbers we sent to",
+    codeIntroPhoneLong: "If this number has an account, enter the newest code of 10 letters and numbers we sent to that account's email. You typed",
+    codeLabelLong: "Code from the message",
+    sentLong: "Many codes were asked for this email or number, so for your safety the code is now 10 letters and numbers, and we send one an hour at most. If there is an account, it is already in the messages we sent, and it works for at least 30 minutes from now.",
     codeNote: "The code works for 10 minutes.",
     verify: "Continue",
     resend: "Send a new code",
@@ -78,6 +83,10 @@ const words = {
     codeIntro: "إذا كان لهذا البريد حساب، فأدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى",
     codeIntroPhone: "إذا كان لهذا الرقم حساب، فأدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى البريد الإلكتروني لذلك الحساب. الرقم الذي أدخلته",
     codeLabel: "رمز من 6 أرقام",
+    codeIntroLong: "إذا كان لهذا البريد حساب، فأدخل أحدث رمز من 10 أحرف وأرقام أرسلناه إلى",
+    codeIntroPhoneLong: "إذا كان لهذا الرقم حساب، فأدخل أحدث رمز من 10 أحرف وأرقام أرسلناه إلى البريد الإلكتروني لذلك الحساب. الرقم الذي أدخلته",
+    codeLabelLong: "الرمز الموجود في الرسالة",
+    sentLong: "طُلبت رموز كثيرة لهذا البريد أو الرقم، لذلك أصبح الرمز من 10 أحرف وأرقام حفاظًا على أمانك، ونرسل رمزًا واحدًا كل ساعة على الأكثر. إذا كان هناك حساب، فستجد الرمز في الرسائل التي أرسلناها، وهو صالح لمدة 30 دقيقة على الأقل من الآن.",
     codeNote: "الرمز صالح لمدة 10 دقائق.",
     verify: "متابعة",
     resend: "إرسال رمز جديد",
@@ -144,13 +153,13 @@ export function maskedContact(typed: string): string {
   return `${user.slice(0, user.length > 2 ? 2 : 1)}•••@${domain}`;
 }
 
-type Reply = { status: number; result: string; token?: string; via?: string };
+type Reply = { status: number; result: string; token?: string; via?: string; long?: boolean };
 
 async function post(path: string, body: unknown): Promise<Reply | null> {
   try {
     const r = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = ((await r.json().catch(() => ({}))) ?? {}) as { result?: string; token?: string; via?: string };
-    return { status: r.status, result: j.result ?? "", token: j.token, via: j.via };
+    const j = ((await r.json().catch(() => ({}))) ?? {}) as { result?: string; token?: string; via?: string; long?: boolean };
+    return { status: r.status, result: j.result ?? "", token: j.token, via: j.via, long: j.long === true };
   } catch {
     return null;
   }
@@ -178,6 +187,8 @@ export function ForgotPassword({
   const [sentTo, setSentTo] = useState("");
   /* the code went to the account's email although a mobile was typed (no SMS service yet) */
   const [viaEmail, setViaEmail] = useState(false);
+  /* the code is a long one, of letters and digits */
+  const [long, setLong] = useState(false);
   const [code, setCode] = useState("");
   const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
@@ -223,7 +234,8 @@ export function ForgotPassword({
     setBusy(false);
     if (r?.result === "sent") {
       setNoSender(false);
-      setNote(r.via === "email" ? w.sentEmail : w.sent);
+      setNote(r.long ? w.sentLong : r.via === "email" ? w.sentEmail : w.sent);
+      setLong(!!r.long);
       setViaEmail(r.via === "email");
       setResendAt(Date.now() + RESEND_SECONDS * 1000);
       setNow(Date.now());
@@ -257,7 +269,7 @@ export function ForgotPassword({
 
   const submitCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy || code.length !== 6) return;
+    if (busy || !longReady(code)) return;
     setBusy(true);
     setError("");
     const r = await post("/api/auth/reset/verify", { contact: sentTo, code });
@@ -372,26 +384,40 @@ export function ForgotPassword({
       {step === "code" && (
         <form method="post" action="#" onSubmit={submitCode} noValidate className="mt-6 space-y-5">
           <p className="text-sm leading-relaxed text-muted">
-            {viaEmail && jordanMobile(sentTo) ? w.codeIntroPhone : w.codeIntro}{" "}
+            {viaEmail && jordanMobile(sentTo) ? (long ? w.codeIntroPhoneLong : w.codeIntroPhone) : long ? w.codeIntroLong : w.codeIntro}{" "}
             <bdi dir="ltr" className="font-semibold text-fg">{maskedContact(sentTo)}</bdi>
           </p>
           {note && <p role="status" className="rounded-xl bg-soft px-4 py-3 text-sm">{note}</p>}
           <div>
-            <label htmlFor="fp-code" className="mb-2 block text-sm font-semibold">{w.codeLabel}</label>
-            <CodeInput
-              id="fp-code"
-              label={w.codeLabel}
-              value={code}
-              onChange={(v) => {
-                setCode(v);
-                if (error) setError("");
-              }}
-              invalid={!!error}
-              describedBy={error ? "fp-error" : "fp-code-note"}
-            />
-            {errorBox ?? <p id="fp-code-note" className="mt-1.5 text-xs text-muted">{w.codeNote}</p>}
+            <label htmlFor="fp-code" className="mb-2 block text-sm font-semibold">{long ? w.codeLabelLong : w.codeLabel}</label>
+            {long ? (
+              <LongCodeInput
+                id="fp-code"
+                value={code}
+                onChange={(v) => {
+                  setCode(v);
+                  if (error) setError("");
+                }}
+                aria-invalid={!!error || undefined}
+                aria-describedby={error ? "fp-error" : undefined}
+                className={`${inputClass} ${error ? bad : ""}`}
+              />
+            ) : (
+              <CodeInput
+                id="fp-code"
+                label={w.codeLabel}
+                value={code}
+                onChange={(v) => {
+                  setCode(v);
+                  if (error) setError("");
+                }}
+                invalid={!!error}
+                describedBy={error ? "fp-error" : "fp-code-note"}
+              />
+            )}
+            {errorBox ?? (!long && <p id="fp-code-note" className="mt-1.5 text-xs text-muted">{w.codeNote}</p>)}
           </div>
-          <button type="submit" disabled={busy || code.length !== 6} className={primaryBtn}>
+          <button type="submit" disabled={busy || !longReady(code)} className={primaryBtn}>
             {w.verify}
           </button>
           <div className="flex flex-wrap items-center justify-between gap-3">

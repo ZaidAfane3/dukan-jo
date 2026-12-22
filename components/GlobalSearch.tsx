@@ -6,6 +6,7 @@ import { animate, useMotionValue, motion, useReducedMotion } from "framer-motion
 import { DkIcon, type DkIconName } from "./dash/Icon";
 import { latin } from "./digits";
 import { discountWords } from "./discountsContent";
+import { leaveFirst } from "./leaveGuard";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
 import { emailMatches } from "./safeEmail";
@@ -109,6 +110,15 @@ function read(key: "seen-orders" | "seen-products"): Record<string, unknown>[] {
   }
 }
 
+/** Every product he has with the text it is searched by, however many there are: only what the list shows is cut */
+export const productIndex = (products: Record<string, unknown>[]) =>
+  products
+    .filter((p) => !p.deletedAt)
+    .map((p) => {
+      const cats = productCategories(p).join(", ");
+      return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${cats}\n${p.brand ?? ""}`) };
+    });
+
 type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; coupons: Coupon[]; infoPages: SearchPage[] };
 const noLocal: Local = { orders: [], products: [], coupons: [], infoPages: [] };
 
@@ -164,13 +174,7 @@ export function GlobalSearch() {
         /* kept as bare digits (no +962 or leading 0) so a phone is found however it is typed, like on the Orders page */
         phone: phoneDigits(String(o.phone ?? "")),
       }));
-    const products = data.products
-      .filter((p) => !p.deletedAt)
-      .slice(0, 500)
-      .map((p) => {
-        const cats = productCategories(p).join(", ");
-        return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${cats}\n${p.brand ?? ""}`) };
-      });
+    const products = productIndex(data.products);
     const coupons = data.coupons.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
     const infoPages = data.infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
     return { orders, products, coupons, infoPages };
@@ -272,7 +276,7 @@ export function GlobalSearch() {
       window.dispatchEvent(new Event(SEARCH_OPEN));
       return;
     }
-    router.push(r.href);
+    leaveFirst(() => router.push(r.href));
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {

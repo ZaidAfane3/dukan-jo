@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
-import { answer, currentAccount, guarded, readJson, sameOrigin, tooManyFor } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, tooManyFor } from "@/server/auth";
 import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { checkCodeFor, codeRouteBusy, endCodes, pendingEmailChange, sendCodeEmail, sendRefused, verifyLang } from "@/server/emailVerify";
@@ -26,6 +26,7 @@ export const dynamic = "force-dynamic";
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
+  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const old = await pendingOldStep(a.id);
   if (old) return answer({ result: "ok", pending: old.email, step: "old", to: a.email, live: old.live });
   const pending = await pendingEmailChange(a.id);

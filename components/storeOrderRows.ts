@@ -5,7 +5,7 @@
 import { cleanOrder, FREE_DELIVERY_OFFER } from "./records";
 import { jordanDayKey } from "./jordanTime";
 import type { CountedOrder } from "./storeNumbers";
-import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
+import { cleanFacts, type OrderFacts, type PartBack, type WithFacts } from "./orderFacts";
 import { factsOf, type HistoryRow, type RefundRow } from "./orderHistory";
 import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
@@ -81,8 +81,9 @@ export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>
 };
 
 /** One status change made in the platform tour (kept in the tour's storage: tourClosedMonths.ts noteTourMove): the
-    order, its status before and after, when, and (left delivered) the time it had been delivered */
-export type TourMove = { id: number; from: string; to: string; at: number; doneAt?: number };
+    order, its status before and after, when, and (left delivered) the time it had been delivered. `part`: no status
+    change but a return's money given back (tourReturns.ts), as order_refunds keeps it */
+export type TourMove = { id: number; from: string; to: string; at: number; doneAt?: number; part?: Omit<PartBack, "at"> };
 
 /* The Bastah Ship fee and his own courier's of the tour's made-up store (demoData.ts), for its free delivery */
 const TOUR_FEES = { dukkan: 3, own: 2.5 } as const;
@@ -101,9 +102,10 @@ export function tourFacts(o: CountedOrder, moves: readonly TourMove[] = []): Wit
     const rows: HistoryRow[] = [];
     /* delivered before its first change in the tour: on the day it was delivered (made up), from a status before it */
     if (mine[0].from === "delivered" && mine[0].doneAt) rows.push({ field: "status", from: "processing", to: "delivered", at: mine[0].doneAt });
-    for (const m of mine) rows.push({ field: "status", from: m.from, to: m.to, at: m.at });
+    for (const m of mine) if (!m.part) rows.push({ field: "status", from: m.from, to: m.to, at: m.at });
     const refunds: RefundRow[] = [];
     mine.forEach((m, i) => {
+      if (m.part) refunds.push({ ...m.part, at: m.at, undoneAt: null });
       if (m.to !== "refunded") return;
       const undone = mine.slice(i + 1).find((x) => x.from === "refunded");
       refunds.push({ amount: o.total, at: m.at, undoneAt: undone ? undone.at : null });
@@ -133,3 +135,10 @@ export function serverRows(list: unknown): StoreOrderRow[] {
   return out;
 }
 
+/** What the Orders page does with a page of its check for new orders. "over": the list starts again from the pages just
+    read (the archive's rule changed, or 20 pages never reached the orders already here); "done": they meet them, or
+    there is nothing older; "more": the next older page is read. */
+export function listStep(p: { first: boolean; meets: boolean; more: boolean; page: number; newRule: boolean }): "over" | "done" | "more" {
+  if (!p.first && (p.newRule || (!p.meets && p.more && p.page === 19))) return "over";
+  return p.first || p.meets || !p.more ? "done" : "more";
+}

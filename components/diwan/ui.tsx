@@ -4,11 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { dateLocale } from "../content";
+import { jordanDayNumber, jordanParts, jordanText } from "../jordanTime";
 import { usePrefs } from "../Prefs";
 import { DkIcon, type DkIconName } from "../dash/Icon";
 import { EmptyState } from "../dash/EmptyState";
 import { dkBtn } from "../dash/Button";
 import { ArchOutline, type IconName } from "./icons";
+import { moreRows, rowKey } from "./moreRows";
 import { navItemFor } from "./nav";
 import type { Role } from "./perms";
 import { noteNoConnection } from "../connection";
@@ -146,9 +148,9 @@ export function useFmt() {
   /* the same dates as the rest of Bastah: يناير … ديسمبر, Western digits (components/content.ts) */
   const loc = dateLocale(lang);
   return {
-    date: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"),
+    date: (v: string | number | null | undefined) => (v ? jordanText(v, loc, { day: "numeric", month: "short", year: "numeric" }) : "-"),
     dateTime: (v: string | number | null | undefined) =>
-      v ? new Date(v).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—",
+      v ? jordanText(v, loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-",
     /** An amount the way the store pages write one (components/storefront/parts.tsx money): each amount on its own, a
         whole one without decimals ("22"), any other with at least two ("12.50", never "12.5"; fils kept: "4.125") */
     jod: (v: number | string | null | undefined) => {
@@ -171,18 +173,18 @@ export function useFmt() {
     },
     /** The day as the mock-up's short tables write it (html:1326): «اليوم» / «أمس» ("Today" / "Yesterday"), else the date */
     day: (v: string | number | null | undefined) => {
-      if (!v) return "—";
-      const d = new Date(v);
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      if (d >= start) return lang === "ar" ? "اليوم" : "Today";
-      if (d.getTime() >= start.getTime() - 86_400_000) return lang === "ar" ? "أمس" : "Yesterday";
-      return d.toLocaleDateString(loc, { day: "numeric", month: "short", year: d.getFullYear() === start.getFullYear() ? undefined : "numeric" });
+      if (!v) return "-";
+      const now = Date.now();
+      const at = new Date(v).getTime();
+      const ago = jordanDayNumber(now) - jordanDayNumber(at);
+      if (ago <= 0) return lang === "ar" ? "اليوم" : "Today";
+      if (ago === 1) return lang === "ar" ? "أمس" : "Yesterday";
+      return jordanText(v, loc, { day: "numeric", month: "short", year: jordanParts(at).y === jordanParts(now).y ? undefined : "numeric" });
     },
     /** The clock time only, «10:42» (the mock-up's logs, html:1339); `day` goes with it on lines older than today */
-    time: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" }) : "—"),
+    time: (v: string | number | null | undefined) => (v ? jordanText(v, loc, { hour: "2-digit", minute: "2-digit" }) : "-"),
     ago: (v: string | number | null | undefined) => {
-      if (!v) return "—";
+      if (!v) return "-";
       const s = (Date.now() - new Date(v).getTime()) / 1000;
       const rtf = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
       if (s < 3600) return rtf.format(-Math.max(1, Math.round(s / 60)), "minute");
@@ -763,13 +765,6 @@ export type MoreState<T> = ApiState<T> & { more: () => void; hasMore: boolean; m
     `page=2` or `before=123`, or null when there is no more) and adds its rows below the ones shown, so the page stays
     where it is. New filters or a reload start again from the first batch. data.rows is every row loaded so far; the
     rest of data comes from the newest batch. */
-/* a row's identity in a list (its id or number, and its kind where two kinds share numbers: Payments) */
-const rowKey = (r: unknown): string | null => {
-  const o = r as Record<string, unknown> | null;
-  const id = o && typeof o === "object" ? o.id ?? o.number : undefined;
-  return typeof id === "string" || typeof id === "number" ? `${String(o?.kind ?? "")}|${id}` : null;
-};
-
 export function useMore<T extends { rows: unknown[] }>(url: string | null, nextOf: (d: T, loaded: number) => string | null): MoreState<T> {
   const first = useApi<T>(url);
   /* the batches after the first, kept only while the first batch they follow is the one shown */
@@ -789,14 +784,16 @@ export function useMore<T extends { rows: unknown[] }>(url: string | null, nextO
     if (!url || !base || !next || moreLoading) return;
     setMoreLoading(true);
     setMoreFailed(false);
-    fetch(`${url}${url.includes("?") ? "&" : "?"}${next}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000) })
-      .then(async (r) => {
-        if (r.status === 401) {
-          toSignIn();
-          return;
-        }
-        const j = (await r.json().catch(() => null)) as T | null;
-        if (!r.ok || !j?.rows) return setMoreFailed(true);
+    const ask = async (query: string): Promise<T | null | "signin"> => {
+      const r = await fetch(`${url}${url.includes("?") ? "&" : "?"}${query}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000) });
+      if (r.status === 401) return "signin";
+      const j = (await r.json().catch(() => null)) as T | null;
+      return r.ok && j?.rows ? j : null;
+    };
+    moreRows(ask, next, [...base.rows, ...(fresh ? extra.rows : [])])
+      .then((j) => {
+        if (j === "signin") return toSignIn();
+        if (!j) return setMoreFailed(true);
         setExtra((e) => {
           const prev = e.base === base ? e : { base, rows: [] as T["rows"], last: null, loaded: 1 };
           /* a list sorted by something that moves (the last update) can give again a row already shown when rows
@@ -823,7 +820,7 @@ export function LoadMore({ s, total }: { s: MoreState<{ rows: unknown[] }>; tota
   if (!shown) return null;
   return (
     <div className="mt-5 flex flex-col items-center gap-2 text-sm">
-      {total != null && <p className="text-xs text-muted">{t(`Showing ${f.num(shown)} of ${f.num(total)}`, `يظهر ${f.num(shown)} من ${f.num(total)}`)}</p>}
+      {total != null && <p className="text-xs text-muted">{t(`Showing ${f.num(shown)} of ${f.num(Math.max(total, shown))}`, `يظهر ${f.num(shown)} من ${f.num(Math.max(total, shown))}`)}</p>}
       {s.hasMore && (
         <Btn kind="ghost" onClick={s.more} disabled={s.moreLoading}>
           {s.moreLoading ? t("Loading…", "جارٍ التحميل…") : t("Load more", "عرض المزيد")}

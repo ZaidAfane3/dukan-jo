@@ -11,6 +11,8 @@
 
 /** How an amount is written. fixed: never without decimals (a whole amount "22.00"), for the merchant's own pages */
 export type MoneyStyle = { fixed?: boolean };
+/** Said under a money box holding more than records.ts MAX_MONEY, which nothing can be saved with */
+export const amountTooBig = { en: "Enter an amount up to 1,000,000 JOD.", ar: "أدخل مبلغًا لا يزيد عن 1,000,000 دينار." };
 /** The merchant's own pages' way: "22.00", "18.50", "14.475" */
 export const MERCHANT_MONEY: MoneyStyle = { fixed: true };
 

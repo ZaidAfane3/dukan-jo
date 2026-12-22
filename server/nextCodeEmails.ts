@@ -9,6 +9,7 @@ import { emailOn, sendEmail } from "./email";
 import { nextCodeEmail, nextCodeLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { liveOrderSql, nextCodeOfOrder } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
+import { ordersPaused, planOf } from "./plans";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 
@@ -191,6 +192,9 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
 
   const shop = await shopOf(pool as Pool, c.accountId);
   if (!shop || shop.status === "suspended") return (await rest(), "skip");
+  /* the store's plan paused new orders: the code could not be used, so it waits (while its days last) until they open
+     again. One that may have gone already is finished under its key as usual. */
+  if (!keyAt && ordersPaused(await planOf(c.accountId, pool))) return (await rest(), "skip");
   const o = await orderForEmail(pool, c.accountId, { id: c.orderId }, shop.store, "customer");
   if (!o) return (await rest(), "skip");
   /* no address: it can never go */

@@ -22,7 +22,8 @@ import type { Bi } from "@/components/storefront/config";
 import { domainForPeople, type DomainError, type DomainState } from "@/components/customDomain";
 import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
-import { extendPaidUntil, isPlanId, PLAN_IDS, PLAN_NAMES, type MerchantPlan, type PlanId } from "@/components/plans";
+import { jordanDayNumber, jordanText } from "@/components/jordanTime";
+import { extendPaidUntil, isPlanId, PLAN_IDS, PLAN_NAMES, type FreeStart, type MerchantPlan, type PlanId } from "@/components/plans";
 import { dateLocale } from "@/components/content";
 import { RETURN_STATE_WORDS } from "@/components/returnsContent";
 import type { ReturnState } from "@/components/returnRules";
@@ -91,6 +92,7 @@ type Shop = {
   /* the plan given to it (null: none, the free start) and its last paid day */
   plan: PlanId | null;
   plan_paid_until: string | null;
+  plan_day: number | null;
   status: string;
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
@@ -112,6 +114,8 @@ type Detail = {
   shop: Shop;
   /* its plan as the merchant sees it (server/plans.ts planForMerchant) */
   plan: MerchantPlan | null;
+  /* where its free start would stand without its plan (null: it has none now) */
+  noPlan: FreeStart | null;
   /* who changed its plan and when, newest first */
   planHistory: Part<ActivityRow>;
   theme: ThemeInUse | null;
@@ -368,7 +372,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                         {storeLink(sh.slug)}
                       </a>
                     ) : (
-                      "—"
+                      "-"
                     )
                   }
                   ltr
@@ -394,7 +398,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                         {sh.color}
                       </span>
                     ) : (
-                      "—"
+                      "-"
                     )
                   }
                 />
@@ -428,8 +432,8 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 />
                 {sh.ship_mode === "seen" && (
                   <>
-                    <Line k={t("Pickup city", "مدينة الاستلام")} v={sh.pickup_city || "—"} />
-                    <Line k={t("Pickup address", "عنوان الاستلام")} v={sh.pickup_address || "—"} />
+                    <Line k={t("Pickup city", "مدينة الاستلام")} v={sh.pickup_city || "-"} />
+                    <Line k={t("Pickup address", "عنوان الاستلام")} v={sh.pickup_address || "-"} />
                   </>
                 )}
               </Info>
@@ -692,10 +696,9 @@ function History({ merchant, staff }: { merchant: MerchantLine[]; staff: Activit
     .slice(0, 8);
   const when = (v: string) => {
     const d = new Date(v);
-    const day = (x: Date) => x.toDateString();
-    const now = new Date();
-    if (day(d) === day(now)) return d.toLocaleTimeString(dateLocale(lang), { hour: "2-digit", minute: "2-digit", hour12: false });
-    if (day(d) === day(new Date(now.getTime() - 86_400_000))) return t("Yesterday", "أمس");
+    const ago = jordanDayNumber(Date.now()) - jordanDayNumber(d.getTime());
+    if (ago === 0) return jordanText(v, dateLocale(lang), { hour: "2-digit", minute: "2-digit", hour12: false });
+    if (ago === 1) return t("Yesterday", "أمس");
     return f.date(v);
   };
   return (
@@ -907,7 +910,7 @@ function Line({ k, v, ltr }: { k: string; v: React.ReactNode; ltr?: boolean }) {
     <div className="flex items-start justify-between gap-4">
       <dt className="shrink-0 text-muted">{k}</dt>
       <dd className="min-w-0 break-words text-end font-medium" dir={ltr ? "ltr" : undefined}>
-        {v || "—"}
+        {v || "-"}
       </dd>
     </div>
   );
@@ -990,6 +993,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     /* Mark a payment pressed again with other details after an answer that never came: the first one is saved */
     "key-used": t("A payment from this form was already saved, with other details. Reload the page to see it, and edit it there if it is wrong.", "حُفظت دفعة من هذا النموذج من قبل بتفاصيل أخرى. أعد تحميل الصفحة لتراها، وعدّلها من هناك إن كانت خاطئة."),
     "not-allowed": t("Your role can't do this.", "صلاحياتك لا تسمح بذلك."),
+    "key-used-plan": t("This payment was already saved, with other months or another plan. Reload the page, then set the plan and “Paid until” with “Change the plan”.", "حُفظت هذه الدفعة من قبل بعدد أشهر آخر أو باقة أخرى. أعد تحميل الصفحة، ثم اضبط الباقة و«مدفوعة حتى» من «تغيير الباقة»."),
     changed: t("Someone changed this store's plan meanwhile. Reload the page and try again.", "غيّر أحد باقة هذا المتجر في هذه الأثناء. أعد تحميل الصفحة وحاول مجددًا."),
     "no-plan": t("Choose the plan this payment is for.", "اختر الباقة التي تخصها هذه الدفعة."),
   };
@@ -1003,7 +1007,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     const r = await send(url, "POST", { ...(body as object), myPassword });
     sending.current = false;
     setBusy(false);
-    if (!r.ok) return setError(passwordAgainWords(t, r.data) ?? errors[r.data?.result] ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    if (!r.ok) return setError(passwordAgainWords(t, r.data) ?? errors[r.data?.about === "plan" ? "key-used-plan" : r.data?.result] ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
     setMyPassword("");
     /* the next payment marked from this form is a new one */
     setPayKey(newKey());
@@ -1076,8 +1080,17 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     ok = (planTo || null) !== sh.plan || (until || null) !== sh.plan_paid_until;
     body = (
       <>
+        {!planTo && d.noPlan?.done && (
+          <p role="alert" className="text-sm font-semibold text-red-600">
+            {d.noPlan.paused
+              ? t("This store already used its free start: its new orders pause at once.", "استخدم هذا المتجر بدايته المجانية من قبل: تتوقف طلباته الجديدة فورًا.")
+              : d.noPlan.endsAt
+                ? t(`This store already used its free orders: its new orders pause on ${f.dateTime(d.noPlan.endsAt)}.`, `استخدم هذا المتجر طلباته المجانية من قبل: تتوقف طلباته الجديدة في ${f.dateTime(d.noPlan.endsAt)}.`)
+                : t("This store already has all its free orders: its days to choose a plan start now, then its new orders pause.", "استخدم هذا المتجر كل طلباته المجانية: تبدأ الآن أيام اختيار الباقة، ثم تتوقف طلباته الجديدة.")}
+          </p>
+        )}
         <p className="text-sm text-muted">
-          {t(
+          {!planTo ? t("Counts at once. Nothing in the store is deleted.", "يسري فورًا. لا يُحذف شيء من المتجر.") : t(
             "Counts at once. A lower plan never deletes anything and never stops the store selling: it only stops adding more, and pauses what the plan doesn't have.",
             "يسري فورًا. الباقة الأقل لا تحذف شيئًا ولا توقف البيع أبدًا: تمنع إضافة المزيد فقط، وتوقف مؤقتًا ما ليس ضمنها.",
           )}
@@ -1106,6 +1119,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     );
     submit = () => go(`${base}/plan`, { plan: planTo || null, paidUntil: until || null, note, was: { plan: sh.plan, paidUntil: sh.plan_paid_until } });
   } else if (panel === "paid") {
+    /* "paid until" after this payment: shown, and sent with it (the server saves this date or nothing) */
+    const paidTo = extendPaidUntil(sh.plan_paid_until, Number(months), todayJo(), sh.plan_day);
     title = t("Mark a payment as received", "تسجيل دفعة مستلمة");
     ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= todayJo() && (months === "0" || isPlanId(payPlan));
     const P = (k: keyof typeof pay) => (v: string) => setPay((x) => ({ ...x, [k]: v }));
@@ -1167,14 +1182,14 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         </div>
         {months !== "0" && isPlanId(payPlan) && (
           <p className="text-sm text-muted">
-            {t("Paid until after this payment:", "مدفوعة حتى، بعد هذه الدفعة:")} <b className="text-fg">{f.date(extendPaidUntil(sh.plan_paid_until, Number(months), todayJo()))}</b>
+            {t("Paid until after this payment:", "مدفوعة حتى، بعد هذه الدفعة:")} <b className="text-fg">{f.date(paidTo)}</b>
           </p>
         )}
         <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
       </>
     );
     /* with months, it also moves "paid until" on (components/plans.ts extendPaidUntil, worked out again on the server) */
-    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, months: Number(months), ...(months !== "0" ? { plan: payPlan } : {}) });
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, months: Number(months), ...(months !== "0" ? { plan: payPlan, was: { plan: sh.plan, paidUntil: sh.plan_paid_until }, until: paidTo } : {}) });
   }
 
   return (

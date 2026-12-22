@@ -20,13 +20,15 @@ import { DesignerSkeleton } from "../StoreSkeletons";
 import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
 import { PhoneView } from "./PhoneView";
 import { keepLanguageOnly } from "../storefront/storeLanguageNow";
-import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage } from "../storefront/storage";
+import { dropServerTemplate, keepTemplateCopy, loadConfig, loadTemplate, openTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage, type StaffDesign, type StaffSave } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas, DeviceSwitch } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
 import { DraftLeaveDialog } from "./DraftLeaveDialog";
 import { ownDialogOpen } from "./ownDialog";
+import { setupEndStep } from "./setupEnd";
+import { keptSteps, withKeptBackground } from "./heldVideo";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
@@ -52,10 +54,10 @@ import { withSetupFill } from "./setupFill";
 import { savedPhone } from "../safeAccount";
 import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
-import { keptInBrowser, tooBigToKeepMoving } from "./image";
+import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
 import { onServer } from "../merchantApi";
 import { onHandOver } from "../oneTab";
-import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, sendNow, THEME_NOT_BOUGHT } from "../serverSync";
+import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, sendNow, THEME_NOT_BOUGHT, VIDEO_HELD } from "../serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "../StatefulButton";
 import { usePageTitle } from "../pageTitle";
 
@@ -117,6 +119,7 @@ const barText = {
     redo: "Redo (Ctrl+Shift+Z)",
     savedExcept: "Everything was saved except looks from themes you haven't bought",
     elsewhere: "Not saved: this store design was changed in another window or device after you opened it here. Your changes are still here.",
+    elsewhereStaff: "Not saved: another staff member changed this design after you opened it here. Your changes are still here.",
     loadNewest: "Load the newest design",
     keepMine: "Save mine over it",
     restored: "We brought back changes you didn't save. Your store still shows the saved design until you save.",
@@ -128,6 +131,7 @@ const barText = {
     redo: "إعادة (Ctrl+Shift+Z)",
     savedExcept: "حُفظ كل شيء، ما عدا أشكال الثيمات غير المشتراة",
     elsewhere: "لم يُحفظ: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد أن فتحته هنا. تعديلاتك ما زالت هنا.",
+    elsewhereStaff: "لم يُحفظ: غيّر أحد أعضاء الفريق هذا التصميم بعد أن فتحته هنا. تعديلاتك ما زالت هنا.",
     loadNewest: "اعرض أحدث تصميم",
     keepMine: "احفظ تصميمي فوقه",
     restored: "رجّعنا تعديلات لم تحفظها. متجرك يعرض التصميم المحفوظ حتى تحفظ.",
@@ -583,6 +587,28 @@ export function Designer() {
   const [templateMode, setTemplateMode] = useState(false);
   /* the server did not keep the last save of the starter template */
   const [templateErr, setTemplateErr] = useState(false);
+  /* the starter template or Diwan theme: the version the work here started from, the newer one another staff member
+     saved meanwhile (the bar lets him choose, as `elsewhere` does for a store), and the saves on their way, one after
+     another so each names the version the one before it made */
+  const staffVersion = useRef<string | undefined>(undefined);
+  const [staffNewer, setStaffNewer] = useState<StaffDesign | null>(null);
+  const staffSending = useRef<{ n: number; last: Promise<boolean> }>({ n: 0, last: Promise.resolve(true) });
+  const sendStaff = (send: () => Promise<StaffSave>): Promise<boolean> => {
+    const q = staffSending.current;
+    q.n++;
+    return (q.last = q.last.then(send).then((r) => {
+      q.n--;
+      if (r.ok) staffVersion.current = r.version;
+      else if (r.newer) {
+        const { config, version } = r.newer;
+        setStaffNewer(r.newer);
+        /* compared with what is saved now, so his work counts as not saved */
+        setSaved((s0) => (s0 ? JSON.stringify({ ...(JSON.parse(s0) as Draft), config }) : s0));
+        if (!catalogTheme) keepTemplateCopy(version ? config : null);
+      }
+      return r.ok;
+    }));
+  };
   /* a store with no design of its own opens once this page has the server's starter template (see the effect below) */
   const [templateFresh, setTemplateFresh] = useState(false);
   /* /design?catalog=<id>: staff edit the design of a theme made in Diwan (the theme store's list). It works like the
@@ -747,11 +773,13 @@ export function Designer() {
             const j = r?.ok ? await r.json().catch(() => null) : null;
             if (!j || j.result !== "ok") return window.location.replace("/diwan/themes");
             d.config = j.design ? designFrom(j.design) : defaultConfig;
+            staffVersion.current = j.version;
             setCatalogTheme({ id: catalog, name: (lang === "ar" ? j.name?.ar : j.name?.en) || j.name?.en || j.name?.ar || catalog });
           } else {
             if (!me.staff.settings) return window.location.replace("/diwan");
-            await refreshTemplate(true);
-            d.config = loadTemplate() ?? defaultConfig;
+            const now = await openTemplate();
+            d.config = now.config;
+            staffVersion.current = now.version;
           }
           setDraft(d);
           setSaved(JSON.stringify(d));
@@ -868,6 +896,45 @@ export function Designer() {
       setSaved((s0) => (s0 ? JSON.stringify(designWithCategoryRenames(JSON.parse(s0) as Draft, r)) : s0));
       setRestored((x) => (x ? designWithCategoryRenames(x, r) : x));
     });
+  }, [templateMode]);
+
+  /* His plan has no background video, so the server kept the store's own background in place of the one he saved
+     (serverSync.ts VIDEO_HELD, SaveNotice.tsx says it): the design here takes it too, with his other changes as they are,
+     in the Undo and Redo steps, the saved design it is compared with and the one "Throw them away" goes back to. */
+  useEffect(() => {
+    if (templateMode) return;
+    const on = (e: Event) => {
+      const cur = draftRef.current;
+      if (!cur) return;
+      const d = (e as CustomEvent<{ sent: string; kept: string }>).detail;
+      let video: Draft["config"]["pageBackground"], kept: Draft["config"]["pageBackground"];
+      try {
+        video = designFrom(JSON.parse(d.sent)).pageBackground;
+        kept = designFrom(JSON.parse(d.kept)).pageBackground;
+      } catch {
+        return;
+      }
+      /* a step keeps the theme tried in it (triedIn) */
+      const step = (x: Draft): Draft => {
+        const n = withKeptBackground(x, video, kept);
+        if (n !== x && triedIn.current.has(x)) triedIn.current.set(n, triedIn.current.get(x) ?? null);
+        return n;
+      };
+      const h = hist.current;
+      const next = keptSteps({ past: h.past, cur, future: h.future }, step, (a, b) => !triedIn.current.has(a) && designText(a) === designText(b));
+      h.past = next.past;
+      h.future = next.future;
+      h.key = null;
+      h.el = null;
+      if (next.cur !== cur) {
+        draftRef.current = next.cur;
+        setDraft(next.cur);
+      }
+      setSaved((s0) => (s0 ? JSON.stringify(withKeptBackground(JSON.parse(s0) as Draft, video, kept)) : s0));
+      setRestored((x) => (x ? withKeptBackground(x, video, kept) : x));
+    };
+    window.addEventListener(VIDEO_HELD, on);
+    return () => window.removeEventListener(VIDEO_HELD, on);
   }, [templateMode]);
 
   /* Texts written in one language only (changed since the designer opened, or before: his words in one language, the sample
@@ -994,6 +1061,20 @@ export function Designer() {
   useEffect(() => {
     dirtyNow.current = dirty;
   }, [dirty]);
+  const namingNow = useRef(false);
+  useEffect(() => {
+    namingNow.current = moreMenu && themeName !== null;
+  }, [moreMenu, themeName]);
+  /* the setup's end waiting to come up (save below): dropped when he leaves the designer, also while the save is on its way */
+  const hereNow = useRef(false);
+  const setupEndTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    hereNow.current = true;
+    return () => {
+      hereNow.current = false;
+      clearTimeout(setupEndTimer.current);
+    };
+  }, []);
   useEffect(() => {
     if (!dirty) return;
     const here = window.location.href;
@@ -1530,7 +1611,14 @@ export function Designer() {
     setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
     return true;
   };
+  /* a picture he just chose is still being read: the design would be saved without it */
+  const waitsForPicture = () => {
+    if (!picturesReading()) return false;
+    toast({ key: "designer-picture-wait", title: pictureWaitWords[lang], tone: "warn" });
+    return true;
+  };
   const save = (): boolean => {
+    if (waitsForPicture()) return false;
     if (notReadyToOpen) return saveAsDraft();
     const problem = firstProblem(draft);
     if (problem) {
@@ -1572,13 +1660,22 @@ export function Designer() {
       if (templateMode) {
         const before = saved;
         setTemplateErr(false);
+        /* "Save mine over it": the newer one was shown to him, so this save counts from it */
+        if (staffNewer) staffVersion.current = staffNewer.version;
+        setStaffNewer(null);
         /* not kept by the server (signed out, or no right to): the changes show as unsaved again */
         saving.start();
-        void (catalogTheme ? sendThemeDesign(catalogTheme.id, draft.config) : sendTemplate(draft.config)).then((ok) => {
+        let newer = false;
+        void sendStaff(async () => {
+          const r = await (catalogTheme ? sendThemeDesign(catalogTheme.id, draft.config, staffVersion.current) : sendTemplate(draft.config, staffVersion.current));
+          newer = !r.ok && !!r.newer;
+          return r;
+        }).then((ok) => {
           saving.finish(ok);
           if (ok) return;
-          setSaved(before);
           setFlash(null);
+          if (newer) return;
+          setSaved(before);
           setTemplateErr(true);
         });
       }
@@ -1640,25 +1737,7 @@ export function Designer() {
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
     const what = JSON.stringify(kept) !== JSON.stringify(withoutPages(draft)) ? "savedExcept" : "saved";
     setFlash(what);
-    void saving.run(async () => {
-      const ok = (await sendNow()) === "ok";
-      /* the first save's open or closed store is what the server kept (it may have changed it, see above): the bar and
-         the other pages here read it again */
-      if (firstSave) window.dispatchEvent(new Event(STORE_STATUS_EVENT));
-      /* after a moment for the button to say "Saved"; not when he is already leaving or has changed something since */
-      if (ok && setupEnds) {
-        setTimeout(() => {
-          if (leavingPage.current || dirtyNow.current) return;
-          leavingPage.current = true;
-          router.push("/onboarding");
-        }, 900);
-      }
-      return ok;
-    });
-    setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
-    /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
-       only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
-    if (!templateMode && !setupEnds && ((firstSave && !autoOpen) || closed === "ready")) {
+    const sayNotOpen = () =>
       toast({
         key: "designer-not-open",
         title: t.closedHint,
@@ -1669,7 +1748,27 @@ export function Designer() {
           </a>
         ),
       });
-    }
+    void saving.run(async () => {
+      const ok = (await sendNow()) === "ok";
+      /* the first save's open or closed store is what the server kept (it may have changed it, see above): the bar and
+         the other pages here read it again */
+      if (firstSave) window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+      /* after a moment for the button to say "Saved"; not when he left, or started something else meanwhile (setupEnd.ts) */
+      if (ok && setupEnds && hereNow.current) {
+        setupEndTimer.current = setTimeout(() => {
+          const step = setupEndStep({ here: hereNow.current, leaving: leavingPage.current, dirty: dirtyNow.current, dialog: ownDialogOpen(document), cutting: pictureSavesHeld(), naming: namingNow.current });
+          if (step === "stay" && loadMaintenance().ready) sayNotOpen();
+          if (step !== "go") return;
+          leavingPage.current = true;
+          router.push("/onboarding");
+        }, 900);
+      }
+      return ok;
+    });
+    setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
+    /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
+       only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
+    if (!templateMode && !setupEnds && ((firstSave && !autoOpen) || closed === "ready")) sayNotOpen();
     return true;
   };
 
@@ -1689,14 +1788,18 @@ export function Designer() {
     leavingPage.current = true;
     router.push(leaveTo.current);
   };
-  const tryExit = (to = "/dashboard") => { leaveTo.current = to; if (dirty) setExiting(true); else leave(); };
+  const tryExit = (to = "/dashboard") => { leaveTo.current = to; if (dirty) setExiting(true); else if (staffSending.current.n) void staffSending.current.last.then((ok) => ok && leave()); else leave(); };
 
   /* The red frame and the red dot go away as soon as the field they point at is fixed */
   const problemNow = firstProblem(draft);
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
   /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
-  const exitSave = () => { if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (save()) leave(); else setExiting(false); };
+  const exitSave = () => { if (waitsForPicture()) return setExiting(false); if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (!save()) return setExiting(false);
+    /* a staff design not kept (somebody else saved it meanwhile) stays here with his work: he leaves once it is saved */
+    if (templateMode) void staffSending.current.last.then((ok) => (ok ? leave() : setExiting(false)));
+    else leave();
+  };
   const exitLeave = () => {
     /* his saved draft (a store not live yet) stays as he saved it; only the changes since go. The store language he
        picked in setup (kept alone in the draft, storage.ts pendingDraftLanguage) is not one of those changes: it stays */
@@ -1952,6 +2055,37 @@ export function Designer() {
           </div>
         )}
 
+        {/* the starter template or a Diwan theme: another staff member saved it meanwhile (see `staffNewer`) */}
+        {staffNewer && (
+          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
+            <span className="min-w-0 flex-1 basis-60">{tb.elsewhereStaff}</span>
+            <button
+              type="button"
+              onClick={() => {
+                /* the newest design; his own stays one Undo away */
+                const cur = draftRef.current;
+                if (!cur) return;
+                hist.current.past.push(cur);
+                hist.current.future = [];
+                hist.current.key = null;
+                hist.current.el = null;
+                const next: Draft = { ...cur, config: staffNewer.config };
+                draftRef.current = next;
+                staffVersion.current = staffNewer.version;
+                setDraft(next);
+                setSaved(JSON.stringify(next));
+                setStaffNewer(null);
+              }}
+              className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30"
+            >
+              {tb.loadNewest}
+            </button>
+            <button type="button" onClick={() => void save()} className="shrink-0 rounded-lg px-2.5 py-1 font-bold underline underline-offset-2 transition hover:bg-amber-500/15">
+              {tb.keepMine}
+            </button>
+          </div>
+        )}
+
         {/* the designer opened on changes he did not save last time (see `restored`) */}
         {restored && dirty && !elsewhere && (
           <div role="status" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
@@ -2016,8 +2150,11 @@ export function Designer() {
                 yes: t.restoreMain,
                 run: () => {
                   setDraft((d) => d && { ...d, config: defaultConfig });
-                  clearTemplate();
-                  void dropServerTemplate();
+                  setStaffNewer(null);
+                  if (staffNewer) staffVersion.current = staffNewer.version;
+                  void sendStaff(() => dropServerTemplate(staffVersion.current)).then((ok) => {
+                    if (ok) keepTemplateCopy(null);
+                  });
                   setEditing(null);
                 },
               })
@@ -2041,12 +2178,14 @@ export function Designer() {
           </button>
         </div>
         {themeStore}
-        <div className="relative">
+        {/* on a phone the menu hangs from the bar's end, not from its button: the line and Save after the button push it so
+            far in that the menu ran off the screen */}
+        <div className="sm:relative">
           <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10">
             {railIcons.more}
           </button>
           {moreMenu && (
-            <div className="absolute end-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10">
+            <div className="absolute end-2 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl sm:end-0 bg-card p-1.5 shadow-2xl ring-1 ring-fg/10">
               <a
                 href="/preview"
                 target="_blank"

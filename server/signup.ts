@@ -2,8 +2,10 @@ import { readCookie, setCookie } from "@/components/legacyNames";
 import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { noteLogin, noteSigninPlace, secureCookies, startSession } from "./auth";
-import { NAME_KEYS_VERSION, nameKeys, seal } from "./crypto";
+import { emailKey, NAME_KEYS_VERSION, nameKeys, seal } from "./crypto";
 import { db } from "./db";
+import { type CodeLang, codeWords, longSignupRef, sendCodeEmail, sendCodeOrLong } from "./emailVerify";
+import { LONG_MINUTES } from "./longCodes";
 import { touchShop } from "./shops";
 import { logMerchant } from "./merchantLog";
 import { giveStoreNumber } from "./storeNumber";
@@ -64,6 +66,11 @@ export async function currentPending(req: NextRequest): Promise<Pending | null> 
   const p = rows[0];
   return p ? { ...p, id: String(p.id), ref: `s:${p.id}`, account_id: p.account_id == null ? null : String(p.account_id) } : null;
 }
+
+/** The code of a waiting sign-up. `long`: strangers (or he) used up the address's 6-digit ones for now, so it is a long
+    one, sent once an hour at most (server/emailVerify.ts sendCodeOrLong). */
+export const sendSignupCode = (req: NextRequest, ref: string, email: string, lang: CodeLang) =>
+  sendCodeOrLong(req, "signup", () => sendCodeEmail(req, "signup", ref, email, lang), longSignupRef(emailKey(email)), email, lang, codeWords("signup", lang, "", LONG_MINUTES));
 
 export type MadeAccount = { result: "ok"; id: string } | { result: "taken" | "taken-phone" | "made" };
 

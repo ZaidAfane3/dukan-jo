@@ -9,14 +9,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { OrderPath } from "./OrderPath";
-import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
+import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, orderStatusName, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber } from "./phone";
 import { latin } from "./digits";
-import { KNOWN_CITIES, colourName, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
+import { KNOWN_CITIES, ORDER_LIMITS, colourName, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
 import type { Order, OrderItem, Product } from "./records";
 import { lineFacts } from "./reportFacts";
 import type { SalesTax } from "./diwan/platformSettings";
 import type { StoreOrderRow } from "./useStoreOrders";
+import { useChanged, useLeaveGuard } from "./leaveGuard";
 import { merchantMoney, roundFils } from "./moneyText";
 import { fromFils, toFils } from "./storeNumbers";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
@@ -320,19 +321,22 @@ export function Toasts(_: { list: Toast[] }) {
 
 export function Drawer({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  /* the newest close, so the focus is taken once per opening and never while he types */
+  const live = useRef(onClose);
+  live.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus() ?? ref.current?.querySelector<HTMLElement>("button")?.focus();
     const onKey = (e: KeyboardEvent) => {
       /* a box opened over the panel (the confirm box, the invoice, «راسل العميل»'s form: .ob-over) closes first */
-      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print, .ob-over")) onClose();
+      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print, .ob-over")) live.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       prev?.focus?.({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="ob">
       <div className="ob-scrim" onMouseDown={onClose} aria-hidden />
@@ -399,7 +403,7 @@ export function OrderPanel({
           <div className="text-xs text-[var(--o-muted)]">{agoText(row.created, lang)}</div>
         </div>
         <span className="flex-1" />
-        <StagePill status={row.status} label={row.deletedWhy ? o.deleted : o.statuses[row.status]} />
+        <StagePill status={row.status} label={orderStatusName(row, lang)} />
         <button type="button" className="ob-x" onClick={onClose} aria-label={b.close} data-autofocus>{xIcon}</button>
       </header>
       <div className="body">
@@ -552,7 +556,7 @@ export function OrderPanel({
                   <span className="dot" aria-hidden>{at >= 0 && i <= at ? "✓" : ""}</span>
                   <div>
                     <b className="text-[13px] font-semibold">{o.statuses[s]}</b>
-                    <div className="text-xs text-[var(--o-muted)]">{at >= 0 && i <= at ? (i === at ? agoText(row.created, lang) : b.stepDone) : "—"}</div>
+                    <div className="text-xs text-[var(--o-muted)]">{at >= 0 && i <= at ? (i === at ? agoText(row.created, lang) : b.stepDone) : "-"}</div>
                   </div>
                 </li>
               ))}
@@ -642,6 +646,8 @@ export function ManualOrderPanel({
   const [pay, setPay] = useState<"cliq" | "cash">("cliq");
   const [note, setNote] = useState("");
   const [err, setErr] = useState<Partial<Record<"name" | "phone" | "address" | "fee" | "products", string>>>({});
+  const leave = useLeaveGuard(useChanged([lines, name, phone, way, city, fee, address, pay, note]));
+  const close = () => leave(onClose);
 
   const priced = lines.flatMap((l) => {
     const p = sellable.find((x) => x.id === l.id);
@@ -663,6 +669,8 @@ export function ManualOrderPanel({
       if (!manualFeeOk(fee)) next.fee = b.errFee;
     }
     if (!priced.length) next.products = b.errProducts;
+    /* past what an order can be kept at (records.ts MAX_MONEY), its total would be lost */
+    else if (total > ORDER_LIMITS.total) next.products = b.errTooBig;
     setErr(next);
     const first = (["name", "phone", "fee", "address"] as const).find((k) => next[k]);
     if (first) return document.getElementById(`mo-${first}`)?.focus();
@@ -690,7 +698,7 @@ export function ManualOrderPanel({
   const WAYS: [Way, string][] = [["own", b.ways.own], ["pickup", b.ways.pickup]];
 
   return (
-    <Drawer label={b.manual} onClose={onClose}>
+    <Drawer label={b.manual} onClose={close}>
       <header>
         <span className="grid flex-none place-items-center"><TwoTone {...IC.orders} /></span>
         <div>

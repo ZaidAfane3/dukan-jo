@@ -20,18 +20,18 @@ export type CodeLang = "ar" | "en";
 
 /** One way of sending a code: to an email address, or to a mobile in its saved form (+9627XXXXXXXX) */
 export interface CodeSender {
-  send(to: string, code: string, lang: CodeLang): Promise<void>;
+  send(to: string, code: string, lang: CodeLang, minutes?: number): Promise<void>;
 }
 
 /* The message itself, for whichever provider sends it: its words are in server/emailWords.ts (resetCodeEmail), with
    every other email's. The text does not repeat the code: the email shows it large on its own (an SMS provider would
    add it to the text). */
-export const codeMessage = (code: string, lang: CodeLang) => ({ ...resetCodeEmail(lang), code });
+export const codeMessage = (code: string, lang: CodeLang, minutes?: number) => ({ ...resetCodeEmail(lang, minutes), code });
 
 /* email: through Resend (server/email.ts), on when RESEND_API_KEY and EMAIL_FROM are set */
 const resendEmail: CodeSender = {
-  async send(to, code, lang) {
-    const m = codeMessage(code, lang);
+  async send(to, code, lang, minutes) {
+    const m = codeMessage(code, lang, minutes);
     await sendEmail({ to, subject: m.subject, text: m.text, lang, code: m.code, heading: m.heading });
   },
 };
@@ -63,12 +63,12 @@ function masked(channel: CodeChannel, to: string): string {
   return `${(user ?? "").slice(0, 1)}…@${domain ?? ""}`;
 }
 
-/** Sends the code. "no-sender": nothing can send on this channel (production without a provider). A provider's
+/** Sends the code (`minutes`: how long it works, said in the message). "no-sender": nothing can send on this channel (production without a provider). A provider's
     failure is thrown, for the caller to log (never with the code). */
-export async function sendCode(channel: CodeChannel, to: string, code: string, lang: CodeLang): Promise<"sent" | "no-sender"> {
+export async function sendCode(channel: CodeChannel, to: string, code: string, lang: CodeLang, minutes?: number): Promise<"sent" | "no-sender"> {
   const sender = senderFor(channel);
   if (sender) {
-    await sender.send(to, code, lang);
+    await sender.send(to, code, lang, minutes);
     return "sent";
   }
   if (!isDev()) return "no-sender";

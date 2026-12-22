@@ -5,10 +5,29 @@ import {
   checkCoupon, cleanCoupon, cleanInvoice, cleanOrder, cleanProduct, cleanReminder, count, countCouponUse, couponDates, couponProblems, mergeUsedOnline, money,
   nextOrderEnded, orderMatches, parseList, productCategories, productProblems, storeTime, storeToday, taxNumber, time, typedCount, typedMoney, type Coupon,
 } from "./records";
+import { inBin } from "./safeOrder";
+import { countShop } from "@/server/shops";
+import { productsIn, productsWithin } from "@/server/plans";
 
 const TODAY = "2026-12-17";
 const coupon = (x: Partial<Coupon> = {}): Coupon => ({
   id: "c1", type: 0, name: "", code: "SAVE10", kind: "percent", value: 10, minOrder: 0, start: "", end: "", limit: 0, validDays: 0, used: 0, active: true, ...x,
+});
+
+describe("a product in the bin", () => {
+  it("only a deletedAt that holds something counts, the same for the limit, Diwan's count and the pages", () => {
+    const p = { id: 1, name: "P", price: 5, quantity: 1 };
+    const list = [p, ...[null, 0, "", false].map((deletedAt, i) => ({ ...p, id: i + 2, deletedAt })), { ...p, id: 9, deletedAt: 1_760_000_000_000 }];
+    const inStore = list.slice(0, 5);
+    expect(list.filter((x) => !inBin(x as { deletedAt?: unknown }))).toEqual(inStore);
+    expect(list.map((x) => cleanProduct(x)?.deletedAt)).toEqual([undefined, undefined, undefined, undefined, undefined, 1_760_000_000_000]);
+    expect(productsIn(JSON.stringify(list))).toBe(5);
+    expect(countShop(new Map([["seen-products", JSON.stringify(list)]])).product_count).toBe(5);
+    /* products sent with deletedAt 0 are held like any other over the limit */
+    const held = productsWithin(JSON.stringify([p]), JSON.stringify(inStore), 3);
+    expect(held?.held).toBe(2);
+    expect(productsIn(held!.value)).toBe(3);
+  });
 });
 
 describe("amounts and counts", () => {
@@ -168,7 +187,7 @@ describe("orders read back from storage", () => {
   });
 
   it("cleanOrder: a missing name shows a dash; a very long one is cut", () => {
-    expect(cleanOrder({ id: 1 })?.customer).toBe("—");
+    expect(cleanOrder({ id: 1 })?.customer).toBe("-");
     expect(cleanOrder({ id: 1, customer: "x".repeat(5000) })?.customer).toHaveLength(60);
   });
 

@@ -149,36 +149,49 @@ export function templateReady(waitMs = 4000): Promise<void> {
   return Promise.race([refreshTemplate(), new Promise<void>((r) => setTimeout(r, waitMs))]);
 }
 
-/** Saves the starter template on the server (Bastah staff only: the route checks the Diwan session). False when it was not kept. */
-export async function sendTemplate(config: StorefrontConfig): Promise<boolean> {
+/* What staff design (the starter template, a theme made in Diwan) is saved with the `version` it was opened on: when
+   another staff member saved it since, the server keeps theirs and sends it back (`newer`), and the designer lets him choose. */
+export type StaffDesign = { config: StorefrontConfig; version: string | undefined };
+export type StaffSave = { ok: true; version: string } | { ok: false; newer?: StaffDesign };
+const staffDesign = (j: { design?: unknown; version?: unknown } | null): StaffDesign => ({
+  config: j?.design ? designFrom(j.design) : defaultConfig,
+  version: typeof j?.version === "string" ? j.version : undefined,
+});
+async function sendStaffDesign(url: string, method: "PUT" | "DELETE", body: object): Promise<StaffSave> {
   try {
-    const r = await fetch("/api/diwan/settings/template", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }) });
-    return r.ok;
+    const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = (await r.json().catch(() => null)) as { result?: string; design?: unknown; version?: unknown } | null;
+    if (r.ok) return { ok: true, version: typeof j?.version === "string" ? j.version : "" };
+    return r.status === 409 && j?.result === "changed" ? { ok: false, newer: staffDesign(j) } : { ok: false };
   } catch {
     noteNoConnection();
-    return false;
+    return { ok: false };
   }
 }
+
+/** The starter template as the server has it now, for the designer (its copy in this browser follows). With no answer:
+    the copy, with no version, so a save over a template he never saw is asked about. */
+export async function openTemplate(): Promise<StaffDesign> {
+  const j = await fetch("/api/diwan/settings/template", { cache: "no-store", credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (j?.result !== "ok") return { config: loadTemplate() ?? defaultConfig, version: undefined };
+  keepTemplateCopy(j.design ? designFrom(j.design) : null);
+  return staffDesign(j);
+}
+
+/** This browser's copy of the starter template (null: the original design) */
+export function keepTemplateCopy(config: StorefrontConfig | null) {
+  if (config) saveTemplate(config);
+  else clearTemplate();
+}
+
+/** Saves the starter template on the server (Bastah staff only: the route checks the Diwan session) */
+export const sendTemplate = (config: StorefrontConfig, was: string | undefined) => sendStaffDesign("/api/diwan/settings/template", "PUT", { config, was });
 
 /** Saves the design of a theme made in Diwan (/design?catalog=<id>; Bastah staff only, checked by the route) */
-export async function sendThemeDesign(id: string, config: StorefrontConfig): Promise<boolean> {
-  try {
-    const r = await fetch(`/api/diwan/themes/${encodeURIComponent(id)}/design`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }) });
-    return r.ok;
-  } catch {
-    noteNoConnection();
-    return false;
-  }
-}
+export const sendThemeDesign = (id: string, config: StorefrontConfig, was: string | undefined) => sendStaffDesign(`/api/diwan/themes/${encodeURIComponent(id)}/design`, "PUT", { config, was });
 
 /** New stores start from the original design again (staff only, like sendTemplate) */
-export async function dropServerTemplate(): Promise<boolean> {
-  try {
-    return (await fetch("/api/diwan/settings/template", { method: "DELETE", credentials: "same-origin" })).ok;
-  } catch {
-    return false;
-  }
-}
+export const dropServerTemplate = (was: string | undefined) => sendStaffDesign("/api/diwan/settings/template", "DELETE", { was });
 
 /* The store's own pages as saved (see InfoPages). Null when he has none saved yet: then only a theme's sample pages count as missing. */
 function savedPages(): PageRef[] | null {

@@ -28,6 +28,7 @@ import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
 import { inLang as cityIn, KNOWN_CITIES } from "../safeOrder";
 import { showsRatings } from "./config";
+import { salePercent } from "../storeNumbers";
 import { cardSizes, gridSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
@@ -545,7 +546,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
   const [dot, setDot] = useState<string | null>(null);
   const dotColour = dot ? p.colours?.find((x) => x.id === dot) : undefined;
   const cardP: StoreProduct = dotColour?.images?.length ? { ...p, image: dotColour.images[0], focus: undefined } : p;
-  const off = p.sale !== null && p.price ? Math.round((1 - p.sale / p.price) * 100) : 0;
+  const off = salePercent(p.price, p.sale);
   const out = p.quantity <= 0;
   const k = ctx.config.cards;
   /* the product's own address, where the store has addresses (sample products have none) */
@@ -620,7 +621,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
           ) : (
             off > 0 && (
               <span className="absolute start-2.5 top-2.5 rounded-full bg-[var(--sf-sale)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--sf-onsale)] shadow">
-                -{off}%
+                <bdi dir="ltr">-{off}%</bdi>
               </span>
             )
           ))}
@@ -1157,7 +1158,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const needColour = coloured && !chosen;
   const needSize = (sized && !size) || needColour;
   const now = priceOf(p);
-  const off = p.sale !== null && p.price ? Math.round((1 - p.sale / p.price) * 100) : 0;
+  const off = salePercent(p.price, p.sale);
   const saved = p.sale !== null && p.price ? p.price - p.sale : 0;
   const amount = (n: number) => <bdi dir="ltr">{moneyIn(n, pl)} {currency(pl)}</bdi>;
   /* suggestions: the same category first, then featured products, then the rest */
@@ -1281,7 +1282,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
       ) : inBasket > 0 ? (
         <p role="status" className={`flex min-w-[12rem] flex-1 flex-wrap items-center justify-center gap-x-2 text-center ${s.added}`}>
           <span className="inline-flex items-center gap-1.5">{icons.check}{w.inCart(inBasket)}</span>
-          <span className="opacity-70">– {w.total} {amount(now * inBasket)}</span>
+          <span className="opacity-70">· {w.total} {amount(now * inBasket)}</span>
         </p>
       ) : (
         <button
@@ -1292,7 +1293,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
         >
           {icons.bag}
           {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : (ownWords(ctx, "addToCart") || c.add)}
-          {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">– {amount(now * pick)}</span>}
+          {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">· {amount(now * pick)}</span>}
         </button>
       )}
       {/* «اشترِ الآن» / "Buy it now": straight to the checkout with this product alone (as many as chosen, or as in the
@@ -1315,7 +1316,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
     <div className={luxe ? "text-center" : ""}>
       <div className={`mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 ${luxe ? "justify-center" : "justify-between"}`}>
         <p className={editorial || luxe ? "text-[11px] font-semibold uppercase tracking-[0.24em] text-sf-text/70 rtl:tracking-normal rtl:text-xs" : "text-sm font-bold"}>
-          {w.size}{size ? <span className="font-normal opacity-70"> – <bdi>{size}</bdi></span> : null}
+          {w.size}{size ? <span className="font-normal opacity-70">: <bdi>{size}</bdi></span> : null}
         </p>
         {p.sizeChart && (
           <button type="button" onClick={() => setChartOpen(true)} className="inline-flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4 transition hover:opacity-70">
@@ -1374,7 +1375,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const colourPicker = coloured && (
     <div className={luxe ? "text-center" : ""}>
       <p className={`mb-2 ${editorial || luxe ? "text-[11px] font-semibold uppercase tracking-[0.24em] text-sf-text/70 rtl:tracking-normal rtl:text-xs" : "text-sm font-bold"}`}>
-        {w.colour}{chosen ? <span className="font-normal opacity-70 normal-case tracking-normal"> – <bdi>{colourName(chosen, ctx.lang)}</bdi></span> : null}
+        {w.colour}{chosen ? <span className="font-normal opacity-70 normal-case tracking-normal">: <bdi>{colourName(chosen, ctx.lang)}</bdi></span> : null}
       </p>
       <div
         role="radiogroup"
@@ -1403,7 +1404,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
               aria-checked={on}
               tabIndex={on || (!chosen && x === colourList[0]) ? 0 : -1}
               aria-label={gone ? `${name} (${c.soldOut})` : name}
-              title={gone ? `${name} – ${c.soldOut}` : name}
+              title={gone ? `${name}: ${c.soldOut}` : name}
               onClick={() => setColour(x.id)}
               className={`relative grid h-11 w-11 place-items-center rounded-full border-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] ${on ? "border-[var(--sf-text)]" : "border-transparent hover:border-sf-text/30"}`}
             >
@@ -4358,7 +4359,7 @@ export function coverFirstAnywhere(cfg: StorefrontConfig, data: PartData, langs:
 }
 
 /* the label over a block with nothing in it yet, in the designer only (renderSection) */
-const emptyTag = { en: "Empty – not shown in your store", ar: "فارغ – لا يظهر في متجرك" };
+const emptyTag = { en: "Empty: not shown in your store", ar: "فارغ: لا يظهر في متجرك" };
 /** «يظهر على» / "Show on": the marker of a block shown on one screen size only (the designer's preview and its block list) */
 export const showOnWords = { en: { phone: "Phone only", computer: "Computer only" }, ar: { phone: "على الجوال فقط", computer: "على الكمبيوتر فقط" } };
 /** Whether a block is drawn here: on, and at this screen size (config.ts drawnAt, the one rule every reader of blocks

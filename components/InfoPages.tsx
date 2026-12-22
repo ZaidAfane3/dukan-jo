@@ -8,10 +8,12 @@ import { brandName } from "./content";
 import type { SectionConfig } from "./storefront/config";
 import { sanitizePages } from "./safeDesign";
 import { cleanLine, cleanLines, visibleLength } from "./safe";
+import { sideWritten } from "./pageWords";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { publicSettings, refreshPublicSettings, usePublicSettings } from "./platformPublic";
 import { LEGAL_PAGES, legalOf, legalStarter, type LegalPage } from "./diwan/platformSettings";
+import { useOwnLeave } from "./leaveGuard";
 import { leaveUnasked, sendNow, takeServerCopy } from "./serverSync";
 import { toast } from "./dash/Toast";
 import { StatefulButton, useSaveState } from "./StatefulButton";
@@ -242,8 +244,10 @@ const copy = {
     errTitle: "Enter the page title",
     /* a store in both languages, a page missing its title or text in one of them (missingIn) */
     missing: { en: "English missing", ar: "Arabic missing" } as Record<Lang, string>,
-    missingHint: (l: Lang, what: "title" | "text"): string => {
+    /* "policy": a new policy not written in it yet (its title is there already, from the template) */
+    missingHint: (l: Lang, what: "title" | "text" | "policy"): string => {
       const L = l === "en" ? "English" : "Arabic";
+      if (what === "policy") return `Visitors who read your store in ${L} won't see this policy until you write its ${L} text.`;
       return what === "title" ? `Visitors who read your store in ${L} don't see this page: its ${L} title is missing.` : `Visitors who read your store in ${L} see only the title: the ${L} text is missing.`;
     },
     writeIn: { en: "Write it in English", ar: "Write it in Arabic" } as Record<Lang, string>,
@@ -355,8 +359,9 @@ const copy = {
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
     missing: { en: "ينقصها الإنجليزية", ar: "ينقصها العربية" } as Record<Lang, string>,
-    missingHint: (l: Lang, what: "title" | "text"): string => {
+    missingHint: (l: Lang, what: "title" | "text" | "policy"): string => {
       const L = l === "en" ? "بالإنجليزية" : "بالعربية";
+      if (what === "policy") return `زوار متجرك ${L} لن يروا هذه السياسة حتى تكتب نصها ${L}.`;
       return what === "title" ? `زوار متجرك ${L} لا يرون هذه الصفحة: عنوانها ${L} ناقص.` : `زوار متجرك ${L} يرون العنوان فقط: النص ${L} ناقص.`;
     },
     writeIn: { en: "اكتبها بالإنجليزية", ar: "اكتبها بالعربية" } as Record<Lang, string>,
@@ -606,6 +611,9 @@ function Reveal({ children, className = "", delay = 0 }: { children: React.React
 /* ---------------------------------------------------------------- the screens */
 
 type Draft = {
+  /* which opening of the editor this is: each has an editor of its own, kept while it is open (another dashboard or store
+     language, or the page made by its first save, never starts it again and drops what he typed) */
+  no: number;
   id: number | "new";
   legal: LegalPage | null;
   pol: boolean;
@@ -617,6 +625,8 @@ type Draft = {
   /* its readable address as he types it (pageAddress.ts; "" for none) */
   address: string;
 };
+
+let openings = 0;
 
 /** One of the two info-page screens: «السياسات» (/pages) or «الصفحات» (/pages/mine), each with its full-page editor */
 export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
@@ -703,7 +713,20 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       setPages(list);
     };
     window.addEventListener("storage", onStorage);
-    const fromSearch = () => openLatest.current();
+    /* another page picked in the dashboard search or a notice while this one has changes not saved: he is asked first, and
+       the address stays this page's meanwhile */
+    const fromSearch = () => {
+      const want = new URL(window.location.href).searchParams.get("open");
+      const d = draftNow.current;
+      if (!d || !dirty.current || want === null || keyOf(d) === want) return openLatest.current();
+      toAddress(keyOf(d), false);
+      setLeaveThen(() => () => {
+        dirty.current = false;
+        setLeaveThen(null);
+        toAddress(want, false);
+        openLatest.current();
+      });
+    };
     window.addEventListener(SEARCH_OPEN, fromSearch);
     return () => {
       gone = true;
@@ -775,6 +798,14 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   };
   /* leaving the editor another way than Save: with changes not saved he is asked first */
   const askThenClose = () => (dirty.current ? setLeaveThen(() => closeEditor) : closeEditor());
+  /* the search, the bell and the account menu ask it too (leaveGuard.ts) */
+  useOwnLeave(() => dirty.current, (then) =>
+    setLeaveThen(() => () => {
+      dirty.current = false;
+      setLeaveThen(null);
+      then();
+    }),
+  );
 
   /* the browser's Back and Forward: the editor closes (or asks first, its address put back meanwhile) or opens */
   useEffect(() => {
@@ -854,6 +885,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     }
     dirty.current = false;
     setDraft({
+      no: ++openings,
       id: p.id,
       legal,
       pol: !legal && p.pol === true,
@@ -876,7 +908,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       pushed.current = true;
     }
     dirty.current = false;
-    setDraft({ id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[tl] || tpl.title[tl === "ar" ? "en" : "ar"], published: true, footer: true, auto: false, address: "" });
+    setDraft({ no: ++openings, id: "new", legal: k, pol: false, type: legalStarter(k).type, title: tpl.title[tl] || tpl.title[tl === "ar" ? "en" : "ar"], published: true, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
   /* a new page starts hidden: customers see it once he chooses «ظاهرة» / "Visible" (owner, 17 Dec 2026, decision #16) */
@@ -886,7 +918,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       pushed.current = true;
     }
     dirty.current = false;
-    setDraft({ id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: false, footer: true, auto: false, address: "" });
+    setDraft({ no: ++openings, id: "new", legal: null, pol, type: pol ? 2 : 0, title: "", published: false, footer: true, auto: false, address: "" });
     window.scrollTo({ top: 0 });
   };
 
@@ -899,7 +931,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     return (
       <Shell screen={screen}>
         <Editor
-          key={String(draft.id) + (draft.legal ?? "") + lang + tl}
+          key={draft.no}
           draft={draft}
           setDraft={setDraft}
           lang={lang}
@@ -908,6 +940,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           page={typeof draft.id === "number" ? pages.find((p) => p.id === draft.id) : undefined}
           pagesNow={pagesNow}
           commit={commit}
+          onMade={(id) => toAddress(String(id), false)}
           liveSlug={liveSlug}
           close={closeEditor}
           tryClose={askThenClose}
@@ -1144,6 +1177,7 @@ function Editor({
   page,
   pagesNow,
   commit,
+  onMade,
   liveSlug,
   close,
   tryClose,
@@ -1163,6 +1197,8 @@ function Editor({
   page: InfoPage | undefined;
   pagesNow: React.MutableRefObject<InfoPage[]>;
   commit: (next: InfoPage[]) => void;
+  /* a new page was made by its first save: its id */
+  onMade: (id: number) => void;
   liveSlug: string;
   /* closes it at once (saved or deleted) */
   close: () => void;
@@ -1213,6 +1249,8 @@ function Editor({
   const startDraft = useRef(JSON.stringify(draft));
   const [textChanged, setTextChanged] = useState(false);
   const kept = stash[other];
+  /* the title showing as it came when the editor (or this language) opened, or was last saved */
+  const openedTitle = () => (JSON.parse(startDraft.current) as Draft).title;
   const keptTitle = !!kept && kept.title !== kept.from.title;
   const keptText = !!kept && JSON.stringify(kept.doc) !== kept.from.doc;
   const dirty = !lock && (textChanged || keptTitle || keptText || JSON.stringify(draft) !== startDraft.current);
@@ -1264,6 +1302,16 @@ function Editor({
     setLinkOpen(false);
     if (!next.title && !lock) setTimeout(() => titleRef.current?.focus({ preventScroll: true }), 0);
   };
+
+  /* his store's languages changed while the editor is open (the account menu's «لغات المتجر», another tab): a store in one
+     language is written in that one; the words of the other are put aside, not lost. The dashboard's language changes
+     only the page around the boxes. */
+  useEffect(() => {
+    if (!both && tl !== textLang) writeIn(textLang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [both, textLang]);
+  /* a mistake's words are in the dashboard's language as it was */
+  useEffect(() => setErrors({}), [lang]);
 
   /* fills the box once, when the editor opens: the template (automated), his formatted text, or his plain text */
   useEffect(() => {
@@ -1405,7 +1453,8 @@ function Editor({
        other language's text. */
     const oth = kept ?? wordsIn(other);
     const othLen = richLength(oth.doc);
-    const byOther = visibleLength(draft.title) === 0 && richLength(now) === 0 && visibleLength(oth.title) + othLen > 0;
+    const othWritten = isNew ? !!kept && sideWritten({ title: kept.title, text: othLen, opened: kept.from.title }, true) : visibleLength(oth.title) + othLen > 0;
+    const byOther = !sideWritten({ title: draft.title, text: richLength(now), opened: openedTitle() }, isNew) && othWritten;
     if (!lock) {
       if (visibleLength(byOther ? oth.title : draft.title) < 2) next.title = c.errTitle;
       const n = byOther ? othLen : richLength(now);
@@ -1445,7 +1494,7 @@ function Editor({
           ? { ...saved, title: { ...saved.title, [other]: was.title[other] || saved.title[other] }, content: { ...saved.content, [other]: was.body[other] || saved.content[other] }, ...(saved.rich ? { rich: Object.fromEntries(Object.entries(saved.rich).filter(([k]) => k !== other)) as RichBi } : {}) }
           : saved;
       if (byOther && p) return { title: p.title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
-      const title = { ...(p?.title ?? { en: "", ar: "" }), [tl]: cleanLine(fitPageTitle(draft.title), PAGE_TITLE_MAX) };
+      const title = { ...(p?.title ?? { en: "", ar: "" }), [tl]: byOther ? "" : cleanLine(fitPageTitle(draft.title), PAGE_TITLE_MAX) };
       /* with the formatting switched off in Diwan, text he did not touch stays exactly as saved, formatted copy and all
          (it shows again once the formatting is back on) */
       if (!rich && p && JSON.stringify(now) === startDoc.current) return { title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
@@ -1455,11 +1504,12 @@ function Editor({
       else delete r[tl];
       return { title, content, ...(r.en || r.ar ? { rich: r } : {}) };
     };
-    /* and what he wrote in the other language before switching */
+    /* and what he wrote in the other language before switching; a new page's title there too when he left it as it came
+       (a policy opens with the template's title), or the page would not be in the store in that language */
     const words = (saved: InfoPage | null): Pick<InfoPage, "title" | "content" | "rich"> => {
       const w = wordsHere(saved);
-      if (tp || !kept || (!keptTitle && !keptText)) return w;
-      const title = keptTitle ? { ...w.title, [other]: cleanLine(fitPageTitle(kept.title), PAGE_TITLE_MAX) } : w.title;
+      if (tp || !kept || (saved ? !keptTitle && !keptText : !othWritten)) return w;
+      const title = keptTitle || !saved ? { ...w.title, [other]: cleanLine(fitPageTitle(kept.title), PAGE_TITLE_MAX) } : w.title;
       if (!keptText) return { ...w, title };
       const r: RichBi = { ...(w.rich ?? {}) };
       if (rich && kept.doc.length) r[other] = kept.doc;
@@ -1475,6 +1525,7 @@ function Editor({
       ...(address ? { address } : {}),
     };
     let list: InfoPage[];
+    let stay = draft;
     if (draft.id === "new") {
       /* a policy made from its empty row takes its starting page's id when no page has it (so it is known as that
          policy everywhere); any other new page never takes the id of a deleted one (links to that page would open this
@@ -1484,6 +1535,8 @@ function Editor({
       const id = st && !l.some((p) => p.id === st.id) ? st.id : newPageId(l);
       const made: InfoPage = { id, type: st ? st.type : draft.type, created: st && id === st.id ? st.created : Date.now(), ...words(null), ...meta };
       list = [made, ...l];
+      /* from now on this editor edits that page, so Save again (after "Try again") never makes a second one */
+      stay = { ...draft, id, title: byOther ? "" : draft.title };
     } else {
       list = l.map((p) => {
         if (p.id !== draft.id) return p;
@@ -1495,9 +1548,13 @@ function Editor({
     }
     commit(list);
     /* kept: nothing is left to lose by leaving */
-    startDraft.current = JSON.stringify(draft);
+    startDraft.current = JSON.stringify(stay);
+    if (stay !== draft) {
+      setDraft(stay);
+      onMade(stay.id as number);
+    }
     startDoc.current = JSON.stringify(now);
-    if (kept) setStash({ [other]: { ...kept, from: { title: kept.title, doc: JSON.stringify(kept.doc) } } });
+    if (kept) setStash(isNew && !othWritten ? {} : { [other]: { ...kept, from: { title: kept.title, doc: JSON.stringify(kept.doc) } } });
     setTextChanged(false);
     onDirty(false);
     const after = thenLeave.current;
@@ -1520,9 +1577,9 @@ function Editor({
   const hasText = len > 0;
   /* a store in both languages: what the page is missing in one of them, as it stands in the boxes now (missingIn's rule) */
   const has: Record<Lang, { title: boolean; text: boolean }> = {
-    [tl]: { title: !!draft.title.trim(), text: hasText },
+    [tl]: { title: !!draft.title.trim() && (!isNew || sideWritten({ title: draft.title, text: len, opened: openedTitle() }, true)), text: hasText },
     [other]: kept
-      ? { title: !!kept.title.trim(), text: richLength(kept.doc) > 0 }
+      ? { title: !!kept.title.trim() && (!isNew || sideWritten({ title: kept.title, text: richLength(kept.doc), opened: kept.from.title }, true)), text: richLength(kept.doc) > 0 }
       : { title: !!page?.title[other]?.trim(), text: !!page?.content[other]?.trim() || !richEmpty(page?.rich?.[other]) },
   } as Record<Lang, { title: boolean; text: boolean }>;
   const lacks = (l: Lang): "title" | "text" | null => {
@@ -1759,7 +1816,7 @@ function Editor({
             {/* under the boxes, so nothing moves while he types */}
             {lackL && (
               <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-dk-warn-tint px-4 py-3 text-[13px] leading-relaxed text-fg">
-                <span className="min-w-0 flex-1 basis-52">{c.missingHint(lackL, lacks(lackL) ?? "title")}</span>
+                <span className="min-w-0 flex-1 basis-52">{c.missingHint(lackL, isNew && draft.legal && !has[lackL].text ? "policy" : lacks(lackL) ?? "title")}</span>
                 {lackL !== tl && <button type="button" onClick={() => writeIn(lackL)} className={`${btnGhost} h-8 px-3 text-xs`}>{c.writeIn[lackL]}</button>}
               </div>
             )}

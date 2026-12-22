@@ -1,6 +1,5 @@
 "use client";
 
-import { usePlan } from "./planClient";
 import "./carts.css";
 import "./cartsFrames.css";
 import "./cartsList.css";
@@ -20,6 +19,7 @@ import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
 import { PIC_SIZES, pictureProps } from "./picture";
 import { maskEmail } from "./safeEmail";
 import { merchantMoney } from "./moneyText";
+import { cartRangeStart, wholePercent } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFramesArt";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
@@ -231,7 +231,6 @@ const SAMPLE_CARTS: { c: [string, string]; h: number; p: [number, number][]; sen
   { c: ["عمّان", "Amman"], h: 410, p: [[2, 1], [4, 1]], sent: 1, back: true },
 ];
 /* the days each period reaches back, for the samples (the real carts are picked by the server) */
-const RANGE_DAYS = [7, 30, 31];
 
 /* ---------- icons ---------- */
 const P = {
@@ -625,12 +624,11 @@ export function AbandonedCarts() {
   const [carts, setCarts] = useState<Cart[] | null>(null);
   const [stats, setStats] = useState<Stats>(NO_STATS);
   /* whether the store's automatic reminders are on (its switch and Diwan's), and while on, whether they wait: the store
-     is closed, or it sent its most for today */
+     is closed, its new orders are paused by his plan, or it sent its most for today */
   const [autoOn, setAutoOn] = useState(false);
   /* he turned them on, but his plan has none: they are paused, and the page says why */
-  const plan = usePlan();
   const [autoPlan, setAutoPlan] = useState(false);
-  const [autoHeld, setAutoHeld] = useState<"closed" | "full" | null>(null);
+  const [autoHeld, setAutoHeld] = useState<"closed" | "paused" | "full" | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   /* where the next page of carts starts (null: all are shown), and its loading */
@@ -692,7 +690,7 @@ export function AbandonedCarts() {
       setStats(statsOf(res.data));
       setAutoOn(res.data.auto?.on === true);
       setAutoPlan(res.data.auto?.plan === true);
-      setAutoHeld(res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
+      setAutoHeld(res.data.auto?.paused === true ? "paused" : res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
       shown(rg);
     } else {
       /* nothing of the period shown before stays: its sums and reminder state would show under the new period's pill */
@@ -733,8 +731,8 @@ export function AbandonedCarts() {
   /* the tour's sample carts for the period picked, their reminders acted out as automatic ones */
   const samples: Cart[] = useMemo(() => {
     if (!tour || !now) return [];
+    const since = cartRangeStart(range, now);
     if (tourCarts.length) {
-      const since = range === 2 ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime() : now - RANGE_DAYS[range] * 86_400_000;
       return tourCarts
         .filter((b) => b.at >= since)
         .map((b) => {
@@ -759,7 +757,7 @@ export function AbandonedCarts() {
         total: b.p.reduce((a, [k, q]) => a + SAMPLE_PRODUCTS[k][2] * q, 0),
         createdAt: at, updatedAt: at, reminders: b.sent, remindedAt: null, auto, recovered: !!b.back, order: null,
       };
-    }).filter((_, i) => SAMPLE_CARTS[i].h <= RANGE_DAYS[range] * 24);
+    }).filter((_, i) => now - SAMPLE_CARTS[i].h * 3_600_000 >= since);
   }, [tour, now, tourNames, tourCarts, m.names, ar, range]);
 
   const all = tour ? samples : (carts ?? []);
@@ -785,7 +783,7 @@ export function AbandonedCarts() {
     "is-reminded": Math.max(0, top.open - top.notReminded),
     "is-returned": top.recoveredCarts,
   };
-  const rate = top.count ? Math.round((top.recoveredCarts / top.count) * 100) : 0;
+  const rate = wholePercent(top.recoveredCarts, top.count);
   const on = tour || (autoOn && rem.on);
 
   /* how long ago a cart was left, as the mock-up says it */
@@ -810,8 +808,8 @@ export function AbandonedCarts() {
      in words, so the real state shows then. A closed store comes first: its reminders wait, whatever else is true */
   const allDone = top.open > 0 && top.notReminded === 0;
   const held = on && !tour ? autoHeld : null;
-  const status = !tour && autoPlan ? t.autoPlan : held === "closed" ? (plan?.free?.paused ? t.autoOrders : t.autoClosed) : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
-  const statusOn = !(autoPlan && !tour) && held !== "closed" && (allDone || on);
+  const status = !tour && autoPlan ? t.autoPlan : held === "paused" ? t.autoOrders : held === "closed" ? t.autoClosed : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
+  const statusOn = !(autoPlan && !tour) && held !== "closed" && held !== "paused" && (allDone || on);
 
   return (
     <div className="dash min-h-screen bg-page">

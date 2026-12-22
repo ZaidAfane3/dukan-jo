@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandName, content } from "./content";
 import { inLang } from "./safeOrder";
+import { storeToday } from "./records";
 import { DashboardBar } from "./DashboardBar";
 import { PlanCard } from "./PlanCard";
 import { FlagJO } from "./Flag";
@@ -15,6 +16,7 @@ import { ACCOUNT_LIMITS, cleanProfile, DOB_MIN, dobError, passwordError, type Pr
 import { lineLength, nameTooLong } from "./LengthCounter";
 import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
+import { useLeaveGuard } from "./leaveGuard";
 import { flushSaves, pauseSaves, renameAccount } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { TwoStepSettings } from "./TwoStepSettings";
@@ -322,7 +324,7 @@ export function Settings() {
   const [kept, setKept] = useState(JSON.stringify(EMPTY));
   /* The profile as the fields show it: the 9 digits after the fixed +962, and the city in the language of the page */
   const forFields = (x: Profile): Profile => ({ ...x, phone: shownMobile(x.phone), city: inLang(x.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang) });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = storeToday();
   const dirty = JSON.stringify(p) !== kept || current !== "" || next !== "" || confirm !== "" || contactPw !== "";
   /* a new email or mobile (what the account signs in with): the server keeps it only with his password, so the box for it
      slides open under the two fields (mock-up themes-account.js:721). Signed out or in the tour nothing is checked. */
@@ -371,15 +373,7 @@ export function Settings() {
   }, [lang]);
 
   /* Leaving the page with unsaved changes asks first */
-  useEffect(() => {
-    if (!dirty) return;
-    const onLeave = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onLeave);
-    return () => window.removeEventListener("beforeunload", onLeave);
-  }, [dirty]);
+  useLeaveGuard(dirty);
 
   /* typing in a field clears its own mistake at once (mock-up themes-account.js:720); Phone and Email also clear the
      password box's */

@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server";
 import { isJordanMobile, savedMobile } from "@/components/phone";
 import { cleanDate, cleanLine, emailOf, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS, DOB_MIN } from "@/components/safeAccount";
-import { answer, checkPassword, clearFailures, currentAccount, failedTooOften, guarded, noteFailure, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { storeToday } from "@/components/records";
+import { accountBusy, answer, checkPassword, clearFailures, currentAccount, failedTooOften, guarded, noteFailure, readJson, sameOrigin, tooMany } from "@/server/auth";
 import { emailKey, NAME_KEYS_VERSION, nameKeys, phoneKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
@@ -34,6 +35,7 @@ const shape = (r: Record<string, string>) => ({ name: r.name, email: r.email, ph
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
+  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const { rows } = await (await db()).query(`SELECT ${PROFILE} FROM accounts WHERE id = $1`, [a.id]);
   return answer({ result: "ok", profile: shape(rows[0]) });
 });
@@ -49,7 +51,7 @@ export const PUT = guarded(async (req: NextRequest) => {
   const nameTooLong = cleanLine(body?.name, 100_000).length > ACCOUNT_LIMITS.name;
   const name = cleanLine(body?.name, ACCOUNT_LIMITS.name);
   const phone = typeof body?.phone === "string" && isJordanMobile(body.phone) ? savedMobile(body.phone) : "";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = storeToday();
   const dobIn = body?.dob ?? "";
   const dob = cleanDate(dobIn, DOB_MIN, today);
   const gender = body?.gender === "male" || body?.gender === "female" ? body.gender : body?.gender === "" || body?.gender == null ? "" : null;

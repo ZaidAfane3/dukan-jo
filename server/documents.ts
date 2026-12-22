@@ -2,7 +2,7 @@ import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkImageBytes, cleanFileName, cleanLine, imageRules, type FileKind } from "@/components/safe";
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
-import { answer, currentAccount, guarded, sameOrigin, type SessionAccount } from "./auth";
+import { accountBusy, answer, currentAccount, guarded, sameOrigin, type SessionAccount } from "./auth";
 import { openBytes } from "./crypto";
 import { NEXT_COURIER } from "./courierProof";
 import { db } from "./db";
@@ -146,8 +146,9 @@ async function purgeRemovedFiles(): Promise<void> {
     .catch(() => {});
 }
 
-/** Wraps a merchant documents route. Signed in, and for changes: from Bastah's own pages and not a suspended store (the
-    same refusals as saving the store, app/api/store). Database errors become a 503. */
+/** Wraps a merchant documents route (the Wallet too). Signed in, within the merchant routes' ceiling, and for changes: from
+    Bastah's own pages and not a suspended store (the same refusals as saving the store, app/api/store). Database errors
+    become a 503. */
 export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
@@ -156,6 +157,7 @@ export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: {
       if (change && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
       const a = await currentAccount(r);
       if (!a) return answer({ result: "signed-out" }, 401);
+      if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
       if (change && a.suspended) return answer({ result: "suspended" }, 423);
       await purgeRemovedFiles();
       return fn(r, a, { params: (await ctx?.params) ?? {} });

@@ -285,8 +285,6 @@
 .ig-th .ig-add:hover i { transform: scale(1.15); }
 .ig-sub { font: 600 12px var(--display); color: rgb(var(--muted-text)); margin: 4px 0 -4px; }
 .ig-fields > .pp-f:first-child { margin-top: 0; }
-.ig-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; animation: igSaved 0.3s var(--ease) both; }
-.ig-ask span { font-size: 13px; font-weight: 600; }
 
 /* the empty picture (an address that no longer shows) */
 .ig-none { position: absolute; inset: 0; display: grid; place-items: center; color: rgb(var(--control)); }
@@ -298,7 +296,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ig-bar > span { animation: none; }
-  .ig-draft, .ig-rwrap, .ig-rwrap.done, .ig-rwrap.fail .ig-rcard, .ig-edited, .ig-done-tick span, .ig-pile > span, .ig-pile .ig-ok, .ig-saved, .ig-main img, .ig-ask, .ig-post.on .ig-tick svg { animation: none; }
+  .ig-draft, .ig-rwrap, .ig-rwrap.done, .ig-rwrap.fail .ig-rcard, .ig-edited, .ig-done-tick span, .ig-pile > span, .ig-pile .ig-ok, .ig-saved, .ig-main img, .ig-post.on .ig-tick svg { animation: none; }
   .ig-rwrap.done { opacity: 0; }
   .ig-post, .ig-pic img, .ig-rcard, .ig-th, .ig-x, .ig-mv, .ig-edit-hint, .ig-sheet, .ig-ov, .ig-bar > span { transition: none; }
   .ig-post:hover:not(.off), .ig-rcard:hover, .ig-th:hover, .ig-post:hover:not(.off) .ig-pic img { transform: none; }

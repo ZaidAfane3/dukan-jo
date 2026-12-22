@@ -126,7 +126,7 @@ const BAD_LINK_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>رابط غير صالح · بسطة — Link not valid · Bastah</title>
+<title>رابط غير صالح · بسطة | Link not valid · Bastah</title>
 <style>
   :root { color-scheme: light; --page: #f5f4f6; --fg: #1f0433; --muted: #6a5c78; --primary: #6d33d6; --fill: #ae72ff; --fill-hover: #9f5ff5; --on-fill: #1f0433; --line: #d9d2df; }
   * { box-sizing: border-box; }

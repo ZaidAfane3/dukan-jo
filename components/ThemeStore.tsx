@@ -274,7 +274,7 @@ export function ThemeStore() {
             {/* how many themes show, under the cards (owner, 18 Dec 2026: below, not on top) */}
             {ready && shown.length > 0 && (
               <p role="status" className="mt-5 text-center text-[14px] text-muted">
-                <span dir="ltr" className="[unicode-bidi:isolate]">1–{shown.length}</span> {fw.of} {shown.length} {fw.themes(shown.length)}
+                <span dir="ltr" className="[unicode-bidi:isolate]">1-{shown.length}</span> {fw.of} {shown.length} {fw.themes(shown.length)}
               </p>
             )}
 

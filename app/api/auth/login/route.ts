@@ -80,7 +80,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (a.totp_on) {
     const dest = await twoStepDest(a.id, a.email);
     const res = answer({ result: "code", method: dest.by, to: dest.shown, sent: true });
-    const ref = await startSession(res, req, String(a.id), { minutes: 15, pendingTotp: true });
+    const ref = await startSession(res, req, String(a.id), { minutes: 15, pendingTotp: true, passwordHash: a.password_hash });
+    /* the password was changed or reset while this one was being checked: it is the old one now */
+    if (!ref) return answer({ result: "wrong" }, 401);
     const { sent, dest: went, instead } = await sendTwoStepCode(req, "login", ref, dest, verifyLang(req, body?.lang));
     if (sent === "sent" && !instead) return res;
     const late = sent === "sent" ? answer({ result: "code", method: went.by, to: went.shown, sent: true, instead }) : answer({ result: "code", method: went.by, to: went.shown, sent: false, why: sent });
@@ -88,7 +90,7 @@ export const POST = guarded(async (req: NextRequest) => {
     return late;
   }
   const res = answer({ result: "ok", account: { email: a.email, name: a.name, phone: a.phone }, totpOn: false });
-  await startSession(res, req, String(a.id));
+  if (!(await startSession(res, req, String(a.id), { passwordHash: a.password_hash }))) return answer({ result: "wrong" }, 401);
   await noteLogin(String(a.id), req);
   await noteSigninPlace(req, `m:${a.id}`);
   logMerchant(a.id, "signin", { twoStep: false });

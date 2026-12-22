@@ -123,7 +123,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
               <p className="mt-1 text-xs text-muted">{f.date(it.updatedAt)}{it.reviewedBy ? ` · ${it.reviewedBy}` : ""}</p>
             </td>
             <td className={`${td} whitespace-nowrap`}>{it.price > 0 ? f.jod(it.price) : t("Free", "مجاني")}</td>
-            <td className={`${td} max-w-xs break-words text-sm`}>{it.note || "—"}</td>
+            <td className={`${td} max-w-xs break-words text-sm`}>{it.note || "-"}</td>
             <td className={`${td} text-end`}>
               <div className="flex flex-wrap justify-end gap-2">
                 {NEXT[it.status].map((to) => (

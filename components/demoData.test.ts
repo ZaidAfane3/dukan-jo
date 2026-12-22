@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoSeed, TOUR_CARTS_KEY, type TourCart } from "./demoData";
+import { demoSeed, TOUR_CARTS_KEY, TOUR_RETURNS_KEY, type TourCart } from "./demoData";
 
 /* The platform tour shows every dashboard feature with sample data (owner, 18 Dec 2026): these check that the made-up
    store has what the pages need, in both languages. */
@@ -42,6 +42,25 @@ describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
     expect(carts.some((c) => c.sent === 0 && !c.back)).toBe(true);
     expect(carts.some((c) => c.sent > 0 && !c.back)).toBe(true);
     expect(carts.some((c) => c.back)).toBe(true);
+  });
+
+  it("asks for returns only after delivery, and rings the bell for the newest", () => {
+    const list = (JSON.parse(seed.local[TOUR_RETURNS_KEY]) as { list: { number: number; created: number; status: string }[] }).list;
+    for (const r of list) {
+      const o = orders.find((x) => x.id === r.number) as { created: number; doneAt?: number } | undefined;
+      expect(o).toBeTruthy();
+      expect(r.created).toBeGreaterThan(o?.doneAt ?? o?.created ?? Infinity);
+      expect(r.created).toBeLessThanOrEqual(now + 1000);
+    }
+    const bell = JSON.parse(seed.session["seen-notifications"] ?? seed.local["seen-notifications"]) as { kind: string; params: { number?: string } }[];
+    expect(bell.find((n) => n.kind === "returnRequested")?.params.number).toBe(String(list[0].number));
+  });
+
+  it("has one deleted order in the archive, with its reason", () => {
+    const gone = (orders as unknown as { status: string; archived?: number; deletedWhy?: string }[]).filter((o) => o.deletedWhy);
+    expect(gone).toHaveLength(1);
+    expect(gone[0].status).toBe("cancelled");
+    expect(gone[0].archived).toBeGreaterThan(0);
   });
 
   it("gives every customer one name", () => {

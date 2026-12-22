@@ -103,33 +103,35 @@ export async function sendEmailBatch(list: Email[], key: string): Promise<number
    - per address, whoever asks, higher: only so nobody can flood a mailbox from many places (and Resend doesn't flag the
      domain).
    Only codes really sent count (noteCodeMail), so asking again while refused never uses the allowance up. Password reset
-   codes are not counted here: they keep their own limits (passwordReset.ts). */
+   codes are not counted here: they keep their own limits (passwordReset.ts).
+   One visitor also has only a share of an address's day (visitorDay), so no one connection can use it all up. */
 export type CodeKind = "signup" | "login" | "change" | "twostep" | "change-old" | "close" | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login" | "order-return";
-export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; hour: number; day: number }> = {
+export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; visitorDay: number; hour: number; day: number }> = {
   /* every sign-in with 2-step on sends one */
-  login: { visitorHour: 8, hour: 20, day: 60 },
-  signup: { visitorHour: 4, hour: 10, day: 20 },
-  change: { visitorHour: 5, hour: 8, day: 20 },
-  twostep: { visitorHour: 5, hour: 8, day: 20 },
-  "change-old": { visitorHour: 5, hour: 8, day: 20 },
+  login: { visitorHour: 8, visitorDay: 24, hour: 20, day: 60 },
+  /* past these a long code goes instead, once an hour (server/emailVerify.ts sendCodeOrLong) */
+  signup: { visitorHour: 4, visitorDay: 5, hour: 6, day: 10 },
+  change: { visitorHour: 5, visitorDay: 8, hour: 8, day: 20 },
+  twostep: { visitorHour: 5, visitorDay: 8, hour: 8, day: 20 },
+  "change-old": { visitorHour: 5, visitorDay: 8, hour: 8, day: 20 },
   /* asking Bastah to close the account (app/api/account/close) */
-  close: { visitorHour: 5, hour: 8, day: 20 },
+  close: { visitorHour: 5, visitorDay: 8, hour: 8, day: 20 },
   /* Diwan staff (server/staffSignin.ts): every staff sign-in sends one; a new email in Diwan as "change" */
-  "staff-login": { visitorHour: 8, hour: 20, day: 60 },
-  "staff-change": { visitorHour: 5, hour: 8, day: 20 },
+  "staff-login": { visitorHour: 8, visitorDay: 24, hour: 20, day: 60 },
+  "staff-change": { visitorHour: 5, visitorDay: 8, hour: 8, day: 20 },
   /* a staff member's new email, approved first from the current address (as "change-old") */
-  "staff-change-old": { visitorHour: 5, hour: 8, day: 20 },
+  "staff-change-old": { visitorHour: 5, visitorDay: 8, hour: 8, day: 20 },
   /* a shopper signing in to his account on the stores (server/shoppers.ts), by WhatsApp to his mobile. Counted per mobile
      AND connection, all three (server/emailVerify.ts shopperCaps): codes asked for from other connections never use up
      the shopper's own. What one mobile gets from everyone is held by each connection's own caps and the shoppers' share of the WhatsApp day (server/whatsapp.ts). */
-  "shopper-login": { visitorHour: 8, hour: 8, day: 20 },
+  "shopper-login": { visitorHour: 8, visitorDay: 20, hour: 8, day: 20 },
   /* a customer opening the return page of an order without an account (the code route also caps each order's day) */
-  "order-return": { visitorHour: 6, hour: 6, day: 12 },
+  "order-return": { visitorHour: 6, visitorDay: 12, hour: 6, day: 12 },
 };
 
 const mailKeys = (to: string, kind: CodeKind, visitor: string) => {
   const key = emailKey(to);
-  return { mine: `code-mail-v:${kind}:${key}:${visitor}`, hour: `code-mail-h:${kind}:${key}`, day: `code-mail-d:${kind}:${key}` };
+  return { mine: `code-mail-v:${kind}:${key}:${visitor}`, mineDay: `code-mail-vd:${kind}:${key}:${visitor}`, hour: `code-mail-h:${kind}:${key}`, day: `code-mail-d:${kind}:${key}` };
 };
 
 /** True when a code email of this kind to this address must not be sent now (counts nothing). visitor: the asking
@@ -137,7 +139,7 @@ const mailKeys = (to: string, kind: CodeKind, visitor: string) => {
 export function codeMailLimited(to: string, kind: CodeKind, visitor: string): boolean {
   const k = mailKeys(to, kind, visitor);
   const l = CODE_LIMITS[kind];
-  return limitReached(k.mine, l.visitorHour, 60) || limitReached(k.hour, l.hour, 60) || limitReached(k.day, l.day, 24 * 60);
+  return limitReached(k.mine, l.visitorHour, 60) || limitReached(k.mineDay, l.visitorDay, 24 * 60) || limitReached(k.hour, l.hour, 60) || limitReached(k.day, l.day, 24 * 60);
 }
 
 /** Starts this address's allowance of one kind again, for everyone: after a new password, the sign-in codes asked for by
@@ -152,6 +154,7 @@ export function freshCodeMail(to: string, kind: CodeKind): void {
 export function noteCodeMail(to: string, kind: CodeKind, visitor: string): void {
   const k = mailKeys(to, kind, visitor);
   countTry(k.mine, 60);
+  countTry(k.mineDay, 24 * 60);
   countTry(k.hour, 60);
   countTry(k.day, 24 * 60);
 }

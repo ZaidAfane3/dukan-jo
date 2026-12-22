@@ -47,15 +47,16 @@ import type { Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
-import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
+import { useLeaveGuard } from "./leaveGuard";
+import { pullOnlineKeys, sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 import { publicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
-import { InstagramImport } from "./InstagramImport";
+import { InstagramImport, InstagramLinked } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { MissingChip, MissingNote, missingCopy } from "./MissingWords";
-import { missingWords, otherLang, wordKey, type WordField } from "./productWords";
+import { missingWords, otherLang, unusedWords, wordKey, type WordField } from "./productWords";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
@@ -417,7 +418,7 @@ export function Products() {
   /* the merchant changed the VAT field since the form opened (until then the form follows Diwan's list as it arrives) */
   const vatTouched = useRef(false);
   const folds = useFolds();
-  const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; cost?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
   /* «تحديد»: the checkboxes and what can be done with the picked ones show only while it is on (owner, 23 Dec 2026) */
   const [selecting, setSelecting] = useState(false);
@@ -438,7 +439,17 @@ export function Products() {
   /* a store in both languages: each product can have its name and description in the other one, and says when it has not */
   const bothLangs = catsLangs === "both";
   const mw = missingCopy[lang];
-  const otherOf = (f: WordField) => otherLang(draft, f, lang);
+  /* the box he is typing in keeps its language, also while he empties it to write again */
+  const [otherPin, setOtherPin] = useState<{ field: WordField; lang: Lang } | null>(null);
+  const otherOf = (f: WordField) => (otherPin?.field === f ? otherPin.lang : otherLang(draft, f, lang));
+  /* words of his no customer sees any more (the main ones are in their language now), shown before a save removes them */
+  const unusedNote = (f: WordField) =>
+    unusedWords(draft).filter((x) => x.field === f).map((x) => (
+      <MissingNote key={x.lang} className="mt-2">
+        {mw.unused(x.lang, f)}
+        <bdi lang={x.lang} className="mt-1 block max-h-32 overflow-y-auto whitespace-pre-wrap break-words font-semibold">{x.text}</bdi>
+      </MissingNote>
+    ));
   const missingNow = bothLangs
     ? (["en", "ar"] as Lang[]).map((l) => ({ lang: l, fields: missingWords(draft).filter((m) => m.lang === l).map((m) => m.field) })).filter((m) => m.fields.length)
     : [];
@@ -602,7 +613,7 @@ export function Products() {
     const onOpen = () => {
       const id = Number(new URLSearchParams(window.location.search).get("open"));
       const hit = id ? items.find((x) => x.id === id && !x.deletedAt) : undefined;
-      if (hit) openEdit(hit);
+      if (hit) leave(() => openEdit(hit));
     };
     window.addEventListener(SEARCH_OPEN, onOpen);
     return () => window.removeEventListener(SEARCH_OPEN, onOpen);
@@ -643,12 +654,9 @@ export function Products() {
 
   const fmt = merchantMoney;
 
-  /* Unsaved changes are only thrown away after he says so, in the page's own box: what he was about to do waits until
-     he answers «نعم» */
-  const leave = (then: () => void) => {
-    if (!dirty) then();
-    else setAsk({ msg: p.discardAsk, yes: p.discardYes, danger: false, then });
-  };
+  /* Unsaved changes are only thrown away after he says so: what he was about to do waits until he answers «نعم», on every
+     way out of the page too (leaveGuard.ts) */
+  const leave = useLeaveGuard(dirty);
   const askYes = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (ask) askYes.current?.focus();
@@ -781,8 +789,7 @@ export function Products() {
       if (ask) return setAsk(null);
       if (filterOpen) return setFilterOpen(false);
       if (editing === null) return;
-      if (!dirty) setEditing(null);
-      else setAsk({ msg: p.discardAsk, yes: p.discardYes, danger: false, then: () => setEditing(null) });
+      leave(() => setEditing(null));
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -796,19 +803,6 @@ export function Products() {
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [filterOpen]);
-
-  /* The tab closing or reloading with unsaved changes: the browser asks first (a page can't show its own box then).
-     Not when the page reloads itself on purpose or another tab signed out (serverSync.ts leaveUnasked). */
-  useEffect(() => {
-    if (!dirty) return;
-    const onUnload = (e: BeforeUnloadEvent) => {
-      if (leaveUnasked()) return;
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onUnload);
-    return () => window.removeEventListener("beforeunload", onUnload);
-  }, [dirty]);
 
   /* the product just saved: its row comes into view and flashes */
   useEffect(() => {
@@ -939,6 +933,8 @@ export function Products() {
     else if (bad.includes("images")) next.images = p.errImages;
     if (bad.includes("price")) next.price = p.errPrice;
     if (bad.includes("sale")) next.sale = p.errSale;
+    /* an amount that can't be kept is said, never left out quietly */
+    if (Number.isNaN(num(draft.cost))) next.cost = p.errPrice;
     if (bad.includes("sizes")) next.sizes = kw.errSizes;
     /* two sizes with the same name would leave one of them without its stock: each size needs its own name */
     else if (sized && sizeTwice(sizes)) next.sizes = kw.errSizesTwice(sizeTwice(sizes));
@@ -953,10 +949,10 @@ export function Products() {
     }
     setErrors(next);
     /* the first field with a mistake comes into view with the cursor in it */
-    const first = (["name", "images", "price", "sale", "sizes", "colours", "quantity"] as const).find((k) => next[k]);
+    const first = (["name", "images", "price", "sale", "cost", "sizes", "colours", "quantity"] as const).find((k) => next[k]);
     if (first) {
       /* its section opens first, when he had closed it */
-      const at = { name: "basic", images: "basic", price: "price", sale: "price", sizes: "sizes", colours: "colours", quantity: "stock" } as const;
+      const at = { name: "basic", images: "basic", price: "price", sale: "price", cost: "price", sizes: "sizes", colours: "colours", quantity: "stock" } as const;
       for (const k of Object.keys(at) as (keyof typeof at)[]) if (next[k]) folds.set(at[k], false);
       setTimeout(() => {
         const el = document.getElementById(first === "quantity" ? "p-qty" : `p-${first}`);
@@ -980,7 +976,6 @@ export function Products() {
       ...cleanProductWords(draft),
       price,
       sale,
-      /* a cost that is not an amount is left out rather than saved wrong */
       cost: money(num(draft.cost)),
       /* his codes, each cleaned (one left empty or with nothing usable is none); only the sizes and colours it keeps */
       sku: cleanSku(draft.sku) || undefined,
@@ -1265,11 +1260,15 @@ export function Products() {
             {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
             <button type="button" onClick={() => leave(() => { setEditing(null); setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
             {plan && !plan.features.instagram ? (
+              <>
               <Link href={askPlanHref("instagram", plan.from.instagram)} className="pp-btn pp-btn--ghost" title={planLockWords[lang].title("instagram", plan.from.instagram)}>
                 <LockIcon size={18} />
                 {FEATURE_NAMES.instagram[lang]}
                 <span className="text-[11.5px] font-normal text-muted">{planLockWords[lang].chip(plan.from.instagram)}</span>
               </Link>
+              {/* still connected from a plan that had it: he can always disconnect */}
+              <InstagramLinked lang={lang} />
+              </>
             ) : (
             <InstagramImport lang={lang} onImported={read} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
             )}
@@ -1515,21 +1514,22 @@ export function Products() {
                     {bothLangs && (
                       <div className="pp-f">
                         <Lbl id="p-name-other" opt={mw.optional}>{mw.boxes.name[otherOf("name")]}</Lbl>
-                        <input id="p-name-other" value={draft[wordKey("name", otherOf("name"))]} onChange={(e) => set(wordKey("name", otherOf("name")), e.target.value)} maxLength={PRODUCT_MAX.name} dir={otherOf("name") === "ar" ? "rtl" : "ltr"} lang={otherOf("name")} className="pp-field" />
+                        <input id="p-name-other" onFocus={() => setOtherPin({ field: "name", lang: otherOf("name") })} onBlur={() => setOtherPin(null)} value={draft[wordKey("name", otherOf("name"))]} onChange={(e) => set(wordKey("name", otherOf("name")), e.target.value)} maxLength={PRODUCT_MAX.name} dir={otherOf("name") === "ar" ? "rtl" : "ltr"} lang={otherOf("name")} className="pp-field" />
                         <RudeNote lang={lang} text={draft[wordKey("name", otherOf("name"))]} />
                       </div>
                     )}
+                    {unusedNote("name")}
                     {missingNow.length > 0 && <MissingNote className="mt-2">{missingNow.map((m) => mw.product(m.lang, m.fields)).join(" ")}</MissingNote>}
 
                     <div className="pp-f">
                       <Lbl required>{p.images}</Lbl>
                       <p className="pp-hint">{p.imagesHint}</p>
-                      <div className="mt-2.5" role="group" aria-label={p.images}>
+                      {/* (the id is here, not on the add tile: a full box has none, and a mistake must still come into view) */}
+                      <div id="p-images" tabIndex={-1} className="mt-2.5 outline-none" role="group" aria-label={p.images}>
                         <FileDrop
                           lang={lang}
                           multiple
                           accept="image/png,image/jpeg,image/webp"
-                          buttonId="p-images"
                           invalid={!!errors.images}
                           label={p.addImage}
                           full={photos.length + uploading >= MAX_PHOTOS}
@@ -1601,10 +1601,11 @@ export function Products() {
                       <div className="pp-f">
                         <Lbl id="p-cost">{p.cost}</Lbl>
                         <span className="pp-suf" dir="ltr">
-                          <input id="p-cost" dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => set("cost", digits(e.target.value))} maxLength={10} className="pp-field" />
+                          <input id="p-cost" aria-invalid={!!errors.cost} dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => { set("cost", digits(e.target.value)); if (errors.cost) setErrors((x) => ({ ...x, cost: undefined })); }} maxLength={10} className={`pp-field ${errors.cost ? "bad" : ""}`} />
                           <i>{p.currency}</i>
                         </span>
                         <p className="pp-hint">{p.costHint}</p>
+                        {errors.cost && <p role="alert" className="pp-err">{errors.cost}</p>}
                         {/* a soft warning, it still saves: the cost is more than he sells it for */}
                         {cost !== null && !Number.isNaN(cost) && sellAt !== null && !Number.isNaN(sellAt) && cost > sellAt && <p role="status" className="pp-note">{p.costAbove}</p>}
                       </div>
@@ -1673,10 +1674,11 @@ export function Products() {
                     {bothLangs && (
                       <div className="pp-f">
                         <Lbl id="p-desc-other" opt={mw.optional}>{mw.boxes.description[otherOf("description")]}</Lbl>
-                        <textarea id="p-desc-other" rows={4} value={draft[wordKey("description", otherOf("description"))]} onChange={(e) => set(wordKey("description", otherOf("description")), e.target.value)} maxLength={PRODUCT_MAX.description} dir={otherOf("description") === "ar" ? "rtl" : "ltr"} lang={otherOf("description")} className="pp-field" />
+                        <textarea id="p-desc-other" onFocus={() => setOtherPin({ field: "description", lang: otherOf("description") })} onBlur={() => setOtherPin(null)} rows={4} value={draft[wordKey("description", otherOf("description"))]} onChange={(e) => set(wordKey("description", otherOf("description")), e.target.value)} maxLength={PRODUCT_MAX.description} dir={otherOf("description") === "ar" ? "rtl" : "ltr"} lang={otherOf("description")} className="pp-field" />
                         <RudeNote lang={lang} text={draft[wordKey("description", otherOf("description"))]} />
                       </div>
                     )}
+                    {unusedNote("description")}
                     <div className="pp-2">
                       <div className="pp-f">
                         <Lbl id="p-notes">{p.notes}</Lbl>
@@ -1701,7 +1703,8 @@ export function Products() {
                   {/* clothing and shoes: each size with its own quantity; the other kinds say why there are no sizes */}
                   <Sec id="p-sizes-card" k="sizes" folds={folds} title={<>{kw.sizes}</>}>
                     {sizedNow ? (
-                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes), skus: moveSizeSkus(d.skus, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
+                      /* its own for each opening, like the colours: a size chart still uploading for the product before is dropped */
+                      <SizesEditor key={opening} bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes), skus: moveSizeSkus(d.skus, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
                     ) : (
                       <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
                     )}

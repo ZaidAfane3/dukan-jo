@@ -10,13 +10,15 @@
    only while Diwan has report files on (platform setting reports_features.files); the server keeps no list when off. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePlan } from "./planClient";
 import { cleanLine } from "./safe";
 import { dateLocale } from "./content";
+import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
-import { inTypeOrder, pickedOnly, quickColumns } from "./reportPicker";
+import { hiddenColumns, inTypeOrder, pickedOnly, quickColumns, shownColumns } from "./reportPicker";
 import { JORDAN_TZ, jordanParts } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
@@ -58,6 +60,9 @@ function firstOrderAt(input: ReportInputs | null): number | null {
 /** inputs: what a file is made from, now; null while the store's numbers are still loading (a file then would be empty) */
 export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind; setOpen: (v: PanelKind) => void; lang: "ar" | "en"; inputs: () => ReportInputs | null }) {
   const w = reportsCopy[lang].files;
+  /* his plan has no costs and profit: their columns are in no file, picker or count here (reportColumns.ts PROFIT_COLUMNS) */
+  const plan = usePlan();
+  const noProfit = !!plan && !plan.features.reportProfit;
   const [list, setList] = useState<SavedReport[]>([]);
   /* the reports whose files are being made (their download buttons wait; one each, so another's press frees none) */
   const [making, setMaking] = useState<ReadonlySet<number>>(() => new Set());
@@ -89,7 +94,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   const makeFile = async (r: SavedReport): Promise<boolean> => {
     const input = inputs();
     if (!input) return false;
-    const table = await reportTable(r, input);
+    const table = await reportTable(r, { ...input, noProfit });
     if (!table) return false;
     if (r.format === 1) printReport(table, w.types[r.section], lang);
     else downloadCsv(table, reportFileName(r.name, "csv", lang, input.now));
@@ -146,14 +151,17 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
       {open && (
         <Drawer
           label={open === "manage" ? w.manageTitle : editing ? w.editTitle : w.createTitle}
-          onClose={() => {
-            setEditing(null);
-            setOpen(null);
-          }} closeLabel={open === "manage" ? w.close : w.cancel} bare={open === "create"}>
+          onClose={() =>
+            leaveFirst(() => {
+              setEditing(null);
+              setOpen(null);
+            })
+          } closeLabel={open === "manage" ? w.close : w.cancel} bare={open === "create"}>
           {open === "manage" ? (
             <Manage
               list={list}
               lang={lang}
+              noProfit={noProfit}
               making={making}
               onDownload={download}
               onDelete={remove}
@@ -170,13 +178,16 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
             <CreateForm
               key={editing?.id ?? "new"}
               lang={lang}
+              noProfit={noProfit}
               initial={editing}
               firstAt={firstOrderAt(inputs())}
-              onCancel={() => {
-                const back = !!editing;
-                setEditing(null);
-                setOpen(back ? "manage" : null);
-              }}
+              onCancel={() =>
+                leaveFirst(() => {
+                  const back = !!editing;
+                  setEditing(null);
+                  setOpen(back ? "manage" : null);
+                })
+              }
               onCreate={create}
             />
           )}
@@ -244,14 +255,14 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
 export const savedReportDay = (t: number, lang: "ar" | "en") =>
   new Date(t).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short", year: "numeric", timeZone: JORDAN_TZ });
 
-function Manage({ list, lang, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
+function Manage({ list, lang, noProfit, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; noProfit: boolean; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
   const day = (t: number) => savedReportDay(t, lang);
   /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted), as the create
      panel's bar counts them: a day file's «اليوم» is not one he picks (reportPicker.ts pickedOnly) */
   const columnsLine = (r: SavedReport) => {
-    const offered = pickedOnly(r.section, columnsOf(r.section).map((c) => c.id));
-    const picked = pickedColumns(r.section, r.columns);
+    const offered = pickedOnly(r.section, columnsOf(r.section, noProfit).map((c) => c.id));
+    const picked = shownColumns(r.section, pickedColumns(r.section, r.columns), noProfit);
     return w.columnsLine(offered.filter((id) => picked.includes(id)).length, offered.length);
   };
   return (
@@ -334,7 +345,7 @@ const PDF = 1;
     the columns he ticked */
 type ReportChoice = { name: string; section: number; range: number; format: number; period?: Period; columns: string[] };
 
-function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; initial: SavedReport | null; onCancel: () => void; onCreate: (v: ReportChoice) => void; firstAt: number | null }) {
+function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; noProfit: boolean; initial: SavedReport | null; onCancel: () => void; onCreate: (v: ReportChoice) => void; firstAt: number | null }) {
   const w = reportsCopy[lang].files;
   /* the starting values: the first type, this month, a CSV; editing: the report's own (readReports reads a period no
      longer offered as this month) */
@@ -364,10 +375,14 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
   const [format, setFormat] = useState(initial?.format ?? 0);
   /* the columns in the file: a new report starts on the type's «نظرة سريعة» / Quick look columns, an edited one on its
      own (an older report with none saved: the columns its file had), a day file's day always in (reportPicker.ts) */
-  const [columns, setColumns] = useState<string[]>(() => (initial ? inTypeOrder(initial.section, pickedColumns(initial.section, initial.columns)) : quickColumns(0)));
+  const [columns, setColumns] = useState<string[]>(() => (initial ? inTypeOrder(initial.section, pickedColumns(initial.section, initial.columns)) : quickColumns(0, noProfit)));
+  /* what the picker and the file have (`shown`), and the ones he had ticked that his plan hides: kept with the report */
+  const shown = shownColumns(section, columns, noProfit);
+  const hidden = hiddenColumns(section, columns, noProfit);
   /* the columns he had ticked for each type he left, so going back to it finds them as they were (owner, 22 Dec 2026) */
   const left = useRef<Record<number, string[]>>({});
   const [bad, setBad] = useState(false);
+  useLeaveGuard(useChanged([name, section, picked ?? range, format, columns]));
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
   const playTimer = useRef<number | undefined>(undefined);
@@ -397,7 +412,9 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
       return;
     }
     /* the picker never leaves the file with none (reportPicker.ts); its columns as the type offers them now */
-    const ticked = inTypeOrder(section, columns);
+    /* (a report of hidden columns only, left as it was: his own choice, not the Quick look ones standing in for it) */
+    const mine = columns.length > hidden.length && pickedOnly(section, columns).length > hidden.length;
+    const ticked = inTypeOrder(section, initial && !mine ? columns : [...shown, ...(initial ? hidden : [])]);
     if (!pickedOnly(section, ticked).length) return showToast({ title: w.picker.needOne, tone: "bad", duration: 2400 });
     /* a fixed period keeps no `period` (an edit from a picked one to a fixed one drops it) */
     onCreate({ name: clean, section, range, format, period: range >= PICKED_RANGE && picked ? picked : undefined, columns: ticked });
@@ -464,7 +481,7 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
                     left.current[section] = columns;
                     setSection(next);
                     /* another type has other columns: the ones he left it with, else its Quick look */
-                    setColumns(left.current[next] ?? quickColumns(next));
+                    setColumns(left.current[next] ?? quickColumns(next, noProfit));
                   }}
                   options={TYPE_ORDER.map((i) => ({ value: String(i), label: w.types[i] }))}
                 />
@@ -561,10 +578,10 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
                 </div>
             </fieldset>
             {/* the file's columns: sections with switches, a new report on its Quick look columns (owner, 20 Dec 2026: IDEA 2, no ready-made sets) */}
-            <ColumnPicker key={section} lang={lang} section={section} columns={columns} onChange={setColumns} />
+            <ColumnPicker key={section} lang={lang} section={section} columns={shown} noProfit={noProfit} onChange={(next) => setColumns([...next, ...hidden])} />
           </div>
           {/* what the file will hold: always in view, just above «إنشاء تقرير» (owner, 20 Dec 2026) */}
-          <ColumnSummary key={section} lang={lang} section={section} columns={columns} />
+          <ColumnSummary key={section} lang={lang} section={section} columns={shown} />
         </div>
         <footer className="rp-foot">
           <button className="rp-create" type="submit">{initial ? w.saveEdit : w.createTitle}</button>

@@ -1,10 +1,12 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
+import type { PoolClient } from "pg";
 import { savedMobile } from "@/components/phone";
 import { emailOf } from "@/components/safe";
-import { clearFailures, countTry, hashPassword, limitReached, visitorIp } from "./auth";
+import { clearFailures, countTry, hashPassword, limitReached, lockSignIns, visitorIp } from "./auth";
 import { blind, emailKey, phoneKey } from "./crypto";
 import { db } from "./db";
+import { isLong, LONG_LEFT, LONG_MINUTES, newLongCode, shownLong } from "./longCodes";
 import { canSendCode, phoneCodesByEmail, sendCode, type CodeChannel, type CodeLang } from "./sendCode";
 import { logMerchant } from "./merchantLog";
 import { freshSignInCodes } from "./emailVerify";
@@ -16,12 +18,20 @@ import { cookieLang, langOf } from "./lang";
    - Nobody can learn from it which emails and mobiles have an account: asking for a code always answers the same, after
      about the same wait, and a row is written either way (for an unknown email or mobile its code can never match), so
      checking a code answers "wrong", "expired" and "too-many" the same way too.
-   - The code is kept only as an HMAC with the server's key (crypto.ts blind), lives 10 minutes, takes at most 5 tries
-     and works once. Asking again does not end a code that is still good (someone who only knows the email must not be
-     able to cancel the owner's code by asking for new ones): every good code of that email or mobile works, until one
-     of them is used. Wrong tries are also counted for the account across all its codes (and for an email or mobile
-     nobody has, across that one's codes): ACCOUNT_CODE_TRIES in an hour, then no code is checked until the hour has
-     passed, so asking for new codes doesn't give new tries.
+   - The code is kept only as an HMAC with the server's key (crypto.ts blind), lives 10 minutes and works once. Asking
+     again does not end a code that is still good (someone who only knows the email must not be able to cancel the
+     owner's code by asking for new ones): every good code of that email or mobile works, until one of them is used.
+   - Wrong tries never let a stranger close the owner's reset. The connection that asked for a code has CODE_TRIES of its
+     own on it, which nobody else can use up. A code asked for elsewhere (asked on the laptop, typed on the phone) is
+     compared too, out of SHARED_TRIES, which all the connections that didn't ask share for that email or mobile.
+   - Asking is never refused for what others did either. The first codes of a day are the 6-digit ones (SHORT_CODES);
+     once those are used up, by anyone, a code is a long one instead (server/longCodes.ts): too long to guess, so its tries
+     need no limit and nobody can use them up. It lives LONG_MINUTES, and while it has LONG_LEFT of them left asking again
+     sends nothing new: the code already in the mailbox is the answer. So one mailbox gets at most one an hour.
+   What it comes to, for one email or mobile, from however many connections: 34 messages a day (10 short, 24 long; one more
+   for each code really used), and 70 guesses a day at 6-digit codes (10 codes x 5, and 20 shared): 1 chance in 14,000.
+   A long code is one of 2^50. All counted in the table, under one lock per email or mobile, so nothing is lost by a
+   restart and requests sent at once can't pass a limit together.
    - A right code gives a reset token (32 random bytes; only its SHA-256 is kept) good for one password change within 15
      minutes. Changing the password ends every session of the account (on every device), and the sign-in that follows
      still asks for the 2-step code when the account has it on: nothing here signs anyone in. */
@@ -29,45 +39,15 @@ import { cookieLang, langOf } from "./lang";
 export const CODE_MINUTES = 10;
 export const TOKEN_MINUTES = 15;
 export const CODE_TRIES = 5;
-/* tries per account (or per unknown email or mobile) in an hour, across all its codes */
-export const ACCOUNT_CODE_TRIES = 10;
-
-/* Asking for a code. Only codes really made count (resetSendLimited, then noteResetSend), so asking again while refused
-   never uses anything up: a stranger who knows the email or mobile can't keep the owner's reset closed by asking for it
-   again and again. Counted like the other code emails (server/email.ts CODE_LIMITS):
-   - per email or mobile AND visitor (SEND_PER_CONTACT): what one person can ask for;
-   - per email or mobile from everyone, higher (SEND_PER_CONTACT_ALL): only so nobody floods one mailbox from many places;
-   - per visitor, every request (SEND_PER_IP, in the route).
-   Unknown emails and mobiles are counted exactly like real ones (a row is made for them too), so the answers say nothing
-   about which ones have an account. */
-export const SEND_PER_CONTACT = { max: 3, minutes: 15 };
-export const SEND_PER_CONTACT_ALL = { hour: 10, day: 30 };
+/* wrong tries on codes the connection didn't ask for, for one email or mobile: one connection's in an hour, and everyone's
+   in an hour and in a day (each code compared counts one) */
+export const SHARED_TRIES = { visitor: 4, hour: 10, day: 20 };
+/* the 6-digit codes of one email or mobile: one connection's in 15 minutes, an hour and a day, and everyone's. Unknown
+   emails and mobiles are counted exactly like real ones (a row is made for them too), so nothing here says which ones
+   have an account. */
+export const SHORT_CODES = { visitor: { quarter: 3, hour: 4, day: 5 }, all: { hour: 6, day: 10 } };
+/* every request from one connection, whatever email or mobile (in the route) */
 export const SEND_PER_IP = { max: 10, minutes: 60 };
-
-const sendKeys = (req: NextRequest, c: Contact) => ({
-  mine: `reset-send-v:${c.key}|${visitorIp(req)}`,
-  hour: `reset-send-h:${c.key}`,
-  day: `reset-send-d:${c.key}`,
-});
-
-/** True when no code may be made for this email or mobile now, for this visitor (counts nothing) */
-export function resetSendLimited(req: NextRequest, c: Contact): boolean {
-  const k = sendKeys(req, c);
-  return (
-    limitReached(k.mine, SEND_PER_CONTACT.max, SEND_PER_CONTACT.minutes) ||
-    limitReached(k.hour, SEND_PER_CONTACT_ALL.hour, 60) ||
-    limitReached(k.day, SEND_PER_CONTACT_ALL.day, 24 * 60)
-  );
-}
-
-/** Counts one code made. Called right after resetSendLimited, before anything is waited for, so requests sent at the
-    same moment can't all pass the look while the first ones are still being written. */
-export function noteResetSend(req: NextRequest, c: Contact): void {
-  const k = sendKeys(req, c);
-  countTry(k.mine, SEND_PER_CONTACT.minutes);
-  countTry(k.hour, 60);
-  countTry(k.day, 24 * 60);
-}
 
 export type Contact = { channel: CodeChannel; saved: string; key: string };
 
@@ -94,39 +74,66 @@ const sameHex = (a: string, b: string) => a.length === b.length && timingSafeEqu
 
 export const canSendTo = (c: Contact) => canSendCode(c.channel);
 
-/** Makes a new code for this email or mobile and sends it when an account has it. Gives nothing back on purpose: the
-    route answers the same either way. */
-export async function requestCode(req: NextRequest, c: Contact, asked: CodeLang | null): Promise<void> {
-  const pool = await db();
-  const col = c.channel === "phone" ? "phone_hash" : "email_hash";
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  let a: { id: string; email: string; phone: string; lang: string | null } | undefined;
-  const client = await pool.connect();
+/* one request at a time for each email or mobile, in one transaction, so none counts before another is written */
+async function inTurn<T>(c: Contact, work: (q: PoolClient) => Promise<T>): Promise<T> {
+  const q = await (await db()).connect();
   try {
-    await client.query("BEGIN");
-    /* the account row is read FOR SHARE, so a change of its email or mobile (app/api/account PUT) waits for this code to
-       be written, and then ends it; or it went first, and this reads the new email or mobile */
-    const { rows } = await client.query(`SELECT id, email, phone, lang FROM accounts WHERE ${col} = $1 LIMIT 1 FOR SHARE`, [c.key]);
-    a = rows[0] as typeof a;
-    /* nobody has it: a code nobody knows, so this row can never be used, but it answers like a real one */
-    const hash = a ? codeHash(c.key, code) : codeHash(c.key, randomBytes(16).toString("hex"));
-    /* the older codes stay good until they run out or one is used (see the top of this file) */
-    await client.query(
-      `INSERT INTO password_resets (account_id, contact_hash, code_hash, channel, expires_at, ip_hash)
-       VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5), $6)`,
-      [a ? a.id : null, c.key, hash, c.channel, CODE_MINUTES, ipHash(req)],
-    );
-    await client.query("COMMIT");
+    await q.query("BEGIN");
+    await q.query(`SELECT pg_advisory_xact_lock(hashtextextended('password-reset:' || $1::text, 0))`, [c.key]);
+    const r = await work(q);
+    await q.query("COMMIT");
+    return r;
   } catch (e) {
-    await client.query("ROLLBACK").catch(() => {});
+    await q.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
-    client.release();
+    q.release();
   }
+}
+
+/* long codes whose message could not be sent: asking again sends a new one instead of waiting for theirs */
+const notSent = new Set<string>();
+
+/** Makes a code for this email or mobile and sends it when an account has it. Gives back only which kind of code it is
+    (`long`), decided the same way whether there is an account or not. */
+export async function requestCode(req: NextRequest, c: Contact, asked: CodeLang | null): Promise<{ long: boolean }> {
+  const pool = await db();
+  const col = c.channel === "phone" ? "phone_hash" : "email_hash";
+  const { a, code, long, id } = await inTurn(c, async (q) => {
+    /* the account row is read FOR SHARE, so a change of its email or mobile (app/api/account PUT) waits for this code to
+       be written, and then ends it; or it went first, and this reads the new email or mobile */
+    const { rows } = await q.query(`SELECT id, email, phone, lang FROM accounts WHERE ${col} = $1 LIMIT 1 FOR SHARE`, [c.key]);
+    const a = rows[0] as { id: string; email: string; phone: string; lang: string | null } | undefined;
+    const { rows: n } = await q.query(
+      `SELECT count(*) FILTER (WHERE mine AND age < interval '15 minutes')::int AS my_quarter, count(*) FILTER (WHERE mine AND age < interval '1 hour')::int AS my_hour,
+              count(*) FILTER (WHERE mine)::int AS my_day, count(*) FILTER (WHERE age < interval '1 hour')::int AS hour, count(*)::int AS day
+         FROM (SELECT ip_hash = $2 AS mine, now() - created_at AS age FROM password_resets
+                WHERE contact_hash = $1 AND created_at > now() - interval '1 day' AND ${SHORT}) x`,
+      [c.key, ipHash(req)],
+    );
+    const { visitor: me, all } = SHORT_CODES;
+    const long = n[0].my_quarter >= me.quarter || n[0].my_hour >= me.hour || n[0].my_day >= me.day || n[0].hour >= all.hour || n[0].day >= all.day;
+    if (long) {
+      const { rows: there } = await q.query(
+        `SELECT id FROM password_resets WHERE ${LIVE} AND account_id IS NOT DISTINCT FROM $2::bigint AND expires_at > now() + make_interval(mins => $3)`,
+        [c.key, a ? a.id : null, LONG_LEFT],
+      );
+      if (there.some((r) => !notSent.has(String(r.id)))) return { a: undefined, code: "", long, id: "" };
+    }
+    const code = long ? newLongCode() : String(randomInt(0, 1_000_000)).padStart(6, "0");
+    /* nobody has it: a code nobody knows, so this row can never be used, but it answers like a real one */
+    const hash = codeHash(c.key, a ? code : randomBytes(16).toString("hex"));
+    const { rows: made } = await q.query(
+      `INSERT INTO password_resets (account_id, contact_hash, code_hash, channel, expires_at, ip_hash)
+       VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5), $6) RETURNING id`,
+      [a ? a.id : null, c.key, hash, c.channel, long ? LONG_MINUTES : CODE_MINUTES, ipHash(req)],
+    );
+    return { a, code, long, id: String(made[0].id) };
+  });
   /* now and then, clear out what ran out more than a day ago */
   if (Math.random() < 0.05)
     pool.query(`DELETE FROM password_resets WHERE expires_at < now() - interval '1 day' AND (token_expires_at IS NULL OR token_expires_at < now() - interval '1 day')`).catch(() => {});
-  if (!a) return;
+  if (!a) return { long };
   /* sent to what the account has (the same as what was typed, in its saved form). Not waited for: a slow provider must
      not make a real account answer later than an unknown one. Its failure is logged without the code. */
   const byEmail = c.channel === "phone" && phoneCodesByEmail();
@@ -135,56 +142,76 @@ export async function requestCode(req: NextRequest, c: Contact, asked: CodeLang 
      the language the account last used Bastah in, else the browser's own language, else Arabic */
   const first = (req.headers.get("accept-language") ?? "").trim().slice(0, 2).toLowerCase();
   const lang: CodeLang = asked ?? cookieLang(req) ?? langOf(a.lang) ?? (first === "en" ? "en" : "ar");
-  void sendCode(byEmail ? "email" : c.channel, to, code, lang).catch((e) => console.error("[reset] the code could not be sent:", (e as Error)?.message ?? e));
+  void sendCode(byEmail ? "email" : c.channel, to, long ? shownLong(code) : code, lang, long ? LONG_MINUTES : CODE_MINUTES).catch((e) => {
+    if (long) {
+      if (notSent.size > 1_000) notSent.clear();
+      notSent.add(id);
+    }
+    console.error("[reset] the code could not be sent:", (e as Error)?.message ?? e);
+  });
+  return { long };
 }
 
 export type CheckResult = { result: "ok"; token: string } | { result: "wrong" | "expired" | "too-many" };
 
-/* the codes still good for this email or mobile (asked for in the last CODE_MINUTES, so a few at most), newest first */
+/* the codes still good for this email or mobile */
 const LIVE = `contact_hash = $1 AND used_at IS NULL AND verified_at IS NULL AND expires_at > now()`;
+/* a 6-digit code (a long one lives longer) */
+const SHORT = `expires_at <= created_at + interval '${CODE_MINUTES} minutes'`;
 /* a reset whose email or mobile is no longer the account's (it was changed since) is never good */
 const STILL_THEIRS = `EXISTS (SELECT 1 FROM accounts x WHERE x.id = password_resets.account_id AND (x.email_hash = password_resets.contact_hash OR x.phone_hash = password_resets.contact_hash))`;
 
-/** Checks a code typed for this email or mobile against its codes that are still good */
-export async function checkCode(c: Contact, code: string): Promise<CheckResult> {
-  const pool = await db();
-  /* one try more, counted on the newest good code before the code is compared, so tries sent at the same moment can't go
-     past its limit; and not at all once the account (its email and its mobile together) or this email or mobile had
-     ACCOUNT_CODE_TRIES tries in the last hour, whatever codes they were on */
-  const { rows } = await pool.query(
-    `UPDATE password_resets p SET attempts = attempts + 1
-      WHERE id = (SELECT id FROM password_resets WHERE ${LIVE} ORDER BY id DESC LIMIT 1) AND attempts < $2
-        AND (SELECT COALESCE(sum(q.attempts), 0) FROM password_resets q
-              WHERE (q.contact_hash = $1 OR (p.account_id IS NOT NULL AND q.account_id = p.account_id))
-                AND q.created_at > now() - interval '1 hour') < $3
-      RETURNING id, account_id, attempts`,
-    [c.key, CODE_TRIES, ACCOUNT_CODE_TRIES],
-  );
-  const r = rows[0] as { id: string; account_id: string | null; attempts: number } | undefined;
-  if (!r) {
-    /* why not: the tries are used up (this code's, or the account's for the hour), or there is no good code (never
-       asked, ran out, used) */
-    const { rows: last } = await pool.query(`SELECT 1 FROM password_resets WHERE ${LIVE} LIMIT 1`, [c.key]);
-    return { result: last.length ? "too-many" : "expired" };
-  }
-  const { rows: live } = await pool.query(`SELECT id, code_hash FROM password_resets WHERE ${LIVE} ORDER BY id DESC LIMIT 10`, [c.key]);
+/** Checks a code typed for this email or mobile against its codes that are still good (the rules: top of this file) */
+export async function checkCode(req: NextRequest, c: Contact, code: string): Promise<CheckResult> {
   const typed = codeHash(c.key, code);
-  /* every good code is compared, whichever matches, so the time taken says nothing about which one */
-  let match: string | null = null;
-  for (const l of live as { id: string; code_hash: string }[]) if (sameHex(typed, l.code_hash) && match === null) match = String(l.id);
-  if (!match || !r.account_id) {
-    return { result: r.attempts >= CODE_TRIES ? "too-many" : "wrong" };
-  }
-  const token = randomBytes(32).toString("base64url");
-  const done = await pool.query(
-    `UPDATE password_resets SET verified_at = now(), token_hash = $2, token_expires_at = now() + make_interval(mins => $3)
-      WHERE id = $1 AND verified_at IS NULL AND used_at IS NULL AND ${STILL_THEIRS}`,
-    [match, tokenHash(token), TOKEN_MINUTES],
-  );
-  if (done.rowCount !== 1) return { result: "expired" };
-  /* one code was used: the others of this email or mobile end with it */
-  await pool.query(`UPDATE password_resets SET used_at = now() WHERE ${LIVE} AND id <> $2`, [c.key, match]);
-  return { result: "ok", token };
+  const short = !isLong(code);
+  return inTurn(c, async (q) => {
+    const { rows } = await q.query(
+      `SELECT id, account_id, code_hash, attempts, ip_hash = $2 AS mine FROM password_resets WHERE ${LIVE} AND (${SHORT}) = $3 ORDER BY id DESC`,
+      [c.key, ipHash(req), short],
+    );
+    const live = rows as { id: string; account_id: string | null; code_hash: string; attempts: number; mine: boolean }[];
+    if (!live.length) return { result: "expired" };
+    /* a long code can't be guessed: compared with every good one, nothing to count */
+    let open = live;
+    const shared = `reset-shared:${c.key}|${visitorIp(req)}`;
+    const own = live.filter((l) => l.mine);
+    if (short) {
+      const { rows: n } = await q.query(
+        `SELECT COALESCE(sum(shared_tries) FILTER (WHERE created_at > now() - interval '1 hour'), 0)::int AS hour, COALESCE(sum(shared_tries), 0)::int AS day
+           FROM password_resets WHERE contact_hash = $1 AND created_at > now() - interval '1 day'`,
+        [c.key],
+      );
+      const room = limitReached(shared, SHARED_TRIES.visitor, 60) ? 0 : Math.min(SHARED_TRIES.hour - n[0].hour, SHARED_TRIES.day - n[0].day);
+      open = [...own.filter((l) => l.attempts < CODE_TRIES), ...live.filter((l) => !l.mine).slice(0, Math.max(0, room))];
+      if (!open.length) return { result: "too-many" };
+    }
+    /* every one is compared, whichever matches, so the time taken says nothing about which one */
+    let match: string | null = null;
+    for (const l of open) if (sameHex(typed, l.code_hash) && l.account_id && match === null) match = l.id;
+    if (!match) {
+      if (!short) return { result: "wrong" };
+      /* one try on each code it was compared with */
+      await q.query(
+        `UPDATE password_resets SET attempts = attempts + (ip_hash = $2)::int, shared_tries = shared_tries + (ip_hash <> $2)::int WHERE id = ANY($1::bigint[])`,
+        [open.map((l) => l.id), ipHash(req)],
+      );
+      if (open.some((l) => !l.mine)) countTry(shared, 60);
+      /* "too-many" also when a code it might have been was not compared (no shared tries left): a new one is the way */
+      const more = own.length ? own.some((l) => l.attempts + 1 < CODE_TRIES) : open.length === live.length;
+      return { result: more ? "wrong" : "too-many" };
+    }
+    const token = randomBytes(32).toString("base64url");
+    const done = await q.query(
+      `UPDATE password_resets SET verified_at = now(), token_hash = $2, token_expires_at = now() + make_interval(mins => $3)
+        WHERE id = $1 AND ${STILL_THEIRS}`,
+      [match, tokenHash(token), TOKEN_MINUTES],
+    );
+    if (done.rowCount !== 1) return { result: "expired" };
+    /* one code was used: the others of this email or mobile end with it */
+    await q.query(`UPDATE password_resets SET used_at = now() WHERE ${LIVE} AND id <> $2`, [c.key, match]);
+    return { result: "ok", token };
+  });
 }
 
 /** Sets the new password with a reset token, once. Ends every session of the account. "expired": the token is not
@@ -197,6 +224,9 @@ export async function setNewPassword(token: string, password: string): Promise<"
   let accountId: string;
   try {
     await client.query("BEGIN");
+    /* the account's sign-in lock first: no sign-in with the old password can finish beside this (server/auth.ts) */
+    const { rows: whose } = await client.query(`SELECT account_id FROM password_resets WHERE token_hash = $1 AND account_id IS NOT NULL`, [tokenHash(token)]);
+    if (whose[0]) await lockSignIns(client, String(whose[0].account_id));
     const { rows } = await client.query(
       `SELECT id, account_id FROM password_resets
         WHERE token_hash = $1 AND used_at IS NULL AND token_expires_at > now() AND account_id IS NOT NULL AND ${STILL_THEIRS}

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Select, statusOptions, storeLink } from "@/components/diwan/shopBits";
+import { Select, statusOptions, storeLink, todayJo } from "@/components/diwan/shopBits";
 import { Accent, Btn, card, chip, downloadCsv, Empty, field, Loaded, PageHead, send, LoadMore, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
 import { PLAN_STATES, type FreeStart, type PlanId } from "@/components/plans";
@@ -106,7 +106,7 @@ export default function ShopsPage() {
       if (r.status !== 401) await tell({ title: t("Not exported", "لم يتم التصدير"), body: passwordAgainWords(t, j, { exporting: true }) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
       return;
     }
-    downloadCsv(`bastah-stores-${new Date().toISOString().slice(0, 10)}.csv`, [
+    downloadCsv(`bastah-stores-${todayJo()}.csv`, [
       ["id", "store number", "store", "link", "owner", "email", "phone", "status", "plan", "paid until", "setup", "published", "bastah ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
       ...(j.rows as Row[]).map((r) => [
         r.id,

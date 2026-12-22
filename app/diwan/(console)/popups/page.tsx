@@ -19,8 +19,10 @@ import {
 import { PopupTemplate, popupPicture } from "@/components/popupTemplates";
 import { checkImage, uploadProblemFor } from "@/components/safe";
 import { PictureDrop } from "@/components/FileDrop";
+import { pictureWaitWords } from "@/components/designer/image";
 import type { ListingRow } from "@/components/themeListing";
 import { useCatalog } from "@/components/catalog";
+import { wholePercent } from "@/components/storeNumbers";
 
 /* Pop-ups to merchants, in Diwan's marketing pages: one of the coded templates (components/popupTemplateRules.ts) with
    its slots filled in, shown in the middle of the merchant's dashboard: on the home page or on any merchant page. Made
@@ -75,6 +77,8 @@ export default function PopupsPage() {
     if (past.data) setPastShops((m) => ({ ...m, ...past.data!.shops }));
   }, [past.data]);
   const [form, setForm] = useState<Form | null>(null);
+  /* one more each time a pop-up is opened to edit: a new editor, so a picture still being read never lands in the next one */
+  const [opened, setOpened] = useState(0);
   const staff = useStaff();
   const js = useJustSaved<Data, Row>(s.data);
   const reloadBoth = () => {
@@ -112,6 +116,7 @@ export default function PopupsPage() {
   };
 
   const edit = (r: Row, shops: ShopNames) => {
+    setOpened((n) => n + 1);
     setForm({
       id: r.id, template: r.template in POPUP_TEMPLATE_RULES ? r.template : "card", slots: r.slots ?? {}, placement: r.placement,
       audience: audienceForm(r.audience, shops), startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), priority: String(r.priority),
@@ -148,7 +153,7 @@ export default function PopupsPage() {
             const d = { ...raw, shops: js.names(raw.shops) };
             return (
               <>
-                {form && <Editor form={form} setForm={setForm} onSaved={(id, b, row) => saved(d, id, b, row)} />}
+                {form && <Editor key={opened} form={form} setForm={setForm} onSaved={(id, b, row) => saved(d, id, b, row)} />}
                 <div className="relative">
                   <SavedNote note={form ? null : js.note} />
                   <div className="space-y-3">
@@ -216,7 +221,7 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, reload }: { r: Ro
     setErr(res.data?.result === "over" ? t("Its end has passed: edit it and set a new end first.", "انتهى وقتها: عدّلها وحدد نهاية جديدة أولًا.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
   };
 
-  const rate = r.seen ? Math.round((r.clicked / r.seen) * 100) : 0;
+  const rate = r.seen ? wholePercent(r.clicked, r.seen) : 0;
   const pic = pictureOf(r);
   const rule = POPUP_TEMPLATE_RULES[r.template] as (typeof POPUP_TEMPLATE_RULES)[TemplateId] | undefined;
   const text = biOf(r.slots ?? {}, "body").en ? biOf(r.slots, "body") : biOf(r.slots ?? {}, "intro");
@@ -255,10 +260,10 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, reload }: { r: Ro
             Themes page's figures */}
         <div className="grid shrink-0 grid-cols-4 gap-2 self-stretch text-center sm:self-start">
           {[
-            [r.reach == null ? "—" : f.num(r.reach), t("for", "موجهة لـ")],
+            [r.reach == null ? "-" : f.num(r.reach), t("for", "موجهة لـ")],
             [f.num(r.seen), t("saw it", "شاهدها")],
             [f.num(r.clicked), t("pressed", "ضغط الزر")],
-            [r.seen ? `${f.num(rate)}%` : "—", t("press rate", "نسبة الضغط")],
+            [r.seen ? `${f.num(rate)}%` : "-", t("press rate", "نسبة الضغط")],
           ].map(([v, l], i) => (
             <div key={i} className="min-w-[4.5rem] rounded-xl bg-soft px-2 py-3">
               <p className="text-lg font-bold leading-tight tabular-nums">{v}</p>
@@ -336,7 +341,7 @@ function ThemeSelect({ id, value, onChange }: { id: string; value: string; onCha
 }
 
 /** One slot of a template in the form: words in English and Arabic side by side, or one value */
-function SlotField({ def, value, onChange, onLang }: { def: SlotDef; value: SlotValues[string] | undefined; onChange: (v: SlotValues[string]) => void; onLang: (l: "en" | "ar") => void }) {
+function SlotField({ def, value, onChange, onLang, onBusy }: { /* a picture being read: Save waits for it */ onBusy: (busy: boolean) => void; def: SlotDef; value: SlotValues[string] | undefined; onChange: (v: SlotValues[string]) => void; onLang: (l: "en" | "ar") => void }) {
   const t = useT();
   const [picErr, setPicErr] = useState("");
   const label = "mb-1 block text-sm font-semibold";
@@ -433,6 +438,7 @@ function SlotField({ def, value, onChange, onLang }: { def: SlotDef; value: Slot
         name={t("Popup picture", "صورة النافذة")}
         label={t("Choose a picture", "اختر صورة")}
         onFile={pick}
+        onBusy={onBusy}
         onRemove={() => onChange("")}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -448,7 +454,7 @@ function SlotField({ def, value, onChange, onLang }: { def: SlotDef; value: Slot
   );
 }
 
-function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
+function Editor({ form, setForm, onSaved }: { form: Form; setForm: React.Dispatch<React.SetStateAction<Form | null>>; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
   const t = useT();
   const [, setBusy] = useState(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
@@ -458,7 +464,8 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
   useEffect(() => setErr(""), [form]);
   const [look, setLook] = useState<Look>({ lang: "ar", phone: false });
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => f && { ...f, [k]: v });
+  const [reading, setReading] = useState(false);
   const rule = templateRule(form.template);
 
   /* another template keeps what was written in the slots both have, and starts the others from its own start values */
@@ -499,6 +506,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (reading) return setErr(t(pictureWaitWords.en, pictureWaitWords.ar));
     setErr("");
     /* only this template's slots go, with the empty lines of lists left out */
     const slots: SlotValues = {};
@@ -564,7 +572,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
 
           <div className="space-y-4">
             {rule.slots.map((def) => (
-              <SlotField key={`${form.template}-${def.key}`} def={def} value={form.slots[def.key]} onChange={(v) => set("slots", { ...form.slots, [def.key]: v })} onLang={(l) => setLook({ ...look, lang: l })} />
+              <SlotField key={`${form.template}-${def.key}`} def={def} value={form.slots[def.key]} onBusy={setReading} onChange={(v) => /* onto the form as it is now: a picture arrives after what he typed meanwhile */ setForm((f) => f && { ...f, slots: { ...f.slots, [def.key]: v } })} onLang={(l) => setLook({ ...look, lang: l })} />
             ))}
           </div>
 
@@ -599,7 +607,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
               <input id="pea" type="datetime-local" className={field} value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} />
             </div>
             <div>
-              <label className={label} htmlFor="ppr">{t("Priority (0–100)", "الأولوية (0–100)")}</label>
+              <label className={label} htmlFor="ppr">{t("Priority (0 to 100)", "الأولوية (0 إلى 100)")}</label>
               <input id="ppr" inputMode="numeric" dir="ltr" className={field} value={form.priority} onChange={(e) => set("priority", latin(e.target.value).replace(/\D/g, "").slice(0, 3))} />
             </div>
           </div>

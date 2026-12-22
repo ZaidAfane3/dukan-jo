@@ -394,7 +394,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                 <tr>
                   <th scope="col" className="sr-only">{w.colour}</th>
                   {named0.map((n, k) => (
-                    <th key={k} scope="col" className="min-w-[64px] px-1 text-center font-semibold text-dk-muted" dir="auto">{n || "—"}</th>
+                    <th key={k} scope="col" className="min-w-[64px] px-1 text-center font-semibold text-dk-muted" dir="auto">{n || "-"}</th>
                   ))}
                   <th scope="col" className="px-1 text-center font-semibold text-dk-muted">{w.total}</th>
                 </tr>
@@ -423,7 +423,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                             inputMode="numeric"
                             dir="ltr"
                             placeholder="0"
-                            aria-label={`${w.qty}: ${named(c)} – ${n}`}
+                            aria-label={`${w.qty}: ${named(c)}, ${n}`}
                             className={`pp-field h-9 w-16 px-2 text-center ${none ? "!border-[#e8b4af] !bg-[#fdf3f2]" : ""}`}
                           />
                         </td>

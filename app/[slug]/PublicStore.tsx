@@ -8,6 +8,7 @@ import { usePublicSettings } from "@/components/platformPublic";
 import type { PublicStore as Store, PublicStoreOpen } from "@/components/publicStore";
 import { safeStoredImage } from "@/components/safe";
 import { visitorDesign } from "@/components/storefront/storage";
+import { PausedReturns } from "@/components/storefront/PausedReturns";
 import { StorefrontTheme, type FirstView } from "@/components/storefront/StorefrontTheme";
 import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefront/visitorStore";
 
@@ -83,19 +84,21 @@ function OpenStore({ store, view, phone, lang, skeleton = false }: { store: Publ
 }
 
 /* `skeleton`: the store's loading screen (app/[slug]/page.tsx), drawn from what its rows already show while the server asks
-   the rest; the store itself takes its place */
-export function PublicStore({ store, view, phone, lang: firstLang, skeleton = false }: { store: Store; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar"; skeleton?: boolean }) {
+   the rest; the store itself takes its place. `returns`: a paused store asked for its return page, which it still opens
+   (server/publicStore.ts returnsWhilePaused) */
+export function PublicStore({ store, view, phone, lang: firstLang, skeleton = false, returns = null }: { store: Store; returns?: PublicStoreOpen | null; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar"; skeleton?: boolean }) {
   const { lang, setLang } = usePrefs();
   /* a store in one language, Arabic or English (its «لغة المتجر» / "Store language": components/storeEnglish.ts), puts the
      page itself in it too (its language and direction), quietly: the visitor's own choice of language is kept for the
      rest of the site */
-  const onlyLang = store.status === "open" ? store.onlyLang : undefined;
+  const onlyLang = store.status === "open" ? store.onlyLang : returns?.onlyLang;
   useEffect(() => {
     if (onlyLang && lang !== onlyLang) setLang(onlyLang, { quiet: true });
   }, [onlyLang, lang, setLang]);
   if (store.status === "unavailable") return <Notice kind="unavailable" lang={lang} />;
   if (store.status === "soon") return <Notice kind="soon" name={store.name} lang={lang} />;
   if (store.status === "paused") {
+    if (returns) return <PausedReturns store={returns} />;
     return <MaintenancePage lang={lang} name={store.name} message={store.message[lang]} />;
   }
   return <OpenStore store={store} view={view} phone={phone} lang={firstLang} skeleton={skeleton} />;

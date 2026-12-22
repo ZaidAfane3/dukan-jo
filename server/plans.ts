@@ -1,5 +1,6 @@
 import { storeToday } from "@/components/records";
 import { allows, freeStart, isPlanId, merchantPlan, planNow, PLAN_IDS, planWith, renewalOf, reportsFrom, type MerchantPlan, type PlanFeature, type PlanId, type PlanNumbers, type PlansSetting, type StorePlanRow } from "@/components/plans";
+import { inBin } from "@/components/safeOrder";
 import { noteFreeUsed } from "./freeStart";
 import { db } from "./db";
 import { readSetting, type Reader } from "./settings";
@@ -72,8 +73,8 @@ const listOf = (text: string | null): unknown[] | null => {
     return null;
   }
 };
-/* a product in the bin (deletedAt) takes no place (server/shops.ts productCount) */
-const inStore = (p: unknown): p is Item => isItem(p) && p.deletedAt == null;
+/* a product in the bin (components/safeOrder.ts inBin) takes no place (server/shops.ts productCount) */
+const inStore = (p: unknown): p is Item => isItem(p) && !inBin(p);
 
 /** How many products a saved list has in the store */
 export const productsIn = (text: string | null): number => (listOf(text) ?? []).filter(inStore).length;

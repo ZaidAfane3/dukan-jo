@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DISCOUNT_FEATURES, LEGAL_PAGES, LIMITS, okLevels, okSupportEmail, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type DiscountFeature, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
 import { replyWithin, supportLinks } from "@/components/platformPublic";
 import { ARCHIVE_HOURS } from "@/components/orderArchive";
@@ -14,6 +14,7 @@ import { MethodBadge, Select } from "@/components/diwan/shopBits";
 import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import MediaTakedown from "@/components/diwan/MediaTakedown";
 
 /* Platform settings (owners): the ways to pay, how merchants reach Bastah support, the policy templates (the text of every automated policy; locked: see LegalTemplates), the info pages editor's switches and the
@@ -26,7 +27,7 @@ import MediaTakedown from "@/components/diwan/MediaTakedown";
 type Entry<K extends SettingKey> = { value: PlatformSettings[K]; saved: boolean; updatedAt: string | null; by: string | null };
 type Data = {
   settings: { [K in SettingKey]: Entry<K> };
-  template: { updatedAt: string; by: string | null } | null;
+  template: { updatedAt: string; by: string | null; version: string } | null;
   /* whether the signed-in staff member could unlock the legal pages: an owner, with a password of his own */
   legal: { owner: boolean; hasPassword: boolean };
 };
@@ -116,14 +117,71 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
   const t = useT();
   const [value, setValue] = useState<PlatformSettings[K]>(e.value);
   const [info, setInfo] = useState({ updatedAt: e.updatedAt, by: e.by });
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "all-off">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "all-off" | "changed">("idle");
+  /* the saved value this card started from, sent with a save (`was`): the server refuses it when another was saved since */
+  const was = useRef(e.value);
+  const [newer, setNewer] = useState<{ value: PlatformSettings[K]; updatedAt: string | null; by: string | null } | null>(null);
+  /* the last saved value put into the card, for its boxes (useBox): `after`: by a save made here */
+  const [fill, setFill] = useState({ value: e.value, after: false });
+  /* grows as a save starts: what is typed from then on is newer than what is being saved */
+  const [saves, setSaves] = useState(0);
+  const atSave = useRef(e.value);
+  const shown = useRef(value);
+  useEffect(() => {
+    shown.current = value;
+  }, [value]);
+  /* saved, but something was typed while the save was running: it stays, and the card says it is not saved yet */
+  const [unsaved, setUnsaved] = useState(false);
+  /* the card's own boxes: whether each holds something typed */
+  const boxes = useRef(new Set<() => boolean>());
   /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
   const button = useSaveState();
-  useEffect(() => setValue(e.value), [e.value]);
+  const put = (v: PlatformSettings[K], after: boolean) => {
+    was.current = v;
+    setNewer(null);
+    setUnsaved(false);
+    if (after && !same(shown.current, atSave.current)) setUnsaved(true);
+    else setValue(v);
+    setFill({ value: v, after });
+  };
+  /* the page loaded the settings again: nothing changes unless this one did, and what is typed is never replaced */
+  useEffect(() => {
+    if (same(e.value, was.current)) return;
+    if (!same(shown.current, was.current) || [...boxes.current].some((typed) => typed())) {
+      setNewer({ value: e.value, updatedAt: e.updatedAt, by: e.by });
+      return setState("changed");
+    }
+    put(e.value, false);
+    setInfo({ updatedAt: e.updatedAt, by: e.by });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e.value]);
+  const load = () => {
+    if (!newer) return;
+    put(newer.value, false);
+    setInfo({ updatedAt: newer.updatedAt, by: newer.by });
+    setState("idle");
+  };
+  /* the server's answers to a save */
+  const kept = (v: PlatformSettings[K]) => {
+    put(v, true);
+    setState("idle");
+    setInfo({ updatedAt: new Date().toISOString(), by: null });
+  };
+  const refused = (d: { value: PlatformSettings[K]; updatedAt?: string | null; by?: string | null }) => {
+    setNewer({ value: d.value, updatedAt: d.updatedAt ?? null, by: d.by ?? null });
+    setState("changed");
+  };
+  const starts = () => {
+    atSave.current = value;
+    setSaves((n) => n + 1);
+    setUnsaved(false);
+  };
   const save = async (v: PlatformSettings[K] = value, confirm = false) => {
     setState("busy");
     button.start();
-    const r = await send("/api/diwan/settings", "PUT", { key, value: v, ...(confirm ? { confirm: true } : {}) });
+    /* sent again after a question: still the same save */
+    if (!confirm) starts();
+    const r = await send("/api/diwan/settings", "PUT", { key, value: v, was: was.current, ...(confirm ? { confirm: true } : {}) });
     /* asked about first, with how many stores: the ways to pay (a change leaving published stores with no way to pay) */
     if (r.status === 409 && r.data?.result === "confirm" && typeof r.data.stores === "number") {
       setState("idle");
@@ -142,21 +200,52 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
       return;
     }
     if (r.ok) {
-      setValue(r.data.value);
-      setInfo({ updatedAt: new Date().toISOString(), by: null });
+      kept(r.data.value);
       setState("saved");
       button.finish(true);
       setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     } else {
-      setState(r.status === 400 && r.data?.result === "all-off" ? "all-off" : "bad");
+      if (r.status === 409 && r.data?.result === "changed") refused(r.data);
+      else setState(r.status === 400 && r.data?.result === "all-off" ? "all-off" : "bad");
       button.finish(false);
     }
   };
-  return { value, setValue, save, state, button: button.state, info };
+  return { value, setValue, save, state, button: button.state, info, load, was, fill, saves, starts, kept, refused, unsaved, setUnsaved, boxes };
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A box (or boxes) of a card that keeps what is typed, even half written, until Save. It takes the saved value when the
+    card does, but never over something typed while the save was running. */
+function useBox<V, T>(s: { was: { current: V }; fill: { value: V; after: boolean }; saves: number; setUnsaved: (v: boolean) => void; boxes: { current: Set<() => boolean> } }, make: (v: V) => T) {
+  const [box, setBox] = useState<T>(() => make(s.fill.value));
+  const shown = useRef(box);
+  useEffect(() => {
+    shown.current = box;
+  }, [box]);
+  const atSave = useRef(box);
+  useEffect(() => {
+    atSave.current = shown.current;
+  }, [s.saves]);
+  const filled = useRef(s.fill);
+  useEffect(() => {
+    if (filled.current === s.fill) return;
+    filled.current = s.fill;
+    if (s.fill.after && !same(shown.current, atSave.current)) return s.setUnsaved(true);
+    setBox(make(s.fill.value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.fill]);
+  useEffect(() => {
+    const all = s.boxes.current;
+    const typed = () => !same(shown.current, make(s.was.current));
+    all.add(typed);
+    return () => void all.delete(typed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return [box, setBox] as const;
 }
 
-function Section({ title, sub, info, state, button, onSave, children }: {
-  title: string; sub?: string; info: { updatedAt: string | null; by: string | null }; state: string; button: SaveState; onSave: () => void; children: React.ReactNode;
+function Section({ title, sub, info, state, button, unsaved, onSave, onLoad, children }: {
+  title: string; sub?: string; info: { updatedAt: string | null; by: string | null }; state: string; button: SaveState; unsaved: boolean; onSave: () => void; onLoad: () => void; children: React.ReactNode;
 }) {
   const t = useT();
   const f = useFmt();
@@ -168,6 +257,8 @@ function Section({ title, sub, info, state, button, onSave, children }: {
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
         {state === "bad" && <span className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+        {unsaved && <span role="status" className="text-sm font-semibold text-amber-800">{t("What you typed during the save isn't saved yet.", "ما كتبته أثناء الحفظ لم يُحفظ بعد.")}</span>}
+        {state === "changed" && <ChangedMeanwhile onLoad={onLoad} />}
         {state === "all-off" && <span role="alert" className="text-sm text-red-600">{t("Not saved: keep at least one way to pay on.", "لم يُحفظ: أبقِ طريقة دفع واحدة على الأقل مفعّلة.")}</span>}
         <span className="ms-auto text-xs text-muted">
           {info.updatedAt ? t(`Changed ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}`, `عُدّل ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}`) : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}
@@ -224,7 +315,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
   const storeOff = PAY_METHODS.every((m) => !PAY_LOOK[m].store || !s.value[m].on);
   const themesOff = PAY_METHODS.every((m) => !PAY_LOOK[m].themes || !s.value[m].on);
   return (
-    <Section title={t("Payment methods", "طرق الدفع")} sub={t("Switch a way to pay on or off; the checkouts offer only the ones on, with the note you write under each.", "شغّل طريقة دفع أو أوقفها؛ صفحات الدفع تعرض المفعّلة فقط، مع الملاحظة التي تكتبها لكل منها.")} info={s.info} state={s.state} button={s.button} onSave={() => s.save()}>
+    <Section title={t("Payment methods", "طرق الدفع")} sub={t("Switch a way to pay on or off; the checkouts offer only the ones on, with the note you write under each.", "شغّل طريقة دفع أو أوقفها؛ صفحات الدفع تعرض المفعّلة فقط، مع الملاحظة التي تكتبها لكل منها.")} info={s.info} state={s.state} button={s.button} unsaved={s.unsaved} onLoad={s.load} onSave={() => s.save()}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">{t("Use and money processed", "الاستخدام والمبالغ المدفوعة")}</p>
         <select aria-label={t("Period", "الفترة")} className={`${field} !h-9 w-auto`} value={days} onChange={(x) => setDays(x.target.value as typeof days)}>
@@ -274,7 +365,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
                     <dt className="text-xs text-muted">{t("Orders in stores", "طلبات المتاجر")}</dt>
                     <dd className="font-bold tabular-nums">
                       {/* card and CliQ orders count once the merchant marked their payment received; the others are test orders, counted apart */}
-                      {stats.loading ? <NumBar /> : u ? <>{jod(u.ordersTotal)} {!!u.testOrders && <span className="font-normal text-amber-700">{t(`(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}, nothing charged)`, `(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}، لم يُخصم أي مبلغ)`)}</span>} <span className="font-normal text-muted">· {f.count(u.orders, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} · {f.count(u.stores, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
+                      {stats.loading ? <NumBar /> : u ? <>{jod(u.ordersTotal)} {!!u.testOrders && <span className="font-normal text-amber-700">{t(`(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}, nothing charged)`, `(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}، لم يُخصم أي مبلغ)`)}</span>} <span className="font-normal text-muted">· {f.count(u.orders, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} · {f.count(u.stores, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "-"}
                     </dd>
                   </div>
                 )}
@@ -283,7 +374,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
                     <dt className="text-xs text-muted">{t("Themes bought", "ثيمات مشتراة")}</dt>
                     <dd className="font-bold tabular-nums">
                       {/* the theme checkout takes no money yet (THEME_CHECKOUT_CHARGES): its total is the listed prices, not money received */}
-                      {stats.loading ? <NumBar /> : u ? <>{jod(u.themesTotal)} {!THEME_CHECKOUT_CHARGES && <span className="font-normal text-amber-700">{t("(listed prices, nothing charged)", "(بالسعر المعروض، لم يُخصم أي مبلغ)")}</span>} <span className="font-normal text-muted">· {f.count(u.themes, ["purchase", "purchases"], { one: "عملية شراء واحدة", two: "عمليتا شراء", few: "عمليات شراء", many: "عملية شراء" })} · {f.count(u.buyers, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
+                      {stats.loading ? <NumBar /> : u ? <>{jod(u.themesTotal)} {!THEME_CHECKOUT_CHARGES && <span className="font-normal text-amber-700">{t("(listed prices, nothing charged)", "(بالسعر المعروض، لم يُخصم أي مبلغ)")}</span>} <span className="font-normal text-muted">· {f.count(u.themes, ["purchase", "purchases"], { one: "عملية شراء واحدة", two: "عمليتا شراء", few: "عمليات شراء", many: "عملية شراء" })} · {f.count(u.buyers, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "-"}
                     </dd>
                   </div>
                 )}
@@ -355,7 +446,7 @@ function Support({ e }: { e: Entry<"support_contact"> }) {
       sub={t("How merchants reach Bastah's team: on the suspended-store page and in the website's contact lines. Leave one empty to hide it.", "كيف يصل التجار إلى فريق بسطة: في صفحة المتجر الموقوف وفي بيانات التواصل على الموقع. اترك أيًّا منها فارغًا لإخفائه.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => s.save()}
     >
       {fields.map(([k, label, example, problem]) => (
@@ -402,8 +493,7 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
   const t = useT();
   const s = useSaver("support_reply_hours", e);
   /* the box keeps what is typed (even half written); the saved value changes only on Save */
-  const [text, setText] = useState(String(e.value));
-  useEffect(() => setText(String(s.value)), [s.value]);
+  const [text, setText] = useBox(s, String);
   const typed = latin(text).trim();
   const n = /^\d{1,3}$/.test(typed) ? Number(typed) : NaN;
   const ok = Number.isInteger(n) && n >= LIMITS.replyHoursMin && n <= LIMITS.replyHoursMax;
@@ -413,7 +503,7 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
       sub={t("How soon Bastah's team usually answers a ticket. Merchants see it at the top of their Support page.", "المدة التي يرد خلالها فريق بسطة عادةً على التذكرة. يراها التاجر أعلى صفحة الدعم.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a value that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save(ok ? n : NaN)}
     >
@@ -452,10 +542,8 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
   const v = s.value;
   const name = t("Automatic cart reminders", "التذكيرات التلقائية للسلات");
   /* the boxes keep what is typed; the saved values change only on Save */
-  const keys = ["max", "gapHours", "storeDay", "addressDay"] as const;
-  type K = (typeof keys)[number];
-  const [typed, setTyped] = useState<Record<K, string>>(() => ({ max: String(e.value.max), gapHours: String(e.value.gapHours), storeDay: String(e.value.storeDay), addressDay: String(e.value.addressDay) }));
-  useEffect(() => setTyped({ max: String(v.max), gapHours: String(v.gapHours), storeDay: String(v.storeDay), addressDay: String(v.addressDay) }), [v.max, v.gapHours, v.storeDay, v.addressDay]);
+  type K = "max" | "gapHours" | "storeDay" | "addressDay";
+  const [typed, setTyped] = useBox(s, (x): Record<K, string> => ({ max: String(x.max), gapHours: String(x.gapHours), storeDay: String(x.storeDay), addressDay: String(x.addressDay) }));
   const range: Record<K, [number, number]> = { max: [1, LIMITS.cartRemindMax], gapHours: [LIMITS.cartGapHoursMin, LIMITS.cartGapHoursMax], storeDay: [1, LIMITS.cartStoreDayMax], addressDay: [1, LIMITS.cartAddressDayMax] };
   const num = (k: K) => wholeIn(typed[k], range[k][0], range[k][1]);
   const rows: { k: K; label: string }[] = [
@@ -473,7 +561,7 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ on: v.on, max: num("max") ?? NaN, gapHours: num("gapHours") ?? NaN, storeDay: num("storeDay") ?? NaN, addressDay: num("addressDay") ?? NaN })}
     >
@@ -553,8 +641,7 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
     if (window.location.hash === "#plans") document.getElementById("plans")?.scrollIntoView();
   }, []);
   /* the boxes keep what is typed; the saved value changes only on Save */
-  const [v, setV] = useState(() => typedPlans(e.value));
-  useEffect(() => setV(typedPlans(s.value)), [s.value]);
+  const [v, setV] = useBox(s, typedPlans);
   const next = {
     plans: Object.fromEntries(PLAN_IDS.map((p) => [p, Object.fromEntries(PLAN_ROWS.map((r) => [r.k, numberIn(v.plans[p][r.k])]))])) as PlansSetting["plans"],
     features: v.features,
@@ -576,7 +663,7 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent, so the server refuses it and the card says so */
       onSave={() => void s.save(next)}
     >
@@ -685,10 +772,8 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
 function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
   const t = useT();
   const s = useSaver("campaign_limits", e);
-  const v = s.value;
   /* the box keeps what is typed; the saved value changes only on Save */
-  const [typed, setTyped] = useState(String(e.value.gapDays));
-  useEffect(() => setTyped(String(v.gapDays)), [v]);
+  const [typed, setTyped] = useBox(s, (x) => String(x.gapDays));
   const days = wholeIn(typed, 1, LIMITS.campaignGapDaysMax);
   return (
     <Section
@@ -699,7 +784,7 @@ function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ gapDays: days ?? NaN })}
     >
@@ -731,7 +816,6 @@ function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
 function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
   const t = useT();
   const s = useSaver("sales_tax", e);
-  const v = s.value;
   /* rates are typed as percents ("16, 8, 0"), kept in hundredths of a percent */
   const pct = (bp: number) => String(bp / 100);
   const bpOf = (x: string): number | null => {
@@ -740,9 +824,8 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
     const bp = Math.round(Number(m) * 100);
     return bp <= 10_000 ? bp : null;
   };
-  const asText = (x: typeof v) => ({ rates: x.rates.map(pct).join(", "), standard: pct(x.standard) });
-  const [typed, setTyped] = useState<{ rates: string; standard: string }>(() => asText(e.value));
-  useEffect(() => setTyped(asText(v)), [v]);
+  const asText = (x: typeof s.value) => ({ rates: x.rates.map(pct).join(", "), standard: pct(x.standard) });
+  const [typed, setTyped] = useBox(s, asText);
   const parts = typed.rates.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
   const rates = parts.map(bpOf);
   const ratesBad = !parts.length || parts.length > LIMITS.taxRates || rates.some((r) => r === null) || new Set(rates).size !== rates.length;
@@ -757,7 +840,7 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a value that fails the rules is still sent, so the server refuses it and the card says so */
       onSave={() => void s.save({ rates: rates.map((r) => r ?? NaN), standard: standard ?? NaN })}
     >
@@ -807,13 +890,10 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
 function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
   const t = useT();
   const s = useSaver("coupon_guesses", e);
-  const v = s.value;
   /* the boxes keep what is typed; the saved values change only on Save */
-  const keys = ["visitor", "visitorStore", "blockHours", "store"] as const;
-  type K = (typeof keys)[number];
-  const asText = (x: typeof v) => ({ visitor: String(x.visitor), visitorStore: String(x.visitorStore), blockHours: String(x.blockHours), store: String(x.store) });
-  const [typed, setTyped] = useState<Record<K, string>>(() => asText(e.value));
-  useEffect(() => setTyped(asText(v)), [v]);
+  type K = "visitor" | "visitorStore" | "blockHours" | "store";
+  const asText = (x: typeof s.value): Record<K, string> => ({ visitor: String(x.visitor), visitorStore: String(x.visitorStore), blockHours: String(x.blockHours), store: String(x.store) });
+  const [typed, setTyped] = useBox(s, asText);
   const range: Record<K, number> = { visitor: LIMITS.couponWrongMax, visitorStore: LIMITS.couponWrongMax, blockHours: LIMITS.couponBlockHoursMax, store: LIMITS.couponStoreMax };
   const num = (k: K) => wholeIn(typed[k], 1, range[k]);
   /* no box for `visitor` (wrong codes at all stores together): counted per store only since 17 Dec 2026 (owner: "count
@@ -832,9 +912,9 @@ function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ visitor: v.visitor, visitorStore: num("visitorStore") ?? NaN, blockHours: num("blockHours") ?? NaN, store: num("store") ?? NaN })}
+      onSave={() => void s.save({ visitor: s.value.visitor, visitorStore: num("visitorStore") ?? NaN, blockHours: num("blockHours") ?? NaN, store: num("store") ?? NaN })}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         {rows.map((r) => {
@@ -880,7 +960,7 @@ function OrderArchive({ e }: { e: Entry<"order_archive"> }) {
       sub={t("Delivered orders leave the merchant's order board for the archive: when he drags them there, or by themselves after a time. Off: there is no archive and every order stays on the board.", "تنتقل الطلبات المسلَّمة من لوحة طلبات التاجر إلى الأرشيف: عندما يسحبها إليه، أو وحدها بعد مدة. عند الإيقاف: لا يوجد أرشيف وتبقى كل الطلبات على اللوحة.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => s.save()}
     >
       <div className="flex items-center justify-between gap-3">
@@ -924,7 +1004,7 @@ function OrderReturnsCard({ e }: { e: Entry<"order_returns"> }) {
       sub={t("Customers ask to return products of a delivered order, and the merchant answers. Off: no store takes or handles return requests, and the ones already sent stay as they are.", "يطلب العملاء إرجاع منتجات من طلب وصلهم، ويرد التاجر. عند الإيقاف: لا يستقبل أي متجر طلبات إرجاع ولا يعالجها، وتبقى الطلبات المرسلة كما هي.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => s.save()}
     >
       <div className="flex items-center justify-between gap-3">
@@ -1009,8 +1089,7 @@ function InvoiceEmails({ e }: { e: Entry<"invoice_emails"> }) {
   const v = s.value;
   const name = t("Invoice emails", "إرسال الفواتير بالبريد");
   /* the box keeps what is typed; the saved value changes only on Save */
-  const [days, setDays] = useState(String(e.value.days));
-  useEffect(() => setDays(String(s.value.days)), [s.value.days]);
+  const [days, setDays] = useBox(s, (x) => String(x.days));
   const n = wholeIn(days, 1, LIMITS.invoiceLinkDaysMax);
   return (
     <Section
@@ -1018,7 +1097,7 @@ function InvoiceEmails({ e }: { e: Entry<"invoice_emails"> }) {
       sub={t("When an order reaches the status the merchant chose, the customer gets an email from the store with a link to view and print the invoice (only if they gave an email).", "عندما يصل الطلب إلى الحالة التي اختارها التاجر، يصل الزبون بريد من المتجر فيه رابط لعرض الفاتورة وطباعتها (إن كتب بريده).")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ on: v.on, days: n ?? NaN })}
     >
@@ -1126,8 +1205,7 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
   const t = useT();
   const s = useSaver("sms_daily_cap", e);
   /* the box keeps what is typed; the saved value changes only on Save */
-  const [text, setText] = useState(String(e.value.perDay));
-  useEffect(() => setText(String(s.value.perDay)), [s.value.perDay]);
+  const [text, setText] = useBox(s, (x) => String(x.perDay));
   const typed = latin(text).trim();
   const n = /^\d{1,6}$/.test(typed) ? Number(typed) : NaN;
   const ok = Number.isInteger(n) && n >= 1 && n <= LIMITS.smsPerDayMax;
@@ -1140,7 +1218,7 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ perDay: ok ? n : NaN })}
     >
@@ -1174,8 +1252,7 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
   const v = s.value;
   const name = t("Import from Instagram", "الاستيراد من إنستغرام");
   /* the box keeps what is typed; the saved value changes only on Save */
-  const [posts, setPosts] = useState(String(e.value.maxPosts));
-  useEffect(() => setPosts(String(s.value.maxPosts)), [s.value.maxPosts]);
+  const [posts, setPosts] = useBox(s, (x) => String(x.maxPosts));
   const n = wholeIn(posts, 1, LIMITS.instagramPostsMax);
   return (
     <Section
@@ -1186,7 +1263,7 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ on: v.on, maxPosts: n ?? NaN })}
     >
@@ -1331,7 +1408,7 @@ function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_orde
       sub={sub}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       <div className="flex items-center gap-3">
@@ -1366,7 +1443,7 @@ function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
       sub={t("The «Alerts» section of the merchant's product editor: the low-stock warning and the back-in-stock notice to customers.", "قسم «الإشعارات» في محرّر المنتج لدى التاجر: تنبيه قرب نفاد الكمية وإشعار العملاء عند توفرها.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       <div className="flex items-center gap-3">
@@ -1402,7 +1479,7 @@ function StoreQr({ e }: { e: Entry<"store_qr"> }) {
       sub={t("Merchants get their store link's QR code on the Store link page: their logo in the middle or not, black or purple, as PNG or SVG.", "يجد التاجر رمز QR لرابط متجره في صفحة «رابط المتجر»: بشعاره في الوسط أو بدونه، أسود أو بنفسجي، بصيغة PNG أو SVG.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       <div className="flex items-center gap-3">
@@ -1443,7 +1520,7 @@ function InfoPagesEditor({ e }: { e: Entry<"info_pages"> }) {
       sub={t("What merchants can use when they write their policies and pages.", "ما يستطيع التاجر استخدامه عندما يكتب سياساته وصفحاته.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       <div className="divide-y divide-fg/10">
@@ -1500,7 +1577,7 @@ function DiscountSwitches({ e }: { e: Entry<"discount_features"> }) {
       sub={t("The kinds and options merchants have on their Discounts page. Off: they don't see it, and no checkout applies a discount that uses it.", "الأنواع والخيارات المتاحة للتاجر في صفحة الخصومات. متوقف: لا يراه التاجر، ولا يُطبَّق عند الدفع أي خصم يستخدمه.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
@@ -1550,7 +1627,7 @@ function CampaignOpens({ e }: { e: Entry<"merchant_campaign_opens"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       <div className="flex items-center gap-3">
@@ -1606,7 +1683,7 @@ function HeardAboutCard({ e }: { e: Entry<"heard_about"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={save}
     >
       <div className="flex items-center gap-3">
@@ -1690,10 +1767,9 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
   const [state, setState] = useState<"idle" | "busy" | "saved" | "bad">("idle");
   /* "Save and lock" shows the save reaching the server (StatefulButton.tsx); the pages lock once it says so */
   const button = useSaveState();
-  const [info, setInfo] = useState({ updatedAt: e.updatedAt, by: e.by });
+  const info = s.info;
   /* the saved pages, to go back to when locking without saving */
-  const [kept, setKept] = useState(e.value);
-  useEffect(() => setKept(e.value), [e.value]);
+  const kept = s.fill.value;
 
   /* leaving the page (or locking) forgets the unlock on the server too */
   useEffect(() => {
@@ -1713,7 +1789,10 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
   }, [unlocked]);
   /* locked again without a save: the unsaved changes go */
   useEffect(() => {
-    if (!unlocked) s.setValue(kept);
+    if (!unlocked) {
+      s.setValue(kept);
+      s.load();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unlocked]);
 
@@ -1721,12 +1800,11 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
     if (button.state === "success") return;
     setState("busy");
     button.start();
+    s.starts();
     setProblem(null);
-    const r = await send("/api/diwan/settings", "PUT", { key: "store_legal_templates", value: s.value });
+    const r = await send("/api/diwan/settings", "PUT", { key: "store_legal_templates", value: s.value, was: s.was.current });
     if (r.ok) {
-      setKept(r.data.value);
-      s.setValue(r.data.value);
-      setInfo({ updatedAt: new Date().toISOString(), by: null });
+      s.kept(r.data.value);
       setState("saved");
       button.finish(true);
       button.afterSaved(() => setUnlocked(false));
@@ -1734,6 +1812,10 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
       return;
     }
     button.finish(false);
+    if (r.status === 409 && r.data?.result === "changed") {
+      s.refused(r.data);
+      return setState("idle");
+    }
     setState(r.status === 403 ? "idle" : "bad");
     if (r.status === 403) {
       /* the unlock ran out, or this staff member may not change them: locked again, the changes are not kept */
@@ -1821,7 +1903,8 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
               </div>
             );
           return (
-            <fieldset key={k} className="space-y-3 rounded-xl border border-fg/10 p-3">
+            /* the save locks these pages again, so nothing is typed into them while it runs */
+            <fieldset key={k} disabled={state === "busy" || button.state === "success"} className="space-y-3 rounded-xl border border-fg/10 p-3">
               <legend className="px-1 text-sm font-semibold">{name}</legend>
               <BiInputs id={`legal-${k}`} value={page.title} onChange={(title) => set({ title })} max={LIMITS.legalTitle} labels={[t("Title (English)", "العنوان (إنجليزي)"), t("Title (Arabic)", "العنوان (عربي)")]} />
               <div className="grid gap-2 sm:grid-cols-2">
@@ -1847,6 +1930,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
           </>
         )}
         {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+        {s.state === "changed" && <ChangedMeanwhile onLoad={s.load} />}
         <span className="ms-auto text-xs text-muted">
           {info.updatedAt ? t(`Changed ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}`, `عُدّل ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}`) : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}
         </span>
@@ -1941,6 +2025,7 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
   const t = useT();
   const f = useFmt();
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   const reset = async () => {
     const yes = await askConfirm({
       title: t("Back to the original design", "العودة إلى التصميم الأصلي"),
@@ -1948,8 +2033,15 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
     });
     if (!yes) return;
     setBusy(true);
-    await send("/api/diwan/settings/template", "DELETE");
+    setErr("");
+    const r = await send("/api/diwan/settings/template", "DELETE", { was: info?.version });
     setBusy(false);
+    if (!r.ok)
+      setErr(
+        r.data?.result === "changed"
+          ? t("Not done: another staff member saved a newer starter template meanwhile.", "لم يتم ذلك: حفظ أحد أعضاء الفريق قالبًا أساسيًا أحدث في هذه الأثناء.")
+          : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."),
+      );
     onChange();
   };
   return (
@@ -1964,6 +2056,7 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
           {t("Edit the starter template", "تعديل القالب الأساسي")}
         </a>
         {info && <Btn kind="ghost" disabled={busy} onClick={reset}>{t("Back to the original design", "العودة إلى التصميم الأصلي")}</Btn>}
+        {err && <p role="alert" className="w-full text-sm text-red-600">{err}</p>}
       </div>
     </section>
   );
@@ -1977,8 +2070,7 @@ function BastahCards({ e }: { e: Entry<"bastah_card"> }) {
   const t = useT();
   const s = useSaver("bastah_card", e);
   const asText = (v: typeof e.value) => ({ silver: String(v.silver), gold: String(v.gold), black: String(v.black) });
-  const [text, setText] = useState(asText(e.value));
-  useEffect(() => setText(asText(s.value)), [s.value]);
+  const [text, setText] = useBox(s, asText);
   const silver = wholeIn(text.silver, 1, LIMITS.levelMax);
   const gold = wholeIn(text.gold, 1, LIMITS.levelMax);
   const black = wholeIn(text.black, 1, LIMITS.levelMax);
@@ -2009,7 +2101,7 @@ function BastahCards({ e }: { e: Entry<"bastah_card"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* numbers that fail the rules are still sent (NaN goes as null), so the server refuses them and the card says so */
       onSave={() => void s.save(levelsOk ? { silver, gold, black } : { silver: NaN, gold: NaN, black: NaN })}
     >
@@ -2048,7 +2140,7 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
       sub={t("What a merchant's home page offers besides its figures.", "ما تقدّمه الصفحة الرئيسية للتاجر إلى جانب أرقامه.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save(v)}
     >
       {rows.map((r) => (
@@ -2117,8 +2209,7 @@ function OrderNotices({ e }: { e: Entry<"order_notices"> }) {
   const t = useT();
   const s = useSaver("order_notices", e);
   /* the box keeps what is typed; the saved value changes only on Save */
-  const [text, setText] = useState(String(e.value.perDay));
-  useEffect(() => setText(String(s.value.perDay)), [s.value.perDay]);
+  const [text, setText] = useBox(s, (x) => String(x.perDay));
   const typed = latin(text).trim();
   const n = /^\d{1,6}$/.test(typed) ? Number(typed) : NaN;
   const ok = Number.isInteger(n) && n >= 1 && n <= LIMITS.noticesPerDayMax;
@@ -2131,7 +2222,7 @@ function OrderNotices({ e }: { e: Entry<"order_notices"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save({ ...s.value, perDay: ok ? n : NaN })}
     >
@@ -2172,7 +2263,7 @@ function CampaignTracking({ e }: { e: Entry<"campaign_tracking"> }) {
       )}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       <SwitchRow
@@ -2210,7 +2301,7 @@ function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
       sub={t("Switch a part of the merchants' Reports page on or off for every store.", "شغّل جزءًا من صفحة تقارير التاجر أو أوقفه لكل المتاجر.")}
       info={s.info}
       state={s.state}
-      button={s.button}
+      button={s.button} unsaved={s.unsaved} onLoad={s.load}
       onSave={() => void s.save()}
     >
       {rows.map(({ k, name, sub }) => {

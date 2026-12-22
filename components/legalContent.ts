@@ -62,7 +62,7 @@ export const LEGAL_WORDS = {
 
 export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   privacy: {
-    updated: "2026-12-22",
+    updated: "2026-12-23",
     title: bi("Privacy policy", "سياسة الخصوصية"),
     description: bi(
       "What personal data Bastah collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
@@ -138,6 +138,10 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             bi(
               "Your email, if you join a store's newsletter or ask to be told when a product is back in stock. The merchant sees only how many people signed up, never the addresses: Bastah uses them only to send the store's emails, and each email has a link to stop them.",
               "بريدك الإلكتروني، إن اشتركت في النشرة البريدية لمتجر أو طلبت إشعارك عند توفّر منتج. لا يرى التاجر إلا عدد المشتركين دون عناوينهم، وتستخدمها بسطة فقط لإرسال رسائل المتجر، وفي كل رسالة رابط لإيقافها.",
+            ),
+            bi(
+              "When you ask to return products: which products, the reason you choose, and any note and photos you add. The store's merchant sees them to answer you. Bastah's staff see only the order's number and where the request stands.",
+              "عند طلب إرجاع: المنتجات التي تريد إرجاعها، والسبب الذي تختاره، وأي ملاحظة وصور تضيفها. يراها تاجر المتجر ليرد عليك، ولا يرى فريق بسطة إلا رقم الطلب وحالة طلب الإرجاع.",
             ),
             bi(
               "A report you send us about a store, with your contact details if you give them.",
@@ -304,7 +308,7 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   },
 
   terms: {
-    updated: "2026-12-22",
+    updated: "2026-12-23",
     title: bi("Terms and conditions", "الشروط والأحكام"),
     description: bi(
       "The terms for using Bastah to create an account and run an online store: accounts, what merchants sell, payments, delivery, suspension and the law that applies.",
@@ -381,8 +385,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             "يدفع العملاء للتاجر مباشرة بالطرق التي يوفّرها المتجر: الدفع عند الاستلام، أو التحويل عبر كليك (CliQ) إلى حساب التاجر نفسه، ولاحقًا البطاقة أو Apple Pay عبر حساب الدفع الخاص بالتاجر. لا تستلم بسطة أموال العملاء ولا تحتفظ بها. يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا تطلب بسطة بيانات بطاقات العملاء ولا تحتفظ بها.",
           ),
           bi(
-            "Your store starts with cash on delivery, and CliQ opens with your store's Bastah Card once your store has delivered enough orders; your dashboard shows your card and how many delivered orders are left. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Bastah Card is your store's level on Bastah, not a payment card. We may change these numbers; we tell you first, and a way to pay you already have stays open.",
-            "يبدأ متجرك بالدفع عند الاستلام، ويُفتح كليك مع «بطاقة بسطة» الخاصة بمتجرك عندما يسلّم متجرك عددًا كافيًا من الطلبات، وتعرض لوحة تحكمك بطاقتك وعدد الطلبات المُسلَّمة المتبقية. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة بسطة» هي مستوى متجرك على بسطة، وليست بطاقة دفع. قد نغيّر هذه الأعداد، ونُبلغك قبل ذلك، وتبقى طريقة الدفع التي فُتحت لك مفتوحة.",
+            "Cash on delivery and CliQ are open to every store from its first day, and you choose which of them your store offers. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Bastah Card is your store's level on Bastah, which rises with your delivered orders. It is not a payment card, and it does not decide the ways to pay.",
+            "الدفع عند الاستلام وكليك متاحان لكل متجر من يومه الأول، وأنت تختار ما يقدّمه متجرك منهما. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة بسطة» هي مستوى متجرك على بسطة، ويرتفع مع طلباتك المُسلَّمة. وهي ليست بطاقة دفع، ولا تحدّد طرق الدفع.",
           ),
         ],
       },

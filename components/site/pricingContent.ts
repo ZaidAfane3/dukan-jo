@@ -21,6 +21,9 @@ export const PRICING_WORDS = {
   per: bi("/ month", "/ شهريًا"),
   free: bi("First 5 orders free", "أول 5 طلبات مجانًا"),
   popular: bi("Most popular", "الأكثر اختيارًا"),
+  /* a signed-in merchant's buttons: Basic is a choice for him, not a start, and the plan he is on says so */
+  goBasic: bi("Choose Basic", "اختر الأساسية"),
+  current: bi("Your current plan", "باقتك الحالية"),
   zero: { title: bi("No commission on your sales", "بدون عمولة على مبيعاتك"), text: bi("Everything you sell is yours, whatever your plan.", "كل ما تبيعه لك، مهما كانت باقتك.") },
 };
 

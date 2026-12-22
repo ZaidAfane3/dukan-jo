@@ -6,6 +6,7 @@ import { CONTACT_REPLIES_MAX, CUSTOMER_MAIL_LIMITS } from "./customerMailRules";
 import { DashModal } from "./DashModal";
 import { toast } from "./dash/Toast";
 import { demoOff, demoOffText } from "./demoSandbox";
+import { useLeaveGuard } from "./leaveGuard";
 import { merchantCall } from "./merchantApi";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
@@ -104,7 +105,7 @@ const words = {
 const field = "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const label = "mb-1.5 block text-xs font-semibold text-muted";
 const sendBtn = `inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`;
-const cancelBtn = "inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft";
+const cancelBtn = "inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40";
 
 /* a key for one message (server/onceKey.ts takes letters, digits, "-" and "_", 8 to 80) */
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
@@ -151,8 +152,12 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const { saving, problem, setProblem, send } = useSend(lang);
+  /* on its way: the box stays until the answer, so what became of the message is always seen */
+  const sending = saving.state === "loading";
+  const leave = useLeaveGuard(!tour && saving.state !== "success" && !!(subject.trim() || message.trim()), sending);
+  const close = () => leave(onClose);
   const go = () => {
-    if (tour) return;
+    if (tour || sending) return;
     if (!subject.trim() || !message.trim()) return setProblem(w.errors.invalidSubject);
     void send(`/api/orders/${encodeURIComponent(orderId)}/email`, { subject, message }, () => {}, onClose);
   };
@@ -161,11 +166,11 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
       <StatefulButton type="button" onClick={go} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} loadingText={w.sending} successText={w.sent} className={sendBtn}>
         {w.send}
       </StatefulButton>
-      <button type="button" onClick={onClose} className={cancelBtn}>{w.cancel}</button>
+      <button type="button" onClick={close} disabled={sending} className={cancelBtn}>{w.cancel}</button>
     </>
   );
   return (
-    <DashModal title={w.orderTitle(number)} onClose={onClose} footer={footer} labelId="order-message-title" closeLabel={w.close}>
+    <DashModal title={w.orderTitle(number)} onClose={close} locked={sending} footer={footer} labelId="order-message-title" closeLabel={w.close}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{w.orderIntro}</p>
         {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{w.tour}</p>}
@@ -175,11 +180,11 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
         </p>
         <div>
           <label htmlFor="order-message-subject" className={label}>{w.subject}</label>
-          <input id="order-message-subject" data-autofocus value={subject} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), saving.reset())} dir="auto" className={`${field} h-11`} />
+          <input id="order-message-subject" data-autofocus value={subject} readOnly={sending} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), saving.reset())} dir="auto" className={`${field} h-11`} />
         </div>
         <div>
           <label htmlFor="order-message-body" className={label}>{w.message}</label>
-          <textarea id="order-message-body" value={message} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+          <textarea id="order-message-body" value={message} readOnly={sending} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
         </div>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>
@@ -197,8 +202,11 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
   const { saving, problem, setProblem, send } = useSend(lang);
   const full = replied >= CONTACT_REPLIES_MAX;
   const off = tour || !canReply || full;
+  const sending = saving.state === "loading";
+  const leave = useLeaveGuard(!off && saving.state !== "success" && !!reply.trim(), sending);
+  const close = () => leave(onClose);
   const go = () => {
-    if (off) return;
+    if (off || sending) return;
     if (!reply.trim()) return setProblem(w.errors.invalid);
     void send(`/api/notifications/${encodeURIComponent(noticeId)}/reply`, { message: reply }, (d) => onReplied(Number(d.replied) || replied + 1), onClose);
   };
@@ -209,11 +217,11 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
           {w.send}
         </StatefulButton>
       )}
-      <button type="button" onClick={onClose} className={cancelBtn}>{canReply && !full ? w.cancel : w.close}</button>
+      <button type="button" onClick={close} disabled={sending} className={cancelBtn}>{canReply && !full ? w.cancel : w.close}</button>
     </>
   );
   return (
-    <DashModal title={w.replyTitle} onClose={onClose} footer={footer} labelId="contact-reply-title" closeLabel={w.close}>
+    <DashModal title={w.replyTitle} onClose={close} locked={sending} footer={footer} labelId="contact-reply-title" closeLabel={w.close}>
       <div className="space-y-4">
         <div className="rounded-xl bg-soft px-4 py-3">
           <p className="text-sm">
@@ -240,7 +248,7 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
             {replied > 0 && <p className="text-sm font-semibold text-success">{w.replied(replied)}</p>}
             <div>
               <label htmlFor="contact-reply-body" className={label}>{w.yourReply}</label>
-              <textarea id="contact-reply-body" data-autofocus value={reply} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+              <textarea id="contact-reply-body" data-autofocus value={reply} readOnly={sending} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
             </div>
             {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
           </>

@@ -21,7 +21,7 @@
 import { dateLocale } from "./content";
 import { merchantMoney, roundFils } from "./moneyText";
 import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, partsOf, refundDate, STEP1_DATA, stepsOf } from "./orderFacts";
-import { ordersCopy } from "./ordersContent";
+import { orderStatusName, ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { profitIn, promotionName, promotionNames, summaryFigures, wayOf } from "./sectionNumbers";
 import { collectInPeriod, customerKey, customerTotals, divFils, freeDeliveryEntries, fromFils, inventoryReport, isSale, isTestOrder, orderAt, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, placedOrders, ratePercent, refundsIn, saleEntries, salesFigures, saleState, soldIn, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
@@ -241,6 +241,8 @@ export type Column<R> = {
   on?: true;
   legacy?: true;
   step1?: true;
+  /* only kept in the file for other cells to be worked out from: in no picker and no written file */
+  kept?: true;
   sum?: true;
   /* read at the end of the period (a snapshot: the orders placed in it as they stood at its end, or the stock then):
      a quarter or a year made of saved months never adds the months' values up; it shows its own end, as it stood at
@@ -270,7 +272,9 @@ const col = <R,>(c: Column<R>) => c;
 
 /* ---------- words the cells use ---------- */
 
-const statusName = (s: CountedOrder["status"], lang: Lang) => ordersCopy[lang].statuses[s];
+/* an order he deleted (a cancelled one with a reason) is «محذوف» from the period it was deleted in */
+const statusName = (r: { o: CountedOrder; a: CountedOrder }, x: Ctx) =>
+  orderStatusName({ status: r.a.status, deletedWhy: (r.o.archived ?? 0) < x.period.span.to ? r.o.deletedWhy : undefined }, x.lang);
 const PAY_NAMES = { cash: ["الدفع عند الاستلام", "Cash on delivery"], cliq: ["كليك", "CliQ"], card: ["بطاقة", "Card"], none: ["غير مسجّلة", "Not recorded"] } as const;
 const payName = (k: keyof typeof PAY_NAMES, x: Ctx) => x.t(PAY_NAMES[k][0], PAY_NAMES[k][1]);
 const WAY_NAMES = { dukkan: ["شحن بسطة", "Bastah Ship"], own: ["مندوبك الخاص", "Your own courier"], pickup: ["استلام من المتجر", "Pickup from the store"], nothing: ["لا شيء للتوصيل", "Nothing to deliver"], none: ["لم تُختر بعد", "Not chosen yet"] } as const;
@@ -547,7 +551,7 @@ const LINES: FileDef<LineRow> = {
       value: (r, x) => (r.o.placed === undefined ? r.o.created : `${cellText("datetime", r.o.placed, x)} · ${x.t("حُفظ متأخرًا في", "saved late on")} ${cellText("date", r.o.created, x)}`),
     }),
     col<LineRow>({ id: "deliveredAt", end: true, ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", value: (r) => r.at.delivered }),
-    col<LineRow>({ id: "status", end: true, ar: "الحالة في نهاية الفترة", en: "Status at the end of the period", kind: "text", on: true, value: (r, x) => statusName(r.a.status, x.lang) }),
+    col<LineRow>({ id: "status", end: true, ar: "الحالة في نهاية الفترة", en: "Status at the end of the period", kind: "text", on: true, value: (r, x) => statusName(r, x) }),
     col<LineRow>({ id: "channel", ar: "القناة", en: "Channel", kind: "text", value: (r, x) => channelText(r.o, x) }),
     col<LineRow>({ id: "customer", ar: "اسم العميل", en: "Customer name", kind: "text", on: true, value: (r) => r.o.customer }),
     col<LineRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", value: (r) => r.o.city ?? "" }),
@@ -856,9 +860,10 @@ const CARTS: FileDef<ReportCart> = {
 
 /* ============================== 8. Visitors (one row per day) ============================== */
 
-/* visitors and views: null when a day of the row is older than the server keeps them (VISITOR_DAYS_KEPT); visits: null
+/* online: the row's orders placed in the store itself (never the ones he added by hand), what the conversion rate counts.
+   visitors and views: null when a day of the row is older than the server keeps them (VISITOR_DAYS_KEPT); visits: null
    when older than the two years of visits it sends (VISITS_DAYS_KEPT) */
-export type VisitRow = { day: string; visitors: number | null; visits: number | null; views: number | null; orders: number };
+export type VisitRow = { day: string; visitors: number | null; visits: number | null; views: number | null; orders: number; online: number };
 
 /** The server sends visitors and page views for the last 30 Jordan days only (server/storeVisits.ts `days`, today
     included) and visits for two years (`history`) */
@@ -891,10 +896,10 @@ const VISITORS: FileDef<VisitRow> = {
     const by = rowOrders(x);
     return x.period.days.map(({ day, span }, i) => {
       /* the orders placed on the row's days, as the Orders file counts them (each as it stood at the period's end) */
-      const orders = ordersReport(by[i], span, x.period.span.to).all;
+      const { all: orders, online } = ordersReport(by[i], span, x.period.span.to);
       /* the row's own Jordan days only (a month row of a long period: never a day before the period's first or after
          its last), added up; one day older than the server keeps makes the row's visitors and views "not kept" */
-      const r: VisitRow = { day, visitors: 0, visits: 0, views: 0, orders };
+      const r: VisitRow = { day, visitors: 0, visits: 0, views: 0, orders, online };
       const first = jordanDayNumber(span.from);
       const last = Math.max(first, jordanDayNumber(span.to - 1));
       for (let n = first; n <= last; n++) {
@@ -935,14 +940,16 @@ const VISITORS: FileDef<VisitRow> = {
       en: "Conversion rate",
       kind: "percent",
       on: true,
-      value: (r) => (r.visits ? ratePercent(r.orders, r.visits) : null),
+      value: (r) => (r.visits ? ratePercent(r.online, r.visits) : null),
       total: (rows) => {
         /* only when every row's visits are kept: a part would read as the whole */
         if (rows.some((r) => r.visits === null)) return null;
         const v = rows.reduce((n, r) => n + (r.visits ?? 0), 0);
-        return v ? ratePercent(rows.reduce((n, r) => n + r.orders, 0), v) : null;
+        return v ? ratePercent(rows.reduce((n, r) => n + r.online, 0), v) : null;
       },
     }),
+    /* kept in a closed month for the rates of its quarter and year, never offered (Column.kept) */
+    col<VisitRow>({ id: "online", kept: true, end: true, ar: "طلبات المتجر", en: "Store orders", kind: "count", sum: true, value: (r) => r.online }),
   ],
 };
 
@@ -960,9 +967,21 @@ export const TYPE_ORDER = [0, 1, 7, 2, 5, 6, 4, 3] as const;
 /** A column as the picker shows it */
 export type ColumnInfo = { id: string; ar: string; en: string; on: boolean };
 
-/** The columns a file type offers now (step-1 ones only once their data is kept) */
-export function columnsOf(section: number): ColumnInfo[] {
-  return (FILES[section]?.columns ?? []).filter((c) => !c.step1 || STEP1_DATA).map((c) => ({ id: c.id, ar: c.ar, en: c.en, on: !!c.on }));
+/** The columns that say what his goods cost or what he made, by file type: in no file, picker or answer of a plan without
+    «التكاليف والربح» / "Costs and profit" (components/plans.ts reportProfit). The one list: a new column with a cost or a
+    profit in it goes here too. */
+export const PROFIT_COLUMNS: Readonly<Record<number, readonly string[]>> = {
+  0: ["cogs", "cogsBack", "cogsUnknown", "costs", "profit", "unknownCost"],
+  6: ["cost", "value"],
+  7: ["cogs"],
+};
+/** Whether a column is one of them */
+export const isProfitColumn = (section: number, id: string): boolean => !!PROFIT_COLUMNS[section]?.includes(id);
+
+/** The columns a file type offers now (step-1 ones only once their data is kept). `noProfit`: his plan has no costs and
+    profit (PROFIT_COLUMNS left out) */
+export function columnsOf(section: number, noProfit = false): ColumnInfo[] {
+  return (FILES[section]?.columns ?? []).filter((c) => !c.kept && (!c.step1 || STEP1_DATA) && !(noProfit && isProfitColumn(section, c.id))).map((c) => ({ id: c.id, ar: c.ar, en: c.en, on: !!c.on }));
 }
 
 /** The columns of a file type read at the end of its period (Column.end) */
@@ -978,7 +997,7 @@ export const legacyColumns = (section: number): string[] => (FILES[section]?.col
     they were saved in, so the CSV and the PDF always read the same). None saved (an older report) or none known: the
     columns the file had before the picker (a new type with none: its starting set). */
 export function pickedColumns(section: number, saved: readonly string[] | undefined): string[] {
-  const all = (FILES[section]?.columns ?? []).map((c) => c.id);
+  const all = (FILES[section]?.columns ?? []).filter((c) => !c.kept).map((c) => c.id);
   const want = new Set(saved ?? []);
   const picked = saved ? all.filter((id) => want.has(id)) : [];
   if (picked.length) return picked;
@@ -1073,6 +1092,14 @@ export type FrozenFile = {
   total: Raw[] | null;
   top: [string, string][];
 };
+
+/** A file without the costs and the profit (PROFIT_COLUMNS): their names, cells and totals are not in it at all */
+export function withoutProfitColumns(f: FrozenFile): FrozenFile {
+  const keep = f.ids.map((id) => !isProfitColumn(f.section, id));
+  if (keep.every(Boolean)) return f;
+  const cut = <T,>(row: readonly T[]): T[] => row.filter((_, i) => keep[i]);
+  return { ...f, ids: cut(f.ids), head: cut(f.head), cells: f.cells.map(cut), total: f.total && cut(f.total) };
+}
 
 /** The columns a file type writes now (step-1 ones only once their data is kept) */
 const liveColumns = (section: number) => FILES[section].columns.filter((c) => !c.step1 || STEP1_DATA);

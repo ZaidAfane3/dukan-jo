@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { dateLocale } from "../content";
 import { DatePicker } from "../dash/DatePicker";
+import { codeDigits } from "../digits";
+import { jordanText } from "../jordanTime";
+import { latestBirthday } from "../records";
 import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { PaymentMark } from "../PaymentMethodIcon";
@@ -84,7 +87,10 @@ const W = {
     colour: "اللون",
     subtotal: "المجموع الفرعي",
     discount: "الخصم",
-    delivery: "التوصيل",
+    delivery: "رسوم التوصيل",
+    free: "مجاني",
+    feeByStore: "يؤكدها المتجر",
+    beforeDelivery: "الإجمالي قبل التوصيل",
     grand: "الإجمالي",
     payWith: "طريقة الدفع",
     payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
@@ -191,7 +197,10 @@ const W = {
     colour: "Colour",
     subtotal: "Subtotal",
     discount: "Discount",
-    delivery: "Delivery",
+    delivery: "Delivery fee",
+    free: "Free",
+    feeByStore: "Confirmed by the store",
+    beforeDelivery: "Total before delivery",
     grand: "Total",
     payWith: "Payment",
     payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
@@ -486,6 +495,9 @@ type Order = {
   delivery: number;
   total: number;
   fulfil: "delivery" | "pickup";
+  /* nothing in it is delivered; the delivery fee the store still confirms (server/shoppers.ts) */
+  noShip?: true;
+  feeOpen?: true;
   city: string;
   pay: "cliq" | "cash" | "card";
   paid: boolean;
@@ -699,10 +711,9 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
                 dir="ltr"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
                 placeholder="••••••"
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/[^\d٠-٩]/g, "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).slice(0, 6))}
+                onChange={(e) => setCode(codeDigits(e.target.value))}
                 aria-invalid={!!error || undefined}
                 className={`${field} text-center text-xl font-bold tracking-[0.5em]`}
                 style={fieldRadius}
@@ -744,7 +755,7 @@ const hello = (line: string, name: string) => {
   );
 };
 /* the app's one way to write a date (components/content.ts dateLocale: يناير…ديسمبر, Latin digits) */
-const dateIn = (ms: number, lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(ms));
+const dateIn = (ms: number, lang: Lang) => jordanText(ms, dateLocale(lang), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: Lang; pending: boolean; compact: boolean }) {
   const w = W[lang];
@@ -908,9 +919,10 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
       </ul>
       <div className="mt-3 space-y-1.5 border-t border-black/[0.06] pt-3">
         {row(w.subtotal, money(o.subtotal))}
-        {o.discount > 0 && row(w.discount, <>−{money(o.discount)}</>)}
-        {o.fulfil === "delivery" && row(w.delivery, money(o.delivery))}
-        {row(w.grand, money(o.total), true)}
+        {o.discount > 0 && row(w.discount, <span dir="ltr" className="whitespace-nowrap">−{money(o.discount)}</span>)}
+        {/* the same words as the checkout and the emailed receipt */}
+        {o.fulfil === "delivery" && !o.noShip && row(w.delivery, o.delivery > 0 ? money(o.delivery) : o.feeOpen ? w.feeByStore : w.free)}
+        {row(o.feeOpen ? w.beforeDelivery : w.grand, money(o.total), true)}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span>
@@ -918,7 +930,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
           <b><PaymentMark method={o.pay} name={w.payNames[o.pay]} /></b>
           {o.paid ? <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">{w.paid}</span> : null}
         </span>
-        <span className="opacity-80">{o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", inLang(o.city, KNOWN_CITIES, lang)) : w.deliverHome}</span>
+        <span className="opacity-80">{o.noShip ? null : o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", inLang(o.city, KNOWN_CITIES, lang)) : w.deliverHome}</span>
         {returns.on && o.status === "delivered" && o.store.slug && (
           <a href={`/${encodeURIComponent(o.store.slug)}?account=returns#o=${o.number}`} className="inline-flex min-h-10 items-center border border-black/35 px-4 font-bold hover:bg-black/[0.03]" style={{ borderRadius: "var(--sf-pill)" }}>
             {lang === "ar" ? "طلب إرجاع" : "Request a return"}
@@ -1188,10 +1200,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
             mode="birth"
             lang={lang}
             min="1900-01-01"
-            max={(() => {
-              const d = new Date();
-              return `${d.getFullYear() - 10}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-            })()}
+            max={latestBirthday()}
             aria-invalid={errors.includes("birthday") || undefined}
             tone={tone}
             className="!h-12 !rounded-[var(--sf-ri)] !border-black/20 !text-[15px] !text-[var(--sf-text)] [font-family:inherit] focus-visible:!border-[var(--sf-primary)] focus-visible:!shadow-[0_0_0_3px_color-mix(in_srgb,var(--sf-primary)_30%,transparent)]"

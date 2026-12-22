@@ -7,6 +7,7 @@ import {
 } from "@/components/campaignRules";
 import { savedMobile } from "@/components/phone";
 import { cleanSetup } from "@/components/safeAccount";
+import { cutText } from "@/components/safe";
 import { visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
@@ -18,7 +19,7 @@ import { resendTurn } from "./resendPace";
 import { readSetting, readSettings, type Reader } from "./settings";
 import type { CampaignLimits } from "@/components/diwan/platformSettings";
 import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
-import { campaignEmailsUsed, planHas, planOf, planRefusal } from "./plans";
+import { campaignEmailsUsed, ordersPaused, planHas, planOf, planRefusal } from "./plans";
 import { planWithMore, type PlanId } from "@/components/plans";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
@@ -362,7 +363,7 @@ function rowOf(r: Record<string, unknown>): Campaign {
     body,
     buttonLabel: text(r.button_label),
     buttonUrl: text(r.button_url),
-    preview: body.replace(/\s+/g, " ").trim().slice(0, 140),
+    preview: cutText(body.replace(/\s+/g, " ").trim(), 140),
     audience: cleanAudience(r.audience, channel),
     recipients: Number(r.recipients) || 0,
     sent: Number(r.sent) || 0,
@@ -501,6 +502,8 @@ export type StartResult =
   | { status: 423; body: { result: "suspended" } }
   /* his plan has no campaigns (`plan`: the lowest that does) */
   | { status: 403; body: ReturnType<typeof planRefusal> }
+  /* his plan paused new orders: the customers it brings could buy nothing */
+  | { status: 409; body: { result: "orders-paused" } }
   /* it would send more than his plan's emails left this month: how many the plan has, how many went, are left and this one
      would send, and the lowest plan with more (null: none) */
   | { status: 409; body: { result: "plan-limit"; limit: number; used: number; left: number; asked: number; plan: PlanId | null } }
@@ -539,6 +542,7 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     const { campaign_limits: limits, campaign_tracking: tracking } = await readSettings(["campaign_limits", "campaign_tracking"], c);
     const plan = await planOf(accountId, c);
     if (!planHas(plan, "campaigns")) return await done({ status: 403 as const, body: planRefusal(plan, "campaigns") });
+    if (ordersPaused(plan)) return await done({ status: 409 as const, body: { result: "orders-paused" as const } });
     /* read under the store's lock, so a campaign started a moment ago (committed) counts too */
     const nextAt = iso((await c.query(`SELECT ${NEXT_AT} AS next_at`, [accountId, limits.gapDays])).rows[0]?.next_at);
     if (nextAt && Date.parse(nextAt) > Date.now()) return await done({ status: 429 as const, body: { result: "too-soon" as const, gapDays: limits.gapDays, nextAt } });
@@ -1053,5 +1057,5 @@ export async function stopCampaign(id: string, staffId: string): Promise<{ accou
   if (!/^\d{1,18}$/.test(id)) return null;
   if (!(await endCampaign(id, "stopped", "dukkan", staffId))) return null;
   const s = await sendingOf(await db(), id);
-  return s ? { accountId: s.accountId, subject: s.content.subject || s.content.body.replace(/\s+/g, " ").slice(0, 60), channel: s.channel } : null;
+  return s ? { accountId: s.accountId, subject: s.content.subject || cutText(s.content.body.replace(/\s+/g, " "), 60), channel: s.channel } : null;
 }

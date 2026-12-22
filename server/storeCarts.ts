@@ -7,8 +7,9 @@ import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
-import { colourIdOf, ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
+import { colourIdOf, ORDER_LIMITS, priceCart, sizeName, toFils, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
+import { ratePercent } from "@/components/storeNumbers";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
@@ -120,7 +121,7 @@ export type CartSaveResult =
    as priced now and as sent: the order just placed may have taken the stock that cut a quantity */
 function sameLines(stored: unknown, items: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]): boolean {
   const fp = (list: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]) =>
-    JSON.stringify(list.map((it) => [Number(it.id), Number(it.qty), typeof it.size === "string" ? it.size : "", colourIdOf(it.colour)]).sort());
+    JSON.stringify(list.map((it) => [Number(it.id), Number(it.qty), sizeName(it.size), colourIdOf(it.colour)]).sort());
   return Array.isArray(stored) && stored.length > 0 && fp(stored.filter(isObj)) === fp(items);
 }
 
@@ -187,6 +188,8 @@ export async function saveStoreCart(
   const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: (await readSetting("product_colours")).on, bothLangs: languages === "both" });
   const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
   if (!priced.items.length) return drop();
+  /* worth more than one order can be: it can't be ordered as it is (the checkout says so), so no reminder of it either */
+  if (priced.subtotal > ORDER_LIMITS.total) return drop();
   /* a colour with its own picture shows it */
   const items = priced.items.map((it) => {
     const image = (it.colour ? images.get(`${it.id}|${it.colour.id}`) : undefined) ?? images.get(it.id);
@@ -425,7 +428,7 @@ export async function listStoreCarts(
   accountId: string,
   range: number,
   before: string | null = null,
-): Promise<{ carts: CartRow[]; next: string | null; count: number; recovered: number; average: number; open: number; openValue: number; recoveredCarts: number; remindersSent: number; reminded: number; notReminded: number; auto: { on: boolean; closed: boolean; full: boolean; plan: boolean } }> {
+): Promise<{ carts: CartRow[]; next: string | null; count: number; recovered: number; average: number; open: number; openValue: number; recoveredCarts: number; remindersSent: number; reminded: number; notReminded: number; auto: { on: boolean; closed: boolean; paused: boolean; full: boolean; plan: boolean } }> {
   const pool = await db();
   kickCartReminders();
   const [limits, mine, shop, today] = await Promise.all([
@@ -483,7 +486,7 @@ export async function listStoreCarts(
       products: items.map((it) => String(it.name ?? "")).filter(Boolean),
       image: typeof items[0]?.image === "string" ? (items[0].image as string) : "",
       lines: items
-        .map((it) => ({ name: String(it.name ?? ""), qty: Number(it.qty) || 0, image: typeof it.image === "string" ? it.image : "", ...(typeof it.size === "string" && it.size ? { size: it.size.slice(0, 12) } : {}) }))
+        .map((it) => ({ name: String(it.name ?? ""), qty: Number(it.qty) || 0, image: typeof it.image === "string" ? it.image : "", ...(typeof it.size === "string" && it.size ? { size: sizeName(it.size) } : {}) }))
         .filter((l) => l.name && l.qty > 0),
       city: String(x.city ?? ""),
       total: Number(x.subtotal) || 0,
@@ -503,7 +506,7 @@ export async function listStoreCarts(
     carts,
     next,
     count,
-    recovered: count ? Math.round((Number(s.back) / count) * 1000) / 10 : 0,
+    recovered: ratePercent(Number(s.back) || 0, count),
     average: toFils(Number(s.avg)),
     open: Number(s.open) || 0,
     openValue: toFils(Number(s.open_value)),
@@ -514,7 +517,8 @@ export async function listStoreCarts(
     notReminded: Number(s.not_yet) || 0,
     /* whether the store's automatic reminders are on (its switch and Diwan's), and while on, whether they wait because
        the store is closed, or sent its most for today */
-    auto: { on: autoOn, closed, full, plan: limits.on && !!mine?.on && most === 0 },
+    /* paused: the store is open and only its new orders are paused, by his plan */
+    auto: { on: autoOn, closed, paused: closed && !!shop?.open, full, plan: limits.on && !!mine?.on && most === 0 },
   };
 }
 

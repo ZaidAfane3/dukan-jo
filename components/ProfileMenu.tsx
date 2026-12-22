@@ -12,6 +12,7 @@ import { onServer } from "./merchantApi";
 import { StoreStatus } from "./StoreStatus";
 import { setupComesFirst, useSellReady } from "./ReadyToSell";
 import { useLogOut } from "./LogOut";
+import { leaveFirst } from "./leaveGuard";
 import { useStoreLanguagesRow } from "./StoreLanguages";
 import { copyToClipboard } from "./CopyButton";
 import { DkIcon } from "./dash/Icon";
@@ -140,7 +141,7 @@ export function ProfileMenu() {
   const canVisit = atAddress || shown;
   const go = (href: string) => {
     close();
-    router.push(href);
+    leaveFirst(() => router.push(href));
   };
 
   /* the chip's own face, drawn again on top of the liquid while the menu is open so it stays readable */
@@ -271,14 +272,16 @@ export function ProfileMenu() {
             className="dk-out"
             onClick={() => {
               close();
-              out.start(() => {
-                try {
-                  sessionStorage.removeItem("seen-signed-in");
-                } catch {
-                  /* storage blocked */
-                }
-                router.push("/");
-              });
+              leaveFirst(() =>
+                out.start(() => {
+                  try {
+                    sessionStorage.removeItem("seen-signed-in");
+                  } catch {
+                    /* storage blocked */
+                  }
+                  router.push("/");
+                }),
+              );
             }}
           >
             <DkIcon name="power" size={20} />

@@ -1,4 +1,4 @@
-import { cleanLine, cleanLines } from "@/components/safe";
+import { cleanLine, cleanLines, cutText } from "@/components/safe";
 import { isKnownCity } from "@/components/safeOrder";
 import { RATING_TEXT_MAX, RATINGS_SHOWN, type ShownRating } from "@/components/storefront/ratingRules";
 import { plainText, seal } from "./crypto";
@@ -16,7 +16,7 @@ import { db } from "./db";
    shopper account deletes his ratings (server/shoppers.ts deleteShopper). */
 
 /** The first word of a name, short: all of his name a rating ever shows */
-const firstName = (name: string) => cleanLine(name, 80).trim().split(/\s+/)[0]?.slice(0, 20) ?? "";
+const firstName = (name: string) => cutText(cleanLine(name, 80).trim().split(/\s+/)[0] ?? "", 20);
 
 /** What rating an order answers: `result` "ok" (rated as sent, or deleted), "shown-only" (the order is no longer
     delivered: only `show` was saved, his stars and words stayed as they were), "not-delivered" (not delivered and never

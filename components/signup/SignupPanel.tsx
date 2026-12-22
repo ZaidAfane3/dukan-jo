@@ -264,7 +264,7 @@ function Ship({ live, c, caption }: { live: boolean; c: (typeof content)["ar"]["
       {/* the first three steps are done and the line is filled to the third tick: the order is on its way to the door */}
       <ol className="sd-steps" style={{ "--sd-fill": "62.5%" } as React.CSSProperties}>
         {c.steps.map((s, i) => (
-          <li key={i} className={`sd-step${i < last ? " is-done" : ""}`}><span className="sd-tick"></span><span className="sd-step-name">{s.label}</span><span className="sd-step-time">{i === last ? "—" : s.time}</span></li>
+          <li key={i} className={`sd-step${i < last ? " is-done" : ""}`}><span className="sd-tick"></span><span className="sd-step-name">{s.label}</span><span className="sd-step-time">{i === last ? "-" : s.time}</span></li>
         ))}
       </ol>
 

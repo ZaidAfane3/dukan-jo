@@ -10,6 +10,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { newAttempt } from "./ticketsApi";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
+import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CodeInput } from "./TwoStepSettings";
 
@@ -121,6 +122,8 @@ export function CloseAccount({ email }: { email?: string }) {
   /* one key per request being written, so a double press or a retry after a lost answer makes one ticket */
   const [attempt, setAttempt] = useState("");
   const saving = useSaveState();
+  const busy = saving.state === "loading";
+  const leave = useLeaveGuard(asking && saving.state !== "success" && (reason !== null || note.trim() !== "" || code !== ""), busy);
   /* the one-minute wait after a code: kept across Cancel, so opening the dialog again never sends another at once */
   const [until, setUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -221,7 +224,7 @@ export function CloseAccount({ email }: { email?: string }) {
     });
   };
 
-  const cancel = () => saving.state !== "loading" && setAsking(false);
+  const cancel = () => leave(() => setAsking(false));
 
   return (
     <section id="close-account" className={`${card} scroll-mt-24`}>
@@ -247,6 +250,7 @@ export function CloseAccount({ email }: { email?: string }) {
         <DashModal
           title={w.askTitle}
           onClose={cancel}
+          locked={busy}
           labelId="close-account-ask"
           closeLabel={w.close}
           footer={

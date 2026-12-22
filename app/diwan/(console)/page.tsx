@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { dateLocale } from "@/components/content";
+import { jordanText } from "@/components/jordanTime";
 import { TextLink } from "@/components/dash/Button";
 import { FunnelBars, StoresTable, type Funnel, type NewStore } from "@/components/diwan/overviewBits";
 import { STATUS as TICKET_STATUS, type TStatus } from "@/components/diwan/ticketWords";
 import { Accent, Empty, Badge, card, Figures, Loaded, PageHead, Seg, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
 import { HomeSkeleton } from "@/components/diwan/skeletons";
+import { merchantMoney } from "@/components/moneyText";
 import { usePrefs } from "@/components/Prefs";
 
 type Period = "7" | "30" | "all";
@@ -100,7 +102,7 @@ export default function OverviewPage() {
                     {t("Internal note: ", "ملاحظة داخلية: ")}
                     {d.note.store && <b dir="auto">«{d.note.store}» </b>}
                     <span dir="auto" className="whitespace-pre-line">{d.note.body}</span>
-                    {d.note.author && <span className="opacity-70"> — {d.note.author}</span>}
+                    {d.note.author && <span className="opacity-70"> - {d.note.author}</span>}
                   </Link>
                 )}
               </section>
@@ -112,7 +114,7 @@ export default function OverviewPage() {
                   <span className="text-[12px] text-[rgb(var(--muted-on-dark))]">{periodWord}</span>
                 </div>
                 <b dir="ltr" className="font-display text-[40px] font-semibold text-white [unicode-bidi:isolate]">
-                  {Number(d.sales.total).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+                  {merchantMoney(Number(d.sales.total))}{" "}
                   <small className="text-[14px] text-[rgb(var(--muted-on-dark))]">{t("JOD", "د.أ")}</small>
                 </b>
                 <SalesBars bars={d.sales.bars} unit={d.sales.unit} />
@@ -181,7 +183,7 @@ function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day
     <div className="mt-4 flex h-[110px] items-end gap-[5px]" dir="ltr" role="img" aria-label={t("Sales by day", "المبيعات حسب اليوم")}>
       {bars.map((b, i) => {
         const v = Number(b.total);
-        const day = new Date(b.at).toLocaleDateString(dateLocale(lang), unit === "day" ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" });
+        const day = jordanText(b.at, dateLocale(lang), unit === "day" ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" });
         return (
           <span
             key={b.at}
@@ -208,7 +210,7 @@ function Welcome({ tabs }: { tabs: React.ReactNode }) {
   const morning = h >= 5 && h < 12;
   const greet = morning ? t("Good morning, ", "صباح الخير، ") : h >= 12 && h < 17 ? t("Good afternoon, ", "مساء الخير، ") : t("Good evening, ", "مساء الخير، ");
   const first = (staff?.name ?? "").split(/\s+/)[0];
-  const today = now ? now.toLocaleDateString(dateLocale(lang), { weekday: "long", day: "numeric", month: "long" }) : " ";
+  const today = now ? jordanText(now, dateLocale(lang), { weekday: "long", day: "numeric", month: "long" }) : " ";
   return (
     <PageHead
       title={t("Overview", "نظرة عامة")}

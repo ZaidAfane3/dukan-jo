@@ -24,7 +24,7 @@
 import { DISCOUNT_FEATURES, type DiscountFeatures } from "./diwan/platformSettings";
 import { percentOf, roundFils } from "./moneyText";
 import { fromFils, splitFils, toFils } from "./storeNumbers";
-import { COUPON_CODE, couponDates, count, discountType, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
+import { cleanCoupon, COUPON_CODE, couponDates, count, discountType, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
 import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
 import { anyCategoryOf, type CategoryItem } from "./storefront/categories";
@@ -95,6 +95,17 @@ export function legacyFreeDelivery(raw: unknown): Coupon | null {
   if (v.on !== true || v.moved === true) return null;
   const min = typeof v.min === "number" && Number.isFinite(v.min) && v.min > 0 ? roundFils(v.min) : 25;
   return legacyCoupon(min, true);
+}
+/** The automatic discounts the store sent the cart, checked before use. The old free delivery offer has no name of its
+    own, so it is read by its id: cleanCoupon drops an automatic discount without one. */
+export function sentDiscounts(list: unknown): Coupon[] {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((x) => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) return [];
+    const v = x as Record<string, unknown>;
+    const c = v.id === LEGACY_FD_ID ? legacyFreeDelivery({ on: v.active, min: v.minOrder }) : cleanCoupon(v);
+    return c ? [c] : [];
+  });
 }
 /** The old offer as a discount row (`on`: its switch), for the Discounts list too */
 export function legacyCoupon(min: number, on: boolean): Coupon {
@@ -322,9 +333,6 @@ function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] =
 /* The minimum of an order or delivery discount: an amount (on `amount`) or a number of pieces */
 const meetsMin = (c: Coupon, amount: number, pieces: number) => !(c.minOrder > 0 && amount < c.minOrder) && !((c.minQty ?? 0) > 0 && pieces < (c.minQty ?? 0));
 
-/* Do two discounts go together: each one ticks the other's kind */
-const combine = (a: Coupon, b: Coupon, on: boolean) => on && !!combOf(a)[classOf(discountType(b))] && !!combOf(b)[classOf(discountType(a))];
-
 /** The discounts a cart gets (see the top of this file) */
 export function priceDiscounts(input: DiscountInput): DiscountResult {
   const f = input.features ?? ALL_FEATURES;
@@ -403,11 +411,22 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
 
   /* the code, then each automatic one that combines with every one already taken (`out`: left out, see below) */
   const pick = (out: Set<string>): Coupon[] => {
-    const chosen: Coupon[] = coupon ? [coupon] : [];
+    const chosen: Coupon[] = [];
+    /* the kinds taken, and the kinds every one taken goes with: a long list is read once, not each against each */
+    const taken = new Set<DiscountClass>();
+    let goes: DiscountClass[] = ["prod", "order", "ship"];
+    const take = (c: Coupon) => {
+      chosen.push(c);
+      taken.add(classOf(discountType(c)));
+      goes = goes.filter((k) => combOf(c)[k]);
+    };
+    if (coupon) take(coupon);
     for (const c of autos) {
       if (out.has(c.id)) continue;
-      if (classOf(discountType(c)) === "ship" && chosen.some((x) => discountType(x) === "ship")) continue;
-      if (chosen.every((x) => combine(x, c, f.combine !== false))) chosen.push(c);
+      const kind = classOf(discountType(c));
+      if (kind === "ship" && taken.has("ship")) continue;
+      /* two go together when each one ticks the other's kind */
+      if (!chosen.length || (f.combine !== false && goes.includes(kind) && [...taken].every((k) => combOf(c)[k]))) take(c);
     }
     return chosen;
   };

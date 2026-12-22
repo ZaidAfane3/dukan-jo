@@ -19,6 +19,7 @@ import {
 import { usePageTitle } from "./pageTitle";
 import { colourName } from "./safeOrder";
 import { usePrefs } from "./Prefs";
+import { useLeaveGuard } from "./leaveGuard";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { EmptyState } from "./dash/EmptyState";
@@ -48,7 +49,8 @@ type Stats = { total: number; thisMonth: number; lastWeek: number; byLang: { ar:
 type Group = { productId: number; product: string; size: string; /* a colour asked for (server/storeSignups.ts): its names and swatch, and the size without it */ colour?: { ar: string; en: string; hex: string }; sizeShown?: string; waiting: number; sending: number; notified: number; lastAt: string | null; notifiedAt: string | null; gone: boolean; ready: boolean };
 type BackStats = { waiting: number; sending: number; notified: number; products: number; groups: Group[] };
 /* what the last press on one row said */
-type Said = { tone: "ok" | "bad"; text: string };
+/* plan: what stopped it is his plan, so a link to it follows the words */
+type Said = { tone: "ok" | "bad"; text: string; plan?: boolean };
 
 const copy = {
   en: {
@@ -85,6 +87,7 @@ const copy = {
     cleared: "The waiting list was cleared.",
     fail: {
       plan: "Back-in-stock emails aren't in your plan. The waiting list stays.",
+      "orders-paused": "New orders in your store are paused, so customers couldn't buy it now. Nobody was emailed and the waiting list stays. Choose or renew your plan, then tell them.",
       "sold-out": "It's still sold out (or hidden). Add stock on Products first.",
       closed: "Your store isn't open (not published or paused), so nothing was sent.",
       none: "Nobody is waiting for this any more.",
@@ -95,6 +98,7 @@ const copy = {
       other: "That didn't work. Check your connection and try again.",
     } as Record<string, string>,
     loading: "Loading…",
+    seePlan: "See your plan",
     loadFail: "This couldn't load. Check your connection and try again.",
     retry: "Try again",
     empty: { newsletter: "No newsletter subscribers yet. They're counted here when visitors sign up on your store.", back_in_stock: "No back-in-stock requests yet. When a product or size is sold out, visitors can leave their email on its page." } as Record<Kind, string>,
@@ -134,6 +138,7 @@ const copy = {
     cleared: "مُسحت قائمة الانتظار.",
     fail: {
       plan: "رسائل توفّر المنتج ليست ضمن باقتك. قائمة الانتظار تبقى.",
+      "orders-paused": "الطلبات الجديدة في متجرك متوقفة مؤقتًا، فلن يستطيع عملاؤك الشراء الآن. لم يُرسل شيء وقائمة الانتظار تبقى. اختر باقة أو جدّد باقتك، ثم أخبرهم.",
       "sold-out": "ما زالت كميته نافدة (أو هو مخفي). أضف كمية من صفحة المنتجات أولًا.",
       closed: "متجرك غير مفتوح (غير منشور أو متوقف مؤقتًا)، لذلك لم يُرسل شيء.",
       none: "لم يعد أحد بانتظار هذا المنتج.",
@@ -144,6 +149,7 @@ const copy = {
       other: "لم ينجح ذلك. تأكّد من اتصالك وحاول مرة أخرى.",
     } as Record<string, string>,
     loading: "جارٍ التحميل…",
+    seePlan: "شاهد باقتك",
     loadFail: "تعذّر التحميل. تأكّد من اتصالك وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
     empty: { newsletter: "لا يوجد مشتركون في النشرة البريدية بعد. يُحسبون هنا عندما يشترك الزوّار من متجرك.", back_in_stock: "لا توجد طلبات تذكير بعد. عندما تنفد كمية منتج أو مقاس، يستطيع الزوّار ترك إيميلهم في صفحته." } as Record<Kind, string>,
@@ -256,7 +262,7 @@ export function CustomerEmails() {
        them in a few minutes, so it is no failure of his and pressing again changes nothing */
     const sending = r?.data?.result === "sending";
     const text = (s: Said) => setSaid((x) => ({ ...x, [k]: s }));
-    text(ok ? { tone: "ok", text: r.data.stub ? c.stub : c.sent(Number(r.data.sent) || 0, Number(r.data.left) || 0) } : sending ? { tone: "ok", text: c.sendingNow } : { tone: "bad", text: failText(r) });
+    text(ok ? { tone: "ok", text: r.data.stub ? c.stub : c.sent(Number(r.data.sent) || 0, Number(r.data.left) || 0) } : sending ? { tone: "ok", text: c.sendingNow } : { tone: "bad", text: failText(r), plan: r?.data?.result === "orders-paused" });
     const fresh = await read("back_in_stock", true);
     /* no answer in time (the press may still be going on the server): what the numbers say now, not "your connection" */
     if (!r && (fresh?.groups.find((x) => keyOf(x) === k)?.sending ?? 0) > 0) text({ tone: "ok", text: c.sendingNow });
@@ -374,7 +380,7 @@ export function CustomerEmails() {
                     <td className={`${td} font-semibold tabular-nums`}>{num(g.waiting)}</td>
                     <td className={`${td} tabular-nums ${g.sending ? "font-semibold text-primary" : "text-muted"}`}>{num(g.sending)}</td>
                     <td className={`${td} tabular-nums text-muted`}>{num(g.notified)}</td>
-                    <td className={`${td} whitespace-nowrap text-muted`}>{g.lastAt ? dateOf(g.lastAt, lang) : "—"}</td>
+                    <td className={`${td} whitespace-nowrap text-muted`}>{g.lastAt ? dateOf(g.lastAt, lang) : "-"}</td>
                     <td className={td}>
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-success-tint text-success" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
                     </td>
@@ -415,7 +421,7 @@ export function CustomerEmails() {
                       )}
                       {!g.ready && g.waiting > 0 && !g.gone && <p className="mt-1 text-xs text-muted">{c.notifyHint}</p>}
                       {g.sending > 0 && note?.text !== c.sendingNow && <p className="mt-1 text-xs text-primary">{c.sendingNow}</p>}
-                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-success"}`}>{note.text}</p>}
+                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-success"}`}>{note.text}{note.plan && <> <Link href="/settings#plan" className="font-semibold text-primary hover:underline">{c.seePlan}</Link></>}</p>}
                     </td>
                   </tr>
                 );
@@ -727,6 +733,9 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   const last = useRef<{ lang: "ar" | "en"; field: "subject" | "body"; at: number } | null>(null);
   const boxes = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const isLong = (l: "ar" | "en", f: "subject" | "body") => long.some((x) => x.lang === l && x.field === f);
+  const sending = saving.state === "loading";
+  const leave = useLeaveGuard(!tour && saving.state !== "success" && JSON.stringify(text) !== JSON.stringify(notice.text), sending);
+  const close = () => leave(onClose);
 
   const set = (l: "ar" | "en", f: "subject" | "body", v: string) => {
     setText((t) => ({ ...t, [l]: { ...t[l], [f]: v } }));
@@ -779,7 +788,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
       <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`}>
         {e.save}
       </StatefulButton>
-      <button type="button" onClick={onClose} className="inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft">{e.cancel}</button>
+      <button type="button" onClick={close} disabled={sending} className="inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40">{e.cancel}</button>
       <button
         type="button"
         onClick={() => {
@@ -795,7 +804,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     </>
   );
   return (
-    <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide={langs.length > 1}>
+    <DashModal title={e.title(c.names[notice.step])} onClose={close} locked={sending} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide={langs.length > 1}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{e.intro}</p>
         {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{e.tour}</p>}

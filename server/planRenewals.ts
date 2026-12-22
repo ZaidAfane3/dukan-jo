@@ -2,7 +2,7 @@ import { isPlanId, renewalOf, renewalStep, type PlansSetting } from "@/component
 import { storeToday } from "@/components/records";
 import { db } from "./db";
 import { freePausedSql } from "./freeStart";
-import { emailNotice, type NotifyKind } from "./notify";
+import { queueNoticeEmail, type NotifyKind } from "./notify";
 import { JORDAN_TODAY } from "./plans";
 import { readSetting } from "./settings";
 
@@ -35,7 +35,8 @@ export const planEndingSql = (s: PlansSetting, shop: string): string =>
 const FROM_HOUR = 9;
 const KINDS: Record<"ending" | "late" | "paused", NotifyKind> = { ending: "planEnding", late: "planLate", paused: "planPaused" };
 
-/** One sweep: every store whose plan is ending, late or paused gets today's notice, once. Gives how many were told. */
+/** One sweep: every store whose plan is ending, late or paused gets today's notice, once. Gives how many were told. Their
+    emails are queued: the caller then awaits notify.ts sendQueuedNotices. A store that fails doesn't stop the others. */
 export async function sweepRenewals(now = new Date()): Promise<number> {
   const pool = await db();
   const s = await readSetting("plans", pool);
@@ -47,6 +48,7 @@ export async function sweepRenewals(now = new Date()): Promise<number> {
     [today, s.warnDays],
   );
   let told = 0;
+  let failed = 0;
   for (const r of rows) {
     if (!isPlanId(r.plan)) continue;
     const renewal = renewalOf(s, { plan: r.plan, since: null, paidUntil: r.until }, today);
@@ -56,17 +58,26 @@ export async function sweepRenewals(now = new Date()): Promise<number> {
     if (r.plan_told === key) continue;
     const kind = KINDS[renewal.state];
     const params = { plan: r.plan, days: Math.max(0, renewal.left), until: r.until, ...(renewal.stopsOn ? { stops: renewal.stopsOn } : {}) };
-    /* a payment recorded meanwhile moved the date: nothing is told then */
-    const done = await pool.query(
-      `WITH told AS (
-         UPDATE shops SET plan_told = $2 WHERE account_id = $1 AND plan = $3 AND plan_paid_until = $4::date AND plan_told IS DISTINCT FROM $2
-         RETURNING account_id)
-       INSERT INTO notifications (account_id, kind, params) SELECT account_id, $5, $6::jsonb FROM told RETURNING id`,
-      [r.account_id, key, r.plan, r.until, kind, JSON.stringify(params)],
-    );
-    if (!done.rows.length) continue;
-    emailNotice(String(r.account_id), kind, params, String(done.rows[0].id));
-    told++;
+    try {
+      /* a payment recorded meanwhile moved the date: nothing is told then */
+      const done = await pool.query(
+        `WITH told AS (
+           UPDATE shops SET plan_told = $2 WHERE account_id = $1 AND plan = $3 AND plan_paid_until = $4::date AND plan_told IS DISTINCT FROM $2
+           RETURNING account_id)
+         INSERT INTO notifications (account_id, kind, params) SELECT account_id, $5, $6::jsonb FROM told RETURNING id`,
+        [r.account_id, key, r.plan, r.until, kind, JSON.stringify(params)],
+      );
+      if (!done.rows.length) continue;
+      /* by the time the email goes: the same plan and date, and nothing newer told */
+      const still = async () =>
+        (await pool.query(`SELECT 1 FROM shops WHERE account_id = $1 AND plan_told = $2 AND plan = $3 AND plan_paid_until = $4::date AND status <> 'suspended'`, [r.account_id, key, r.plan, r.until])).rows.length > 0;
+      queueNoticeEmail({ accountId: String(r.account_id), kind, params, noticeId: String(done.rows[0].id), still });
+      told++;
+    } catch (e) {
+      /* told in the next sweep; the database itself is down when a few fail: the sweep ends */
+      if (++failed >= 5) throw e;
+      console.error(`[plan renewals] store ${r.account_id} could not be told:`, (e as Error)?.message ?? e);
+    }
   }
   return told;
 }

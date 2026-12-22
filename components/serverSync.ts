@@ -18,7 +18,7 @@
 import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, signedInAs } from "./demoSandbox";
 import { oldName } from "./legacyNames";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
-import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
+import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
@@ -506,7 +506,11 @@ export function flushSaves(o: { quick?: boolean } = {}): Promise<void> {
 export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
   if (typeof window === "undefined") return "ok";
   let no = false;
-  const hear = () => (no = true);
+  /* what his plan held back ("plan-...") is said beside a save the server did keep: not a refused one, which the button
+     would ask him to send again */
+  const hear = (e: Event) => {
+    if (!String((e as CustomEvent<unknown>).detail).startsWith("plan-")) no = true;
+  };
   window.addEventListener(SAVE_REFUSED, hear);
   saveNowPressed++;
   try {
@@ -679,6 +683,9 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
     /* the pages showing it read it again: the other device's items appear */
     if (next !== mine) showAgain(k);
     pending.set(k, next);
+    /* an order another device deleted and this one moved on is live: Bastah's record of its deletion goes */
+    const live = k === "seen-orders" ? deletionsUndone(theirs.value, next) : [];
+    if (live.length) void import("./orderDeletions").then((m) => live.forEach((id) => m.unlogDeletion(id)));
   } else {
     /* the page changed it meanwhile: that newer copy goes with the old version, comes back stale, and is merged then */
     pending.set(k, accountValue(k) ?? mine);
@@ -821,8 +828,8 @@ async function request(set: Record<string, string>, remove: string[], owner: str
     /* a save with no answer in 90 s counts as not sent (it stays in the outbox and goes again), so one that hangs never
        holds up every save after it; 90 s leaves room for a big save on a slow line, under Cloudflare's 100 s */
     const r = await fetch("/api/store", { method: "PUT", headers: { "Content-Type": "application/json", [CLIENT_HEADER]: "1", ...accountHeader(me) }, body, keepalive, credentials: "same-origin", signal: timeoutSignal(90_000) });
-    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; missing?: unknown; why?: unknown };
-    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), missing: j.missing, why: j.why };
+    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; planHeld?: unknown; missing?: unknown; why?: unknown };
+    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), planHeld: asObject(j.planHeld), missing: j.missing, why: j.why };
   } catch {
     /* offline or the server is restarting (a Save button then says "Check connection": connection.ts) */
     noteNoConnection();
@@ -851,6 +858,9 @@ const DESIGN_KEY = "seen-storefront";
     when open, cancels it and says so itself (his work stays on its screen); otherwise the design sent is kept as the
     designer's draft and the page says it (SaveNotice.tsx "design-stale"). */
 export const DESIGN_CHANGED_ELSEWHERE = "bastah-design-changed-elsewhere";
+/** Fired on window when his plan has no background video and the server kept the store's own background in its place;
+    detail: the design as sent and as kept (texts). The open designer takes that background (designer/heldVideo.ts). */
+export const VIDEO_HELD = "bastah-video-held";
 const DESIGN_DRAFT_KEY = "seen-design-draft";
 function keepRefusedDesign(design: string) {
   try {
@@ -878,10 +888,16 @@ function keepRefusedDesign(design: string) {
      have is removed here, so the store does not look live in this browser, and the designer's Save opens it once it
      can sell); the design sent is kept as the designer's draft first.
    - a paid theme he has not bought ("theme-not-bought"): the store stays on the theme it had (SaveNotice.tsx offers a
-     way to the theme store). */
+     way to the theme store).
+   - a store link another store took in the same second ("slug-taken"): the setup without it is taken from "rewritten"
+     (outcome); here he is told, as for a link refused before the save. */
 function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<string, string>, notReady = false) {
   let notBought = "";
   for (const [k, h] of Object.entries(held ?? {})) {
+    if (h && h.result === "slug-taken") {
+      refused("slug-taken");
+      continue;
+    }
     if (h && h.result === "not-ready") {
       notReady = true;
       notReadyReason = { missing: h.missing, why: h.why };
@@ -985,12 +1001,18 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
        first save closes the store, "ready", while Diwan's setup_auto_open is off, also when this page's copy of the
        switch said on and sent none (app/api/store PUT). This browser takes it, with its version, so the pages show the
        store closed as customers see it, unless the page changed it here since (waiting to go, or on its way on its own:
-       saveNow); that change is the one that counts. */
-    const added = "seen-maintenance";
-    const shut = r.rewritten?.[added];
-    if (typeof shut === "string" && !Object.hasOwn(sent, added) && !removed.includes(added) && me && signedInAs() === me && !pending.has(added) && !marks.has(added) && restoreAccountValue(added, shut, accountValue(added))) {
-      const ver = r.versions?.[added];
-      if (typeof ver === "string") writeBases(me, { [added]: baseOf(added, ver, shut) });
+       saveNow); that change is the one that counts. The same for his setup, when a save of something else found that its
+       store link is another store's. */
+    for (const added of ["seen-maintenance", SETUP]) {
+      const shut = r.rewritten?.[added];
+      if (typeof shut === "string" && !Object.hasOwn(sent, added) && !removed.includes(added) && me && signedInAs() === me && !pending.has(added) && !marks.has(added) && restoreAccountValue(added, shut, accountValue(added))) {
+        const ver = r.versions?.[added];
+        if (typeof ver === "string") writeBases(me, { [added]: baseOf(added, ver, shut) });
+        if (added === SETUP) {
+          showAgain(SETUP);
+          window.dispatchEvent(new Event(SETUP));
+        }
+      }
     }
     for (const k of Object.keys(sent)) withPictureData.delete(k);
     /* a paid theme he has not bought was put on the store: those keys were not kept. This browser takes the server's copy
@@ -1005,9 +1027,13 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       if (held.nextOrder) showAgain("seen-coupons");
       if (held.backgroundVideo) {
         showAgain(DESIGN_KEY);
-        window.dispatchEvent(new Event(DESIGN_KEY));
+        const kept = r.rewritten?.[DESIGN_KEY];
+        if (typeof kept === "string" && typeof sent[DESIGN_KEY] === "string") window.dispatchEvent(new CustomEvent(VIDEO_HELD, { detail: { sent: sent[DESIGN_KEY], kept } }));
       }
-      refused(held.products ? "plan-products" : held.nextOrder ? "plan-next" : "plan-video");
+      /* one save can hold back more than one thing: each is said */
+      if (held.products) refused("plan-products");
+      if (held.nextOrder) refused("plan-next");
+      if (held.backgroundVideo) refused("plan-video");
       void import("./planClient").then((m) => m.refreshPlan());
     }
     return "ok";
@@ -1271,12 +1297,14 @@ export async function saveNow(key: string, before: string): Promise<boolean> {
   if (signedInAs() !== owner || pending.has(key) || latest.get(key) !== n) return true;
   const set: Record<string, string> = value === null ? {} : { [key]: value };
   const keep = new Set<string>();
-  const o = outcome(await put(set, value === null ? [key] : [], owner), set, owner, keep, value === null ? [key] : []);
+  const r = await put(set, value === null ? [key] : [], owner);
+  const o = outcome(r, set, owner, keep, value === null ? [key] : []);
   /* the session is gone (or signed out while it went): the change waits in the outbox for this account's next sign-in */
   if (halted || keep.has(key)) return false;
   /* kept, or not kept and not tried again (it is undone below): no longer waiting */
   settle(owner, key, mark);
-  if (o === "ok") return true;
+  /* saved, but this key not as sent (its store link went to another store in the same second): said and put right above */
+  if (o === "ok") return !r?.refused?.[key];
   /* a newer change of it since is not undone */
   if (signedInAs() !== owner || marks.has(key) || pending.has(key)) return false;
   const real = await serverValue(key);

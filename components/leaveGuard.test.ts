@@ -1,0 +1,123 @@
+/* The leave guard (leaveGuard.ts): what asks, what doesn't, and that every form of the dashboard uses it. */
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addLeaveForm, answerLeave, leaveAsking, leaveFirst, leaveHeld, leaveReleased, onLeaveChange, type LeaveForm } from "./leaveGuard";
+
+const offs: (() => void)[] = [];
+const form = (s: { dirty?: boolean; busy?: boolean; own?: LeaveForm["own"] } = {}) => {
+  const f = { state: s, dirty: () => !!s.dirty, busy: () => !!s.busy, own: s.own };
+  offs.push(addLeaveForm(f));
+  return f;
+};
+
+/* each test a while after the one before, so a "yes" given there is over */
+let at = 1_000_000;
+beforeEach(() => void vi.useFakeTimers({ now: (at += 60_000) }));
+afterEach(() => {
+  answerLeave(false);
+  offs.splice(0).forEach((f) => f());
+  vi.useRealTimers();
+});
+
+describe("leaving a form", () => {
+  it("nothing changed: leaves at once, never asks", () => {
+    const f = form();
+    const go = vi.fn();
+    leaveFirst(go, f);
+    leaveFirst(go);
+    expect(go).toHaveBeenCalledTimes(2);
+    expect(leaveAsking()).toBeNull();
+    expect(leaveHeld()).toBe(false);
+  });
+
+  it("changed: Cancel keeps it, Yes leaves once", () => {
+    const f = form({ dirty: true });
+    const go = vi.fn();
+    leaveFirst(go, f);
+    expect(leaveAsking()).not.toBeNull();
+    answerLeave(false);
+    expect(go).not.toHaveBeenCalled();
+    leaveFirst(go, f);
+    answerLeave(true);
+    answerLeave(true);
+    expect(go).toHaveBeenCalledTimes(1);
+    /* only the form closed: the page's own exits still ask */
+    expect(leaveReleased()).toBe(false);
+  });
+
+  it("a clean form closes without asking about another one", () => {
+    form({ dirty: true });
+    const go = vi.fn();
+    leaveFirst(go, form());
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaving the page asks once, then asks again if the page is still there later", () => {
+    form({ dirty: true });
+    const go = vi.fn();
+    leaveFirst(go);
+    answerLeave(true);
+    leaveFirst(go);
+    expect(go).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(5_000);
+    leaveFirst(go);
+    expect(go).toHaveBeenCalledTimes(2);
+    expect(leaveAsking()).not.toBeNull();
+  });
+
+  it("a message on its way: nothing closes it, even before its answer", () => {
+    const f = form({ dirty: true, busy: true });
+    const go = vi.fn();
+    leaveFirst(go, f);
+    leaveFirst(go);
+    expect(go).not.toHaveBeenCalled();
+    expect(leaveAsking()).toBeNull();
+    expect(leaveHeld()).toBe(true);
+  });
+
+  it("saved or gone while the question is open: the question goes, nothing is left behind", () => {
+    const heard = vi.fn();
+    offs.push(onLeaveChange(heard));
+    const f = form({ dirty: true });
+    const go = vi.fn();
+    leaveFirst(go, f);
+    offs.splice(1).forEach((x) => x());
+    expect(leaveAsking()).toBeNull();
+    expect(go).not.toHaveBeenCalled();
+    expect(heard).toHaveBeenCalled();
+  });
+
+  it("a form with its own question asks with it", () => {
+    const own = vi.fn();
+    form({ dirty: true, own });
+    const go = vi.fn();
+    leaveFirst(go);
+    expect(own).toHaveBeenCalledWith(go);
+    expect(leaveAsking()).toBeNull();
+    expect(leaveHeld()).toBe(false);
+  });
+});
+
+describe("the dashboard's forms", () => {
+  const dir = path.resolve(__dirname);
+  const read = (f: string) => readFileSync(path.join(dir, f), "utf8");
+  /* the page editor and a new ticket ask with a question of their own; the designer is not a dashboard page */
+  const guarded = ["Campaigns", "CartAutoReminders", "CloseAccount", "CustomDomainCard", "CustomerEmails", "CustomerMail", "Dashboard", "Delivery", "DiscountsPage", "InfoPages", "InstagramReview", "Invoices", "MyThemes", "Onboarding", "OrderBoard", "OrderReturnOpen", "OrderReturns", "Orders", "ProductCategories", "Products", "ReportsPanels", "Settings", "StoreLink", "Support"];
+  it.each(guarded)("%s asks before what is typed is lost", (f) => {
+    expect(read(`${f}.tsx`)).toMatch(/use(LeaveGuard|OwnLeave)\(/);
+  });
+  it("a page with a text area is one of them", () => {
+    /* never opens today («قريبًا») */
+    const not = ["Reminders.tsx"];
+    const all = readdirSync(dir).filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx") && !not.includes(f) && read(f).includes("<textarea"));
+    expect(all.filter((f) => !guarded.includes(f.slice(0, -4)))).toEqual([]);
+  });
+  it("only one guard: no page keeps a watch of its own", () => {
+    const own = readdirSync(dir).filter((f) => f.endsWith(".tsx") && read(f).includes('addEventListener("beforeunload"')).sort();
+    expect(own).toEqual(["InfoPages.tsx", "LeaveAsk.tsx", "Support.tsx", "heldSend.tsx"]);
+  });
+  it("the search, the bell, the account menu and the toasts go through it", () => {
+    for (const f of ["GlobalSearch.tsx", "DashboardBar.tsx", "ProfileMenu.tsx", "dash/Toast.tsx"]) expect(read(f)).toContain("leaveFirst(");
+  });
+});

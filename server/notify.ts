@@ -2,7 +2,7 @@ import { fullNotifyPrefs, type NotifyEvent, type NotifyPrefs } from "@/component
 import { maskEmail } from "@/components/safeEmail";
 import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
-import { emailOn, sendEmailSoon } from "./email";
+import { emailOn, sendEmail, sendEmailSoon } from "./email";
 import {
   contactMessageEmail, documentStatusEmail, freePausedEmail, freeUsedEmail, planEndingEmail, planLateEmail, planPausedEmail, type EmailLang, type EmailWords, orderPlacedEmail, returnRequestedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
@@ -10,6 +10,7 @@ import {
 import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
 import { shopOf } from "./campaigns";
 import { orderForEmail } from "./orderEmailData";
+import { resendTurn } from "./resendPace";
 import type { StockAlert } from "./stockAlerts";
 
 /* Puts a message in a merchant's bell (the notifications table). The bell shows it in their language from the kind and
@@ -94,7 +95,8 @@ export function emailNotice(accountId: string | number, kind: NotifyKind, params
    A new order's email goes only while the merchant has "New orders" on by email on Settings, Customize notifications
    (PREF_OF below). The stock notices (lowStock, outOfStock) are emailed together by emailStockNotices, not from here.
    Each email is in the owner's saved language (accounts.lang, server/lang.ts), or in Arabic then English while none is saved.
-   Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. */
+   Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. A
+   sweep that tells many stores queues them instead (queueNoticeEmail below). */
 const EMAILED = new Set<NotifyKind>([
   "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff", "twoStepOn",
   /* a visitor's message from his store's contact form: the email tells him, and its button opens it to reply */
@@ -196,6 +198,82 @@ function emailOwner(accountId: string, kind: NotifyKind, p: Params, noticeId?: s
   if (kind === "orderPlaced") return orderPlaced(accountId, { number: Number(p.number), total: String(p.total ?? "0"), pay: String(p.pay ?? ""), fulfil: String(p.fulfil ?? "") });
   const words = wordsFor(kind, p, noticeId);
   if (words) sendToOwner(accountId, allowed(kind, words), `the ${kind} email`);
+}
+
+/* ---------------- the emails of a sweep, to many stores ---------------- */
+
+/* A sweep that tells many stores in one go (server/freeStart.ts, server/planRenewals.ts) does not send its emails at
+   once: Resend takes only a few a second for the whole of Bastah and refuses the rest (429). The sweep writes the bell
+   rows, queues their emails here, and then waits for sendQueuedNotices(), holding no connection and no lock:
+   - one at a time, each on its turn of the clock all bulk email shares (server/resendPace.ts);
+   - "too many for now" (429), or Bastah's key refused (401, 403): nothing went; the email keeps its place and the run
+     stops until the next sweep;
+   - no answer, or Resend's own trouble: it may have gone; it is tried again in later sweeps, NOTICE_TRIES in all;
+   - any other refusal (an address Resend won't take) is logged and dropped; the others go on;
+   - every try goes under the notice's own Idempotency-Key, so none is delivered twice;
+   - an email whose news no longer holds (`still`: a plan was given or paid for meanwhile), or older than
+     NOTICE_KEEP_MS, is dropped.
+   Kept in this server's memory: emails still waiting when it stops are not sent (the bell has every notice). */
+type QueuedNotice = { accountId: string; kind: NotifyKind; params: Params; noticeId: string; still: () => Promise<boolean>; at: number; tries: number };
+const gq = globalThis as unknown as { bastahNoticeEmails?: QueuedNotice[] };
+const queue = (gq.bastahNoticeEmails ??= []);
+/* under the 24 hours Resend keeps a key, and a morning's "ends in 2 days" never goes the day after */
+const NOTICE_KEEP_MS = 12 * 3_600_000;
+const NOTICE_TRIES = 5;
+/* one run stops after this long, so a long queue never holds back the next sweep's bell notices; the rest go then */
+const NOTICE_RUN_MS = 5 * 60_000;
+
+/** Queues the email of a notice a sweep just put in the bell (for the kinds that have one). `still`: whether its news
+    still holds, asked right before it goes. */
+export function queueNoticeEmail(n: Pick<QueuedNotice, "accountId" | "kind" | "params" | "noticeId" | "still">): void {
+  if (emailOn() && EMAILED.has(n.kind)) queue.push({ ...n, at: Date.now(), tries: 0 });
+}
+
+/** Sends the queued emails (above) and gives how many went. Never throws. */
+export async function sendQueuedNotices(): Promise<number> {
+  const until = Date.now() + NOTICE_RUN_MS;
+  let sent = 0;
+  /* each queued one at most once a run */
+  for (let left = queue.length; left > 0 && Date.now() < until; left--) {
+    /* taken out before anything is waited for, so two runs never hold the same one */
+    const n = queue.shift();
+    if (!n) break;
+    if (Date.now() - n.at > NOTICE_KEEP_MS) {
+      console.error(`[email] the ${n.kind} email of notice ${n.noticeId} waited too long and was dropped`);
+      continue;
+    }
+    const out = await sendQueued(n);
+    if (out === "sent") sent++;
+    if (out === "busy") {
+      queue.unshift(n);
+      break;
+    }
+    if (out === "again" && ++n.tries < NOTICE_TRIES) queue.push(n);
+  }
+  return sent;
+}
+
+async function sendQueued(n: QueuedNotice): Promise<"sent" | "dropped" | "again" | "busy"> {
+  const what = `the ${n.kind} email of notice ${n.noticeId}`;
+  try {
+    const words = wordsFor(n.kind, n.params, n.noticeId);
+    const o = words && (await n.still()) ? await owner(n.accountId) : null;
+    const pick = o && words ? allowed(n.kind, words)(o.prefs) : null;
+    if (!o || !pick) return "dropped";
+    const w = wordsIn(o.lang, pick);
+    await resendTurn();
+    await sendEmail({ to: o.to, lang: w.lang, help: "dashboard", ...w.words }, { key: `notice:${n.kind}:${n.accountId}:${n.noticeId}` });
+    return "sent";
+  } catch (e) {
+    const why = String((e as Error)?.message ?? e);
+    /* server/email.ts sendEmail names Resend's status in its error ("(429)"); none: no answer, or the database's */
+    const status = Number(/\((\d{3})\)/.exec(why)?.[1] ?? 0);
+    /* the key was taken by an earlier try whose answer was lost: that email went */
+    if (status === 409) return "sent";
+    console.error(`[email] ${what} could not be sent:`, why);
+    if (status === 429 || status === 401 || status === 403) return "busy";
+    return status >= 400 && status < 500 && status !== 408 ? "dropped" : "again";
+  }
 }
 
 /* New orders are grouped so a busy store doesn't flood its owner: the first order is emailed at once, and the orders

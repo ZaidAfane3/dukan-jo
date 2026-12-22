@@ -173,7 +173,7 @@ export const COLUMN_HELP: Record<number, Record<string, Pair>> = {
     visits: ["عدد مرات دخول الناس إلى متجرك في هذا اليوم. بعد 30 دقيقة دون فتح شيء تبدأ زيارة جديدة.", "How many times people came to your store that day. After 30 minutes without opening anything, a new visit starts."],
     views: ["عدد الصفحات التي فُتحت في متجرك في هذا اليوم. محفوظ لآخر 30 يومًا فقط.", "How many pages were opened on your store that day. Kept for the last 30 days only."],
     orders: PLACED,
-    conversion: ["الطلبات مقسومة على الزيارات، بالنسبة المئوية: كم من الزيارات انتهت بطلب.", "Orders divided by visits, in percent: how many visits ended in an order."],
+    conversion: ["طلبات المتجر مقسومة على الزيارات، بالنسبة المئوية: كم من الزيارات انتهت بطلب. الطلبات التي تضيفها بنفسك لا تُحسب.", "Store orders divided by visits, in percent: how many visits ended in an order. Orders you add yourself are not counted."],
   },
 };
 

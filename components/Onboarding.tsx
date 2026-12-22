@@ -20,6 +20,7 @@ import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
 import { loadSetup, PRODUCT_STEP, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct, type SavedSetup } from "./setup";
+import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { SAVE_REFUSED, sendNow } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
@@ -27,7 +28,7 @@ import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, savedMobile, shownMobile, typedPhone } from "./phone";
 import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, mostBytes, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
 import { ACCOUNT_LIMITS, reservedSlugError } from "./safeAccount";
-import { pickPicture, toSavedLogo } from "./designer/image";
+import { pickPicture, pictureWaitWords, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";
 import { FileDrop, PictureDrop } from "./FileDrop";
@@ -42,14 +43,14 @@ import { StorefrontTheme } from "./storefront/StorefrontTheme";
 import { useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
 import { dropUndos, offerUndo } from "./undo";
-import { PRODUCT_MAX, typedMoney } from "./records";
+import { MAX_MONEY, PRODUCT_MAX, typedMoney } from "./records";
 import { kindWords, productsCopy } from "./productsContent";
 import { KIND_ICONS } from "./kindIcons";
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
 import { RudeNote } from "./RudeNote";
 import { usePageTitle } from "./pageTitle";
-import { merchantMoney } from "./moneyText";
+import { amountTooBig, merchantMoney } from "./moneyText";
 import { storageEventIs } from "./demoSandbox";
 
 /* ====================================================================
@@ -360,10 +361,15 @@ function IdentityStep({ store, onSave }: StepProps) {
   /* the logo as it is being cropped, shown in the preview avatar right away */
   const [logoLive, setLogoLive] = useState<string | null>(null);
   const [logoProblem, setLogoProblem] = useState<UploadProblem | null>(null);
+  /* a logo still being read: Save waits for it (it would go without it) */
+  const [logoReading, setLogoReading] = useState(false);
+  const [logoWait, setLogoWait] = useState(false);
   const [logoColor, setLogoColor] = useState<string | null>(null);
   const [color, setColor] = useState(store.color);
   const [hex, setHex] = useState(store.color.toUpperCase());
   const [nameError, setNameError] = useState("");
+  const changed = useChanged([name, descriptions, logo?.url ?? "", hex]);
+  useLeaveGuard(saving?.state !== "success" && (changed || (pickedLanguage !== null && pickedLanguage !== savedLanguage)));
   const created = useRef<string[]>([]);
   const savedUrl = useRef<string | null>(store.logo?.url ?? null);
   /* the logo as it is now, for the Undo after "Remove" (it is put back only while no other logo was picked) */
@@ -505,10 +511,11 @@ function IdentityStep({ store, onSave }: StepProps) {
           {logoPending ? (
             <ImageCropper lang={lang} src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => { setLogo({ url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }); setLogoPending(null); setLogoLive(null); }} />
           ) : (
-            <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} />
+            <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} onBusy={(b) => { setLogoReading(b); setLogoWait(false); }} />
           )}
           {/* the real reason, with the logo box's own kinds and limits */}
           {logoProblem && <p role="alert" className="mt-2 text-xs text-rose-600">{uploadProblemFor(logoProblem, imageRules.logo, lang)}</p>}
+          {logoWait && <p role="alert" className="mt-2 text-xs text-rose-600">{pictureWaitWords[lang]}</p>}
         </div>
 
         <div>
@@ -568,6 +575,7 @@ function IdentityStep({ store, onSave }: StepProps) {
               focusFirst(["ob-name"]);
               return;
             }
+            if (logoReading) return setLogoWait(true);
             /* a logo still in the cropper counts as it looks there now: no need to press Done first */
             const kept = logoPending ? (() => { const url = logoLive ?? logoPending.url; return { url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }; })() : logo;
             if (logoPending) { setLogo(kept); setLogoPending(null); setLogoLive(null); }
@@ -713,6 +721,10 @@ function ServiceStep({ store, onSave }: StepProps) {
   /* Phone for calls (optional): the WhatsApp number by default, another one, or none (left empty) */
   const [callSame, setCallSame] = useState(true);
   const [callField, setCallField] = useState("");
+  /* the choices as the step opened with them */
+  const [opened, setOpened] = useState("");
+  const saving = useContext(StepSave);
+  useLeaveGuard(saving?.state !== "success" && opened !== "" && JSON.stringify([useAccount, waField, callSame, callField]) !== opened);
 
   useEffect(() => {
     let registered = "";
@@ -728,6 +740,7 @@ function ServiceStep({ store, onSave }: StepProps) {
       setWaField(registered ? "" : shownMobile(store.phone));
       setCallSame(true);
       setCallField("");
+      setOpened(JSON.stringify([registered !== "", registered ? "" : shownMobile(store.phone), true, ""]));
       return;
     }
     /* reopening a saved step: show what he chose */
@@ -738,6 +751,7 @@ function ServiceStep({ store, onSave }: StepProps) {
     setWaField(same ? "" : w);
     setCallSame(p !== "" && p === w);
     setCallField(p !== "" && p !== w ? p : "");
+    setOpened(JSON.stringify([same, same ? "" : w, p !== "" && p === w, p !== "" && p !== w ? p : ""]));
   }, [store.phone, store.whatsapp]);
 
   const hasAccount = account !== "";
@@ -852,6 +866,7 @@ function LinkStep({ store, onSave }: StepProps) {
   const c = content[lang].onboarding;
   const saving = useContext(StepSave);
   const [slug, setSlug] = useState(store.slug);
+  useLeaveGuard(saving?.state !== "success" && slug !== store.slug);
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
   /* the link Bastah said belongs to another store (asked on Save, like the Store link page) */
@@ -1015,11 +1030,15 @@ function ProductStep({ store, onSave }: StepProps) {
   /* the picture as it is being cropped, shown in the product preview right away */
   const [imageLive, setImageLive] = useState<string | null>(null);
   const [imageError, setImageError] = useState("");
+  /* a photo still being read: Save waits for it (it would go without it) */
+  const [imageReading, setImageReading] = useState(false);
   const [needsShipping, setNeedsShipping] = useState(saved?.shipping !== false);
   const [unlimited, setUnlimited] = useState(saved?.quantity === undefined);
   const [quantity, setQuantity] = useState(saved?.quantity !== undefined ? String(saved.quantity) : "");
   const [device, setDevice] = useState<"mobile" | "desktop">("desktop");
   const [errors, setErrors] = useState<{ name?: string; price?: string; quantity?: string; sizes?: string }>({});
+  const saving = useContext(StepSave);
+  useLeaveGuard(useChanged([kind, sizes, name, price, description, image, needsShipping, unlimited, quantity]) && saving?.state !== "success");
   const created = useRef<string[]>([]);
   const savedUrl = useRef<string | null>(saved?.image ?? null);
   /* the picture as it is now, for the Undo after "Remove image" (it is put back only while no other one was picked) */
@@ -1092,9 +1111,10 @@ function ProductStep({ store, onSave }: StepProps) {
 
   /* The name and the price must be filled */
   const save = () => {
+    if (imageReading) return setImageError(pictureWaitWords[lang]);
     const next: typeof errors = {};
     if (visibleLength(name) < 2) next.name = p.errName;
-    if (!(priceNumber > 0)) next.price = p.errPrice;
+    if (!(priceNumber > 0)) next.price = Number(price) > MAX_MONEY ? amountTooBig[lang] : p.errPrice;
     /* clothing and shoes: at least one size with a name (their stock is the sizes'), the product form's rule */
     const savedSizes = sortSizes(sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name));
     if (sized) {
@@ -1177,6 +1197,7 @@ function ProductStep({ store, onSave }: StepProps) {
                 describedBy={imageError ? "ob-product-photo-err" : undefined}
                 onFile={takePhoto}
                 onRemove={removeImage}
+                onBusy={setImageReading}
               />
             )}
             {imageError && <p id="ob-product-photo-err" role="alert" className="mt-2 text-xs text-rose-600">{imageError}</p>}
@@ -1399,6 +1420,9 @@ function ShippingStep({ store, onSave }: StepProps) {
   /* the proofs go to Bastah's server as soon as they are picked (components/partnerProofs.tsx) */
   const { proofs, error, busy, ready: proofsReady, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string; proof?: string }>({});
+  const saving = useContext(StepSave);
+  const cityEn = inLang(city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, "en");
+  useLeaveGuard(useChanged([mode, pays, cityEn, address, kind, name, phone, fee, cities]) && saving?.state !== "success");
   /* the proof he was asked for arrived (its upload finished): the red line under the field goes */
   useEffect(() => {
     if (!busy && hasUsableProof(proofs, phone)) setErrors((x) => (x.proof ? { ...x, proof: undefined } : x));
@@ -1957,14 +1981,14 @@ export function Onboarding() {
   /* One form open at a time, right under its row: opening another closes the first, the open one's row closes it. */
   const open = (i: number) => {
     /* The store design task is its own full-screen page, the designer. */
-    if (i === 5) {
-      router.push("/design");
-      return;
-    }
-    reveal.current = i;
-    /* a task opened or closed: its Save starts fresh */
-    stepSave.reset();
-    setView((v) => (v === i ? null : i));
+    if (i === 5) return leaveFirst(() => router.push("/design"));
+    /* the open one closes: what he typed in it is asked about first (leaveGuard.ts) */
+    leaveFirst(() => {
+      reveal.current = i;
+      /* a task opened or closed: its Save starts fresh */
+      stepSave.reset();
+      setView((v) => (v === i ? null : i));
+    });
   };
 
   const finish = (index: number, patch: Partial<Store>) => {

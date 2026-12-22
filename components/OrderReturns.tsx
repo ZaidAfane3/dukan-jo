@@ -8,7 +8,7 @@
    In the tour the requests are samples kept in this tab's storage (demoData.ts TOUR_RETURNS_KEY). */
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
@@ -32,8 +32,10 @@ import { RETURN_EXCEPT_MAX, RETURN_NOTE_MAX, RETURN_REASONS, RETURN_STATES, type
 import { daysWords, RETURN_REASON_WORDS, RETURN_STATE_WORDS, returnsCopy } from "./returnsContent";
 import { colourName, productId } from "./safeOrder";
 import { Skeleton } from "./Skeleton";
+import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { tourReturnStep } from "./tourReturns";
 import type { MerchantReturn } from "@/server/returns";
 import "./orders.css";
 
@@ -71,6 +73,9 @@ export function OrderReturns() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [list, setList] = useState<MerchantReturn[]>([]);
   const [total, setTotal] = useState(0);
+  /* the page after the ones loaded (null: every request is here), and how its fetch goes */
+  const [next, setNext] = useState<string | null>(null);
+  const [more, setMore] = useState<"idle" | "busy" | "failed">("idle");
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -86,12 +91,26 @@ export function OrderReturns() {
       return setState("ready");
     }
     const r = await fetch("/api/returns", { credentials: "same-origin", cache: "no-store" }).catch(() => null);
-    const j = r?.ok ? ((await r.json().catch(() => null)) as { settings?: Settings; list?: MerchantReturn[]; total?: number } | null) : null;
+    const j = r?.ok ? ((await r.json().catch(() => null)) as { settings?: Settings; list?: MerchantReturn[]; total?: number; next?: string | null } | null) : null;
     if (!j?.settings || !Array.isArray(j.list)) return setState((s) => (s === "ready" ? s : "failed"));
     setSettings(j.settings);
     setList(j.list);
     setTotal(j.total ?? j.list.length);
+    setNext(j.next ?? null);
+    setMore("idle");
     setState("ready");
+  };
+  const loadMore = async () => {
+    if (!next || more === "busy") return;
+    setMore("busy");
+    const r = await fetch(`/api/returns?before=${encodeURIComponent(next)}`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+    const j = r?.ok ? ((await r.json().catch(() => null)) as { list?: MerchantReturn[]; next?: string | null } | null) : null;
+    const got = j?.list;
+    if (!Array.isArray(got)) return setMore("failed");
+    /* one finished since the first page can come again: shown once */
+    setList((l) => [...l, ...got.filter((x) => !l.some((y) => y.id === x.id))]);
+    setNext(j?.next ?? null);
+    setMore("idle");
   };
   useEffect(() => void load(), []);
 
@@ -106,6 +125,12 @@ export function OrderReturns() {
   });
   const text = latin(q).trim().toLowerCase().replace(/^#/, "");
   const shown = cards.filter((x) => filter.match(x) && (!text || [String(x.id), x.customer, x.phone, phoneShown(x.phone), ...(x.items ?? []).map((i) => i.name)].some((v) => v.toLowerCase().includes(text))));
+  /* a search or the filter looks in every request: the pages not loaded yet are brought one after another */
+  const looking = !!text || filter.n > 0;
+  useEffect(() => {
+    if (looking && next && more === "idle") void loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [looking, next, more]);
   const current = list.find((r) => r.id === open) ?? null;
   const put = (r: MerchantReturn) => setList((l) => l.map((x) => (x.id === r.id ? r : x)));
   const when = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", timeZone: JORDAN_TZ }).format(t);
@@ -185,7 +210,15 @@ export function OrderReturns() {
               ) : (
                 <EmptyState compact live icon={<TwoTone {...RET_ICON} size={32} />} hint={c.noResults} className="mt-3" />
               )}
-              {total > list.length && <p className="mt-4 text-center text-xs text-muted">{c.oldest(list.length, total)}</p>}
+              {next && (
+                <div className="mt-4 flex flex-col items-center gap-2 text-sm">
+                  <p className="text-xs text-muted">{c.oldest(list.length, total)}</p>
+                  <button type="button" onClick={() => void loadMore()} disabled={more === "busy"} className="ob-btn ob-btn--ghost ob-btn--sm">
+                    {more === "busy" ? o.loadingMore : o.loadMore}
+                  </button>
+                  {more === "failed" && <p role="alert" className="text-xs text-rose-600">{o.moreFailed}</p>}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -200,24 +233,8 @@ export function OrderReturns() {
 
 /* ---------------- one request ---------------- */
 
-type StepBody = { step: "accept" } | { step: "refuse"; reason: string } | { step: "receive"; stock: boolean[] } | { step: "refund"; amount: number; pay: ReturnPay };
-type StepAnswer = { result?: string; ret?: MerchantReturn; full?: boolean; notBack?: { name: string; qty: number; size?: string }[] };
-
-/* the tour's own answer to a step: the sample moves on in this tab only */
-function tourStep(r: MerchantReturn, b: StepBody): StepAnswer {
-  const now = Date.now();
-  const ret: MerchantReturn =
-    b.step === "accept"
-      ? { ...r, status: "accepted", answered: now }
-      : b.step === "refuse"
-        ? { ...r, status: "refused", answered: now, refuse: b.reason }
-        : b.step === "receive"
-          ? { ...r, status: "received", received: now, lines: r.lines.map((l, i) => ({ ...l, stock: b.stock[i] })) }
-          : { ...r, status: "refunded", refunded: now, amount: b.amount, pay: b.pay };
-  const t = readTourReturns();
-  saveTourReturns({ ...t, list: t.list.map((x) => (x.id === r.id ? ret : x)) });
-  return { result: "ok", ret };
-}
+export type StepBody = { step: "accept" } | { step: "refuse"; reason: string } | { step: "receive"; stock: boolean[] } | { step: "refund"; amount: number; pay: ReturnPay };
+export type StepAnswer = { result?: string; ret?: MerchantReturn; full?: boolean; notBack?: { name: string; qty: number; size?: string }[] };
 
 /* an order he added himself lives in this browser's list: every piece back, it shows as refunded there too (its refund is
    already written: server/returns.ts) */
@@ -241,6 +258,12 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
   const [amount, setAmount] = useState(() => String(r.offer));
   const [pay, setPay] = useState<ReturnPay>(r.paid === "cliq" ? "cliq" : "cash");
   const [error, setError] = useState("");
+  /* the amount as it was offered to him: only one he changed is his typing */
+  const offered = useRef(amount);
+  const typed = r.status === "received" ? amount !== offered.current : r.status === "accepted" && stock.some((x) => !x);
+  const done = save.state === "success" || no.state === "success";
+  const leave = useLeaveGuard(r.status !== "refused" && r.status !== "closed" && !done && (why.trim() !== "" || typed), save.state === "loading" || no.state === "loading");
+  const close = () => leave(onClose);
   const at = STEP_AT[r.status];
   const ended = r.status === "refused" || r.status === "closed";
   const date = (t?: number) => (t ? new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }).format(t) : "");
@@ -251,7 +274,10 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
     by.start();
     let j: StepAnswer | null;
     let ok: boolean;
-    if (demoActive()) [j, ok] = [tourStep(r, b), true];
+    if (demoActive()) {
+      j = tourReturnStep(r, b);
+      ok = !!j.ret;
+    }
     else {
       const res = await fetch(`/api/returns/${r.id}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).catch(() => null);
       j = res ? ((await res.json().catch(() => null)) as StepAnswer | null) : null;
@@ -263,7 +289,8 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
       by.afterSaved(() => {
         by.reset();
         onChange(next);
-        setAmount(String(next.offer));
+        offered.current = String(next.offer);
+        setAmount(offered.current);
       });
       return done(j);
     }
@@ -278,7 +305,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
   const names = (list: { name: string; qty: number; size?: string }[]) => list.map((x) => `${x.name}${x.size ? ` (${x.size})` : ""} ×${x.qty}`).join(lang === "ar" ? "، " : ", ");
 
   return (
-    <Drawer label={`${c.title} #${r.number}`} onClose={onClose}>
+    <Drawer label={`${c.title} #${r.number}`} onClose={close}>
       <header>
         <span className="ob-av" aria-hidden>#</span>
         <div>
@@ -287,7 +314,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
         </div>
         <span className="flex-1" />
         <RetPill state={r.status} lang={lang} />
-        <button type="button" className="ob-x" onClick={onClose} aria-label={c.close} data-autofocus>{xIcon}</button>
+        <button type="button" className="ob-x" onClick={close} aria-label={c.close} data-autofocus>{xIcon}</button>
       </header>
       <div className="body">
         {/* why, first: in the customer's own choice and words */}
@@ -393,14 +420,14 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
       {refusing ? (
         <footer className="!block">
           <label className="block">
-            <span className="mb-1.5 block text-sm font-semibold">{c.refuseWhy}</span>
+            <span className="mb-1.5 block text-sm font-semibold">{r.source === "hand" ? c.refuseWhyHand : c.refuseWhy}</span>
             <textarea autoFocus dir="auto" className="ob-field ret-area" rows={2} maxLength={RETURN_NOTE_MAX} placeholder={c.refuseHint} value={why} onChange={(e) => setWhy(e.target.value)} />
           </label>
           <div className="mt-3 flex justify-end gap-2">
             <button type="button" className="ob-btn ob-btn--ghost" onClick={() => setRefusing(false)}>{c.cancel}</button>
             <StatefulButton
               type="button" className="ob-btn ob-btn--ink" state={no.state} loadingText={c.refusing} successText={c.refused} disabled={why.trim().length < 2}
-              onClick={() => void send({ step: "refuse", reason: why }, no, () => { no.afterSaved(() => setRefusing(false)); toast(c.refused, c.told); })}
+              onClick={() => void send({ step: "refuse", reason: why }, no, () => { no.afterSaved(() => setRefusing(false)); toast(c.refused, r.mail ? c.told : c.toldNot); })}
             >
               {c.refuseTitle}
             </StatefulButton>
@@ -411,7 +438,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
           <footer>
             {r.status !== "received" && <button type="button" className="ob-btn ob-btn--ghost" onClick={() => setRefusing(true)}>{c.refuse}</button>}
             {r.status === "requested" && (
-              <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.accepting} successText={c.accepted} onClick={() => void send({ step: "accept" }, save, () => toast(c.accepted, c.told))}>
+              <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.accepting} successText={c.accepted} onClick={() => void send({ step: "accept" }, save, () => toast(c.accepted, r.mail ? c.told : c.toldNot))}>
                 {c.accept}
               </StatefulButton>
             )}
@@ -430,7 +457,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
                   money !== null &&
                   void send({ step: "refund", amount: money, pay }, save, (j) => {
                     if (j.full && r.source === "hand") markHandRefunded(r.number);
-                    toast(c.gaveDone, j.full ? c.gaveFull : c.gavePart);
+                    toast(c.gaveDone, j.full ? c.gaveFull : demoActive() ? undefined : c.gavePart);
                   })
                 }
               >
@@ -476,8 +503,9 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
   /* the ones left out first, then the rest as he has them */
   const [first] = useState(() => new Set(settings.except));
   const shown = products.filter((p) => !text || p.name.toLowerCase().includes(text)).sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)));
-  const toggle = (id: number) => setS((x) => ({ ...x, except: x.except.includes(id) ? x.except.filter((n) => n !== id) : [...x.except, id].slice(0, RETURN_EXCEPT_MAX) }));
+  const toggle = (id: number) => setS((x) => ({ ...x, except: x.except.includes(id) ? x.except.filter((n) => n !== id) : [...x.except, id] }));
   const send = async () => {
+    if (s.except.length > RETURN_EXCEPT_MAX) return setError(c.exceptMax(RETURN_EXCEPT_MAX));
     setError("");
     save.start();
     let next: Settings | null;
@@ -494,14 +522,18 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
     save.afterSaved(onClose);
   };
   const row = "flex items-center justify-between gap-4";
+  const sending = save.state === "loading";
+  const key = (x: StoreReturns) => JSON.stringify([x.ask, x.days, x.digital, [...x.except].sort((a, b) => a - b)]);
+  const leave = useLeaveGuard(save.state !== "success" && key(s) !== key(settings), sending);
+  const close = () => leave(onClose);
   return (
     <div className="ob">
       <DashModal
-        title={c.settings} labelId="ret-set-t" closeLabel={c.close} onClose={onClose}
+        title={c.settings} labelId="ret-set-t" closeLabel={c.close} onClose={close} locked={sending}
         footer={
           <>
             <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} onClick={() => void send()}>{c.save}</StatefulButton>
-            <button type="button" className="ob-btn ob-btn--ghost" onClick={onClose}>{c.cancel}</button>
+            <button type="button" className="ob-btn ob-btn--ghost" disabled={sending} onClick={close}>{c.cancel}</button>
             {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
           </>
         }

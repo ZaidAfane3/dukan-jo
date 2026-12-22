@@ -31,7 +31,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
   const n = Object.values(of).reduce((k, g) => k + g.size, 0);
   const match = (x: Row) =>
     sets.every((s) => !of[s.key]?.size || of[s.key].has(s.of(x))) &&
-    (!of.status.size || of.status.has(x.status)) &&
+    (!of.status.size || of.status.has(x.deletedWhy ? "deleted" : x.status)) &&
     (!of.time.size || [...of.time].some((d) => x.created >= Date.now() - Number(d) * 86_400_000)) &&
     (!of.city.size || of.city.has(placeOf(x, lang))) &&
     (!of.pay.size || (!!x.pay && of.pay.has(x.pay))) &&
@@ -94,7 +94,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
         ...sets.map((s) => [s.key, s.title, s.choices]),
         ...(archive
           ? [
-              ["status", b.filterStatus, ENDED.map((k) => [k, o.statuses[k]])],
+              ["status", b.filterStatus, [...ENDED.map((k) => [k, o.statuses[k]]), ["deleted", o.deleted]]],
               ["time", b.filterTime, DAYS.map((d) => [String(d), b.filterDays[d]])],
             ]
           : []),

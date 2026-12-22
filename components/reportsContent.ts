@@ -29,14 +29,14 @@ function words(ar: boolean) {
     const one = y1 === y2 && m1 === m2 && d1 === d2;
     if (ar) {
       if (one) return `${d1} ${M[m1]} ${y1}`;
-      if (y1 === y2 && m1 === m2) return `${d1} – ${d2} ${M[m1]} ${y1}`;
-      if (y1 === y2) return `${d1} ${M[m1]} – ${d2} ${M[m2]} ${y1}`;
-      return `${d1} ${M[m1]} ${y1} – ${d2} ${M[m2]} ${y2}`;
+      if (y1 === y2 && m1 === m2) return `${d1} - ${d2} ${M[m1]} ${y1}`;
+      if (y1 === y2) return `${d1} ${M[m1]} - ${d2} ${M[m2]} ${y1}`;
+      return `${d1} ${M[m1]} ${y1} - ${d2} ${M[m2]} ${y2}`;
     }
     if (one) return `${M[m1]} ${d1}, ${y1}`;
-    if (y1 === y2 && m1 === m2) return `${M[m1]} ${d1} – ${d2}, ${y1}`;
-    if (y1 === y2) return `${M[m1]} ${d1} – ${M[m2]} ${d2}, ${y1}`;
-    return `${M[m1]} ${d1}, ${y1} – ${M[m2]} ${d2}, ${y2}`;
+    if (y1 === y2 && m1 === m2) return `${M[m1]} ${d1} - ${d2}, ${y1}`;
+    if (y1 === y2) return `${M[m1]} ${d1} - ${M[m2]} ${d2}, ${y1}`;
+    return `${M[m1]} ${d1}, ${y1} - ${M[m2]} ${d2}, ${y2}`;
   };
   /* a period as it is written: its own name, the month, quarter or year, or the range */
   const periodName = (p: Period): string => {
@@ -177,14 +177,14 @@ function words(ar: boolean) {
       months: ar
         ? ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
         : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-      /* 12-hour times: «9 م» on the grid, «9 م» / "9 pm" in the tooltip, «8–10 مساءً» in sentences */
+      /* 12-hour times: «9 م» on the grid, «9 م» / "9 pm" in the tooltip, «8 إلى 10 مساءً» in sentences */
       hourShort: (h: number) => (ar ? `${h % 12 || 12} ${h < 12 ? "ص" : "م"}` : `${h % 12 || 12}${h < 12 ? "a" : "p"}`),
       hourLong: (h: number) => (ar ? `${h % 12 || 12} ${h < 12 ? "ص" : "م"}` : `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`),
       hourRange: (h1: number, h2: number) => {
         const a = h1 % 12 || 12;
         const b = h2 % 12 || 12;
-        if (ar) return `${a}–${b} ${h2 <= 12 ? "صباحًا" : h2 < 18 ? "ظهرًا" : "مساءً"}`;
-        return `${a}–${b} ${h2 >= 12 ? "pm" : "am"}`;
+        if (ar) return `${a} إلى ${b} ${h2 <= 12 ? "صباحًا" : h2 < 18 ? "ظهرًا" : "مساءً"}`;
+        return `${a} to ${b} ${h2 >= 12 ? "pm" : "am"}`;
       },
     },
 

@@ -34,6 +34,8 @@ import {
   ratePercent,
   salesFigures,
   salesSeries,
+  rateChange,
+  sharesOf,
   type CountedOrder,
   type PayKey,
   type Period,
@@ -146,9 +148,6 @@ function MoreButton({ open, onClick, lang }: { open: boolean; onClick: () => voi
 
 const SHORT_LIST = 4;
 
-/** A percentage as text, one decimal at most and no trailing .0 */
-const pctText = (v: number) => `${Math.round(v * 10) / 10}%`;
-
 /* null: there is nothing earlier to compare with (a real store's first sales), so no percentage is made up */
 /** The colour of a cost's amount on the overview's cards and rows: a figure where lower is better, so its change badge is
     red when it rises (Delta lowerIsBetter) */
@@ -161,7 +160,7 @@ function Delta({ value, lowerIsBetter }: { value: number | null; lowerIsBetter?:
     const none = real[lang].noCompare;
     return (
       <span title={none} aria-label={none} className="inline-flex items-center rounded-full bg-fg/10 px-2.5 py-0.5 text-[11px] font-bold text-muted">
-        —
+        -
       </span>
     );
   }
@@ -256,6 +255,7 @@ function GenericReport({
         const tone = w.tone === "bad" ? COST_TONE : w.tone === "good" ? "text-success" : "text-primary";
         const max = Math.max(...d.rows, 1);
         const total = d.rows.reduce((x, y) => x + y, 0);
+        const shares = w.kind === "breakdown" ? sharesOf(d.rows, 1) : [];
         const empty = (w.kind === "list" || w.kind === "breakdown" || w.kind === "ratelist") && total === 0;
         const slot = 40 + section * 10 + wi;
 
@@ -322,7 +322,7 @@ function GenericReport({
                             {PAY_ITEMS[w.id]?.[i] ? <PaymentMark method={PAY_ITEMS[w.id][i]} name={name} /> : <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{name}</span>}
                           </span>
                           <span dir="ltr" className="shrink-0 text-muted">
-                            {w.kind === "breakdown" ? (numbers[w.id] ? d.rows[i].toLocaleString("en-US") : pctText((d.rows[i] / total) * 100)) : w.kind === "ratelist" ? `${d.rows[i]}%` : d.rows[i]}
+                            {w.kind === "breakdown" ? (numbers[w.id] ? d.rows[i].toLocaleString("en-US") : `${shares[i]}%`) : w.kind === "ratelist" ? `${d.rows[i]}%` : d.rows[i]}
                           </span>
                         </div>
                         <div className="mt-2 h-2 overflow-hidden rounded-full bg-fg/10">
@@ -900,7 +900,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     return (
       <div className={grid}>
         {card("ro-all", w.orders, <Stat delta={percentChange(o.all, before.all)} note={o.test ? w.testPlaced.replace("{n}", String(o.test)) : undefined}><span dir="ltr"><AnimatedNumber value={o.all} /></span></Stat>)}
-        {card("ro-avg", w.average, <Stat delta={percentChange(f.average, fBefore.average)}><Money value={f.average} currency={cur} /></Stat>)}
+        {card("ro-avg", w.average, <Stat delta={rateChange(f.net, f.orders, fBefore.net, fBefore.orders, 1)}><Money value={f.average} currency={cur} /></Stat>)}
         {card("ro-cancel", w.cancel, <Rate value={o.cancelRate} tone="text-rose-500" labels={w.cancelItems} a={o.byStatus.cancelled} b={o.all} />)}
         {card("ro-status", w.byStatus, <Bars rows={STATUS_KEYS.map((k) => ({ label: st[k], value: o.byStatus[k] }))} />)}
         {card("ro-source", w.bySource, <Bars rows={[{ label: ordersCopy[lang].channels[1], value: o.online }, { label: ordersCopy[lang].channels[0], value: o.manual }]} />)}
@@ -1118,6 +1118,7 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
     ...(p.none.count ? [{ k: "none" as PayKey, color: "rgb(var(--divider))" }] : []),
   ];
   const total = parts.reduce((s, x) => s + p[x.k].count, 0);
+  const shares = sharesOf(parts.map((x) => p[x.k].count));
   let at = 0;
   const ring = total
     ? parts
@@ -1142,11 +1143,11 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
           </div>
         </div>
         <div className="rp-paylist">
-          {parts.map(({ k, color }) => (
+          {parts.map(({ k, color }, i) => (
             <div key={k}>
               <i style={{ background: color }} />
               {k === "none" ? w.pays[k] : <PaymentMark method={k} name={w.pays[k]} short={ordersCopy[lang].cashShort} />}
-              <b dir="ltr">{total ? Math.round((p[k].count / total) * 100) : 0}%</b>
+              <b dir="ltr">{shares[i]}%</b>
             </div>
           ))}
         </div>
@@ -1520,7 +1521,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
           icon: "eye",
           label: w.kpis[2],
           /* visits are counted only for a signed-in store; while they load, a grey block */
-          node: kf.visits ? kf.visits.value.toLocaleString("en-US") : visits.on && !visits.loaded ? <span className="rp-ph" /> : <span title={w.visitsOff}>—</span>,
+          node: kf.visits ? kf.visits.value.toLocaleString("en-US") : visits.on && !visits.loaded ? <span className="rp-ph" /> : <span title={w.visitsOff}>-</span>,
           delta: kf.visits?.delta ?? null,
         },
         { icon: "users", label: w.kpis[3], node: kf.customers.value.toLocaleString("en-US"), delta: kf.customers.delta },
@@ -2036,7 +2037,7 @@ function SectionReports() {
                 ))}
               </select>
               {/* each date kept whole and the range in the page's direction: forcing left to right broke the Arabic dates apart */}
-              <span className="text-sm text-muted"><bdi>{formatDate(start)}</bdi> – <bdi>{formatDate(end)}</bdi></span>
+              <span className="text-sm text-muted"><bdi>{formatDate(start)}</bdi> - <bdi>{formatDate(end)}</bdi></span>
             </div>
 
           </div>}

@@ -384,11 +384,11 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                     </p>
                     <p className="mb-3 text-xs text-muted">{w.picsHint[kind]}</p>
                     <div className="grid grid-cols-2 gap-2">
-                      <button type="button" onClick={() => void snap()} disabled={room <= 0 || hidden} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-40">
+                      <button type="button" onClick={() => void snap()} disabled={room <= 0 || hidden || busy} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-40">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
                         {hidden ? w.snapping : w.snap}
                       </button>
-                      <button type="button" onClick={() => fileRef.current?.click()} disabled={room <= 0} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-fg/20 text-sm font-semibold transition hover:bg-soft disabled:opacity-40">
+                      <button type="button" onClick={() => fileRef.current?.click()} disabled={room <= 0 || busy} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-fg/20 text-sm font-semibold transition hover:bg-soft disabled:opacity-40">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v4h16v-4" /></svg>
                         {w.upload}
                       </button>

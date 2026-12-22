@@ -250,6 +250,14 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       its own section (price, renewal, non-payment, cancelling, refunds), checked by a lawyer.
 - [ ] **Sales tax on the subscription and a Bastah tax invoice for each payment:** decide with the accountant.
 
+## Website promises the app doesn't keep yet (checked 23 Dec 2026)
+- [ ] **Build each one or change its words, in Arabic and English:** Visa and Apple Pay, the loyalty programme, instant
+      digital delivery, serial number tracking, ad management, "within a day" (all in `components/siteContent.ts`) and
+      "Expected by 6 PM" (`components/LiveCards.tsx`).
+- [ ] **Customer sign-in:** the FAQ says "mobile number or email" (`components/site/faqContent.ts`, `components/site/paymentsContent.ts`,
+      `components/siteContent.ts`), but the code goes only to
+      the mobile.
+
 ## Return requests (owner, 22 Dec 2026)
 - [ ] **Check the starting values** in Diwan > Settings > «طلبات الإرجاع»: customers can ask from every store, for 7 days
       after delivery, until a merchant chooses his own (platform setting `order_returns`).

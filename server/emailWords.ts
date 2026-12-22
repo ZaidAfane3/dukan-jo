@@ -1,5 +1,6 @@
 import { SITE_HOST } from "@/components/siteAddress";
 import { moneyText, roundFils } from "@/components/moneyText";
+import { cutText } from "@/components/safe";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import { lineName } from "@/components/productWords";
 import { dateLocale } from "@/components/content";
@@ -99,7 +100,7 @@ export function bothLangs(words: (lang: EmailLang) => EmailWords): EmailWords {
   return {
     subject: `${ar.subject} | ${en.subject}`,
     heading: `${ar.heading} · ${en.heading}`,
-    text: `${ar.text}\n—\n${en.text}`,
+    text: `${ar.text}\n---\n${en.text}`,
     ...(ar.button && en.button ? { button: { label: `${ar.button.label} · ${en.button.label}`, url: en.button.url } } : {}),
     /* the email itself shows each language in its own block, right to left then left to right (email.ts) */
     parts: [
@@ -119,18 +120,21 @@ export function wordsIn(lang: unknown, words: (lang: EmailLang) => EmailWords, f
 
 /* ---------------- password reset (server/sendCode.ts) ---------------- */
 
+/* a code's minutes as Arabic counts them: 10 or fewer, or more (a long code: server/longCodes.ts) */
+const minutesAr = (m: number) => `${m} ${m > 10 ? "دقيقة" : "دقائق"}`;
+
 /** The code for a forgotten password (the code is shown on its own by email.ts and is not in the text) */
-export const resetCodeEmail = (lang: EmailLang): EmailWords =>
+export const resetCodeEmail = (lang: EmailLang, minutes = 10): EmailWords =>
   lang === "ar"
     ? {
         subject: "رمز إعادة تعيين كلمة المرور في بسطة",
         heading: "رمز إعادة تعيين كلمة المرور",
-        text: "هذا رمزك لإعادة تعيين كلمة المرور في بسطة. ينتهي خلال 10 دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.",
+        text: `هذا رمزك لإعادة تعيين كلمة المرور في بسطة. ينتهي خلال ${minutesAr(minutes)}.\nإذا لم تطلبه فتجاهل هذه الرسالة.`,
       }
     : {
         subject: "Your Bastah password reset code",
         heading: "Password reset code",
-        text: "This is your Bastah password reset code. It expires in 10 minutes.\nIf you didn't ask for it, ignore this message.",
+        text: `This is your Bastah password reset code. It expires in ${minutes} minutes.\nIf you didn't ask for it, ignore this message.`,
       };
 
 /* ---------------- the merchant's notices (server/notify.ts) ---------------- */
@@ -1053,7 +1057,7 @@ export function returnCodeEmail(lang: EmailLang, o: { store: string; number: num
   const s = line(o.store, 80);
   const no = orderNo(o.number);
   return lang === "ar"
-    ? { subject: `رمز طلب الإرجاع للطلب ${no}`, heading: "رمز طلب الإرجاع", text: `هذا رمز فتح صفحة الإرجاع لطلبك ${no} من ${arStore(s)}.\nاكتبه في صفحة المتجر، وينتهي خلال ${o.minutes} دقائق.\nإذا لم تطلبه، فتجاهل هذه الرسالة، ولا تعطِ الرمز لأحد.` }
+    ? { subject: `رمز طلب الإرجاع للطلب ${no}`, heading: "رمز طلب الإرجاع", text: `هذا رمز فتح صفحة الإرجاع لطلبك ${no} من ${arStore(s)}.\nاكتبه في صفحة المتجر، وينتهي خلال ${minutesAr(o.minutes)}.\nإذا لم تطلبه، فتجاهل هذه الرسالة، ولا تعطِ الرمز لأحد.` }
     : { subject: `Your return code for order ${no}`, heading: "Your return code", text: `Here is the code to open the return page of your order ${no} from ${s}.\nType it on the store's page. It expires in ${o.minutes} minutes.\nIf you didn't ask for it, ignore this email and give the code to nobody.` };
 }
 
@@ -1107,7 +1111,7 @@ export function codeEmail(purpose: CodeEmailPurpose, lang: EmailLang, minutes: n
   const m = minutes;
   if (lang === "ar") {
     const w = {
-      signup: ["رمز إنشاء حسابك في بسطة", "أكّد بريدك الإلكتروني", `أهلًا بك في بسطة! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
+      signup: ["رمز إنشاء حسابك في بسطة", "أكّد بريدك الإلكتروني", `أهلًا بك في بسطة! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${minutesAr(m)}.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
       login: ["رمز تسجيل الدخول إلى بسطة", "رمز تسجيل الدخول", `هذا رمز تسجيل دخولك إلى بسطة.\nاكتبه في صفحة تسجيل الدخول، وينتهي خلال ${m} دقائق.\nإذا لم تحاول تسجيل الدخول فغيّر كلمة المرور الآن.`],
       twostep: ["رمز التحقق بخطوتين في بسطة", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في بسطة.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فغيّر كلمة المرور الآن.`],
       "change-old": ["رمز الموافقة على تغيير بريدك في بسطة", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في بسطة${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
@@ -1179,11 +1183,11 @@ export function announcementEmail(lang: EmailLang, p: { title: string; body: str
 export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: string; phone?: string; message: string; reply?: string | number }): EmailWords => {
   const ar = lang === "ar";
   /* the message as the visitor wrote it, line by line (the layout escapes it) */
-  const message = String(p.message ?? "").slice(0, 2000);
+  const message = cutText(String(p.message ?? ""), 2000);
   const replyId = /^\d{1,18}$/.test(String(p.reply ?? "")) ? String(p.reply) : "";
   const button = replyId ? { label: ar ? "الرد من بسطة" : "Reply in Bastah", url: link(`/dashboard?reply=${replyId}`) } : { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   const details = [
-    { label: ar ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
+    { label: ar ? "الاسم" : "Name", value: cutText(String(p.name ?? ""), 80) },
     ...(p.email ? [{ label: ar ? "البريد" : "Email", value: ltr(p.email) }] : []),
     ...(p.phone ? [{ label: ar ? "الهاتف" : "Phone", value: ltr(p.phone) }] : []),
     { label: ar ? "الرسالة" : "Message", value: message, long: true },

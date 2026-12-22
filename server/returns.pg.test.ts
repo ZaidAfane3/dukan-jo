@@ -194,12 +194,19 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect((await pub("verify", s.slug, { number: o.number, code }, { ip: "10.9.1.1" })).status).toBe(200);
   });
 
-  it("at most 12 codes a day for one order, whoever asks", async () => {
+  it("ten 6-digit codes a day for one order, whoever asks, then a long one an hour that anyone reading the mailbox can use", async () => {
     const s = await store();
     const o = await order(s);
     for (let k = 0; k < 15; k++) expect((await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: `10.8.0.${k + 1}` })).body.result).toBe("sent");
     await new Promise((r) => setTimeout(r, 1500));
-    expect(mails.filter((x) => x.to === o.email && x.code).length).toBe(12);
+    const got = mails.filter((x) => x.to === o.email && x.code);
+    expect(got.length).toBe(11);
+    const long = got.find((x) => x.code!.length > 6)!.code!;
+    for (let k = 0; k < 20; k++) await pub("verify", s.slug, { number: o.number, code: "ABCDE-FGHJK" }, { ip: `10.8.1.${k + 1}` });
+    expect((await pub("verify", s.slug, { number: o.number, code: long.toLowerCase() }, { ip: "10.8.2.1" })).status).toBe(200);
+    /* never for another order */
+    const o2 = await order(s);
+    expect((await pub("verify", s.slug, { number: o2.number, code: long }, { ip: "10.8.2.2" })).status).toBe(401);
   });
 
   it("codes count only when really sent, and one visitor never uses them all up", async () => {
@@ -212,7 +219,8 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(sentTo()).toBe(1);
     for (let k = 0; k < 12; k++) await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: `10.7.1.${k + 1}` });
     await new Promise((r) => setTimeout(r, 4000));
-    expect(sentTo()).toBe(12);
+    /* ten, and one long */
+    expect(sentTo()).toBe(11);
     /* four a day for one visitor, however long he waits between them */
     const { limitReached } = await import("./auth");
     const o2 = await order(s);
@@ -330,6 +338,19 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await mark({ state: "waiting" })).toBe("ok");
   });
 
+  it("more given back than the returned pieces and the delivery fee: it comes off the pieces left, everywhere", async () => {
+    const s = await store();
+    const o = await order(s);
+    const total = Number((await pool.query(`SELECT total FROM store_orders WHERE id = $1`, [o.id])).rows[0].total);
+    await through(s, o, [{ i: 0, q: 1 }], [true], total);
+    const { serverRows } = await import("@/components/storeOrderRows");
+    const { summaryFigures } = await import("@/components/sectionNumbers");
+    const { allStoreOrders } = await import("./storeOrders");
+    const f = summaryFigures(serverRows(JSON.parse(JSON.stringify((await allStoreOrders(s.id)).orders))), [], { from: 1, to: Date.now() + 86_400_000 });
+    expect([f.refunds.amount, f.afterRefunds]).toEqual([total, 0]);
+    expect(await statusOf(o)).toBe("delivered");
+  });
+
   it("the wallet and Diwan's sales show what was really given back", async () => {
     const s = await store();
     const [o, o2] = [await order(s), await order(s)];
@@ -339,7 +360,8 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await sales()).toBe(63);
     await through(s, o2, [{ i: 0, q: 3 }, { i: 1, q: 1 }], [true, true], 30);
     expect(await statusOf(o2)).toBe("refunded");
-    expect(await sales()).toBe(28);
+    /* every piece of the second came back for 30 of its 35: he keeps the 5, and Diwan says so */
+    expect(await sales()).toBe(33);
     const { rows } = await pool.query(`SELECT order_no, lines IS NOT NULL AS part, amount FROM order_refunds WHERE account_id = $1 ORDER BY id`, [s.id]);
     expect(rows.map((r) => [r.order_no, r.part, Number(r.amount)])).toEqual([[o.number, true, 7], [o2.number, true, 30]]);
     /* an order he added himself: the shop's row takes off its returns too */
@@ -424,12 +446,141 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await stock(s)).toEqual([before[0] + 3, before[1] + 1]);
   });
 
+  it("a request closed by a status slip doesn't use up the order's one return, and never comes back itself", async () => {
+    const s = await store();
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    for (const [slip, by] of [["cancelled", "customer"], ["refunded", "merchant"], ["shipping", "customer"]] as const) {
+      const o = await order(s);
+      const before = await stock(s);
+      const a = (await ask(s, o, [{ i: 0, q: 1 }], by)) as { id: string };
+      expect((await setStoreOrderStatus(s.id, o.id, slip)).result).toBe("ok");
+      expect((await setStoreOrderStatus(s.id, o.id, "delivered")).result).toBe("ok");
+      expect(await stock(s)).toEqual(before);
+      for (const body of [{ step: "accept" }, { step: "refuse", reason: "Used" }, { step: "receive", stock: [true] }, { step: "refund", amount: 1, pay: "cash" }]) expect((await step(s, a.id, body)).status).toBe(409);
+      /* two tabs at once: still one */
+      const again = await Promise.all([ask(s, o, [{ i: 0, q: 1 }], by), ask(s, o, [{ i: 0, q: 1 }], by)]);
+      expect(again.map((x) => x.result).sort()).toEqual(["ok", "open"]);
+      const id = (again.find((x) => x.result === "ok") as { id: string }).id;
+      if (by === "customer") expect((await step(s, id, { step: "accept" })).status).toBe(200);
+      expect((await step(s, id, { step: "receive", stock: [true] })).status).toBe(200);
+      expect((await step(s, id, { step: "refund", amount: 10, pay: "cash" })).status).toBe(200);
+      expect(await stock(s)).toEqual([before[0] + 1, before[1]]);
+      expect(await ask(s, o, [{ i: 0, q: 1 }], "merchant")).toEqual({ result: "many" });
+    }
+  });
+
+  it("the emailed link finds its store after its link changes, while it is paused, and never while suspended", async () => {
+    const s = await store();
+    const o = await order(s);
+    const { returnLinkFor } = await import("./returns");
+    const { url } = (await returnLinkFor(s.id, o.id, s.slug))!;
+    expect(new URL(url).pathname + new URL(url).search).toBe("/return");
+    const token = url.split("#r=")[1];
+    const { POST } = await import("@/app/api/public/return/route");
+    const find = async (t: unknown) => {
+      const r = await POST(req("/api/public/return", "POST", { token: t }));
+      return { status: r.status, body: await r.json() };
+    };
+    expect(await find(token)).toEqual({ status: 200, body: { result: "ok", slug: s.slug } });
+    expect((await find("x".repeat(43))).status).toBe(404);
+    expect((await find(5)).status).toBe(400);
+    const moved = `${s.slug}-b`;
+    await pool.query(`UPDATE shops SET slug = $2 WHERE account_id = $1`, [s.id, moved]);
+    expect((await find(token)).body.slug).toBe(moved);
+    expect((await pub("open", moved, { token })).status).toBe(200);
+    /* a link past its days still leads to its store, where a code opens the order */
+    await pool.query(`UPDATE order_return_links SET expires_at = now() - interval '1 hour' WHERE account_id = $1`, [s.id]);
+    expect([(await find(token)).status, (await pub("open", moved, { token })).status]).toEqual([200, 404]);
+
+    const { publicStore, returnsWhilePaused, storeRows } = await import("./publicStore");
+    const paused = async () => returnsWhilePaused((await storeRows(moved))!);
+    expect(await paused()).toBeNull();
+    await pool.query(`UPDATE shops SET paused = true WHERE account_id = $1`, [s.id]);
+    expect((await publicStore(moved))?.status).toBe("paused");
+    expect(await paused()).toMatchObject({ status: "open", products: [], setup: { slug: moved, phone: "", shipping: null } });
+    /* never opened yet, or not published: no return page */
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-maintenance', '{"ready":true}')`, [s.id]);
+    expect(await paused()).toBeNull();
+    await pool.query(`DELETE FROM store_data WHERE account_id = $1 AND key = 'seen-maintenance'`, [s.id]);
+    await pool.query(`UPDATE shops SET published = false WHERE account_id = $1`, [s.id]);
+    expect(await paused()).toBeNull();
+    await pool.query(`UPDATE shops SET published = true, status = 'suspended' WHERE account_id = $1`, [s.id]);
+    expect(await paused()).toBeNull();
+    expect((await find(token)).status).toBe(404);
+  });
+
+  it("the shopper's order says how delivery stands: the store confirms the fee, or nothing is delivered", async () => {
+    const s = await store();
+    const o = await order(s, [{ id: 1, qty: 1 }], false);
+    const m = await import("./shoppers");
+    const { savedMobile } = await import("@/components/phone");
+    const mine = async (set: string) => {
+      await pool.query(`UPDATE store_orders SET ${set} WHERE id = $1`, [o.id]);
+      const { fulfil, delivery, feeOpen, noShip } = (await m.shopperOrders({ hash: m.shopperKey(savedMobile(o.phone)) }))[0];
+      return { fulfil, delivery, feeOpen, noShip };
+    };
+    expect(await mine("fulfil = 'pickup'")).toEqual({ fulfil: "pickup", delivery: 0, feeOpen: undefined, noShip: undefined });
+    expect(await mine("fulfil = 'delivery', ship_by = 'own', fee_open = true, delivery_fee = 0")).toEqual({ fulfil: "delivery", delivery: 0, feeOpen: true, noShip: undefined });
+    expect(await mine("fee_open = false")).toEqual({ fulfil: "delivery", delivery: 0, feeOpen: undefined, noShip: undefined });
+    expect(await mine("fee_open = NULL, delivery_fee = 2.5")).toEqual({ fulfil: "delivery", delivery: 2.5, feeOpen: undefined, noShip: undefined });
+    expect(await mine("ship_by = 'none', delivery_fee = 0")).toEqual({ fulfil: "delivery", delivery: 0, feeOpen: undefined, noShip: true });
+  });
+
+  it("the customer's page: a second press finds the request it saved, and an order that ended says how", async () => {
+    const s = await store();
+    const o = await order(s);
+    const cookie = await shopperCookie(o.phone);
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    const see = async (x: Placed, c = cookie) => (await pub("open", s.slug, { number: x.number }, { cookie: c })).body.order;
+    const press = () => pub("", s.slug, { number: o.number, lines: [{ i: 0, q: 3 }, { i: 1, q: 1 }], reason: "damaged" }, { cookie });
+    expect((await press()).status).toBe(200);
+    expect(await press()).toEqual({ status: 409, body: { result: "open" } });
+    expect(await see(o)).toMatchObject({ state: "open", returns: [{ status: "requested" }] });
+    /* the store stops taking requests: his own is still being worked on, for both */
+    const { orderToReturn, saveStoreReturns } = await import("./returns");
+    await saveStoreReturns(s.id, { ask: false, days: 7, except: [], digital: false });
+    expect((await see(o)).state).toBe("open");
+    expect(await ask(s, o, [{ i: 0, q: 1 }], "merchant")).toEqual({ result: "open" });
+    expect((await orderToReturn(s.id, "store", o.number))?.state).toBe("open");
+    const { id } = (await list(s)).list[0];
+    await step(s, id, { step: "accept" });
+    await step(s, id, { step: "receive", stock: [true, true] });
+    await step(s, id, { step: "refund", amount: 35, pay: "cash" });
+    const done = await see(o);
+    expect(done).toMatchObject({ state: "refunded", returns: [{ status: "refunded", amount: 35 }] });
+    expect(done.lines.map((l: { left: number }) => l.left)).toEqual([0, 0]);
+    await saveStoreReturns(s.id, { ask: true, days: 7, except: [], digital: false });
+    for (const [st, state] of [["cancelled", "cancelled"], ["refunded", "refunded"]] as const) {
+      const x = await order(s);
+      expect((await setStoreOrderStatus(s.id, x.id, st)).result).toBe("ok");
+      expect((await see(x, await shopperCookie(x.phone))).state).toBe(state);
+      expect(await ask(s, x, [{ i: 0, q: 1 }])).toEqual({ result: "not-delivered" });
+    }
+    const waiting = await order(s, undefined, false);
+    expect((await see(waiting, await shopperCookie(waiting.phone))).state).toBe("not-delivered");
+  });
+
+  it("both sides know whether the order has an email", async () => {
+    const s = await store();
+    const [o, none] = [await order(s), await order(s)];
+    await pool.query(`UPDATE store_orders SET customer_email = '' WHERE id = $1`, [none.id]);
+    const hand = { id: 5002, customer: "H", phone: "0790000000", status: "delivered", channel: 0, pay: "cash", created: Date.now(), total: 10, items: [{ id: 1, name: "Oud", qty: 1, price: 10 }] };
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-orders', $2)`, [s.id, JSON.stringify([hand])]);
+    const { askReturn } = await import("./returns");
+    for (const [x, mail] of [[o, true], [none, false]] as const) {
+      expect((await pub("open", s.slug, { number: x.number }, { cookie: await shopperCookie(x.phone) })).body.order.mail).toBe(mail);
+      await ask(s, x, [{ i: 0, q: 1 }]);
+    }
+    expect((await askReturn({ accountId: s.id, source: "hand", number: 5002 }, { lines: [{ i: 0, q: 1 }], reason: "other" }, "merchant")).result).toBe("ok");
+    expect((await list(s)).list.map((r: { number: number; mail: boolean }) => [r.number, r.mail])).toEqual([[5002, false], [none.number, false], [o.number, true]]);
+  });
+
   it("an order of many pieces is new like any other; one saved as \"review\" before that status went becomes new, its history too", async () => {
     const s = await store();
     const o = await order(s, [{ id: 1, qty: 9 }, { id: 2, qty: 4 }], false);
     expect(await statusOf(o)).toBe("pending");
     /* as an older database holds it: the status still allowed, an order in it and its history */
-    await pool.query(`ALTER TABLE store_orders DROP CONSTRAINT store_orders_status_check`);
+    await pool.query(`ALTER TABLE store_orders DROP CONSTRAINT IF EXISTS store_orders_status_check`);
     await pool.query(`UPDATE store_orders SET status = 'review' WHERE id = $1`, [o.id]);
     await pool.query(`UPDATE order_status_history SET to_value = 'review' WHERE store_order_id = $1`, [o.id]);
     await pool.query((await import("./schema")).DIWAN_SCHEMA);

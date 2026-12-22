@@ -1,0 +1,278 @@
+/* Two staff saving the same thing in Diwan, and a save sent again after a lost answer, on a real Postgres: payments with
+   the store's plan, the platform settings, the ready answers and the unsubscribe page. It writes rows, so it runs only with
+   LOCAL_PG=1 and a DATABASE_URL given in the environment of a database on this computer whose name ends in _test:
+     LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_saves_test npx vitest run server/diwanSaves.pg.test.ts */
+import { NextRequest, NextResponse } from "next/server";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { extendPaidUntil, PLANS_DEFAULT } from "@/components/plans";
+import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
+
+vi.mock("./email", async (real) => ({
+  ...(await real<typeof import("./email")>()),
+  emailOn: () => false,
+  sendEmail: async () => undefined,
+  sendEmailSoon: () => undefined,
+  sendEmailBatch: async () => 200,
+}));
+
+const url = process.env.DATABASE_URL ?? "";
+const ok = (() => {
+  try {
+    const u = new URL(url);
+    return process.env.LOCAL_PG === "1" && ["127.0.0.1", "localhost"].includes(u.hostname) && u.pathname.endsWith("_test");
+  } catch {
+    return false;
+  }
+})();
+
+const HOST = "localhost:3999";
+const PASSWORD = "Saves-test-1!";
+
+describe.skipIf(!ok)("two staff saving the same thing", () => {
+  let pool: import("pg").Pool;
+  let n = Date.now() % 1_000_000_000;
+  let cookie = "";
+  let ipN = 0;
+  const req = (path: string, method = "GET", body?: unknown) =>
+    new NextRequest(`http://${HOST}${path}`, {
+      method,
+      headers: { host: HOST, origin: `http://${HOST}`, cookie, "content-type": "application/json", "x-forwarded-for": `10.2.0.${++ipN % 250}` },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const read = async (r: Response) => ({ status: r.status, body: await r.json() });
+  const store = async (plan: string | null = null, until: string | null = null) => {
+    const k = ++n;
+    const id = String((await pool.query(`INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', $1, $2, 'none') RETURNING id`, [`d${k}@example.test`, `+9627${k}`])).rows[0].id);
+    await pool.query(
+      `INSERT INTO shops (account_id, name, plan, plan_paid_until) VALUES ($1, 'S', $2, $3) ON CONFLICT (account_id) DO UPDATE SET plan = $2, plan_paid_until = $3`,
+      [id, plan, until],
+    );
+    return id;
+  };
+  const planOf = async (id: string) => (await pool.query(`SELECT plan, plan_paid_until::text AS until FROM shops WHERE account_id = $1`, [id])).rows[0];
+  const payments = async (id: string) => (await pool.query(`SELECT count(*)::int AS n FROM payments WHERE account_id = $1`, [id])).rows[0].n;
+  let today = "";
+  let keyN = 0;
+  const key = () => `payment-key-${String(++keyN).padStart(12, "0")}`;
+  const pay = async (id: string, more: object) => {
+    const { POST } = await import("@/app/api/diwan/shops/[id]/payments/route");
+    return read(await POST(req(`/api/diwan/shops/${id}/payments`, "POST", { amount: "9.99", method: "cliq", paidOn: today, key: key(), myPassword: PASSWORD, ...more }), { params: Promise.resolve({ id }) }));
+  };
+
+  beforeAll(async () => {
+    pool = await (await import("./db")).db();
+    const hash = await (await import("./auth")).hashPassword(PASSWORD);
+    const s = await pool.query(`INSERT INTO staff (email, name, role, password_hash) VALUES ($1, 'Staff', 'owner', $2) RETURNING id`, [`w${++n}@example.test`, hash]);
+    const res = NextResponse.json({});
+    await (await import("./staff")).startStaffSession(res, req("/"), String(s.rows[0].id), hash, true);
+    cookie = res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ");
+    today = (await pool.query(`SELECT (now() AT TIME ZONE 'Asia/Amman')::date::text AS d`)).rows[0].d;
+  }, 60_000);
+
+  it("a payment from a page opened before the plan changed saves nothing", async () => {
+    const id = await store("pro", null);
+    const r = await pay(id, { months: 1, plan: "basic", was: { plan: "basic", paidUntil: null } });
+    expect(r).toMatchObject({ status: 409, body: { result: "changed", plan: "pro" } });
+    expect(await planOf(id)).toEqual({ plan: "pro", until: null });
+    expect(await payments(id)).toBe(0);
+    /* a page from before `was` was sent is refused too, never taken as right */
+    expect((await pay(id, { months: 1, plan: "basic" })).status).toBe(409);
+    /* a payment that moves nothing needs no `was` */
+    expect((await pay(id, { months: 0 })).status).toBe(200);
+  });
+
+  it("two staff recording the same payment at once: one is kept", async () => {
+    const id = await store("basic");
+    const was = { plan: "basic", paidUntil: null };
+    const both = await Promise.all([pay(id, { months: 1, plan: "basic", was }), pay(id, { months: 1, plan: "basic", was })]);
+    expect(both.map((x) => x.status).sort()).toEqual([200, 409]);
+    expect(await payments(id)).toBe(1);
+    expect(await planOf(id)).toEqual({ plan: "basic", until: extendPaidUntil(null, 1, today) });
+  });
+
+  it("the same press sent again is ok; with other months or another plan it says the first is saved", async () => {
+    const id = await store("basic");
+    const first = { months: 1, plan: "basic", was: { plan: "basic", paidUntil: null }, key: key() };
+    expect((await pay(id, first)).body).toEqual({ result: "ok" });
+    expect((await pay(id, first)).body).toEqual({ result: "ok" });
+    expect(await pay(id, { ...first, months: 3 })).toMatchObject({ status: 409, body: { result: "key-used", about: "plan" } });
+    expect(await pay(id, { ...first, plan: "growth" })).toMatchObject({ status: 409, body: { result: "key-used", about: "plan" } });
+    const other = await pay(id, { ...first, amount: "19.99" });
+    expect(other).toEqual({ status: 409, body: { result: "key-used" } });
+    expect(await payments(id)).toBe(1);
+    expect(await planOf(id)).toEqual({ plan: "basic", until: extendPaidUntil(null, 1, today) });
+    /* a payment saved before its months were kept */
+    await pool.query(`UPDATE payments SET months = NULL, plan = NULL WHERE account_id = $1`, [id]);
+    expect((await pay(id, first)).body).toEqual({ result: "ok" });
+  });
+
+  it("monthly payments keep the plan's day of the month; a date set by hand sets it anew", async () => {
+    const row = async (id: string) => (await pool.query(`SELECT plan_paid_until::text AS until, plan_day AS day FROM shops WHERE account_id = $1`, [id])).rows[0];
+    const setPlan = async (id: string, plan: string | null, paidUntil: string | null, was: object) => {
+      const { POST } = await import("@/app/api/diwan/shops/[id]/plan/route");
+      return read(await POST(req(`/api/diwan/shops/${id}/plan`, "POST", { plan, paidUntil, was, myPassword: PASSWORD }), { params: Promise.resolve({ id }) }));
+    };
+    const id = await store(null);
+    const none = { plan: null, paidUntil: null };
+    expect((await setPlan(id, "basic", "2099-01-31", none)).status).toBe(200);
+    expect(await row(id)).toEqual({ until: "2099-01-31", day: 31 });
+    let last: object = {};
+    for (const [from, to] of [["2099-01-31", "2099-02-28"], ["2099-02-28", "2099-03-31"], ["2099-03-31", "2099-04-30"]]) {
+      last = { months: 1, plan: "basic", was: { plan: "basic", paidUntil: from }, until: to, key: key() };
+      expect((await pay(id, last)).body).toEqual({ result: "ok" });
+      expect(await row(id)).toEqual({ until: to, day: 31 });
+    }
+    /* the same press again moves nothing */
+    expect((await pay(id, last)).body).toEqual({ result: "ok" });
+    expect(await row(id)).toEqual({ until: "2099-04-30", day: 31 });
+    /* the form showed another date than this payment gives: nothing saved */
+    expect(await pay(id, { months: 1, plan: "basic", was: { plan: "basic", paidUntil: "2099-04-30" }, until: "2099-05-30" })).toMatchObject({ status: 409, body: { result: "changed" } });
+    expect(await payments(id)).toBe(3);
+    /* only the plan changed: the day stays; another date: its own day; no plan: none */
+    await setPlan(id, "growth", "2099-04-30", { plan: "basic", paidUntil: "2099-04-30" });
+    expect(await row(id)).toEqual({ until: "2099-04-30", day: 31 });
+    await setPlan(id, "growth", "2099-02-28", { plan: "growth", paidUntil: "2099-04-30" });
+    expect(await row(id)).toEqual({ until: "2099-02-28", day: 28 });
+    await setPlan(id, null, null, { plan: "growth", paidUntil: "2099-02-28" });
+    expect(await row(id)).toEqual({ until: null, day: null });
+    /* late: from today, with today's day; an older row with no day saved: its date's own */
+    const late = await store("basic", "2020-01-31");
+    await pool.query(`UPDATE shops SET plan_day = 31 WHERE account_id = $1`, [late]);
+    await pay(late, { months: 1, plan: "basic", was: { plan: "basic", paidUntil: "2020-01-31" } });
+    expect(await row(late)).toEqual({ until: extendPaidUntil(null, 1, today), day: Number(today.slice(8)) });
+    const old = await store("basic", "2099-02-28");
+    await pay(old, { months: 1, plan: "basic", was: { plan: "basic", paidUntil: "2099-02-28" } });
+    expect(await row(old)).toEqual({ until: "2099-03-28", day: 28 });
+  });
+
+  it("a store's page says where its free start would stand without its plan", async () => {
+    const { GET } = await import("@/app/api/diwan/shops/[id]/route");
+    const get = async (id: string) => (await read(await GET(req(`/api/diwan/shops/${id}`), { params: Promise.resolve({ id }) }))).body.noPlan;
+    const used = await store("basic");
+    await pool.query(`UPDATE shops SET free_used_at = now() - interval '40 days', free_used_of = 5 WHERE account_id = $1`, [used]);
+    expect(await get(used)).toMatchObject({ done: true, paused: true });
+    expect(await get(await store("basic"))).toMatchObject({ done: false, paused: false });
+    expect(await get(await store(null))).toBe(null);
+  });
+
+  const put = async (body: object) => {
+    const { PUT } = await import("@/app/api/diwan/settings/route");
+    return read(await PUT(req("/api/diwan/settings", "PUT", body), { params: Promise.resolve({}) } as never));
+  };
+  const saved = async (k: string) => (await pool.query(`SELECT value FROM platform_settings WHERE key = $1`, [k])).rows[0]?.value;
+  const logged = async (k: string) => (await pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'settings.change' AND target_id = $1`, [k])).rows[0].n;
+
+  it("a settings card opened before another save is refused and gets the newer value", async () => {
+    await pool.query(`DELETE FROM platform_settings WHERE key = 'plans'`);
+    const was = PLANS_DEFAULT;
+    const a = { ...was, freeOrders: 7 };
+    const b = { ...was, chooseDays: 4 };
+    const both = await Promise.all([put({ key: "plans", value: a, was }), put({ key: "plans", value: b, was })]);
+    expect(both.map((x) => x.status).sort()).toEqual([200, 409]);
+    const lost = both.find((x) => x.status === 409)!;
+    expect(lost?.body).toMatchObject({ result: "changed", by: "Staff" });
+    expect(await saved("plans")).toEqual(lost.body.value);
+    /* on top of the newer value it is saved */
+    const last = { ...lost.body.value, warnDays: 2 };
+    expect((await put({ key: "plans", value: last, was: lost.body.value })).status).toBe(200);
+    /* the same save sent again after a lost answer: ok, with no second line in the log */
+    const lines = await logged("plans");
+    expect(await put({ key: "plans", value: last, was: lost.body.value })).toMatchObject({ status: 200, body: { result: "ok" } });
+    expect(await logged("plans")).toBe(lines);
+    /* no `was` at all is refused, and a refused save leaves no row behind */
+    expect((await put({ key: "plans", value: a })).status).toBe(409);
+    await pool.query(`DELETE FROM platform_settings WHERE key = 'plans'`);
+    expect((await put({ key: "plans", value: a, was: b })).status).toBe(409);
+    expect(await saved("plans")).toBe(undefined);
+  });
+
+  it("Bastah Ship: two cards never refuse each other, the same card twice does", async () => {
+    await pool.query(`DELETE FROM platform_settings WHERE key = 'dukkan_ship'`);
+    const d = SETTING_DEFAULTS.dukkan_ship;
+    expect((await put({ key: "dukkan_ship", part: { price: 2.5 }, was: { price: d.price } })).status).toBe(200);
+    expect((await put({ key: "dukkan_ship", part: { policy: { en: "Line", ar: "سطر" } }, was: { policy: d.policy } })).status).toBe(200);
+    expect(await put({ key: "dukkan_ship", part: { price: 3 }, was: { price: d.price } })).toMatchObject({ status: 409, body: { result: "changed", value: { price: 2.5 } } });
+    /* a city renamed on the Cities card while a Speeds draft was open: the draft is still saved, with the new name */
+    const [first, ...rest] = d.cities;
+    const cities = [{ en: "New name", ar: first.ar }, ...rest];
+    const on = { ...d.levels, express: { ...d.levels.express, on: true, cities: [first.en] } };
+    expect((await put({ key: "dukkan_ship", part: { levels: on }, was: { levels: d.levels } })).status).toBe(200);
+    expect((await put({ key: "dukkan_ship", part: { cities }, was: { cities: d.cities }, renamed: [{ from: first.en, to: "New name" }] })).status).toBe(200);
+    const next = { ...on, express: { ...on.express, price: 4 } };
+    expect((await put({ key: "dukkan_ship", part: { levels: next }, was: { levels: on } })).status).toBe(200);
+    expect((await saved("dukkan_ship")).levels.express).toMatchObject({ price: 4, cities: ["New name"] });
+    await pool.query(`DELETE FROM platform_settings WHERE key = 'dukkan_ship'`);
+  });
+
+  it("the ready answers and the unsubscribe page", async () => {
+    await pool.query(`DELETE FROM platform_settings WHERE key IN ('canned_replies', 'dukkan_unsub_page')`);
+    const canned = await import("@/app/api/diwan/tickets/canned/route");
+    const save = async (body: object) => read(await canned.PUT(req("/api/diwan/tickets/canned", "PUT", body), { params: Promise.resolve({}) } as never));
+    const one = [{ title: "A", body_en: "Hi", body_ar: "" }];
+    expect((await save({ replies: one, was: [] })).status).toBe(200);
+    expect((await save({ replies: one, was: [] })).status).toBe(200);
+    expect(await save({ replies: [], was: [] })).toEqual({ status: 409, body: { result: "changed", replies: one } });
+    expect((await save({ replies: [], was: one })).status).toBe(200);
+
+    const unsub = await import("@/app/api/diwan/merchant-campaigns/unsub-page/route");
+    const text = async (body: object) => read(await unsub.PUT(req("/api/diwan/merchant-campaigns/unsub-page", "PUT", body), { params: Promise.resolve({}) } as never));
+    const start = (await read(await unsub.GET(req("/api/diwan/merchant-campaigns/unsub-page"), { params: Promise.resolve({}) } as never))).body.text;
+    const mine = { en: "Bye", ar: start.ar };
+    expect(await text({ ...mine, was: start })).toEqual({ status: 200, body: { result: "ok", text: mine } });
+    expect((await text({ ...mine, was: start })).status).toBe(200);
+    expect(await text({ en: "Other", ar: start.ar, was: start })).toEqual({ status: 409, body: { result: "changed", text: mine } });
+    expect((await text({ en: "", ar: "", was: mine })).body.text).toEqual(start);
+  });
+
+  /* the starter template and a theme made in Diwan: a version instead of the whole design */
+  it("the starter template: a save over a newer one keeps the newer one and sends it back", async () => {
+    await pool.query(`DELETE FROM platform_settings WHERE key = 'starter_template'`);
+    const r = await import("@/app/api/diwan/settings/template/route");
+    const { defaultConfig } = await import("@/components/storefront/config");
+    const go = async (method: "GET" | "PUT" | "DELETE", body?: object) => read(await r[method](req("/api/diwan/settings/template", method, body), { params: Promise.resolve({}) } as never));
+    const design = (types: number) => ({ ...defaultConfig, sections: defaultConfig.sections.slice(0, types) });
+    const len = async () => (await pool.query(`SELECT jsonb_array_length(value->'sections') AS n FROM platform_settings WHERE key = 'starter_template'`)).rows[0]?.n ?? null;
+    expect((await go("GET")).body).toEqual({ result: "ok", design: null, version: "" });
+    /* two first saves at the same moment: one is kept */
+    const two = await Promise.all([go("PUT", { config: design(1), was: "" }), go("PUT", { config: design(2), was: "" })]);
+    expect(two.map((x) => x.status).sort()).toEqual([200, 409]);
+    const v1 = (await go("GET")).body.version;
+    const won = two.find((x) => x.status === 200);
+    const lost = two.find((x) => x.status === 409);
+    expect(won?.body.version).toBe(v1);
+    expect(lost?.body).toMatchObject({ result: "changed", version: v1 });
+    expect(lost?.body.design.sections).toHaveLength(await len());
+    /* the next save, then the same one again after a lost answer */
+    const next = await go("PUT", { config: design(3), was: v1 });
+    expect(next.status).toBe(200);
+    expect(await go("PUT", { config: design(3), was: v1 })).toEqual(next);
+    /* an old version, none at all, or not a text */
+    for (const was of [v1, "", undefined, null, 5]) expect((await go("PUT", { config: design(1), was })).status).toBe(409);
+    for (const was of [v1, "", undefined]) expect((await go("DELETE", { was })).body).toMatchObject({ result: "changed", version: next.body.version });
+    expect(await len()).toBe(3);
+    /* back to the original, also when asked twice; a save from before that is refused */
+    expect((await go("DELETE", { was: next.body.version })).body).toMatchObject({ result: "ok" });
+    expect((await go("DELETE", { was: next.body.version })).status).toBe(200);
+    expect(await go("PUT", { config: design(1), was: next.body.version })).toEqual({ status: 409, body: { result: "changed", design: null, version: "" } });
+    expect(await len()).toBe(null);
+  });
+
+  it("the design of a theme made in Diwan", async () => {
+    const id = `t${++n}`;
+    await pool.query(`INSERT INTO catalog_themes (id, source, name) VALUES ($1, 'design', '{"en":"T","ar":"T"}')`, [id]);
+    const r = await import("@/app/api/diwan/themes/[id]/design/route");
+    const { defaultConfig } = await import("@/components/storefront/config");
+    const go = async (method: "GET" | "PUT", body?: object, of = id) => read(await r[method](req(`/api/diwan/themes/${of}/design`, method, body), { params: Promise.resolve({ id: of }) } as never));
+    const design = (types: number) => ({ ...defaultConfig, sections: defaultConfig.sections.slice(0, types) });
+    expect((await go("GET")).body).toMatchObject({ design: null, version: "" });
+    const one = await go("PUT", { config: design(1), was: "" });
+    expect(one.status).toBe(200);
+    expect(await go("PUT", { config: design(1), was: "" })).toEqual(one);
+    const late = await go("PUT", { config: design(2), was: "" });
+    expect(late).toMatchObject({ status: 409, body: { result: "changed", version: one.body.version } });
+    expect(late.body.design.sections).toHaveLength(1);
+    expect((await go("PUT", { config: design(2), was: one.body.version })).status).toBe(200);
+    expect((await go("PUT", { config: design(2), was: "" }, "no-such-theme")).status).toBe(404);
+    await pool.query(`DELETE FROM catalog_themes WHERE id = $1`, [id]);
+  });
+});

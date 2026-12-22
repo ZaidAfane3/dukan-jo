@@ -3,7 +3,7 @@ import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
 import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
-import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
+import { cleanLine, cutText, safeStoredImage, shownName, SLUG_RULE } from "@/components/safe";
 import { latin } from "@/components/digits";
 import { cleanCategoryList } from "@/components/storefront/categories";
 import { cleanSetup } from "@/components/safeAccount";
@@ -12,6 +12,7 @@ import { roundFils } from "@/components/moneyText";
 import {
   checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
+  inBin,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
 import { courierApproved } from "./courierProof";
@@ -27,7 +28,7 @@ import { readSetting, readSettings } from "./settings";
 import { lineNames } from "@/components/productWords";
 import { langIn, storeLangOf } from "./storeEnglish";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
-import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
+import { ARCHIVE_BATCH, ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 import { INVOICE_KEY } from "@/components/ordersContent";
 import { lineFacts, stockMoves, taxNumberAtSale, waivedFee, type LineFacts } from "@/components/reportFacts";
 import { noteOrderChange, noteStatusMove, noteStockMoves, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
@@ -107,14 +108,14 @@ export function catalogOf(products: unknown, o: { colours?: boolean; bothLangs?:
   const cats = new Map<number, string[]>();
   const seen = new Set<number>();
   for (const p of list) {
-    if (p.deletedAt || p.hidden) continue;
+    if (inBin(p) || p.hidden) continue;
     const id = productId(p.id);
     if (id === null || seen.has(id)) continue;
     seen.add(id);
     const price = money(p.price);
     const sizes = productSizes(p);
     const colours = o.colours !== false ? productColours(p) : [];
-    catalog.push({ id, name: cleanLine(p.name, PRODUCT_MAX.name) || "—", ...(o.bothLangs ? lineNames(cleanProductWords(p)) : {}), price, sale: salePrice(price, p.sale), quantity: sellableStock(p), ...(sizes.length ? { sizes } : {}), ...(colours.length ? { colours } : {}) });
+    catalog.push({ id, name: shownName(cleanLine(p.name, PRODUCT_MAX.name)), ...(o.bothLangs ? lineNames(cleanProductWords(p)) : {}), price, sale: salePrice(price, p.sale), quantity: sellableStock(p), ...(sizes.length ? { sizes } : {}), ...(colours.length ? { colours } : {}) });
     /* a colour's own first picture, for its order lines (only while the product has a picture for each colour) */
     if (colours.length && p.colourPics === true && Array.isArray(p.colours)) {
       for (const c of p.colours) {
@@ -190,12 +191,12 @@ const couponTerms = (c: Coupon): Coupon => {
 };
 
 /** The automatic discounts a store's customers can be told about now (the store page and a "changed" answer): switched
-    on, allowed by Bastah's switches, inside their dates or still to come, not used up; only what the cart needs */
+    on, allowed by Bastah's switches, inside their dates or still to come, not used up; only what the cart needs. Never cut:
+    an order is priced with the whole list, so a discount the cart never heard of would refuse it as "changed" for good */
 export function publicDiscounts(list: Coupon[], features: Parameters<typeof discountAllowed>[1]): Coupon[] {
   const today = storeToday();
   return list
     .filter((c) => c.method === "auto" && c.active && discountAllowed(c, features) && !(c.limit > 0 && c.used >= c.limit) && !(c.end && c.end < today))
-    .slice(0, 100)
     .map((c) => ({ ...discountTerms(c), description: "" }));
 }
 
@@ -724,7 +725,7 @@ function appliedOf(v: unknown): AppliedDiscount[] {
   return v.slice(0, 20).flatMap((d): AppliedDiscount[] => {
     if (!d || typeof d !== "object" || typeof d.id !== "string") return [];
     const amount = Number(d.amount);
-    return [{ id: d.id.slice(0, 60), code: typeof d.code === "string" ? d.code.slice(0, 20) : "", name: typeof d.name === "string" ? d.name.slice(0, 80) : "", dtype: d.dtype, amount: Number.isFinite(amount) && amount > 0 ? amount : 0 }];
+    return [{ id: d.id.slice(0, 60), code: typeof d.code === "string" ? cutText(d.code, 20) : "", name: typeof d.name === "string" ? cutText(d.name, 80) : "", dtype: d.dtype, amount: Number.isFinite(amount) && amount > 0 ? amount : 0 }];
   });
 }
 /** One store order as the merchant reads it (exported for its tests) */
@@ -820,7 +821,7 @@ export type ArchiveResult = { result: "ok"; moved: number } | { result: "off" | 
     switched off in Diwan refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does
     not leave again at once. Nothing else in the order changes: it keeps its status everywhere. */
 export async function archiveStoreOrders(accountId: string, ids: unknown, archive: unknown): Promise<ArchiveResult> {
-  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || typeof archive !== "boolean") return { result: "invalid" };
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > ARCHIVE_BATCH || typeof archive !== "boolean") return { result: "invalid" };
   const list = [...new Set(ids.map((x) => String(x)))];
   if (!list.every((x) => /^\d{1,18}$/.test(x))) return { result: "invalid" };
   const a = await storeArchive(accountId);
@@ -971,6 +972,22 @@ const PAID_SET = paidSet("$3");
 export const deliveredSet = (p: string) =>
   `delivered_at = CASE WHEN ${p}::text <> 'delivered' THEN NULL WHEN status = 'delivered' THEN delivered_at ELSE now() END,
    first_delivered_at = CASE WHEN ${p}::text = 'delivered' THEN COALESCE(first_delivered_at, delivered_at, now()) ELSE first_delivered_at END`;
+
+/** Bastah Ship's state, set in the same UPDATE as a status the merchant changed (`p`: the new status's parameter; in SET,
+    status is still the one the order had), only on orders it delivers. Delivered: nothing is left to deliver (Bastah's own
+    mark stays when it had one). Moved back from delivered, cancelled or refunded to an open status: it waits for a courier
+    again, with no old mark or reason, and is new in Diwan's red number (server/badges.ts). A cancel or a refund, and a move
+    between open statuses, change nothing: an order marked not delivered stays so until it is delivered or staff put it
+    back. Diwan's own marks (server/shipOrders.ts) set it themselves. */
+const shipFollows = (p: string) => {
+  const done = `ship_by = 'dukkan' AND ship_state <> 'delivered' AND ${p}::text = 'delivered'`;
+  const again = `ship_by = 'dukkan' AND status IN ('delivered', 'cancelled', 'refunded') AND ${p}::text NOT IN ('delivered', 'cancelled', 'refunded')`;
+  return `ship_state = CASE WHEN ${done} THEN 'delivered' WHEN ${again} THEN 'waiting' ELSE ship_state END,
+   ship_note = CASE WHEN (${done}) OR (${again}) THEN NULL ELSE ship_note END,
+   ship_staff = CASE WHEN (${done}) OR (${again}) THEN NULL ELSE ship_staff END,
+   ship_at = CASE WHEN ${done} THEN now() WHEN ${again} THEN NULL ELSE ship_at END,
+   ship_ready_at = CASE WHEN ${again} THEN now() ELSE ship_ready_at END`;
+};
 
 /* the products an order's lines name (its stock history is read for those only) */
 const idsOf = (lines: { id: unknown }[]) => new Set(lines.map((l) => productId(l.id)).filter((x): x is number => x !== null));
@@ -1126,11 +1143,8 @@ export async function changeStatusIn(c: PoolClient, accountId: string, serverId:
     /* the next-order code it used goes with it too (server/nextOrderCodes.ts): given back or spent again (the code it came
        with works only while it is delivered, read from the order itself) */
     if (holdsStock(o.status) !== holdsStock(status)) await nextCodesFollowOrder(c, accountId, Number(o.number), o.coupon, holdsStock(status));
-    /* brought back from cancelled or refunded: it is Bastah Ship's to
-       deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */
     const up = await c.query(
-      `UPDATE store_orders SET status = $3, ${PAID_SET}, ${deliveredSet("$3")}, ${archiveSet("$3")}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now(),
-              ship_ready_at = CASE WHEN status IN ('cancelled', 'refunded') AND $3 NOT IN ('cancelled', 'refunded') THEN now() ELSE ship_ready_at END
+      `UPDATE store_orders SET status = $3, ${PAID_SET}, ${deliveredSet("$3")}, ${archiveSet("$3")}, ${shipFollows("$3")}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now()
         WHERE id = $1 AND account_id = $2 RETURNING payment_status`,
       items !== null ? [serverId, accountId, status, holds, items] : [serverId, accountId, status, holds],
     );

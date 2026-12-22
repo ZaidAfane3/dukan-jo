@@ -279,7 +279,8 @@ type PictureDropProps = Omit<FileDropProps, "multiple" | "onFiles" | "busy" | "f
   fit?: "cover" | "contain";
 };
 
-/** One picture field: the box, or the picture there is now */
+/** One picture field: the box, or the picture there is now. In a list, or in a form that changes its item without closing,
+    it needs a key that goes with the item (designer/itemKeys.ts): the file still being read then goes with it too. */
 export function PictureDrop({ value, name, onFile, onRemove, onBusy, fit = "cover", disabled, ...rest }: PictureDropProps) {
   const w = words[rest.lang];
   const calm = !!useReducedMotion();

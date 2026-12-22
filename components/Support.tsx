@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FileDrop } from "./FileDrop";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content, dateLocale, type Lang } from "./content";
+import { jordanDayKey, jordanText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { pushNotification, refreshServerNotifications, serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
@@ -22,6 +23,7 @@ import { draftOwner, dropDraft, HeldSendBar, heldWords, keepDraft, takeDraft, us
 import { pageText, useMerchant } from "./FromBastah";
 import type { MerchantPage } from "./bastahPages";
 import { replyWithin, usePublicSettings } from "./platformPublic";
+import { useLeaveGuard, useOwnLeave } from "./leaveGuard";
 import { leaveUnasked } from "./serverSync";
 import { DRAFTS_MAX, loadDrafts, newDraftId, putDraft, removeDraft, type TicketDraft } from "./ticketDrafts";
 import { useTicketStream } from "./ticketStream";
@@ -62,10 +64,9 @@ const FLASH_MS = 2600;
 /** «اليوم · 5:53 م» / "Today · 5:53 PM" for today, «11 ديسمبر · 6:33 م» for other days (mock-up mps.js:1482-1487,
     owner 10 Dec) */
 function ticketWhen(ts: number, lang: Lang) {
-  const d = new Date(ts);
   const loc = dateLocale(lang);
-  const time = d.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" });
-  const day = d.toDateString() === new Date().toDateString() ? content[lang].support.today : d.toLocaleDateString(loc, { day: "numeric", month: "short" });
+  const time = jordanText(ts, loc, { hour: "numeric", minute: "2-digit" });
+  const day = jordanDayKey(ts) === jordanDayKey(Date.now()) ? content[lang].support.today : jordanText(ts, loc, { day: "numeric", month: "short" });
   return `${day} · ${time}`;
 }
 
@@ -512,6 +513,8 @@ export function Support() {
     return () => clearTimeout(t);
   }, [creating, dirty, now]);
 
+  /* the search, the bell and the account menu ask this form's own question too (leaveGuard.ts) */
+  useOwnLeave(() => dirtyRef.current, (then) => setLeaveAsk({ then }));
   /* Leaving with words not kept yet. A link of the app (a menu item, the bell, "Log out"): the page asks "Save as draft /
      Discard / Keep writing" first, then follows it. The tab closing or reloading: the words are kept at once, and the
      browser asks too (a page can't show its own question then). The app moving to another page any other way (the
@@ -1094,12 +1097,6 @@ function HelpArticles() {
 const THREAD_REFRESH_MS = 3_000;
 const THREAD_SLOW_MS = 30_000;
 
-/* Closing a conversation with a reply written but not sent: asked in the page first */
-const replyLeaveWords: Record<Lang, { ask: string; keep: string; leave: string }> = {
-  en: { ask: "Your reply is not sent yet. Close without sending it?", keep: "Keep writing", leave: "Close without sending" },
-  ar: { ask: "ردّك لم يُرسل بعد. هل تريد الإغلاق دون إرساله؟", keep: "متابعة الكتابة", leave: "الإغلاق دون إرسال" },
-};
-
 function ThreadView({ number, open, onClose, onChanged }: { number: number; open: boolean; onClose: () => void; onChanged: () => void }) {
   const { lang } = usePrefs();
   const s = content[lang].support;
@@ -1161,10 +1158,6 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
   useEffect(() => {
     if (atBottom.current) endRef.current?.scrollIntoView({ block: "end" });
   }, [t?.messages.length]);
-
-  /* Escape, a click outside and the close button: asks first when a reply is written but not sent (tryClose and
-     drawerClose, below) */
-  const [leaving, setLeaving] = useState(false);
 
   const add = async (files: FileList | null) => {
     if (!files) return;
@@ -1228,22 +1221,8 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
   const held = useHeldSend(deliver);
   /* words or pictures not sent yet (one held with its Undo goes out as the conversation closes, so nothing to ask) */
   const unsent = !held.holding && (visibleLength(text) > 0 || pics.length > 0);
-  const tryClose = () => (unsent ? setLeaving(true) : onClose());
-  const leaveKeepRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (leaving) leaveKeepRef.current?.focus();
-  }, [leaving]);
-  /* the tab closing or reloading with a reply not sent: the browser asks first */
-  useEffect(() => {
-    if (!unsent) return;
-    const onUnload = (e: BeforeUnloadEvent) => {
-      if (leaveUnasked()) return;
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onUnload);
-    return () => window.removeEventListener("beforeunload", onUnload);
-  }, [unsent]);
+  const leave = useLeaveGuard(unsent, busy);
+  const tryClose = () => leave(onClose);
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || held.holding || (visibleLength(text) < 1 && !pics.length)) return;
@@ -1266,11 +1245,10 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
     body === "merchant:closed" ? sv.system.closedByYou : body === "merchant:reopened" ? sv.system.reopenedByYou : body === "status:resolved" ? sv.system.solved : body === "status:closed" ? sv.system.closed : "";
   const when = (ts: number) => ticketWhen(ts, lang);
 
-  /* Escape, the × and the page behind: the big picture closes first, then the question, then the conversation (asking
+  /* Escape, the × and the page behind: the big picture closes first, then the conversation (asking
      first when a reply is written but not sent) */
   const drawerClose = () => {
     if (big) setBig(null);
-    else if (leaving) setLeaving(false);
     else tryClose();
   };
 
@@ -1278,17 +1256,6 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
      and close/reopen at the top; the messages; the reply box at the bottom */
   return (
     <>
-      {leaving && (
-        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-dk-ink/40 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setLeaving(false)}>
-          <div role="alertdialog" aria-modal="true" aria-labelledby="reply-leave-ask" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
-            <p id="reply-leave-ask" className="text-base font-bold leading-relaxed">{replyLeaveWords[lang].ask}</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button ref={leaveKeepRef} type="button" onClick={() => setLeaving(false)} className={dkBtn("ink", "md", "flex-1")}>{replyLeaveWords[lang].keep}</button>
-              <button type="button" onClick={() => { setLeaving(false); onClose(); }} className={dkBtn("bad", "md", "flex-1")}>{replyLeaveWords[lang].leave}</button>
-            </div>
-          </div>
-        </div>
-      )}
       <Drawer
         open={open}
         onClose={drawerClose}

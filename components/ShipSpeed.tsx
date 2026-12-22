@@ -111,7 +111,7 @@ export function CountUp({ value, format, from, replay }: { value: number; format
   return <>{format(shown)}</>;
 }
 
-/** The customer's choice of speed: one radio card per speed his city can have, «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
+/** The customer's choice of speed: one radio card per speed his city can have, «عادي · 3.000 د.أ · خلال 2 إلى 3 أيام عمل»
     in words, and a highlight that slides to the one picked. Native radios, so the arrow keys move between them
     and a screen reader reads one group. `store`: inside a store's checkout (its colours, through CSS variables); else
     Bastah's own (the merchant's preview of it). `price` writes a speed's price ("Free" included). The options are
