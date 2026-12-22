@@ -427,8 +427,13 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   /* «لا تعرف كيف؟»: the how-to video over the import window */
   const [howShown, setHowShown] = useState(false);
   const [howOn, setHowOn] = useState(false);
+  /* the how-to's phone as a big page (InstagramHowTo.tsx) */
+  const [howBig, setHowBig] = useState(false);
   useEffect(() => {
-    if (!howShown) return setHowOn(false);
+    if (!howShown) {
+      setHowBig(false);
+      return setHowOn(false);
+    }
     const f = requestAnimationFrame(() => setHowOn(true));
     return () => cancelAnimationFrame(f);
   }, [howShown]);
@@ -541,6 +546,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   };
 
   const close = () => {
+    if (howShown && howBig) return setHowBig(false);
     if (howShown) return setHowShown(false);
     if (askDelete) return setAskDelete(false);
     if (editing) return setEditing(null);
@@ -789,10 +795,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       />
       {howShown && (
         <div className={`pp-ov ${howOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setHowShown(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className="pp-askb !max-w-[440px]">
+          <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className={`pp-askb relative ${howBig ? "ig-how-big" : "!max-w-[440px]"}`}>
             <p id="ig-how-t">{t.howTitle}</p>
             {/* the owner's recorded how-to in this language, step by step with pause, play, previous and next */}
-            <InstagramHowTo lang={lang} />
+            <InstagramHowTo lang={lang} big={howBig} setBig={setHowBig} />
             <div className="pp-acts">
               <button type="button" onClick={() => setHowShown(false)} className="pp-btn pp-btn--ghost">{t.close}</button>
               <a href="/support" className="pp-btn pp-btn--ink">{t.howContact}</a>

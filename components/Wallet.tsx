@@ -21,7 +21,6 @@ import { DateRangePicker } from "./dash/DatePicker";
 import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./bastahCard";
 import { growIn, Icon, IC, Line, money, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
-import { DkIcon } from "./dash/Icon";
 import { EmptyState } from "./dash/EmptyState";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
@@ -39,7 +38,7 @@ type Tab = "all" | WalletPay;
 
 /* the four ways to pay, in the mock-up's order; card and Apple Pay are coming soon, not tied to the cards */
 type MethodKey = "cash" | "cliq" | "card" | "applepay";
-const LOGOS: Record<Exclude<MethodKey, "cash">, string> = { cliq: "/logos/cliq.png", card: "/logos/visa.png", applepay: "/logos/applepay.png" };
+const LOGOS: Record<Exclude<MethodKey, "cash">, string> = { cliq: "/logos/cliq-tight.png", card: "/logos/visa.png", applepay: "/logos/applepay.png" };
 
 const LEVEL_KEYS = ["orange", "silver", "gold", "black"] as const;
 
@@ -623,6 +622,13 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
 }
 
 /* ---------- the figures ---------- */
+/* a coin with a $ (owner, 22 Dec 2026), two-tone like the dashboard's icons */
+const SalesIcon = () => (
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="12" cy="12" r="9.200" fill="var(--icon-tint)" />
+    <path d="M12 6.300v11.400M15 9.200c-.4-1-1.500-1.600-3-1.600-1.700 0-3 .8-3 2.200 0 1.500 1.400 1.900 3 2.200s3 .8 3 2.300c0 1.400-1.300 2.200-3 2.200-1.500 0-2.700-.6-3.100-1.700" />
+  </svg>
+);
 function Amount({ w, v }: { w: W; v: number; lang: Lang }) {
   const num = <b dir="ltr">{money(v)}</b>;
   const cur = <small className="cur">{w.jod}</small>;
@@ -642,7 +648,7 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
       <div className="wl-fig big">
         <p className="wl-fl">
           <span className="wl-fic">
-            <DkIcon name="trend" size={24} />
+            <SalesIcon />
           </span>
           <span>{`${t("مبيعاتك ", "Your sales ")}${when}`}</span>
         </p>

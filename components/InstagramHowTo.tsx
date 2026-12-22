@@ -5,7 +5,8 @@
    end card, one animated picture each in public/help (instagram-business-<lang>-<n>.webp, and -<n>-still.webp: one frame
    of it for when it is paused). It plays the steps one after another and stops on the end card (no endless loop);
    pause, play, previous and next let him follow it at his own pace, on a phone too. With reduced motion it starts
-   paused. */
+   paused. A button at the window's top right switches the phone alone to the other language, the window's words stay
+   (owner, 22 Dec 2026), and opens the phone as a big page (`big`, held by the window); pressing the phone does that too. */
 
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
@@ -23,6 +24,10 @@ const words = {
     pause: "إيقاف مؤقت",
     play: "تشغيل",
     again: "شاهد من البداية",
+    phone: "اعرض الهاتف بالإنجليزية",
+    phoneBack: "اعرض الهاتف بالعربية",
+    big: "تكبير الهاتف",
+    small: "تصغير الهاتف",
   },
   en: {
     alt: (n: number) => (n > STEPS ? "Done: your account is now a business account" : `Step ${n} of ${STEPS} of switching Instagram to a business account`),
@@ -32,6 +37,10 @@ const words = {
     pause: "Pause",
     play: "Play",
     again: "Watch from the start",
+    phone: "Show the phone in Arabic",
+    phoneBack: "Show the phone in English",
+    big: "Make the phone bigger",
+    small: "Make the phone smaller",
   },
 };
 
@@ -44,8 +53,10 @@ const Chevron = () => (
   </svg>
 );
 
-export function InstagramHowTo({ lang }: { lang: Lang }) {
+export function InstagramHowTo({ lang, big, setBig }: { lang: Lang; big: boolean; setBig: (v: boolean) => void }) {
   const w = words[lang];
+  const [phone, setPhone] = useState<Lang>(lang);
+  const other: Lang = phone === "ar" ? "en" : "ar";
   const [part, setPart] = useState(0);
   const [playing, setPlaying] = useState(() => typeof window === "undefined" || !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   /* each time a part starts playing it gets a new address, so its animation starts from its first frame */
@@ -60,13 +71,13 @@ export function InstagramHowTo({ lang }: { lang: Lang }) {
     }
     /* the next part is fetched while this one plays, so it shows at once */
     const ahead = new Image();
-    ahead.src = picture(lang, part + 1, false, take + 1);
+    ahead.src = picture(phone, part + 1, false, take + 1);
     const t = setTimeout(() => {
       setPart(part + 1);
       setTake(take + 1);
     }, PARTS_MS[part]);
     return () => clearTimeout(t);
-  }, [playing, part, take, lang, last]);
+  }, [playing, part, take, phone, last]);
 
   /* at the first or last step Back / Next do nothing but stay focusable (aria-disabled, not disabled: a disabled button
      would drop the focus out of the window) */
@@ -85,8 +96,25 @@ export function InstagramHowTo({ lang }: { lang: Lang }) {
 
   return (
     <div className="mt-3">
-      {/* eslint-disable-next-line @next/next/no-img-element -- fixed how-to pictures from public/help */}
-      <img src={picture(lang, part, !playing, take)} alt={w.alt(part + 1)} width={540} height={960} className="mx-auto block h-auto max-h-[56vh] w-auto rounded-2xl bg-dk-tint" />
+      <button
+        type="button"
+        lang={other}
+        onClick={() => {
+          setPhone(other);
+          /* the step he is on plays again from its start, in the other language */
+          setTake((n) => n + 1);
+          setBig(true);
+        }}
+        aria-label={phone === lang ? w.phone : w.phoneBack}
+        title={phone === lang ? w.phone : w.phoneBack}
+        className="absolute right-4 top-4 grid h-10 min-w-10 place-items-center rounded-full border border-control bg-card px-3 text-sm font-bold leading-none text-fg transition hover:bg-page"
+      >
+        {other === "en" ? "EN" : "ع"}
+      </button>
+      <button type="button" onClick={() => setBig(!big)} aria-label={big ? w.small : w.big} title={big ? w.small : w.big} className={`mx-auto block w-fit rounded-2xl ${big ? "cursor-zoom-out" : "cursor-zoom-in"}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- fixed how-to pictures from public/help */}
+        <img src={picture(phone, part, !playing, take)} alt={w.alt(part + 1)} width={540} height={960} className={`block h-auto w-auto rounded-2xl bg-dk-tint ${big ? "max-h-[calc(100dvh-260px)]" : "max-h-[56vh]"}`} />
+      </button>
       <div className="mt-3 flex items-center justify-center gap-2">
         <button type="button" onClick={() => go(part - 1)} aria-disabled={part === 0} aria-label={w.back} title={w.back} className="grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-card">
           <span className="rotate-180"><Chevron /></span>

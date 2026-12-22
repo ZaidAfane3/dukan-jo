@@ -158,11 +158,13 @@ button.wl-sw { cursor: pointer; }
 [dir="rtl"] .wl-sw.on::after { transform: translateX(-16px); }
 .wl-sw:focus-visible { outline: 2px solid var(--w-brand-ink); outline-offset: 2px; }
 .wl-soon { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font-size: 18px; line-height: 1; font-weight: 700; color: var(--w-ink); background: color-mix(in srgb, rgb(var(--card)) 55%, transparent); backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); text-shadow: 0 1px 0 rgb(var(--card)); }
-.wl-logo { display: inline-grid; place-items: center; width: 58px; height: 34px; border-radius: 10px; background: rgb(var(--neutral)); border: 1px solid var(--w-line); padding: 5px 8px; flex: none; }
-.wl-logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-.wl-logo.cash svg { width: 22px; height: 22px; }
-.wl-logo.sm { width: 40px; height: 24px; border-radius: 7px; padding: 3px 5px; }
-.wl-logo.sm.cash svg { width: 16px; height: 16px; }
+/* the logo by itself, no box behind it (owner, 22 Dec 2026) */
+.wl-logo { display: inline-flex; align-items: center; justify-content: flex-start; height: 34px; flex: none; }
+.wl-logo img { max-width: 64px; height: 24px; width: auto; object-fit: contain; display: block; }
+.wl-logo.cash svg { width: 32px; height: 32px; }
+.wl-logo.sm { height: 24px; width: 38px; }
+.wl-logo.sm img { max-width: 38px; height: 15px; }
+.wl-logo.sm.cash svg { width: 21px; height: 21px; }
 @media (max-width: 1100px) { .wl-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .wl-methods { grid-template-columns: 1fr; } .wl-hero { padding: 20px; } }
 

@@ -248,6 +248,48 @@ function SwitchRow({ label, hint, on, onChange, off }: { label: string; hint: st
 }
 
 /** WhatsApp / Email / Both. PARITY: use Pill (the gliding pill) */
+/* The add/edit form's sections fold, so the ones he is done with (or never uses) take one line (owner, 22 Dec 2026). The
+   ones a product can do without start closed; what he opens and closes is remembered on this device. A closed section stays
+   in the page, hidden: nothing typed in it is lost, and it opens by itself when Save finds a mistake in it. */
+type SecKey = "kind" | "basic" | "price" | "category" | "description" | "preview" | "sizes" | "colours" | "visibility" | "stock" | "alerts";
+const CLOSED_AT_FIRST: SecKey[] = ["category", "description", "preview", "visibility", "alerts"];
+const FOLDS_KEY = "bastah-product-folds";
+type Folds = { closed: Partial<Record<SecKey, boolean>>; set: (k: SecKey, closed: boolean) => void };
+function useFolds(): Folds {
+  const [closed, setClosed] = useState<Folds["closed"]>(() => Object.fromEntries(CLOSED_AT_FIRST.map((k) => [k, true])));
+  useEffect(() => {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "null");
+      if (kept && typeof kept === "object") setClosed((c) => ({ ...c, ...(kept as Folds["closed"]) }));
+    } catch {}
+  }, []);
+  const set = (k: SecKey, v: boolean) =>
+    setClosed((c) => {
+      const next = { ...c, [k]: v };
+      try {
+        localStorage.setItem(FOLDS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  return { closed, set };
+}
+function Sec({ id, k, folds, title, children }: { id?: string; k: SecKey; folds: Folds; title: React.ReactNode; children: React.ReactNode }) {
+  const closed = !!folds.closed[k];
+  return (
+    <section id={id} className={`pp-card pp-sec scroll-mt-24 ${closed ? "shut" : ""}`}>
+      <h3>
+        <button type="button" className="pp-fold" aria-expanded={!closed} aria-controls={`p-sec-${k}`} onClick={() => folds.set(k, !closed)}>
+          <span>{title}</span>
+          <Chev />
+        </button>
+      </h3>
+      <div id={`p-sec-${k}`} hidden={closed}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 function Seg({ value, onChange, words, label }: { value: SendBy; onChange: (v: SendBy) => void; words: { byWhatsapp: string; byEmail: string; byBoth: string }; label: string }) {
   const opts: [SendBy, string][] = [["whatsapp", words.byWhatsapp], ["email", words.byEmail], ["both", words.byBoth]];
   return (
@@ -359,6 +401,7 @@ export function Products() {
   const [vatGone, setVatGone] = useState<number | null>(null);
   /* the merchant changed the VAT field since the form opened (until then the form follows Diwan's list as it arrives) */
   const vatTouched = useRef(false);
+  const folds = useFolds();
   const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
   /* the product just saved: its row flashes and comes into view */
@@ -866,9 +909,14 @@ export function Products() {
     /* the first field with a mistake comes into view with the cursor in it */
     const first = (["name", "images", "price", "sale", "sizes", "colours", "quantity"] as const).find((k) => next[k]);
     if (first) {
-      const el = document.getElementById(first === "quantity" ? "p-qty" : `p-${first}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      setTimeout(() => el?.focus({ preventScroll: true }), 350);
+      /* its section opens first, when he had closed it */
+      const at = { name: "basic", images: "basic", price: "price", sale: "price", sizes: "sizes", colours: "colours", quantity: "stock" } as const;
+      for (const k of Object.keys(at) as (keyof typeof at)[]) if (next[k]) folds.set(at[k], false);
+      setTimeout(() => {
+        const el = document.getElementById(first === "quantity" ? "p-qty" : `p-${first}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => el?.focus({ preventScroll: true }), 350);
+      }, 60);
       return;
     }
 
@@ -1343,8 +1391,7 @@ export function Products() {
 
                 <form ref={formRef} onSubmit={save} noValidate className="contents">
                   {/* what kind of product: it decides whether it has sizes and whether it is shipped */}
-                  <section className="pp-card pp-sec">
-                    <h3>{kw.kind}</h3>
+                  <Sec k="kind" folds={folds} title={<>{kw.kind}</>}>
                     <p className="pp-hint">{kw.kindHint}</p>
                     <div role="radiogroup" aria-label={kw.kind} className="pp-kinds">
                       {PRODUCT_KINDS.map((k) => (
@@ -1369,10 +1416,9 @@ export function Products() {
                       ))}
                     </div>
                     {coloursHeld && <p className="pp-off">{heldKindNote}</p>}
-                  </section>
+                  </Sec>
 
-                  <section className="pp-card pp-sec">
-                    <h3>{p.basic}</h3>
+                  <Sec k="basic" folds={folds} title={<>{p.basic}</>}>
                     <div className="pp-f">
                       <Lbl id="p-name" required>{p.name}</Lbl>
                       <input id="p-name" aria-invalid={!!errors.name} value={draft.name} onChange={(e) => { set("name", e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }} placeholder={p.namePh} maxLength={PRODUCT_MAX.name} dir="auto" className={`pp-field ${errors.name ? "bad" : ""}`} />
@@ -1434,10 +1480,9 @@ export function Products() {
                         </div>
                       </div>
                     )}
-                  </section>
+                  </Sec>
 
-                  <section className="pp-card pp-sec">
-                    <h3>{p.price}</h3>
+                  <Sec k="price" folds={folds} title={<>{p.price}</>}>
                     <div className="pp-3">
                       <div className="pp-f">
                         <Lbl id="p-price" required>{p.price}</Lbl>
@@ -1486,10 +1531,9 @@ export function Products() {
                         </div>
                       )}
                     </div>
-                  </section>
+                  </Sec>
 
-                  <section className="pp-card pp-sec">
-                    <h3>{p.category} <span className="pp-opt">{p.optional}</span></h3>
+                  <Sec k="category" folds={folds} title={<>{p.category} <span className="pp-opt">{p.optional}</span></>}>
                     <p className="pp-hint">{p.catHint}</p>
                     <CategoryPicker key={opening} forgetUnsaved lang={lang} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
                     <RudeNote lang={lang} text={draft.categories.join(" ")} />
@@ -1522,10 +1566,9 @@ export function Products() {
                         );
                       })()}
                     </div>
-                  </section>
+                  </Sec>
 
-                  <section className="pp-card pp-sec">
-                    <h3>{p.description}</h3>
+                  <Sec k="description" folds={folds} title={<>{p.description}</>}>
                     <div className="pp-f">
                       <Lbl id="p-desc">{p.description}</Lbl>
                       <textarea id="p-desc" value={draft.description} onChange={(e) => set("description", e.target.value)} placeholder={p.descriptionPh} rows={4} maxLength={PRODUCT_MAX.description} dir="auto" className="pp-field" />
@@ -1545,30 +1588,27 @@ export function Products() {
                         <RudeNote lang={lang} text={draft.badge} />
                       </div>
                     </div>
-                  </section>
+                  </Sec>
 
                   {/* the store's product card, filled with what he types */}
-                  <section className="pp-card pp-sec">
-                    <h3>{p.peekAsk}</h3>
+                  <Sec k="preview" folds={folds} title={<>{p.peekAsk}</>}>
                     <CardPreview lang={lang} values={{ name: draft.name, notes: draft.notes, badge: draft.badge, category: draft.categories[0] ?? cleanLine(typedCat.current, NEW_CATEGORY_MAX), price: draft.price, sale: draft.sale, photo: cropAt === 0 && photoLive ? photoLive : photos[0], focus, id: typeof editing === "number" ? editing : undefined }} />
-                  </section>
+                  </Sec>
 
                   {/* clothing and shoes: each size with its own quantity; the other kinds say why there are no sizes */}
-                  <section id="p-sizes-card" className="pp-card pp-sec scroll-mt-24">
-                    <h3>{kw.sizes}</h3>
+                  <Sec id="p-sizes-card" k="sizes" folds={folds} title={<>{kw.sizes}</>}>
                     {sizedNow ? (
                       <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes), skus: moveSizeSkus(d.skus, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
                     ) : (
                       <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
                     )}
-                  </section>
+                  </Sec>
 
                   {/* «ألوان المنتج»: colours inside this one product, each with its swatch, its own pictures if he wants
                       and its own stock (per size for clothing and shoes). Diwan can switch colours off (platform setting
                       product_colours); a code or a service has none */}
                   {coloursFeature && kindShips(draft.kind) && (
-                    <section id="p-colours-card" className="pp-card pp-sec scroll-mt-24">
-                      <h3>{cw.title}</h3>
+                    <Sec id="p-colours-card" k="colours" folds={folds} title={<>{cw.title}</>}>
                       <SwitchRow label={cw.on} hint={cw.onHint} on={draft.colourOn} onChange={(v) => { set("colourOn", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }} />
                       {draft.colourOn && (
                         <>
@@ -1589,25 +1629,23 @@ export function Products() {
                           />
                         </>
                       )}
-                    </section>
+                    </Sec>
                   )}
 
-                  <section className="pp-card pp-sec">
-                    <h3>{p.visibility}</h3>
+                  <Sec k="visibility" folds={folds} title={<>{p.visibility}</>}>
                     <SwitchRow label={p.hidden} hint={p.hiddenHint} on={draft.hidden} onChange={(v) => set("hidden", v)} />
                     <SwitchRow label={p.featured} hint={p.featuredHint} on={draft.featured} onChange={(v) => set("featured", v)} />
                     <SwitchRow label={p.shipping} hint={p.shippingHint} on={draft.shipping} onChange={(v) => set("shipping", v)} off={kindShips(draft.kind) ? undefined : kw.shipOff(kw.names[draft.kind])} />
-                  </section>
+                  </Sec>
 
-                  <section className="pp-card pp-sec">
-                    <h3>{p.stock}</h3>
+                  <Sec k="stock" folds={folds} title={<>{p.stock}</>}>
                     {sizedNow ? (
                       /* the total of the sizes, and where each size's quantity is set (its name takes him there) */
                       <div className="pp-off">
                         <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} <span dir="ltr">{sizeTotal}</span> {p.piecesWord}</b>
                         <span className="mt-0.5 block">
                           {kw.stockBySize.before}
-                          <button type="button" onClick={() => { document.getElementById("p-sizes-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("p-sizes")?.focus({ preventScroll: true }); }} className="font-semibold text-primary underline underline-offset-2 hover:text-royal">{kw.stockBySize.link}</button>
+                          <button type="button" onClick={() => { folds.set("sizes", false); setTimeout(() => { document.getElementById("p-sizes-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("p-sizes")?.focus({ preventScroll: true }); }, 60); }} className="font-semibold text-primary underline underline-offset-2 hover:text-royal">{kw.stockBySize.link}</button>
                           {kw.stockBySize.after}
                         </span>
                       </div>
@@ -1643,13 +1681,12 @@ export function Products() {
                         />
                       </div>
                     )}
-                  </section>
+                  </Sec>
 
                   {/* the notifications: when he is warned it runs low, and when customers waiting for it are told (Diwan
                       can switch this section off: platform setting product_alerts) */}
                   {alertsOn && (
-                    <section className="pp-card pp-sec">
-                      <h3>{p.alerts}</h3>
+                    <Sec k="alerts" folds={folds} title={<>{p.alerts}</>}>
                       {/* he may not want notifications for this product at all (owner, 16 Dec 2026) */}
                       <SwitchRow label={p.alertsSwitch} hint={p.alertsSwitchHint} on={draft.alertsOn} onChange={(v) => set("alertsOn", v)} />
                       {draft.alertsOn && (
@@ -1679,7 +1716,7 @@ export function Products() {
                         </div>
                       </div>
                       )}
-                    </section>
+                    </Sec>
                   )}
 
                   {/* the floating footer: always says what * means; the Lavender dot on Save while there are unsaved changes */}
