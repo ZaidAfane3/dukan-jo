@@ -150,7 +150,6 @@ const copy = {
     pagesTab: "Pages",
     polH1: ["Policies that ", "build trust"],
     polLead: "They start empty. Turn on “Use automated policy” inside a policy to have Bastah fill it from its templates, or write it yourself.",
-    polNote: "These templates are not legal advice. You are responsible for making sure they are accurate and comply with the laws that apply.",
     newPol: "New policy",
     yours: "Your pages",
     yoursLead: "About us, size guide, FAQ and any page you add.",
@@ -263,7 +262,6 @@ const copy = {
     pagesTab: "الصفحات",
     polH1: ["سياسات ", "تبني الثقة"],
     polLead: "تبدأ فارغة. شغّل «استخدم السياسة التلقائية» داخل السياسة لتملأها بسطة من قوالبها، أو اكتبها بنفسك.",
-    polNote: "هذه القوالب ليست استشارة قانونية. أنت مسؤول عن التأكد من دقتها ومطابقتها للقوانين المعمول بها.",
     newPol: "سياسة جديدة",
     yours: "صفحاتك",
     yoursLead: "من نحن، دليل المقاسات، الأسئلة الشائعة، وأي صفحة تضيفها.",
@@ -966,9 +964,6 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                   </li>
                 ))}
               </ul>
-            </Reveal>
-            <Reveal delay={0.06}>
-              <p className="mx-1 mb-6 mt-2.5 text-[12.5px] leading-[1.7] text-muted">{c.polNote}</p>
             </Reveal>
           </>
         )}
