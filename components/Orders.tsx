@@ -31,7 +31,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, PayMark, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
 import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
 import { dropTourMove, noteTourMove } from "./tourMoves";
@@ -1534,7 +1534,7 @@ export function Orders() {
                           <span dir="auto">{x.customer}</span>
                           <div className="text-[11.5px] text-[var(--o-muted)]">{placeOf(x, lang)}</div>
                         </td>
-                        <td><PayLogo pay={x.pay} lang={lang} /></td>
+                        <td><PayMark pay={x.pay} lang={lang} short /></td>
                         <td><StagePill status={x.status} label={o.statuses[x.status]} /></td>
                         <td style={{ textAlign: "end" }}>
                           <span dir="ltr" className="font-semibold">{merchantMoney(x.total)} {lang === "ar" ? "د.أ" : "JOD"}</span>

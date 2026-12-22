@@ -70,7 +70,6 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       phone: "",
       city: "Amman",
       address: L("University Street, building 12", "شارع الجامعة، مبنى 12"),
-      speeds: ["express"],
       courierNote: L("Side door of the building. Please call 10 minutes before you arrive.", "الباب الجانبي للمبنى. يرجى الاتصال قبل الوصول بعشر دقائق."),
     },
   };

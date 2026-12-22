@@ -98,15 +98,6 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-sel .ob-card { cursor: pointer; }
 .ob-sel .ob-card.on { border-color: var(--o-brand); box-shadow: 0 0 0 2px rgb(var(--lavender) / 0.25); background: rgb(var(--lavender-wash) / .5); }
 
-/* the payment's logo (cash: a drawn note) */
-.ob-pay { display: inline-grid; place-items: center; width: 43px; height: 24px; padding: 3px 6px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.07); flex: none; }
-.ob-pay img { max-height: 100%; max-width: 100%; object-fit: contain; }
-.ob-pay svg { height: 70%; width: auto; color: var(--o-good); }
-/* the logo alone, no box (a way to pay he picks or reads: PayMark) */
-.ob-pay.is-bare { width: auto; height: 18px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.ob-pay.is-bare img { height: 15px; max-height: none; width: auto; max-width: none; }
-.ob-pay.is-bare svg { height: 20px; }
-.ob-paymark { display: inline-flex; align-items: center; gap: 7px; min-height: 20px; vertical-align: middle; }
 
 /* the round tick circles of the selection mode */
 .ob-ck { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgb(var(--control)); background: var(--o-white); display: inline-grid; place-items: center; flex: none; transition: background 0.2s, border-color 0.2s, transform 0.3s var(--o-spring); }
@@ -254,7 +245,7 @@ button.ob-mo-x:hover { background: var(--o-line); color: var(--o-ink); }
 .ob-mo-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
 .ob-mo-chips button { border: 1px solid var(--o-line); background: var(--o-white); border-radius: 999px; padding: 7px 13px; font-size: 13px; color: var(--o-ink); transition: border-color 0.25s var(--o-ease), background 0.25s var(--o-ease); }
 .ob-mo-chips button[aria-checked="true"] { border-color: var(--o-ink); box-shadow: inset 0 0 0 1px var(--o-ink); font-weight: 600; }
-.ob-mo-chips button:disabled .ob-paymark { opacity: 0.5; }
+.ob-mo-chips button:disabled > span { opacity: 0.5; }
 .ob-mo-chips button:disabled { color: var(--o-muted); cursor: not-allowed; background: transparent; }
 .ob-mo-chips small { margin-inline-start: 6px; font-size: 11px; color: var(--o-brand-ink); font-weight: 600; }
 .ob-mo-two { display: grid; grid-template-columns: 1fr 120px; gap: 10px; }

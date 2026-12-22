@@ -58,7 +58,7 @@ export function Hero() {
           </div>
           {/* the two cards carry the real marks: CliQ's logo for the CliQ payment, Bastah's B for Bastah Ship (owner, 18 Dec 2026) */}
           <div className="chip chip--a">
-            <span className="chip__ic chip__ic--logo">
+            <span className="chip__ic chip__ic--bare">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logos/cliq-tight.png" alt="CliQ" width={515} height={229} />
             </span>

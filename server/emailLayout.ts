@@ -61,7 +61,8 @@ export type EmailReceipt = {
   more?: ReceiptRow;
   sums: ReceiptRow[];
   total: ReceiptRow;
-  stamp?: { label: string; value: string };
+  /* `logo`: the way to pay's own logo (PAY_LOGOS), drawn after `value`; `alt` names it (the plain-text copy too) */
+  stamp?: { label: string; value: string; logo?: PayLogo };
 };
 
 /** A cart reminder's sentences, each kept apart so the email can put it next to what it talks about (cartHtmlOf):
@@ -136,6 +137,13 @@ const MONO = "'SFMono-Regular',Menlo,Consolas,'Courier New',monospace";
 
 /** Where the email's pictures live: Bastah's own site (public/brand/). The preview swaps this for its local copies. */
 export const EMAIL_BRAND_URL = `https://${SITE_HOST}/brand/`;
+/** The logos of the ways to pay an email shows (public/logos), with the size they are drawn at. The way to pay is always
+    its logo (owner, 22 Dec 2026); cash has none and stays words. */
+export type PayLogo = { url: string; w: number; h: number; alt: string };
+export const PAY_LOGOS: Record<"cliq" | "card", PayLogo> = {
+  cliq: { url: `https://${SITE_HOST}/logos/cliq-tight.png`, w: 45, h: 20, alt: "CliQ" },
+  card: { url: `https://${SITE_HOST}/logos/visa.png`, w: 49, h: 16, alt: "Visa" },
+};
 /** The logo's address: Bastah's full logo on light (scripts/email-logo.mjs), a 303×168 PNG drawn at 101×56, sharp on phone screens */
 export const EMAIL_LOGO_URL = `${EMAIL_BRAND_URL}bastah-email-logo.png`;
 /** Bastah's B alone in Purple (scripts/email-logo.mjs), a 42×42 PNG drawn at 14×14 beside "Powered by Bastah" (too small for the name) */
@@ -330,7 +338,7 @@ function receiptBox(lang: EmailLang, r: EmailReceipt): string {
 <td dir="${dir}" style="padding:12px 0 4px;font-family:${DISPLAY};font-size:23px;font-weight:700;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(r.total.value)}</td></tr></table>`;
   /* how it is paid: a plain line under the total, like the sums above it (owner, 15 Dec 2026: no rubber stamp) */
   const stamp = r.stamp
-    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;border-top:1px dashed ${LINE}"><tr>${td(start, `padding-top:10px;font-size:14px;line-height:1.5;color:${MUTED}`, escapeHtml(r.stamp.label))}${td(end, `padding-top:10px;font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap`, escapeHtml(r.stamp.value))}</tr></table>`
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;border-top:1px dashed ${LINE}"><tr>${td(start, `padding-top:10px;font-size:14px;line-height:1.5;color:${MUTED}`, escapeHtml(r.stamp.label))}${td(end, `padding-top:10px;font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap`, stampValue(r.stamp))}</tr></table>`
     : "";
   /* the watermark sits behind the sums and the stamp, at the end of the line; a short receipt (the total alone) has no
      room for it beside the amount */
@@ -347,12 +355,16 @@ ${head}${facts}${dashed()}${items}${r.sums.length ? dashed("10px 0 12px") : `<di
 </table></td></tr></table>`;
 }
 
+/* how it is paid: the words, then the way's logo */
+const stampValue = (s: NonNullable<EmailReceipt["stamp"]>) =>
+  [escapeHtml(s.value), s.logo ? `<img src="${escapeHtml(s.logo.url)}" width="${s.logo.w}" height="${s.logo.h}" alt="${escapeHtml(s.logo.alt)}" style="display:inline-block;width:${s.logo.w}px;height:${s.logo.h}px;border:0;vertical-align:middle">` : ""].filter(Boolean).join("&nbsp; ");
+
 /* the receipt in the plain-text copy */
 const receiptText = (r: EmailReceipt) =>
   [
     [r.store, r.title, ...r.facts.map((f) => `${f.label}: ${f.value}`)].join("\n"),
     [...r.items.map((it) => `${it.name}${it.note ? ` (${it.note})` : ""} ×${it.qty}${it.price ? `: ${it.price}` : ""}`), ...(r.more ? [`${r.more.label}: ${r.more.value}`] : [])].join("\n"),
-    [...r.sums.map((x) => `${x.label}${x.note ? ` (${x.note})` : ""}: ${x.value}`), `${r.total.label}: ${r.total.value}`, ...(r.stamp ? [`${r.stamp.label}: ${r.stamp.value}`] : [])].join("\n"),
+    [...r.sums.map((x) => `${x.label}${x.note ? ` (${x.note})` : ""}: ${x.value}`), `${r.total.label}: ${r.total.value}`, ...(r.stamp ? [`${r.stamp.label}: ${[r.stamp.value, r.stamp.logo?.alt].filter(Boolean).join(" ")}`] : [])].join("\n"),
   ].join("\n\n");
 
 /* the one button: a table cell painted Lavender around the link (its words Dark), so Outlook (which ignores a link's padding) draws it too */

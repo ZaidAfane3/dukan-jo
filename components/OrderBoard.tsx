@@ -20,6 +20,7 @@ import { merchantMoney, roundFils } from "./moneyText";
 import { fromFils, toFils } from "./storeNumbers";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
+import { PaymentMark } from "./PaymentMethodIcon";
 import { maskEmail } from "./safeEmail";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 
@@ -129,33 +130,13 @@ export const xIcon = (
   </svg>
 );
 
-/** The payment's logo on a card or a table row (CliQ / cash / card), named for screen readers */
-export function PayLogo({ pay, lang, bare = false }: { pay?: Order["pay"] | "apple"; lang: Lang; bare?: boolean }) {
+/** A way to pay as he picks or reads it: always its logo, with no box around it; cash has no logo, so its banknote keeps the
+    words beside it (PaymentMethodIcon.tsx). `short`: one word for cash, on a card.
+    Nothing for an order with no way saved. */
+export function PayMark({ pay, lang, cashWords, short = false }: { pay?: Order["pay"] | "apple"; lang: Lang; cashWords?: string; short?: boolean }) {
   if (!pay) return null;
-  const name = pay === "apple" ? "Apple Pay" : ordersCopy[lang].payNames[pay];
-  return (
-    <span className={bare ? "ob-pay is-bare" : "ob-pay"} role="img" aria-label={name} title={name}>
-      {pay === "cash" ? (
-        /* a banknote: the Wallet's cash on delivery mark */
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15" />
-        </svg>
-      ) : (
-        <img src={pay === "cliq" ? "/logos/cliq-tight.png" : pay === "apple" ? "/logos/applepay.png" : "/logos/visa.png"} alt="" />
-      )}
-    </span>
-  );
-}
-
-/** A way to pay as he picks or reads it: always its logo (owner, 22 Dec 2026), with no box around it. Cash has no logo of
-    its own, so its banknote keeps the words beside it. */
-export function PayMark({ pay, lang, cashWords }: { pay: NonNullable<Order["pay"]> | "apple"; lang: Lang; cashWords?: string }) {
-  return (
-    <span className="ob-paymark">
-      <PayLogo pay={pay} lang={lang} bare />
-      {pay === "cash" && <span aria-hidden>{cashWords ?? ordersCopy[lang].payNames.cash}</span>}
-    </span>
-  );
+  const names = ordersCopy[lang].payNames;
+  return <PaymentMark method={pay} name={pay === "apple" ? "Apple Pay" : pay === "cash" ? cashWords ?? names.cash : names[pay]} short={short ? ordersCopy[lang].cashShort : undefined} />;
 }
 
 /** A status's solid pill (the mock-up's stage colours) */
@@ -229,7 +210,7 @@ export function OrderCard({
       </div>
       <div className="meta">
         <span>{[place, piecesText(piecesOf(row), lang)].filter(Boolean).join(" · ")}</span>
-        <PayLogo pay={row.pay} lang={lang} />
+        <PayMark pay={row.pay} lang={lang} short />
       </div>
     </div>
   );

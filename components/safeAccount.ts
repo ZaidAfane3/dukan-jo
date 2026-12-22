@@ -10,7 +10,7 @@ import { savedMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, cleanLines, cleanMoney, emailOf, isSlug, safeColor, safeImage, safeStoredImage } from "./safe";
 import type { SavedSetup } from "./setup";
 import { PRODUCT_MAX } from "./records";
-import { PRODUCT_KINDS, productKind, productSizes, savedCities, savedFree, savedFreeOwn, savedOwnSpeeds, savedPays, savedSpeeds, type ProductKind } from "./safeOrder";
+import { PRODUCT_KINDS, productKind, productSizes, savedCities, savedFreeOwn, savedOwnSpeeds, savedPays, type ProductKind } from "./safeOrder";
 
 /** The longest each field may be. The form fields use the same numbers. */
 export const ACCOUNT_LIMITS = {
@@ -122,12 +122,8 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
           ...(sh.mode !== "seen" && cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee) !== "" ? { fee: Number(cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee)) } : {}),
           /* his own courier's cities: only names on the list; none left means every city (the key is left out) */
           ...(sh.mode !== "seen" && savedCities(sh.cities).length ? { cities: savedCities(sh.cities) } : {}),
-          /* the faster Bastah Ship speeds he offers: only with Bastah Ship, known ones only; none: standard only */
-          ...(sh.mode === "seen" && savedSpeeds(sh.speeds).length ? { speeds: savedSpeeds(sh.speeds) } : {}),
           /* his note for Bastah Ship's courier at pickup: only with Bastah Ship, cleaned like his other text (lines kept) */
           ...(sh.mode === "seen" && cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() ? { courierNote: cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() } : {}),
-          /* the faster speeds his free delivery covers: only with Bastah Ship, known ones only; left out: Diwan's default */
-          ...(sh.mode === "seen" && savedFree(sh.free) ? { free: savedFree(sh.free) } : {}),
           /* his own courier's options (each checked: safeOrder savedOwnSpeeds) and the ones his free delivery covers */
           ...(sh.mode !== "seen" && savedOwnSpeeds(sh.options).length ? { options: savedOwnSpeeds(sh.options) } : {}),
           ...(sh.mode !== "seen" && savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) ? { free: savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) } : {}),

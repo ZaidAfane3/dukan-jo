@@ -309,6 +309,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       customerAddress: pickup ? w.pickup : [city ? inLang(city, KNOWN_CITIES, L) : "", streetStart(text(o.address))].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
       carrier,
       method: pay === "cash" || pay === "cliq" || pay === "card" ? w[pay] : undefined,
+      pay: pay === "cash" || pay === "cliq" || pay === "card" ? pay : undefined,
       items,
       subtotal: Number(o.subtotal) || 0,
       delivery: pickup ? 0 : Number(o.delivery_fee) || 0,

@@ -138,11 +138,10 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 .wl-methods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .wl-m { position: relative; overflow: hidden; border: 1px solid var(--w-line); border-radius: 18px; background: var(--w-white); padding: 22px 22px 20px; display: flex; flex-direction: column; gap: 6px; transition: box-shadow 0.35s var(--w-ease); }
 .wl-m:not(.soon):hover { box-shadow: 0 10px 30px -12px rgb(var(--dark) / 0.18); }
-.wl-m .wl-logo, .wl-m > b, .wl-m > p, .wl-m .wl-foot { transition: opacity 0.6s var(--w-ease), filter 0.6s var(--w-ease); }
-.wl-mt { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.wl-m > b { font-size: 14.5px; line-height: 1.35; font-weight: 600; }
+.wl-m .wl-logo, .wl-m > p, .wl-m .wl-foot { transition: opacity 0.6s var(--w-ease), filter 0.6s var(--w-ease); }
+.wl-mt { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .wl-m > p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--w-muted); }
-.wl-m.off .wl-logo, .wl-m.off > b, .wl-m.off > p, .wl-m.off .wl-foot { opacity: 0.45; }
+.wl-m.off .wl-logo, .wl-m.off > p, .wl-m.off .wl-foot { opacity: 0.45; }
 .wl-m.off .wl-logo { filter: grayscale(1); }
 .wl-m.soon { cursor: not-allowed; user-select: none; }
 .wl-foot { margin-top: auto; padding-top: 14px; display: grid; gap: 8px; }
@@ -159,13 +158,8 @@ button.wl-sw { cursor: pointer; }
 .wl-sw:focus-visible { outline: 2px solid var(--w-brand-ink); outline-offset: 2px; }
 .wl-soon { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font-size: 18px; line-height: 1; font-weight: 700; color: var(--w-ink); background: color-mix(in srgb, rgb(var(--card)) 55%, transparent); backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); text-shadow: 0 1px 0 rgb(var(--card)); }
 /* the logo by itself, no box behind it (owner, 22 Dec 2026) */
-.wl-logo { display: inline-flex; align-items: center; justify-content: flex-start; height: 34px; flex: none; }
-.wl-logo img { max-width: 64px; height: 24px; width: auto; object-fit: contain; display: block; }
-.wl-logo.cash svg { width: 32px; height: 32px; }
-.wl-logo.sm { height: 24px; width: 38px; }
-.wl-logo.sm img { max-width: 38px; height: 15px; }
-.wl-logo.sm.cash svg { width: 21px; height: 21px; }
-@media (max-width: 1100px) { .wl-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wl-logo { white-space: normal; line-height: 1.25; min-height: 34px; font-size: 14.5px; font-weight: 600; }
+@media (max-width: 1240px) { .wl-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .wl-methods { grid-template-columns: 1fr; } .wl-hero { padding: 20px; } }
 
 /* ---------- the payments table ---------- */
@@ -182,7 +176,6 @@ button.wl-sw { cursor: pointer; }
 .wl-tbl tbody tr.clk:hover td { background: var(--w-hover); }
 .wl-tbl .back { color: var(--w-muted); text-decoration: line-through; font-weight: 500; }
 .wl-tbl .none { padding: 22px 6px; height: auto; color: var(--w-muted); }
-.wl-paycell { display: inline-flex; align-items: center; gap: 8px; }
 .wl-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- the pop-ups ---------- */

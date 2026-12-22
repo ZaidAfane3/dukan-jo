@@ -22,7 +22,7 @@ import { storeLinkLang } from "./pageLanguage";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
-import { PaymentMethodIcon } from "../PaymentMethodIcon";
+import { PaymentMark } from "../PaymentMethodIcon";
 import { CartPanel, freeMissText, type FreeMiss, type LostLine, type StorePolicyLink } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
@@ -2166,7 +2166,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -2203,7 +2203,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -2556,6 +2556,9 @@ const payWords: Record<"en" | "ar", Record<Payment, string>> = {
   ar: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
 };
 
+/* Visa's blue (public/logos/visa.png), the lightest of the logos' letters */
+const VISA_BLUE = "#1434cb";
+
 const barNetworks: Network[] = ["instagram", "facebook", "x", "youtube", "snapchat", "tiktok"];
 
 /** A line of the designer's sample cart for this product: one of it in a size and colour it has in stock (as a shopper
@@ -2654,6 +2657,8 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
      It is also the footer's `color`, so dimmed lines follow it; they stay readable (footerDim). */
   const fc = footerColors(config, data.color);
   const dim = (pct: number) => footerDim(fc, pct);
+  /* the ways to pay's logos in their own colours (Visa's blue, black letters) don't read on this footer */
+  const payTile = fc.dark || !fc.stops.every((s) => readsOn(VISA_BLUE, s));
   const ownVars = {
     "--sf-text": fc.text,
     "--sf-title": fc.title,
@@ -2935,13 +2940,13 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
       <span>© {new Date().getFullYear()} <bdi>{data.name}</bdi>. {c.rights}</span>
       {(pays.length > 0 || langSwitch) && (
         <span className="flex flex-wrap items-center gap-2">
-          {/* the marks of the ways to pay the store takes now, each named for screen readers (CliQ's logo says its name) */}
+          {/* the marks of the ways to pay the store takes now: bare on a light footer; on a dark or coloured one each on a
+              white tile, where the logos' dark letters could not be read */}
           {pays.length > 0 && (
-            <ul className="flex flex-wrap items-center gap-1.5" aria-label={lang === "ar" ? "طرق الدفع" : "Ways to pay"}>
+            <ul className={`flex flex-wrap items-center ${payTile ? "gap-1.5" : "gap-x-4 gap-y-1.5"}`} aria-label={lang === "ar" ? "طرق الدفع" : "Ways to pay"}>
               {pays.map((k) => (
-                <li key={k} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-2 text-[11px] font-semibold text-[#1f0433] ring-1 ring-black/[0.08]">
-                  <PaymentMethodIcon method={k === "cash" ? "cod" : k} size={18} />
-                  {k === "cliq" ? <span className="sr-only">{payWords[lang].cliq}</span> : <span>{payWords[lang][k]}</span>}
+                <li key={k} className={`inline-flex h-8 items-center text-[11px] font-semibold ${payTile ? "rounded-md bg-white px-2 text-[#1f0433]" : ""}`}>
+                  <PaymentMark method={k} name={payWords[lang][k]} />
                 </li>
               ))}
             </ul>

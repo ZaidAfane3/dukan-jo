@@ -5,6 +5,7 @@ import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
 import type { CartAuto } from "@/components/cartReminderRules";
 import type { Email, EmailCart, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
+import { PAY_LOGOS } from "./emailLayout";
 
 /* Every email Bastah sends, in one place so the words can be read and changed together. Each function gives one
    email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
@@ -323,17 +324,17 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
     ...deliveryRow,
     ...(off > 0 ? [{ label: ar ? "الخصم" : "Discount", ...(code ? { note: ar ? `الكود: ${code}` : `Code: ${code}` } : {}), value: jodOff(off, lang) }] : []),
   ];
-  const how = who === "merchant" ? orderHow(lang, o.pay, o.fulfil) : payName(lang, o.pay, pickup);
-  const stamp = how ? { label: ar ? "طريقة الدفع" : "Payment", value: ar ? how : `${how[0].toUpperCase()}${how.slice(1)}` } : undefined;
+  /* CliQ and card by their logo (the merchant's says the payment is still awaited), cash in words */
+  const logo = o.pay === "cliq" || o.pay === "card" ? PAY_LOGOS[o.pay] : undefined;
+  const how = logo ? (who === "merchant" ? (ar ? "بانتظار الدفع" : "awaiting payment") : "") : cashName(lang, o.pay, pickup);
+  const stamp = how || logo ? { label: ar ? "طريقة الدفع" : "Payment", value: ar ? how : `${how.slice(0, 1).toUpperCase()}${how.slice(1)}`, ...(logo ? { logo } : {}) } : undefined;
   return { ...head, facts, items, ...(more ? { more } : {}), sums, total, ...(stamp ? { stamp } : {}) };
 }
 
-/* how the customer pays, as the store's checkout and his invoice name it (components/ordersContent.ts payNames) */
-const payName = (lang: EmailLang, pay: string, pickup: boolean) => {
+/* a cash order, as the store's checkout and his invoice name it (components/ordersContent.ts payNames) */
+const cashName = (lang: EmailLang, pay: string, pickup: boolean) => {
   const ar = lang === "ar";
   if (pay === "cash") return pickup ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
-  if (pay === "cliq") return ar ? "كليك" : "CliQ";
-  if (pay === "card") return ar ? "بطاقة" : "card";
   return "";
 };
 

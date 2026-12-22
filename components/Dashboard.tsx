@@ -25,6 +25,7 @@ import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
 import { dropUndos, offerUndo } from "./undo";
 import { storeIsLive } from "./storefront/storage";
+import { PaymentMark } from "./PaymentMethodIcon";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { lastNotReady, sendNow } from "./serverSync";
@@ -148,24 +149,6 @@ function ChangeBadge({ d, up, down }: { d: number | null; up: string; down: stri
         <path d={rise ? "M6 10V2M2.5 5.5L6 2l3.5 3.5" : "M6 2v8M2.5 6.5L6 10l3.5-3.5"} />
       </svg>
       <span>{n}%</span>
-    </span>
-  );
-}
-
-/** How an order was paid, by its logo on a small outlined tile (cash has no brand: a drawn banknote) */
-function PayMark({ pay, label }: { pay?: "cliq" | "cash" | "card"; label: string }) {
-  return (
-    <span role="img" aria-label={label} title={label} className="inline-grid h-[22px] w-9 place-items-center overflow-hidden rounded-md border border-fg/15 bg-white">
-      {pay === "cliq" || pay === "card" ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={pay === "cliq" ? "/logos/cliq-tight.png" : "/logos/visa.png"} alt="" className={`${pay === "cliq" ? "h-[70%]" : "h-[45%]"} w-auto max-w-[80%] object-contain`} />
-      ) : pay === "cash" ? (
-        <svg viewBox="0 0 24 24" className="h-[70%] w-auto text-success" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
-        </svg>
-      ) : (
-        <span className="text-[10px] font-bold text-muted">—</span>
-      )}
     </span>
   );
 }
@@ -998,7 +981,7 @@ export function Dashboard() {
                               {city && <div className="truncate text-[11.5px] text-muted">{city}</div>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
-                              <PayMark pay={o.pay} label={o.pay ? pay[o.pay] : w.noPay} />
+                              {o.pay ? <PaymentMark method={o.pay} name={pay[o.pay]} short={ordersCopy[lang].cashShort} /> : <span role="img" aria-label={w.noPay} title={w.noPay} className="text-muted">-</span>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
                               <span className={`dh-st dh-st-${o.status}`}>{ordersCopy[lang].statuses[o.status]}</span>

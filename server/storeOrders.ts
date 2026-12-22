@@ -399,7 +399,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* his own courier: standard (his fee) or one of his own options that is on, while Diwan has them on and within
        Diwan's cap (safeOrder ownSpeeds), priced from his saved setup only; anything else is refused the same way */
     const ownDelivers = ships && checked.value.fulfil === "delivery" && checkoutShipMode(setup) === "own" && !!offer;
-    const speeds = bastahDelivers ? shipSpeeds(ship, setup?.shipping?.speeds, checked.value.city) : ownDelivers ? ownSpeeds(setup?.shipping, offer?.fee ?? null, ship.rules) : [];
+    const speeds = bastahDelivers ? shipSpeeds(ship, checked.value.city) : ownDelivers ? ownSpeeds(setup?.shipping, offer?.fee ?? null, ship.rules) : [];
     const asked = customer.speed === undefined || customer.speed === null || customer.speed === "" ? "standard" : customer.speed;
     const speed = bastahDelivers || ownDelivers ? speeds.find((x) => speedKey(x) === asked) : undefined;
     if ((bastahDelivers || ownDelivers) && !speed) return { status: 400, body: { result: "invalid", fields: ["speed"], choices: { ...choices, speeds } } };
@@ -456,9 +456,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       lines: priced.items.map((it) => ({ id: it.id, qty: it.qty, price: it.price, cats: cats.get(it.id) ?? [] })),
       /* his categories list: a discount on categories covers a product saved with either name of one (as the cart reads it) */
       catList: cleanCategoryList(parse(data.get("seen-categories"))),
-      /* free delivery covers standard and the faster speeds the store chose (Diwan's default while he has not chosen, or
-         while Diwan doesn't let merchants choose: safeOrder freeKeys); another speed is charged its price, so its free
-         delivery discounts don't apply and count no use */
+      /* free delivery covers the standard speed, and those of his own courier's options he chose (safeOrder freeKeys);
+         another speed is charged its price, so its free delivery discounts don't apply and count no use */
       delivery: ships && v.fulfil === "delivery" && freeCovers(freeKeys(checkoutShipMode(setup), setup?.shipping, ship.rules), speed),
       city: v.city,
       fee,

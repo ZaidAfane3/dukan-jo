@@ -8,7 +8,7 @@
 import { isJordanMobile, jordanMobile } from "./phone";
 import { cleanLine, cleanMoney, cleanParagraph, cleanText, visibleLength } from "./safe";
 import { roundFils } from "./moneyText";
-import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
+import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type ShipLevel } from "./diwan/platformSettings";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -90,32 +90,19 @@ export function storeDelivery(
   };
 }
 
-/** The faster Bastah Ship speeds a merchant chose to offer, as saved in his setup (shipping.speeds): known ones only, each
-    once, in order. Nothing saved (every store before speeds existed): none, so his customers get standard only. */
-export const savedSpeeds = (v: unknown): FastLevel[] => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : []);
-
-/** The faster speeds a merchant chose for his free delivery to cover besides standard, as saved (shipping.free): with
-    Bastah Ship known speeds only, each once. Not saved (undefined): he has not chosen, Diwan's default holds (freeKeys).
-    An empty list is a choice: standard only. */
-export const savedFree = (v: unknown): FastLevel[] | undefined => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : undefined);
-
 /** With his own courier: his own options his free delivery covers, as saved (shipping.free): ids of his options only,
     each once. Not saved: Diwan's default (freeKeys). */
 export const savedFreeOwn = (v: unknown, options: readonly OwnSpeed[]): string[] | undefined => (Array.isArray(v) ? options.map((o) => o.id).filter((id) => v.includes(id)) : undefined);
 
 /** The speeds a store's free delivery covers besides standard (standard always is), the same on the page (Cart.tsx, the
-    Delivery page) and on the server (server/storeOrders.ts): the merchant's own choice (savedFree, savedFreeOwn) while
-    Diwan lets merchants choose (rules.freeChoice), else Diwan's default (rules.freeDefault: Bastah Ship's faster speeds,
-    and `own` for every option of his own courier). Keys as speedKey gives them. */
+    Delivery page) and on the server (server/storeOrders.ts). Bastah Ship: none, a free delivery order always goes at the
+    standard speed (owner, 22 Dec 2026). His own courier: the options he chose (savedFreeOwn) while Diwan lets merchants
+    choose (rules.freeChoice), else Diwan's default (rules.freeDefault.own: all of them). Keys as speedKey gives them. */
 export function freeKeys(mode: "own" | "seen" | null | undefined, shipping: { free?: unknown; options?: unknown } | null | undefined, rules: DeliveryRules): string[] {
-  if (mode === "own") {
-    const options = savedOwnSpeeds(shipping?.options);
-    const chosen = rules.freeChoice ? savedFreeOwn(shipping?.free, options) : undefined;
-    return chosen ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
-  }
-  if (mode !== "seen") return [];
-  const chosen = rules.freeChoice ? savedFree(shipping?.free) : undefined;
-  return chosen ?? FAST_LEVELS.filter((k) => rules.freeDefault[k]);
+  if (mode !== "own") return [];
+  const options = savedOwnSpeeds(shipping?.options);
+  const chosen = rules.freeChoice ? savedFreeOwn(shipping?.free, options) : undefined;
+  return chosen ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
 }
 
 /** Whether free delivery (a free delivery discount the cart reaches) covers this speed: standard always, another one
@@ -186,17 +173,17 @@ export function jordanHour(now: number = Date.now()): number {
 export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi; key?: string; name?: Bi; open?: boolean };
 
 /** The Bastah Ship speeds a customer of this store can pick for this city now, standard first: standard always (the
-    city is one Bastah Ship serves: storeDelivery checks that), express and same day when Bastah's team has them on, the
-    merchant offers them (`offered`, savedSpeeds), the speed choice is on in Diwan (levels.on) and they run in the city; same day only before its cut-off hour, Jordan
+    city is one Bastah Ship serves: storeDelivery checks that), express and same day when Bastah's team has them on (the
+    merchant can't switch one off: owner, 22 Dec 2026), the speed choice is on in Diwan (levels.on) and they run in the city; same day only before its cut-off hour, Jordan
     time. The checkout (storefront/Cart.tsx) shows these and the server (server/storeOrders.ts) accepts only these, each
     priced from Diwan's settings, never from the browser. No city yet: every speed that runs in at least one city. */
 /* (`anyHour`: leave the cut-off out, to tell whether only the hour keeps same day away) */
-export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
+export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
   const served = city ? ship.cities.find((c) => c.en === city || c.ar === city) : undefined;
   const out: SpeedOffer[] = [{ level: "standard", fee: toFils(ship.price), time: ship.levels.standard.time }];
-  /* Diwan switched the speed choice off as a whole: standard only, whatever the merchant chose */
+  /* Diwan switched the speed choice off as a whole: standard only */
   if (!ship.levels.on) return out;
-  for (const k of savedSpeeds(offered)) {
+  for (const k of FAST_LEVELS) {
     const l = ship.levels[k];
     if (!l.on) continue;
     const runs = l.cities === null ? ship.cities.length > 0 : city ? !!served && l.cities.includes(served.en) : l.cities.length > 0;
@@ -208,9 +195,9 @@ export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">
 }
 
 /** Same day would be offered for this city now but for its cut-off: the checkout says it is back tomorrow */
-export function sameDayPast(ship: Pick<BastahShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now()): boolean {
+export function sameDayPast(ship: Pick<BastahShip, "price" | "cities" | "levels">, city: string, now: number = Date.now()): boolean {
   if (!city || jordanHour(now) < ship.levels.sameDay.cutoff) return false;
-  return shipSpeeds(ship, offered, city, now, true).some((x) => x.level === "sameDay");
+  return shipSpeeds(ship, city, now, true).some((x) => x.level === "sameDay");
 }
 
 /** The delivery way a store's checkout goes by: the merchant's own choice, Bastah Ship or his own courier. Nothing is ever

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { latin } from "@/components/digits";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
-import { MARK_METHODS, methodText, Select, todayJo } from "./shopBits";
+import { MethodSelect, methodText, todayJo } from "./shopBits";
 import { area, Btn, field, SaveBtn, send, useFmt, useT } from "./ui";
 import { useSaveState } from "../StatefulButton";
 
@@ -130,7 +130,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
             </label>
             <div>
               <span className={label}>{t("Method *", "الطريقة *")}</span>
-              <Select label={t("Method", "الطريقة")} value={v.method} onChange={V("method")} className="w-full" options={MARK_METHODS.map((m) => ({ value: m, label: methodText(t, m) }))} />
+              <MethodSelect value={v.method} onChange={V("method")} />
             </div>
             <label className="block">
               <span className={label}>{t("Paid on *", "تاريخ الدفع *")}</span>

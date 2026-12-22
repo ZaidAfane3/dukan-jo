@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Icon, useAppLink } from "@/components/Nav";
 import { linkAttrs } from "@/components/siteContent";
 import { useSiteLang } from "@/components/useSiteContent";
@@ -25,6 +26,51 @@ const icons: Record<PlanIcon, React.ReactNode> = {
   setup: <path d="m5 13 4 4L19 7" />,
   file: <path d="M6 3h8l5 5v13H6V3ZM14 3v5h5M9 13h6M9 17h6" />,
 };
+
+/** Plays the arrival once, and pauses the floating while the section is off screen. Without it everything simply shows. */
+function zcStart(root: HTMLElement): () => void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return () => {};
+  root.classList.add("is-waiting", "is-away");
+  const arrive = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      arrive.disconnect();
+      void root.offsetWidth; // take the starting position before moving
+      root.classList.remove("is-waiting");
+    },
+    { threshold: 0.3 },
+  );
+  const away = new IntersectionObserver((entries) => {
+    root.classList.toggle("is-away", !entries[entries.length - 1]?.isIntersecting);
+  });
+  arrive.observe(root);
+  away.observe(root);
+  return () => {
+    arrive.disconnect();
+    away.disconnect();
+    root.classList.remove("is-waiting", "is-away");
+  };
+}
+
+/** "0%" as two balloons floating in the page's sky, the promise under them (always read 0 then %, never mirrored) */
+function ZeroBalloons() {
+  const lang = useSiteLang();
+  const w = PRICING_WORDS;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => (root.current ? zcStart(root.current) : undefined), []);
+  return (
+    <div className="zc" ref={root}>
+      <h2 className="zc-title">
+        <span className="zc-number" role="img" aria-label="0%">
+          <span className="zc-balloon zc-zero"><img src="/landing/pricing/balloon-zero.webp" width={476} height={675} alt="" /></span>
+          <span className="zc-balloon zc-percent"><img src="/landing/pricing/balloon-percent.webp" width={596} height={639} alt="" /></span>
+        </span>
+        <span className="zc-text">{w.zero.title[lang]}</span>
+      </h2>
+      <p className="zc-sub">{w.zero.text[lang]}</p>
+    </div>
+  );
+}
 
 /** The sky, the title and the plans: also the page's loading screen (SiteSkeleton.tsx) */
 export function PricingSky() {
@@ -78,16 +124,7 @@ export function PricingSky() {
             </article>
           ))}
         </div>
-        <div className="pr-zero">
-          <i className="pr-zero__cloud" aria-hidden="true" />
-          <div className="pr-zero__in">
-            <b dir="ltr">0%</b>
-            <p>
-              <strong>{w.zero.title[lang]}</strong>
-              {w.zero.text[lang]}
-            </p>
-          </div>
-        </div>
+        <ZeroBalloons />
       </div>
     </section>
   );

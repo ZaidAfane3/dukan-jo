@@ -7,7 +7,7 @@ import { ARCHIVE_HOURS } from "@/components/orderArchive";
 import { boardCopy } from "@/components/ordersContent";
 import { latin } from "@/components/digits";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
-import { PayLogo } from "@/components/diwan/shopBits";
+import { MethodBadge } from "@/components/diwan/shopBits";
 import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
@@ -239,9 +239,8 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
           return (
             <div key={m} className={`rounded-2xl p-4 ring-1 transition ${on ? "bg-card ring-primary/40" : "bg-soft/60 ring-fg/10"}`}>
               <div className="flex items-center gap-3">
-                <PayLogo method={m} className="h-11 w-16 rounded-xl" dim={!on} />
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{name}</p>
+                  <p className={on ? undefined : "opacity-50 grayscale"}><MethodBadge method={m} size={26} className="text-base" /></p>
                   <p className={`text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
                 </div>
                 {/* a switch, read by screen readers as one */}

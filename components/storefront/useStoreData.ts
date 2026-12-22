@@ -108,8 +108,6 @@ export type StoreData = {
   /* How he delivers: his own courier, Bastah Ship, or null when he has not chosen yet (then home delivery is not
      offered at checkout: safeOrder storeDelivery) */
   shipMode: "own" | "seen" | null;
-  /* With Bastah Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
-  shipSpeeds?: string[];
   /* The speeds his free delivery covers as saved (left out: Diwan's default; safeOrder freeKeys) */
   freeSpeeds?: string[];
   /* With his own courier: his own delivery options as saved (safeOrder ownSpeeds; none: his one fee) */
@@ -324,7 +322,6 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
       return ship?.mode === "own" ? ship.fee ?? "ask" : null;
     })(),
     ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
-    shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
     freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
     ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
     /* his own preview goes by the same rule as its checkout: no choice saved, no home delivery (checkoutShipMode) */

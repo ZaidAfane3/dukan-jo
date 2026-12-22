@@ -7,10 +7,10 @@ import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, cleanLines, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
-import { PaymentMethodIcon } from "./PaymentMethodIcon";
-import { inLang, KNOWN_CITIES, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFree, savedFreeOwn, savedOwnSpeeds, savedSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
-import { FAST_LEVELS, LEVEL_NAMES, SHIP_LEVELS, type Bi, type DeliveryRules, type FastLevel, type PublicSettings } from "./diwan/platformSettings";
-import { ClockMark, CountUp, hourWords, LockMark, SpeedArt, SpeedChoice } from "./ShipSpeed";
+import { PaymentMark } from "./PaymentMethodIcon";
+import { inLang, KNOWN_CITIES, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFreeOwn, savedOwnSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
+import { LEVEL_NAMES, SHIP_LEVELS, type Bi, type DeliveryRules, type PublicSettings } from "./diwan/platformSettings";
+import { ClockMark, CountUp, hourWords, SpeedChoice } from "./ShipSpeed";
 import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, STORE_PAYS, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { loadSetup, saveSetup, type SavedSetup } from "./setup";
@@ -94,7 +94,6 @@ function savedLabel(a: Saved, b: Saved): (l: Lang) => string {
     if (x.name !== y.name || x.phone !== y.phone || x.kind !== y.kind) changes.push((l) => undoWords[l].partner(y.name));
     if ((x.fee ?? 0) !== (y.fee ?? 0)) changes.push((l) => undoWords[l].fee(y.fee ?? 0));
     if (ownCities(x.cities).en.join() !== ownCities(y.cities).en.join()) changes.push((l) => undoWords[l].cities);
-    if (savedSpeeds(x.speeds).join() !== savedSpeeds(y.speeds).join()) changes.push((l) => undoWords[l].speeds);
     if (JSON.stringify(savedOwnSpeeds(x.options)) !== JSON.stringify(savedOwnSpeeds(y.options))) changes.push((l) => undoWords[l].speeds);
     if (JSON.stringify(x.free) !== JSON.stringify(y.free)) changes.push((l) => undoWords[l].free);
     if ((x.courierNote ?? "") !== (y.courierNote ?? "")) changes.push((l) => undoWords[l].courierNote);
@@ -131,11 +130,6 @@ export function Delivery() {
   /* the cities his own courier delivers to (English names); every city until he chooses */
   /* none picked until he picks (owner, 18 Dec 2026: "by default cities he delivers to isn't selected") */
   const [cities, setCities] = useState<string[]>([]);
-  /* with Bastah Ship: the faster speeds he offers (standard always). A speed Bastah's team switched off is kept as he
-     chose it (not shown), so it comes back offered when they switch it on again */
-  const [speeds, setSpeeds] = useState<FastLevel[]>([]);
-  /* with Bastah Ship: the faster speeds his free delivery covers; undefined until he chooses (Diwan's default holds) */
-  const [free, setFree] = useState<FastLevel[] | undefined>(undefined);
   /* with his own courier: his own delivery options as he edits them (prices as typed), and the ones his free delivery
      covers (undefined until he chooses: Diwan's default) */
   const [opts, setOpts] = useState<OptDraft[]>([]);
@@ -164,9 +158,6 @@ export function Delivery() {
       setCity(inLang(v.shipping.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
       setAddress(v.shipping.address);
       setCourierNote(v.shipping.courierNote ?? "");
-      setSpeeds(savedSpeeds(v.shipping.speeds));
-      /* (his own courier's free list holds his options' ids, not Bastah Ship's speeds) */
-      setFree(v.shipping.mode === "seen" ? savedFree(v.shipping.free) : undefined);
       if (v.shipping.mode === "own") {
         setKind(v.shipping.kind);
         setName(v.shipping.name);
@@ -228,7 +219,7 @@ export function Delivery() {
       if (!city || !shipServes(platform, city)) next.city = s.errCity;
       if (!isPickupAddress(address)) next.address = s.errAddress;
       /* a city Diwan renamed since he chose it is saved under its name now (what the picker shows) */
-      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city: shipCityShown(platform, city, lang) || city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}), ...(free ? { free } : {}), ...(cleanLines(courierNote, ACCOUNT_LIMITS.courierNote).trim() ? { courierNote: cleanLines(courierNote, ACCOUNT_LIMITS.courierNote).trim() } : {}) };
+      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city: shipCityShown(platform, city, lang) || city, address: cleanLine(address, 120), ...(cleanLines(courierNote, ACCOUNT_LIMITS.courierNote).trim() ? { courierNote: cleanLines(courierNote, ACCOUNT_LIMITS.courierNote).trim() } : {}) };
     } else if (mode === "own") {
       if (visibleLength(name) < 2) next.name = s.errName;
       if (!isJordanMobile(phone)) next.phone = s.phoneInvalid;
@@ -416,8 +407,7 @@ export function Delivery() {
                 <textarea id="d-courier-note" value={courierNote} onChange={(e) => setCourierNote(e.target.value)} rows={2} maxLength={ACCOUNT_LIMITS.courierNote} placeholder={w.courierNotePh} className={`${field} h-auto resize-none py-2.5`} />
                 <p className="mt-1.5 text-xs text-muted">{w.courierNoteHint}</p>
               </div>
-              <Fold k="speeds" title={speedWords[lang].title}><SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} /></Fold>
-              <Fold k="free" title={freeWords[lang].title}><FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} /></Fold>
+              <Fold k="speeds" title={speedWords[lang].title}><SpeedList lang={lang} platform={platform} /></Fold>
             </div>
           )}
 
@@ -455,7 +445,7 @@ export function Delivery() {
               </div>
               <Fold k="cities" title={cityWords[lang].label} open={!!errors.cities}><OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} /></Fold>
               <Fold k="options" title={optWords[lang].title} open={!!errors.options}><OwnOptions lang={lang} rules={platform.dukkan_ship.rules} value={opts} onChange={(v) => { setOpts(v); setErrors((x) => ({ ...x, options: undefined })); }} free={ownFree} onFree={setOwnFree} error={errors.options} /></Fold>
-              <Fold k="proof" title={s.proofLabel} open={!!errors.proof || !!proof.error || proofLinked}>
+              <Fold k="proof" title={s.proofLabel} required={proof.sends} open={!!errors.proof || !!proof.error || proofLinked}>
               <div id="courier-proof" className="scroll-mt-24">
                 <p className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
                 <p className="mb-1 text-xs text-muted">{s.proofHint}</p>
@@ -509,7 +499,7 @@ export function Delivery() {
             <StatefulButton type="submit" state={saving.state} successText={w.saved} className="do-save">{w.save}</StatefulButton>
           </div>
         </form>
-        {mode === "seen" && <div className="xl:sticky xl:top-24"><CheckoutPreview lang={lang} platform={platform} value={speeds} /></div>}
+        {mode === "seen" && <div className="xl:sticky xl:top-24"><CheckoutPreview lang={lang} platform={platform} /></div>}
         </div>
         {/* the ways to pay are set in the Wallet («طرق الدفع»), not here as well (owner, 16 Dec 2026) */}
       </main>
@@ -560,10 +550,8 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
           return (
             <label key={p} className={`flex items-center justify-between gap-4 px-4 py-3 ${avail ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
               <span className="flex min-w-0 items-center gap-3">
-                <PaymentMethodIcon method={p} />
                 <span className="min-w-0">
-                  {/* the CliQ logo already says "CliQ": in English the word is left to screen readers, not written twice */}
-                  <span className={p === "cliq" && lang === "en" ? "sr-only" : "block text-sm font-semibold"}>{t.names[p]}</span>
+                  <PaymentMark method={p} name={t.names[p]} size={22} className="text-sm font-semibold" />
                   {!avail && <span className="mt-0.5 block text-xs text-muted">{t.unavailable}</span>}
                 </span>
               </span>
@@ -582,7 +570,7 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
 const speedWords = {
   en: {
     title: "Delivery speeds",
-    hint: "Pick the speeds your customers can choose. Bastah's team sets each speed's price, time and cities.",
+    hint: "Your customer picks one of these at checkout. Bastah's team sets each speed's price, time and cities.",
     always: "Always on",
     off: "Not offered by Bastah right now",
     co: "How your customer picks at checkout",
@@ -593,7 +581,7 @@ const speedWords = {
   },
   ar: {
     title: "سرعات التوصيل",
-    hint: "اختر السرعات التي تعرضها على عملائك. يحدّد فريق بسطة سعر كل سرعة ومدتها ومدنها.",
+    hint: "يختار عميلك واحدة منها عند الدفع. يحدّد فريق بسطة سعر كل سرعة ومدتها ومدنها.",
     always: "مفعّل دائمًا",
     off: "غير متاحة الآن من بسطة",
     co: "هكذا يختار عميلك عند الدفع",
@@ -607,21 +595,13 @@ const speedWords = {
 const fils = (n: number) => n.toFixed(3);
 const priceLine = (n: number, lang: Lang) => (lang === "ar" ? `${fils(n)} د.أ` : `JOD ${fils(n)}`);
 
-/** With Bastah Ship: «سرعات التوصيل», one card per speed with its picture, time, cities and price. Standard is always on
-    and locked; he ticks the faster ones he offers his customers (saved in his setup's shipping.speeds; the checkout and
-    the server offer only these: safeOrder shipSpeeds). A speed Bastah's team has off is shown dimmed and can't be ticked.
-    Nothing at all while Diwan has the speed choice off: Bastah Ship is then its one price, as before. A speed just ticked
-    counts its price up and its picture moves. */
-export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship">; value: FastLevel[]; onChange: (v: FastLevel[]) => void }) {
+/** With Bastah Ship: «سرعات التوصيل», one card per speed with its name (words only, no picture: owner, 22 Dec 2026), time, cities and price. Only to read: every
+    speed Bastah's team has on is offered to his customers, he can't switch one off (owner, 22 Dec 2026; the checkout and
+    the server go by the same rule: safeOrder shipSpeeds). Nothing at all while Diwan has the speed choice off: Bastah
+    Ship is then its one price. */
+export function SpeedList({ lang, platform }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship"> }) {
   const t = speedWords[lang];
   const ship = platform.dukkan_ship;
-  /* the card just ticked: its picture moves and its price counts up for a moment */
-  const [just, setJust] = useState<{ k: FastLevel; n: number } | null>(null);
-  useEffect(() => {
-    if (!just) return;
-    const id = window.setTimeout(() => setJust(null), 1600);
-    return () => window.clearTimeout(id);
-  }, [just]);
   if (!ship.levels.on) return null;
   return (
     <div className="grid gap-3">
@@ -629,81 +609,44 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
         <p className="mb-0.5 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</p>
         <p className="text-xs text-muted">{t.hint}</p>
       </div>
-      {/* PARITY: use the shared entrance animation (the mock-up brings the cards in one after another) */}
-      <div role="group" aria-label={t.title} className="grid gap-2.5">
+      <ul aria-label={t.title} className="grid gap-2.5">
         {SHIP_LEVELS.map((k) => {
-          const fast = k === "standard" ? null : (k as FastLevel);
-          const lv = fast ? ship.levels[fast] : null;
-          const avail = !lv || lv.on;
-          const on = avail && (!fast || value.includes(fast));
-          const price = lv ? lv.price : ship.price;
+          const lv = k === "standard" ? null : ship.levels[k];
+          if (lv && !lv.on) return null;
           const time = (lv ? lv.time : ship.levels.standard.time)[lang];
           const cityNames = (!lv || lv.cities === null ? ship.cities : ship.cities.filter((c) => lv.cities!.includes(c.en))).map((c) => c[lang]);
-          const go = !!fast && just?.k === fast;
           return (
-            <label
-              key={k}
-              className={`spd-card relative grid grid-cols-[auto_48px_minmax(0,1fr)] items-center gap-3.5 rounded-[18px] border px-4 py-3.5 transition duration-300 motion-reduce:transition-none sm:grid-cols-[auto_64px_minmax(0,1fr)_auto] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
-                !avail ? "spd-off cursor-not-allowed border-dashed bg-soft" : on ? "border-primary bg-[color-mix(in_srgb,rgb(var(--lavender-tint))_45%,#fff)] shadow-[0_0_0_3px_rgb(var(--brand)/0.14)]" : "cursor-pointer border-fg/10 bg-white hover:-translate-y-px hover:border-brand/55 motion-reduce:hover:translate-y-0"
-              } ${!fast ? "cursor-default" : ""} ${go ? "spd-go" : ""}`}
-            >
-              <span className="grid place-items-center">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className="peer absolute opacity-0"
-                  checked={on}
-                  disabled={!fast || !avail}
-                  aria-describedby={`d-speed-${k}`}
-                  onChange={(e) => {
-                    if (!fast) return;
-                    onChange(FAST_LEVELS.filter((x) => (x === fast ? e.target.checked : value.includes(x))));
-                    if (e.target.checked) setJust({ k: fast, n: Date.now() });
-                  }}
-                />
-                {/* a show/hide switch, like the ways to pay (owner, 18 Dec 2026: a switch reads better than a tick box) */}
-                <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-ink" : "bg-fg/20"}`}>
-                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
+            <li key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3.5 rounded-[18px] border border-fg/15 px-4 py-3.5">
+              <span className="grid min-w-0 gap-1.5">
+                <b className="text-[15px] font-bold leading-tight">{LEVEL_NAMES[k][lang]}</b>
+                <span className="flex items-center gap-1.5 text-[12.5px] text-fg/75"><ClockMark />{time}</span>
+                <span className="flex flex-wrap gap-1.5">
+                  {cityNames.map((c) => <span key={c} className="rounded-full bg-soft px-2 text-[11px] font-semibold leading-[18px] text-muted">{c}</span>)}
                 </span>
               </span>
-              <span className={`grid h-12 place-items-center ${avail ? "" : "opacity-55"}`}><SpeedArt level={k} /></span>
-              <span id={`d-speed-${k}`} className={`grid min-w-0 gap-1.5 ${avail ? "" : "opacity-55"}`}>
-                <b className="flex flex-wrap items-center gap-2 text-[15px] font-bold leading-tight">
-                  {LEVEL_NAMES[k][lang]}
-                  {!fast && <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t.always}</span>}
-                </b>
-                <span key={go ? just!.n : "t"} className={`flex items-center gap-1.5 text-[12.5px] text-fg/75 ${go ? "spd-morph" : ""}`}><ClockMark />{time}</span>
-                {avail ? (
-                  <span className="flex flex-wrap gap-1.5">
-                    {cityNames.map((c) => <span key={c} className={`rounded-full px-2 text-[11px] font-semibold leading-[18px] text-muted transition-colors ${on ? "bg-white" : "bg-soft"}`}>{c}</span>)}
-                  </span>
-                ) : (
-                  <span className="text-[11.5px] font-semibold text-muted">{t.off}</span>
-                )}
-              </span>
-              <span key={go ? `p${just!.n}` : "p"} className={`col-span-2 col-start-2 grid justify-items-start text-[21px] font-bold leading-none tabular-nums transition-colors duration-300 sm:col-span-1 sm:col-start-auto sm:justify-items-end ${on ? "text-brand-deep" : "text-muted"} ${avail ? "" : "opacity-55"} ${go ? "spd-morph" : ""}`}>
-                <bdi><CountUp value={price} format={fils} from={0} replay={go ? just!.n : 0} /></bdi>
+              <span className="grid justify-items-end text-[21px] font-bold leading-none tabular-nums text-primary">
+                <bdi>{fils(lv ? lv.price : ship.price)}</bdi>
                 <small className="mt-1 text-[11px] font-semibold text-muted">{lang === "ar" ? "د.أ" : "JOD"}</small>
               </span>
-            </label>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </div>
   );
 }
 
 /** «هكذا يختار عميلك عند الدفع»: the merchant sees his checkout's speed choice as his customers will, city by city (the
-    same rule as the checkout and the server: safeOrder shipSpeeds, with the speeds he ticked even before he saves). */
-export function CheckoutPreview({ lang, platform, value }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship">; value: FastLevel[] }) {
+    same rule as the checkout and the server: safeOrder shipSpeeds). */
+export function CheckoutPreview({ lang, platform }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship"> }) {
   const t = speedWords[lang];
   const ship = platform.dukkan_ship;
   const [city, setCity] = useState(() => ship.cities.find((c) => c.en === "Amman")?.en ?? ship.cities[0]?.en ?? "");
   const [picked, setPicked] = useState<string>("standard");
   if (!ship.levels.on || !ship.cities.length) return null;
-  const list = shipSpeeds(ship, value, city);
+  const list = shipSpeeds(ship, city);
   const speed = list.find((x) => speedKey(x) === picked) ?? list[0];
-  const late = sameDayPast(ship, value, city);
+  const late = sameDayPast(ship, city);
   return (
     <aside aria-live="polite" className={`${card} self-start p-5`}>
       <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-fg/10 px-3 py-1 text-xs font-bold"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand" />{t.co}</p>
@@ -721,55 +664,6 @@ export function CheckoutPreview({ lang, platform, value }: { lang: Lang; platfor
       </p>
       {late && <p className="mt-2.5 text-[11.5px] leading-normal text-muted">{t.sameLate.replace("{hour}", hourWords(ship.levels.sameDay.cutoff, lang))}</p>}
     </aside>
-  );
-}
-
-const freeWords = {
-  en: {
-    title: "Free delivery covers",
-    hint: "When an order gets your free delivery, these speeds become free. Any other speed is charged its price.",
-    always: "Always",
-    fixed: "Set by Bastah for every store right now.",
-  },
-  ar: {
-    title: "التوصيل المجاني يشمل",
-    hint: "عندما يحصل الطلب على التوصيل المجاني تصبح هذه السرعات مجانية، وتُحتسب أي سرعة أخرى بسعرها.",
-    always: "دائمًا",
-    fixed: "يحدّده فريق بسطة لكل المتاجر حاليًا.",
-  },
-};
-
-/** With Bastah Ship: «التوصيل المجاني يشمل», which speeds a free delivery discount makes free (owner, 14 Dec 2026: "all
-    those details should be changeable"). Standard always, ticked and locked; the faster speeds he offers that Bastah has
-    on, each ticked when he chose it (saved as shipping.free; until he chooses, Diwan's default is shown ticked). While
-    Diwan doesn't let merchants choose (rules.freeChoice off) the boxes show Diwan's choice and can't be changed. The
-    checkout and the server take the same list (safeOrder freeKeys). Nothing while no faster speed is offered. */
-export function FreeSpeeds({ lang, platform, offered, value, onChange }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship">; offered: FastLevel[]; value: FastLevel[] | undefined; onChange: (v: FastLevel[]) => void }) {
-  const t = freeWords[lang];
-  const ship = platform.dukkan_ship;
-  const fast = FAST_LEVELS.filter((k) => offered.includes(k) && ship.levels[k].on);
-  if (!ship.levels.on || !fast.length) return null;
-  const can = ship.rules.freeChoice;
-  const on = freeKeys("seen", { free: value }, ship.rules);
-  const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
-  return (
-    <fieldset aria-describedby="d-free-note">
-      <legend className="mb-1 text-sm font-semibold [.fold-bare_&]:sr-only">{t.title}</legend>
-      <p id="d-free-note" className="mb-3 text-xs text-muted">{t.hint}{!can && ` ${t.fixed}`}</p>
-      <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-fg/15 p-3">
-        <label className="flex cursor-not-allowed items-center gap-2.5 text-sm">
-          <input type="checkbox" checked disabled className={box} />
-          {LEVEL_NAMES.standard[lang]}
-          <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t.always}</span>
-        </label>
-        {fast.map((k) => (
-          <label key={k} className={`flex items-center gap-2.5 text-sm ${can ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
-            <input type="checkbox" checked={on.includes(k)} disabled={!can} onChange={(e) => onChange(FAST_LEVELS.filter((x) => (x === k ? e.target.checked : on.includes(x))))} className={box} />
-            {LEVEL_NAMES[k][lang]}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
@@ -962,14 +856,14 @@ export function CityGone({ text, city, id = "d-city-gone" }: { text: string; cit
 }
 
 /* A part of the page that folds shut to save room (owner, 18 Dec 2026: "each part of the delivery options can be put
-   away, it takes a lot of the page"): its name and an arrow; open on his first visit, then as he left it (kept in this
-   browser), and always open while it has a mistake to fix. The part's own heading hides inside (the fold names it). */
-const FOLDS_KEY = "bastah-delivery-folds";
-function Fold({ k, title, open: must, children }: { k: string; title: string; open?: boolean; children: React.ReactNode }) {
-  const [shut, setShut] = useState(false);
+   away, it takes a lot of the page"): its name and an arrow; shut on his first visit (owner, 22 Dec 2026), then as he
+   left it (kept in this browser), and always open while it has a mistake to fix. The part's own heading hides inside (the fold names it). */
+const FOLDS_KEY = "bastah-delivery-folds-2";
+function Fold({ k, title, open: must, required = false, children }: { k: string; title: string; open?: boolean; required?: boolean; children: React.ReactNode }) {
+  const [shut, setShut] = useState(true);
   const body = useId();
   useEffect(() => {
-    try { setShut(!!(JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>)[k]); } catch { /* storage unavailable: open */ }
+    try { setShut((JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>)[k] ?? true); } catch { /* storage unavailable: shut */ }
   }, [k]);
   /* a part opened for a mistake (or a link) stays open once the mistake is fixed: it doesn't fold shut under his hand */
   useEffect(() => {
@@ -987,7 +881,7 @@ function Fold({ k, title, open: must, children }: { k: string; title: string; op
   return (
     <div className="rounded-2xl border border-fg/15">
       <button type="button" aria-expanded={open} aria-controls={body} onClick={flip} className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-start text-sm font-semibold transition hover:bg-fg/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-        <span className="min-w-0 flex-1">{title}</span>
+        <span className="min-w-0 flex-1">{title}{required && <RequiredMark />}</span>
         <svg viewBox="0 0 24 24" aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       <div id={body} inert={!open} className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>

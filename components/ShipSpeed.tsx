@@ -112,7 +112,7 @@ export function CountUp({ value, format, from, replay }: { value: number; format
 }
 
 /** The customer's choice of speed: one radio card per speed his city can have, «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
-    with its picture, and a highlight that slides to the one picked. Native radios, so the arrow keys move between them
+    in words, and a highlight that slides to the one picked. Native radios, so the arrow keys move between them
     and a screen reader reads one group. `store`: inside a store's checkout (its colours, through CSS variables); else
     Bastah's own (the merchant's preview of it). `price` writes a speed's price ("Free" included). The options are
     Bastah Ship's speeds, or a merchant's own courier options (their own names; `value` is safeOrder speedKey). */
@@ -136,7 +136,6 @@ export function SpeedChoice({ options, value, onChange, lang, price, label, id, 
             <span className="line-clamp-2 min-w-0 flex-1 text-[12.5px] leading-snug opacity-90">
               <b className="text-[13px] font-bold"><bdi>{speedName(o, lang)}</bdi></b> · <bdi className="font-semibold">{price(o)}</bdi>{time && <> · <bdi>{time}</bdi></>}
             </span>
-            <SpeedArt level={o.level} width={38} store={store} />
           </label>
         );
       })}

@@ -43,6 +43,7 @@ import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry3
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
+import { PaymentMark, type PaymentMethod } from "./PaymentMethodIcon";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
 import { ReportSections, SECTION_TABS, type SectionTab } from "./ReportSections";
 import { bestSellers, monthEnded, monthOf, monthsOfPeriod, monthsStatus, pageFigures, previousPeriod, periodFigures, SETTLE_MS, type MonthState, type PageFigures } from "./closedMonths";
@@ -50,7 +51,6 @@ import { browserSource } from "./tourClosedMonths";
 import { ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
 import { cutNote } from "./orderCut";
-import { IC } from "./walletBits";
 import "./reports.css";
 
 /* the small pieces the home page and Abandoned carts share with Reports live in reportBits.tsx, so those pages load
@@ -216,31 +216,8 @@ function widgetData(w: ReportWidget, section: number, index: number, range: numb
   return { value: 0, a: 0, b: 0, rows };
 }
 
-/* The logo of each payment method, in the same order as the items of the widget. "cash" is drawn here. */
-const PAY_LOGOS: Record<string, string[]> = { "p-methods": ["/logos/visa.png", "/logos/cliq.png", "cash"] };
-
-function PayLogo({ src }: { src: string }) {
-  if (src === "cash") {
-    /* Bastah's own pictogram for cash on delivery, the same one the main page shows */
-    return (
-      <span className="grid h-7 w-10 shrink-0 place-items-center rounded-md bg-white text-primary ring-1 ring-fg/10">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <g transform="rotate(-14 14 7)">
-            <rect x="8" y="2.5" width="12" height="7.5" rx="1.3" />
-            <circle cx="14" cy="6.25" r="1.7" />
-          </g>
-          <path d="M3 14.5h3l3.4 1.8h4.9c1.2 0 1.8 1.4.8 2.1L13 19.6H9L3 18.2" />
-        </svg>
-      </span>
-    );
-  }
-  return (
-    <span className="grid h-7 w-10 shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-fg/10">
-      {/* in the dark the tile is dark and the logo white (they are dark letters on clear ground) */}
-      <img src={src} alt="" className="h-full w-full object-contain p-0.5" />
-    </span>
-  );
-}
+/* The way to pay of each item, in the same order as the items of the widget: shown by its logo (PaymentMethodIcon.tsx) */
+const PAY_ITEMS: Record<string, PaymentMethod[]> = { "p-methods": ["card", "cliq", "cash"] };
 
 function GenericReport({
   widgets,
@@ -338,8 +315,7 @@ function GenericReport({
                       <li key={name}>
                         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
                           <span className="flex min-w-0 items-center gap-2.5">
-                            {PAY_LOGOS[w.id]?.[i] && <PayLogo src={PAY_LOGOS[w.id][i]} />}
-                            <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{name}</span>
+                            {PAY_ITEMS[w.id]?.[i] ? <PaymentMark method={PAY_ITEMS[w.id][i]} name={name} /> : <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{name}</span>}
                           </span>
                           <span dir="ltr" className="shrink-0 text-muted">
                             {w.kind === "breakdown" ? (numbers[w.id] ? d.rows[i].toLocaleString("en-US") : pctText((d.rows[i] / total) * 100)) : w.kind === "ratelist" ? `${d.rows[i]}%` : d.rows[i]}
@@ -519,8 +495,9 @@ function Rate({ value, tone, labels, a, b }: { value: number; tone: string; labe
   );
 }
 
-/** Rows with a bar each; `shown` is what is written at the end of the row (the count when left out). */
-function Bars({ rows, logos }: { rows: { label: string; value: number; shown?: string }[]; logos?: (string | undefined)[] }) {
+/** Rows with a bar each; `shown` is what is written at the end of the row (the count when left out); `pay`: the row is a way
+    to pay, shown by its logo. */
+function Bars({ rows }: { rows: { label: string; value: number; shown?: string; pay?: PaymentMethod }[] }) {
   const { lang } = usePrefs();
   const [open, setOpen] = useState(false);
   const max = Math.max(...rows.map((x) => x.value), 1);
@@ -533,8 +510,7 @@ function Bars({ rows, logos }: { rows: { label: string; value: number; shown?: s
             <li key={`${row.label}-${i}`}>
               <div className="flex items-center justify-between gap-3 text-sm font-semibold">
                 <span className="flex min-w-0 items-center gap-2.5">
-                  {logos?.[i] && <PayLogo src={logos[i] as string} />}
-                  <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{row.label}</span>
+                  {row.pay ? <PaymentMark method={row.pay} name={row.label} /> : <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{row.label}</span>}
                 </span>
                 <span dir="ltr" className="shrink-0 text-muted">{row.shown ?? row.value.toLocaleString("en-US")}</span>
               </div>
@@ -972,11 +948,10 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     const p = paymentsReport(data.orders, span);
     const known = p.card.count + p.cliq.count + p.cash.count;
     const online = p.card.count + p.cliq.count;
-    const logos: Record<string, string | undefined> = { card: "/logos/visa.png", cliq: "/logos/cliq.png", cash: "cash" };
     const keys = PAY_KEYS.filter((k) => k !== "none" || p.none.count > 0);
     return (
       <div className={grid}>
-        {card("rp-methods", w.methods, <Bars rows={keys.map((k) => ({ label: w.pays[k], value: p[k].count, shown: `${p[k].count} · ${money2(p[k].sum)}` }))} logos={keys.map((k) => logos[k])} />, false)}
+        {card("rp-methods", w.methods, <Bars rows={keys.map((k) => ({ label: w.pays[k], value: p[k].count, shown: `${p[k].count} · ${money2(p[k].sum)}`, pay: k === "none" ? undefined : k }))} />, false)}
         {card("rp-online", w.electronic, <Rate value={ratePercent(online, known)} tone="text-success" labels={w.electronicItems} a={online} b={known} />)}
       </div>
     );
@@ -1126,26 +1101,6 @@ function DailySales({ orders, now, lang, picked }: { orders: CountedOrder[]; now
   );
 }
 
-/* each way's own logo in the legend, as the Wallet shows them (owner, 16 Dec 2026: logos, not the names written);
-   cash has none, so the Wallet's cash note; the name stays for screen readers and on hover */
-const PAY_LOGO: Partial<Record<PayKey, string>> = { cliq: "/logos/cliq.png", card: "/logos/visa.png" };
-function PayMark({ k, name }: { k: PayKey; name: string }) {
-  if (k === "none") return <>{name}</>;
-  return (
-    <span className="rp-paylogo" title={name}>
-      {k === "cash" ? (
-        <svg viewBox="0 0 24 24" fill="none" stroke="rgb(var(--dk-good))" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d={IC.cash.d[0]} />
-        </svg>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element -- a small fixed logo from public/logos
-        <img src={PAY_LOGO[k]} alt="" />
-      )}
-      <span className="sr-only">{name}</span>
-    </span>
-  );
-}
-
 /* «طرق الدفع»: a ring of the period's orders by how they were paid (the period's figures, PageFigures.pay), the count in
    its centre, each way's share beside it. Orders added by hand with no way saved show as «غير مسجّلة» only when there
    are some. */
@@ -1186,7 +1141,7 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
           {parts.map(({ k, color }) => (
             <div key={k}>
               <i style={{ background: color }} />
-              <PayMark k={k} name={w.pays[k]} />
+              {k === "none" ? w.pays[k] : <PaymentMark method={k} name={w.pays[k]} short={ordersCopy[lang].cashShort} />}
               <b dir="ltr">{total ? Math.round((p[k].count / total) * 100) : 0}%</b>
             </div>
           ))}

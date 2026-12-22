@@ -34,28 +34,28 @@ const FORMER_MAX = 120;
 /* Free delivery and speeds, for every store (owner, 14 Dec 2026: "all those details should be changeable"; "own
    courier speeds optional, they fill them as they want, Bastah Ship adjustable from Diwan"). Kept with Bastah Ship's
    setting because its page edits the speeds; the own-courier part is for stores that deliver with their own courier.
-   - freeChoice: a merchant chooses which speeds his free delivery covers (the Delivery page). Off: what Diwan sets in
-     freeDefault holds for every store, whatever he chose (his choice is kept for when it is on again).
-   - freeDefault: the speeds free delivery covers besides standard (always covered) for a store that has not chosen:
-     Bastah Ship's express and same day, and a merchant's own courier options (`own`). Starts at standard only.
+   With Bastah Ship a free delivery order always goes at the standard speed (owner, 22 Dec 2026): nothing to set.
+   - freeChoice: a merchant with his own courier chooses which of his options his free delivery covers (the Delivery
+     page). Off: freeDefault holds for every store, whatever he chose (his choice is kept for when it is on again).
+   - freeDefault.own: whether free delivery covers those options for a store that has not chosen. Starts at no.
    - ownSpeeds: a merchant with his own courier may add his own delivery options (a name, a price and a time he writes,
      each switched on or off; safeOrder OwnSpeed). Off: his checkout offers his one fee, as before, and the server
      refuses any other option (his options stay saved for when it is on again).
    - ownMax: the most of those options one store's checkout offers (1 to LIMITS.ownSpeedsMax).
    SAMPLE values, not decided: staff change them in Diwan > Bastah Ship > Settings (safeOrder freeKeys, ownSpeeds). */
-export type DeliveryRules = { freeChoice: boolean; freeDefault: { express: boolean; sameDay: boolean; own: boolean }; ownSpeeds: boolean; ownMax: number };
-const RULES_DEFAULTS: DeliveryRules = { freeChoice: true, freeDefault: { express: false, sameDay: false, own: false }, ownSpeeds: true, ownMax: 4 };
+export type DeliveryRules = { freeChoice: boolean; freeDefault: { own: boolean }; ownSpeeds: boolean; ownMax: number };
+const RULES_DEFAULTS: DeliveryRules = { freeChoice: true, freeDefault: { own: false }, ownSpeeds: true, ownMax: 4 };
 
 /* Bastah Ship's delivery speeds (spec 13 Dec 2026, docs/ship-options-spec.md): standard (the price above, every city it
    serves, always on), express and same day. Bastah's team switches each faster one on or off and sets its price, the time
    the customer reads and the cities it runs in (English names from `cities`; null: every city Bastah Ship serves). Same
-   day also has a cut-off: the hour (Jordan time, 1-23) after which it is not offered that day. A merchant then picks
-   which of the ones that are on his customers can choose (his setup's shipping.speeds); the customer picks at checkout
+   day also has a cut-off: the hour (Jordan time, 1-23) after which it is not offered that day. Every
+   store with Bastah Ship offers the ones that are on (a merchant can't switch one off); the customer picks at checkout
    and the server prices it from here (components/safeOrder.ts shipSpeeds). Not decided yet (owner): every value is a
    sample staff change in Diwan. */
 export const SHIP_LEVELS = ["standard", "express", "sameDay"] as const;
 export type ShipLevel = (typeof SHIP_LEVELS)[number];
-/** The faster speeds, the ones Diwan switches on and a merchant chooses to offer */
+/** The faster speeds, the ones Diwan switches on */
 export const FAST_LEVELS = ["express", "sameDay"] as const satisfies readonly ShipLevel[];
 export type FastLevel = (typeof FAST_LEVELS)[number];
 export type ShipSpeed = { on: boolean; price: number; time: Bi; cities: string[] | null };
@@ -356,7 +356,6 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     policy: { en: "Billed per order. No monthly fee and no contract.", ar: "تُحتسب لكل طلب. بلا اشتراك شهري ولا عقود." },
     features: [
       { en: "Pickup from your address", ar: "استلام من عنوانك" },
-      { en: "Tracking for every order", ar: "تتبّع لكل طلب" },
       { en: "Flat price, no contracts", ar: "سعر ثابت بلا عقود" },
     ],
     levels: LEVEL_DEFAULTS,
@@ -695,7 +694,7 @@ function rulesOf(v: unknown): DeliveryRules | null {
   const bool = (x: unknown, def: boolean) => (x === undefined ? def : typeof x === "boolean" ? x : null);
   const out = {
     freeChoice: bool(v.freeChoice, d.freeChoice),
-    freeDefault: { express: bool(fd.express, d.freeDefault.express), sameDay: bool(fd.sameDay, d.freeDefault.sameDay), own: bool(fd.own, d.freeDefault.own) },
+    freeDefault: { own: bool(fd.own, d.freeDefault.own) },
     ownSpeeds: bool(v.ownSpeeds, d.ownSpeeds),
     ownMax: v.ownMax === undefined ? d.ownMax : wholeIn(v.ownMax, 1, LIMITS.ownSpeedsMax),
   };
@@ -733,7 +732,8 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       if (!isObj(v)) return null;
       const p = cleanMoney(typeof v.price === "number" ? String(v.price) : v.price, LIMITS.shipPrice);
       const cities = biList(v.cities, LIMITS.shipCities, LIMITS.city);
-      const features = biList(v.features, LIMITS.shipFeatures, LIMITS.shipFeature);
+      /* the old starting point about tracking, still in settings saved before it was dropped (owner, 22 Dec 2026) */
+      const features = biList(v.features, LIMITS.shipFeatures, LIMITS.shipFeature)?.filter((f) => f.ar !== "تتبّع لكل طلب");
       /* a pickup city has to be offered, or no store could choose Bastah Ship */
       if (p === "" || !cities?.length || !features || !isObj(v.policy)) return null;
       const levels = levelsOf(v.levels, cities);

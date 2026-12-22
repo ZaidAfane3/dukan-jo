@@ -17,6 +17,7 @@ import { invoiceTax, sheetVat } from "./sheetVat";
 import { JORDAN_TZ } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
+import { PaymentMark } from "./PaymentMethodIcon";
 import { load as loadPages } from "./InfoPages";
 import { publicSettings, usePublicSettings } from "./platformPublic";
 import { pagesForShow } from "./diwan/platformSettings";
@@ -52,6 +53,8 @@ export type SheetData = {
   weight?: string;
   eta?: string;
   method?: string;
+  /* the way to pay itself, so the sheet shows its logo in place of its name */
+  pay?: "cliq" | "cash" | "card";
   items: { name: string; qty: number; price: number; image?: string; desc?: string }[];
   subtotal: number;
   delivery: number;
@@ -121,6 +124,7 @@ export function sampleSheet(L: Lang): SheetData {
     weight: `0.4 ${w.kg}`,
     eta: w.etaVal,
     method: w.cliq,
+    pay: "cliq",
     items: [
       { name: p[0]?.name || w.product1, qty: 1, price: 38, image: p[0]?.images?.[0], desc: w.desc },
       { name: p[1]?.name || w.product2, qty: 1, price: 9.5, image: p[1]?.images?.[0], desc: w.desc },
@@ -164,6 +168,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     customerAddress: pickup ? w.pickup : [o.address, o.city ? inLang(o.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
     carrier,
     method: o.pay ? w[o.pay] : undefined,
+    pay: o.pay,
     items,
     subtotal,
     delivery,
@@ -282,7 +287,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
           <div>
             <p className={grey}>{w.payment}</p>
             <p>{w.amount}: <span dir="ltr">{money(data.total)}</span></p>
-            {data.method && <p>{w.method}: {data.method}</p>}
+            {data.method && <p>{w.method}: {data.pay ? <PaymentMark method={data.pay} name={data.method} size={18} /> : data.method}</p>}
           </div>
         </div>
 

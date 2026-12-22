@@ -1476,11 +1476,9 @@ function ShippingStep({ store, onSave }: StepProps) {
         focusFirst([next.pays && "ob-ship-pays", next.city && "ob-ship-city", next.address && "ob-ship-address"].filter(Boolean) as string[]);
         return;
       }
-      /* the Bastah Ship speeds he already offers (Delivery page) stay as they are: this step doesn't ask about them */
-      const speeds = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.speeds : undefined;
-      /* and so does his note for Bastah Ship's courier (Delivery page «ملاحظات لمندوب التوصيل») */
+      /* his note for Bastah Ship's courier (Delivery page «ملاحظات لمندوب التوصيل») stays as it is: this step doesn't ask about it */
       const courierNote = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.courierNote : undefined;
-      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(speeds?.length ? { speeds } : {}), ...(courierNote ? { courierNote } : {}) } });
+      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(courierNote ? { courierNote } : {}) } });
     };
     return (
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
@@ -1793,16 +1791,15 @@ function LiveMoment({ slug }: { slug: string }) {
    Page: task list that opens each step
    ==================================================================== */
 
-/* What the Delivery page saved that the setup's shipping step doesn't ask about (the Bastah Ship speeds he offers, his
+/* What the Delivery page saved that the setup's shipping step doesn't ask about (his
    own courier's options, the speeds his free delivery covers, his note for Bastah Ship's courier): kept as saved while
    the way he delivers stays the same, so opening this page or finishing a setup step never drops them */
 function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<SavedSetup["shipping"]>> {
   const was = loadSetup()?.shipping;
   if (!was || was.mode !== mode) return {};
   return {
-    ...(was.speeds?.length ? { speeds: was.speeds } : {}),
     ...(was.options?.length ? { options: was.options } : {}),
-    ...(was.free ? { free: was.free } : {}),
+    ...(mode === "own" && was.free ? { free: was.free } : {}),
     ...(mode === "seen" && was.courierNote ? { courierNote: was.courierNote } : {}),
   };
 }

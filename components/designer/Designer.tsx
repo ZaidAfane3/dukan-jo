@@ -959,7 +959,7 @@ export function Designer() {
     if (dirty && draft && !readOnly && keepWork(draft)) setSaved(JSON.stringify(draft));
   }), [dirty, draft, readOnly]);
 
-  /* The Preview button's tab (app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
+  /* The tab Preview opens (in the ⋯ menu; app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
      unsaved changes too (owner's rule: Preview shows what he sees in the designer; nothing goes live before Save): that
      tab reads it from this window, which opened it, once as it opens. Nothing is saved or sent for it. */
   const designNow = useRef<DesignNow | null>(null);
@@ -1755,8 +1755,8 @@ export function Designer() {
 
   /* the way to other themes, a small market stall under its striped awning (بسطة), an icon unlike every other button
      (owner, 22 Dec 2026). It asks first when there are changes not saved. */
-  const themeStore = (at: string) => (
-    <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className={`dz-stall ${at}`}>
+  const themeStore = (
+    <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className="dz-stall">
       {/* the stall: its Dark body with a doorway, and the awning of five stripes over it */}
       <svg viewBox="0 0 34 30" width="34" height="30" aria-hidden>
         <path d="M4 11h26v15a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z" className="fill-fg" />
@@ -1784,9 +1784,7 @@ export function Designer() {
         <button ref={exitBtn} type="button" onClick={() => tryExit()} aria-label={t.exit} title={t.exit} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg">
           <span className="rtl:-scale-x-100">{railIcons.back}</span>
         </button>
-        {themeStore("lg:hidden")}
         <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:order-none lg:mt-0 lg:w-auto lg:flex-[1_1_0%] lg:gap-3 lg:border-t-0 lg:pt-0">
-        {themeStore("max-lg:hidden")}
         <span className="min-w-0 max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
         {templateMode ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
@@ -2042,27 +2040,29 @@ export function Designer() {
             <span className="rtl:-scale-x-100">{railIcons.redo}</span>
           </button>
         </div>
-        <a
-          href="/preview"
-          target="_blank"
-          rel="noreferrer"
-          /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
-             window, or a middle click, opens the saved store as before */
-          onClick={(e) => {
-            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-            if (window.open(`/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
-          }}
-           title={t.previewBtn} aria-label={t.previewBtn} className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-semibold transition hover:bg-fg/10 xl:px-3">
-          {railIcons.external}
-          <span className="hidden xl:inline">{t.previewBtn}</span>
-        </a>
-
+        {themeStore}
         <div className="relative">
           <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10">
             {railIcons.more}
           </button>
           {moreMenu && (
             <div className="absolute end-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10">
+              <a
+                href="/preview"
+                target="_blank"
+                rel="noreferrer"
+                /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
+                   window, or a middle click, opens the saved store as before */
+                onClick={(e) => {
+                  setMoreMenu(false);
+                  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                  if (window.open(`/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
+                }}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft"
+              >
+                {railIcons.external}
+                {t.previewBtn}
+              </a>
               {sampleChoice && (
                 <button type="button" role="switch" aria-checked={sampleChoice.on} onClick={() => sampleChoice.set(!sampleChoice.on)} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
                   <span className="min-w-0 flex-1">

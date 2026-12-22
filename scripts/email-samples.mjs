@@ -112,6 +112,7 @@ const EMAILS = [
   [MERCHANTS, "2-step turned off by the merchant", "The merchant turned off 2-step sign-in himself.", notice((l) => W.twoStepOffEmail(l, true))],
   /* ---- the store ---- */
   [MERCHANTS, "New order", "A customer orders (if New orders by email is on).", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cash", fulfil: "delivery", order: sampleOrder(l) }))],
+  [MERCHANTS, "New order, paid by CliQ", "The same, while the CliQ payment is awaited.", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cliq", fulfil: "delivery", order: { ...sampleOrder(l), pay: "cliq" } }))],
   [MERCHANTS, "Several new orders", "More orders within 5 minutes of the first: grouped in one email.", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 4, pay: "cliq" }))],
   [MERCHANTS, "A product ran out", "An order took the last piece (if Out of stock by email is on).", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [] }))],
   [MERCHANTS, "A product is running low", "An order brought a product down to its warning number.", notice((l) => W.stockAlertEmail(l, { out: [], low: [{ id: 8, name: S.products[l][1], left: 3 }] }))],
@@ -227,9 +228,11 @@ for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => (f
 /* Diwan's logo, on the emails to Diwan's team (server/emailLayout.ts EMAIL_DIWAN_LOGO_URL) */
 fs.copyFileSync(path.join(ROOT, "public/diwan/png/diwan-lockup-800.png"), path.join(OUT, "diwan-lockup-800.png"));
 /* the sample products' pictures, next to index.html like the brand pictures */
+const PAY_PICTURES = Object.values(L.PAY_LOGOS).map((x) => x.url);
+for (const u of PAY_PICTURES) fs.copyFileSync(path.join(ROOT, "public/logos", path.basename(u)), path.join(OUT, path.basename(u)));
 for (const p of SAMPLE_PICTURES) fs.copyFileSync(path.join(ROOT, "public", p), path.join(OUT, `sample-${path.basename(p)}`));
 const local = (html, up) =>
-  SAMPLE_PICTURES.reduce((h, p) => h.split(site(p)).join(`${up}sample-${path.basename(p)}`), html.split(L.EMAIL_BRAND_URL).join(up).split(L.EMAIL_DIWAN_URL).join(up));
+  SAMPLE_PICTURES.reduce((h, p) => h.split(site(p)).join(`${up}sample-${path.basename(p)}`), PAY_PICTURES.reduce((h, u) => h.split(u).join(`${up}${path.basename(u)}`), html).split(L.EMAIL_BRAND_URL).join(up).split(L.EMAIL_DIWAN_URL).join(up));
 
 const data = EMAILS.map(([group, name, when, build, note]) => {
   const id = slugOf(name);

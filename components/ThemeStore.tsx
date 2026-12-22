@@ -9,7 +9,7 @@ import { usePrefs } from "./Prefs";
 import { PreviewWindow } from "./ThemePopup";
 import { ThemePreview } from "./ThemePreview";
 import { themeWords } from "./themesContent";
-import { Glyph, KL, TwoTone, type KLName } from "./themeIcons";
+import { Glyph, KL, TwoTone } from "./themeIcons";
 import { btnGhost, btnInk, buyBtn, EASE, line, ownedBtn, pillFeatured, pillSoft, roundBtn, shadowLg, shine, SPRING, ThemesHead } from "./themeLook";
 import { refreshCatalog, useCatalog } from "./catalog";
 import { payNote, themePays, usePublicSettings, type ThemePay } from "./platformPublic";
@@ -19,6 +19,7 @@ import { Drawer } from "./dash/Drawer";
 import { DkIcon } from "./dash/Icon";
 import { EmptyState } from "./dash/EmptyState";
 import { usePageTitle } from "./pageTitle";
+import { PaymentMark } from "./PaymentMethodIcon";
 
 /** A theme's price: JOD has 3 decimals (fils), so up to 3 decimals and no trailing zeros (12.345, 12.5, 12), in the dates'
     locale (Western digits in Arabic too). As the mock-up writes it (themes-account.js TA.price): «39 د.أ» in Arabic,
@@ -29,12 +30,9 @@ export const priceText = (n: number, lang: "en" | "ar", free: string) => {
   return lang === "ar" ? `${num} د.أ` : `JOD ${num}`;
 };
 
-/* The theme checkout's ways to pay, each with its two-tone icon (a card, CliQ's paper plane); only the ones Bastah's staff
-   have on in Diwan (platform settings) are offered */
-const methods: { key: ThemePay; icon: KLName }[] = [
-  { key: "card", icon: "card" },
-  { key: "cliq", icon: "cliq" },
-];
+/* The theme checkout's ways to pay, each shown by its logo; only the ones Bastah's staff have on in Diwan (platform
+   settings) are offered */
+const methods: ThemePay[] = ["card", "cliq"];
 
 /* The theme store: a side column with the price filter (on a phone, a Filters button opens it in a drawer; on a wide
    screen a small panel button folds it away and the themes take its room), and the themes beside it as short cards
@@ -591,7 +589,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
   const reduced = useReducedMotion() ?? false;
   const platform = usePublicSettings();
   const open = themePays(platform);
-  const offered = methods.filter((m) => open.includes(m.key));
+  const offered = methods.filter((m) => open.includes(m));
   const [picked, setMethod] = useState<ThemePay>("card");
   /* one switched off in Diwan while the window is open is never kept: the first one still on is chosen */
   const method: ThemePay | null = open.includes(picked) ? picked : open[0] ?? null;
@@ -669,10 +667,9 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
                 {!offered.length && <p role="alert" className="text-sm text-[#c0362c]">{w.checkout.noMethod}</p>}
                 <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-labelledby="theme-pay-label">
                   {offered.map((m) => (
-                    <button key={m.key} type="button" role="radio" aria-checked={method === m.key} disabled={step === "paying"} onClick={() => setMethod(m.key)} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m.key ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
-                      <TwoTone name={m.icon} size={22} />
-                      {w.checkout.methods[m.key]}
-                      <span aria-hidden className={`ms-auto h-[18px] w-[18px] shrink-0 rounded-full transition-[border] duration-300 ${method === m.key ? "border-[6px] border-dk-ink" : "border-2 border-control"}`} />
+                    <button key={m} type="button" role="radio" aria-checked={method === m} disabled={step === "paying"} onClick={() => setMethod(m)} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
+                      <PaymentMark method={m} name={w.checkout.methods[m]} size={24} />
+                      <span aria-hidden className={`ms-auto h-[18px] w-[18px] shrink-0 rounded-full transition-[border] duration-300 ${method === m ? "border-[6px] border-dk-ink" : "border-2 border-control"}`} />
                     </button>
                   ))}
                 </div>

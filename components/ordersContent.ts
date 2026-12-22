@@ -132,6 +132,9 @@ type OrdersCopy = {
   note: string;
   deliveryNote: string;
   payNames: { cliq: string; cash: string; card: string };
+  /* cash on delivery in one word, beside its banknote where the room is small (an order's card, the home page's list, the
+     reports' ring) */
+  cashShort: string;
   cancelledPay: string;
   refundedPay: string;
   changeStatus: string;
@@ -251,6 +254,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     /* the customer's note for the courier, typed at checkout (a delivered order only) */
     deliveryNote: "Delivery notes",
     payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
+    cashShort: "Cash",
     cancelledPay: "Cancelled, not paid",
     refundedPay: "Refunded to the customer",
     changeStatus: "Change order status",
@@ -367,6 +371,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     note: "ملاحظة العميل",
     deliveryNote: "ملاحظات التوصيل",
     payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
+    cashShort: "نقدًا",
     cancelledPay: "ملغي — لم يُدفع",
     refundedPay: "أُعيد المبلغ للعميل",
     changeStatus: "تغيير حالة الطلب",

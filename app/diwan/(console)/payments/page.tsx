@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { shaped, typedText, useListScroll, useListState } from "@/components/diwan/useListState";
-import { METHODS, MethodBadge, methodText, PayLogo, Select, ShopAndOwner, ShopOnly, todayJo, useUrlParam } from "@/components/diwan/shopBits";
+import { MethodBadge, MethodSelect, ShopAndOwner, ShopOnly, todayJo, useUrlParam } from "@/components/diwan/shopBits";
 import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
@@ -230,13 +230,7 @@ export default function PaymentsPage() {
         <div className="grid gap-2 sm:grid-cols-3">
           <label className="block text-sm">
             <span className="mb-1 block text-muted">{t("Method", "الطريقة")}</span>
-            <Select
-              label={t("Method", "الطريقة")}
-              value={method}
-              onChange={pickMethod}
-              className="w-full"
-              options={[{ value: "", label: t("Every method", "كل الطرق") }, ...METHODS.map((m) => ({ value: m, label: methodText(t, m) }))]}
-            />
+            <MethodSelect value={method} onChange={pickMethod} all={t("Every method", "كل الطرق")} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-muted">{t("Paid from", "مدفوعة من")}</span>
@@ -287,10 +281,7 @@ export default function PaymentsPage() {
                         onClick={() => pickMethod(on ? "" : m.method)}
                         className={`${on ? tileOn : tile} text-start transition hover:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
                       >
-                        <span className="flex items-center gap-2.5 text-sm font-semibold">
-                          <PayLogo method={m.method} className="h-9 w-14" />
-                          {methodText(t, m.method)}
-                        </span>
+                        <span className="flex min-h-9 items-center"><MethodBadge method={m.method} size={26} className="text-sm" /></span>
                         <span className="mt-3 block text-2xl font-extrabold tabular-nums tracking-tight">{f.jod(m.total)}</span>
                         <span className="mt-1 block text-xs text-muted">
                           {f.count(m.count, ["payment", "payments"], { one: "دفعة واحدة", two: "دفعتان", few: "دفعات", many: "دفعة" })} · {f.count(m.stores, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}

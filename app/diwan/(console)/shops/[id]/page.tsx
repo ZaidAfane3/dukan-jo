@@ -9,7 +9,7 @@ import { askShopContacts, ContactCell, ContactDialog, type ContactInfo } from "@
 import { ShopNotes } from "@/components/diwan/ShopNotes";
 import { DkIcon } from "@/components/dash/Icon";
 import { ticketHref } from "@/components/diwan/TicketChat";
-import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
+import { MethodBadge, MethodSelect, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
 import { area, Badge, Btn, card, Empty, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
@@ -403,7 +403,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 />
                 <Line
                   k={t("Ways to pay", "طرق الدفع")}
-                  v={sh.store_pays == null ? t("All Bastah has on (not chosen)", "كل ما تتيحه بسطة (لم يختر)") : sh.store_pays === "" ? t("None yet", "لا شيء بعد") : sh.store_pays.split(",").map((p) => (p === "cliq" ? t("CliQ", "كليك") : p === "cash" ? t("Cash on delivery", "الدفع عند الاستلام") : t("Card", "بطاقة"))).join(" · ")}
+                  v={sh.store_pays == null ? t("All Bastah has on (not chosen)", "كل ما تتيحه بسطة (لم يختر)") : sh.store_pays === "" ? t("None yet", "لا شيء بعد") : <span className="inline-flex flex-wrap items-center justify-end gap-x-4 gap-y-1">{sh.store_pays.split(",").map((p) => <MethodBadge key={p} method={p === "cash" ? "cod" : p} className="text-sm" />)}</span>}
                 />
                 {sh.ship_mode === "seen" && (
                   <>
@@ -988,7 +988,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Method *", "الطريقة *")}</span>
-            <Select label={t("Method", "الطريقة")} value={pay.method} onChange={P("method")} className="w-full" options={MARK_METHODS.map((m) => ({ value: m, label: methodText(t, m) }))} />
+            <MethodSelect value={pay.method} onChange={P("method")} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Paid on *", "تاريخ الدفع *")}</span>

@@ -24,7 +24,7 @@ export type PublicSetup = {
   /* only how the store delivers and, with its own courier, its fee per order and the cities it delivers to (left out: all);
      with Bastah Ship, the faster speeds it offers (left out: standard only) and the ones its free delivery covers (left
      out: Diwan's default, safeOrder freeKeys); with its own courier, its own delivery options (safeOrder ownSpeeds) */
-  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[] } | null;
+  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; free?: string[]; options?: OwnSpeed[] } | null;
   /* the ways to pay the merchant chose (left out: an older store, every way Bastah has on) */
   pays?: ("cliq" | "cash" | "card")[];
 };

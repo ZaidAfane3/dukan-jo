@@ -16,10 +16,11 @@ import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { dayNumberOfKey, dayNumberStart } from "./jordanTime";
 import { collectInPeriod, fromFils, orderAt, toFils, type CountedOrder } from "./storeNumbers";
 import { BastahLogo } from "./BastahLogo";
+import { PaymentMark } from "./PaymentMethodIcon";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
 import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./bastahCard";
-import { growIn, Icon, IC, Line, money, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
+import { growIn, Icon, Line, money, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
 import { EmptyState } from "./dash/EmptyState";
 
@@ -38,7 +39,6 @@ type Tab = "all" | WalletPay;
 
 /* the four ways to pay, in the mock-up's order; card and Apple Pay are coming soon, not tied to the cards */
 type MethodKey = "cash" | "cliq" | "card" | "applepay";
-const LOGOS: Record<Exclude<MethodKey, "cash">, string> = { cliq: "/logos/cliq-tight.png", card: "/logos/visa.png", applepay: "/logos/applepay.png" };
 
 const LEVEL_KEYS = ["orange", "silver", "gold", "black"] as const;
 
@@ -670,17 +670,11 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
 }
 
 /* ---------- the ways to pay ---------- */
-const CashIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="rgb(var(--dk-good))" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={IC.cash.d[0]} />
-  </svg>
-);
-function Logo({ k, small = false }: { k: MethodKey; small?: boolean }) {
-  return <span className={`wl-logo${small ? " sm" : ""}${k === "cash" ? " cash" : ""}`} aria-hidden>{k === "cash" ? <CashIcon /> : <img src={LOGOS[k]} alt="" />}</span>;
-}
 function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq") => void }) {
   const platform = usePublicSettings();
   const t = w.t;
+  /* the way's logo, or the banknote with its words */
+  const mark = (k: MethodKey) => <PaymentMark method={k === "applepay" ? "apple" : k} name={w.method(k).name} size={30} className="wl-logo" />;
   const total = d.period.byPay.cash + d.period.byPay.cliq + d.period.byPay.card;
   return (
     <section className="wl-panel wl-sec" aria-labelledby="wl-methods">
@@ -699,10 +693,9 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
               <div key={k} className="wl-m off soon" aria-disabled="true">
                 <span className="wl-soon">{t("قريبًا!", "Coming soon!")}</span>
                 <div className="wl-mt">
-                  <Logo k={k} />
+                  {mark(k)}
                   <span className="wl-sw" aria-hidden />
                 </div>
-                <b>{m.name}</b>
                 <p>{m.how}</p>
               </div>
             );
@@ -713,10 +706,9 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
               <div key={k} data-mk={k} className="wl-m off soon" aria-disabled="true">
                 <span className="wl-soon">{t("قريبًا!", "Coming soon!")}</span>
                 <div className="wl-mt">
-                  <Logo k={k} />
+                  {mark(k)}
                   <span className="wl-sw" aria-hidden />
                 </div>
-                <b>{m.name}</b>
                 <p>{m.how}</p>
               </div>
             );
@@ -726,7 +718,7 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
           return (
             <div key={k} data-mk={k} className={`wl-m${on ? "" : " off"}`}>
               <div className="wl-mt">
-                <Logo k={k} />
+                {mark(k)}
                 {/* flips right here (Space and Enter too: it is a button) */}
                 <button
                   type="button"
@@ -738,7 +730,6 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
                   onClick={() => flip(k)}
                 />
               </div>
-              <b>{m.name}</b>
               <p>{m.how}</p>
               <div className="wl-foot">
                 <div className="wl-mv">
@@ -782,7 +773,7 @@ function ago(ms: number, now: number, lang: Lang) {
 function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void }) {
   const t = w.t;
   /* the tabs: everything, and each way to pay */
-  const tabs: [Tab, string][] = [["all", t("الكل", "All")], ["cash", w.method("cash").name], ["cliq", w.method("cliq").name]];
+  const tabs: [Tab, React.ReactNode][] = [["all", t("الكل", "All")], ...(["cash", "cliq"] as const).map((k): [Tab, React.ReactNode] => [k, <PaymentMark key={k} method={k} name={w.method(k).name} />])];
   const rows = d.rows.filter((r) => tab === "all" || r.pay === tab);
   const cell = (v: number) => (
     <span className="wl-num">
@@ -830,10 +821,7 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
                       <div className="small">{ago(r.at, d.now, lang)}</div>
                     </td>
                     <td className="muted">
-                      <span className="wl-paycell">
-                        <Logo k={r.pay} small />
-                        {w.method(r.pay).name}
-                      </span>
+                      <PaymentMark method={r.pay} name={w.method(r.pay).name} />
                     </td>
                     <td className="end">
                       <span className={r.back ? "back" : undefined}>{cell(r.amount)}</span>
@@ -988,7 +976,7 @@ function CardModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
                 {st === "cur" && <span className="wl-you">{t("بطاقتك", "Your card")}</span>}
               </b>
               <small>{k ? ordersText(steps[k], lang) : t("البداية", "The start")}</small>
-              <small className="m">{k === 0 ? `${t("تفتح ", "Opens ")}${w.method("cash").name}${t(" و", " and ")}${w.method("cliq").name}` : t("مزايا قريبًا", "Perks coming soon")}</small>
+              {k > 0 && <small className="m">{t("مزايا قريبًا", "Perks coming soon")}</small>}
               <span className="sr-only">{st === "done" || st === "cur" ? t("وصلت إليها", "Reached") : st === "nx" ? t("التالية", "Next") : t("مقفلة", "Locked")}</span>
             </li>
           );

@@ -699,9 +699,9 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
 
 /* ---------------- free delivery and own couriers ---------------- */
 
-/** «التوصيل المجاني والسرعات»: which speeds a store's free delivery covers. Standard always; Diwan's default for the
-    faster ones (express, same day) and for a merchant's own courier options, and whether merchants may choose their own
-    on the Delivery page (off: Diwan's default holds for every store, the server too: safeOrder freeKeys). Then the own
+/** «التوصيل المجاني والسرعات»: with Bastah Ship free delivery is always the standard speed (nothing to set). For a
+    merchant's own courier: whether it covers his options by default, and whether he may choose himself on the Delivery
+    page (off: the default holds for every store, the server too: safeOrder freeKeys). Then the own
     courier options: on or off for every store (off: his checkout offers his fee only and the server refuses the rest)
     and the most one store offers (safeOrder ownSpeeds). Saved as `rules` of the dukkan_ship setting. */
 function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
@@ -724,8 +724,8 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
         <h2 className="text-base font-bold">{t("Free delivery and speeds", "التوصيل المجاني والسرعات")}</h2>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
           {t(
-            "Which speeds a store's free delivery makes free. Standard always is; any other speed is charged its price unless it is ticked.",
-            "السرعات التي يجعلها التوصيل المجاني لدى المتجر مجانية. العادي مشمول دائمًا، وأي سرعة أخرى تُحتسب بسعرها ما لم تُحدَّد.",
+            "With Bastah Ship, free delivery is always the standard speed. A faster one is charged its price.",
+            "مع شحن بسطة، التوصيل المجاني دائمًا بالسرعة العادية، والسرعة الأسرع تُحتسب بسعرها.",
           )}
         </p>
       </div>
@@ -737,10 +737,10 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
             {t(LEVEL_NAMES.standard.en, LEVEL_NAMES.standard.ar)}
             <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t("Always", "دائمًا")}</span>
           </label>
-          {(["express", "sameDay", "own"] as const).map((k) => (
+          {(["own"] as const).map((k) => (
             <label key={k} className="flex cursor-pointer items-center gap-2.5 text-sm">
               <input type="checkbox" checked={draft.freeDefault[k]} onChange={(e) => setDraft((x) => ({ ...x, freeDefault: { ...x.freeDefault, [k]: e.target.checked } }))} className={box} />
-              {k === "own" ? t("Own-courier options", "خيارات المندوب الخاص") : t(LEVEL_NAMES[k].en, LEVEL_NAMES[k].ar)}
+              {t("Own-courier options", "خيارات المندوب الخاص")}
             </label>
           ))}
         </div>
@@ -750,7 +750,7 @@ function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
           <b className="text-[14px] font-bold">{t("Merchants choose", "التاجر يختار")}</b>
           <p className="mt-0.5 text-[12.5px] text-muted">
             {draft.freeChoice
-              ? t("Each merchant picks the speeds his free delivery covers on his Delivery page. A store that hasn't picked gets the default above.", "يختار كل تاجر من صفحة التوصيل السرعات التي يشملها توصيله المجاني. المتجر الذي لم يختر يأخذ الافتراضي أعلاه.")
+              ? t("A merchant with his own courier picks which of his options his free delivery covers, on his Delivery page. A store that hasn't picked gets the default above.", "يختار التاجر الذي يوصّل بمندوبه الخاص من صفحة التوصيل الخيارات التي يشملها توصيله المجاني. المتجر الذي لم يختر يأخذ الافتراضي أعلاه.")
               : t("Off: the default above holds for every store, whatever a merchant picked (his pick is kept for when this is on again).", "متوقف: يسري الافتراضي أعلاه على كل المتاجر مهما اختار التاجر (يُحفظ اختياره لحين التشغيل مجددًا).")}
           </p>
         </div>
