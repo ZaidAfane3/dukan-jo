@@ -320,7 +320,7 @@ export const SITE_DEFAULTS: SiteContent = {
       title: head(bi("Orders, products and reports in one dashboard.", "الطلبات والمنتجات والتقارير في لوحة واحدة."), none, none),
       points: [
         bi("See discounted products, and what is sold out or running low.", "تابع المنتجات المخفّضة والتي نفدت أو قاربت على النفاد."),
-        bi("Every order’s status: new, awaiting review, processing, out for delivery.", "حالة كل طلب: جديد، بانتظار المراجعة، قيد التنفيذ، جاري التوصيل."),
+        bi("Every order’s status: new, processing, out for delivery.", "حالة كل طلب: جديد، قيد التنفيذ، جاري التوصيل."),
         bi("Explore a ready demo store before you start.", "جرّب متجرًا تجريبيًا جاهزًا قبل أن تبدأ."),
       ],
       link: link("Open the demo dashboard", "افتح لوحة التحكم التجريبية", "/demo"),

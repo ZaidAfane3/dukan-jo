@@ -232,7 +232,7 @@ export const DIWAN_SCHEMA = `
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     status           TEXT NOT NULL DEFAULT 'pending'
-                     CHECK (status IN ('pending', 'review', 'processing', 'shipping', 'delivered', 'cancelled', 'refunded')),
+                     CHECK (status IN ('pending', 'processing', 'shipping', 'delivered', 'cancelled', 'refunded')),
     items            JSONB NOT NULL DEFAULT '[]',
     subtotal         NUMERIC(12, 3) NOT NULL,
     discount         NUMERIC(12, 3) NOT NULL DEFAULT 0,
@@ -1112,13 +1112,14 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS documents_waiting_sent ON documents (sent_at) WHERE status = 'waiting' AND NOT draft AND removed_at IS NULL;
   CREATE INDEX IF NOT EXISTS ticket_messages_merchant ON ticket_messages (created_at) WHERE author = 'merchant';
   CREATE INDEX IF NOT EXISTS store_orders_ship_new ON store_orders (created_at) WHERE ship_by = 'dukkan';
-  /* ship_ready_at: when a store order became Bastah Ship's to deliver: when it was placed, or for a big order that waited
-     for the merchant ("review"), or one brought back from cancelled or refunded, when he moved it on (server/storeOrders.ts
+  /* ship_ready_at: when a store order became Bastah Ship's to deliver: when it was placed, or for one brought back from cancelled or refunded, when he moved it on (server/storeOrders.ts
      setStoreOrderStatus). Diwan's red number beside Bastah Ship counts from it, so an order confirmed after staff last
      opened the page is still new to them. Orders from before it was kept take the time they were placed. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_ready_at TIMESTAMPTZ;
   ALTER TABLE store_orders ALTER COLUMN ship_ready_at SET DEFAULT now();
   UPDATE store_orders SET ship_ready_at = created_at WHERE ship_ready_at IS NULL;
+  /* "Awaiting review" is gone (owner, 23 Dec 2026): an order saved with it is a new one */
+  UPDATE store_orders SET status = 'pending' WHERE status = 'review';
   CREATE INDEX IF NOT EXISTS store_orders_ship_ready ON store_orders (ship_ready_at) WHERE ship_by = 'dukkan';
   CREATE INDEX IF NOT EXISTS shops_created ON shops (created_at);
   CREATE INDEX IF NOT EXISTS store_reports_created ON store_reports (created_at);
@@ -1726,6 +1727,9 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS order_status_history_at ON order_status_history (account_id, changed_at);
   /* a page of store orders reads only its own orders' rows (server/reportData.ts orderFactsFor) */
   CREATE INDEX IF NOT EXISTS order_status_history_store ON order_status_history (store_order_id) WHERE store_order_id IS NOT NULL;
+  /* the status "Awaiting review" is gone (see store_orders above): its rows say New */
+  UPDATE order_status_history SET from_value = 'pending' WHERE field = 'status' AND from_value = 'review';
+  UPDATE order_status_history SET to_value = 'pending' WHERE field = 'status' AND to_value = 'review';
 
   /* Refunds: one row per refund, with its amount. lines NULL: the whole order (what was left of it), written when an
      order becomes refunded. lines [{ i, q, b, n }]: some of its products came back through a return request (order_returns):

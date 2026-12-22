@@ -346,7 +346,7 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
 /** The order panel: number, time and status, the customer, the products and under them every money line of the order as
     one receipt (owner, 15 Dec 2026: "everything should be under the summary of order"): the products' subtotal, the
     discount (a code's or an automatic one's, with their names), the delivery fee, the total, then how it is paid and whether it is paid. Then the delivery, the
-    page's extras, the journey through the five stages, and the footer's invoice and one-step move. No money line lives
+    page's extras, the journey through the four stages, and the footer's invoice and one-step move. No money line lives
     anywhere else in the panel. `payAction`: what the page
     does with the payment («تم استلام الدفع»), under its status. `extras`: what the page keeps that the mock-up has no
     place for (reaching the customer, the Bastah Ship state, the customer's note, cancelling, deleting). */
@@ -506,7 +506,7 @@ export function OrderPanel({
           )}
         </div>
 
-        {/* delivered to the customer and on one of the five stages: the journey, then the delivery (OrderPath.tsx) */}
+        {/* delivered to the customer and on one of the four stages: the journey, then the delivery (OrderPath.tsx) */}
         {path && <OrderPath key={row.id} lang={lang} at={at} created={row.created} method={way && methodText} address={place} />}
 
         {/* the others (pickup, cancelled, refunded): the delivery here and the plain list of stages at the end.
@@ -542,7 +542,7 @@ export function OrderPanel({
 
         {extras}
 
-        {/* «مسار الطلب»: the five stages, ticked up to where the order is */}
+        {/* «مسار الطلب»: the four stages, ticked up to where the order is */}
         {!path && (
           <>
             <h3 className="ob-h3" style={{ marginBottom: 12 }}>{b.journey}</h3>

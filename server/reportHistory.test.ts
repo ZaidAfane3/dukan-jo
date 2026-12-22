@@ -114,7 +114,7 @@ describe("store orders: every status change is kept, in its transaction", () => 
 
   it("nothing is written when the change is refused (the order changed meanwhile)", async () => {
     fake.order = cashOrder("pending");
-    expect(await setStoreOrderStatus("7", "55", "processing", "review")).toEqual({ result: "changed" });
+    expect(await setStoreOrderStatus("7", "55", "processing", "shipping")).toEqual({ result: "changed" });
     expect(history()).toEqual([]);
   });
 

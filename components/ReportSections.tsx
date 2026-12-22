@@ -386,7 +386,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
   const cancelBefore = op.cancelRate;
   const st = ordersCopy[lang].statuses;
   const WAYS: Way[] = ["dukkan", "own", "pickup", "nothing", "none"];
-  const WAITING: StatusKey[] = ["pending", "review", "processing"];
+  const WAITING: StatusKey[] = ["pending", "processing"];
   const countRow = (label: string, v: number, all: number) => ({ label, value: v, shown: `${v.toLocaleString("en-US")} · ${Math.round(pct(v, all))}%` });
   return (
     <div key="orders" className="rp-sec rp-reveal">

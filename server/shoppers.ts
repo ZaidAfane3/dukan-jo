@@ -427,7 +427,7 @@ export type ShopperOrder = {
   number: number;
   store: { name: string; slug: string };
   created: number;
-  status: "pending" | "review" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
+  status: "pending" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
   items: ShopperOrderLine[];
   subtotal: number;
   discount: number;
@@ -449,7 +449,7 @@ export type ShopperOrder = {
   nextCode?: { code: string; ends: string };
 };
 
-const STATUSES = new Set(["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"]);
+const STATUSES = new Set(["pending", "processing", "shipping", "delivered", "cancelled", "refunded"]);
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 function lineOf(x: unknown): ShopperOrderLine[] {

@@ -916,7 +916,7 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
    stock there is. The stock is taken when the order is really on: a cash order (on delivery or at pickup) once the
    merchant confirms it (moves it to one of CONFIRMED_STATUSES), a card or CliQ order once its payment is confirmed. It is
    checked again then, and the confirmation is refused when there is not enough left. Cancelling or refunding gives back
-   what was taken, once; an order that took nothing gives nothing back. A cash order moved back to New or Awaiting review
+   what was taken, once; an order that took nothing gives nothing back. A cash order moved back to New
    (an undo of its confirmation) gives it back too. Orders placed before this rule took their stock when they were placed
    and keep it. The server (server/storeOrders.ts) and the merchant's own preview orders (Orders.tsx) both decide with
    holdsStockAfter. */
@@ -931,7 +931,7 @@ export function holdsStockAfter(o: { pay?: string; paid?: boolean }, held: boole
   if (stockOff(to)) return false;
   if (o.pay === "card" || o.pay === "cliq") return held || o.paid === true;
   if (CONFIRMED_STATUSES.includes(to)) return true;
-  /* back to New or Awaiting review from a confirmed status: not confirmed any more */
+  /* back to New from a confirmed status: not confirmed any more */
   if (CONFIRMED_STATUSES.includes(from)) return false;
   return held;
 }

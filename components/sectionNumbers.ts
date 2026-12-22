@@ -142,7 +142,7 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
     tally(ordersByChannel, channelOf(o), 0);
     const way = wayOf(o);
     ways[way] += 1;
-    if (way === "none" && (o.status === "pending" || o.status === "review" || o.status === "processing" || o.status === "shipping")) noCourier += 1;
+    if (way === "none" && (o.status === "pending" || o.status === "processing" || o.status === "shipping")) noCourier += 1;
   }
 
   for (const o of sold) {

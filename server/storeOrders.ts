@@ -160,8 +160,6 @@ export type PlacedOrder = {
   /* delivered by his own courier with no fee set: none is in the total and the receipt says the store confirms it (never
      "Free"). Left out on an order sent again after its answer was lost (the cart then keeps what it showed). */
   feeOpen?: boolean;
-  /* a big order (more than BIG_ORDER_ITEMS pieces): it waits for the store to confirm it ("review"), as any order without taking stock yet */
-  review?: boolean;
   /* the Bastah Ship speed it is delivered at (only on an order Bastah Ship delivers), or the id of his own courier's
      option with its name (`speedName`; standard: left out) */
   speed?: string;
@@ -173,10 +171,6 @@ export type PlacedOrder = {
      delivered (server/nextOrderCodes.ts), which the thank-you page says; left out when none ran */
   nextLater?: boolean;
 };
-
-/** An order with more pieces than this waits for the merchant to confirm it: it is placed as "review" (Awaiting review).
-    Its stock follows the same rule as any order's (taken once it is confirmed, see above). */
-export const BIG_ORDER_ITEMS = 7;
 
 /** What the cart works the delivery and the discount out from, as the store has them now: sent back with a "changed"
     answer, so a customer whose page has older ones (a new delivery fee, offer or coupon) sees the right total */
@@ -521,7 +515,6 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        Ship > Orders) */
     /* who takes it to the customer; nothing to deliver (A2: only codes, services...): nobody, so it never reaches
        Bastah Ship's To deliver list */
-    const big = items.reduce((n, it) => n + Number(it.qty || 0), 0) > BIG_ORDER_ITEMS;
     /* no fee in the total because his own courier has none set (not free by his offer or a coupon): the store confirms it */
     const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon;
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : checkoutShipMode(setup) === "seen" ? "dukkan" : "none";
@@ -542,7 +535,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), v.fulfil,
         /* the customer's details are private: sealed, and opened again only for the shop's own owner (GET /api/orders) */
         seal(v.customer), v.phone ? seal(v.phone) : null, v.email ? seal(v.email) : null,
-        v.city ? seal(v.city) : null, v.address ? seal(v.address) : null, v.note ? seal(v.note) : null, v.pay, attempt, shipBy, big ? "review" : "pending", feeOpen,
+        v.city ? seal(v.city) : null, v.address ? seal(v.address) : null, v.note ? seal(v.note) : null, v.pay, attempt, shipBy, "pending", feeOpen,
         /* the language the customer ordered in: his order emails come in it (server/orderNotices.ts); for a store in one
            language, always that language (server/storeEnglish.ts) */
         orderLang,
@@ -565,7 +558,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       ],
     );
     /* the order is made: the first line of its status history (server/reportData.ts) */
-    await noteOrderChange(c, { accountId: id, orderNo: number, storeOrderId: inserted.rows[0]?.id, from: null, to: big ? "review" : "pending", actor: "customer" });
+    await noteOrderChange(c, { accountId: id, orderNo: number, storeOrderId: inserted.rows[0]?.id, from: null, to: "pending", actor: "customer" });
 
     /* each discount it got counts one more use, by its id, in this same transaction (an online use too, see above); the
        stock is taken only once the order is confirmed */
@@ -608,7 +601,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const orderId = inserted.rows[0]?.id;
     if (v.email && orderId) after.received = () => orderReceivedSoon(id, orderId);
 
-    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil: v.fulfil, pay: v.pay, feeOpen, ...(big ? { review: true } : {}), ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextFrom ? { nextLater: true } : {}) } } };
+    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil: v.fulfil, pay: v.pay, feeOpen, ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextFrom ? { nextLater: true } : {}) } } };
   });
   if (!client && placed.status === 200) {
     after.notice?.();
@@ -1063,7 +1056,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
 /** Changes the status of one of the shop's store orders. "none" when the shop has no such order.
     `from` (optional): the status the order must still have, or nothing changes ("changed"). The Orders page sends it
     with every change, so a change (or an undo) never overwrites one made since (another tab, another device).
-    Stock (the top of this file, safeOrder holdsStockAfter): confirming a cash order (New or Awaiting review to
+    Stock (the top of this file, safeOrder holdsStockAfter): confirming a cash order (New to
     Processing, Out for delivery or Delivered) takes its stock, and is refused ("no-stock", nothing changes) when a
     product still in the shop no longer has enough (per size) for it; the same when an order brought back out of
     cancelled or refunded takes its stock again. Cancelling or refunding an order that took its stock gives back exactly
@@ -1133,11 +1126,11 @@ export async function changeStatusIn(c: PoolClient, accountId: string, serverId:
     /* the next-order code it used goes with it too (server/nextOrderCodes.ts): given back or spent again (the code it came
        with works only while it is delivered, read from the order itself) */
     if (holdsStock(o.status) !== holdsStock(status)) await nextCodesFollowOrder(c, accountId, Number(o.number), o.coupon, holdsStock(status));
-    /* moved on from waiting for him (a big order) or brought back from cancelled or refunded: it is Bastah Ship's to
+    /* brought back from cancelled or refunded: it is Bastah Ship's to
        deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */
     const up = await c.query(
       `UPDATE store_orders SET status = $3, ${PAID_SET}, ${deliveredSet("$3")}, ${archiveSet("$3")}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now(),
-              ship_ready_at = CASE WHEN status IN ('review', 'cancelled', 'refunded') AND $3 NOT IN ('review', 'cancelled', 'refunded') THEN now() ELSE ship_ready_at END
+              ship_ready_at = CASE WHEN status IN ('cancelled', 'refunded') AND $3 NOT IN ('cancelled', 'refunded') THEN now() ELSE ship_ready_at END
         WHERE id = $1 AND account_id = $2 RETURNING payment_status`,
       items !== null ? [serverId, accountId, status, holds, items] : [serverId, accountId, status, holds],
     );

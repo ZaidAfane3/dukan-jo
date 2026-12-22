@@ -5,12 +5,11 @@ import { BOARD_STAGES, agoText, boardCopy, ordersCopy } from "./ordersContent";
 import "./orderPath.css";
 
 /* An order's journey and its delivery, in the merchant's order panel (components/OrderBoard.tsx OrderPanel), from the
-   owner's design of 23 Dec 2026. For an order that is delivered to the customer and is on one of the five stages; a
+   owner's design of 23 Dec 2026. For an order that is delivered to the customer and is on one of the four stages; a
    pickup, cancelled or refunded order keeps the panel's plain list. */
 
 const PICTURES: Record<(typeof BOARD_STAGES)[number], string> = {
   pending: "new",
-  review: "review",
   processing: "preparing",
   shipping: "out-for-delivery",
   delivered: "delivered",

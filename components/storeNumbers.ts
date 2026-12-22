@@ -32,7 +32,7 @@ export type CountedOrder = Order & { payment?: "test" | "unpaid" | "paid" };
     - "sale": a store order delivered (or picked up): the money is in; a card or CliQ store order he marked "Payment
       received" (whatever its status); an order he added himself as soon as the Orders page calls it "Paid" (any status
       after pending), so the two pages agree
-    - "expected": a store order still on its way (pending, in review, being prepared, out for delivery: cash on
+    - "expected": a store order still on its way (pending, being prepared, out for delivery: cash on
       delivery), or an order he added himself that is still pending */
 export type SaleState = "sale" | "expected" | "none";
 /** A test order: placed on the store (or its preview) and paid by card or CliQ, which no payment takes yet, so nothing
@@ -50,7 +50,7 @@ export function saleState(o: Pick<CountedOrder, "status" | "channel" | "pay" | "
   return o.status === "delivered" ? "sale" : "expected";
 }
 const countsAsSale = (o: CountedOrder) => saleState(o) === "sale";
-/** Money still to collect on an order: it is on its way (saleState "expected": pending, in review, being prepared, out
+/** Money still to collect on an order: it is on its way (saleState "expected": pending, being prepared, out
     for delivery; one he added himself still pending), never a refunded or cancelled one. The one rule the Payments card
     and file («ما زال للتحصيل») and the Wallet («يُحصّل عند التسليم») share. */
 export const stillToCollect = (o: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean => saleState(o) === "expected";
@@ -837,7 +837,7 @@ export function ordersReport(orders: CountedOrder[], span: Span, asOf: number = 
   /* the orders placed in the period, as they stood at its end (orderAt): a closed period never changes */
   const placed = orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, asOf));
   const list = placed.filter((o) => !isTestOrder(o));
-  const byStatus = { pending: 0, review: 0, processing: 0, shipping: 0, delivered: 0, cancelled: 0, refunded: 0 } as Record<StatusKey, number>;
+  const byStatus = { pending: 0, processing: 0, shipping: 0, delivered: 0, cancelled: 0, refunded: 0 } as Record<StatusKey, number>;
   for (const o of list) byStatus[o.status] += 1;
   /* the Jordan days of the period: each day's orders by the day placed, its net sales by salesDay */
   const days = jordanDays(span, Infinity);

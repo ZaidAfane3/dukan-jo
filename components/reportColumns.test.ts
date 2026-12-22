@@ -362,7 +362,7 @@ function rng(seed: number) {
 describe("the sales split holds to the fils for random orders", () => {
   it("gross − discounts = net; net + delivery = charged; cash + CliQ + card + not recorded = charged; Total = the sum of the days", () => {
     const r = rng(7);
-    const statuses = ["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"] as const;
+    const statuses = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"] as const;
     const pays = ["cash", "cliq", "card", undefined] as const;
     for (let run = 0; run < 60; run++) {
       const orders: ReportOrder[] = Array.from({ length: 30 }, (_, i) => {

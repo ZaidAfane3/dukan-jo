@@ -20,7 +20,7 @@ type ShipOrder = {
   id: string;
   number: number;
   createdAt: string;
-  status: "pending" | "review" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
+  status: "pending" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
   ship: { state: ShipState; note: string | null; at: string | null; by: string | null };
   /* courierNote: the merchant's standing note for the courier at pickup (his Delivery options), "" when none */
   store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string; courierNote?: string };
@@ -40,7 +40,6 @@ type Data = { result: "ok"; rows: ShipOrder[]; next: string | null; total: numbe
 /* the merchant's own words for their order's status, as their Orders page shows them (components/ordersContent.ts) */
 const MERCHANT_STATUS: Record<ShipOrder["status"], { en: string; ar: string }> = {
   pending: { en: "Awaiting payment", ar: "بانتظار الدفع" },
-  review: { en: "Awaiting review", ar: "بانتظار المراجعة" },
   processing: { en: "Processing", ar: "قيد التنفيذ" },
   shipping: { en: "Out for delivery", ar: "جاري التوصيل" },
   delivered: { en: "Delivered", ar: "تم التوصيل" },
@@ -384,7 +383,6 @@ function useWhy() {
     if (r.ok) return null;
     const res = r.data?.result;
     if (res === "return-open") return t("Not saved: the customer returned products of this order and the store hasn't finished the return yet.", "لم يُحفظ: أرجع العميل منتجات من هذا الطلب ولم ينهِ المتجر الإرجاع بعد.");
-    if (res === "review") return t("Not saved: the store hasn't reviewed this big order yet.", "لم يُحفظ: لم يراجع المتجر هذا الطلب الكبير بعد.");
     if (res === "cancelled" || r.status === 409) return t("Not saved: the store cancelled or refunded this order.", "لم يُحفظ: ألغى المتجر هذا الطلب أو استرجعه.");
     if (res === "none" || r.status === 404) return t("Not saved: this order is no longer there.", "لم يُحفظ: هذا الطلب لم يعد موجودًا.");
     const refused = refusedWords(t, r);
@@ -402,8 +400,6 @@ function Actions({ o, onChanged, onStale }: { o: ShipOrder; onChanged: (words: s
   const [err, setErr] = useState("");
   const [failing, setFailing] = useState(false);
   const locked = stopped(o);
-  /* a big order the merchant has not reviewed yet: the server refuses any mark until he accepts it */
-  const inReview = o.status === "review";
 
   /* one change; a 404 or 409 means the list is out of date, so it is loaded again too */
   const mark = async (state: ShipState, note?: string): Promise<string | null> => {
@@ -452,8 +448,6 @@ function Actions({ o, onChanged, onStale }: { o: ShipOrder; onChanged: (words: s
     <div className="mt-4">
       {locked ? (
         <p className="text-sm text-muted">{t("The store cancelled or refunded this order, so it can't be marked.", "ألغى المتجر هذا الطلب أو استرجعه، فلا يمكن تعليمه.")}</p>
-      ) : inReview ? (
-        <p className="text-sm text-muted">{t("The store hasn't reviewed this big order yet, so it can't be marked.", "لم يراجع المتجر هذا الطلب الكبير بعد، فلا يمكن تعليمه.")}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {o.ship.state !== "delivered" && <Btn onClick={delivered} disabled={busy}>{t("Mark delivered", "تم التوصيل")}</Btn>}

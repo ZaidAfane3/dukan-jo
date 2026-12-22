@@ -249,13 +249,13 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     return line;
   };
 
-  type Status = "pending" | "review" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
+  type Status = "pending" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
   type Plan = { at: number; status?: Status; channel?: 0 | 1; ship?: "dukkan" | "own" | "pickup" | "none"; express?: boolean; who?: number; lines?: [number, number][]; done?: number };
   const plans: Plan[] = [
     /* the orders still on their way, newest first: on the board */
     { at: now - 0.3 * HOUR, status: "pending", channel: 1, ship: "none", who: 0, lines: [[1, 1]] },
     { at: now - 1.6 * HOUR, status: "pending", channel: 1, ship: "pickup", who: 14, lines: [[10, 2], [8, 1]] },
-    { at: now - 5 * HOUR, status: "review", channel: 0, ship: "own", who: 1, lines: [[2, 1], [10, 1]] },
+    { at: now - 5 * HOUR, status: "pending", channel: 0, ship: "own", who: 1, lines: [[2, 1], [10, 1]] },
     { at: now - 20 * HOUR, status: "processing", channel: 1, ship: "dukkan", who: 2, lines: [[3, 1]] },
     { at: now - 26 * HOUR, status: "processing", channel: 1, ship: "none", who: 20, lines: [[12, 1], [10, 1]] },
     { at: now - 30 * HOUR, status: "shipping", channel: 1, ship: "dukkan", express: true, who: 3, lines: [[11, 1]] },

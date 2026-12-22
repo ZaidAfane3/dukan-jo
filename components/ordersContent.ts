@@ -2,19 +2,18 @@ import type { Lang } from "./content";
 
 /* Copy for the Orders and Invoice customization pages, and the words printed on the A4 invoice. */
 
-export const STATUS_KEYS = ["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"] as const;
+export const STATUS_KEYS = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"] as const;
 export type StatusKey = (typeof STATUS_KEYS)[number];
 
 /** The five stages of the order board, in order: an order moves one stage at a time (Orders.tsx). Cancelled and refunded
     are not on the board (owner decides, 13 Dec 2026: they stay as statuses, reached from the order panel). */
-export const BOARD_STAGES = ["pending", "review", "processing", "shipping", "delivered"] as const satisfies readonly StatusKey[];
+export const BOARD_STAGES = ["pending", "processing", "shipping", "delivered"] as const satisfies readonly StatusKey[];
 export type Stage = (typeof BOARD_STAGES)[number];
 
 /** Each status's solid pill (the mock-up's stage colours, owner 10 Dec 2026): background and text. Cancelled and
     refunded keep a muted red of their own. */
 export const STATUS_PILL: Record<StatusKey, string> = {
   pending: "bg-[#F6B27A] text-[#4A2206]",
-  review: "bg-[#F0CE5E] text-[#3F3000]",
   processing: "bg-[#9CC9F2] text-[#0B2E4F]",
   shipping: "bg-[#C6B5F2] text-[#2A1A55]",
   delivered: "bg-success-fill text-fg", /* success: Emerald with Dark words (purple palette, 16 Dec 2026) */
@@ -172,7 +171,6 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     all: "All orders",
     statuses: {
       pending: "New",
-      review: "Awaiting review",
       processing: "Preparing",
       shipping: "Out for delivery",
       delivered: "Delivered",
@@ -293,7 +291,6 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     all: "كل الطلبات",
     statuses: {
       pending: "جديد",
-      review: "بانتظار المراجعة",
       processing: "قيد التجهيز",
       shipping: "خرج للتوصيل",
       delivered: "تم التوصيل",

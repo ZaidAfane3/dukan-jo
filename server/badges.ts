@@ -8,8 +8,7 @@ import { can, type Staff } from "./staff";
    What counts on each page:
      shops:      stores made (a new merchant account)
      payments:   themes bought with a price, and payments another staff member marked as received
-     ship:       orders for Bastah Ship to deliver (not the ones the merchant still has to confirm, nor cancelled ones),
-                 from when they became Bastah's to deliver (a big order: when the merchant confirmed it)
+     ship:       orders for Bastah Ship to deliver (not cancelled ones), from when they became Bastah's to deliver
      tickets:    support tickets opened, or that the merchant wrote in again (a ticket counts once however many messages)
      complaints: reports a customer sent about a store
      documents:  papers sent for checking and still waiting (a courier proof from when it reached Diwan)
@@ -35,7 +34,7 @@ const COUNT_SQL: Record<BadgeTab, string> = {
                   + (SELECT count(*) FROM theme_purchases tp WHERE tp.price > 0 AND tp.paid_at > seen.at)`,
   /* as the Orders list's "Waiting" (server/shipOrders.ts) */
   ship: `SELECT count(*) FROM store_orders o WHERE o.ship_by = 'dukkan' AND o.ship_ready_at > seen.at
-           AND o.ship_state = 'waiting' AND o.status NOT IN ('review', 'cancelled', 'refunded')`,
+           AND o.ship_state = 'waiting' AND o.status NOT IN ('cancelled', 'refunded')`,
   /* a new ticket's first message is the merchant's, so new tickets and replies are both "a merchant wrote" */
   tickets: TICKETS_SQL(`'support'`),
   complaints: `SELECT count(*) FROM store_reports r WHERE r.reporter_kind = 'customer' AND r.created_at > seen.at`,

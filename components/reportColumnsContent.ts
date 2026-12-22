@@ -82,7 +82,7 @@ export const COLUMN_HELP: Record<number, Record<string, Pair>> = {
     delivered: ["من طلبات هذا اليوم: كم منها وُصّل حتى نهاية الفترة.", "Of the orders you got that day: how many were delivered by the end of the period."],
     cancelled: ["من طلبات هذا اليوم: كم منها كان ملغيًا في نهاية الفترة.", "Of the orders you got that day: how many were cancelled at the end of the period."],
     refunded: ["من طلبات هذا اليوم: كم منها كان مسترجعًا في نهاية الفترة.", "Of the orders you got that day: how many were refunded at the end of the period."],
-    open: ["من طلبات هذا اليوم: كم منها لم ينتهِ بعد في نهاية الفترة: جديد، أو قيد المراجعة، أو قيد التجهيز، أو خرج للتوصيل.", "Of the orders you got that day: how many were not finished at the end of the period: new, in review, being prepared or out for delivery."],
+    open: ["من طلبات هذا اليوم: كم منها لم ينتهِ بعد في نهاية الفترة: جديد، أو قيد التجهيز، أو خرج للتوصيل.", "Of the orders you got that day: how many were not finished at the end of the period: new, being prepared or out for delivery."],
     store: ["من طلبات هذا اليوم: ما طلبه العملاء من متجرك.", "Of the orders you got that day: the ones customers placed on your store."],
     hand: ["من طلبات هذا اليوم: ما أضفته بنفسك (من واتساب أو إنستغرام أو اتصال مثلًا).", "Of the orders you got that day: the ones you added yourself (from WhatsApp, Instagram or a call, for example)."],
     dukkan: ["من طلبات هذا اليوم: كم منها يُوصَّل بشحن بسطة.", "Of the orders you got that day: how many go with Bastah Ship."],

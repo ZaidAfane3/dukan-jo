@@ -1,6 +1,6 @@
-/* «مسار الطلب» and «التوصيل» in the merchant's order panel (owner's design, 23 Dec 2026): five objects in one row, the
+/* «مسار الطلب» and «التوصيل» in the merchant's order panel (owner's design, 23 Dec 2026): four objects in one row, the
    current one larger on a coloured tile. The markup: components/OrderPath.tsx. The panel is narrow on every screen, so
-   the small layout asks the panel's width (a container query), never the screen's. All five pictures are 480 x 400 and
+   the small layout asks the panel's width (a container query), never the screen's. All four pictures are 480 x 400 and
    stand on the bottom edge; the grey ones are made grey here. */
 .op {
   --head: var(--font-sans), system-ui, sans-serif;

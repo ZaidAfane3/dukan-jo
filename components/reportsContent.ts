@@ -466,8 +466,8 @@ function words(ar: boolean) {
       pending: {
         title: t("طلبات بانتظار التجهيز", "Orders waiting to go out"),
         desc: t(
-          "طلبات الفترة التي لم تخرج إلى العميل بعد: جديدة، أو قيد المراجعة، أو قيد التجهيز.",
-          "The period's orders that haven't gone out to the customer yet: new, in review, or being prepared.",
+          "طلبات الفترة التي لم تخرج إلى العميل بعد: جديدة، أو قيد التجهيز.",
+          "The period's orders that haven't gone out to the customer yet: new, or being prepared.",
         ),
       },
       /* a channel: the online store, an order he added with no source saved */

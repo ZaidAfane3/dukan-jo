@@ -153,7 +153,6 @@ const words = {
     cashNextPickup: "Pay in cash when you collect your order from the store.",
     cardNext: "Nothing was charged to your card. The store will contact you about payment.",
     placedCard: "Nothing was charged to your card.",
-    placedReview: "This is a big order, so the store will confirm it with you before preparing it.",
     yourOrder: "Your order",
     place: "Place the order",
     errName: "Enter your name.",
@@ -321,7 +320,6 @@ const words = {
     cashNextPickup: "ادفع نقدًا عند استلام طلبك من المتجر.",
     cardNext: "لم يُخصم أي مبلغ من بطاقتك. سيتواصل معك المتجر بخصوص الدفع.",
     placedCard: "لم يُخصم أي مبلغ من بطاقتك.",
-    placedReview: "هذا طلب كبير، لذلك سيؤكده المتجر معك قبل تجهيزه.",
     yourOrder: "طلبك",
     place: "تأكيد الطلب",
     errName: "اكتب اسمك.",
@@ -514,13 +512,13 @@ function keepDetails(slug: string, form: Record<(typeof DETAIL_KEYS)[number], st
 }
 
 /* the server's answer for an order that is in (POST /api/public/store/<link>/orders) */
-type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; /* every discount it got (server/storeOrders.ts PlacedOrder) */ discounts?: unknown; fulfil?: string; feeOpen?: boolean; review?: boolean; speed?: string; speedName?: unknown; /* its next-order code comes on delivery (server/storeOrders.ts PlacedOrder) */ nextLater?: unknown };
+type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; /* every discount it got (server/storeOrders.ts PlacedOrder) */ discounts?: unknown; fulfil?: string; feeOpen?: boolean; speed?: string; speedName?: unknown; /* its next-order code comes on delivery (server/storeOrders.ts PlacedOrder) */ nextLater?: unknown };
 
 /* how long one send of an order may take before it is given up (and sent once more with the same key) */
 const SEND_TIMEOUT = 20_000;
 
 /* the order a checkout placed, for its thank-you */
-type Placed = { /* a code for his next order comes once it is delivered */ nextLater?: boolean; number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; /* the discounts that took something off, each named (its code, or the name customers saw) */ named: Named[]; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean };
+type Placed = { /* a code for his next order comes once it is delivered */ nextLater?: boolean; number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; /* the discounts that took something off, each named (its code, or the name customers saw) */ named: Named[]; delivery: number; fulfil: Fulfil; feeOpen: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean };
 /* the cart had to change at checkout: he sees what changed before ordering. "items": stock or a product's price,
    "delivery": the delivery price (to `fee`), "both", or "total": something else in the total (a coupon's terms)
    (`gone`: the automatic discounts the server found aren't for this customer, each named with why) */
@@ -1108,7 +1106,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       delivery: num(got.delivery, delivery),
       fulfil: got.fulfil === "pickup" || got.fulfil === "delivery" ? got.fulfil : fulfil,
       feeOpen: typeof got.feeOpen === "boolean" ? got.feeOpen : feeOpen,
-      review: got.review === true,
       total: got.total,
       phone: mobile ? `0${mobile}` : phoneIn.trim(),
       email: emailIn.trim().toLowerCase(),
@@ -1481,7 +1478,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       delivery: toFils(fee),
       fulfil: checked.value.fulfil,
       feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
-      review: false,
       total: sum,
       speed: fast ? fast.level : null,
       speedName: fast ? speedName(fast, lang) : "",
@@ -1979,7 +1975,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <SuccessMark />
         <h3 className={s.stateTitle} style={heading}>{doneWords?.title || w.placedTitle}</h3>
         <OrderChip number={placedNow.number} words={w} />
-        {placedNow.review && <p className="mx-auto mt-2 max-w-xs text-xs font-semibold opacity-70">{w.placedReview}</p>}
         {placedNow.nextLater && <p className={`mx-auto mt-3 max-w-xs px-3 py-2 text-xs font-bold ${s.couponOn}`}>{w.nextLater}</p>}
         {/* the merchant's own words for his customers (the designer's thank-you page) */}
         {doneWords?.text && <p dir="auto" className="mx-auto mt-3 max-w-sm whitespace-pre-line text-sm leading-relaxed opacity-80 [overflow-wrap:anywhere]">{doneWords.text}</p>}

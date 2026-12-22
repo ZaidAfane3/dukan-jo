@@ -411,7 +411,7 @@ const ORDERS: FileDef<OrdersRow> = {
     col<OrdersRow>({ id: "delivered", end: true, ar: "تم التوصيل في نهاية الفترة", en: "Delivered at the end of the period", kind: "count", sum: true, value: (r) => r.r.byStatus.delivered }),
     col<OrdersRow>({ id: "cancelled", end: true, ar: "ملغاة في نهاية الفترة", en: "Cancelled at the end of the period", kind: "count", on: true, legacy: true, sum: true, value: (r) => r.r.byStatus.cancelled }),
     col<OrdersRow>({ id: "refunded", end: true, ar: "مسترجعة في نهاية الفترة", en: "Refunded at the end of the period", kind: "count", sum: true, value: (r) => r.r.byStatus.refunded }),
-    col<OrdersRow>({ id: "open", end: true, ar: "ما زالت مفتوحة في نهاية الفترة", en: "Still open at the end of the period", kind: "count", sum: true, value: (r) => r.r.byStatus.pending + r.r.byStatus.review + r.r.byStatus.processing + r.r.byStatus.shipping }),
+    col<OrdersRow>({ id: "open", end: true, ar: "ما زالت مفتوحة في نهاية الفترة", en: "Still open at the end of the period", kind: "count", sum: true, value: (r) => r.r.byStatus.pending + r.r.byStatus.processing + r.r.byStatus.shipping }),
     col<OrdersRow>({ id: "store", end: true, ar: "طلبات المتجر", en: "Store orders", kind: "count", sum: true, value: (r) => r.r.online }),
     col<OrdersRow>({ id: "hand", end: true, ar: "طلبات مضافة يدويًا", en: "Hand-added orders", kind: "count", sum: true, value: (r) => r.r.manual }),
     col<OrdersRow>({ id: "dukkan", end: true, ar: "شحن بسطة", en: "Bastah Ship", kind: "count", sum: true, value: (r) => r.placed.filter((o) => wayOf(o) === "dukkan").length }),

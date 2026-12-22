@@ -67,7 +67,7 @@ export type OrderStep = { at: number; status: Order["status"]; payment?: "test" 
 /** An order as the pages read it, with its facts when the server sent them */
 export type WithFacts = { facts?: OrderFacts };
 
-const STATUSES: readonly Order["status"][] = ["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"];
+const STATUSES: readonly Order["status"][] = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"];
 
 const good = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
