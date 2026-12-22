@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
    startCampaign holds every check, in one transaction: a second press or another tab gets 409 "not-draft"). It goes out
    in the background; the page follows its numbers with GET /api/campaigns. Answers: 200 { campaign }, 400 "invalid"
    (problems), 404 "none", 409 "not-draft" / "no-recipients" / "mobile-soon" / "other-account", 423 "suspended",
-   429 "daily-limit" (max), 503 "no-sender" (email not set up on this server). */
+   429 "too-soon" (gapDays, nextAt), 503 "no-sender" (email not set up on this server). */
 export const POST = merchantRoute(async (req, me, ctx) => {
   if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   const r = await startCampaign(me.id, String(ctx.params.id ?? ""));

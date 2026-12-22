@@ -190,6 +190,8 @@ export function DashScrollbars() {
           if (!rec.bar.hidden) rec.bar.hidden = true;
         };
         if (!r.width || !r.height || max <= 1 || travel <= MIN || seenBottom <= seenTop || r.right <= 0 || r.left >= vw) return hide();
+        /* a window over the page holds it still: the page has no bar then (owner, 22 Dec 2026: many bars at once) */
+        if (page && (getComputedStyle(document.body).overflowY === "hidden" || document.elementFromPoint(vw / 2, vh / 2)?.closest('[aria-modal="true"]'))) return hide();
         /* covered by a dialog, a drawer or the like: no bar (tested at the middle of the part on screen) */
         if (!page) {
           const x = Math.min(Math.max(r.left + r.width / 2, 0), vw - 1);

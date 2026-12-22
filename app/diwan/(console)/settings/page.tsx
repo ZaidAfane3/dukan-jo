@@ -512,60 +512,46 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
   );
 }
 
-/* How often a store may send campaigns (owner, 19 Dec 2026; server/campaigns.ts): the campaigns one store can start in
-   a day, and the days a customer waits between two of the same store's campaigns (0: no gap). 3 and 3 are the owner's
-   numbers. */
+/* How often a store may send campaigns (server/campaigns.ts): one campaign in this many days. 3 is the owner's number
+   (22 Dec 2026). */
 function CampaignLimitsCard({ e }: { e: Entry<"campaign_limits"> }) {
   const t = useT();
   const s = useSaver("campaign_limits", e);
   const v = s.value;
-  /* the boxes keep what is typed; the saved values change only on Save */
-  const asText = (x: typeof v) => ({ perDay: String(x.perDay), gapDays: String(x.gapDays) });
-  const [typed, setTyped] = useState<{ perDay: string; gapDays: string }>(() => asText(e.value));
-  useEffect(() => setTyped(asText(v)), [v]);
-  const range = { perDay: [1, LIMITS.campaignsPerDayMax], gapDays: [0, LIMITS.campaignGapDaysMax] } as const;
-  const num = (k: "perDay" | "gapDays") => wholeIn(typed[k], range[k][0], range[k][1]);
-  const rows = [
-    { k: "perDay" as const, label: t("Campaigns one store can start in a day", "عدد الحملات التي يبدؤها المتجر الواحد في اليوم") },
-    { k: "gapDays" as const, label: t("Days between two campaigns to the same customer (0: no gap)", "عدد الأيام بين حملتين للعميل نفسه (0: بلا فاصل)") },
-  ];
+  /* the box keeps what is typed; the saved value changes only on Save */
+  const [typed, setTyped] = useState(String(e.value.gapDays));
+  useEffect(() => setTyped(String(v.gapDays)), [v]);
+  const days = wholeIn(typed, 1, LIMITS.campaignGapDaysMax);
   return (
     <Section
       title={t("Store campaigns: how often", "حملات المتاجر: كم مرة")}
       sub={t(
-        "Stops stores spamming their customers. A customer gets at most one campaign from the same store in the days set here: when a campaign starts, customers who got one of that store's campaigns within those days are left out, and the merchant sees how many.",
-        "يمنع المتاجر من إغراق عملائها بالرسائل. يصل العميل حملة واحدة على الأكثر من المتجر نفسه خلال الأيام المحددة هنا: عند بدء حملة يُستبعد العملاء الذين وصلتهم حملة من هذا المتجر خلال هذه الأيام، ويرى التاجر عددهم.",
+        "Stops stores spamming their customers: a store can start one campaign, then the next only after the days set here. The merchant sees when.",
+        "يمنع المتاجر من إغراق عملائها بالرسائل: يبدأ المتجر حملة واحدة، ثم التالية بعد عدد الأيام المحدد هنا فقط. ويرى التاجر موعدها.",
       )}
       info={s.info}
       state={s.state}
       button={s.button}
       /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
-      onSave={() => void s.save({ perDay: num("perDay") ?? NaN, gapDays: num("gapDays") ?? NaN })}
+      onSave={() => void s.save({ gapDays: days ?? NaN })}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {rows.map((r) => {
-          const bad = num(r.k) === null;
-          return (
-            <div key={r.k}>
-              <label htmlFor={`campaign-limit-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
-              <input
-                id={`campaign-limit-${r.k}`}
-                dir="ltr"
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                className={`${field} w-32`}
-                value={typed[r.k]}
-                aria-invalid={bad}
-                aria-describedby={bad ? `campaign-limit-${r.k}-bad` : undefined}
-                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
-              />
-              {bad && <p id={`campaign-limit-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from ${range[r.k][0]} to ${range[r.k][1]}.`, `عدد صحيح من ${range[r.k][0]} إلى ${range[r.k][1]}.`)}</p>}
-            </div>
-          );
-        })}
+      <div>
+        <label htmlFor="campaign-limit-days" className="mb-1 block text-xs font-semibold text-muted">{t("Days between two campaigns of the same store", "عدد الأيام بين حملتين للمتجر نفسه")}</label>
+        <input
+          id="campaign-limit-days"
+          dir="ltr"
+          type="text"
+          inputMode="numeric"
+          maxLength={3}
+          className={`${field} w-32`}
+          value={typed}
+          aria-invalid={days === null}
+          aria-describedby={days === null ? "campaign-limit-days-bad" : undefined}
+          onChange={(x) => setTyped(latin(x.target.value))}
+        />
+        {days === null && <p id="campaign-limit-days-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.campaignGapDaysMax}.`, `عدد صحيح من 1 إلى ${LIMITS.campaignGapDaysMax}.`)}</p>}
       </div>
-      <p className="text-xs text-muted">{t("3 campaigns a day and 3 days between campaigns are the owner's numbers.", "3 حملات في اليوم و3 أيام بين الحملات أرقام المالك.")}</p>
+      <p className="text-xs text-muted">{t("3 days is the owner's number.", "3 أيام رقم المالك.")}</p>
     </Section>
   );
 }

@@ -10,7 +10,7 @@ import { pressDepth, PRESS_MS, releaseFrames, RELEASE_MS } from "./pressMotion";
      changes
    - a merchant's store (.store-preview) keeps its theme's own buttons */
 const BUTTONS = 'button, [role="button"], input[type="submit"], input[type="button"], summary, a.dk-btn, a.ob-btn, .dk-press';
-const STILL = ':disabled, [aria-disabled="true"], [aria-haspopup]:not([aria-haspopup="false"]), .store-preview *';
+const STILL = ':disabled, [aria-disabled="true"], [aria-haspopup]:not([aria-haspopup="false"]), .store-preview *, .rp-split > *';
 
 export function PressFeel() {
   useEffect(() => {

@@ -29,11 +29,9 @@ import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
    the buyers' Jordan mobiles, the same way.
 
    Starting one ("Send now", startCampaign) fixes its recipients in one transaction: the campaign must still be a draft
-   (so a double click or a second tab starts it once), the store not suspended, email set up, and the store under its
-   campaigns a day (one that failed with none sent doesn't count). Anti-spam (owner, 19 Dec 2026): a customer gets at most
-   one of the same store's campaigns every gapDays days; anyone who got (or is still getting) one of its campaigns that
-   started within them is left out of the new one and counted in its too_soon (recentlyReached). Both numbers are
-   Diwan's (platform setting campaign_limits: perDay, gapDays; 3 and 3 to start). Then a worker in this server (kickCampaigns) sends it
+   (so a double click or a second tab starts it once), the store not suspended, email set up, and the store past its
+   gap (owner, 22 Dec 2026: one campaign every 3 days, nothing else): it starts at most one campaign every gapDays days,
+   Diwan's number (platform setting campaign_limits). One that failed with none sent doesn't count. Then a worker in this server (kickCampaigns) sends it
    in batches of BATCH through Resend's batch sending, each request on its turn of the one clock all bulk email shares
    (server/resendPace.ts: one request every PACE_MS for all stores' campaigns and «ذكّر الكل» together; Resend allows a
    few requests a second for the whole of Bastah, and sign-in codes must still get through). Every batch carries its own
@@ -311,33 +309,14 @@ const matches = (p: Person, a: CampaignAudience, now: number) =>
   (a.days === 0 || p.last >= now - a.days * 86_400_000) &&
   p.orders >= (a.minOrders > 1 ? a.minOrders : 0);
 
-/** The fingerprints, among this store's customers, that got one of its campaigns that started within the last
-    `gapDays` days, or are still to get one that is sending (waiting, sending or sent; not failed or skipped): the
-    anti-spam gap (see the top of this file). Empty when gapDays is 0. A fingerprint is per channel (contactHash). */
-async function recentlyReached(q: Q, accountId: string, gapDays: number): Promise<Set<string>> {
-  if (gapDays <= 0) return new Set();
-  const { rows } = await q.query(
-    `SELECT DISTINCT r.contact_hash FROM store_campaign_recipients r JOIN store_campaigns c ON c.id = r.campaign_id
-      WHERE c.account_id = $1 AND c.started_at > now() - make_interval(days => $2::int) AND r.status IN ('waiting', 'sending', 'sent')`,
-    [accountId, gapDays],
-  );
-  return new Set(rows.map((r) => String(r.contact_hash)));
-}
-
 /** How a store's campaigns are limited now (Diwan's campaign_limits; `q`: the connection to read through, a held one
     when the caller holds one, server/settings.ts Reader) */
 export const campaignLimits = (q?: Reader): Promise<CampaignLimits> => readSetting("campaign_limits", q);
 
-/** How many of the store's customers a campaign with this audience would reach now (`count`), and how many more match
-    it but are left out because one of the store's campaigns reached them within the last `gapDays` days (`tooSoon`) */
-export async function countAudience(accountId: string, channel: CampaignChannel, audience: CampaignAudience): Promise<{ count: number; tooSoon: number; gapDays: number }> {
+/** How many of the store's customers a campaign with this audience would reach now */
+export async function countAudience(accountId: string, channel: CampaignChannel, audience: CampaignAudience): Promise<{ count: number }> {
   const now = Date.now();
-  const pool = await db();
-  const { gapDays } = await campaignLimits();
-  const [people, recent] = await Promise.all([peopleOf(pool, accountId, channel), recentlyReached(pool, accountId, gapDays)]);
-  const them = people.filter((p) => matches(p, audience, now));
-  const tooSoon = them.filter((p) => recent.has(p.hash)).length;
-  return { count: them.length - tooSoon, tooSoon, gapDays };
+  return { count: (await peopleOf(await db(), accountId, channel)).filter((p) => matches(p, audience, now)).length };
 }
 
 /* ---------------- the merchant's campaigns ---------------- */
@@ -355,8 +334,6 @@ export type CampaignRow = {
   sent: number;
   failed: number;
   skipped: number;
-  /* left out when it started: one of the store's campaigns reached them within Diwan's gap days (anti-spam) */
-  tooSoon: number;
   /* readers who opened it and who pressed its button, each once (null: it carries no counting) */
   opened: number | null;
   clicked: number | null;
@@ -389,7 +366,6 @@ function rowOf(r: Record<string, unknown>): Campaign {
     sent: Number(r.sent) || 0,
     failed: Number(r.failed) || 0,
     skipped: Number(r.skipped) || 0,
-    tooSoon: Number(r.too_soon) || 0,
     opened: r.tracked === true ? Number(r.opened) || 0 : null,
     clicked: r.tracked === true ? Number(r.clicked) || 0 : null,
     note: r.note ? String(r.note) : null,
@@ -399,7 +375,7 @@ function rowOf(r: Record<string, unknown>): Campaign {
     finishedAt: iso(r.finished_at),
   };
 }
-const COLUMNS = `id, channel, status, subject, heading, body, button_label, button_url, audience, recipients, sent, failed, skipped, too_soon, note,
+const COLUMNS = `id, channel, status, subject, heading, body, button_label, button_url, audience, recipients, sent, failed, skipped, note,
                  created_at, updated_at, started_at, finished_at, tracked, opened, clicked`;
 /* the list carries no full texts (they can be long): one campaign's come with campaignOf */
 const listed = (c: Campaign): CampaignRow => {
@@ -407,16 +383,16 @@ const listed = (c: Campaign): CampaignRow => {
   return row;
 };
 
-/* the start of today in Jordan, where the daily allowance starts again */
-const TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman')`;
-/* the campaigns that use one of today's allowance (campaign_limits.perDay): every one started today, except one that reached nobody
-   because sending failed for all of them (email not set up, the sending domain refused): the merchant did nothing wrong.
-   One stopped by Bastah still counts. */
-const USED_TODAY = `started_at >= ${TODAY} AND NOT (status = 'failed' AND sent = 0)`;
+/* the campaigns the gap counts from: every one that started, except one that reached nobody because sending failed for
+   all of them (email not set up, the sending domain refused): the merchant did nothing wrong. One stopped by Bastah
+   still counts. */
+const COUNTED = `started_at IS NOT NULL AND NOT (status = 'failed' AND sent = 0)`;
+/* when the store may start its next one ($2: gapDays): a time to come, or null for now */
+const NEXT_AT = `(SELECT max(started_at) + make_interval(days => $2::int) FROM store_campaigns WHERE account_id = $1 AND ${COUNTED})`;
 
 /** The merchant's campaigns, newest first, a page at a time (`before`: the id the page before gave as `next`), and his
-    numbers: how many campaigns, drafts and messages sent, when the last one started, how many he started today (of
-    Diwan's campaign_limits.perDay; and its gapDays), how many people unsubscribed and how many paused now, how many times each reason was given, and
+    numbers: how many campaigns, drafts and messages sent, when the last one started, when he may start the next (nextAt, null: now;
+    Diwan's campaign_limits.gapDays), how many people unsubscribed and how many paused now, how many times each reason was given, and
     his words for the unsubscribe page. Counts only: never anyone's address. */
 export async function listCampaigns(accountId: string, before: string | null) {
   const pool = await db();
@@ -427,27 +403,28 @@ export async function listCampaigns(accountId: string, before: string | null) {
   );
   const more = rows.length > LIST_PAGE;
   const campaigns = (more ? rows.slice(0, LIST_PAGE) : rows).map((r) => listed(rowOf(r)));
+  const limits = await campaignLimits();
   const s = (
     await pool.query(
       `SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'draft')::int AS drafts, COALESCE(sum(sent), 0)::int AS sent,
-              max(started_at) AS last, count(*) FILTER (WHERE ${USED_TODAY})::int AS today,
+              max(started_at) AS last, ${NEXT_AT} AS next_at,
               (SELECT count(*)::int FROM store_unsubscribes WHERE account_id = $1 AND paused_until IS NULL) AS unsubscribed,
               (SELECT count(*)::int FROM store_unsubscribes WHERE account_id = $1 AND paused_until > now()) AS paused
          FROM store_campaigns WHERE account_id = $1`,
-      [accountId],
+      [accountId, limits.gapDays],
     )
   ).rows[0];
   const shop = await shopOf(pool, accountId);
   /* each reason as many times as the unsubscribes there are now that gave it (store_unsubscribes.reason) */
   const why = await pool.query(`SELECT reason, count(*)::int AS n FROM store_unsubscribes WHERE account_id = $1 AND reason IS NOT NULL GROUP BY reason`, [accountId]);
-  const limits = await campaignLimits();
+  const nextAt = iso(s?.next_at);
   const reasons = Object.fromEntries(UNSUB_REASONS.map((x) => [x, 0])) as Record<UnsubReason, number>;
   for (const w of why.rows) if (unsubReason(w.reason)) reasons[w.reason as UnsubReason] = Number(w.n) || 0;
   return {
     campaigns,
     next: more ? campaigns[campaigns.length - 1].id : null,
     stats: { total: Number(s?.total) || 0, drafts: Number(s?.drafts) || 0, sent: Number(s?.sent) || 0, lastAt: iso(s?.last), unsubscribed: Number(s?.unsubscribed) || 0, paused: Number(s?.paused) || 0, reasons },
-    today: { used: Number(s?.today) || 0, max: limits.perDay },
+    nextAt: nextAt && Date.parse(nextAt) > Date.now() ? nextAt : null,
     gapDays: limits.gapDays,
     emailOn: emailOn(),
     mobileOn: MOBILE_SENDING,
@@ -515,12 +492,11 @@ export type StartResult =
   | { status: 400; body: { result: "invalid"; problems: CampaignProblem[] } }
   | { status: 404; body: { result: "none" } }
   /* not-draft: it started already (a second press, another tab); no-recipients: nobody to send to; mobile-soon: SMS /
-     WhatsApp can't be sent yet; too-soon: everyone it is for got one of the store's campaigns within gapDays */
+     WhatsApp can't be sent yet */
   | { status: 409; body: { result: "not-draft" | "no-recipients" | "mobile-soon"; status?: CampaignStatus } }
-  | { status: 409; body: { result: "too-soon"; gapDays: number; tooSoon: number } }
   | { status: 423; body: { result: "suspended" } }
-  /* the store started campaign_limits.perDay campaigns today */
-  | { status: 429; body: { result: "daily-limit"; max: number } }
+  /* the store's last campaign started less than campaign_limits.gapDays days ago; the next may start at nextAt */
+  | { status: 429; body: { result: "too-soon"; gapDays: number; nextAt: string } }
   /* email is not set up on this server (RESEND_API_KEY / EMAIL_FROM) */
   | { status: 503; body: { result: "no-sender" } };
 
@@ -552,17 +528,13 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     /* the settings through this transaction's own connection, never a second one from the pool while it is held (r3
        PR #47: every start at once each held one and waited for another) */
     const { campaign_limits: limits, campaign_tracking: tracking } = await readSettings(["campaign_limits", "campaign_tracking"], c);
-    const today = await c.query(`SELECT count(*)::int AS n FROM store_campaigns WHERE account_id = $1 AND ${USED_TODAY}`, [accountId]);
-    if (Number(today.rows[0]?.n) >= limits.perDay) return await done({ status: 429 as const, body: { result: "daily-limit" as const, max: limits.perDay } });
+    /* read under the store's lock, so a campaign started a moment ago (committed) counts too */
+    const nextAt = iso((await c.query(`SELECT ${NEXT_AT} AS next_at`, [accountId, limits.gapDays])).rows[0]?.next_at);
+    if (nextAt && Date.parse(nextAt) > Date.now()) return await done({ status: 429 as const, body: { result: "too-soon" as const, gapDays: limits.gapDays, nextAt } });
 
     const now = Date.now();
     const lang = campaignLang(cur);
-    const them = (await peopleOf(c, accountId, cur.channel)).filter((p) => matches(p, cur.audience, now));
-    /* the anti-spam gap: read under the store's lock, so a campaign started a moment ago (committed) counts too */
-    const recent = await recentlyReached(c, accountId, limits.gapDays);
-    const people = them.filter((p) => !recent.has(p.hash));
-    const tooSoon = them.length - people.length;
-    if (!people.length && tooSoon) return await done({ status: 409 as const, body: { result: "too-soon" as const, gapDays: limits.gapDays, tooSoon } });
+    const people = (await peopleOf(c, accountId, cur.channel)).filter((p) => matches(p, cur.audience, now));
     if (!people.length) return await done({ status: 409 as const, body: { result: "no-recipients" as const } });
     /* in parts, so a big list never makes one huge query */
     for (let i = 0; i < people.length; i += 2_000) {
@@ -575,9 +547,9 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
       );
     }
     const up = await c.query(
-      `UPDATE store_campaigns SET status = 'sending', recipients = $3, sender = $4, started_at = now(), updated_at = now(), note = NULL, tracked = $5, too_soon = $6
+      `UPDATE store_campaigns SET status = 'sending', recipients = $3, sender = $4, started_at = now(), updated_at = now(), note = NULL, tracked = $5
         WHERE id = $1 AND account_id = $2 RETURNING ${COLUMNS}`,
-      [id, accountId, people.length, plainText(shop.store), cur.channel === "email" && tracking.on, tooSoon],
+      [id, accountId, people.length, plainText(shop.store), cur.channel === "email" && tracking.on],
     );
     await c.query("COMMIT");
     started = listed(rowOf(up.rows[0]));

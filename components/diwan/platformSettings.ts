@@ -152,15 +152,11 @@ export type DiscountFeatures = Record<DiscountFeature, boolean>;
 export type CouponGuesses = { visitor: number; visitorStore: number; blockHours: number; store: number };
 export const COUPON_GUESS_DEFAULTS: CouponGuesses = { visitor: 10, visitorStore: 10, blockHours: 2, store: 300 };
 
-/* How often a store may send campaigns (server/campaigns.ts; owner, 19 Dec 2026: "we don't want him to spam his
-   customers"):
-   - perDay: the most campaigns one store can start in a day, Jordan time (was the fixed CAMPAIGNS_PER_DAY, 3);
-   - gapDays: a customer gets at most one of the same store's campaigns in this many days. When a campaign starts,
-     anyone who got (or is still getting) one of that store's campaigns that started within gapDays is left out of it
-     and counted as such; the merchant sees how many, before sending and in the campaign's details. 0: no gap.
-   3 and 3 are the owner's numbers. */
-export type CampaignLimits = { perDay: number; gapDays: number };
-export const CAMPAIGN_LIMIT_DEFAULTS: CampaignLimits = { perDay: 3, gapDays: 3 };
+/* How often a store may send campaigns (server/campaigns.ts; "we don't want him to spam his customers"): gapDays: a
+   store starts at most one campaign in this many days. 3 is the owner's number (22 Dec 2026: once every 3 days, instead
+   of 3 a day). */
+export type CampaignLimits = { gapDays: number };
+export const CAMPAIGN_LIMIT_DEFAULTS: CampaignLimits = { gapDays: 3 };
 
 /* Sales tax (VAT) on a store's products (owner, 19 Dec 2026: product prices are tax-included; components/reportFacts.ts):
    - rates: the rates a merchant can choose for a product, in hundredths of a percent (1600 = 16%), each once;
@@ -400,7 +396,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   cart_reminders: CART_REMINDER_DEFAULTS,
   /* 10 wrong codes, then 2 hours (owner, 17 Dec 2026); the store ceiling is a SAMPLE */
   coupon_guesses: COUPON_GUESS_DEFAULTS,
-  /* 3 campaigns a day, and one campaign a customer every 3 days (owner, 19 Dec 2026) */
+  /* one campaign a store every 3 days (owner, 22 Dec 2026) */
   campaign_limits: CAMPAIGN_LIMIT_DEFAULTS,
   /* SAMPLE rates (19 Dec 2026): Jordan's 16% general rate as the standard; the owner confirms the list with an accountant */
   sales_tax: SALES_TAX_DEFAULTS,
@@ -533,7 +529,7 @@ export const LIMITS = {
   /* coupon guessing: 1 to 1,000 wrong codes a visitor, 1 to 72 hours blocked, 1 to 100,000 a store in 15 minutes */
   couponWrongMax: 1_000, couponBlockHoursMax: 72, couponStoreMax: 100_000,
   /* store campaigns: 1 to 20 a day, and 0 (no gap) to 60 days between two to the same customer */
-  campaignsPerDayMax: 20, campaignGapDaysMax: 60,
+  campaignGapDaysMax: 60,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -909,11 +905,10 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return standard === null || !rates.includes(standard) ? null : { rates, standard };
     }
     case "campaign_limits": {
-      /* two whole numbers; one left out takes its starting value, one sent and wrong is refused, never rounded */
+      /* a whole number of days; left out takes its starting value, wrong is refused, never rounded */
       if (!isObj(v)) return null;
-      const perDay = v.perDay === undefined ? CAMPAIGN_LIMIT_DEFAULTS.perDay : wholeIn(v.perDay, 1, LIMITS.campaignsPerDayMax);
-      const gapDays = v.gapDays === undefined ? CAMPAIGN_LIMIT_DEFAULTS.gapDays : wholeIn(v.gapDays, 0, LIMITS.campaignGapDaysMax);
-      return perDay === null || gapDays === null ? null : { perDay, gapDays };
+      const gapDays = v.gapDays === undefined ? CAMPAIGN_LIMIT_DEFAULTS.gapDays : wholeIn(v.gapDays, 1, LIMITS.campaignGapDaysMax);
+      return gapDays === null ? null : { gapDays };
     }
     case "cart_reminders": {
       if (!isObj(v) || typeof v.on !== "boolean") return null;

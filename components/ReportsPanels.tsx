@@ -20,6 +20,7 @@ import { inTypeOrder, pickedOnly, quickColumns } from "./reportPicker";
 import { JORDAN_TZ, jordanParts } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
+import { Select } from "./dash/Select";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 import { storageEventIs } from "./demoSandbox";
 import "./reportPanel.css";
@@ -364,6 +365,8 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
   /* the columns in the file: a new report starts on the type's «نظرة سريعة» / Quick look columns, an edited one on its
      own (an older report with none saved: the columns its file had), a day file's day always in (reportPicker.ts) */
   const [columns, setColumns] = useState<string[]>(() => (initial ? inTypeOrder(initial.section, pickedColumns(initial.section, initial.columns)) : quickColumns(0)));
+  /* the columns he had ticked for each type he left, so going back to it finds them as they were (owner, 22 Dec 2026) */
+  const left = useRef<Record<number, string[]>>({});
   const [bad, setBad] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -448,35 +451,28 @@ function CreateForm({ lang, initial, onCancel, onCreate, firstAt }: { lang: "ar"
               )}
             </div>
             <div className="rp-row">
-              <label className="rp-field">
-                <span className="rp-label">{w.type}</span>
-                {/* PARITY: use Gooey (the dark gooey menu) */}
-                <select
+              <div className="rp-field">
+                <span className="rp-label" id="rp-type-l">{w.type}</span>
+                <Select
                   id="rp-type"
-                  className="rp-select"
-                  data-rp="type"
-                  value={section}
-                  onChange={(e) => {
-                    const next = Number(e.target.value);
+                  className="w-full"
+                  aria-labelledby="rp-type-l"
+                  value={String(section)}
+                  onChange={(v) => {
+                    const next = Number(v);
+                    if (next === section) return;
+                    left.current[section] = columns;
                     setSection(next);
-                    /* another type has other columns: its Quick look afresh */
-                    setColumns(quickColumns(next));
+                    /* another type has other columns: the ones he left it with, else its Quick look */
+                    setColumns(left.current[next] ?? quickColumns(next));
                   }}
-                >
-                  {TYPE_ORDER.map((i) => (
-                    <option key={i} value={i}>{w.types[i]}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="rp-field">
-                <span className="rp-label">{w.period}</span>
-                {/* PARITY: use Gooey (the dark gooey menu) */}
-                <select id="rp-range" className="rp-select" data-rp="period" value={range} onChange={(e) => setRange(Number(e.target.value))}>
-                  {OFFERED_RANGES.map((i) => (
-                    <option key={i} value={i}>{w.ranges[i]}</option>
-                  ))}
-                </select>
-              </label>
+                  options={TYPE_ORDER.map((i) => ({ value: String(i), label: w.types[i] }))}
+                />
+              </div>
+              <div className="rp-field">
+                <span className="rp-label" id="rp-range-l">{w.period}</span>
+                <Select id="rp-range" className="w-full" aria-labelledby="rp-range-l" value={String(range)} onChange={(v) => setRange(Number(v))} options={OFFERED_RANGES.map((i) => ({ value: String(i), label: w.ranges[i] }))} />
+              </div>
             </div>
             {/* the month, quarter or year of a picked period (Jordan time) */}
             {range === PICKED_RANGE && (

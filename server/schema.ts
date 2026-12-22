@@ -1196,7 +1196,7 @@ export const DIWAN_SCHEMA = `
      words, sealed like the store's other data. audience: who it is for (components/campaignRules.ts cleanAudience).
      recipients, sent, failed, skipped: counts only (skipped: unsubscribed meanwhile, or never reached because it was
      stopped). sender: the store's name when it started, the emails' sender (fixed, so a batch sent again is the very same
-     email). started_at counts towards the store's campaigns a day (Diwan's campaign_limits.perDay; not one that failed with none sent). They go with the account. */
+     email). started_at: the store's next campaign starts Diwan's campaign_limits.gapDays days after it (not after one that failed with none sent). They go with the account. */
   CREATE TABLE IF NOT EXISTS store_campaigns (
     id           BIGSERIAL PRIMARY KEY,
     account_id   BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
@@ -1220,9 +1220,6 @@ export const DIWAN_SCHEMA = `
     started_at   TIMESTAMPTZ,
     finished_at  TIMESTAMPTZ
   );
-  /* too_soon: customers its audience matched but left out when it started, because one of the store's campaigns
-     reached them within Diwan's campaign_limits.gapDays (anti-spam, owner 19 Dec 2026). A count only. */
-  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS too_soon INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX IF NOT EXISTS store_campaigns_account ON store_campaigns (account_id, id DESC);
   CREATE INDEX IF NOT EXISTS store_campaigns_started ON store_campaigns (account_id, started_at) WHERE started_at IS NOT NULL;
   CREATE INDEX IF NOT EXISTS store_campaigns_sending ON store_campaigns (started_at) WHERE status = 'sending';

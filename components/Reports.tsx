@@ -1074,7 +1074,8 @@ function DailySales({ orders, now, lang, picked }: { orders: CountedOrder[]; now
       <div className="rp-chead">
         <h2>{w.dailySales}</h2>
         <span className="rp-muted rp-legend">
-          — {curName} · - - {prevName}
+          <span><i aria-hidden />{curName}</span>
+          <span className="is-prev"><i aria-hidden />{prevName}</span>
         </span>
       </div>
       {max === 0 ? (
