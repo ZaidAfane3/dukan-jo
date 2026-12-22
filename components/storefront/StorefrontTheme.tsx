@@ -30,6 +30,7 @@ import { jordanNumber, shownMobile } from "../phone";
 import { latin } from "../digits";
 import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
+import { richPlain } from "../richDoc";
 import { AccountButton, AccountButtonLook, AccountView, accountTabOf, type AccountTab } from "./ShopperAccount";
 /* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
    sections use it too) */
@@ -671,6 +672,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const href = addressFor({ product: null, page: pg.id });
     return [{ key: k, title: pg.title, ...(href ? { href } : { onOpen: () => { setCartOpen(false); setQuick(null); openPageS(pg.id); } }) }];
   });
+  /* its return policy as text, shown on the return page before a request is sent */
+  const returnPage = data.pages.find((x) => x.legal === "returns");
+  const returnPolicy = returnPage ? { title: returnPage.title, text: returnPage.rich ? richPlain(returnPage.rich) : returnPage.content } : null;
   /* a page of the store's own address (?page=<its address or number>), for its links: only a page customers can open
      (one that is gone has no link at all: hideDeadPageLinks) */
   const pageHref = (id: number) => (data.pages.some((p) => p.id === id) ? addressFor({ product: null, page: id }) : undefined);
@@ -2206,7 +2210,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
-          <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
+          <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
         ) : shownProduct ? (
           <>
           {sampleProduct && (
@@ -2251,6 +2255,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                         <p key={i}>{l}</p>
                       ))}
                     </div>
+                  )}
+                  {/* the store's return policy: a customer asks for a return from here (ReturnRequest.tsx) */}
+                  {forCustomers && visitor?.returns && shownPage.legal === "returns" && (
+                    <button type="button" onClick={() => openAccount("returns")} className="mt-8 inline-flex min-h-12 items-center bg-[var(--sf-primary)] px-6 py-3 text-[15px] font-bold text-[var(--sf-on)] transition hover:brightness-95" style={{ borderRadius: "var(--sf-pill)" }}>
+                      {lang === "ar" ? "طلب إرجاع" : "Request a return"}
+                    </button>
                   )}
                 </div>
               </div>

@@ -583,6 +583,10 @@ label:has(> .sr-only) { position: relative; }
   background-size: 220% 220% !important;
   animation: sf-hero-drift 22s ease-in-out infinite;
 }
+/* the check of a sent return request (ReturnRequest.tsx): once */
+@keyframes sfRetPop {
+  from { transform: scale(0.4); opacity: 0; }
+}
 @keyframes sf-hero-drift {
   0%, 100% { background-position: 0% 30%; }
   50% { background-position: 100% 70%; }

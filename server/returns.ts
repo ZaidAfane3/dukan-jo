@@ -225,7 +225,7 @@ export async function newReturnToken(c: Q, accountId: string, storeOrderId: stri
   return token;
 }
 /** The page of a private link: the token after the "#", so it never reaches a server's log or another site's Referer */
-export const returnAddress = (slug: string, token: string) => `https://${SITE_HOST}/${encodeURIComponent(slug)}?returns=1#r=${token}`;
+export const returnAddress = (slug: string, token: string) => `https://${SITE_HOST}/${encodeURIComponent(slug)}?account=returns#r=${token}`;
 
 export type OrderKey = { accountId: string; number: number; id: string };
 
