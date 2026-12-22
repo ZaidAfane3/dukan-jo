@@ -16,6 +16,7 @@
 - Store address: each store lives at bastah.co/<store-link>, with a link name the merchant chooses.
 - Products: pictures, prices, sale prices, sizes for clothing and shoes, stock, categories.
 - Orders: every order in the dashboard; customers order without signing up.
+- Returns: a customer asks for a return from his account, or from the private link in his order email, or with his order number and a code sent to his email. The merchant accepts or refuses it, and chooses how many days returns stay open.
 - Customer accounts: one account across every Bastah store, made automatically by a customer's first order with his mobile number. He signs in with his mobile and a 6-digit code to see his orders in every Bastah store, the ones awaiting payment, his details, and whether stores may send him promotional messages.
 - Payment methods the merchant chooses, such as cash on delivery and CliQ.
 - Delivery: Bastah Ship (Bastah's own delivery), the merchant's own courier (turned on after Bastah approves a proof of the arrangement), or pickup.
@@ -37,6 +38,7 @@
 - عنوان المتجر: كل متجر على العنوان bastah.co/<رابط-المتجر> باسم رابط يختاره التاجر.
 - المنتجات: صور وأسعار وأسعار تخفيض ومقاسات للملابس والأحذية ومخزون وتصنيفات.
 - الطلبات: كل طلب في لوحة التحكم، ويطلب العملاء دون تسجيل.
+- الإرجاع: يطلب العميل الإرجاع من حسابه، أو من الرابط الخاص في رسالة طلبه، أو برقم طلبه ورمز يصل إلى بريده. يقبله التاجر أو يرفضه، ويحدد كم يومًا يبقى الإرجاع متاحًا.
 - حسابات العملاء: حساب واحد عبر كل متاجر بسطة، يُنشأ تلقائيًا مع أول طلب للعميل برقم جواله. يدخل برقم جواله ورمز من 6 أرقام ليرى طلباته في كل متاجر بسطة، والطلبات بانتظار الدفع، وبياناته، وهل تُرسل له المتاجر رسائل ترويجية.
 - طرق دفع يختارها التاجر، مثل الدفع عند الاستلام وكليك.
 - التوصيل: شحن بسطة (توصيل بسطة الخاص)، أو شركة توصيل التاجر (تُفعَّل بعد موافقة بسطة على إثبات الاتفاق)، أو الاستلام من المتجر.
@@ -59,5 +61,7 @@
 - [Themes / الثيمات](https://bastah.co/solutions/themes): the ready-made store themes.
 - [Industries / القطاعات](https://bastah.co/industries): Bastah for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
 - [About / من نحن](https://bastah.co/about) and [Contact / تواصل معنا](https://bastah.co/contact).
-- Every page above has an English version under /en (for example https://bastah.co/en/solutions/payments).
+- [Your store / متجرك](https://bastah.co/your-store): the page at the example store address.
+- [Privacy policy / سياسة الخصوصية](https://bastah.co/privacy) and [Terms / الشروط والأحكام](https://bastah.co/terms), in Arabic and English at the same address.
+- Home, Questions and answers, Pricing, Payments, Shipping, Store design, Marketing, Themes, Industries, About and Contact each have an English version under /en (for example https://bastah.co/en/solutions/payments).
 - [Sitemap](https://bastah.co/sitemap.xml): the website's pages and every live store.
