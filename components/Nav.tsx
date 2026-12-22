@@ -52,7 +52,7 @@ export const menuIcons: Record<MenuIcon, React.ReactNode> = {
   mail: <><path d="M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4ZM2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7" /></>,
 };
 
-/** Whether a merchant is signed in on this browser: the website's "Start now" and "Log in" then lead to the dashboard.
+/** Whether a merchant is signed in on this browser: the website's "Start free" and "Log in" then lead to the dashboard.
     Known only in the browser, so the server's page (and the first drawing) is the signed-out one. */
 export function useSignedIn(): boolean {
   const [on, setOn] = useState(false);
@@ -60,7 +60,7 @@ export function useSignedIn(): boolean {
   return on;
 }
 
-/** The links into the app ("Start now", "Log in"), for a signed-in merchant his dashboard instead */
+/** The links into the app ("Start free", "Log in"), for a signed-in merchant his dashboard instead */
 export function useAppLink(): (href: string) => string {
   const signedIn = useSignedIn();
   return useCallback((href: string) => (signedIn && (href === "/signup" || href.startsWith("/signup?")) ? "/dashboard" : href), [signedIn]);
@@ -243,7 +243,7 @@ const globe = (
 );
 
 /** The website's header (the landing page, the privacy policy and terms, /your-store): the logo, the Solutions and
-    Resources menus and the section links, then the language, "Log in" and "Start now"; below the desktop
+    Resources menus and the section links, then the language, "Log in" and "Start free"; below the desktop
     size a menu button opens the phone menu (a sheet over the page). Styled by components/home.css, inside .lp (on the
     other pages a box of its own that takes no room, so their content keeps its look). */
 export function Nav() {
