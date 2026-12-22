@@ -5,12 +5,14 @@ import { demoConfig, perfumeStore } from "./storefront/demoStores";
 import type { VisitSource, VisitStats } from "./visitStats";
 import { FREE_DELIVERY_OFFER } from "./records";
 import { merchantPlan, PLANS_DEFAULT, type MerchantPlan } from "./plans";
+import { returnAmount, type ReturnReason, type ReturnState, type StoreReturns } from "./returnRules";
+import type { MerchantReturn } from "@/server/returns";
 
 /* Everything the platform tour shows: a made-up perfume store with made-up products, orders,
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 23;
+export const DEMO_SEED_VERSION = 24;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -43,6 +45,9 @@ export const TOUR_COURIER_KEY = "seen-tour-courier";
 
 /** The tour's sign-ups (Customer notifications: the newsletter and back-in-stock numbers, counts only) */
 export const TOUR_SIGNUPS_KEY = "seen-tour-signups";
+/* the tour's return requests (components/OrderReturns.tsx) and their settings, kept in this tab */
+export type TourReturns = { settings: StoreReturns & { on: boolean }; list: MerchantReturn[] };
+export const TOUR_RETURNS_KEY = "seen-tour-returns";
 
 /** The tour's data, written the way the dashboard pages save theirs. Names follow the language chosen. */
 export function demoSeed(lang: Lang): { local: Record<string, string>; session: Record<string, string> } {
@@ -488,6 +493,40 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     },
   };
 
+  /* ---------- return requests: one at each step, on orders the store really delivered (the one whose money went back is an
+     order that is refunded, so the reports say the same) ---------- */
+  const delivered = orderList.filter((o) => o.status === "delivered" && o.channel === 1 && o.items.length > 0 && now - o.created > 2 * DAY);
+  const paidBack = orderList.find((o) => o.status === "refunded" && o.items.length > 0);
+  const returnPlan: { of: (typeof orderList)[number] | undefined; status: ReturnState; reason: ReturnReason; h: number; note?: string; photo?: boolean; refuse?: string }[] = [
+    { of: delivered[0], status: "requested", reason: "damaged", h: 3, note: L("The bottle arrived with a crack near the cap.", "وصلت الزجاجة وفيها شق قرب الغطاء."), photo: true },
+    { of: delivered[1], status: "requested", reason: "wrong", h: 9, note: L("I ordered the other scent.", "طلبت الرائحة الأخرى.") },
+    { of: delivered[2], status: "accepted", reason: "different", h: 28 },
+    { of: delivered[3], status: "received", reason: "changed", h: 52 },
+    { of: paidBack, status: "refunded", reason: "damaged", h: 0 },
+    { of: delivered[4], status: "refused", reason: "changed", h: 120, refuse: L("The perfume was opened and used.", "العطر مفتوح ومستعمل.") },
+  ];
+  const returns: TourReturns = {
+    settings: { on: true, ask: true, days: 7, except: [], digital: false },
+    list: returnPlan.flatMap((r, i): MerchantReturn[] => {
+      const o = r.of;
+      if (!o) return [];
+      const whole = r.status === "refunded";
+      const lines = whole ? o.items.map((l, k) => ({ i: k, q: l.qty })) : [{ i: 0, q: 1 }];
+      const at = whole ? Math.min(now - DAY, o.created + 4 * DAY) : now - r.h * HOUR;
+      const offer = returnAmount(o, [], lines);
+      const on = (from: ReturnState[], add: number) => from.includes(r.status) ? Math.min(now, at + add * HOUR) : undefined;
+      const [answered, received, refunded] = [on(["accepted", "received", "refunded", "refused"], 2), on(["received", "refunded"], 26), on(["refunded"], 28)];
+      return [{
+        id: String(i + 1), number: o.id, source: "store", customer: o.customer, phone: o.phone, ...("city" in o && o.city ? { city: o.city } : {}), paid: o.pay, by: "customer",
+        status: r.status, reason: r.reason, ...(r.note ? { note: r.note } : {}), ...(r.refuse ? { refuse: r.refuse } : {}),
+        photos: r.photo && o.items[0].image ? [o.items[0].image] : [],
+        lines: lines.map((l) => ({ ...l, ...(received ? { stock: r.reason !== "damaged" } : {}), name: o.items[l.i].name, qty: o.items[l.i].qty, price: o.items[l.i].price, image: o.items[l.i].image, id: o.items[l.i].id })),
+        offer, most: o.total, stock: true, created: at,
+        ...(answered ? { answered } : {}), ...(received ? { received } : {}), ...(refunded ? { refunded, amount: offer, pay: "cliq" as const } : {}),
+      }];
+    }),
+  };
+
   /* the Misk design with the tour store's pictures, in both languages (its pages then show a missing language) */
   const shown = demoConfig(perfumeStore, lang);
   const design = { ...shown, header: headerWithLanguage(shown.header, "both") };
@@ -507,6 +546,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       [TOUR_CARTS_KEY]: JSON.stringify(carts),
       [TOUR_COURIER_KEY]: JSON.stringify(courier),
       [TOUR_SIGNUPS_KEY]: JSON.stringify(signups),
+      [TOUR_RETURNS_KEY]: JSON.stringify(returns),
     },
     session: {
       "seen-notifications": JSON.stringify(notifications),
@@ -514,6 +554,24 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       "seen-account-profile": JSON.stringify({ name: L("Demo owner", "صاحب المتجر"), email: "demo@example.com", phone: "70 000 0000" }),
     },
   };
+}
+
+/** The tour's return requests and settings, as kept in its storage */
+export function readTourReturns(): TourReturns {
+  try {
+    const v = JSON.parse(localStorage.getItem(TOUR_RETURNS_KEY) ?? "null") as TourReturns | null;
+    if (v && Array.isArray(v.list) && v.settings) return v;
+  } catch {
+    /* none kept */
+  }
+  return { settings: { on: true, ask: true, days: 7, except: [], digital: false }, list: [] };
+}
+export function saveTourReturns(v: TourReturns): void {
+  try {
+    localStorage.setItem(TOUR_RETURNS_KEY, JSON.stringify(v));
+  } catch {
+    /* no room: it stays as it was */
+  }
 }
 
 /** The tour's carts, as kept in its storage (empty outside the tour or when they can't be read) */
