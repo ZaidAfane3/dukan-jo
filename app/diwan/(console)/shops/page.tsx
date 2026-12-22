@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Select, statusOptions, storeLink } from "@/components/diwan/shopBits";
 import { Accent, Btn, card, chip, downloadCsv, Empty, field, Loaded, PageHead, send, LoadMore, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
-import { PLAN_IDS, PLAN_NAMES, type PlanId } from "@/components/plans";
+import { PLAN_STATES, type FreeStart, type PlanId } from "@/components/plans";
+import { PLAN_STATE_WORDS, PlanCell } from "@/components/diwan/planBits";
 import { StoresTable } from "@/components/diwan/overviewBits";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { ShopsSkeleton } from "@/components/diwan/skeletons";
@@ -43,10 +44,12 @@ type Row = {
   plan: PlanId | null;
   plan_paid_until: string | null;
   overdue: boolean;
+  /* where it is on the free start (components/plans.ts freeStart), null once it has a plan; not in the export's rows */
+  free?: FreeStart | null;
 };
-type List = { rows: Row[]; total: number; page: number; pages: number; canExport: boolean; freeOrders: number };
+type List = { rows: Row[]; total: number; page: number; pages: number; canExport: boolean };
 
-const FILTERS = ["status", "setup", "published", "ship", "plan", "due", "sort"] as const;
+const FILTERS = ["status", "setup", "published", "ship", "plan", "sort"] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
 /* the search, filters and sort, kept in the address so Back from a store brings the list back as it was */
 const LIST = {
@@ -55,8 +58,7 @@ const LIST = {
   setup: oneOf(["", "done", "partial", "none"]),
   published: oneOf(["", "yes", "no"]),
   ship: oneOf(["", "yes", "no"]),
-  plan: oneOf(["", "none", ...PLAN_IDS]),
-  due: oneOf(["", "overdue", "free-used"]),
+  plan: oneOf(["", ...PLAN_STATES]),
   sort: oneOf(["newest", "seen", "name", "products", "orders", "sales"]),
 };
 
@@ -72,7 +74,7 @@ export default function ShopsPage() {
   const typed = list.q;
   const setTyped = (q: string) => setList({ q });
   const [q, setQ] = useState(typed.trim());
-  const filters: Filters = { status: list.status, setup: list.setup, published: list.published, ship: list.ship, plan: list.plan, due: list.due, sort: list.sort };
+  const filters: Filters = { status: list.status, setup: list.setup, published: list.published, ship: list.ship, plan: list.plan, sort: list.sort };
   const [exporting, setExporting] = useState(false);
 
   /* the search runs a moment after typing stops */
@@ -172,9 +174,9 @@ export default function ShopsPage() {
 
       <FilterBar
         className="mb-4"
-        count={(["status", "setup", "published", "ship", "plan", "due"] as const).filter((k) => filters[k]).length}
+        count={(["status", "setup", "published", "ship", "plan"] as const).filter((k) => filters[k]).length}
         onClear={() => {
-          setList({ status: "", setup: "", published: "", ship: "", plan: "", due: "" });
+          setList({ status: "", setup: "", published: "", ship: "", plan: "" });
         }}
         search={
           <input
@@ -227,18 +229,7 @@ export default function ShopsPage() {
           onChange={setFilter("plan")}
           options={[
             { value: "", label: `${t("Plan", "الباقة")}: ${all}` },
-            ...PLAN_IDS.map((x) => ({ value: x, label: t(PLAN_NAMES[x].en, PLAN_NAMES[x].ar) })),
-            { value: "none", label: t("No plan (free start)", "بلا باقة (بداية مجانية)") },
-          ]}
-        />
-        <Select
-          label={t("Plan payment", "دفع الباقة")}
-          value={filters.due}
-          onChange={setFilter("due")}
-          options={[
-            { value: "", label: `${t("Plan payment", "دفع الباقة")}: ${all}` },
-            { value: "overdue", label: t("Paid until has passed", "انتهت المدة المدفوعة") },
-            { value: "free-used", label: t("Free orders used, no plan", "استُخدمت الطلبات المجانية، بلا باقة") },
+            ...PLAN_STATES.map((x) => ({ value: x, label: t(PLAN_STATE_WORDS[x].en, PLAN_STATE_WORDS[x].ar) })),
           ]}
         />
       </div>
@@ -277,18 +268,7 @@ export default function ShopsPage() {
                   more={{
                     head: [t("Plan", "الباقة"), t("Products", "المنتجات"), t("Orders (store page / added)", "الطلبات (صفحة المتجر / مضافة)"), t("Sales (store page / added)", "المبيعات (صفحة المتجر / مضافة)"), t("Dates", "التواريخ")],
                     cells: (r) => [
-                      <>
-                        {r.plan ? t(PLAN_NAMES[r.plan].en, PLAN_NAMES[r.plan].ar) : <span className="text-dk-muted">{t("Free start", "بداية مجانية")}</span>}
-                        {r.overdue ? (
-                          <p className="mt-0.5 text-xs font-semibold text-dk-bad">{t("Overdue", "متأخرة")}</p>
-                        ) : r.plan_paid_until ? (
-                          <p className="mt-0.5 text-xs text-dk-muted">
-                            {t("Until", "حتى")} {f.date(r.plan_paid_until)}
-                          </p>
-                        ) : !r.plan && r.store_orders >= d.freeOrders ? (
-                          <p className="mt-0.5 text-xs font-semibold text-dk-warn">{t("Free orders used", "استُخدمت المجانية")}</p>
-                        ) : null}
-                      </>,
+                      <PlanCell key="plan" plan={r.plan} free={r.free ?? null} paidUntil={r.plan_paid_until} overdue={r.overdue} />,
                       f.num(r.product_count),
                       /* through the store page, and under it what the merchant added himself */
                       <>

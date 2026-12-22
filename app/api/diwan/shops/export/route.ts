@@ -20,7 +20,7 @@ export const POST = staffRoute("shops.export", async (req, staff) => {
   if (refused) return refused;
   await prepareShops();
   const p = req.nextUrl.searchParams;
-  const { sql, params, order } = shopListSql(p, (await readSetting("plans")).freeOrders);
+  const { sql, params, order } = shopListSql(p, await readSetting("plans"));
   const { rows } = await (await db()).query(`SELECT ${SHOP_EXPORT_COLUMNS} ${sql} ORDER BY ${order}, s.account_id DESC LIMIT ${MAX}`, params);
   await audit(req, staff.id, "shops.export", undefined, null, { rows: rows.length, filters: Object.fromEntries(p) });
   return answer({ result: "ok", rows });

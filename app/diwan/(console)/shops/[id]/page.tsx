@@ -13,6 +13,7 @@ import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
 import { area, Badge, Btn, card, Empty, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
+import { timeLeftText } from "@/components/diwan/planBits";
 import { ShopSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
@@ -108,6 +109,8 @@ type Detail = {
   shop: Shop;
   /* its plan as the merchant sees it (server/plans.ts planForMerchant) */
   plan: MerchantPlan | null;
+  /* who changed its plan and when, newest first */
+  planHistory: Part<ActivityRow>;
   theme: ThemeInUse | null;
   payments: (Part<PayRow> & { total: string | null }) | null;
   themes: Part<ThemeRow>;
@@ -517,6 +520,13 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   ))}
                 </Part>
               )}
+              {d.planHistory && (
+                <Part title={t("Plan history", "سجل الباقة")} count={d.planHistory.count} empty={t("No plan given yet.", "لم تُعطَ باقة بعد.")}>
+                  {d.planHistory.rows.map((r) => (
+                    <Item key={r.id} lead={<span className="font-medium"><ActivityText row={r} /></span>} sub={[f.dateTime(r.at), r.staffName ?? "", r.reason ?? ""].filter(Boolean).join(" · ")} />
+                  ))}
+                </Part>
+              )}
               {d.tickets && (
                 <Part
                   title={t("Tickets", "التذاكر")}
@@ -774,7 +784,17 @@ function PlanInfo({ p }: { p: MerchantPlan }) {
         <>
           <Line k={t("Plan", "الباقة")} v={t("None yet (free start)", "لا باقة بعد (بداية مجانية)")} />
           <Line k={t("Free orders used", "الطلبات المجانية المستخدمة")} v={of(f.num(p.free.used), f.num(p.free.total))} />
-          {p.free.done && <Line k={t("Next step", "الخطوة التالية")} v={<Badge tone="amber">{t("Has to choose a plan", "عليه اختيار باقة")}</Badge>} />}
+          {p.free.done && (
+            <Line
+              k={p.free.paused ? t("New orders", "الطلبات الجديدة") : t("Time to choose a plan", "المدة لاختيار باقة")}
+              v={
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <Badge tone={p.free.paused ? "red" : "amber"}>{p.free.paused ? t("Paused", "متوقفة مؤقتًا") : timeLeftText(t, p.free.endsAt)}</Badge>
+                  {p.free.endsAt && f.dateTime(p.free.endsAt)}
+                </span>
+              }
+            />
+          )}
         </>
       ) : (
         <>

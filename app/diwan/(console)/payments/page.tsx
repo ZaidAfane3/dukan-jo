@@ -53,8 +53,8 @@ type Data = {
 };
 
 /* The page's tabs, kept in the address (?tab=) so a tab can be linked: everything, the payments staff marked as received
-   (a store's page, "Mark as paid"), and the themes merchants bought in the theme store. Bastah has no plans, so these
-   two are everything stores could pay it today; while the theme checkout takes no money (THEME_CHECKOUT_CHARGES) a theme
+   (a store's page, "Mark as paid"), and the themes merchants bought in the theme store. A plan's month is paid by the
+   first kind (nothing is charged online); while the theme checkout takes no money (THEME_CHECKOUT_CHARGES) a theme
    bought is shown as chosen and not charged, and is not in the totals. */
 const TABS = ["", "store", "themes"] as const;
 type Tab = (typeof TABS)[number];

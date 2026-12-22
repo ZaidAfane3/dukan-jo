@@ -177,7 +177,17 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     if (again[0]) Object.assign(sh0, again[0]);
   }
   /* asked together, each on its own (none needs another's answer): */
-  const [activity, visitors30, saved, platform, merchantLog] = await Promise.all([
+  const [planHistory, activity, visitors30, saved, platform, merchantLog] = await Promise.all([
+    /* who gave it which plan, and when (the activity log's own lines), for staff who may open the payments */
+    billing
+      ? part(
+          true,
+          `SELECT l.id, l.at, l.staff_id, st.name AS staff_name, l.action, l.target_type, l.target_id, l.reason, l.meta
+             FROM audit_log l LEFT JOIN staff st ON st.id = l.staff_id
+            WHERE l.target_type = 'shop' AND l.target_id = $1::text AND l.action = 'shop.plan' ORDER BY l.at DESC, l.id DESC`,
+          `SELECT count(*)::int AS n FROM audit_log l WHERE l.target_type = 'shop' AND l.target_id = $1::text AND l.action = 'shop.plan'`,
+        ).then((p) => p && describeActivity(pool, p.rows).then((rows) => ({ rows, count: p.count })))
+      : null,
     /* the activity lines in words (server/activityDetail.ts: only safe facts leave the server) */
     activityRaw && describeActivity(pool, activityRaw.rows).then((rows) => ({ rows, count: activityRaw.count })),
     /* visitors of its store at its link over the last 30 days: a count only (server/storeVisits.ts) */
@@ -225,6 +235,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   return answer({
     result: "ok",
     plan,
+    planHistory,
     shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady, heard_label: heardLabel },
     theme,
     payments: payments && { ...payments, total: payments.total ?? "0" },

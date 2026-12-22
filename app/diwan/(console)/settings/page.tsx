@@ -6,7 +6,8 @@ import { replyWithin, supportLinks } from "@/components/platformPublic";
 import { ARCHIVE_HOURS } from "@/components/orderArchive";
 import { boardCopy } from "@/components/ordersContent";
 import { latin } from "@/components/digits";
-import { cleanPlans, PLAN_IDS, PLAN_NAMES, type PlanId, type PlanNumber, type PlansSetting } from "@/components/plans";
+import Link from "next/link";
+import { cleanPlans, FEATURE_NAMES, FIXED_FEATURES, PLAN_IDS, PLAN_NAMES, type FixedFeature, type PlanId, type PlanNumber, type PlansSetting } from "@/components/plans";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { PayLogo, Select } from "@/components/diwan/shopBits";
 import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
@@ -79,7 +80,7 @@ export default function SettingsPage() {
             <CampaignTracking e={d.settings.campaign_tracking} />
             {/* how many campaigns a store can start in a day, and the days between two to the same customer */}
             {/* the three plans: their prices and limits, the free start and what happens after "paid until" */}
-            <div className="xl:col-span-2">
+            <div id="plans" className="scroll-mt-24 xl:col-span-2">
               <PlansCard e={d.settings.plans} />
             </div>
             <CampaignLimitsCard e={d.settings.campaign_limits} />
@@ -517,9 +518,10 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
   );
 }
 
-/* The plans (owner, 22 Dec 2026; components/plans.ts): each one's price and limits, the free start (how many orders are
-   free, and which plan's features it has) and what happens when "paid until" passes. Which features each plan has is
-   written in the code; a 0 takes the feature out of that plan. */
+/* The plans (owner, 22 Dec 2026; components/plans.ts): each one's price and limits, the first plan with each feature, the
+   free start (how many orders are free, the days to choose a plan after them, and which plan's features it has) and what
+   happens when "paid until" passes. A 0 takes campaigns or reminders out of that plan. The only place they are changed:
+   Diwan's Plans page (the stores by plan) links here. */
 const PLAN_ROWS: { k: PlanNumber; en: string; ar: string }[] = [
   { k: "price", en: "Price a month (JOD)", ar: "السعر في الشهر (د.أ)" },
   { k: "products", en: "Products", ar: "المنتجات" },
@@ -528,10 +530,12 @@ const PLAN_ROWS: { k: PlanNumber; en: string; ar: string }[] = [
   { k: "cartReminders", en: "Reminders for each cart, 0 to 3", ar: "التذكيرات لكل سلة، من 0 إلى 3" },
   { k: "reportMonths", en: "Months of reports (0: all)", ar: "أشهر التقارير (0: كلها)" },
 ];
-type PlansTyped = { plans: Record<PlanId, Record<PlanNumber, string>>; freeOrders: string; fallback: PlanId; overdue: PlansSetting["overdue"] };
+type PlansTyped = { plans: Record<PlanId, Record<PlanNumber, string>>; features: Record<FixedFeature, PlanId>; freeOrders: string; chooseDays: string; fallback: PlanId; overdue: PlansSetting["overdue"] };
 const typedPlans = (v: PlansSetting): PlansTyped => ({
   plans: Object.fromEntries(PLAN_IDS.map((p) => [p, Object.fromEntries(PLAN_ROWS.map((r) => [r.k, String(v.plans[p][r.k])]))])) as PlansTyped["plans"],
+  features: v.features,
   freeOrders: String(v.freeOrders),
+  chooseDays: String(v.chooseDays),
   fallback: v.fallback,
   overdue: v.overdue,
 });
@@ -546,7 +550,9 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
   useEffect(() => setV(typedPlans(s.value)), [s.value]);
   const next = {
     plans: Object.fromEntries(PLAN_IDS.map((p) => [p, Object.fromEntries(PLAN_ROWS.map((r) => [r.k, numberIn(v.plans[p][r.k])]))])) as PlansSetting["plans"],
+    features: v.features,
     freeOrders: numberIn(v.freeOrders),
+    chooseDays: numberIn(v.chooseDays),
     fallback: v.fallback,
     overdue: v.overdue,
   };
@@ -598,10 +604,30 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
           </tbody>
         </table>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div>
+        <p className="mb-2 text-xs font-semibold text-muted">{t("Each feature starts from", "كل ميزة تبدأ من")}</p>
+        <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+          {FIXED_FEATURES.map((x) => (
+            <label key={x} className="flex items-center justify-between gap-3 text-sm">
+              <span className="min-w-0">{t(FEATURE_NAMES[x].en, FEATURE_NAMES[x].ar)}</span>
+              <Select
+                label={t(FEATURE_NAMES[x].en, FEATURE_NAMES[x].ar)}
+                value={v.features[x]}
+                onChange={(p) => setV((o) => ({ ...o, features: { ...o.features, [x]: p as PlanId } }))}
+                options={PLAN_IDS.map((p) => ({ value: p, label: name(p) }))}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block">
           <span className="mb-1 block text-xs font-semibold text-muted">{t("Free orders for a new store", "الطلبات المجانية للمتجر الجديد")}</span>
           <input dir="ltr" type="text" inputMode="numeric" maxLength={4} className={`${field} w-full`} value={v.freeOrders} onChange={(x) => setV((o) => ({ ...o, freeOrders: latin(x.target.value) }))} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-muted">{t("Days to choose a plan after them", "أيام اختيار باقة بعدها")}</span>
+          <input dir="ltr" type="text" inputMode="numeric" maxLength={3} className={`${field} w-full`} value={v.chooseDays} onChange={(x) => setV((o) => ({ ...o, chooseDays: latin(x.target.value) }))} />
         </label>
         <label className="block">
           <span className="mb-1 block text-xs font-semibold text-muted">{t("A store with no plan has the features of", "المتجر بلا باقة له مزايا")}</span>
@@ -626,7 +652,10 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
           {t("Check the numbers: whole ones (a price can have fils), and no plan with less than the one before it.", "تحقّق من الأرقام: أعداد صحيحة (السعر يقبل الفلسات)، ولا باقة أقل من التي قبلها.")}
         </p>
       )}
-      <p className="text-xs text-muted">{t("The plan of a store with none, and what happens after “paid until”, are not decided yet.", "باقة المتجر بلا باقة، وما يحدث بعد انتهاء المدة، لم يُحسما بعد.")}</p>
+      <p className="text-xs text-muted">
+        {t("When those days end with no plan, new customer orders pause until you give the store one.", "عند انتهاء هذه الأيام بلا باقة، تتوقف طلبات العملاء الجديدة مؤقتًا حتى تعطي المتجر باقة.")}{" "}
+        <Link href="/diwan/plans" className="font-semibold text-primary hover:underline">{t("See the stores by plan", "عرض المتاجر حسب الباقة")}</Link>
+      </p>
     </Section>
   );
 }
