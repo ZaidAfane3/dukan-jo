@@ -1,130 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useAppLink } from "@/components/Nav";
+import { Icon, useAppLink } from "@/components/Nav";
 import { linkAttrs } from "@/components/siteContent";
-import { useSite, useSiteLang } from "@/components/useSiteContent";
+import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq } from "./parts";
-import { FEATURE_GROUPS, PLANS, PRICING_FAQ, PRICING_WORDS, type Cell } from "./pricingContent";
+import { PLANS, PRICING_FAQ, PRICING_META, PRICING_WORDS, type PlanIcon } from "./pricingContent";
 import "./pricing.css";
 
-/* The pricing page (/pricing): a lavender sky and one comparison table (owner, 22 Dec 2026: modern and minimal, but a big
-   website has many features). The plans stay on top while the features scroll under them; one Dark column rests on the
-   middle plan and glides to the plan the mouse or the keyboard is on. On phones a switch shows one plan at a time.
-   Words, prices and the features of each plan: pricingContent.ts (a proposal until the owner decides). Styles: pricing.css. */
+/* The pricing page (/pricing): glass cards over a lavender sky, the middle plan raised (owner, 22 Dec 2026, after the look of
+   Pinstack's "cloud glass pricing"; the drawing, clouds and code are our own). The clouds glide in once.
+   Words and prices: pricingContent.ts (samples until the owner decides them). Styles: pricing.css. */
 
-const MAIN = PLANS.findIndex((p) => p.main);
-
-function PlanCell({ value }: { value: Cell }) {
-  const lang = useSiteLang();
-  if (typeof value !== "boolean") return <span>{value[lang]}</span>;
-  return (
-    <>
-      <svg className={value ? "pr-yes" : "pr-no"} viewBox="0 0 16 16" aria-hidden="true">
-        <path d={value ? "m3.5 8.500 3 3 6-7" : "M5 8h6"} />
-      </svg>
-      <span className="sr-only">{PRICING_WORDS[value ? "yes" : "no"][lang]}</span>
-    </>
-  );
-}
-
-function PlanTable() {
-  const { s, lang } = useSite();
-  const appLink = useAppLink();
-  const w = PRICING_WORDS;
-  /* lit: the column under the Dark highlight. shown: the one plan a phone shows */
-  const [lit, setLit] = useState(MAIN);
-  const [shown, setShown] = useState(MAIN);
-  /* once the plans stick under the website's header they fold to name, price and button */
-  const [stuck, setStuck] = useState(false);
-  const mark = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 74), { rootMargin: "-74px 0px 0px 0px" });
-    if (mark.current) io.observe(mark.current);
-    return () => io.disconnect();
-  }, []);
-  const light = (e: React.SyntheticEvent) => {
-    const col = (e.target as Element).closest<HTMLElement>("[data-col]")?.dataset.col;
-    if (col) setLit(Number(col));
-  };
-
-  return (
-    <div className="pr-panel" data-lit={lit} data-shown={shown} data-stuck={stuck || undefined} style={{ "--lit": lit, "--shown": shown, "--dir": lang === "ar" ? -1 : 1 } as React.CSSProperties}>
-      <div className="pr-switch" role="group" aria-label={w.pick[lang]}>
-        <i aria-hidden="true" />
-        {PLANS.map((p, i) => (
-          <button key={p.id} type="button" aria-pressed={shown === i} onClick={() => setShown(i)}>
-            {p.name[lang]}
-          </button>
-        ))}
-      </div>
-      <span ref={mark} className="pr-mark" aria-hidden="true" />
-      <div className="pr-table" role="table" aria-label={w.compare[lang]} onPointerOver={light} onPointerLeave={() => setLit(MAIN)} onFocus={light} onBlur={() => setLit(MAIN)}>
-        <i className="pr-lit" aria-hidden="true" />
-        <div className="pr-top" role="rowgroup">
-          <i className="pr-top__bg" aria-hidden="true">
-            <i className="pr-lit" />
-          </i>
-          <div className="pr-row" role="row">
-            <div className="pr-corner" role="columnheader">
-              <span className="sr-only">{w.feature[lang]}</span>
-              <span aria-hidden="true">{w.compare[lang]}</span>
-            </div>
-            {PLANS.map((p, i) => (
-              <div key={p.id} className="pr-plan" role="columnheader" data-col={i} aria-labelledby={`plan-${p.id}`}>
-                <div className="pr-name">
-                  <h2 id={`plan-${p.id}`}>{p.name[lang]}</h2>
-                  {p.main && <span className="pr-tag">{w.popular[lang]}</span>}
-                </div>
-                <p className="pr-blurb">{p.blurb[lang]}</p>
-                <div className="pr-buy">
-                  <p className="pr-price">
-                    <b>{p.price}</b>
-                    <span>
-                      {w.currency[lang]} {w.per[lang]}
-                    </span>
-                  </p>
-                  <a className="pr-go dk-press" aria-describedby={`plan-${p.id}`} {...linkAttrs(appLink(s.nav.start.href))}>
-                    {s.nav.start.label}
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        {FEATURE_GROUPS.map((g) => (
-          <div key={g.id} role="rowgroup" aria-labelledby={`group-${g.id}`}>
-            <div className="pr-row pr-row--group" role="row">
-              <div role="rowheader" aria-colspan={4}>
-                <h3 id={`group-${g.id}`}>{g.title[lang]}</h3>
-              </div>
-              {PLANS.map((p, i) => (
-                <i key={p.id} data-col={i} aria-hidden="true" />
-              ))}
-            </div>
-            {g.features.map((f) => (
-              <div key={f.name.en} className="pr-row" role="row">
-                <div className="pr-feature" role="rowheader">
-                  {f.name[lang]}
-                  {f.soon && <small>{w.soon[lang]}</small>}
-                </div>
-                {f.plans.map((v, i) => (
-                  <div key={PLANS[i].id} className="pr-cell" role="cell" data-col={i}>
-                    <PlanCell value={v} />
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
+const icons: Record<PlanIcon, React.ReactNode> = {
+  store: <path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM10 20v-5h4v5" />,
+  box: <path d="M12 3 4 7v10l8 4 8-4V7l-8-4ZM4 7l8 4 8-4M12 11v10" />,
+  cash: <path d="M3 6h18v12H3V6ZM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM6 9v.01M18 15v.01" />,
+  truck: <path d="M2 6h12v11H2V6ZM14 10h4l4 4v3h-8v-7ZM6.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />,
+  chart: <path d="M4 4v16h16M8 16v-4M12 16V8M16 16v-6" />,
+  tag: <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM7.500 7.500v.01" />,
+  cart: <path d="M2 3h3l2.500 12h11L21 7H6M9 20v.01M17 20v.01" />,
+  mail: <path d="M3 5h18v14H3V5ZM3 7l9 6 9-6" />,
+  globe: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18Z" />,
+  headset: <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H5a1 1 0 0 1-1-1v-4ZM20 14h-3v5h2a1 1 0 0 0 1-1v-4ZM18 19c0 1.500-2 2-5 2" />,
+  setup: <path d="m5 13 4 4L19 7" />,
+  file: <path d="M6 3h8l5 5v13H6V3ZM14 3v5h5M9 13h6M9 17h6" />,
+};
 
 /** The sky, the title and the plans: also the page's loading screen (SiteSkeleton.tsx) */
 export function PricingSky() {
   const lang = useSiteLang();
+  const appLink = useAppLink();
   const w = PRICING_WORDS;
   return (
     <section className="pr-sky">
@@ -135,6 +40,7 @@ export function PricingSky() {
       </div>
       <div className="wrap pr-in">
         <div className="pr-head">
+          <span className="pr-pill">{PRICING_META.title[lang]}</span>
           <h1>
             {w.title.map((t, i) => (
               <span key={i}>{t[lang]} </span>
@@ -143,8 +49,35 @@ export function PricingSky() {
           <p>{w.lead[lang]}</p>
           <p className="pr-start">{w.start[lang]}</p>
         </div>
-        <PlanTable />
-        <p className="pr-ship">{w.ship[lang]}</p>
+        <div className="pr-plans">
+          {PLANS.map((p) => (
+            <article key={p.id} className={`pr-card${p.main ? " pr-card--main" : ""}`} aria-labelledby={`plan-${p.id}`}>
+              <div className="pr-top">
+                <h2 id={`plan-${p.id}`}>{p.name[lang]}</h2>
+                {p.main && <span className="pr-tag">{w.popular[lang]}</span>}
+              </div>
+              <p className="pr-price">
+                <b>{p.price}</b>
+                <span>
+                  {w.currency[lang]} {w.per[lang]}
+                </span>
+              </p>
+              <p className="pr-blurb">{p.blurb[lang]}</p>
+              <a className="pr-go dk-press" {...linkAttrs(appLink("/signup"))}>
+                {p.go[lang]}
+              </a>
+              <h3>{p.listTitle[lang]}</h3>
+              <ul>
+                {p.points.map((x) => (
+                  <li key={x.icon}>
+                    <Icon>{icons[x.icon]}</Icon>
+                    {x.text[lang]}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
         <div className="pr-zero">
           <i className="pr-zero__cloud" aria-hidden="true" />
           <div className="pr-zero__in">
