@@ -66,6 +66,7 @@ const W = {
     photoBad: "تعذّرت قراءة هذه الصورة. جرّب صورة أخرى.",
     remove: "أزل الصورة",
     policy: "سياسة الإرجاع في هذا المتجر",
+    noPolicy: "لم يكتب المتجر سياسة إرجاع. اسأله من يدفع توصيل الإرجاع قبل أن ترسل المنتج.",
     submit: "أرسل طلب الإرجاع",
     submitting: "جارٍ الإرسال",
     pick: "اختر منتجًا واحدًا على الأقل.",
@@ -124,6 +125,7 @@ const W = {
     photoBad: "This picture couldn't be read. Try another one.",
     remove: "Remove the photo",
     policy: "This store's return policy",
+    noPolicy: "This store hasn't written a return policy. Ask it who pays the return delivery before you send the product.",
     submit: "Send the return request",
     submitting: "Sending",
     pick: "Choose at least one product.",
@@ -523,13 +525,15 @@ function OrderView({ slug, lang, prices, compact, order, who, policy, just, onSe
             />
           </div>
 
-          {policy && (
+          {policy?.text.trim() ? (
             <section className="p-4 text-sm" style={{ background: TINT, ...ri }}>
               <h3 className="font-bold">{w.policy}</h3>
               <div className="mt-2 max-h-52 space-y-2 overflow-y-auto leading-relaxed" tabIndex={0} role="region" aria-label={policy.title}>
                 {policy.text.split("\n").map((l) => l.trim()).filter(Boolean).map((l, i) => <p key={i} dir="auto">{l}</p>)}
               </div>
             </section>
+          ) : (
+            <p className="p-4 text-sm" style={{ background: TINT, ...ri }}>{w.noPolicy}</p>
           )}
 
           <div>

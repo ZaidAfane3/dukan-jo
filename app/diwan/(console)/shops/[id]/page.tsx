@@ -628,7 +628,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 <Part title={t("Return requests", "طلبات الإرجاع")} count={d.returns.count} empty={t("No return requests yet.", "لا توجد طلبات إرجاع بعد.")}>
                   {d.returns.rows.map((r) => (
                     <Item key={r.id} lead={<b dir="ltr">#{r.order_no}</b>} sub={f.dateTime(r.created_at)}>
-                      <span className="text-xs font-semibold text-muted">{RETURN_STATE_WORDS[r.status][lang]}</span>
+                      <span className="text-xs font-semibold text-muted">{r.status === "requested" ? t("Waiting for the merchant", "بانتظار رد التاجر") : RETURN_STATE_WORDS[r.status][lang]}</span>
                     </Item>
                   ))}
                 </Part>

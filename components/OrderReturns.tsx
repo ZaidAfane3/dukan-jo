@@ -166,7 +166,7 @@ export function OrderReturns() {
                       </span>
                       <span className="who">
                         <span className="min-w-0 flex-1">
-                          <b dir="auto" className="nm">{x.customer}</b>
+                          <b className="nm"><bdi>{x.customer}</bdi></b>
                           <small>{RETURN_REASON_WORDS[x.ret.reason][lang]}</small>
                         </span>
                         <span className="pics" aria-hidden>
@@ -292,7 +292,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
         <div className="ob-soft flex items-center gap-3 p-3.5">
           <span className="ob-me" aria-hidden>{[...r.customer.trim()][0] ?? "؟"}</span>
           <div className="min-w-0 flex-1">
-            <b dir="auto" className="block truncate">{r.customer}</b>
+            <b className="block truncate"><bdi>{r.customer}</bdi></b>
             {r.phone && <bdi dir="ltr" className="block text-[12.5px] text-[var(--o-muted)]">{phoneShown(r.phone)}</bdi>}
           </div>
           <span className="ret-why">{RETURN_REASON_WORDS[r.reason][lang]}</span>
@@ -326,7 +326,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
             <li key={l.i} className="ret-line">
               <ProductPhoto src={l.image} hue={noPhotoHue(l.id)} className="h-14 w-14 shrink-0 rounded-[14px]" />
               <span className="min-w-0 flex-1">
-                <b dir="auto" className="block truncate">{l.name}</b>
+                <b className="block truncate"><bdi>{l.name}</bdi></b>
                 <small>{[l.size, l.colour && colourName(l.colour, lang), c.of(l.q, l.qty)].filter(Boolean).join(" · ")}</small>
                 {l.stock !== undefined && r.stock && <small className={l.stock ? "text-success" : ""}>{l.stock ? c.stockOn : c.stockOff}</small>}
               </span>
@@ -373,7 +373,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
         )}
 
         {!ended && (
-          <ul className="ob-timeline mt-6">
+          <ul className="ob-timeline !mt-6">
             {c.steps.map((s, i) => (
               <li key={s} className={i <= at ? "done" : ""}>
                 <span className="dot" aria-hidden>{i <= at ? "✓" : ""}</span>

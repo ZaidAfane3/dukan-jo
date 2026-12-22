@@ -78,7 +78,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
         createPortal(
           <div className="ob ob-over relative z-[90]">
             <DashModal
-              title={`${c.open} · #${number}`}
+              title={`${c.open} · \u2066#${number}\u2069`}
               labelId="ret-open-t"
               closeLabel={c.close}
               onClose={() => setOpen(false)}
@@ -109,7 +109,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
                         <li key={l.i} className={`ret-line${q ? " on" : ""}`}>
                           <ProductPhoto src={l.image} hue={noPhotoHue(l.i)} className="h-12 w-12 shrink-0 rounded-[12px]" />
                           <span className="min-w-0 flex-1">
-                            <b dir="auto" className="block truncate">{l.name}</b>
+                            <b className="block truncate"><bdi>{l.name}</bdi></b>
                             <small>{[l.size, l.colour && colourName(l.colour, lang), c.of(q, l.left)].filter(Boolean).join(" · ")}</small>
                           </span>
                           <span className="ret-qty" role="group" aria-label={`${c.pieces}: ${l.name}`}>
