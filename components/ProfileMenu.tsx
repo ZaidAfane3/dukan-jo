@@ -12,6 +12,7 @@ import { onServer } from "./merchantApi";
 import { StoreStatus } from "./StoreStatus";
 import { setupComesFirst, useSellReady } from "./ReadyToSell";
 import { useLogOut } from "./LogOut";
+import { useStoreLanguagesRow } from "./StoreLanguages";
 import { copyToClipboard } from "./CopyButton";
 import { DkIcon } from "./dash/Icon";
 import { GooeyChevron, GooeyMenu } from "./dash/Select";
@@ -128,6 +129,7 @@ export function ProfileMenu() {
   const router = useRouter();
   const out = useLogOut(lang);
   const close = () => setOpen(false);
+  const languages = useStoreLanguagesRow(lang, close);
 
   /* «زيارة المتجر»: the live address in a new tab; before it is kept on the server, the preview at /store */
   const visit = () => {
@@ -250,6 +252,8 @@ export function ProfileMenu() {
             </span>
             <em>{lang === "ar" ? "English" : "العربية"}</em>
           </button>
+          {/* his store's own languages, beside the dashboard's */}
+          {languages.row}
           {/* «من بسطة» is the last row, just above logging out (owner, 16 Dec 2026) */}
           {!tour && (
             <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-bastah")}>
@@ -284,6 +288,7 @@ export function ProfileMenu() {
       </GooeyMenu>
       {/* sending what waits before logging out, and the questions (LogOut.tsx): outside the menu, which closes */}
       {out.dialog}
+      {languages.dialog}
     </div>
   );
 }

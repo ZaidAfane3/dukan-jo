@@ -63,7 +63,7 @@ const ic = { viewBox: "0 0 24 24", className: "h-5 w-5", fill: "none", stroke: "
  * scroll bars. Ctrl and the mouse wheel zoom too.
  */
 /** The switch between the store on a computer (this canvas, where clicks edit) and on a phone (PhoneView.tsx), in the
-    canvas's control bar and the phone view's */
+    canvas's control bar and the phone view's: icons alone, the names for screen readers (owner, 22 Dec 2026) */
 export function DeviceSwitch({ lang, phone, set }: { lang: Lang; phone: boolean; set: (on: boolean) => void }) {
   const t = dc[lang].canvas;
   const opt = (on: boolean, label: string, icon: React.ReactNode) => (
@@ -73,10 +73,10 @@ export function DeviceSwitch({ lang, phone, set }: { lang: Lang; phone: boolean;
       aria-checked={phone === on}
       onClick={() => set(on)}
       title={label}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition ${phone === on ? "bg-primary/15 text-primary" : "text-muted hover:bg-fg/10 hover:text-fg"}`}
+      aria-label={label}
+      className={`grid h-8 w-10 place-items-center rounded-lg transition ${phone === on ? "bg-primary/15 text-primary" : "text-muted hover:bg-fg/10 hover:text-fg"}`}
     >
       {icon}
-      <span className="hidden sm:inline">{label}</span>
     </button>
   );
   return (

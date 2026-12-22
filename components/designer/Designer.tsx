@@ -106,8 +106,6 @@ const railIcons = {
   reset: <svg {...ico} className="h-4 w-4"><path d="M4 12a8 8 0 1 0 2.300-5.700M4 4v4.500h4.500" /></svg>,
   /* keep this design as a theme */
   bookmark: <svg {...ico} className="h-4 w-4"><path d="M7 4h10v16l-5-3.500L7 20V4Z" /></svg>,
-  /* the theme store: a shop front */
-  store: <svg {...ico} className="h-4 w-4"><path d="M3 9l1.5-5h15L21 9M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9ZM5 13.500V20h14v-6.500" /></svg>,
   /* opens in a new tab */
   external: <svg {...ico} className="h-4 w-4"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>,
 };
@@ -1755,6 +1753,24 @@ export function Designer() {
     </button>
   );
 
+  /* the way to other themes, a small market stall under its striped awning (بسطة), an icon unlike every other button
+     (owner, 22 Dec 2026). It asks first when there are changes not saved. */
+  const themeStore = (at: string) => (
+    <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className={`dz-stall ${at}`}>
+      {/* the stall: its Dark body with a doorway, and the awning of five stripes over it */}
+      <svg viewBox="0 0 34 30" width="34" height="30" aria-hidden>
+        <path d="M4 11h26v15a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z" className="fill-fg" />
+        <path d="M13 29v-7.500a4 4 0 0 1 8 0V29Z" className="fill-lavender" />
+        <g className="dz-awning">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <path key={i} d={`M${2 + i * 6} 2h6v9.500a3 3 0 0 1-6 0Z`} className={i % 2 ? "fill-white" : "fill-lavender"} />
+          ))}
+          <path d="M2 11.500V4a2 2 0 0 1 2-2h26a2 2 0 0 1 2 2v7.500M2 11.500a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" className="fill-none stroke-fg" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      </svg>
+    </button>
+  );
+
   const pill = "rounded-xl border border-fg/15 px-2 py-2 sm:px-3 text-sm font-semibold transition hover:bg-soft";
 
   return (
@@ -1768,7 +1784,9 @@ export function Designer() {
         <button ref={exitBtn} type="button" onClick={() => tryExit()} aria-label={t.exit} title={t.exit} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg">
           <span className="rtl:-scale-x-100">{railIcons.back}</span>
         </button>
-        <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:contents">
+        {themeStore("lg:hidden")}
+        <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:order-none lg:mt-0 lg:w-auto lg:flex-[1_1_0%] lg:gap-3 lg:border-t-0 lg:pt-0">
+        {themeStore("max-lg:hidden")}
         <span className="min-w-0 max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
         {templateMode ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
@@ -1857,11 +1875,12 @@ export function Designer() {
           )}
           {makingPage && <NewPageDialog lang={lang} textLang={textLang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setSysView(null); setPanelOpen(true); }} />}
         </div>
-        {/* the page, then what it is seen on (it floated over the store). Below 1024px it is in the strip under the preview */}
-        <div className="hidden shrink-0 rounded-xl border border-fg/15 p-0.5 lg:block"><DeviceSwitch lang={lang} phone={phoneView} set={setPhoneView} /></div>
         </div>
 
-        <div className="flex-1" />
+        {/* what the store is seen on, in the middle of the bar: the two sides share what is left equally (the 48px is the
+            back arrow and its gap). Below 1024px it is in the strip under the preview */}
+        <div className="hidden shrink-0 rounded-xl border border-fg/15 p-0.5 lg:block"><DeviceSwitch lang={lang} phone={phoneView} set={setPhoneView} /></div>
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 lg:flex-[1_1_48px] lg:gap-3">
 
         {/* On a phone the bar has no room for the message: a save that was stopped (or a change the tour does not allow) says so
             in a strip under the bar, with the way to the field */}
@@ -2044,11 +2063,6 @@ export function Designer() {
           </button>
           {moreMenu && (
             <div className="absolute end-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10">
-              {/* the way to other themes: the theme store (it asks first when there are changes not saved) */}
-              <button type="button" onClick={() => { setMoreMenu(false); tryExit("/themes"); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
-                {railIcons.store}
-                {t.themeStore}
-              </button>
               {sampleChoice && (
                 <button type="button" role="switch" aria-checked={sampleChoice.on} onClick={() => sampleChoice.set(!sampleChoice.on)} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
                   <span className="min-w-0 flex-1">
@@ -2167,6 +2181,7 @@ export function Designer() {
             <span className="hidden sm:inline">{t.save}</span>
           </span>
         </StatefulButton>
+        </div>
       </div>
 
       {/* the first save opens the store: until it can sell, the save waits and this says what is missing */}

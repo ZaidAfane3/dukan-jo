@@ -1322,3 +1322,11 @@ button[data-save-state="offline"] {
    e-mail or a code typed on an Arabic page still reads left to right. */
 :dir(rtl) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
 :dir(ltr) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: ltr; }
+
+/* the designer's way to the theme store: a small stall whose awning drops a little under the pointer (owner, 22 Dec 2026) */
+.dz-stall { flex: none; display: grid; place-items: center; width: 42px; height: 38px; border-radius: 10px; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.dz-awning { transform-origin: 17px 2px; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.dz-stall:hover { transform: translateY(-1px); }
+.dz-stall:hover .dz-awning { transform: scaleY(1.18); }
+.dz-stall:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .dz-stall, .dz-awning { transition: none; } }
