@@ -34,6 +34,7 @@ import { FileDrop, PictureDrop } from "./FileDrop";
 import { merchantCall, onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
+import { MissingNote, missingCopy } from "./MissingWords";
 import { saveMyStoreLanguage, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { formLangs, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, type StoreLanguage } from "./storeEnglish";
 import { EnglishNotice } from "./designer/EnglishNotice";
@@ -492,6 +493,10 @@ function IdentityStep({ store, onSave }: StepProps) {
                 <p dir="ltr" className="mt-2 text-xs text-muted">{descriptions[l].length}/{MAX_DESCRIPTION}</p>
               </div>
             ))}
+            {/* two boxes and one is empty: what visitors in that language see */}
+            {descLangs.length > 1 && !descriptions.ar.trim() !== !descriptions.en.trim() && (
+              <MissingNote>{missingCopy[lang].description(descriptions.ar.trim() ? "en" : "ar")}</MissingNote>
+            )}
           </div>
         </div>
 
