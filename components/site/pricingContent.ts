@@ -18,7 +18,7 @@ export const PRICING_WORDS = {
   lead: bi("One fixed monthly price, with no surprises.", "اشتراك شهري ثابت، بدون مفاجآت."),
   start: bi("Start free. Your first 5 orders are free.", "ابدأ مجانًا، وأول 5 طلبات مجانية."),
   currency: bi("JOD", "د.أ"),
-  per: bi("per month", "شهريًا"),
+  per: bi("/ month", "/ شهريًا"),
   free: bi("First 5 orders free", "أول 5 طلبات مجانًا"),
   popular: bi("Most popular", "الأكثر اختيارًا"),
   zero: { title: bi("No commission on your sales", "بدون عمولة على مبيعاتك"), text: bi("Everything you sell is yours, whatever your plan.", "كل ما تبيعه لك، مهما كانت باقتك.") },

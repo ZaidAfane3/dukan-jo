@@ -206,7 +206,7 @@ export function Orders() {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
-  /* the board (five stages) or the table; the table's chip: every order, one status, or the archived ones */
+  /* the board (four stages) or the table; the table's chip: every order, one status, or the archived ones */
   const [layout, setLayout] = useState<"board" | "table">("board");
   const [chip, setChip] = useState<StatusKey | "all" | "arch">("all");
   /* the status the server is asked for (the table's chip; the board shows every stage) */

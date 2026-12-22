@@ -18,7 +18,7 @@ import { useDemo } from "./demoSandbox";
 const words = {
   en: {
     title: "Your plan",
-    month: "JOD a month",
+    month: "JOD / month",
     since: "Since",
     until: "Paid until",
     noDate: "No date set yet",
@@ -50,7 +50,7 @@ const words = {
   },
   ar: {
     title: "باقتك",
-    month: "د.أ في الشهر",
+    month: "د.أ / شهريًا",
     since: "منذ",
     until: "مدفوعة حتى",
     noDate: "لم يُحدد تاريخ بعد",

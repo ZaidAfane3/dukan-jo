@@ -5,7 +5,7 @@ import type { Lang } from "./content";
 export const STATUS_KEYS = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"] as const;
 export type StatusKey = (typeof STATUS_KEYS)[number];
 
-/** The five stages of the order board, in order: an order moves one stage at a time (Orders.tsx). Cancelled and refunded
+/** The four stages of the order board, in order: an order moves one stage at a time (Orders.tsx). Cancelled and refunded
     are not on the board (owner decides, 13 Dec 2026: they stay as statuses, reached from the order panel). */
 export const BOARD_STAGES = ["pending", "processing", "shipping", "delivered"] as const satisfies readonly StatusKey[];
 export type Stage = (typeof BOARD_STAGES)[number];

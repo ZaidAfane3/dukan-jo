@@ -424,6 +424,23 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await stock(s)).toEqual([before[0] + 3, before[1] + 1]);
   });
 
+  it("an order of many pieces is new like any other; one saved as \"review\" before that status went becomes new, its history too", async () => {
+    const s = await store();
+    const o = await order(s, [{ id: 1, qty: 9 }, { id: 2, qty: 4 }], false);
+    expect(await statusOf(o)).toBe("pending");
+    /* as an older database holds it: the status still allowed, an order in it and its history */
+    await pool.query(`ALTER TABLE store_orders DROP CONSTRAINT store_orders_status_check`);
+    await pool.query(`UPDATE store_orders SET status = 'review' WHERE id = $1`, [o.id]);
+    await pool.query(`UPDATE order_status_history SET to_value = 'review' WHERE store_order_id = $1`, [o.id]);
+    await pool.query((await import("./schema")).DIWAN_SCHEMA);
+    expect(await statusOf(o)).toBe("pending");
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    for (const st of ["processing", "shipping", "delivered"]) expect(await setStoreOrderStatus(s.id, o.id, st)).toMatchObject({ result: "ok" });
+    expect(await stock(s)).toEqual([11, 16]);
+    const { rows } = await pool.query(`SELECT from_value, to_value FROM order_status_history WHERE store_order_id = $1 AND field = 'status' ORDER BY id`, [o.id]);
+    expect(rows.map((r) => `${r.from_value ?? ""}>${r.to_value}`)).toEqual([">pending", "pending>processing", "processing>shipping", "shipping>delivered"]);
+  });
+
   it("one return per order: none after it, and after a refusal only the merchant can open it", async () => {
     const s = await store();
     const o = await order(s);
