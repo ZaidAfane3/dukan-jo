@@ -502,7 +502,7 @@ export type StartResult =
 
 /** "Send now": starts one of his drafts (see the top of this file). Everything is checked and the recipients fixed in
     one transaction, under a lock per store, so two presses (or two tabs) start it once and two campaigns started at the
-    same moment can't both pass the daily allowance. */
+    same moment can't both pass the wait between campaigns. */
 export async function startCampaign(accountId: string, id: string): Promise<StartResult> {
   if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
   /* the shopper tables set up first (the first call after a start alters store_orders): inside the transaction below,
