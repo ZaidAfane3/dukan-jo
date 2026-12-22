@@ -42,15 +42,26 @@
 .lp .pr-price { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; color: var(--ink); }
 .lp .pr-price b { font: 700 clamp(46px, 14vw, 58px)/1.15 var(--display); }
 .lp .pr-price span { white-space: nowrap; color: var(--ink-2); font-size: 15px; }
-/* the free start on the first plan: its words in the calligraphy, and a line drawn over the price */
-.lp .pr-free { margin: -6px 0; white-space: nowrap; color: rgb(var(--primary)); font: 700 25px/1.4 var(--font-ruqaa), var(--display); }
-[lang=en] .lp .pr-free, .lp[lang=en] .pr-free { font: italic 700 22px/1.4 var(--font-lp-calli), Georgia, serif; }
+/* the free start on the first plan: a red pen crosses the price out, then writes over it by hand */
+.lp .pr-free { height: 44px; margin: 8px 0 0; }
+.lp .pr-free + .pr-price { margin-top: 0; }
+.lp .pr-free span { position: relative; display: inline-block; white-space: nowrap; color: rgb(var(--dk-bad)); font: 700 31px/1.5 var(--font-ruqaa), var(--display); rotate: 4deg; transform-origin: 100% 100%; }
+[lang=en] .lp .pr-free span, .lp[lang=en] .pr-free span { font: italic 700 28px/1.5 var(--font-lp-calli), Georgia, serif; rotate: -4deg; transform-origin: 0 100%; }
+.lp .pr-free svg { position: absolute; inset-inline-start: 100%; top: -2px; width: 22px; height: 22px; margin-inline-start: 2px; overflow: visible; }
+[dir=rtl] .lp .pr-free svg, .lp[dir=rtl] .pr-free svg { scale: -1 1; }
+.lp .pr-free svg path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .lp .pr-struck { position: relative; color: var(--ink-2); }
 .lp .pr-struck svg { position: absolute; inset: 0 -6%; width: 112%; height: 100%; overflow: visible; }
 .lp .pr-struck svg path { fill: none; stroke: rgb(var(--dk-bad)); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 @media (prefers-reduced-motion: no-preference) {
-  .lp .pr-struck svg { animation: pr-strike .6s .7s cubic-bezier(.6, 0, .2, 1) backwards; }
+  .lp .pr-struck svg { animation: pr-strike .5s .7s cubic-bezier(.6, 0, .2, 1) backwards; }
+  .lp .pr-free span { animation: pr-write-rtl .9s 1.3s ease-in-out backwards; }
+  [lang=en] .lp .pr-free span, .lp[lang=en] .pr-free span { animation-name: pr-write; }
+  .lp .pr-free svg { animation: pr-pop .3s 2.1s ease-out backwards; }
 }
+@keyframes pr-write { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -20% -20% 0); } }
+@keyframes pr-write-rtl { from { clip-path: inset(-20% 0 -20% 100%); } to { clip-path: inset(-20% 0 -20% -20%); } }
+@keyframes pr-pop { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pr-strike { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -10% 0 -10%); } }
 .lp .pr-blurb { min-height: 3.4em; margin: 8px 0 0; color: var(--ink-2); font-size: 16px; line-height: 1.7; }
 .lp .pr-go { display: flex; align-items: center; justify-content: center; min-height: 50px; margin-top: 18px; border-radius: 999px; background: var(--card); color: var(--ink); font: 600 16px/1 var(--display); text-decoration: none; box-shadow: 0 6px 18px -8px rgba(var(--shade), .3); transition: background-color .15s ease; }
@@ -97,6 +108,8 @@
   .lp .pr-plans { grid-template-columns: minmax(0, 460px); justify-content: center; }
   .lp .pr-card--main { margin-top: 0; padding-bottom: 34px; }
   .lp .pr-blurb { min-height: 0; }
+  .lp .pr-free:empty { display: none; }
+  .lp .pr-free:empty + .pr-price { margin-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lp .pr-cloud, .lp .pr-card { animation: none; }
