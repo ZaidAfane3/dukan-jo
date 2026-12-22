@@ -5,7 +5,7 @@
    end card, one animated picture each in public/help (instagram-business-<lang>-<n>.webp, and -<n>-still.webp: one frame
    of it for when it is paused). It plays the steps one after another and stops on the end card (no endless loop);
    pause, play, previous and next let him follow it at his own pace, on a phone too. With reduced motion it starts
-   paused. A button at the window's top right switches the phone alone to the other language, the window's words stay
+   paused. A button at the window's top left (its X is at the right) switches the phone alone to the other language, the window's words stay
    (owner, 22 Dec 2026), and opens the phone as a big page (`big`, held by the window); pressing the phone does that too. */
 
 import { useEffect, useState } from "react";
@@ -110,7 +110,7 @@ export function InstagramHowTo({ lang, big, setBig }: { lang: Lang; big: boolean
         }}
         aria-label={phone === lang ? w.phone : w.phoneBack}
         title={phone === lang ? w.phone : w.phoneBack}
-        className="absolute right-4 top-4 grid h-10 min-w-10 place-items-center rounded-full border border-control bg-card px-3 text-sm font-bold leading-none text-fg transition hover:bg-page"
+        className="absolute left-4 top-4 grid h-10 min-w-10 place-items-center rounded-full border border-control bg-card px-3 text-sm font-bold leading-none text-fg transition hover:bg-page"
       >
         {other === "en" ? "EN" : "ع"}
       </button>
@@ -128,7 +128,7 @@ export function InstagramHowTo({ lang, big, setBig }: { lang: Lang; big: boolean
         <button type="button" onClick={() => go(part - 1)} aria-disabled={part === 0} aria-label={w.back} title={w.back} className="grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-card">
           <span className="rotate-180"><Chevron /></span>
         </button>
-        <button type="button" onClick={toggle} aria-label={playing ? w.pause : part === last ? w.again : w.play} title={playing ? w.pause : part === last ? w.again : w.play} className="grid h-11 w-11 place-items-center rounded-full bg-ink text-onink transition hover:bg-deep">
+        <button type="button" onClick={toggle} aria-label={playing ? w.pause : part === last ? w.again : w.play} title={playing ? w.pause : part === last ? w.again : w.play} className="grid h-11 w-11 place-items-center rounded-full bg-brand text-onink transition hover:bg-deep">
           {playing ? (
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
           ) : (

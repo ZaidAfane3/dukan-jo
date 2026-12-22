@@ -27,7 +27,7 @@
    motion. */
 
 import "./instagramImport.css";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { DashModal } from "./DashModal";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { onServer } from "./merchantApi";
@@ -47,6 +47,8 @@ import { CONNECT_PATH, connectButton, connectCopy, connectReturn, type ConnectRe
 import type { Lang } from "./content";
 import { EmptyState } from "./dash/EmptyState";
 import { InstagramHowTo } from "./InstagramHowTo";
+import { XIcon } from "./productFields";
+import { icons } from "./storefront/parts";
 
 /* the posts sent in one import call: small enough that a call ends well within a minute, pictures and all */
 const IMPORT_BATCH = 5;
@@ -81,13 +83,15 @@ const copy = {
       ["اختر منشوراتك", "كل منشور تختاره يصبح منتجًا."],
       ["راجع وعدّل ثم استورد", "اضغط أي منتج لتعدّله، وتُحفظ تعديلاتك مسودةً."],
     ],
+    /* the picture: a sample post and the product it becomes, with the names of the product's parts */
+    art: { instagram: "إنستغرام", bastah: "بسطة", pictures: "صوره", name: "اسم المنتج", text: "وصفه", price: "السعر", post: ["شمعة معطّرة", "شمع طبيعي برائحة اللافندر"], priceWord: "السعر", amount: "15 د.أ" },
     /* signed in, but the server has no Meta settings: the button shows switched off */
     notReady: "ربط إنستغرام غير متاح الآن. حاول لاحقًا.",
     /* «لا تعرف كيف؟»: the how-to video (switching to a business account and linking), then a way to ask us (owner, 16 Dec
        2026); in the dashboard's plain Arabic, not dialect */
     howOpen: "لا تعرف كيف؟",
     howTitle: "كيف تحوّل حسابك إلى حساب تجاري",
-    howContact: "تواصل معنا إن احتجت مساعدة",
+    howContact: "لسا ما عرفت كيف؟",
     connectedAs: "مربوط بـ",
     disconnect: "إلغاء الربط",
     loading: "جارٍ جلب منشوراتك…",
@@ -105,7 +109,7 @@ const copy = {
     reviewTitle: (n: number) => `${arProducts(n)} للاستيراد`,
     reviewNote: "ستُنشأ هذه المنتجات مخفية عن متجرك. اضغط أي منتج لتعدّل صوره واسمه وسعره وكميته ووصفه وتصنيفه.",
     backToPosts: "رجوع إلى المنشورات",
-    draftTitle: (n: number) => `أكمل المسودة — ${arProducts(n)}`,
+    draftTitle: (n: number) => `أكمل المسودة: ${arProducts(n)}`,
     draftSub: "تعديلاتك محفوظة، تابع من حيث توقفت.",
     draftContinue: "متابعة",
     draftDiscard: "حذف المسودة",
@@ -158,10 +162,11 @@ const copy = {
       ["Pick your posts", "Every post you pick becomes a product."],
       ["Review, edit, import", "Press any product to edit it; your changes are kept as a draft."],
     ],
+    art: { instagram: "Instagram", bastah: "Bastah", pictures: "Pictures", name: "Name", text: "Description", price: "Price", post: ["Scented candle", "Natural lavender wax"], priceWord: "Price", amount: "15 JOD" },
     notReady: "Connecting Instagram isn't available right now. Try again later.",
     howOpen: "Not sure how?",
     howTitle: "How to switch to a business account",
-    howContact: "Contact us if you need help",
+    howContact: "Still not sure how?",
     connectedAs: "Connected as",
     disconnect: "Disconnect",
     loading: "Getting your posts…",
@@ -179,7 +184,7 @@ const copy = {
     reviewTitle: (n: number) => `${enProducts(n)} to import`,
     reviewNote: "These products will be created, hidden from your store. Press any product to edit its pictures, name, price, stock, description and category.",
     backToPosts: "Back to posts",
-    draftTitle: (n: number) => `Continue your draft — ${enProducts(n)}`,
+    draftTitle: (n: number) => `Continue your draft: ${enProducts(n)}`,
     draftSub: "Your changes are saved. Pick up where you left off.",
     draftContinue: "Continue",
     draftDiscard: "Delete draft",
@@ -424,6 +429,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     setNeedConnect(false);
     setView("pick");
   };
+  /* the first screen's entrance played: once per opening of the window, not again on coming back to it from the draft */
+  const introPlayed = useRef(false);
   /* «لا تعرف كيف؟»: the how-to video over the import window */
   const [howShown, setHowShown] = useState(false);
   const [howOn, setHowOn] = useState(false);
@@ -625,51 +632,19 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   );
 
   return (
-    <DashModal title={t.title} onClose={close} footer={footer} labelId="ig-import-title" closeLabel={t.close} wide>
+    <DashModal title={t.title} onClose={close} footer={footer} labelId="ig-import-title" closeLabel={t.close} wide className={showConnect ? "im-win" : ""}>
       <div className="space-y-4">
         {showConnect ? (
           <>
             {inReview && <p className="rounded-xl bg-dk-tint px-4 py-3 text-sm font-semibold text-dk-brand-ink">{t.reconnect}</p>}
             {!inReview && draftOffer}
-            {/* a friendly start: what happens, the way to connect, then the three steps */}
-            <div className="ig-hero">
-              <ConnectArt />
-              <h3>{t.heroTitle}</h3>
-              <p>{t.intro}</p>
-              {/* Meta's own sign-in is the only way to link (owner, 16 Dec 2026: no pasted access token, anywhere): a normal
-                  link (the server sends him there and back). Guest mode is only the owner's preview (deleted before launch),
-                  so it shows exactly what a signed-in merchant sees. In the platform tour, or signed in while the server
-                  has no Meta settings: the button stays, off, with why (instagramConnect.ts connectButton) */}
-              {connect === "live" ? (
-                <>
-                  <a href={CONNECT_PATH} data-autofocus className="ig-cta big mt-2">
-                    <InstagramIcon />
-                    {cc.button}
-                  </a>
-                  <p className="text-xs">{cc.note}</p>
-                </>
-              ) : (
-                <>
-                  <span aria-disabled="true" className="ig-cta big mt-2 cursor-not-allowed opacity-50">
-                    <InstagramIcon />
-                    {cc.button}
-                  </span>
-                  <p className="text-xs">{connect === "tour" ? demoOffText(lang) : t.notReady}</p>
-                </>
-              )}
-              <button type="button" onClick={() => setHowShown(true)} className="mt-1 text-sm font-semibold text-primary underline underline-offset-2 hover:no-underline">
-                {t.howOpen}
-              </button>
-            </div>
-            {connectProblem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
-            <ol className="ig-steps">
-              {t.steps.map(([b, small], i) => (
-                <li key={b} style={{ animationDelay: `${120 + i * 90}ms` }}>
-                  <b>{b}</b>
-                  <small>{small}</small>
-                </li>
-              ))}
-            </ol>
+            <ConnectIntro
+              lang={lang}
+              connect={connect}
+              played={introPlayed}
+              onHow={() => setHowShown(true)}
+              problem={connectProblem && <p role="alert" className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
+            />
             {errorLine}
           </>
         ) : (
@@ -799,10 +774,15 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
             <p id="ig-how-t">{t.howTitle}</p>
             {/* the owner's recorded how-to in this language, step by step with pause, play, previous and next */}
             <InstagramHowTo lang={lang} big={howBig} setBig={setHowBig} />
-            <div className="pp-acts">
-              <button type="button" onClick={() => setHowShown(false)} className="pp-btn pp-btn--ghost">{t.close}</button>
-              <a href="/support" className="pp-btn pp-btn--ink">{t.howContact}</a>
-            </div>
+            {/* Bastah's support, with its logo */}
+            <a href="/support" className="ig-how-help mx-auto mt-3 flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+              {/* eslint-disable-next-line @next/next/no-img-element -- Bastah's own mark */}
+              <img src="/brand/bastah-b.svg" alt="" width={20} height={20} className="h-5 w-auto" />
+              {t.howContact}
+            </a>
+            <button type="button" onClick={() => setHowShown(false)} aria-label={t.close} title={t.close} className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page">
+              <XIcon />
+            </button>
           </div>
         </div>
       )}
@@ -864,30 +844,122 @@ function Done({ lang, s, onShowHidden }: { lang: Lang; s: Summary; onShowHidden:
   );
 }
 
-/* the connect step's picture, in the icon rule's two tones (Dark line, Lavender tint): a post becoming a product */
-function ConnectArt() {
+/* the first screen's entrance (instagramImport.css .is-playing), once: the post and the empty product slide in, then a
+   line is drawn for each part (picture, name, description, price) and the part lands on the product */
+function imPlay(root: HTMLElement) {
+  if (reducedMotion()) return;
+  root.classList.remove("is-playing");
+  root.classList.add("is-waiting");
+  void root.getBoundingClientRect();
+  root.classList.remove("is-waiting");
+  root.classList.add("is-playing");
+}
+
+/* the numbers the styles read: which part (0 picture, 1 name, 2 description, 3 price) and how far down its word stands */
+const part = (k: number, y?: number) => ({ "--k": k, ...(y === undefined ? {} : { "--y": y }) }) as CSSProperties;
+const SAMPLE = "/help/instagram-sample-candle.webp";
+
+/** The first screen, before connecting (owner's design, 22 Dec 2026): a post becoming a product, the way to connect,
+    the three steps. The picture keeps its places in both languages (post right, product left); its sizes and paths are
+    the design's own numbers. `played`: held by the window, so the entrance plays once per opening. */
+function ConnectIntro({ lang, connect, played, onHow, problem }: { lang: Lang; connect: ReturnType<typeof connectButton>; played: RefObject<boolean>; onHow: () => void; problem: React.ReactNode }) {
+  const t = copy[lang];
+  const cc = connectCopy[lang];
+  const a = t.art;
+  const ar = lang === "ar";
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (played.current || !root.current) return;
+    played.current = true;
+    imPlay(root.current);
+  }, [played]);
+  /* where the name's and the price's lines leave the caption: just left of their highlight. English words start at
+     the caption's left edge, so both leave from there */
+  const nameX = ar ? 509 : 403;
+  const priceX = ar ? 506 : 403;
+  const button = (
+    <>
+      <span className="im-logo"><InstagramIcon /></span>
+      <span className="im-btn-text">{cc.button}</span>
+      <span className="im-arrow">{icons.arrow}</span>
+    </>
+  );
   return (
-    <svg className="ig-art" viewBox="0 0 300 110" aria-hidden>
-      {/* Instagram's real logo, unchanged (owner, 16 Dec 2026): Meta lets apps show it to point to Instagram, in its own
-          gradient, never recoloured, never bigger than Bastah's */}
-      <g className="bob">
-        <svg x="30" y="18" width="74" height="74" viewBox="0 0 24 24">
-          <IgGlyph />
-        </svg>
-      </g>
-      <path className="dash" d="M120 55 H176" />
-      <path className="ln" d="M170 47 L179 55 L170 63" />
-      <g className="bob2">
-        <path className="tn" d="M236 20 L268 36 L268 74 L236 90 L204 74 L204 36 Z" />
-        <path className="ln" d="M236 20 L268 36 L268 74 L236 90 L204 74 L204 36 Z M204 36 L236 52 L268 36 M236 52 V90 M220 28 L252 44" />
-      </g>
-      <path className="ln" d="M284 14 v10 M279 19 h10" />
-      <path className="ln" d="M190 90 v7 M186.5 93.5 h7" />
-    </svg>
+    <div ref={root} className="im" dir={ar ? "rtl" : "ltr"} lang={lang}>
+      {/* takes the focus when the window opens: on a phone the button is below the picture, and focusing it would open
+          the window scrolled past the picture */}
+      <h2 className="im-title" tabIndex={-1} data-autofocus>{t.heroTitle}</h2>
+      <p className="im-lead">{t.intro}</p>
+      <div className="im-row">
+        <div className="im-panel">
+          <div className="im-dia" aria-hidden="true">
+            <div className="im-dia-in">
+              <div className="im-side im-from">
+                <div className="im-brand"><span className="im-logo"><InstagramIcon /></span>{a.instagram}</div>
+                <div className="im-post">
+                  <div className="im-post-top"><span className="im-avatar">{icons.user}</span><i /></div>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a fixed small sample picture from public/help */}
+                  <img className="im-photo" src={SAMPLE} alt="" />
+                  <div className="im-post-icons">{icons.heart}{icons.chat}{icons.telegram}</div>
+                  <div className="im-caption">
+                    <b className="im-mark" style={part(1)}>{a.post[0]}</b><br />
+                    {a.post[1]}<br />
+                    {/* English: the whole line is marked, so the price's line leaves its left end without crossing a word */}
+                    {ar ? <>{a.priceWord} <b className="im-mark im-mark-price" style={part(3)}>{a.amount}</b></> : <b className="im-mark im-mark-price" style={part(3)}>{a.priceWord} {a.amount}</b>}
+                  </div>
+                </div>
+              </div>
+              <div className="im-side im-to">
+                {/* eslint-disable-next-line @next/next/no-img-element -- Bastah's own app icon, with its own square and corners */}
+                <div className="im-brand"><span className="im-logo"><img src="/brand/bastah-app-icon-lavender.svg" alt="" /></span>{a.bastah}</div>
+                <div className="im-product">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the same sample picture */}
+                  <div className="im-slot im-slot-photo" style={part(0)}><img className="im-photo" src={SAMPLE} alt="" /></div>
+                  <div className="im-slot im-slot-name" style={part(1)}><span>{a.post[0]}</span></div>
+                  <div className="im-slot im-slot-text" style={part(2)}><span>{a.post[0]}<br />{a.post[1]}<br />{a.priceWord} {a.amount}</span></div>
+                  <div className="im-slot im-slot-price" style={part(3)}><span>{a.amount}</span></div>
+                </div>
+                <span className="im-word" style={part(0, 127)}>{a.pictures}</span>
+                <span className="im-word" style={part(1, 224)}>{a.name}</span>
+                <span className="im-word" style={part(2, 286)}>{a.text}</span>
+                <span className="im-word" style={part(3, 351)}>{a.price}</span>
+              </div>
+              <svg className="im-links" viewBox="0 0 620 388">
+                <g className="im-link" style={part(0)}><path className="im-line" pathLength="1" d="M384 176 L382 176 C338 176 357 127 307 127" /><circle className="im-dot" cx="384" cy="176" r="4.5" /><path className="im-head" d="M314 121 l-8 6 l8 6" /></g>
+                <g className="im-link" style={part(1)}><path className="im-line" pathLength="1" d={`M${nameX} 306.5 L382 306.5 C338 306.5 357 224 307 224`} /><circle className="im-dot" cx={nameX} cy="306.5" r="4.5" /><path className="im-head" d="M314 218 l-8 6 l8 6" /></g>
+                <g className="im-link" style={part(2)}><path className="im-line" pathLength="1" d="M394 331.5 L382 331.5 C338 331.5 357 286 307 286" /><circle className="im-dot" cx="394" cy="331.5" r="4.5" /><path className="im-head" d="M314 280 l-8 6 l8 6" /></g>
+                <g className="im-link" style={part(3)}><path className="im-line" pathLength="1" d={`M${priceX} 356.5 L382 356.5 C338 356.5 357 351 307 351`} /><circle className="im-dot" cx={priceX} cy="356.5" r="4.5" /><path className="im-head" d="M314 345 l-8 6 l8 6" /></g>
+              </svg>
+              <svg className="im-down" viewBox="0 0 24 24"><path d="M12 4 V20 M6 14 L12 20 L18 14" /></svg>
+            </div>
+          </div>
+        </div>
+        <div className="im-act">
+          {/* Meta's own sign-in is the only way to link (owner, 16 Dec 2026: no pasted access token, anywhere): a normal
+              link (the server sends him there and back; dk-press: pressed like a button). Guest mode is only the owner's
+              preview (deleted before launch), so it shows exactly what a signed-in merchant sees. In the platform tour, or
+              signed in while the server has no Meta settings: the button stays, off, with why (instagramConnect.ts
+              connectButton) */}
+          {connect === "live" ? (
+            <a href={CONNECT_PATH} className="im-btn dk-press">{button}</a>
+          ) : (
+            <button type="button" disabled className="im-btn">{button}</button>
+          )}
+          <p className="im-demo">{connect === "live" ? cc.note : connect === "tour" ? demoOffText(lang) : t.notReady}</p>
+          <button type="button" onClick={onHow} className="im-help">{t.howOpen}</button>
+        </div>
+      </div>
+      {problem}
+      <ol className="im-steps">
+        {t.steps.map(([b, small], i) => (
+          <li key={b} className="im-step"><span className="im-num">{i + 1}</span><div><strong>{b}</strong><p>{small}</p></div></li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
-/* Instagram's real logo: the white glyph on Instagram's own gradient square. Its colours are Instagram's (a third party's
+/* Instagram's real logo, unchanged (owner, 16 Dec 2026: Meta lets apps show it to point to Instagram): the white glyph on Instagram's own gradient square. Its colours are Instagram's (a third party's
    logo, like the payment logos), so hex here on purpose; Meta's rules: never recolour or reshape it */
 function IgGlyph() {
   const id = useId().replace(/:/g, "");

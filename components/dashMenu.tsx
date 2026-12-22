@@ -32,12 +32,18 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
   const ar = lang === "ar";
   return [
     { key: "home", label: nav[1], icon: tt("home"), href: "/dashboard", section: "home" },
+    /* Orders folds into its board, Return requests, which is shown but can't be opened yet («قريبًا» beside
+       it, like SKU; moved here from Wallet), and the invoices last (owner, 22 Dec 2026) */
     {
       key: "orders",
       label: nav[2],
       icon: tt("orders"),
       section: "orders",
-      sub: ordersCopy[lang].menu.map((label, i) => ({ label, href: ["/orders", "/orders/invoices"][i] })),
+      sub: [
+        { label: ordersCopy[lang].menu[0], href: "/orders" },
+        { label: ar ? "طلبات الإرجاع" : "Return requests", href: null },
+        { label: ordersCopy[lang].menu[1], href: "/orders/invoices" },
+      ],
     },
     /* Products folds into its list and SKU, which is shown but can't be opened yet («قريبًا» beside it; owner, 18 Dec 2026) */
     {
@@ -50,19 +56,8 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         { label: "SKU", href: null },
       ],
     },
-    /* the store's money: sales by way to pay and the Bastah Card (components/Wallet.tsx). It folds
-       into the wallet and Returns, which is shown but can't be opened yet («قريبًا» beside it, like SKU; owner, 18 Dec
-       2026) */
-    {
-      key: "wallet",
-      label: ar ? "المحفظة" : "Wallet",
-      icon: tt("card"),
-      section: "wallet",
-      sub: [
-        { label: ar ? "المحفظة" : "Wallet", href: "/wallet" },
-        { label: ar ? "المرتجعات" : "Returns", href: null },
-      ],
-    },
+    /* the store's money: sales by way to pay and the Bastah Card (components/Wallet.tsx) */
+    { key: "wallet", label: ar ? "المحفظة" : "Wallet", icon: tt("card"), href: "/wallet", section: "wallet" },
     {
       key: "marketing",
       label: nav[4],
