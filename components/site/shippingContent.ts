@@ -74,7 +74,7 @@ export const SHIPPING = {
     },
     {
       q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-      a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
+      a: bi("Right away. Customers pay you directly: a CliQ transfer goes to your own account, and cash is paid on delivery.", "مباشرةً. يدفع لك الزبون دون وسيط: تحويل كليك يصل إلى حسابك أنت، والنقد يُدفع عند الاستلام."),
     },
     {
       q: bi("Do I need technical experience?", "هل أحتاج إلى خبرة تقنية؟"),

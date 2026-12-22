@@ -8,8 +8,8 @@ import { bi, type Bi } from "./words";
 export const PAYMENTS_META = {
   title: bi("Payments", "المدفوعات"),
   description: bi(
-    "Accept Visa, Apple Pay, CliQ and cash on delivery in your Bastah store. Activate payments within a day, with payouts after the customer’s return period ends, or after one day.",
-    "اقبل الدفع بفيزا وابل باي وكليك والدفع عند الاستلام في متجرك على بسطة. فعّل المدفوعات خلال يوم واحد، وتصلك المبالغ بعد انتهاء فترة الإرجاع لدى الزبون أو بعد يوم واحد.",
+    "Accept Visa, Apple Pay, CliQ and cash on delivery in your Bastah store. Activate payments within a day, and your customers pay you directly.",
+    "اقبل الدفع بفيزا وابل باي وكليك والدفع عند الاستلام في متجرك على بسطة. فعّل المدفوعات خلال يوم واحد، ويدفع لك زبائنك مباشرةً.",
   ),
 };
 
@@ -52,7 +52,7 @@ export const PAYMENTS = {
   },
   money: {
     eyebrow: bi("Your money", "أموالك"),
-    title: bi("Your money arrives after the return period, or after one day.", "تصلك أموالك بعد انتهاء فترة الإرجاع، أو بعد يوم واحد."),
+    title: bi("Your customers pay you directly.", "زبائنك يدفعون لك مباشرةً."),
     points: [
       bi("Activate payments within a day.", "فعّل المدفوعات خلال يوم واحد."),
       bi("See paid and cash on delivery orders in one place.", "تابع المدفوع والدفع عند الاستلام في مكان واحد."),
@@ -82,7 +82,7 @@ export const PAYMENTS = {
     },
     {
       q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-      a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
+      a: bi("Right away. Customers pay you directly: a CliQ transfer goes to your own account, and cash is paid on delivery.", "مباشرةً. يدفع لك الزبون دون وسيط: تحويل كليك يصل إلى حسابك أنت، والنقد يُدفع عند الاستلام."),
     },
     {
       q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),

@@ -10,8 +10,8 @@ import { bi } from "./words";
 export const FAQ_META = {
   title: bi("FAQ", "الأسئلة الشائعة"),
   description: bi(
-    "Straight answers about Bastah: cost, Visa, CliQ and cash on delivery payments, payouts, shipping, design, and the company registration in Jordan.",
-    "إجابات مباشرة عن بسطة: التكلفة، وطرق الدفع بفيزا وكليك والدفع عند الاستلام، وتحويل المبالغ، والشحن، والتصميم، وتسجيل الشركة في الأردن.",
+    "Straight answers about Bastah: cost, Visa, CliQ and cash on delivery payments, when your money arrives, shipping, design, and the company registration in Jordan.",
+    "إجابات مباشرة عن بسطة: التكلفة، وطرق الدفع بفيزا وكليك والدفع عند الاستلام، وموعد وصول أموالك، والشحن، والتصميم، وتسجيل الشركة في الأردن.",
   ),
 };
 
@@ -46,7 +46,7 @@ export const FAQ_ITEMS: SiteQuestion[] = [
   },
   {
     q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-    a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
+    a: bi("Right away. Customers pay you directly: a CliQ transfer goes to your own account, and cash is paid on delivery.", "مباشرةً. يدفع لك الزبون دون وسيط: تحويل كليك يصل إلى حسابك أنت، والنقد يُدفع عند الاستلام."),
   },
   {
     q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
