@@ -610,6 +610,8 @@ const PAGES_ADDED_LATER = [
   "invoice",
   /* Bastah's pages for merchants at their Bastah name (app/from-bastah; /from-dukkan, above, still sends there), 2026-12-16 */
   "from-bastah",
+  /* the website's pricing page (components/site/pricing.tsx), added 2026-12-22 */
+  "pricing",
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
@@ -621,7 +623,7 @@ export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-bastah", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
   "unsubscribe", "your-store", "solutions", "industries", "faq", "about", "contact", "wallet",
-  "store-design", "invoice",
+  "store-design", "invoice", "pricing",
 ]);
 
 /** Bastah's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,

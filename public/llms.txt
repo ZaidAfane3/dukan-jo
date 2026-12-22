@@ -49,6 +49,7 @@
 - [Home / الرئيسية](https://bastah.co/): what Bastah offers.
 - [Create a store / أنشئ متجرك](https://bastah.co/signup): sign up or log in.
 - [Questions and answers / الأسئلة الشائعة](https://bastah.co/faq): common questions from merchants.
+- [Pricing / الأسعار](https://bastah.co/pricing): the monthly plans, with no commission on sales.
 - [Payments / المدفوعات](https://bastah.co/solutions/payments): the ways customers pay a Bastah store.
 - [Shipping / الشحن](https://bastah.co/solutions/shipping): Bastah Ship, the merchant's own courier, or pickup.
 - [Store design / تصميم المتجر](https://bastah.co/solutions/store-design): the store designer.

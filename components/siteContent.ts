@@ -11,7 +11,7 @@
 
 export type Bi = { en: string; ar: string };
 /** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#".
-    `soon`: a part that does not exist yet (pricing): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
+    `soon`: a part that does not exist yet (none today): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
 export type SiteLink = { label: Bi; href: string; soon?: boolean };
 /** A heading with one word in the purple calligraphic hand: before, the word, after (partGap puts the spaces) */
 export type Headline = { before: Bi; highlight: Bi; after: Bi };
@@ -161,8 +161,7 @@ const LOGIN = link("Log in", "تسجيل الدخول", "/signup?tab=login");
 const CREATE = link("Create your store for free", "أنشئ متجرك مجانًا", "/signup");
 const DEMO = link("Try the demo", "تجربة المنصة", "/demo");
 const THEMES = link("Themes", "الثيمات", "/solutions/themes");
-/* no pricing page yet: the tab leads to the FAQ on the landing page and wears the "Coming soon" badge */
-const PRICING: SiteLink = { ...link("Pricing", "الأسعار", "#faq"), soon: true };
+const PRICING = link("Pricing", "الأسعار", "/pricing");
 
 /** Today's landing page, word for word. Links that pointed nowhere ("#") have an empty address, so they stay hidden until
     an address is added here. */

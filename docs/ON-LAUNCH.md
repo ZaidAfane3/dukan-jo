@@ -197,11 +197,14 @@ www.example.com open the store: **the root is served and www.example.com is sent
       it. A per-store TXT record (`_bastah.<domain>` = a token) or Cloudflare's own hostname validation would close that.
 - [ ] Later: buy a domain inside Bastah through Name.com (reseller account; owner, 15 Dec 2026).
 
+- [ ] **Decide: the real plans.** /pricing shows sample plans and prices (9, 19 and 39 JOD a month, `components/site/pricingContent.ts`),
+      made up on 22 Dec 2026. Set the real ones, build what limits a store by its plan, and make the FAQ page's cost answer match.
+
 ## 5. Later improvements (not needed for launch)
 
 - [ ] Pages still missing from the QA launch checklist: help pages, one page per industry, one page per feature, one honest
       comparison page, and a public page per theme (today a theme is only a preview at /store?theme=, which robots.txt
-      keeps closed). Pricing page: not wanted for now (owner, 3 Dec 2026).
+      keeps closed). The pricing page exists since 22 Dec 2026 (below).
 
 - [ ] English pages are rendered in the browser: /en is its own address with hreflang, but the server's first HTML is
       still drawn in Arabic and switched before the first paint. Drawing English on the server would help search engines

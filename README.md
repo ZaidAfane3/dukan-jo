@@ -9,7 +9,7 @@ PostgreSQL.
 
 ## What is in it
 
-- **Website:** the landing page, solutions, industries, FAQ, about, contact, privacy and terms, in Arabic (right to left,
+- **Website:** the landing page, solutions, industries, pricing, FAQ, about, contact, privacy and terms, in Arabic (right to left,
   the default) and English (`/en/...`).
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (what customers paid by way to pay, and the Bastah Card),
