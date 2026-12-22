@@ -212,6 +212,12 @@ describe("products and reminders", () => {
     expect(cleanReminder({ id: 1, name: "Cart", amount: 5, discount: 200 })).toMatchObject({ discount: 0 });
   });
 
+  it("cleanOrder: a deleted order keeps why it was deleted, cleaned; anything else leaves it out", () => {
+    expect(cleanOrder({ id: 1, status: "cancelled", deletedWhy: " Test\u200b order " })?.deletedWhy).toBe("Test order");
+    expect(cleanOrder({ id: 1, status: "cancelled", deletedWhy: "   " })).not.toHaveProperty("deletedWhy");
+    expect(cleanOrder({ id: 1, status: "cancelled", deletedWhy: 5 })).not.toHaveProperty("deletedWhy");
+  });
+
   it("cleanInvoice: unknown values give the defaults; pictures only real picture data or /media", () => {
     const inv = cleanInvoice({ primaryColor: "red;x", watermarkImage: "javascript:alert(1)", stampImage: "data:image/svg+xml;base64,AA", logoSize: 500, storeName: "<b>X</b>" });
     expect(inv.watermarkImage).toBe("");

@@ -3,7 +3,7 @@
 /* «الأرشيف»: the delivered orders the merchant is done with (/orders/archive). The owner's mock-up of 13 Dec 2026
    (redesign/work-in-progress-dashboard-diwan.html V.archive): a search and «تصفية» (OrderFilter.tsx), the archived orders as cards, each opening its panel or going
    back to the board. Archiving only hides an order from the board: it stays a delivered order for the home page and
-   Reports, and nothing here is deleted (components/orderArchive.ts, server/storeOrders.ts). Diwan can
+   Reports. An order he deleted is kept here too, with his reason on it (components/orderArchive.ts, server/storeOrders.ts). Diwan can
    switch the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
 
 import { useEffect, useMemo, useState } from "react";
@@ -16,6 +16,7 @@ import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
 import { boardCopy, ordersCopy, piecesText } from "./ordersContent";
 import { useOrderFilter } from "./OrderFilter";
+import { unlogDeletion } from "./orderDeletions";
 import { inArchive, type ArchiveSetting } from "./orderArchive";
 import { cleanOrder, orderMatches, parseList, type Order } from "./records";
 import { serverMode } from "./notifications";
@@ -143,13 +144,14 @@ export function OrdersArchive() {
       setFound((l) => l && l.filter((x) => x.serverId !== row.serverId));
     } else {
       const now = Date.now();
-      const nextList = readLocal().map((x) => (x.id === row.id ? { ...x, archived: undefined, boardAt: now } : x));
+      const nextList = readLocal().map((x) => (x.id === row.id ? { ...x, archived: undefined, boardAt: now, deletedWhy: undefined } : x));
       try {
         localStorage.setItem(KEY, JSON.stringify(nextList));
       } catch {
         return toast(o.statusFailed, "", true);
       }
       setLocal(nextList);
+      if (row.deletedWhy) unlogDeletion(row.id);
     }
     if (selected === keyOf(row)) setSelected(null);
     toast(b.backDone.replace("{n}", String(row.id)), row.status === "delivered" ? b.backDoneHint : b.backDoneHintIn(o.statuses[row.status]));
@@ -233,7 +235,7 @@ export function OrdersArchive() {
                     >
                       <div className="row1">
                         <span><bdi dir="ltr">#{x.id}</bdi></span>
-                        <StagePill status={x.status} label={o.statuses[x.status]} />
+                        <StagePill status={x.status} label={x.deletedWhy ? o.deleted : o.statuses[x.status]} />
                       </div>
                       <div className="who">
                         <div className="min-w-0 flex-1">
@@ -246,6 +248,7 @@ export function OrdersArchive() {
                           {(x.items ?? []).slice(0, 3).map((it, k) => <ProductPhoto key={k} src={it.image} hue={noPhotoHue(it.id)} className="h-12 w-12 rounded-[12px]" />)}
                         </span>
                       </div>
+                      {x.deletedWhy && <p dir="auto" className="ob-why" title={o.deletedWhy}>{x.deletedWhy}</p>}
                       <div className="row2">
                         {setting.on && (
                           <button

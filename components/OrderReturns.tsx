@@ -236,7 +236,8 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
   const no = useSaveState();
   const [refusing, setRefusing] = useState(false);
   const [why, setWhy] = useState("");
-  const [stock, setStock] = useState<boolean[]>(() => r.lines.map(() => r.reason !== "damaged"));
+  /* every returned piece goes back into the stock (owner, 23 Dec 2026), unless he switches one off */
+  const [stock, setStock] = useState<boolean[]>(() => r.lines.map(() => true));
   const [amount, setAmount] = useState(() => String(r.offer));
   const [pay, setPay] = useState<ReturnPay>(r.paid === "cliq" ? "cliq" : "cash");
   const [error, setError] = useState("");
@@ -512,7 +513,7 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
           </div>
           <div className={row}>
             <span><b id="ret-days" className="block text-sm">{c.days}</b><small className="text-xs text-muted">{c.daysHint}</small></span>
-            <Select className="w-36 shrink-0" value={String(s.days)} disabled={!s.ask} onChange={(v) => setS({ ...s, days: Number(v) })} aria-labelledby="ret-days" options={days.map((d) => ({ value: String(d), label: daysWords(d, lang) }))} />
+            <Select className="w-[200px] shrink-0" value={String(s.days)} disabled={!s.ask} onChange={(v) => setS({ ...s, days: Number(v) })} aria-labelledby="ret-days" options={days.map((d) => ({ value: String(d), label: daysWords(d, lang) }))} />
           </div>
           <div className={row}>
             <b id="ret-digital" className="text-sm">{c.digital}</b>

@@ -207,6 +207,17 @@ export function DashScrollbars() {
         const cutTop = Math.max(0, ct - top);
         const cutBottom = Math.max(0, top + thumb - cb);
         if (cutTop + cutBottom >= thumb) return hide();
+        /* a list, a calendar or the like open over its bar: the bar waits under it (owner, 23 Dec 2026: the bar of the
+           products behind was drawn over the days list) */
+        if (!page) {
+          const under = (y: number) => {
+            const on = document.elementsFromPoint(Math.min(Math.max(x, 0), vw - 1), y).find((n) => !n.closest(".dsb-layer"));
+            return !on || el.contains(on) || on.contains(el);
+          };
+          const from = top + cutTop + 1;
+          const to = top + thumb - cutBottom - 1;
+          if (![from, (from + to) / 2, to].every(under)) return hide();
+        }
         rec.max = max;
         rec.travel = travel;
         rec.thumb = thumb;

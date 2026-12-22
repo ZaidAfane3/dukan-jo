@@ -53,7 +53,9 @@ type OrdersCopy = {
   delete: string;
   /* opens the order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice), when Diwan has invoice printing on */
   invoiceBtn: string;
-  deleteAsk: string;
+  /* a deleted order in the archive: its mark, and the heading over the reason he gave */
+  deleted: string;
+  deletedWhy: string;
   /* a hand order that was ever a sale can't be deleted (R31, orderDeleteRule.ts everSale): why, in place of Delete */
   deleteSold: string;
   /* its history could not be checked yet (or the check failed): Delete waits */
@@ -197,12 +199,13 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     status: "Order status",
     delete: "Delete order",
     invoiceBtn: "Invoice",
-    deleteAsk: "Delete this order? This cannot be undone.",
+    deleted: "Deleted",
+    deletedWhy: "Why it was deleted",
     deleteSold: "This order was counted in your sales; cancel it instead",
     deleteChecking: "Checking this order's history…",
     deleteCheckFailed: "This order's history couldn't be checked, so it can't be deleted now. Try again later.",
     deleteReason: "Why are you deleting this order?",
-    deleteReasonPh: "This reason will be sent to Bastah in case anything goes wrong.",
+    deleteReasonPh: "The reason stays on the order in the archive, and reaches Bastah in case anything goes wrong.",
     deleteReasonHint: "Write at least {min} characters.",
     deleteYes: "Yes, delete",
     cancel: "Cancel",
@@ -317,12 +320,13 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     status: "حالة الطلب",
     delete: "حذف الطلب",
     invoiceBtn: "الفاتورة",
-    deleteAsk: "هل تريد حذف هذا الطلب؟ لا يمكن التراجع عن ذلك.",
+    deleted: "محذوف",
+    deletedWhy: "سبب الحذف",
     deleteSold: "هذا الطلب دخل في مبيعاتك؛ ألغِه بدلًا من حذفه",
     deleteChecking: "جارٍ التحقق من سجل هذا الطلب…",
     deleteCheckFailed: "تعذّر التحقق من سجل هذا الطلب، لذا لا يمكن حذفه الآن. حاول لاحقًا.",
     deleteReason: "لماذا تحذف هذا الطلب؟",
-    deleteReasonPh: "سيتم إرسال هذا السبب إلى بسطة في حال حدوث أي مشكلة.",
+    deleteReasonPh: "يبقى السبب على الطلب في الأرشيف، ويصل إلى بسطة في حال حدوث أي مشكلة.",
     deleteReasonHint: "اكتب {min} أحرف على الأقل.",
     deleteYes: "نعم، احذف",
     cancel: "إلغاء",
@@ -501,7 +505,7 @@ const boardEn = {
   moveTo: "Move to: ",
   /* the Archive page */
   archiveTitle: "Archive",
-  archiveSub: "Delivered orders you are done with, and every cancelled or refunded order. Open any order to see its details, or put it back on the board. Orders in the archive are kept and never deleted.",
+  archiveSub: "Delivered orders you are done with, and every cancelled, refunded or deleted order. Open any order to see its details, or put it back on the board.",
   backToOrders: "Back to orders",
   archiveSetTitle: "Move delivered orders to the archive",
   archiveSetText: "You choose when they leave the board. You can always drag a delivered order onto «Archive» yourself.",
@@ -643,7 +647,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     invoice: "الفاتورة",
     moveTo: "نقل إلى: ",
     archiveTitle: "الأرشيف",
-    archiveSub: "الطلبات المسلَّمة التي انتهيت منها، وكل طلب ملغي أو مسترجع. افتح أي طلب لرؤية تفاصيله، أو أعده إلى اللوحة. الطلبات في الأرشيف محفوظة ولا تُحذف.",
+    archiveSub: "الطلبات المسلَّمة التي انتهيت منها، وكل طلب ملغي أو مسترجع أو محذوف. افتح أي طلب لرؤية تفاصيله، أو أعده إلى اللوحة.",
     backToOrders: "العودة إلى الطلبات",
     archiveSetTitle: "نقل الطلبات المسلَّمة إلى الأرشيف",
     archiveSetText: "تختار متى تختفي من اللوحة. تستطيع دائمًا سحب أي طلب مسلَّم إلى «الأرشيف» بنفسك.",

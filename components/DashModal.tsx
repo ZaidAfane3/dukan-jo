@@ -10,7 +10,7 @@ import { useEffect, useRef } from "react";
    close button do nothing, the button shows as unavailable), for a notice that must stay a few seconds
    (designer/EnglishNotice.tsx). */
 export function DashModal({ title, onClose, children, footer, labelId, closeLabel, wide = false, className = "", locked = false }: {
-  title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; labelId: string; closeLabel: string; wide?: boolean; className?: string; locked?: boolean;
+  title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; labelId: string; closeLabel: string; wide?: boolean; className?: string; locked?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef(onClose);
@@ -38,7 +38,7 @@ export function DashModal({ title, onClose, children, footer, labelId, closeLabe
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-fg/10 px-6 py-4">{footer}</div>
+        {footer && <div className="flex flex-wrap items-center gap-2 border-t border-fg/10 px-6 py-4">{footer}</div>}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import { lineNames } from "@/components/productWords";
 import { cleanOrder, type Order } from "@/components/records";
 import {
   cleanReturnLines, cleanStoreReturns, isOpenReturn, lineReturnable, piecesLeft, returnAmount, returnMost, returnNets, returnPay, returnReason, returnSplit, returnUntil,
-  RETURN_ASKS_MAX, RETURN_NOTE_MAX, RETURN_PHOTOS, type ReturnLine, type ReturnPay, type ReturnReason, type ReturnState, type StoreReturns,
+  RETURN_NOTE_MAX, RETURN_PHOTOS, type ReturnLine, type ReturnPay, type ReturnReason, type ReturnState, type StoreReturns, returnUsed,
 } from "@/components/returnRules";
 import { cleanLine, cleanLines, safeStoredImage, visibleLength } from "@/components/safe";
 import { lineColour, productId, stockNotBack, takeStock, tookColoursOf, type LineColour } from "@/components/safeOrder";
@@ -157,7 +157,7 @@ const leftOf = (o: Found) => piecesLeft(o.order.items ?? [], o.parts.map((p) => 
 export type CustomerLine = { i: number; name: string; nameAr?: string; nameEn?: string; image?: string; size?: string; colour?: { ar: string; en: string }; qty: number; left: number; price: number; ok: boolean };
 export type CustomerReturn = { status: ReturnState; lines: { i: number; q: number }[]; reason: ReturnReason; created: number; refuse?: string; amount?: number; pay?: ReturnPay; refunded?: number };
 /** `state`: "ok" he may ask now; "off" the store takes no requests; "not-delivered"; "late" his days ended; "open" he has
-    one being worked on; "none" nothing in it can be returned; "many" he asked too many times */
+    one being worked on; "none" nothing in it can be returned; "many" the order had its one return */
 export type CustomerOrder = { number: number; until: number | null; days: number; state: "ok" | "off" | "not-delivered" | "late" | "open" | "none" | "many"; lines: CustomerLine[]; returns: CustomerReturn[] };
 
 async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
@@ -189,12 +189,12 @@ async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
       ? "open"
       : o.delivered === null
         ? "not-delivered"
-        : Date.now() >= (until as number)
-          ? "late"
-          : !lines.some((l) => l.ok)
-            ? "none"
-            : got.rows.filter((r) => r.opened_by === "customer").length >= RETURN_ASKS_MAX
-              ? "many"
+        : returnUsed(got.rows as { status: ReturnState }[], "customer")
+          ? "many"
+          : Date.now() >= (until as number)
+            ? "late"
+            : !lines.some((l) => l.ok)
+              ? "none"
               : "ok";
   return {
     number: o.orderNo,
@@ -329,6 +329,7 @@ export async function askReturn(k: { accountId: string; source: Source; number: 
     if (!(await storeReturns(k.accountId, c)).on) return { result: "off" };
     if (v.state === "open") return { result: "open" };
     if (o.delivered === null) return { result: "not-delivered" };
+    if (returnUsed(v.returns, by)) return { result: "many" };
     if (by === "customer" && v.state !== "ok") return { result: v.state === "none" ? "not-returnable" : v.state };
     for (const l of lines) {
       const x = v.lines[l.i];

@@ -356,6 +356,9 @@ export type Order = {
   archived?: number;
   boardAt?: number;
   doneAt?: number;
+  /* An order he added himself and then deleted: why, in his words. It is kept in the archive as a cancelled order marked
+     «محذوف» (owner, 23 Dec 2026); left out again when he puts it back or gives it another status. */
+  deletedWhy?: string;
   /* who takes it to the customer (the order panel's «الطريقة»): Bastah Ship, the store's own courier, or pickup. Store
      orders have it from the server; one added by hand keeps the way he chose. */
   shipBy?: "dukkan" | "own" | "pickup" | "none";
@@ -416,6 +419,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(time(x.archived, 0) ? { archived: time(x.archived, 0) } : {}),
     ...(time(x.boardAt, 0) ? { boardAt: time(x.boardAt, 0) } : {}),
     ...(time(x.doneAt, 0) ? { doneAt: time(x.doneAt, 0) } : {}),
+    ...(typeof x.deletedWhy === "string" && cleanLines(x.deletedWhy, 500) ? { deletedWhy: cleanLines(x.deletedWhy, 500) } : {}),
     ...(x.shipBy === "dukkan" || x.shipBy === "own" || x.shipBy === "pickup" || x.shipBy === "none" ? { shipBy: x.shipBy } : {}),
     ...(typeof x.taxNumber === "string" ? { taxNumber: taxNumber(x.taxNumber) } : {}),
     created: time(x.created, 0),

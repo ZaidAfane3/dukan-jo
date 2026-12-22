@@ -28,8 +28,9 @@ export const returnPay = (v: unknown): ReturnPay | null => (v === "cash" || v ==
 
 export const RETURN_NOTE_MAX = 500;
 export const RETURN_PHOTOS = 3;
-/** The most requests a customer may send for one order (a refused one may be asked again) */
-export const RETURN_ASKS_MAX = 5;
+/** An order has one return, whoever opened it, with as many of its products as he likes (owner, 23 Dec 2026: "one nothing
+    more"). After a refusal the customer can't ask again, but the merchant can still open the return himself. */
+export const returnUsed = (had: readonly { status: ReturnState }[], by: "customer" | "merchant"): boolean => had.some((r) => by === "customer" || r.status !== "refused");
 /** The most products a merchant can name as not returnable */
 export const RETURN_EXCEPT_MAX = 2_000;
 export const RETURN_DAYS_MAX = 60;

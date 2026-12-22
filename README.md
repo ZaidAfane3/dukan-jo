@@ -13,8 +13,8 @@ PostgreSQL.
   the default) and English (`/en/...`).
 - **Return requests** («طلبات الإرجاع», `/orders/returns`, every plan): a customer asks to return products of a delivered
   order from the store's own return page (`/<store>?account=returns`): signed in, by the private link in the order's
-  "delivered" email, or with a code sent to the email saved on the order. The merchant accepts or refuses, marks the
-  product received (back in stock or not, per product) and records the money he returned by CliQ or cash; Bastah never
+  "delivered" email, or with a code sent to the email saved on the order. An order has one return. The merchant accepts or refuses, marks the
+  product received (back in stock, unless he switches a damaged one off) and records the money he returned by CliQ or cash; Bastah never
   holds it. Part refunds go in `order_refunds`, so reports and the wallet subtract only what came back; the order becomes
   Refunded once everything did. Rules in `components/returnRules.ts`, server in `server/returns.ts`; Diwan > Settings can
   switch it off and sets what a store starts with.

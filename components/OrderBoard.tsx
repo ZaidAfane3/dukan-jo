@@ -399,10 +399,16 @@ export function OrderPanel({
           <div className="text-xs text-[var(--o-muted)]">{agoText(row.created, lang)}</div>
         </div>
         <span className="flex-1" />
-        <StagePill status={row.status} label={o.statuses[row.status]} />
+        <StagePill status={row.status} label={row.deletedWhy ? o.deleted : o.statuses[row.status]} />
         <button type="button" className="ob-x" onClick={onClose} aria-label={b.close} data-autofocus>{xIcon}</button>
       </header>
       <div className="body">
+        {row.deletedWhy && (
+          <div className="ob-soft mb-4 px-4 py-3">
+            <p className="text-xs text-[var(--o-muted)]">{o.deletedWhy}</p>
+            <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{row.deletedWhy}</p>
+          </div>
+        )}
         {/* the customer: an initial, the name, the city and the phone (click to copy) */}
         <div className="ob-soft flex items-center gap-3 p-3.5">
           <span className="ob-me" aria-hidden>{[...row.customer.trim()][0] ?? "؟"}</span>

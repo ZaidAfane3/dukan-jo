@@ -6,7 +6,6 @@
    either). `onSaved` gets the store's setting as the server saved it. */
 
 import { useState } from "react";
-import { dkBtn } from "./dash/Button";
 import { DashModal } from "./DashModal";
 import { boardCopy, ordersCopy } from "./ordersContent";
 import { serverMode } from "./notifications";
@@ -46,15 +45,16 @@ export function ArchiveTime({ lang, setting, onSaved, toast }: { lang: "en" | "a
         <DashModal
           title={b.archiveSetTitle}
           labelId="archive-time"
-          closeLabel={b.discard}
+          closeLabel={b.close}
           onClose={() => setOpen(false)}
-          footer={<button type="button" className={dkBtn("ghost")} onClick={() => setOpen(false)}>{b.discard}</button>}
+          className="!max-w-md"
         >
           <p className="text-sm leading-relaxed text-muted">{b.archiveSetText}</p>
           <div role="group" aria-label={b.archiveSetTitle} className="ob ob-archpick">
             {ARCHIVE_HOURS.map((h) => (
               <button key={h} type="button" aria-pressed={h === setting.hours} disabled={saving} onClick={() => void choose(h)}>
                 {b.archiveWhen(h)}
+                {h === setting.hours && <svg viewBox="0 0 24 24" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.500" /></svg>}
               </button>
             ))}
           </div>

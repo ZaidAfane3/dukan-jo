@@ -384,15 +384,14 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await refunds(s)).toEqual([{ amount: 20, part: true, undone: false }, { amount: 15, part: false, undone: true }]);
   });
 
-  it("a part then the rest through returns: the order becomes refunded once, and stays so", async () => {
+  it("everything in one return: the order becomes refunded once, and stays so", async () => {
     const s = await store();
     const o = await order(s);
-    await through(s, o, [{ i: 0, q: 2 }]);
-    const last = await through(s, o, [{ i: 0, q: 1 }, { i: 1, q: 1 }]);
-    expect(last).toMatchObject({ offer: 15, full: true });
+    const last = await through(s, o, [{ i: 0, q: 3 }, { i: 1, q: 1 }]);
+    expect(last).toMatchObject({ offer: 35, full: true });
     expect(await statusOf(o)).toBe("refunded");
     expect(await stock(s)).toEqual([20, 20]);
-    expect((await refunds(s)).map((r) => r.amount)).toEqual([20, 15]);
+    expect((await refunds(s)).map((r) => r.amount)).toEqual([35]);
     const { setStoreOrderStatus } = await import("./storeOrders");
     expect((await setStoreOrderStatus(s.id, o.id, "delivered")).result).toBe("returned");
     expect(await stock(s)).toEqual([20, 20]);
@@ -425,17 +424,20 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await stock(s)).toEqual([before[0] + 3, before[1] + 1]);
   });
 
-  it("refused with a reason, he may ask again, five times at most", async () => {
+  it("one return per order: none after it, and after a refusal only the merchant can open it", async () => {
     const s = await store();
     const o = await order(s);
-    for (let k = 0; k < 5; k++) {
-      const a = (await ask(s, o, [{ i: 0, q: 1 }])) as { id: string };
-      expect((await step(s, a.id, { step: "refuse", reason: "" })).status).toBe(400);
-      expect((await step(s, a.id, { step: "refuse", reason: "Used" })).status).toBe(200);
-    }
+    const a = (await ask(s, o, [{ i: 0, q: 1 }])) as { id: string };
+    expect((await step(s, a.id, { step: "refuse", reason: "" })).status).toBe(400);
+    expect((await step(s, a.id, { step: "refuse", reason: "Used" })).status).toBe(200);
     expect(await ask(s, o, [{ i: 0, q: 1 }])).toEqual({ result: "many" });
     expect(await stock(s)).toEqual([17, 19]);
     expect(await refunds(s)).toEqual([]);
+    expect((await ask(s, o, [{ i: 0, q: 1 }], "merchant")).result).toBe("ok");
+    const o2 = await order(s);
+    await through(s, o2, [{ i: 0, q: 1 }]);
+    expect(await ask(s, o2, [{ i: 0, q: 1 }])).toEqual({ result: "many" });
+    expect(await ask(s, o2, [{ i: 0, q: 1 }], "merchant")).toEqual({ result: "many" });
   });
 
   it("the reports take off only what came back, on its day; a month closed before keeps its numbers", async () => {

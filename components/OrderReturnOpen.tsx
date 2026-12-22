@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { DashModal } from "./DashModal";
 import { Select } from "./dash/Select";
 import { TwoTone } from "./OrderBoard";
-import { RETURN_NOTE_MAX, RETURN_REASONS, type ReturnReason } from "./returnRules";
+import { RETURN_NOTE_MAX, RETURN_REASONS, returnUsed, type ReturnReason, type ReturnState } from "./returnRules";
 import { RETURN_REASON_WORDS, returnsCopy } from "./returnsContent";
 import { RET_ICON } from "./returnIcons";
 import { StatefulButton, useSaveState } from "./StatefulButton";
@@ -19,7 +19,7 @@ import type { LineColour } from "./safeOrder";
 import { colourName } from "./safeOrder";
 
 type Line = { i: number; name: string; image?: string; size?: string; colour?: LineColour; qty: number; left: number };
-type Got = { state: string; lines: Line[] };
+type Got = { state: string; lines: Line[]; returns?: { status: ReturnState }[] };
 
 export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar" | "en"; source: "store" | "hand"; number: number; onOpened: () => void }) {
   const c = returnsCopy[lang];
@@ -49,6 +49,8 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
   const lines = got && got !== "failed" ? got.lines.filter((l) => l.left > 0) : [];
   const chosen = Object.entries(pick).filter(([, q]) => q > 0);
   const busy = got && got !== "failed" && got.state === "open";
+  /* its one return was had already (returnRules.ts returnUsed) */
+  const used = !!got && got !== "failed" && !busy && returnUsed(got.returns ?? [], "merchant");
   const send = async () => {
     setError("");
     save.start();
@@ -65,7 +67,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
       return;
     }
     const j = r ? ((await r.json().catch(() => null)) as { result?: string } | null) : null;
-    setError(j?.result === "open" ? c.openBusy : j?.result === "not-delivered" ? c.notDelivered : c.saveFailed);
+    setError(j?.result === "open" ? c.openBusy : j?.result === "many" ? c.openUsed : j?.result === "not-delivered" ? c.notDelivered : c.saveFailed);
   };
 
   return (
@@ -84,7 +86,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
               onClose={() => setOpen(false)}
               footer={
                 <>
-                  <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.receiving} successText={c.opened} disabled={!chosen.length || !!busy} onClick={() => void send()}>
+                  <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.receiving} successText={c.opened} disabled={!chosen.length || !!busy || used} onClick={() => void send()}>
                     {c.openYes}
                   </StatefulButton>
                   <button type="button" className="ob-btn ob-btn--ghost" onClick={() => setOpen(false)}>{c.cancel}</button>
@@ -96,8 +98,8 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
                 <div className="grid gap-3" aria-busy>{[0, 1].map((k) => <div key={k} className="h-16 animate-pulse rounded-2xl bg-soft" />)}</div>
               ) : got === "failed" ? (
                 <p role="alert" className="text-sm text-rose-600">{c.failed} <button type="button" className="font-semibold underline" onClick={load}>{c.retry}</button></p>
-              ) : busy || !lines.length ? (
-                <p className="text-sm">{busy ? c.openBusy : c.openNone} <Link href="/orders/returns" className="font-semibold text-primary underline">{c.see}</Link></p>
+              ) : busy || used || !lines.length ? (
+                <p className="text-sm">{busy ? c.openBusy : used ? c.openUsed : c.openNone} <Link href="/orders/returns" className="font-semibold text-primary underline">{c.see}</Link></p>
               ) : (
                 <div className="grid gap-4">
                   <p className="text-sm text-muted">{c.openHint}</p>

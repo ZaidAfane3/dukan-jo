@@ -719,7 +719,8 @@ export function Orders() {
       setNotice(m?.notBack.length ? { key, text: o.notBack.replace("{items}", itemsText(m.notBack)), warn: true } : null);
       if (couponGo) moveLocalCoupon(row, off(s) ? -1 : 1);
       /* the archive's marks go with any status change; delivered, it keeps when (the archive's time counts from it) */
-      const { archived: _a, boardAt: _b, doneAt: _d, ...rest } = row;
+      const { archived: _a, boardAt: _b, doneAt: _d, deletedWhy: _w, ...rest } = row;
+      if (row.deletedWhy) unlogDeletion(row.id);
       const after: Order = { ...rest, status: s, ...(s === "delivered" ? { doneAt: Date.now() } : {}), ...(local ? { held: holdsNext } : {}), ...(m?.items ? { items: m.items } : {}) };
       /* the tour has no server history: its change is kept in its own status log (tourMoves.ts), so its reports date it
          as a real store's (a change after a month closed counts in the open month) */
@@ -885,14 +886,16 @@ export function Orders() {
     }
     setNotice({ key, text: o.payFailed });
   };
-  /* Deleting needs a reason; the reason is kept with the deletion (orderDeletions.ts). An order that was ever a sale is
+  /* Deleting needs a reason; the reason is kept with the deletion (orderDeletions.ts). The order leaves the board for the
+     archive as a cancelled one with the reason on it (records.ts deletedWhy; owner, 23 Dec 2026), so it is never lost. An order that was ever a sale is
      never deleted (R31: deleteBlock, whatever button or path asked), nor one whose history could not be read. */
   const remove = (id: number, facts: Map<number, OrderFacts> | "failed" | null = handFacts) => {
     if (deleting.current || !deleteReasonOk(reason)) return;
     const was = ordersNow.current.find((x) => x.id === id);
     if (!was || deleteBlock(was, facts)) return setConfirmDelete(false);
     deleting.current = true;
-    logDeletion(id, cleanDeleteReason(reason));
+    const why = cleanDeleteReason(reason);
+    logDeletion(id, why);
     /* an order from his own store preview that still holds its stock (it took it and is not cancelled or refunded,
        which gave it back already) gives it back, once, the way a cancel does (moveLocalStock: the saved products, which
        go to the server like any change); one not cancelled or refunded gives its coupon's use back too */
@@ -902,11 +905,15 @@ export function Orders() {
     const m = held && row ? moveLocalStock(row, false) : null;
     if (couponOn && row) moveLocalCoupon(row, -1);
     const gone: Order | undefined = row && m?.ok && m.items ? { ...row, items: m.items } : row;
+    const kept = (x: Order): Order => {
+      const { boardAt: _b, doneAt: _d, ...rest } = gone ?? x;
+      return { ...rest, status: off(x.status) ? x.status : "cancelled", archived: Date.now(), ...(x.channel === 1 ? { held: false } : {}), deletedWhy: why };
+    };
     /* an Undo puts the order back and takes the deletion's record back with it. The record also goes when the undo had
        nothing to do because the order is in the list again anyway (another device's copy brought it back). An order
        that gave its stock back takes it again, so the undo waits while a product no longer has enough. */
     change(
-      ordersNow.current.filter((x) => x.id !== id),
+      ordersNow.current.map((x) => (x.id === id ? kept(x) : x)),
       (l) => undoWords[l].deleted(id),
       (undone) => {
         if (undone && couponOn && row) moveLocalCoupon(row, 1);
@@ -918,7 +925,7 @@ export function Orders() {
             setOrders(next);
           }
         }
-        if (ordersNow.current.some((x) => x.id === id)) unlogDeletion(id);
+        if (ordersNow.current.some((x) => x.id === id && !x.deletedWhy)) unlogDeletion(id);
       },
       () => !held || !gone || moveLocalStock(gone, true, true).ok,
     );
@@ -1568,11 +1575,9 @@ export function Orders() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="d-title"
-            aria-describedby="d-ask"
             className="dash my-8 w-full max-w-lg rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10"
           >
             <h2 id="d-title" className="text-lg font-bold">{o.delete} <span dir="ltr">#{current.id}</span></h2>
-            <p id="d-ask" className="mt-2 text-sm text-rose-600">{o.deleteAsk}</p>
             <label htmlFor="d-reason" className="mb-2 mt-5 block text-sm font-semibold">{o.deleteReason}<RequiredMark /></label>
             <textarea
               id="d-reason"
@@ -1707,7 +1712,7 @@ export function Orders() {
         {notice?.key === keyOf(row) && <p role={notice.warn ? "status" : "alert"} className={`text-sm ${notice.warn ? "text-amber-700" : "text-rose-600"}`}>{notice.text}</p>}
         {/* an order from his public store stays on the server: it is cancelled, not deleted. One of his own that was ever
             a sale stays too (R31): Delete is off, with why */}
-        {!row.serverId && (() => {
+        {!row.serverId && !row.deletedWhy && (() => {
           const why = deleteBlock(row);
           const whyText = why === "sold" ? o.deleteSold : why === "checking" ? o.deleteChecking : why === "failed" ? o.deleteCheckFailed : "";
           return (
