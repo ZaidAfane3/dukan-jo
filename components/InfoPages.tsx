@@ -28,6 +28,7 @@ import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richEmpty, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
+import { ToggleGroup } from "./dash/ToggleGroup";
 import { storageEventIs } from "./demoSandbox";
 import { arCount } from "./undo";
 
@@ -104,8 +105,8 @@ export const TITLE_SIGNS_WORDS = {
 const field =
   "w-full rounded-xl border border-control bg-white px-3.5 text-sm text-fg outline-none transition placeholder:text-muted/80 focus:border-fg focus:shadow-[0_0_0_3px_rgb(var(--dark)/.1)]";
 /* PARITY: use the shared dark button (dark «ink» button and the ghost one; the shared buttons are built on build-shared-2026-12-13) */
-const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-white transition hover:-translate-y-px hover:bg-btn-ink-hover active:scale-[.97]`;
-const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-dk-line bg-white px-4 text-[13px] font-semibold text-fg transition hover:-translate-y-px active:scale-[.97]";
+const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-white transition hover:-translate-y-px hover:bg-btn-ink-hover dk-press`;
+const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-dk-line bg-white px-4 text-[13px] font-semibold text-fg transition hover:-translate-y-px dk-press";
 
 /* the links named in a note about the links to a page: their words, else how many */
 const linkList = (names: string[], count: number, l: Lang) =>
@@ -206,6 +207,7 @@ const copy = {
     bold: "Bold",
     italic: "Italic",
     underline: "Underline",
+    align: "Alignment",
     aStart: "Align left",
     aCenter: "Center",
     aEnd: "Align right",
@@ -316,6 +318,7 @@ const copy = {
     bold: "عريض",
     italic: "مائل",
     underline: "تسطير",
+    align: "المحاذاة",
     aStart: "محاذاة لليمين",
     aCenter: "توسيط",
     aEnd: "محاذاة لليسار",
@@ -1181,7 +1184,7 @@ function Editor({
   const addressRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [url, setUrl] = useState("");
-  const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, block: "p" });
+  const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, ul: false, ol: false, align: "", block: "p" });
   const [asking, setAsking] = useState(false);
   /* the links of his store that lead to this page, worked out when they are shown: while hiding it or before deleting it */
   const linksHere = useMemo(
@@ -1238,7 +1241,7 @@ function Editor({
     if (errors.content) setErrors((e) => ({ ...e, content: undefined }));
   };
 
-  /* the buttons that are on (bold, italic, underline) and the text style, as the cursor moves */
+  /* the buttons that are on (bold, italic, underline, a list, the alignment) and the text style, as the cursor moves */
   useEffect(() => {
     const onSel = () => {
       const el = box.current;
@@ -1248,7 +1251,13 @@ function Editor({
       if (!el.contains(r.commonAncestorContainer)) return;
       range.current = r.cloneRange();
       const v = String(document.queryCommandValue("formatBlock") || "p").toLowerCase();
-      setMarks({ bold: document.queryCommandState("bold"), italic: document.queryCommandState("italic"), underline: document.queryCommandState("underline"), block: v === "h2" || v === "h3" ? v : "p" });
+      /* the side the line is drawn on, whether he chose it or it is the language's own */
+      const at = s.anchorNode instanceof Element ? s.anchorNode : s.anchorNode?.parentElement;
+      const cs = getComputedStyle(at && el.contains(at) ? at : el);
+      const ta = cs.textAlign.replace("-webkit-", "");
+      const align = ta === "center" ? "center" : ta === "left" || ta === "right" ? ta : (ta === "end") === (cs.direction === "rtl") ? "left" : "right";
+      const on = (cmd: string) => document.queryCommandState(cmd);
+      setMarks({ bold: on("bold"), italic: on("italic"), underline: on("underline"), ul: on("insertUnorderedList"), ol: on("insertOrderedList"), align, block: v === "h2" || v === "h3" ? v : "p" });
     };
     document.addEventListener("selectionchange", onSel);
     return () => document.removeEventListener("selectionchange", onSel);
@@ -1444,24 +1453,10 @@ function Editor({
     center: <path d="M4 6h16M7 12h10M5 18h14" />,
     right: <path d="M4 6h16M10 12h10M6 18h14" />,
   };
-  const startAl = rtl ? (["justifyRight", AL.right] as const) : (["justifyLeft", AL.left] as const);
-  const endAl = rtl ? (["justifyLeft", AL.left] as const) : (["justifyRight", AL.right] as const);
-  const tb = "grid h-[34px] w-[34px] place-items-center rounded-[9px] text-[15px] font-semibold text-fg transition-colors hover:bg-dk-soft disabled:cursor-not-allowed disabled:hover:bg-transparent aria-pressed:bg-dk-tint aria-pressed:text-dk-brand-ink";
-  const sep = <span aria-hidden className="mx-1.5 h-5 w-px bg-dk-line" />;
-  const B = ({ cmd, label, children, pressed, mirror }: { cmd: () => void; label: string; children: React.ReactNode; pressed?: boolean; mirror?: boolean }) => (
-    <button
-      type="button"
-      disabled={lock}
-      title={label}
-      aria-label={label}
-      {...(pressed !== undefined ? { "aria-pressed": pressed } : {})}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={cmd}
-      className={`${tb} ${mirror ? "rtl:[&>svg]:-scale-x-100" : ""}`}
-    >
-      {children}
-    </button>
-  );
+  const startSide = rtl ? "right" : "left";
+  const endSide = rtl ? "left" : "right";
+  const justify = { left: "justifyLeft", center: "justifyCenter", right: "justifyRight" };
+  const alignItem = (side: "left" | "center" | "right", label: string) => ({ id: side, label, on: marks.align === side, press: () => run(justify[side]), face: <svg {...s18}>{AL[side]}</svg> });
 
   return (
     <>
@@ -1564,42 +1559,40 @@ function Editor({
               <div className={`overflow-hidden rounded-[14px] border bg-white transition focus-within:border-fg focus-within:shadow-[0_0_0_3px_rgb(var(--dark)/.1)] ${errors.content ? "border-[#c0362c]" : "border-control"} ${lock ? "!bg-dk-cream" : ""}`}>
                 {rich && (
                   <>
-                    <div role="toolbar" aria-label={c.tools} className={`flex flex-wrap items-center gap-0.5 border-b border-dk-line bg-dk-cream px-2 py-1.5 ${lock ? "opacity-45" : ""}`}>
-                      {/* PARITY: use <GooeyDropdown> for «نوع النص» (built on build-shared-2026-12-13): in the mock-up it is a
-                          full-width pill on its own row above the buttons */}
-                      <select
+                    <div className="border-b border-dk-line bg-dk-cream p-2">
+                      <ToggleGroup
+                        label={c.tools}
                         disabled={lock}
-                        value={marks.block}
-                        aria-label={c.blockType}
-                        onChange={(e) => run("formatBlock", e.target.value)}
-                        className="h-[34px] cursor-pointer rounded-[9px] border-0 bg-transparent px-1.5 text-[13px] font-semibold text-fg hover:bg-dk-soft disabled:cursor-not-allowed"
-                      >
-                        <option value="p">{c.para}</option>
-                        <option value="h2">{c.h2}</option>
-                        <option value="h3">{c.h3}</option>
-                      </select>
-                      {sep}
-                      <B cmd={() => run("bold")} label={c.bold} pressed={marks.bold}><b>B</b></B>
-                      <B cmd={() => run("italic")} label={c.italic} pressed={marks.italic}><i className="font-serif">I</i></B>
-                      <B cmd={() => run("underline")} label={c.underline} pressed={marks.underline}><u>U</u></B>
-                      {sep}
-                      <B cmd={() => run(startAl[0])} label={c.aStart}><svg {...s18}>{startAl[1]}</svg></B>
-                      <B cmd={() => run("justifyCenter")} label={c.aCenter}><svg {...s18}>{AL.center}</svg></B>
-                      <B cmd={() => run(endAl[0])} label={c.aEnd}><svg {...s18}>{endAl[1]}</svg></B>
-                      {sep}
-                      <B cmd={openLink} label={c.link}>
-                        <svg {...s18}><path d="M8.19 18.44a3.63 3.63 0 0 1-5.13-5.13l5.13-5.12a3.63 3.63 0 0 1 5.12 5.12M15.81 5.56a3.63 3.63 0 0 1 5.13 5.13l-5.13 5.12a3.63 3.63 0 0 1-5.12-5.12" /></svg>
-                      </B>
-                      <B cmd={() => run("insertUnorderedList")} label={c.ul} mirror>
-                        <svg {...s18}><circle cx="3.5" cy="5" r="1.5" fill="currentColor" stroke="none" /><circle cx="3.5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="3.5" cy="19" r="1.5" fill="currentColor" stroke="none" /><path d="M8 5h13M8 12h13M8 19h13" /></svg>
-                      </B>
-                      <B cmd={() => run("insertOrderedList")} label={c.ol} mirror>
-                        <svg {...s18}><path d="M10 6h10M10 12h10M10 18h10M4 4.5 5.5 3.5V9M3.6 13.6a1.5 1.5 0 1 1 2.4 1.7L3.6 18.5H6.5" /></svg>
-                      </B>
-                      {sep}
-                      <B cmd={clear} label={c.clear}>
-                        <svg {...s18}><circle cx="12" cy="12" r="8" /><path d="m6.5 17.5 11-11" /></svg>
-                      </B>
+                        lead={
+                          /* PARITY: use <GooeyDropdown> for «نوع النص» (built on build-shared-2026-12-13): in the mock-up it is a
+                             full-width pill on its own row above the buttons */
+                          <select disabled={lock} value={marks.block} aria-label={c.blockType} onChange={(e) => run("formatBlock", e.target.value)} className="dk-tg-select">
+                            <option value="p">{c.para}</option>
+                            <option value="h2">{c.h2}</option>
+                            <option value="h3">{c.h3}</option>
+                          </select>
+                        }
+                        sets={[
+                          {
+                            id: "style",
+                            items: [
+                              { id: "bold", label: c.bold, on: marks.bold, press: () => run("bold"), face: <b>B</b> },
+                              { id: "italic", label: c.italic, on: marks.italic, press: () => run("italic"), face: <i className="font-serif">I</i> },
+                              { id: "underline", label: c.underline, on: marks.underline, press: () => run("underline"), face: <u>U</u> },
+                            ],
+                          },
+                          { id: "align", one: c.align, items: [alignItem(startSide, c.aStart), alignItem("center", c.aCenter), alignItem(endSide, c.aEnd)] },
+                          {
+                            id: "insert",
+                            items: [
+                              { id: "link", label: c.link, press: openLink, face: <svg {...s18}><path d="M8.19 18.44a3.63 3.63 0 0 1-5.13-5.13l5.13-5.12a3.63 3.63 0 0 1 5.12 5.12M15.81 5.56a3.63 3.63 0 0 1 5.13 5.13l-5.13 5.12a3.63 3.63 0 0 1-5.12-5.12" /></svg> },
+                              { id: "ul", label: c.ul, on: marks.ul, press: () => run("insertUnorderedList"), mirror: true, face: <svg {...s18}><circle cx="3.5" cy="5" r="1.5" fill="currentColor" stroke="none" /><circle cx="3.5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="3.5" cy="19" r="1.5" fill="currentColor" stroke="none" /><path d="M8 5h13M8 12h13M8 19h13" /></svg> },
+                              { id: "ol", label: c.ol, on: marks.ol, press: () => run("insertOrderedList"), mirror: true, face: <svg {...s18}><path d="M10 6h10M10 12h10M10 18h10M4 4.5 5.5 3.5V9M3.6 13.6a1.5 1.5 0 1 1 2.4 1.7L3.6 18.5H6.5" /></svg> },
+                            ],
+                          },
+                          { id: "clear", items: [{ id: "clear", label: c.clear, press: clear, face: <svg {...s18}><circle cx="12" cy="12" r="8" /><path d="m6.5 17.5 11-11" /></svg> }] },
+                        ]}
+                      />
                     </div>
                     {linkOpen && (
                       <div className="flex flex-wrap items-center gap-2 border-b border-dk-line bg-dk-cream p-2">

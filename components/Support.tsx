@@ -908,12 +908,17 @@ export function Support() {
               <span dir="ltr" className="ms-auto text-xs font-normal tabular-nums text-dk-muted">{pictures.length}/{TICKET_PICTURES}</span>
             </p>
             <p className="mb-2.5 text-xs leading-normal text-dk-muted">{s.picturesHint}</p>
-            {/* the upload box, then the pictures added */}
-            {pictures.length + reading < TICKET_PICTURES && (
-              <FileDrop lang={lang} multiple accept={server ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"} compact={pictures.length > 0} busy={reading > 0} label={s.addPicture} onFiles={(files) => void addPictures(files)} />
-            )}
-            {pictures.length > 0 && (
-            <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-2">
+            <FileDrop
+              lang={lang}
+              multiple
+              compact={pictures.length > 0}
+              accept={server ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"}
+              busy={reading > 0}
+              full={pictures.length + reading >= TICKET_PICTURES}
+              label={s.addPicture}
+              onFiles={(files) => void addPictures(files)}
+              tiles={pictures.length > 0 && (
+                <>
               {pictures.map((p, i) => (
                 <span key={i} className="relative aspect-square overflow-hidden rounded-xl shadow-[0_0_0_1px_rgb(var(--dk-line))]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -923,8 +928,9 @@ export function Support() {
                   </button>
                 </span>
               ))}
-            </div>
-            )}
+                </>
+              )}
+            />
             {pictureNote && <p className="mt-1.5 text-xs text-dk-warn">{pictureNote}</p>}
           </div>
           {formError && <p role="alert" className="rounded-xl bg-dk-bad-tint px-3 py-2 text-sm text-dk-bad">{formError}</p>}

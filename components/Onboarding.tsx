@@ -1689,7 +1689,6 @@ function ShippingStep({ store, onSave }: StepProps) {
             buttonId="ob-ship-proof"
             invalid={!!errors.proof}
             describedBy={errors.proof ? "ob-ship-proof-err" : undefined}
-            compact={proofs.length > 0}
             busy={busy}
             disabled={!proofsReady || proofsInPlay(proofs) >= MAX_PROOFS}
             label={s.proofAdd}

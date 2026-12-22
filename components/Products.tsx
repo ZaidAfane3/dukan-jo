@@ -1383,13 +1383,18 @@ export function Products() {
                     <div className="pp-f">
                       <Lbl required>{p.images}</Lbl>
                       <p className="pp-hint">{p.imagesHint}</p>
-                      {photos.length + uploading < MAX_PHOTOS && (
-                        <div className="mt-2.5">
-                          <FileDrop lang={lang} multiple accept="image/png,image/jpeg,image/webp" buttonId="p-images" invalid={!!errors.images} compact={photos.length + pending.length > 0} label={p.addImage} onFiles={(files) => void addPhotos(files)} />
-                        </div>
-                      )}
-                      {photos.length + pending.length > 0 && (
-                      <div role="group" aria-label={p.images} className="pp-imgs">
+                      <div className="mt-2.5" role="group" aria-label={p.images}>
+                        <FileDrop
+                          lang={lang}
+                          multiple
+                          accept="image/png,image/jpeg,image/webp"
+                          buttonId="p-images"
+                          invalid={!!errors.images}
+                          label={p.addImage}
+                          full={photos.length + uploading >= MAX_PHOTOS}
+                          onFiles={(files) => void addPhotos(files)}
+                          tiles={photos.length + pending.length > 0 && (
+                            <>
                         {photos.map((u, i) => (
                           <div key={u} className={`pp-img ${demoActive() ? "" : "crop"}`}>
                             {/* clicking the picture crops it, any picture (owner, 15 Dec); the crop button does the same from the keyboard */}
@@ -1408,8 +1413,10 @@ export function Products() {
                             <span className="pp-scan" aria-hidden />
                           </div>
                         ))}
+                            </>
+                          )}
+                        />
                       </div>
-                      )}
                       {photoBad && <p role="alert" className="pp-err">{photoBad === "max" ? p.imagesMax : p.imagesBad}</p>}
                       {errors.images && <p role="alert" className="pp-err">{errors.images}</p>}
                     </div>

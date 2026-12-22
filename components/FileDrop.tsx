@@ -24,6 +24,7 @@ const words = {
     browseMany: "Drop files here or choose from your device",
     adding: "Adding…",
     ready: "Added",
+    more: "Add another",
     change: "Change",
     yours: "Your picture",
     remove: (n: string) => `Remove ${n}`,
@@ -37,6 +38,7 @@ const words = {
     browseMany: "اسحب الملفات وأفلتها هنا أو اخترها من جهازك",
     adding: "جارٍ الإضافة…",
     ready: "أُضيفت",
+    more: "أضف المزيد",
     change: "تغيير",
     yours: "صورتك",
     remove: (n: string) => `إزالة ${n}`,
@@ -83,12 +85,16 @@ type FileDropProps = {
   describedBy?: string;
   /** What is shown in the box instead of its words (PictureDrop's picture row); `pick` opens the file picker */
   filled?: (pick: () => void) => ReactNode;
+  /** The pictures added so far, drawn inside the box as tiles with a small add tile after them (nothing: the empty box) */
+  tiles?: ReactNode;
+  /** No more can be added: the tiles stay, the add tile goes */
+  full?: boolean;
 };
 
-export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, hint, note, disabled, busy, compact, invalid, buttonId, describedBy, filled }: FileDropProps) {
+export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, hint, note, disabled, busy, compact, invalid, buttonId, describedBy, filled, tiles, full }: FileDropProps) {
   const w = words[lang];
   const calm = !!useReducedMotion();
-  const off = !!disabled || !!busy;
+  const off = !!disabled || !!busy || !!full;
   const [over, setOver] = useState(false);
   const [refused, setRefused] = useState("");
   const [near, setNear] = useState(false);
@@ -164,7 +170,7 @@ export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, 
     >
       <div
         ref={box}
-        className={`fd-box${over ? " is-over" : ""}${compact || filled ? " is-low" : ""}${filled ? " is-filled" : ""}${invalid ? " is-bad" : ""}${off ? " is-off" : ""}`}
+        className={`fd-box${over ? " is-over" : ""}${compact || filled ? " is-low" : ""}${filled ? " is-filled" : ""}${tiles ? " has-tiles" : ""}${invalid ? " is-bad" : ""}${off ? " is-off" : ""}`}
         onDragEnter={(e) => {
           if (!carries(e)) return;
           e.preventDefault();
@@ -194,6 +200,16 @@ export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, 
         </svg>
         {filled ? (
           filled(pick)
+        ) : tiles ? (
+          <div className={`fd-tiles${compact ? " is-small" : ""}`}>
+            {tiles}
+            {!full && (
+              <button type="button" id={buttonId} className="fd-more" onClick={pick} disabled={off} aria-busy={busy || undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+                <span>{busy ? w.adding : over ? w.dropNow : w.more}</span>
+              </button>
+            )}
+          </div>
         ) : (
           <button type="button" id={buttonId} className="fd-pick" onClick={pick} disabled={off} aria-busy={busy || undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
             {/* three sheets that open under a file; the low box opens them only to receive one */}
@@ -253,7 +269,7 @@ type PictureDropProps = Omit<FileDropProps, "multiple" | "onFiles" | "busy" | "f
   /** What to call it in its row */
   name?: string;
   /** Reads and checks a chosen file; gives back what puts it in place, or nothing when it was turned away (the page says why) */
-  onFile: (file: File) => Promise<(() => void) | void | undefined>;
+  onFile: (file: File) => Promise<(() => void) | undefined>;
   /** Removes the picture there is now; without it there is no X */
   onRemove?: () => void;
   /** Hears true while a chosen file is being read and false once it is in place or turned away (a form that must not
@@ -289,7 +305,7 @@ export function PictureDrop({ value, name, onFile, onRemove, onBusy, fit = "cove
     waiting.current = true;
     setReading(true);
     heard.current?.(true);
-    let put: (() => void) | void | undefined;
+    let put: (() => void) | undefined;
     try {
       put = await onFile(file);
     } catch {

@@ -346,6 +346,7 @@ html[data-demo-strip] .demo-pill { display: none; }
 
 /* The tour's forms: shown, but locked, with a note on top */
 form[data-demo-lock][data-demo-note]::before {
+  grid-column: 1 / -1; /* a form laid out in columns (the page editor): a row of its own, not the first column */
   content: attr(data-demo-note);
   display: block;
   margin-bottom: 1rem;

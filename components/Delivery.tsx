@@ -469,7 +469,6 @@ export function Delivery() {
                   buttonId="d-proof"
                   invalid={!!errors.proof}
                   describedBy={errors.proof ? "d-proof-err" : undefined}
-                  compact={proof.proofs.length > 0}
                   busy={proof.busy}
                   disabled={!proof.ready || proofsInPlay(proof.proofs) >= MAX_PROOFS}
                   label={s.proofAdd}

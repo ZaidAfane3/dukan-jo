@@ -50,6 +50,16 @@
 .fd-refused { overflow: hidden; font-size: 12px; line-height: 1.6; color: #e11d48; }
 .fd-refused > span { display: block; padding-top: 8px; }
 
+/* the pictures added, inside the box, with the add tile after them */
+.fd-tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; padding: 14px; }
+.fd-tiles.is-small { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: 12px; }
+.fd-more { display: grid; aspect-ratio: 1; place-items: center; align-content: center; gap: 6px; border-radius: 16px; padding: 8px; background: rgb(var(--lavender-wash)); font-size: 12px; font-weight: 600; line-height: 1.4; text-align: center; color: rgb(var(--primary)); transition: background-color .14s, scale .16s; }
+.is-small .fd-more { border-radius: 12px; font-size: 11px; gap: 4px; }
+.fd-more:hover:not(:disabled) { background: rgb(var(--lavender-wash-2)); }
+.fd-more:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
+.fd-more:disabled { cursor: progress; }
+.fd-box.is-over .fd-more { background: rgb(var(--lavender-wash-2)); }
+
 .fd-row { display: flex; align-items: center; gap: 12px; padding: 9px; }
 .fd-thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; object-fit: cover; background: #fff; box-shadow: 0 0 0 1px rgb(var(--silver)); }
 .fd-thumb.is-whole { object-fit: contain; }
