@@ -38,7 +38,7 @@
 @keyframes pr-rise { from { opacity: 0; transform: translateY(26px); } }
 .lp .pr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
 .lp .pr-top h2 { font: 600 18px/1.5 var(--display); }
-.lp .pr-tag { padding: 7px 12px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font: 600 13px/1 var(--display); white-space: nowrap; }
+.lp .pr-tag { padding: 7px 12px; border-radius: 999px; background: var(--ink); color: var(--page); font: 600 13px/1 var(--display); white-space: nowrap; }
 .lp .pr-price { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; color: var(--ink); }
 .lp .pr-price b { font: 700 58px/1.15 var(--display); }
 .lp .pr-price span { color: var(--ink-2); font-size: 15px; }
